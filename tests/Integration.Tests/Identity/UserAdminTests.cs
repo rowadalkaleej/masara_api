@@ -70,6 +70,12 @@ public sealed class UserAdminTests(ApiFactory factory) : IAsyncLifetime
 
         JsonElement inDammam = await (await ahmed.GetAsync(TestApi.Url($"{Users}?branchId={dammam}"))).ReadAsync<JsonElement>();
         Assert.DoesNotContain(inDammam.GetProperty("items").EnumerateArray(), u => u.GetProperty("id").GetGuid() == id);
+
+        HttpResponseMessage history = await ahmed.GetAsync(TestApi.Url($"{Users}/{id}/history"));
+        Assert.Equal(HttpStatusCode.OK, history.StatusCode);
+        JsonElement[] entries = [.. (await history.ReadAsync<JsonElement>()).GetProperty("items").EnumerateArray()];
+        Assert.Contains(entries, e => e.GetProperty("entityName").GetString() == "ApplicationUser" && e.GetProperty("action").GetString() == "Update");
+        Assert.Contains(entries, e => e.GetProperty("entityName").GetString() == "UserRoleAssignment");
     }
 
     [Fact]

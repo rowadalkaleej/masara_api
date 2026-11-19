@@ -108,10 +108,10 @@ internal sealed class GetUserHistoryHandler(IdentityModuleDbContext db, ScopeCon
         }
 
         string id = query.UserId.ToString();
-        string marker = $"\"UserId\":\"{id}\"";
+        string marker = $"{{\"UserId\":\"{id}\"}}";
         IQueryable<AuditLog> rows = db.AuditLogs.AsNoTracking().Where(a =>
             a.EntityName == nameof(ApplicationUser) && a.EntityId == id
-            || a.EntityName == nameof(UserRoleAssignment) && (a.NewValues!.Contains(marker) || a.OldValues!.Contains(marker)));
+            || a.EntityName == nameof(UserRoleAssignment) && (EF.Functions.JsonContains(a.NewValues!, marker) || EF.Functions.JsonContains(a.OldValues!, marker)));
         return await AuditPaging.PageAsync(rows, query.Page, query.PageSize, ct);
     }
 }
