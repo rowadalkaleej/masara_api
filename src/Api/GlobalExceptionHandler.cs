@@ -1,11 +1,15 @@
+using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace Api;
 
 /// <summary>Last-resort net; command/query handlers are expected to catch their own exceptions and return a
 /// <c>Result</c> failure (see the doc comment on <c>ICommandHandler</c>).</summary>
-internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+internal sealed class GlobalExceptionHandler(
+    ILogger<GlobalExceptionHandler> logger,
+    IProblemDetailsService problemDetailsService) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -21,15 +25,21 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
 
         httpContext.Response.StatusCode = statusCode;
 
-        await httpContext.Response.WriteAsJsonAsync(
-            new ProblemDetails
-            {
-                Status = statusCode,
-                Title = statusCode == StatusCodes.Status500InternalServerError ? "Server Error" : "Bad Request",
-                Type = "https://tools.ietf.org/html/rfc7231#section-6.6.1",
-            },
-            cancellationToken);
+        string code = statusCode == StatusCodes.Status500InternalServerError ? "common.unexpected" : "common.bad_request";
+        ProblemDetails problem = new()
+        {
+            Status = statusCode,
+            Title = ReasonPhrases.GetReasonPhrase(statusCode),
+            Type = ResultHttpExtensions.ErrorTypeBaseUri + code,
+            Extensions = { ["code"] = code },
+        };
 
-        return true;
+        // Through the problem-details service so the body gets the same traceId as every other error.
+        return await problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+        {
+            HttpContext = httpContext,
+            ProblemDetails = problem,
+            Exception = exception,
+        });
     }
 }

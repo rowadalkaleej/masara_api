@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using BuildingBlocks.Auditing;
 
@@ -31,8 +32,8 @@ internal sealed class HttpAuditContextAccessor(IHttpContextAccessor httpContextA
         ClaimsPrincipal user = context.User;
 
         return new AuditContext(
-            UserId: user.FindFirstValue(ClaimTypes.NameIdentifier),
-            UserEmail: user.FindFirstValue(ClaimTypes.Email),
+            UserId: user.FindFirstValue(JwtRegisteredClaimNames.Sub),
+            UserEmail: user.FindFirstValue(JwtRegisteredClaimNames.Email),
             // RemoteIpAddress first: X-Forwarded-For is caller-supplied and trivially spoofed, so it is
             // only consulted when there is no connection address at all.
             IpAddress: context.Connection.RemoteIpAddress?.ToString()

@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Web;
+using Configuration.Contracts.Settings;
 using Identity.Contracts;
 using Identity.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -22,6 +23,8 @@ internal sealed class IdentityModule : IModule
         services.AddModuleDbContext<IdentityModuleDbContext>(cfg);
 
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, IdentityPermissions.All));
+
+        services.AddSingleton<ISettingDefinitionProvider, IdentitySettings>();
 
         services.AddModuleCqrs<IdentityModuleDbContext>(Assembly.Load("Identity.Application"));
 

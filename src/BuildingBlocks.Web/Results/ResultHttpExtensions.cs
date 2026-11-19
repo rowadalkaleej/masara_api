@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
 using SharedKernel;
 
 namespace BuildingBlocks.Web.Results;
@@ -22,6 +23,11 @@ public static class ResultHttpExtensions
         this Result<TIn> result, Func<TIn, TOut> onSuccess, Func<Result<TIn>, TOut> onFailure) =>
         result.IsSuccess ? onSuccess(result.Value!) : onFailure(result);
 
+    /// <summary>
+    /// RFC 9457 Problem Details with the stable <c>code</c> the web app translates, plus <c>errors</c>
+    /// (<c>field</c>, <c>code</c>, <c>detail</c>) for validation failures. <c>traceId</c> is added by the
+    /// host's problem-details service. Shape documented in the API conventions ("Errors").
+    /// </summary>
     public static IResult ToProblem(this Result result)
     {
         if (result.IsSuccess)
@@ -29,16 +35,23 @@ public static class ResultHttpExtensions
             throw new InvalidOperationException("Cannot convert a successful result to a problem.");
         }
 
-        Dictionary<string, object?> errors = result.Error is ValidationError validationError
-            ? validationError.Errors
-                .GroupBy(e => e.Code)
-                .ToDictionary(g => g.Key, object? (g) => g.Select(e => e.Description).ToList())
-            : new Dictionary<string, object?> { [result.Error.Code] = new List<string> { result.Error.Description } };
+        Error error = result.Error;
+        int status = error.Status ?? StatusCodes.Status400BadRequest;
+        Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
+        if (error is ValidationError validationError)
+        {
+            extensions["errors"] = validationError.Errors
+                .Select(static e => new { field = e.Field, code = e.Code, detail = e.Detail })
+                .ToList();
+        }
 
         return Microsoft.AspNetCore.Http.Results.Problem(
-            statusCode: result.Error.Status ?? StatusCodes.Status400BadRequest,
-            title: result.Error.Code,
-            detail: result.Error.Description,
-            extensions: new Dictionary<string, object?> { ["errors"] = errors });
+            statusCode: status,
+            title: ReasonPhrases.GetReasonPhrase(status),
+            detail: error.Description,
+            type: ErrorTypeBaseUri + error.Code,
+            extensions: extensions);
     }
+
+    public const string ErrorTypeBaseUri = "https://masara.app/errors/";
 }

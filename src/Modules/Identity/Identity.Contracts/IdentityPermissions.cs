@@ -1,3 +1,5 @@
+using BuildingBlocks;
+
 namespace Identity.Contracts;
 
 /// <summary>
@@ -9,5 +11,5 @@ public static class IdentityPermissions
 {
     public const string Module = "identity";
 
-    public static IReadOnlyList<string> All { get; } = [];
+    public static IReadOnlyList<PermissionDefinition> All { get; } = [];
 }

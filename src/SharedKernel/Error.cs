@@ -34,22 +34,24 @@ public record Error
         => new(Code, Description, 500);
 
     public static Error Unexpected(string Description)
-        => new("Error.Unexpected", Description, 500);
+        => new("common.unexpected", Description, 500);
     public override string ToString()
         => $"The Code Is: {Code}, With Message: {Description}, and the status code is: {Status}";
 }
+/// <summary>One invalid field: <c>Field</c> is the camelCase request property, <c>Code</c> a stable
+/// lowercase dotted code the web app translates (<c>validation.required</c>), <c>Detail</c> a fallback
+/// message.</summary>
+public sealed record FieldError(string Field, string Code, string Detail);
+
+/// <summary>400 <c>validation.failed</c> carrying every failed field (see the API conventions' error
+/// shape).</summary>
 public sealed record ValidationError : Error
 {
-    public ValidationError(Error[] errors)
-        : base(
-            "Validation.General",
-            "One or more validation errors occurred",
-            400) =>
+    public const string ValidationFailedCode = "validation.failed";
+
+    public ValidationError(IReadOnlyList<FieldError> errors)
+        : base(ValidationFailedCode, "One or more validation errors occurred.", 400) =>
         Errors = errors;
 
-
-    public Error[] Errors { get; }
-
-    public static ValidationError FromResults(IEnumerable<Result> results) =>
-        new([.. results.Where(r => r.IsFailure).Select(r => r.Error)]);
+    public IReadOnlyList<FieldError> Errors { get; }
 }

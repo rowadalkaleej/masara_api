@@ -41,6 +41,8 @@ public static class ModuleDbContextRegistration
         services.TryAddSingleton<IAuditContextAccessor, NullAuditContextAccessor>();
         services.TryAddSingleton<AuditSaveChangesInterceptor>();
 
+        services.AddSingleton(new ModuleDbContextType(typeof(TContext)));
+
         services.AddDbContext<TContext>((sp, options) => options
             .UseNpgsql(cfg.GetConnectionString("DefaultConnection"))
             .AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>()));
@@ -48,3 +50,7 @@ public static class ModuleDbContextRegistration
         return services;
     }
 }
+
+/// <summary>Records each module's DbContext type so the host can apply every module's migrations in
+/// schema order (development and tests) without knowing the internal context types.</summary>
+public sealed record ModuleDbContextType(Type ContextType);
