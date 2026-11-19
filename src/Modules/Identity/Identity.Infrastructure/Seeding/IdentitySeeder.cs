@@ -26,6 +26,7 @@ internal sealed partial class IdentitySeeder(
     IdentityModuleDbContext db,
     UserManager<ApplicationUser> users,
     PermissionCatalog catalog,
+    DemoUserSeeder demo,
     IConfiguration cfg,
     IHostEnvironment env,
     TimeProvider clock,
@@ -39,6 +40,10 @@ internal sealed partial class IdentitySeeder(
     {
         Role platformAdmin = await SeedSystemRolesAsync(ct);
         await SeedAdministratorAsync(platformAdmin, ct);
+        if (env.IsDevelopment())
+        {
+            await demo.SeedAsync(ct);
+        }
     }
 
     private async Task<Role> SeedSystemRolesAsync(CancellationToken ct)

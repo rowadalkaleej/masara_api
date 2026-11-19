@@ -56,4 +56,19 @@ internal static class IdentityErrors
 
     public static readonly Error RoleCannotBeDeactivated =
         Error.Conflict("identity.roles.cannot_deactivate", "This role cannot be deactivated.");
+
+    public static readonly Error AssignmentNotFound =
+        Error.NotFound("identity.access.not_found", "The assignment was not found.");
+
+    public static readonly Error AlreadyAssigned =
+        Error.Conflict("identity.access.already_assigned", "The user already holds this role in this scope.");
+
+    public static readonly Error RoleInactive =
+        Error.Conflict("identity.access.role_inactive", "A deactivated role cannot be assigned.");
+
+    public static readonly Error BranchRequired =
+        Error.BadRequest("identity.access.branch_required", "Choose the branch for a branch-level role.");
+
+    public static readonly Error LastPlatformAdministrator =
+        Error.Conflict("identity.access.last_platform_admin", "At least one active platform administrator must remain.");
 }

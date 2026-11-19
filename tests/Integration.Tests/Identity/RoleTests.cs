@@ -43,7 +43,8 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(6L, roles);
         Assert.Equal(roles, await factory.ScalarAsync<long>("select count(*) from identity.roles"));
         Assert.Equal(permissions, await factory.ScalarAsync<long>("select count(*) from identity.role_permissions"));
-        Assert.Equal(1L, await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments"));
+        // The administrator's platform assignment and the five demo assignments.
+        Assert.Equal(6L, await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments"));
     }
 
     [Fact]

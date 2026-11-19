@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Configuration.Contracts.Settings;
 using Identity.Contracts;
@@ -55,6 +56,7 @@ internal sealed class IdentityModule : IModule
         services.AddSingleton<SessionStateCache>();
         services.AddScoped<IUserSessionState, UserSessionState>();
         services.AddScoped<IdentitySeeder>();
+        services.AddScoped<DemoUserSeeder>();
 
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, IdentityPermissions.All));
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(AuditPermissions.Module, AuditPermissions.All));
@@ -66,6 +68,7 @@ internal sealed class IdentityModule : IModule
 
         var application = Assembly.Load("Identity.Application");
         services.AddModuleCqrs<IdentityModuleDbContext>(application);
+        services.AddModuleIntegrationEvents<IdentityModuleDbContext>(application);
 
         // The real scope: replaces the deny-all fallback AddModuleCqrs registers. One instance per request
         // serves both the scope questions and the middleware that initializes it.

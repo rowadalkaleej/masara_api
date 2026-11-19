@@ -98,6 +98,32 @@ internal sealed class ScopeContext(
             .Select(b => (b, (IReadOnlySet<string>)g.EffectiveAt(CompanyId, b.Id)))];
     }
 
+    /// <summary>The caller's permissions at an exact scope, for delegation checks (BR-014): Platform scope
+    /// counts only platform roles; Company adds the company's; a branch adds that branch's, and only if the
+    /// caller may work there.</summary>
+    public async Task<IReadOnlySet<string>> PermissionsAtAsync(Domain.Access.ScopeType scope, Guid? branchId, CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        if (grants is null)
+        {
+            return new HashSet<string>();
+        }
+
+        return scope switch
+        {
+            Domain.Access.ScopeType.Platform => new HashSet<string>(grants.Platform, StringComparer.Ordinal),
+            Domain.Access.ScopeType.Company => grants.EffectiveAt(CompanyId, null),
+            _ => branchId is { } id && await CanAccessBranchAsync(id, null, ct)
+                ? grants.EffectiveAt(CompanyId, id)
+                : new HashSet<string>(),
+        };
+    }
+
+    /// <summary>Whether the caller holds <paramref name="permission"/> without needing a branch (platform or
+    /// company role), so a list can include every branch's rows and users with no assignment yet.</summary>
+    public async Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) =>
+        (await PermissionsAtAsync(Domain.Access.ScopeType.Company, null, ct)).Contains(permission);
+
     private bool Allows(UserGrants g, BranchSummary branch, string? permission)
     {
         if (branch.CompanyId != CompanyId || !g.Covers(CompanyId, branch.Id))

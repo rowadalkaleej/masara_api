@@ -25,6 +25,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string Audience = "Masara.Client";
     public const string AdminEmail = "admin@masara.test";
     public const string AdminPassword = "Admin#2026-pass";
+    public const string DemoPassword = "Demo#2026-pass";
+    public const string Ahmed = "ahmed@demo.masara.local";
+    public const string Sara = "sara@demo.masara.local";
+    public const string Mohamed = "mohamed@demo.masara.local";
 
     /// <summary>The host's clock. Tests move it (lockout, expiry); <see cref="ResetDatabaseAsync"/> puts it
     /// back to the real time, because the JWT handler validates lifetimes against the real clock.</summary>
@@ -103,6 +107,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting(BackgroundLoops.EnabledKey, "false");
         builder.UseSetting("MASARA_SEED_ADMIN_EMAIL", AdminEmail);
         builder.UseSetting("MASARA_SEED_ADMIN_PASSWORD", AdminPassword);
+        builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);
         // Every test signs in from the same address; the rate-limit test sets its own low limit.
         builder.UseSetting("RateLimiting:AuthLogin:PermitLimit", "100000");
         builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));

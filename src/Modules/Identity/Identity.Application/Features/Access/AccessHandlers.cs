@@ -1,0 +1,209 @@
+using BuildingBlocks;
+using BuildingBlocks.Messaging;
+using Identity.Contracts;
+using Identity.Contracts.Access;
+using Identity.Domain;
+using Identity.Domain.Access;
+using Identity.Domain.Roles;
+using Identity.Domain.SecurityEvents;
+using Identity.Application.Features.Users;
+using Identity.Infrastructure.Access;
+using Identity.Infrastructure.Persistence;
+using Identity.Infrastructure.SecurityEvents;
+using Microsoft.EntityFrameworkCore;
+using Organization.Contracts.Directory;
+using SharedKernel;
+
+namespace Identity.Application.Features.Access;
+
+internal sealed class GetMyBranchesHandler(IdentityModuleDbContext db, ScopeContext scope, ICurrentUser currentUser)
+    : IQueryHandler<GetMyBranchesQuery, IReadOnlyList<MyBranch>>
+{
+    public async Task<Result<IReadOnlyList<MyBranch>>> HandleAsync(GetMyBranchesQuery query, CancellationToken ct = default)
+    {
+        IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)> branches = await scope.GetWorkableBranchesAsync(ct);
+        Guid userId = currentUser.UserId ?? Guid.Empty;
+        var roles = await (
+            from a in db.Assignments.AsNoTracking()
+            join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+            where a.UserId == userId && r.IsActive
+            select new { a.ScopeType, a.ScopeId, r.Id, r.NameAr, r.NameEn, r.SystemKey })
+            .ToListAsync(ct);
+
+        return branches.Select(b => new MyBranch(
+                b.Branch.Id, b.Branch.Code, b.Branch.NameAr, b.Branch.NameEn, b.Branch.IsActive,
+                [.. roles
+                    .Where(r => r.ScopeType != ScopeType.Branch || r.ScopeId == b.Branch.Id)
+                    .Select(r => new RoleName(r.Id, r.NameAr, r.NameEn, r.SystemKey))
+                    .DistinctBy(r => r.Id)]))
+            .ToList();
+    }
+}
+
+internal sealed class GetMyPermissionsHandler(ScopeContext scope) : IQueryHandler<GetMyPermissionsQuery, MyPermissions>
+{
+    public async Task<Result<MyPermissions>> HandleAsync(GetMyPermissionsQuery query, CancellationToken ct = default)
+    {
+        IReadOnlySet<string> permissions = await scope.GetPermissionsAsync(ct);
+        return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)]);
+    }
+}
+
+internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeContext scope, IBranchDirectory branches)
+    : IQueryHandler<GetUserAccessQuery, UserAccess>
+{
+    public async Task<Result<UserAccess>> HandleAsync(GetUserAccessQuery query, CancellationToken ct = default)
+    {
+        if (!await UserVisibility.IsVisibleAsync(db, scope, query.UserId, IdentityPermissions.UsersView, ct))
+        {
+            return IdentityErrors.UserNotFound;
+        }
+
+        List<AssignmentItem> items = await AccessQueries.AssignmentsOf(db, query.UserId).ToListAsync(ct);
+        var branchById = (await branches.GetManyAsync(
+            items.Where(i => i.Scope == AccessLevel.Branch).Select(i => i.ScopeId!.Value), ct)).ToDictionary(b => b.Id);
+
+        return new UserAccess(
+            query.UserId,
+            [.. items.Where(i => i.Scope == AccessLevel.Platform)],
+            [.. items.Where(i => i.Scope == AccessLevel.Company)],
+            [.. items.Where(i => i.Scope == AccessLevel.Branch && branchById.ContainsKey(i.ScopeId!.Value))
+                .GroupBy(i => i.ScopeId!.Value)
+                .Select(g => branchById[g.Key])
+                .OrderBy(b => b.Code, StringComparer.Ordinal)
+                .Select(b => new BranchAccess(b.Id, b.Code, b.NameAr, b.NameEn, b.IsActive,
+                    [.. items.Where(i => i.ScopeId == b.Id)]))]);
+    }
+}
+
+internal static class AccessQueries
+{
+    public static IQueryable<AssignmentItem> AssignmentsOf(IdentityModuleDbContext db, Guid userId, Guid? assignmentId = null) =>
+        from a in db.Assignments.AsNoTracking()
+        join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+        where a.UserId == userId && (assignmentId == null || a.Id == assignmentId)
+        orderby a.AssignedAt
+        select new AssignmentItem(
+            a.Id, r.Id, r.NameAr, r.NameEn, r.SystemKey, r.IsActive,
+            a.ScopeType == ScopeType.Platform ? AccessLevel.Platform
+                : a.ScopeType == ScopeType.Company ? AccessLevel.Company : AccessLevel.Branch,
+            a.ScopeId, a.AssignedAt);
+
+    /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there.</summary>
+    public static async Task<bool> MayDelegateAsync(ScopeContext scope, Role role, ScopeType scopeType, Guid? scopeId, CancellationToken ct)
+    {
+        IReadOnlySet<string> held = await scope.PermissionsAtAsync(scopeType, scopeType == ScopeType.Branch ? scopeId : null, ct);
+        return held.Contains(IdentityPermissions.AccessAssign) && role.PermissionCodes.All(held.Contains);
+    }
+}
+
+internal sealed class AssignRoleHandler(
+    IdentityModuleDbContext db,
+    ScopeContext scope,
+    IBranchDirectory branches,
+    ICurrentUser currentUser,
+    AccessStamps stamps,
+    SecurityEventWriter events,
+    TimeProvider clock) : ICommandHandler<AssignRoleCommand, AssignmentItem>
+{
+    public async Task<Result<AssignmentItem>> HandleAsync(AssignRoleCommand command, CancellationToken ct = default)
+    {
+        if (!await UserVisibility.IsVisibleAsync(db, scope, command.UserId, IdentityPermissions.UsersView, ct))
+        {
+            return IdentityErrors.UserNotFound;
+        }
+
+        Role? role = await Roles.RoleRules.Visible(db, scope.CompanyId).Include(r => r.Permissions)
+            .SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
+        if (role is null)
+        {
+            return IdentityErrors.RoleNotFound;
+        }
+
+        if (!role.IsActive)
+        {
+            return IdentityErrors.RoleInactive;
+        }
+
+        (ScopeType scopeType, Guid? scopeId) = role.Level switch
+        {
+            ScopeType.Platform => (ScopeType.Platform, (Guid?)null),
+            ScopeType.Company => (ScopeType.Company, scope.CompanyId),
+            _ => (ScopeType.Branch, command.BranchId),
+        };
+
+        if (scopeType == ScopeType.Branch)
+        {
+            if (command.BranchId is not { } branchId)
+            {
+                return IdentityErrors.BranchRequired;
+            }
+
+            if (await branches.GetAsync(branchId, ct) is not { } branch || branch.CompanyId != scope.CompanyId)
+            {
+                return IdentityErrors.DelegationExceedsScope;
+            }
+        }
+
+        if (!await AccessQueries.MayDelegateAsync(scope, role, scopeType, scopeId, ct))
+        {
+            return IdentityErrors.DelegationExceedsScope;
+        }
+
+        if (await db.Assignments.AnyAsync(
+                a => a.UserId == command.UserId && a.RoleId == role.Id && a.ScopeType == scopeType && a.ScopeId == scopeId, ct))
+        {
+            return IdentityErrors.AlreadyAssigned;
+        }
+
+        var assignment = UserRoleAssignment.Create(command.UserId, role.Id, scopeType, scopeId, currentUser.UserId, clock.GetUtcNow());
+        db.Assignments.Add(assignment);
+        events.Record(SecurityEventType.RoleAssigned, command.UserId, scopeType, scopeId, new { roleId = role.Id });
+        await db.SaveChangesAsync(ct);
+        await stamps.BumpUserAsync(command.UserId, ct);
+
+        return await AccessQueries.AssignmentsOf(db, command.UserId, assignment.Id).SingleAsync(ct);
+    }
+}
+
+internal sealed class UnassignRoleHandler(
+    IdentityModuleDbContext db,
+    ScopeContext scope,
+    AccessStamps stamps,
+    SecurityEventWriter events) : ICommandHandler<UnassignRoleCommand>
+{
+    public async Task<Result> HandleAsync(UnassignRoleCommand command, CancellationToken ct = default)
+    {
+        UserRoleAssignment? assignment = await db.Assignments
+            .SingleOrDefaultAsync(a => a.Id == command.AssignmentId && a.UserId == command.UserId, ct);
+        if (assignment is null || !await UserVisibility.IsVisibleAsync(db, scope, command.UserId, IdentityPermissions.UsersView, ct))
+        {
+            return IdentityErrors.AssignmentNotFound;
+        }
+
+        Role role = await db.Roles.Include(r => r.Permissions).SingleAsync(r => r.Id == assignment.RoleId, ct);
+        if (!await AccessQueries.MayDelegateAsync(scope, role, assignment.ScopeType, assignment.ScopeId, ct))
+        {
+            return IdentityErrors.DelegationExceedsScope;
+        }
+
+        if (role.IsPlatformAdministrator && !await OtherActivePlatformAdministratorExistsAsync(assignment, ct))
+        {
+            return IdentityErrors.LastPlatformAdministrator;
+        }
+
+        db.Assignments.Remove(assignment);
+        events.Record(SecurityEventType.RoleUnassigned, command.UserId, assignment.ScopeType, assignment.ScopeId, new { roleId = role.Id });
+        await db.SaveChangesAsync(ct);
+        await stamps.BumpUserAsync(command.UserId, ct);
+        return Result.Success();
+    }
+
+    private Task<bool> OtherActivePlatformAdministratorExistsAsync(UserRoleAssignment removing, CancellationToken ct) =>
+        db.Assignments.AnyAsync(
+            a => a.Id != removing.Id
+                && a.UserId != removing.UserId
+                && a.RoleId == removing.RoleId
+                && db.Users.Any(u => u.Id == a.UserId && u.IsActive),
+            ct);
+}
