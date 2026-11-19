@@ -44,12 +44,12 @@ internal sealed class ListRolesHandler(IdentityModuleDbContext db, IScopeContext
 
         roles = query.Sort switch
         {
-            "-name" => roles.OrderByDescending(r => r.NameEn),
+            "-name" => roles.OrderByDescending(r => r.NameEn).ThenBy(r => r.Id),
             "level" => roles.OrderByDescending(r => r.Level == Domain.Access.ScopeType.Platform)
-                .ThenByDescending(r => r.Level == Domain.Access.ScopeType.Company).ThenBy(r => r.NameEn),
-            "createdAt" => roles.OrderBy(r => r.CreatedAt),
-            "-createdAt" => roles.OrderByDescending(r => r.CreatedAt),
-            _ => roles.OrderByDescending(r => r.IsSystem).ThenBy(r => r.CreatedAt),
+                .ThenByDescending(r => r.Level == Domain.Access.ScopeType.Company).ThenBy(r => r.NameEn).ThenBy(r => r.Id),
+            "createdAt" => roles.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
+            "-createdAt" => roles.OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id),
+            _ => roles.OrderByDescending(r => r.IsSystem).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id),
         };
 
         int total = await roles.CountAsync(ct);

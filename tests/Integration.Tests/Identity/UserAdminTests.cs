@@ -40,6 +40,7 @@ public sealed class UserAdminTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, body.GetProperty("temporaryPassword").ValueKind);
         Guid id = body.GetProperty("user").GetProperty("id").GetGuid();
         Assert.True(body.GetProperty("user").GetProperty("invitationPending").GetBoolean());
+        await factory.Emails.WaitForTokenAsync("noura@masara.test");
         Assert.Single(factory.Emails.Sent, m => m.To == "noura@masara.test");
 
         HttpResponseMessage read = await ahmed.GetAsync(TestApi.Url($"{Users}/{id}"));
@@ -83,7 +84,7 @@ public sealed class UserAdminTests(ApiFactory factory) : IAsyncLifetime
     {
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
         await CreateAsync(ahmed, "Huda", "huda@masara.test", riyadh);
-        string token = factory.Emails.LastTokenFor("huda@masara.test");
+        string token = await factory.Emails.WaitForTokenAsync("huda@masara.test");
 
         using HttpClient anonymous = factory.CreateClient();
         HttpResponseMessage weak = await ResetAsync(anonymous, token, "short");
@@ -103,10 +104,10 @@ public sealed class UserAdminTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
         Guid id = (await (await CreateAsync(ahmed, "Reem", "reem@masara.test", riyadh)).ReadAsync<JsonElement>())
             .GetProperty("user").GetProperty("id").GetGuid();
-        string first = factory.Emails.LastTokenFor("reem@masara.test");
+        string first = await factory.Emails.WaitForTokenAsync("reem@masara.test");
 
         Assert.Equal(HttpStatusCode.NoContent, (await ahmed.PostAsync(TestApi.Url($"{Users}/{id}/resend-invitation"), null)).StatusCode);
-        string second = factory.Emails.LastTokenFor("reem@masara.test");
+        string second = await factory.Emails.WaitForTokenAsync("reem@masara.test", expectedCount: 2);
 
         using HttpClient anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.BadRequest, (await ResetAsync(anonymous, first, NewPassword)).StatusCode);

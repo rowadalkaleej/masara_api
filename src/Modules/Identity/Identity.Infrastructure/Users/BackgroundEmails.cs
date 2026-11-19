@@ -6,8 +6,8 @@ using Microsoft.Extensions.Logging;
 namespace Identity.Infrastructure.Users;
 
 /// <summary>
-/// Emails sent after the request has answered. Forgot-password uses it so a known address and an unknown
-/// one take the same time to answer: the slow part, talking to the mail server, happens later.
+/// Emails sent after the request has answered, so talking to the mail server never slows or fails a
+/// command (and forgot-password takes the same time for a known address and an unknown one).
 /// </summary>
 internal sealed class BackgroundEmails
 {

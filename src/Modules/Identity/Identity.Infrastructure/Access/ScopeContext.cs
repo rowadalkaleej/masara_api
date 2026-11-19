@@ -28,6 +28,11 @@ internal sealed class ScopeContext(
 
     private UserGrants? grants;
     private Dictionary<Guid, BranchSummary>? companyBranches;
+
+    // Effective sets of this request, by branch (Guid.Empty: company-wide). A request asks several times
+    // (endpoint permission, scope decorator, visibility, delegation), and a list over branches asks once
+    // per branch, so each set is built once. Read-only once built.
+    private readonly Dictionary<Guid, HashSet<string>> effective = [];
     private bool loaded;
 
     public Guid CompanyId { get; private set; }
@@ -55,7 +60,7 @@ internal sealed class ScopeContext(
     public async Task<IReadOnlySet<string>> GetPermissionsAsync(CancellationToken ct = default)
     {
         await EnsureLoadedAsync(ct);
-        return grants is null ? new HashSet<string>() : grants.EffectiveAt(CompanyId, ActiveBranchId);
+        return grants is null ? new HashSet<string>() : Effective(ActiveBranchId);
     }
 
     public async Task<bool> CanAccessBranchAsync(Guid branchId, string? permission, CancellationToken ct = default)
@@ -95,7 +100,7 @@ internal sealed class ScopeContext(
         return [.. (await BranchesAsync(ct)).Values
             .Where(b => Allows(g, b, null))
             .OrderBy(b => b.Code, StringComparer.Ordinal)
-            .Select(b => (b, (IReadOnlySet<string>)g.EffectiveAt(CompanyId, b.Id)))];
+            .Select(b => (b, (IReadOnlySet<string>)Effective(b.Id)))];
     }
 
     /// <summary>The caller's permissions at an exact scope, for delegation checks (BR-014): Platform scope
@@ -112,9 +117,9 @@ internal sealed class ScopeContext(
         return scope switch
         {
             Domain.Access.ScopeType.Platform => new HashSet<string>(grants.Platform, StringComparer.Ordinal),
-            Domain.Access.ScopeType.Company => grants.EffectiveAt(CompanyId, null),
+            Domain.Access.ScopeType.Company => Effective(null),
             _ => branchId is { } id && await CanAccessBranchAsync(id, null, ct)
-                ? grants.EffectiveAt(CompanyId, id)
+                ? Effective(id)
                 : new HashSet<string>(),
         };
     }
@@ -131,13 +136,25 @@ internal sealed class ScopeContext(
             return false;
         }
 
-        HashSet<string> effective = g.EffectiveAt(CompanyId, branch.Id);
-        if (!branch.IsActive && !effective.Contains(OrganizationPermissions.BranchesManage))
+        HashSet<string> held = Effective(branch.Id);
+        if (!branch.IsActive && !held.Contains(OrganizationPermissions.BranchesManage))
         {
             return false;
         }
 
-        return permission is null || effective.Contains(permission);
+        return permission is null || held.Contains(permission);
+    }
+
+    private HashSet<string> Effective(Guid? branchId)
+    {
+        Guid key = branchId ?? Guid.Empty;
+        if (!effective.TryGetValue(key, out HashSet<string>? set))
+        {
+            set = grants!.EffectiveAt(CompanyId, branchId);
+            effective[key] = set;
+        }
+
+        return set;
     }
 
     private async Task<Dictionary<Guid, BranchSummary>> BranchesAsync(CancellationToken ct) =>

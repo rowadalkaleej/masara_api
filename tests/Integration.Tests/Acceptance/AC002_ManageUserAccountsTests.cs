@@ -23,7 +23,7 @@ public sealed class AC002_ManageUserAccountsTests(ApiFactory factory) : Acceptan
         Guid khalidId = (await created.ReadAsync<JsonElement>()).GetProperty("user").GetProperty("id").GetGuid();
 
         using HttpClient anonymous = Factory.CreateClient();
-        string token = Factory.Emails.LastTokenFor("khalid@masara.test");
+        string token = await Factory.Emails.WaitForTokenAsync("khalid@masara.test");
         Assert.Equal(HttpStatusCode.NoContent, (await anonymous.PostAsJsonAsync(
             TestApi.Url("/api/v1/identity/auth/reset-password"), new { token, newPassword = NewPassword })).StatusCode);
         using HttpClient khalid = await Factory.SignInAsync("khalid@masara.test", NewPassword);

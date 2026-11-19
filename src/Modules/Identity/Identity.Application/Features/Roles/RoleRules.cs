@@ -16,10 +16,11 @@ namespace Identity.Application.Features.Roles;
 internal static class RoleRules
 {
     /// <summary>Every code exists, each is allowed at <paramref name="level"/>, and the caller holds each one
-    /// they add (BR-014: nobody grants more than they hold).</summary>
+    /// they add (BR-014: nobody grants more than they hold). Roles belong to the company, so what counts is
+    /// what the caller holds company-wide, not what one branch they are working in adds.</summary>
     public static async Task<Result> CheckPermissionsAsync(
         PermissionCatalog catalog,
-        IScopeContext scope,
+        ScopeContext scope,
         ScopeType level,
         IEnumerable<string> requested,
         IEnumerable<string> added,
@@ -38,7 +39,7 @@ internal static class RoleRules
             return IdentityErrors.PermissionsAboveLevel(aboveLevel);
         }
 
-        IReadOnlySet<string> held = await scope.GetPermissionsAsync(ct);
+        IReadOnlySet<string> held = await scope.PermissionsAtAsync(ScopeType.Company, null, ct);
         return added.All(held.Contains) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
     }
 

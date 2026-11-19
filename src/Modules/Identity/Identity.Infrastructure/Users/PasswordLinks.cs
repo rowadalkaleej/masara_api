@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using BuildingBlocks.Behaviors;
 using BuildingBlocks.Email;
 using Identity.Domain.Users;
 using Identity.Infrastructure.Auth;
@@ -12,18 +13,18 @@ namespace Identity.Infrastructure.Users;
 /// <summary>
 /// Issues single-use set-password links (invitation and reset) and emails them in the user's language
 /// (Arabic unless they chose English). The link opens the web app's reset page; only the token's hash is
-/// stored, and earlier unused tokens of the same purpose are spent.
+/// stored, and earlier unused tokens of the same purpose are spent. The email is handed to the background
+/// sender only after the command commits: a slow or failing mail server never holds up or fails the
+/// command, a rolled-back command sends nothing, and a known address answers as fast as an unknown one.
 /// </summary>
 internal sealed class PasswordLinks(
     IdentityModuleDbContext db,
-    IEmailSender email,
     BackgroundEmails background,
+    AfterCommit afterCommit,
     IConfiguration cfg,
     TimeProvider clock)
 {
-    /// <param name="inBackground">Send after the request has answered (forgot-password, so its timing does
-    /// not reveal whether the address exists).</param>
-    public async Task IssueAsync(ApplicationUser user, PasswordTokenPurpose purpose, Guid? issuedBy, CancellationToken ct, bool inBackground = false)
+    public async Task IssueAsync(ApplicationUser user, PasswordTokenPurpose purpose, Guid? issuedBy, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         List<PasswordResetToken> earlier = await db.PasswordResetTokens
@@ -40,13 +41,7 @@ internal sealed class PasswordLinks(
         string baseUrl = (cfg["App:WebBaseUrl"] ?? "http://localhost:4200").TrimEnd('/');
         string link = $"{baseUrl}/auth/reset-password?token={WebUtility.UrlEncode(value)}&purpose={purpose.ToString().ToLowerInvariant()}";
         EmailMessage message = Render(user, purpose, link);
-        if (inBackground)
-        {
-            background.Enqueue(message);
-            return;
-        }
-
-        await email.SendAsync(message, ct);
+        afterCommit.Add(() => background.Enqueue(message));
     }
 
     private static EmailMessage Render(ApplicationUser user, PasswordTokenPurpose purpose, string link)

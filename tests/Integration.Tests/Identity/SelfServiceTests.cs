@@ -107,7 +107,7 @@ public sealed class SelfServiceTests(ApiFactory factory) : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
         Assert.Equal(JsonValueKind.Null, (await reset.ReadAsync<JsonElement>()).GetProperty("temporaryPassword").ValueKind);
-        string token = factory.Emails.LastTokenFor(ApiFactory.Sara);
+        string token = await factory.Emails.WaitForTokenAsync(ApiFactory.Sara);
         using HttpClient anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.NoContent, (await ResetAsync(anonymous, token, NewPassword)).StatusCode);
     }

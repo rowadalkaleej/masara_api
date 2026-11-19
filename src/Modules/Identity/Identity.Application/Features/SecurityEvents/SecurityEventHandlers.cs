@@ -126,6 +126,12 @@ internal sealed class SecurityEventRetentionJob(
     {
         int days = await settings.GetEffectiveAsync<int>(
             IdentitySettings.ActivityRetentionDays, Configuration.Contracts.Settings.SettingScope.Global, ct);
+        if (days <= 0)
+        {
+            // A missing or mistyped setting must never mean "delete the whole log".
+            return;
+        }
+
         DateTimeOffset cutoff = clock.GetUtcNow() - TimeSpan.FromDays(days);
         await db.SecurityEvents.Where(e => e.OccurredAt < cutoff).ExecuteDeleteAsync(ct);
     }

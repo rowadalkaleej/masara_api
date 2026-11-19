@@ -10,6 +10,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
 {
     private const string Roles = "/api/v1/identity/roles";
     private static readonly string[] NewPermissions = ["identity.users.create", "organization.branches.view"];
+    private static readonly string[] CuratorPermissions = ["identity.roles.view", "identity.roles.manage"];
 
     public Task InitializeAsync() => factory.ResetDatabaseAsync();
 
@@ -155,6 +156,40 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("identity.roles.system_locked", await companyLocked.CodeAsync());
         HttpResponseMessage rename = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{companyAdmin}"), new { nameAr = "س", nameEn = "Boss" });
         Assert.Equal("identity.roles.system_locked", await rename.CodeAsync());
+    }
+
+    [Fact]
+    public async Task RolePermissions_AreLimitedToWhatTheEditorHoldsCompanyWide_NotInTheirBranch()
+    {
+        // Sara manages company roles, and holds "create users" only as Riyadh's branch manager.
+        using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
+        string curator = (await (await CreateAsync(ahmed, "Role curator", "company", CuratorPermissions)).ReadAsync<JsonElement>())
+            .GetProperty("id").GetString()!;
+        Guid saraId = await factory.UserIdAsync(ApiFactory.Sara);
+        HttpResponseMessage assigned = await ahmed.PostAsJsonAsync(
+            TestApi.Url($"/api/v1/identity/users/{saraId}/access"), new { roleId = curator });
+        Assert.Equal(HttpStatusCode.Created, assigned.StatusCode);
+
+        using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, await factory.BranchIdAsync("RUH"));
+        HttpResponseMessage beyond = await CreateAsync(sara, "Enroller", "branch", ["identity.users.create"]);
+        HttpResponseMessage within = await CreateAsync(sara, "Viewer", "branch", ["identity.roles.view"]);
+
+        Assert.Equal(HttpStatusCode.Forbidden, beyond.StatusCode);
+        Assert.Equal("identity.delegation.exceeds_scope", await beyond.CodeAsync());
+        Assert.Equal(HttpStatusCode.Created, within.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreatingTheSameRoleTwiceAtOnce_GivesOneRoleAndConflicts()
+    {
+        using HttpClient admin = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
+
+        HttpResponseMessage[] responses = await Task.WhenAll(
+            Enumerable.Range(0, 6).Select(_ => CreateAsync(admin, "Racer", "branch", [])));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.Created), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+        Assert.Equal(1L, await factory.ScalarAsync<long>("select count(*) from identity.roles where \"NameEn\" = 'Racer'"));
     }
 
     [Fact]

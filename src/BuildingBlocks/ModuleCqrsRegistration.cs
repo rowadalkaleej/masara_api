@@ -45,6 +45,7 @@ public static class ModuleCqrsRegistration
         where TContext : DbContext
     {
         services.TryAddScoped<IDomainEventQueue, DomainEventQueue>();
+        services.TryAddScoped<AfterCommit>();
         services.AddScoped<DomainEventDispatcher<TContext>>();
 
         // DomainEventDispatchDecorator now nudges OutboxSignal after every successful command's commit

@@ -49,16 +49,18 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
             users = users.Where(u => db.Assignments.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId));
         }
 
+        // Id last, so rows with equal keys keep one order and paging never repeats or skips a user. Users who
+        // never signed in sort after everyone else in both directions.
         users = query.Sort switch
         {
-            "name" => users.OrderBy(u => u.FullName),
-            "-name" => users.OrderByDescending(u => u.FullName),
+            "name" => users.OrderBy(u => u.FullName).ThenBy(u => u.Id),
+            "-name" => users.OrderByDescending(u => u.FullName).ThenBy(u => u.Id),
             "email" => users.OrderBy(u => u.NormalizedEmail),
             "-email" => users.OrderByDescending(u => u.NormalizedEmail),
-            "lastSignInAt" => users.OrderBy(u => u.LastSignInAt),
-            "-lastSignInAt" => users.OrderByDescending(u => u.LastSignInAt),
-            "createdAt" => users.OrderBy(u => u.CreatedAt),
-            _ => users.OrderByDescending(u => u.CreatedAt),
+            "lastSignInAt" => users.OrderBy(u => u.LastSignInAt == null).ThenBy(u => u.LastSignInAt).ThenBy(u => u.Id),
+            "-lastSignInAt" => users.OrderBy(u => u.LastSignInAt == null).ThenByDescending(u => u.LastSignInAt).ThenBy(u => u.Id),
+            "createdAt" => users.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
+            _ => users.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Id),
         };
 
         int total = await users.CountAsync(ct);

@@ -41,7 +41,7 @@ internal sealed class ForgotPasswordHandler(
             t => t.UserId == user.Id && t.Purpose == PasswordTokenPurpose.Reset && t.CreatedAt > since, ct);
         if (!recent)
         {
-            await links.IssueAsync(user, PasswordTokenPurpose.Reset, issuedBy: null, ct, inBackground: true);
+            await links.IssueAsync(user, PasswordTokenPurpose.Reset, issuedBy: null, ct);
         }
 
         events.Record(SecurityEventType.PasswordResetRequested, user.Id, details: new { sent = !recent });

@@ -19,7 +19,7 @@ namespace Identity.Application.Features.Roles;
 /// <summary>A company role (decision D5), at Company or Branch level, with an initial permission set.</summary>
 internal sealed class CreateRoleHandler(
     IdentityModuleDbContext db,
-    IScopeContext scope,
+    ScopeContext scope,
     ICurrentUser currentUser,
     PermissionCatalog catalog,
     SecurityEventWriter events,
@@ -91,7 +91,7 @@ internal sealed class UpdateRoleHandler(
 /// row change to the audit log, and every user holding the role gets the change on their next request.</summary>
 internal sealed class ReplaceRolePermissionsHandler(
     IdentityModuleDbContext db,
-    IScopeContext scope,
+    ScopeContext scope,
     PermissionCatalog catalog,
     AccessStamps stamps,
     SecurityEventWriter events,

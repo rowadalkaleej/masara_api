@@ -42,7 +42,7 @@ public sealed class HardeningTests(ApiFactory factory) : IAsyncLifetime
             email = "redact@masara.test",
             assignments = new[] { new { roleId = teacher, branchId = (Guid?)riyadh } },
         });
-        string token = factory.Emails.LastTokenFor("redact@masara.test");
+        string token = await factory.Emails.WaitForTokenAsync("redact@masara.test");
         using HttpClient anonymous = factory.CreateClient();
         await anonymous.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/reset-password"), new { token, newPassword = chosen });
         using HttpClient user = await factory.SignInAsync("redact@masara.test", chosen);

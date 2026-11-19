@@ -27,7 +27,7 @@ public sealed partial class CapturingEmailSender : IEmailSender
         return WebUtility.UrlDecode(TokenPattern().Match(message.TextBody).Groups[1].Value);
     }
 
-    /// <summary>Waits for a background email (forgot-password) to <paramref name="to"/>, then returns its token.</summary>
+    /// <summary>Waits for a background email (every set-password link) to <paramref name="to"/>, then returns its token.</summary>
     public async Task<string> WaitForTokenAsync(string to, int expectedCount = 1)
     {
         for (int i = 0; i < 100 && sent.Count(m => string.Equals(m.To, to, StringComparison.OrdinalIgnoreCase)) < expectedCount; i++)
