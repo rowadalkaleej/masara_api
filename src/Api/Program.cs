@@ -46,19 +46,17 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors(CorsPolicies.Default);
 app.UseHttpsRedirection();
-// Authentication before rate limiting, so session-keyed policies can partition by user. Identity adds its
-// session check and active-branch validation between authentication and authorization (B1, B3).
+// Authentication before rate limiting, so session-keyed policies can partition by user. The session check
+// follows authentication: a valid token whose session ended is refused here. Active-branch validation joins
+// it in B3.
 app.UseAuthentication();
+app.UseMiddleware<SessionValidationMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseSerilogRequestLogging();
 
 // Anonymous on purpose: load balancers and orchestrators probe it without credentials.
 app.MapHealthChecks("/health").AllowAnonymous();
-
-// Minimal authenticated "who am I", and a protected route for the host smoke test.
-app.MapGet("/api/me", (ICurrentUser currentUser) => Results.Ok(new { currentUser.UserId, currentUser.SessionId }))
-    .RequireAuthorization();
 
 foreach (IModule module in modules)
 {

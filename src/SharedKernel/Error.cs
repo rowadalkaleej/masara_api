@@ -12,6 +12,19 @@ public record Error
     public string Code { get; }
     public string Description { get; }
     public int? Status { get; }
+
+    /// <summary>Extra machine-readable members for the Problem Details body (for example
+    /// <c>retryAfterSeconds</c> on <c>auth.locked_out</c>). Never secrets or personal data.</summary>
+    public IReadOnlyDictionary<string, object?>? Extensions { get; init; }
+
+    public Error WithExtension(string name, object? value) =>
+        this with
+        {
+            Extensions = new Dictionary<string, object?>(Extensions ?? new Dictionary<string, object?>(), StringComparer.Ordinal)
+            {
+                [name] = value,
+            },
+        };
     public static Error None
         => new(string.Empty, string.Empty, null);
 

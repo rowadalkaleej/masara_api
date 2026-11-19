@@ -56,6 +56,10 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
                 // ones that do call db.Outbox().Enqueue(...) are what this exists for.
                 signal.Nudge();
             }
+            else if (command is ICommitOnFailure)
+            {
+                await transaction.CommitAsync(ct);
+            }
             else
             {
                 await transaction.RollbackAsync(ct);
@@ -88,6 +92,10 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
                 // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the
                 // ones that do call db.Outbox().Enqueue(...) are what this exists for.
                 signal.Nudge();
+            }
+            else if (command is ICommitOnFailure)
+            {
+                await transaction.CommitAsync(ct);
             }
             else
             {

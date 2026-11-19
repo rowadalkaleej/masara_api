@@ -1,0 +1,65 @@
+using System.Text;
+using BuildingBlocks.Messaging;
+using Identity.Contracts.Me;
+
+namespace Identity.Contracts.Auth;
+
+/// <summary>Where a request came from, recorded on sessions and security events.</summary>
+public sealed record ClientInfo(string? IpAddress, string? UserAgent)
+{
+    public static readonly ClientInfo Unknown = new(null, null);
+}
+
+/// <summary>Sign in with email and password (BR-IAM-002). A refused attempt still commits its security
+/// event and failed-attempt count.</summary>
+public sealed record LoginCommand(string Email, string Password, ClientInfo Client)
+    : ICommand<IssuedSession>, ICommitOnFailure
+{
+    // Keeps the password out of anything that prints the record (logs, test output).
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Email = ").Append(Email).Append(", Password = ***, Client = ").Append(Client);
+        return true;
+    }
+}
+
+/// <summary>Exchange the refresh token (from the cookie) for a new access token and a rotated refresh token.
+/// A replayed token's revocation is committed even though the refresh fails.</summary>
+public sealed record RefreshCommand(string RefreshToken, ClientInfo Client)
+    : ICommand<IssuedSession>, ICommitOnFailure
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("RefreshToken = ***, Client = ").Append(Client);
+        return true;
+    }
+}
+
+/// <summary>End the caller's current session.</summary>
+public sealed record LogoutCommand(ClientInfo Client) : ICommand;
+
+/// <summary>
+/// What a successful sign-in or refresh produces. The endpoint puts <see cref="RefreshToken"/> in an
+/// HttpOnly cookie (expiring at <see cref="RefreshTokenExpiresAt"/>) and returns the rest as
+/// <see cref="AuthResponse"/>; the refresh token never appears in a response body.
+/// </summary>
+public sealed record IssuedSession(
+    string AccessToken,
+    DateTimeOffset ExpiresAt,
+    string RefreshToken,
+    DateTimeOffset RefreshTokenExpiresAt,
+    MeResponse User)
+{
+    public AuthResponse ToResponse() => new(AccessToken, ExpiresAt, User);
+
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("AccessToken = ***, ExpiresAt = ").Append(ExpiresAt)
+            .Append(", RefreshToken = ***, User = ").Append(User.Id);
+        return true;
+    }
+}
+
+/// <summary>Body of <c>POST auth/login</c> and <c>POST auth/refresh</c>. The branches the user can switch
+/// between are added in B3.</summary>
+public sealed record AuthResponse(string AccessToken, DateTimeOffset ExpiresAt, MeResponse User);

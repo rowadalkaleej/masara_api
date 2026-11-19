@@ -38,6 +38,11 @@ public static class ResultHttpExtensions
         Error error = result.Error;
         int status = error.Status ?? StatusCodes.Status400BadRequest;
         Dictionary<string, object?> extensions = new() { ["code"] = error.Code };
+        foreach ((string name, object? value) in error.Extensions ?? new Dictionary<string, object?>())
+        {
+            extensions.TryAdd(name, value);
+        }
+
         if (error is ValidationError validationError)
         {
             extensions["errors"] = validationError.Errors

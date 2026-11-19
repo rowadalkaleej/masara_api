@@ -94,8 +94,10 @@ public static class DI
         {
             string[] allowedOrigins = cfg.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
             // Retry-After is exposed so a browser client can read it off a 429 and wait that long.
+            // Credentials are allowed so the refresh cookie travels with auth/* calls from the web app's
+            // origin (listed origins only; never a wildcard).
             corsOptions.AddPolicy(CorsPolicies.Default, policy =>
-                policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod()
+                policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
                     .WithExposedHeaders(HeaderNames.RetryAfter));
         });
 

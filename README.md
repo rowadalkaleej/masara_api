@@ -43,5 +43,10 @@ dotnet tool restore                   # dotnet-ef
 dotnet build Masara.slnx
 dotnet test Masara.slnx               # needs Docker (Testcontainers), or MASARA_TEST_CONNECTION
 dotnet user-secrets set "JwtSettings:Key" "<a long random value>" --project src/Api
-dotnet run --project src/Api          # migrates on start-up in Development
+dotnet user-secrets set "MASARA_SEED_ADMIN_EMAIL" "admin@masara.local" --project src/Api
+dotnet user-secrets set "MASARA_SEED_ADMIN_PASSWORD" "<8+ chars, upper, lower, digit, symbol>" --project src/Api
+dotnet run --project src/Api          # migrates and seeds the platform administrator on start-up in Development
 ```
+
+The administrator is created once (an existing account with that email is left alone). Production refuses to
+start without both `MASARA_SEED_ADMIN_*` values; elsewhere seeding is skipped with a warning.
