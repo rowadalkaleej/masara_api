@@ -17,6 +17,7 @@
     <ProjectReference Include="..\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\Identity.Domain\Identity.Domain.csproj" />
     <ProjectReference Include="..\..\Configuration\Configuration.Contracts\Configuration.Contracts.csproj" />
+    <ProjectReference Include="..\..\Organization\Organization.Contracts\Organization.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,173 @@
+using BuildingBlocks;
+using BuildingBlocks.Scope;
+using Identity.Contracts.Access;
+using Identity.Domain;
+using Identity.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Organization.Contracts;
+using Organization.Contracts.Directory;
+using SharedKernel;
+
+namespace Identity.Infrastructure.Access;
+
+/// <summary>
+/// The real <see cref="IScopeContext"/> (BR-IAM-005, BR-005, BR-006, BR-015): effective permissions are the
+/// union of the user's active roles at Platform scope, in the company, and in the active branch, resolved per
+/// request. Inactive branches are reachable only with <c>organization.branches.manage</c> there (BR-008).
+/// Deactivated users get nothing.
+/// </summary>
+internal sealed class ScopeContext(
+    ICurrentUser currentUser,
+    IdentityModuleDbContext db,
+    IBranchDirectory branches,
+    ICompanyDirectory companies,
+    IMemoryCache cache) : IScopeContext, IScopeContextInitializer
+{
+    private static readonly TimeSpan GrantCacheDuration = TimeSpan.FromMinutes(10);
+
+    private UserGrants? grants;
+    private Dictionary<Guid, BranchSummary>? companyBranches;
+    private bool loaded;
+
+    public Guid CompanyId { get; private set; }
+
+    public Guid? ActiveBranchId { get; private set; }
+
+    public bool MustChangePassword { get; private set; }
+
+    public async Task<Result> InitializeAsync(Guid? activeBranchId, CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        if (activeBranchId is { } branchId)
+        {
+            if (!await CanAccessBranchAsync(branchId, null, ct))
+            {
+                return IdentityErrors.BranchNotAccessible;
+            }
+
+            ActiveBranchId = branchId;
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<IReadOnlySet<string>> GetPermissionsAsync(CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        return grants is null ? new HashSet<string>() : grants.EffectiveAt(CompanyId, ActiveBranchId);
+    }
+
+    public async Task<bool> CanAccessBranchAsync(Guid branchId, string? permission, CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        if (grants is null || !(await BranchesAsync(ct)).TryGetValue(branchId, out BranchSummary? branch))
+        {
+            return false;
+        }
+
+        return Allows(grants, branch, permission);
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetAccessibleBranchIdsAsync(string permission, CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        if (grants is null)
+        {
+            return new HashSet<Guid>();
+        }
+
+        UserGrants g = grants;
+        return (await BranchesAsync(ct)).Values.Where(b => Allows(g, b, permission)).Select(b => b.Id).ToHashSet();
+    }
+
+    /// <summary>Every branch of the company the user may work in, with the effective permissions there (for
+    /// <c>me/branches</c>).</summary>
+    public async Task<IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)>> GetWorkableBranchesAsync(CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        if (grants is null)
+        {
+            return [];
+        }
+
+        UserGrants g = grants;
+        return [.. (await BranchesAsync(ct)).Values
+            .Where(b => Allows(g, b, null))
+            .OrderBy(b => b.Code, StringComparer.Ordinal)
+            .Select(b => (b, (IReadOnlySet<string>)g.EffectiveAt(CompanyId, b.Id)))];
+    }
+
+    private bool Allows(UserGrants g, BranchSummary branch, string? permission)
+    {
+        if (branch.CompanyId != CompanyId || !g.Covers(CompanyId, branch.Id))
+        {
+            return false;
+        }
+
+        HashSet<string> effective = g.EffectiveAt(CompanyId, branch.Id);
+        if (!branch.IsActive && !effective.Contains(OrganizationPermissions.BranchesManage))
+        {
+            return false;
+        }
+
+        return permission is null || effective.Contains(permission);
+    }
+
+    private async Task<Dictionary<Guid, BranchSummary>> BranchesAsync(CancellationToken ct) =>
+        companyBranches ??= (await branches.GetAllAsync(CompanyId, ct)).ToDictionary(b => b.Id);
+
+    private async Task EnsureLoadedAsync(CancellationToken ct)
+    {
+        if (loaded)
+        {
+            return;
+        }
+
+        loaded = true;
+        if (currentUser.UserId is not { } userId)
+        {
+            return;
+        }
+
+        var user = await db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.IsActive, u.AccessStamp, u.MustChangePassword })
+            .SingleOrDefaultAsync(ct);
+        if (user is null || !user.IsActive)
+        {
+            return;
+        }
+
+        MustChangePassword = user.MustChangePassword;
+        // Release 1 has one company. One small indexed read per request; not cached across requests, so a
+        // re-seeded database (tests) never sees a stale id.
+        CompanyId = (await companies.GetDefaultAsync(ct))?.Id ?? Guid.Empty;
+        grants = await cache.GetOrCreateAsync(
+            $"identity:grants:{userId:N}:{user.AccessStamp:N}",
+            entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = GrantCacheDuration;
+                return LoadGrantsAsync(userId, ct);
+            });
+    }
+
+    private async Task<UserGrants> LoadGrantsAsync(Guid userId, CancellationToken ct)
+    {
+        var rows = await (
+            from a in db.Assignments.AsNoTracking()
+            join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+            where a.UserId == userId && r.IsActive
+            from p in db.RolePermissions.AsNoTracking().Where(p => p.RoleId == r.Id).DefaultIfEmpty()
+            select new { a.ScopeType, a.ScopeId, Code = (string?)p!.PermissionCode })
+            .ToListAsync(ct);
+
+        UserGrants result = new();
+        foreach (var row in rows)
+        {
+            result.Add(row.ScopeType, row.ScopeId, row.Code);
+        }
+
+        return result;
+    }
+}

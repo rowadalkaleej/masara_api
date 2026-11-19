@@ -77,7 +77,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             Assembly.Load("Configuration.Infrastructure"),
         ]);
         using IServiceScope scope = Services.CreateScope();
-        foreach (IModule module in modules)
+        foreach (IModule module in modules.OrderBy(m => m.SeedOrder))
         {
             await module.SeedAsync(scope.ServiceProvider);
         }

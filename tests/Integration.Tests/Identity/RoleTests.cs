@@ -1,0 +1,179 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Integration.Tests.Identity;
+
+/// <summary>B2: permission catalog, system roles, role administration (BR-IAM-003, BR-IAM-004, AC-004).</summary>
+[Collection(ApiCollection.Name)]
+public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
+{
+    private const string Roles = "/api/v1/identity/roles";
+    private static readonly string[] NewPermissions = ["identity.users.create", "organization.branches.view"];
+
+    public Task InitializeAsync() => factory.ResetDatabaseAsync();
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Catalog_GroupsEveryModulesPermissions()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+
+        JsonElement catalog = await (await admin.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
+
+        string[] modules = [.. catalog.GetProperty("modules").EnumerateArray().Select(m => m.GetProperty("module").GetString()!)];
+        Assert.Equal(["audit", "configuration", "identity", "organization"], modules.Order());
+        string[] codes = [.. catalog.GetProperty("modules").EnumerateArray()
+            .SelectMany(m => m.GetProperty("groups").EnumerateArray())
+            .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
+            .Select(p => p.GetProperty("code").GetString()!)];
+        Assert.Contains("identity.roles.manage", codes);
+        Assert.Contains("configuration.settings.update_global", codes);
+    }
+
+    [Fact]
+    public async Task SixSystemRoles_AreSeeded_AndSeedingTwiceChangesNothing()
+    {
+        long roles = await factory.ScalarAsync<long>("select count(*) from identity.roles");
+        long permissions = await factory.ScalarAsync<long>("select count(*) from identity.role_permissions");
+
+        await factory.SeedAsync();
+
+        Assert.Equal(6L, roles);
+        Assert.Equal(roles, await factory.ScalarAsync<long>("select count(*) from identity.roles"));
+        Assert.Equal(permissions, await factory.ScalarAsync<long>("select count(*) from identity.role_permissions"));
+        Assert.Equal(1L, await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments"));
+    }
+
+    [Fact]
+    public async Task CompanyAdministrator_HoldsNoPlatformPermission()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+        Guid companyAdmin = await factory.RoleIdAsync("company_admin");
+
+        JsonElement role = await (await admin.GetAsync(TestApi.Url($"{Roles}/{companyAdmin}"))).ReadAsync<JsonElement>();
+
+        string[] codes = [.. role.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!)];
+        Assert.Contains("identity.roles.manage", codes);
+        Assert.DoesNotContain("configuration.settings.update_global", codes);
+    }
+
+    [Fact]
+    public async Task CreateRole_ThenDuplicateName_Is409()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+
+        HttpResponseMessage created = await CreateAsync(admin, "Therapist", "branch", ["identity.users.view"]);
+        HttpResponseMessage duplicate = await CreateAsync(admin, " therapist ", "company", []);
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        JsonElement body = await created.ReadAsync<JsonElement>();
+        Assert.Equal("branch", body.GetProperty("level").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("identity.roles.name_taken", await duplicate.CodeAsync());
+        Assert.Equal(1L, await factory.ScalarAsync<long>("select count(*) from identity.security_events where \"Type\" = 'RoleCreated'"));
+    }
+
+    [Fact]
+    public async Task BranchRole_CannotHoldACompanyLevelPermission_NorAnUnknownOne()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+
+        HttpResponseMessage level = await CreateAsync(admin, "Too much", "branch", ["identity.roles.manage"]);
+        HttpResponseMessage unknown = await CreateAsync(admin, "Typo", "branch", ["identity.users.veiw"]);
+        HttpResponseMessage platform = await CreateAsync(admin, "Platform-ish", "platform", []);
+
+        Assert.Equal("identity.roles.permission_level", await level.CodeAsync());
+        Assert.Equal("identity.roles.permission_unknown", await unknown.CodeAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, platform.StatusCode);
+    }
+
+    [Fact]
+    public async Task ReplacingPermissions_IsRecorded_InAuditLog_SecurityEvents_AndRoleHistory()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+        JsonElement role = await (await CreateAsync(admin, "Coordinator", "branch", ["identity.users.view"])).ReadAsync<JsonElement>();
+        string id = role.GetProperty("id").GetString()!;
+
+        HttpResponseMessage replaced = await admin.PutAsJsonAsync(
+            TestApi.Url($"{Roles}/{id}/permissions"),
+            new { permissions = NewPermissions });
+
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        JsonElement after = await replaced.ReadAsync<JsonElement>();
+        Assert.Equal(["identity.users.create", "organization.branches.view"],
+            after.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.NotEqual(role.GetProperty("version").GetUInt32(), after.GetProperty("version").GetUInt32());
+
+        // One Create per initial code, then one Delete and two Creates.
+        Assert.Equal(1L, await factory.ScalarAsync<long>(
+            "select count(*) from shared.audit_logs where entity_name = 'RolePermission' and action = 3"));
+        string details = await factory.ScalarAsync<string>(
+            "select \"Details\"::text from identity.security_events where \"Type\" = 'RolePermissionsChanged'");
+        Assert.Contains("identity.users.view", details, StringComparison.Ordinal);
+
+        JsonElement history = await (await admin.GetAsync(TestApi.Url($"{Roles}/{id}/history"))).ReadAsync<JsonElement>();
+        Assert.True(history.GetProperty("totalCount").GetInt32() >= 5);
+    }
+
+    [Fact]
+    public async Task StaleVersion_Is409()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+        JsonElement role = await (await CreateAsync(admin, "Nurse", "branch", [])).ReadAsync<JsonElement>();
+        string id = role.GetProperty("id").GetString()!;
+        uint version = role.GetProperty("version").GetUInt32();
+
+        HttpResponseMessage first = await PutWithVersionAsync(admin, id, version, "School Nurse");
+        HttpResponseMessage second = await PutWithVersionAsync(admin, id, version, "Nurse 2");
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.NotNull(first.Headers.ETag);
+        Assert.Equal("common.concurrency_conflict", await second.CodeAsync());
+    }
+
+    [Fact]
+    public async Task Deactivating_KeepsTheRole_AndSystemRolesAreProtected()
+    {
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+        JsonElement role = await (await CreateAsync(admin, "Driver", "branch", [])).ReadAsync<JsonElement>();
+        string id = role.GetProperty("id").GetString()!;
+        Guid companyAdmin = await factory.RoleIdAsync("company_admin");
+        Guid platformAdmin = await factory.RoleIdAsync("platform_admin");
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync(TestApi.Url($"{Roles}/{id}/deactivate"), null)).StatusCode);
+        JsonElement inactive = await (await admin.GetAsync(TestApi.Url($"{Roles}?status=inactive"))).ReadAsync<JsonElement>();
+        Assert.Equal(id, Assert.Single(inactive.GetProperty("items").EnumerateArray()).GetProperty("id").GetString());
+
+        HttpResponseMessage protectedRole = await admin.PostAsync(TestApi.Url($"{Roles}/{companyAdmin}/deactivate"), null);
+        Assert.Equal("identity.roles.cannot_deactivate", await protectedRole.CodeAsync());
+        HttpResponseMessage locked = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{platformAdmin}/permissions"), new { permissions = Array.Empty<string>() });
+        Assert.Equal("identity.roles.system_locked", await locked.CodeAsync());
+        HttpResponseMessage companyLocked = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{companyAdmin}/permissions"), new { permissions = Array.Empty<string>() });
+        Assert.Equal("identity.roles.system_locked", await companyLocked.CodeAsync());
+        HttpResponseMessage rename = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{companyAdmin}"), new { nameAr = "س", nameEn = "Boss" });
+        Assert.Equal("identity.roles.system_locked", await rename.CodeAsync());
+    }
+
+    [Fact]
+    public async Task ListingRoles_NeedsAuthentication()
+    {
+        using HttpClient anonymous = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(TestApi.Url(Roles))).StatusCode);
+    }
+
+    private static Task<HttpResponseMessage> CreateAsync(HttpClient client, string nameEn, string level, string[] permissions) =>
+        client.PostAsJsonAsync(TestApi.Url(Roles), new { nameAr = "دور " + nameEn, nameEn, level, permissions });
+
+    private static Task<HttpResponseMessage> PutWithVersionAsync(HttpClient client, string id, uint version, string nameEn)
+    {
+        HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url($"{Roles}/{id}"))
+        {
+            Content = JsonContent.Create(new { nameAr = "ممرض", nameEn }),
+        };
+        request.Headers.IfMatch.Add(new System.Net.Http.Headers.EntityTagHeaderValue($"\"{version}\""));
+        return client.SendAsync(request);
+    }
+}

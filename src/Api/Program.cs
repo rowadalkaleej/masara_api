@@ -47,10 +47,11 @@ app.UseExceptionHandler();
 app.UseCors(CorsPolicies.Default);
 app.UseHttpsRedirection();
 // Authentication before rate limiting, so session-keyed policies can partition by user. The session check
-// follows authentication: a valid token whose session ended is refused here. Active-branch validation joins
-// it in B3.
+// follows authentication: a valid token whose session ended is refused here; then the active branch
+// (X-Branch-Id) is validated and the request's scope fixed, before any permission check.
 app.UseAuthentication();
 app.UseMiddleware<SessionValidationMiddleware>();
+app.UseMiddleware<ScopeContextMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 app.UseSerilogRequestLogging();
@@ -71,7 +72,7 @@ if (app.Configuration.GetValue<bool>(DatabaseMigrator.EnabledKey))
 // Idempotent by contract (see IModule.SeedAsync), so safe on every startup.
 using (IServiceScope seedScope = app.Services.CreateScope())
 {
-    foreach (IModule module in modules)
+    foreach (IModule module in modules.OrderBy(m => m.SeedOrder))
     {
         await module.SeedAsync(seedScope.ServiceProvider);
     }

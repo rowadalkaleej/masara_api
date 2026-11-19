@@ -1,6 +1,8 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Organization.Domain.Branches;
+using Organization.Domain.Companies;
 
 namespace Organization.Infrastructure.Persistence;
 
@@ -13,6 +15,9 @@ namespace Organization.Infrastructure.Persistence;
 internal sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options) : DbContext(options)
 {
     public const string Schema = "organization";
+
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Branch> Branches => Set<Branch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

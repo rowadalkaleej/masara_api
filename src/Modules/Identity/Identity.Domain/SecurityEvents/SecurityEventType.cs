@@ -21,6 +21,8 @@ internal enum SecurityEventType
     RoleCreated,
     RoleDeactivated,
     AccessRevokedByAdmin,
+    RoleActivated,
+    RoleUpdated,
 }
 
 /// <summary>The <c>reason</c> recorded on <see cref="SecurityEventType.LoginFailed"/>.</summary>

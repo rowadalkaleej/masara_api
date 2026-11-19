@@ -14,6 +14,13 @@ internal sealed class GlobalExceptionHandler(
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
+        // Two writers raced past the version check: the same answer as a stale If-Match.
+        if (exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            await SharedKernel.Result.Failure(BuildingBlocks.Concurrency.ConcurrencyErrors.Conflict).ToProblem().ExecuteAsync(httpContext);
+            return true;
+        }
+
         logger.LogError(exception, "An unhandled exception occurred");
 
         // BadHttpRequestException (for example a body over the size limit) is raised by the framework

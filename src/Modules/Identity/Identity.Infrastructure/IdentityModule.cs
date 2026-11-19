@@ -6,7 +6,11 @@ using Configuration.Contracts.Settings;
 using Identity.Contracts;
 using Identity.Contracts.Sessions;
 using Identity.Domain.Users;
+using BuildingBlocks.Scope;
+using Identity.Contracts.Access;
+using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Auth;
+using Identity.Infrastructure.Permissions;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Seeding;
 using Identity.Infrastructure.Sessions;
@@ -14,6 +18,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Identity.Infrastructure;
 
@@ -52,11 +57,21 @@ internal sealed class IdentityModule : IModule
         services.AddScoped<IdentitySeeder>();
 
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, IdentityPermissions.All));
+        services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(AuditPermissions.Module, AuditPermissions.All));
+        services.AddSingleton<PermissionCatalog>();
+        services.AddScoped<AccessStamps>();
+        services.AddScoped<SecurityEvents.SecurityEventWriter>();
 
         services.AddSingleton<ISettingDefinitionProvider, IdentitySettings>();
 
         var application = Assembly.Load("Identity.Application");
         services.AddModuleCqrs<IdentityModuleDbContext>(application);
+
+        // The real scope: replaces the deny-all fallback AddModuleCqrs registers. One instance per request
+        // serves both the scope questions and the middleware that initializes it.
+        services.AddScoped<ScopeContext>();
+        services.Replace(ServiceDescriptor.Scoped<IScopeContext>(sp => sp.GetRequiredService<ScopeContext>()));
+        services.AddScoped<IScopeContextInitializer>(sp => sp.GetRequiredService<ScopeContext>());
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
@@ -67,6 +82,9 @@ internal sealed class IdentityModule : IModule
 
     public IEndpointRouteBuilder MapEndpoints(IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(IdentityModule).Assembly);
+
+    /// <summary>After Organization: demo assignments refer to its branches.</summary>
+    public int SeedOrder => 10;
 
     public Task SeedAsync(IServiceProvider services, CancellationToken ct = default) =>
         services.GetRequiredService<IdentitySeeder>().SeedAsync(ct);

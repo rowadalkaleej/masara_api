@@ -25,4 +25,8 @@ public interface IModule
     /// override it.
     /// </summary>
     Task SeedAsync(IServiceProvider services, CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>Seeding runs in ascending order: a module whose seed data refers to another module's (Identity's
+    /// demo assignments refer to Organization's branches) seeds after it. Default 0.</summary>
+    int SeedOrder => 0;
 }

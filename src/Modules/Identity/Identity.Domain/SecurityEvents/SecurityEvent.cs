@@ -39,7 +39,9 @@ internal sealed class SecurityEvent
         Guid? sessionId = null,
         IPAddress? ipAddress = null,
         string? userAgent = null,
-        object? details = null) =>
+        object? details = null,
+        string? scopeType = null,
+        Guid? scopeId = null) =>
         new()
         {
             Id = Guid.CreateVersion7(),
@@ -49,6 +51,8 @@ internal sealed class SecurityEvent
             TargetUserId = targetUserId,
             TargetEmail = targetEmail,
             SessionId = sessionId,
+            ScopeType = scopeType,
+            ScopeId = scopeId,
             IpAddress = ipAddress,
             UserAgent = userAgent is { Length: > Sessions.UserSession.UserAgentMaxLength }
                 ? userAgent[..Sessions.UserSession.UserAgentMaxLength]

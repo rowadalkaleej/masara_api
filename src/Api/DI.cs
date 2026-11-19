@@ -82,6 +82,11 @@ public static class DI
         services.AddSingleton<IAuthorizationHandler, ScopedPermissionAuthorizationHandler>();
         services.AddSingleton<IAuthorizationHandler, ScopedAnyPermissionAuthorizationHandler>();
 
+        // Enums travel as camelCase strings ("branch", "loginFailed"), per the API conventions.
+        services.ConfigureHttpJsonOptions(options =>
+            options.SerializerOptions.Converters.Add(
+                new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
+
         services.AddExceptionHandler<GlobalExceptionHandler>();
         // Adds traceId to every Problem Details body, including the ones built from Result failures.
         services.AddProblemDetails();
@@ -98,7 +103,7 @@ public static class DI
             // origin (listed origins only; never a wildcard).
             corsOptions.AddPolicy(CorsPolicies.Default, policy =>
                 policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
-                    .WithExposedHeaders(HeaderNames.RetryAfter));
+                    .WithExposedHeaders(HeaderNames.RetryAfter, HeaderNames.ETag));
         });
 
         // The real client IP behind a reverse proxy, for the IP-keyed rate limits. Only proxies named

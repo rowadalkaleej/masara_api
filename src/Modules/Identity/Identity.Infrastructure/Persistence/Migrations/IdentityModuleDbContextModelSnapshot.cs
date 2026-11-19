@@ -17,7 +17,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261119104938_InitialIdentity";
+    public override string LastMigrationId => "20261119111332_AddRolesAndAssignments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -199,6 +199,162 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Identity.Domain.Access.UserRoleAssignment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AssignedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AssignedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ScopeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ScopeType")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RoleId");
+
+                b.HasIndex("ScopeType", "ScopeId");
+
+                var index = b.HasIndex("UserId", "RoleId", "ScopeType", "ScopeId")
+                    .IsUnique()
+                    .HasDatabaseName("ux_user_role_assignments_user_role_scope");
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("user_role_assignments", "identity", t =>
+                    {
+                        t.HasCheckConstraint("ck_user_role_assignments_scope_id", "(\"ScopeType\" = 'Platform') = (\"ScopeId\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_user_role_assignments_scope_type", "\"ScopeType\" IN ('Platform', 'Company', 'Branch')");
+                    });
+            });
+
+        modelBuilder.Entity("Identity.Domain.Roles.Role", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("DeactivatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DeactivatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsSystem")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Level")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("NormalizedName")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<Guid?>("OwnerScopeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("OwnerScopeType")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<DateTimeOffset?>("PermissionsUpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("SystemKey")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("Id");
+
+                b.HasIndex("IsActive");
+
+                b.HasIndex("SystemKey")
+                    .IsUnique()
+                    .HasDatabaseName("ux_roles_system_key");
+
+                var index = b.HasIndex("OwnerScopeType", "OwnerScopeId", "NormalizedName")
+                    .IsUnique()
+                    .HasDatabaseName("ux_roles_owner_name");
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("roles", "identity", t =>
+                    {
+                        t.HasCheckConstraint("ck_roles_level", "\"Level\" IN ('Platform', 'Company', 'Branch')");
+
+                        t.HasCheckConstraint("ck_roles_owner_scope_id", "(\"OwnerScopeType\" = 'Platform') = (\"OwnerScopeId\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_roles_owner_scope_type", "\"OwnerScopeType\" IN ('Platform', 'Company')");
+
+                        t.HasCheckConstraint("ck_roles_platform_level_owner", "\"Level\" <> 'Platform' OR \"OwnerScopeType\" = 'Platform'");
+                    });
+            });
+
+        modelBuilder.Entity("Identity.Domain.Roles.RolePermission", b =>
+            {
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("PermissionCode")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.HasKey("RoleId", "PermissionCode");
+
+                b.HasIndex("PermissionCode");
+
+                b.ToTable("role_permissions", "identity");
+            });
+
         modelBuilder.Entity("Identity.Domain.SecurityEvents.SecurityEvent", b =>
             {
                 b.Property<Guid>("Id")
@@ -260,7 +416,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("security_events", "identity", t =>
                     {
-                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin')");
+                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated')");
                     });
             });
 
@@ -344,7 +500,8 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("Masara:NotAudited", true);
 
                 b.Property<Guid>("AccessStamp")
-                    .HasColumnType("uuid");
+                    .HasColumnType("uuid")
+                    .HasAnnotation("Masara:NotAudited", true);
 
                 b.Property<string>("ConcurrencyStamp")
                     .IsConcurrencyToken()
@@ -523,6 +680,30 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("user_tokens", "identity");
             });
 
+        modelBuilder.Entity("Identity.Domain.Access.UserRoleAssignment", b =>
+            {
+                b.HasOne("Identity.Domain.Roles.Role", null)
+                    .WithMany()
+                    .HasForeignKey("RoleId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Identity.Domain.Users.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Roles.RolePermission", b =>
+            {
+                b.HasOne("Identity.Domain.Roles.Role", null)
+                    .WithMany("Permissions")
+                    .HasForeignKey("RoleId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Identity.Domain.Sessions.UserSession", b =>
             {
                 b.HasOne("Identity.Domain.Users.ApplicationUser", null)
@@ -557,6 +738,11 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Roles.Role", b =>
+            {
+                b.Navigation("Permissions");
             });
 #pragma warning restore 612, 618
     }

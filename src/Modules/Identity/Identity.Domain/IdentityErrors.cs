@@ -26,4 +26,34 @@ internal static class IdentityErrors
 
     public static readonly Error UserNotFound =
         Error.NotFound("identity.users.not_found", "The user was not found.");
+
+    public static readonly Error BranchNotAccessible =
+        Error.Forbidden("identity.scope.branch_not_accessible", "You cannot work in this branch.");
+
+    public static readonly Error PasswordChangeRequired =
+        Error.Forbidden("identity.auth.password_change_required", "Change your password to continue.");
+
+    /// <summary>The caller tried to grant permissions, or act in a scope, beyond their own (BR-014).</summary>
+    public static readonly Error DelegationExceedsScope =
+        Error.Forbidden("identity.delegation.exceeds_scope", "You cannot grant more access than you hold.");
+
+    public static readonly Error RoleNotFound =
+        Error.NotFound("identity.roles.not_found", "The role was not found.");
+
+    public static readonly Error RoleNameTaken =
+        Error.Conflict("identity.roles.name_taken", "A role with this name already exists.");
+
+    public static Error UnknownPermissions(IEnumerable<string> codes) =>
+        Error.BadRequest("identity.roles.permission_unknown", "One or more permissions do not exist.")
+            .WithExtension("permissions", codes.ToArray());
+
+    public static Error PermissionsAboveLevel(IEnumerable<string> codes) =>
+        Error.BadRequest("identity.roles.permission_level", "One or more permissions cannot be held at this role's level.")
+            .WithExtension("permissions", codes.ToArray());
+
+    public static readonly Error SystemRoleLocked =
+        Error.Conflict("identity.roles.system_locked", "This system role cannot be changed.");
+
+    public static readonly Error RoleCannotBeDeactivated =
+        Error.Conflict("identity.roles.cannot_deactivate", "This role cannot be deactivated.");
 }
