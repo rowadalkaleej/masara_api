@@ -2,6 +2,8 @@ using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Web;
 using Configuration.Contracts;
+using Configuration.Contracts.Settings;
+using Configuration.Infrastructure.Settings;
 using Configuration.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -22,6 +24,8 @@ internal sealed class ConfigurationModule : IModule
         services.AddModuleDbContext<ConfigurationDbContext>(cfg);
 
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, ConfigurationPermissions.All));
+
+        services.AddSingleton<ISettingsReader, DefaultsOnlySettingsReader>();
 
         services.AddModuleCqrs<ConfigurationDbContext>(Assembly.Load("Configuration.Application"));
 

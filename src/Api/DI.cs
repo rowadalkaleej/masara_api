@@ -6,6 +6,8 @@ using System.Text;
 using System.Threading.RateLimiting;
 using BuildingBlocks;
 using BuildingBlocks.Auditing;
+using BuildingBlocks.Email;
+using BuildingBlocks.Files;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
@@ -27,6 +29,11 @@ public static class DI
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
 
+        // One clock for the whole host; handlers take TimeProvider so tests can move time (lockout, expiry).
+        services.AddSingleton(TimeProvider.System);
+        services.AddEmail(cfg);
+        services.AddFileStorage(cfg);
+
         // Singleton to match AuditSaveChangesInterceptor, which consumes it (see AddModuleDbContext).
         // ORDER matters: Program.cs runs AddApi before the module loop, so this wins over the TryAdd'd
         // NullAuditContextAccessor every module registers. Reverse them and audit loses every actor.
@@ -47,8 +54,12 @@ public static class DI
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
+            {
+                // Claims keep their JWT names (sub, sid): no remapping to the long WS-* URIs.
+                options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
+                    NameClaimType = JwtRegisteredClaimNames.Sub,
                     ValidateIssuer = true,
                     ValidIssuer = cfg["JwtSettings:Issuer"],
                     ValidateAudience = true,
@@ -60,16 +71,19 @@ public static class DI
 
                     // Pinned: the token's header must not pick the algorithm it is verified with.
                     ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
-                });
+                };
+            });
 
         // Deny by default: an endpoint that declares no authorization at all requires an authenticated
         // user instead of being silently anonymous. Anonymous routes say .AllowAnonymous() explicitly.
         services.AddAuthorization(options =>
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
-        services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
-        services.AddSingleton<IAuthorizationHandler, AnyPermissionAuthorizationHandler>();
+        // Permissions are resolved per request for the active branch (IScopeContext), never read from the token.
+        services.AddSingleton<IAuthorizationHandler, ScopedPermissionAuthorizationHandler>();
+        services.AddSingleton<IAuthorizationHandler, ScopedAnyPermissionAuthorizationHandler>();
 
         services.AddExceptionHandler<GlobalExceptionHandler>();
+        // Adds traceId to every Problem Details body, including the ones built from Result failures.
         services.AddProblemDetails();
 
         services.AddOpenApi(options =>
@@ -130,8 +144,7 @@ public static class DI
             // Change-password/logout, per signed-in user, falling back to IP.
             AddFixedWindow(options, cfg, windowSeconds, RateLimitPolicies.AuthSession, "AuthSession", 10, httpContext =>
                 httpContext.User.Identity?.IsAuthenticated == true
-                && (httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                    ?? httpContext.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value) is { } userId
+                && httpContext.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value is { } userId
                     ? $"user:{userId}"
                     : ClientIp(httpContext));
 

@@ -1,18 +1,40 @@
 namespace BuildingBlocks;
 
 /// <summary>
-/// One module's registered permission strings. A list of strings, no ASP.NET involved — this is why it
-/// lives in <c>BuildingBlocks</c> rather than <c>BuildingBlocks.Web</c>: <c>Identity.Contracts</c>'
-/// <c>IPermissionCatalog</c> collects these from every module to seed roles and drive the role-admin
-/// UI. Identity knows the strings, never their meaning.
+/// One module's permission catalog entries. No ASP.NET involved, which is why it lives in
+/// <c>BuildingBlocks</c>: Identity aggregates every module's entries into its permission catalog to seed
+/// roles and drive the Role Permissions screen. Identity knows the codes, never their meaning.
 /// </summary>
 public interface IModulePermissions
 {
     string Module { get; }
-    IReadOnlyList<string> Permissions { get; }
+    IReadOnlyList<PermissionDefinition> Permissions { get; }
 }
 
-/// <summary>Trivial default implementation — every module's registration is the same one-liner
-/// (<c>new ModulePermissionsSet("Identity", [...])</c>), so it lives here once rather than being
-/// redeclared privately per module.</summary>
-public sealed record ModulePermissionsSet(string Module, IReadOnlyList<string> Permissions) : IModulePermissions;
+/// <summary>Every module's registration is the same one-liner, so the implementation lives here once.</summary>
+public sealed record ModulePermissionsSet(string Module, IReadOnlyList<PermissionDefinition> Permissions) : IModulePermissions;
+
+/// <summary>
+/// The lowest organizational level at which a role may hold a permission. A Branch-level role cannot
+/// contain a Company-level permission such as <c>organization.branches.create</c> (BR-IAM-004).
+/// </summary>
+public enum PermissionLevel
+{
+    Branch = 0,
+    Company = 1,
+    Platform = 2,
+}
+
+/// <summary>
+/// One permission: a lowercase dotted code (<c>identity.users.view</c>) and its minimum level. The group
+/// (<c>users</c>) and the translation key (<c>permissions.identity.users.view</c>) are derived from the code
+/// so they cannot drift from it.
+/// </summary>
+public sealed record PermissionDefinition(string Code, PermissionLevel MinimumLevel)
+{
+    public string Module => Code.Split('.')[0];
+
+    public string Group => Code.Split('.') is { Length: > 2 } parts ? parts[1] : Module;
+
+    public string LabelKey => "permissions." + Code;
+}

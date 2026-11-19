@@ -1,3 +1,5 @@
+using BuildingBlocks;
+
 namespace Configuration.Contracts;
 
 /// <summary>
@@ -9,5 +11,5 @@ public static class ConfigurationPermissions
 {
     public const string Module = "configuration";
 
-    public static IReadOnlyList<string> All { get; } = [];
+    public static IReadOnlyList<PermissionDefinition> All { get; } = [];
 }

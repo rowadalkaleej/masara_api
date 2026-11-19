@@ -9,8 +9,9 @@ minimal APIs, EF Core on PostgreSQL), one deployable host with one module per bu
 src/
   Api/                      composition root: discovers modules, auth, OpenAPI, middleware
   SharedKernel/             Entity, Result/Error, domain event contracts
-  BuildingBlocks/           CQRS pipeline, domain events, outbox/inbox, audit, jobs (no ASP.NET Core)
-  BuildingBlocks.Web/       IModule, IEndpoint, module discovery, permission authorization
+  BuildingBlocks/           CQRS pipeline, branch scope checks, domain events, outbox/inbox, audit, jobs,
+                            email, file storage (no ASP.NET Core)
+  BuildingBlocks.Web/       IModule, IEndpoint, module discovery, scoped permission authorization
   Modules/<Module>/
     <Module>.Contracts      the only public surface other modules may use
     <Module>.Domain         entities and domain events (depends on SharedKernel only)
@@ -18,6 +19,7 @@ src/
     <Module>.Infrastructure IModule registration, DbContext, endpoints
 tests/
   Architecture.Tests        module boundary and layering rules
+  BuildingBlocks.UnitTests  decorators, authorization handlers, problem details, file storage
   Integration.Tests         boots the real host
   Modules/<Module>.{UnitTests,Application.Tests,Infrastructure.Tests}
 ```
@@ -36,8 +38,10 @@ Modules: **Identity** (`identity` schema), **Organization** (`organization`), **
 ## Commands
 
 ```
+docker compose up -d                  # PostgreSQL on :5433, Mailpit on :1025 (UI :8025)
+dotnet tool restore                   # dotnet-ef
 dotnet build Masara.slnx
-dotnet test Masara.slnx
+dotnet test Masara.slnx               # needs Docker (Testcontainers), or MASARA_TEST_CONNECTION
 dotnet user-secrets set "JwtSettings:Key" "<a long random value>" --project src/Api
-dotnet run --project src/Api
+dotnet run --project src/Api          # migrates on start-up in Development
 ```

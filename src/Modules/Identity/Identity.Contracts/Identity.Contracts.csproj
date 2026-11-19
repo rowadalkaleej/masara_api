@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\Configuration\Configuration.Contracts\Configuration.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

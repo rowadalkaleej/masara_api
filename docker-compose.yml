@@ -1,0 +1,22 @@
+# Local development services. `docker compose up -d`, then `dotnet run --project src/Api`.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: masara
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - masara-pg:/var/lib/postgresql/data
+
+  # Catches every email the API sends (invitations, password resets). Web UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  masara-pg:

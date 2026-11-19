@@ -3,6 +3,7 @@ using BuildingBlocks.Behaviors;
 using BuildingBlocks.DomainEvents;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Scope;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,8 +14,9 @@ namespace BuildingBlocks;
 
 /// <summary>
 /// Registers one module's CQRS pipeline: handler implementations found in <paramref name="assembly"/>,
-/// wrapped in Validation → Logging → DomainEventDispatch, in that order (innermost to outermost) —
-/// so a failing validator short-circuits before the handler runs, and domain events dispatch only
+/// wrapped in Scope → Validation → Logging → DomainEventDispatch, in that order (innermost to outermost) —
+/// so a failing validator short-circuits before the scope check and the handler run, a caller outside the
+/// targeted branch gets 404 before the handler runs, and domain events dispatch only
 /// after the whole chain, including logging, has reported success. Query handlers get the same
 /// Validation → Logging pair (they raise no domain events, so there is no dispatch decorator), so a
 /// query's validator runs exactly like a command's.
@@ -54,6 +56,10 @@ public static class ModuleCqrsRegistration
         // module still shares the exact same OutboxProcessor-observed signal.
         services.TryAddSingleton<OutboxSignal>();
 
+        // Until Identity registers the real implementation (Replace, not TryAdd), nothing is permitted.
+        services.TryAddScoped<IScopeContext, DenyAllScopeContext>();
+        List<Type> messageTypes = [];
+
         services.Scan(scan => scan.FromAssemblies(assembly)
             .AddClasses(classes => classes.AssignableTo(typeof(ICommandHandler<>)), publicOnly: false)
                 .AsImplementedInterfaces()
@@ -78,6 +84,12 @@ public static class ModuleCqrsRegistration
                 Type definition = handlerInterface.GetGenericTypeDefinition();
                 Type[] genericArgs = handlerInterface.GetGenericArguments();
 
+                if (definition == typeof(ICommandHandler<>) || definition == typeof(ICommandHandler<,>)
+                    || definition == typeof(IQueryHandler<,>))
+                {
+                    messageTypes.Add(genericArgs[0]);
+                }
+
                 if (definition == typeof(ICommandHandler<>))
                 {
                     DecorateCommandHandlerNoResponse<TContext>(services, genericArgs[0]);
@@ -93,6 +105,9 @@ public static class ModuleCqrsRegistration
             }
         }
 
+        // A message with a BranchId that skipped the scope marker would let one branch read another's data.
+        ScopeRegistrationCheck.ThrowIfInvalid(messageTypes);
+
         return services;
     }
 
@@ -101,6 +116,7 @@ public static class ModuleCqrsRegistration
     {
         Type serviceType = typeof(ICommandHandler<>).MakeGenericType(tCommand);
 
+        services.Decorate(serviceType, typeof(ScopeDecorator.CommandHandler<>).MakeGenericType(tCommand));
         services.Decorate(serviceType, typeof(ValidationDecorator.CommandHandler<>).MakeGenericType(tCommand));
         services.Decorate(serviceType, typeof(LoggingDecorator.CommandHandler<>).MakeGenericType(tCommand));
         services.Decorate(
@@ -114,6 +130,7 @@ public static class ModuleCqrsRegistration
     {
         Type serviceType = typeof(ICommandHandler<,>).MakeGenericType(tCommand, tResponse);
 
+        services.Decorate(serviceType, typeof(ScopeDecorator.CommandHandler<,>).MakeGenericType(tCommand, tResponse));
         services.Decorate(serviceType, typeof(ValidationDecorator.CommandHandler<,>).MakeGenericType(tCommand, tResponse));
         services.Decorate(serviceType, typeof(LoggingDecorator.CommandHandler<,>).MakeGenericType(tCommand, tResponse));
         services.Decorate(
@@ -125,6 +142,7 @@ public static class ModuleCqrsRegistration
     {
         Type serviceType = typeof(IQueryHandler<,>).MakeGenericType(tQuery, tResponse);
 
+        services.Decorate(serviceType, typeof(ScopeDecorator.QueryHandler<,>).MakeGenericType(tQuery, tResponse));
         services.Decorate(serviceType, typeof(ValidationDecorator.QueryHandler<,>).MakeGenericType(tQuery, tResponse));
         services.Decorate(serviceType, typeof(LoggingDecorator.QueryHandler<,>).MakeGenericType(tQuery, tResponse));
     }

@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Validation;
 using FluentValidation;
 using FluentValidation.Results;
 using SharedKernel;
@@ -88,5 +89,8 @@ internal sealed class ValidationDecorator
         return [.. validationFailures];
     }
     private static ValidationError CreateValidationError(ValidationFailure[] validationFailures) =>
-        new([.. validationFailures.Select(f => Error.BadRequest(f.PropertyName, f.ErrorMessage))]);
+        new([.. validationFailures.Select(f => new FieldError(
+            ValidationErrorCodes.ToFieldName(f.PropertyName),
+            ValidationErrorCodes.ToCode(f.ErrorCode),
+            f.ErrorMessage))]);
 }

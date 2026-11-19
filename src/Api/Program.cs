@@ -46,7 +46,8 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseCors(CorsPolicies.Default);
 app.UseHttpsRedirection();
-// Authentication before rate limiting, so session-keyed policies can partition by user.
+// Authentication before rate limiting, so session-keyed policies can partition by user. Identity adds its
+// session check and active-branch validation between authentication and authorization (B1, B3).
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
@@ -56,12 +57,17 @@ app.UseSerilogRequestLogging();
 app.MapHealthChecks("/health").AllowAnonymous();
 
 // Minimal authenticated "who am I", and a protected route for the host smoke test.
-app.MapGet("/api/me", (ICurrentUser currentUser) => Results.Ok(new { currentUser.UserId }))
+app.MapGet("/api/me", (ICurrentUser currentUser) => Results.Ok(new { currentUser.UserId, currentUser.SessionId }))
     .RequireAuthorization();
 
 foreach (IModule module in modules)
 {
     module.MapEndpoints(app);
+}
+
+if (app.Configuration.GetValue<bool>(DatabaseMigrator.EnabledKey))
+{
+    await DatabaseMigrator.MigrateAsync(app.Services);
 }
 
 // Idempotent by contract (see IModule.SeedAsync), so safe on every startup.

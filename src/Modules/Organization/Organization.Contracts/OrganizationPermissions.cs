@@ -1,3 +1,5 @@
+using BuildingBlocks;
+
 namespace Organization.Contracts;
 
 /// <summary>
@@ -9,5 +11,5 @@ public static class OrganizationPermissions
 {
     public const string Module = "organization";
 
-    public static IReadOnlyList<string> All { get; } = [];
+    public static IReadOnlyList<PermissionDefinition> All { get; } = [];
 }

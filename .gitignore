@@ -495,3 +495,6 @@ $RECYCLE.BIN/
 
 # DEP-1: the VPS secrets file never belongs in git.
 deploy/.env
+
+# Local file storage (profile images, logos) in development
+App_Data/

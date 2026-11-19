@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: |
+          dotnet restore Masara.slnx
+          dotnet tool restore
+
+      - name: Build
+        run: dotnet build Masara.slnx --no-restore -c Release
+
+      # Integration tests start PostgreSQL with Testcontainers (Docker is available on the runner).
+      - name: Test
+        run: dotnet test Masara.slnx --no-build -c Release
+
+      # A model change without a migration fails the build. Add a line per module once it has migrations.
+      - name: Check for missing migrations
+        run: |
+          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
+            --context SharedDbContext --project src/BuildingBlocks --startup-project src/Api

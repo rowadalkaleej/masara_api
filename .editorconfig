@@ -315,3 +315,8 @@ dotnet_diagnostic.CA1001.severity = none
 # CA1859: Use concrete types when possible for improved performance
 # Test helpers return the interface the code under test takes, on purpose; the gain is irrelevant here.
 dotnet_diagnostic.CA1859.severity = none
+
+# EF Core migrations are generated code: analyzers and style rules do not apply.
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
