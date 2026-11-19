@@ -13,3 +13,33 @@ public sealed record MeResponse(
     string? PreferredLanguage,
     bool HasProfileImage,
     bool MustChangePassword);
+
+/// <summary>The signed-in user edits their own name, phone and preferred language. The email is changed only
+/// by an administrator.</summary>
+public sealed record UpdateMeCommand(string FullName, string? PhoneNumber, string? PreferredLanguage) : ICommand<MeResponse>;
+
+/// <summary>Replace the profile image. The type is detected from the bytes (PNG, JPEG or WebP), never from the
+/// file name; at most <see cref="MaxBytes"/>.</summary>
+public sealed record SetMyImageCommand(byte[] Content) : ICommand<MeResponse>
+{
+    public const int MaxBytes = 2 * 1024 * 1024;
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Content = ").Append(Content.Length).Append(" bytes");
+        return true;
+    }
+}
+
+public sealed record RemoveMyImageCommand : ICommand<MeResponse>;
+
+/// <summary>The signed-in user's profile image, or not found.</summary>
+public sealed record GetMyImageQuery : IQuery<ProfileImage>;
+
+public sealed record ProfileImage(Stream Content, string ContentType);
+
+/// <summary>The signed-in user's live sessions, the current one flagged.</summary>
+public sealed record ListMySessionsQuery : IQuery<IReadOnlyList<Users.SessionItem>>;
+
+/// <summary>End one of the caller's own sessions, for example on a lost device.</summary>
+public sealed record RevokeMySessionCommand(Guid SessionId) : ICommand;

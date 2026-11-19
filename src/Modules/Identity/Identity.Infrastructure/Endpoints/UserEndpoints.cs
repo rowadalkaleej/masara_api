@@ -62,6 +62,14 @@ internal sealed class UserEndpoints : IEndpoint
                 EndpointResults.NoContent(await h.HandleAsync(new ResendInvitationCommand(id), ct)))
             .RequirePermission(IdentityPermissions.UsersUpdate).WithName("Identity.ResendInvitation");
 
+        users.MapPost("/{id:guid}/reset-password", async (Guid id, [FromBody] AdminResetRequest? body, HttpContext http, ICommandHandler<ResetUserPasswordCommand, AdminPasswordReset> h, CancellationToken ct) =>
+            {
+                Result<AdminPasswordReset> result = await h.HandleAsync(new ResetUserPasswordCommand(id, body?.SendLink ?? true), ct);
+                http.Response.Headers.CacheControl = "no-store";
+                return EndpointResults.Ok(result);
+            })
+            .RequirePermission(IdentityPermissions.UsersResetPassword).WithName("Identity.ResetUserPassword");
+
         users.MapGet("/{id:guid}/sessions", async (Guid id, IQueryHandler<ListUserSessionsQuery, IReadOnlyList<SessionItem>> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new ListUserSessionsQuery(id), ct)))
             .RequirePermission(IdentityPermissions.SessionsManage).WithName("Identity.ListUserSessions");
@@ -86,6 +94,8 @@ internal sealed class UserEndpoints : IEndpoint
         string? PreferredLanguage,
         IReadOnlyList<InitialAssignment>? Assignments,
         bool? SendInvitation);
+
+    internal sealed record AdminResetRequest(bool? SendLink);
 
     internal sealed record UpdateUserRequest(string? FullName, string? Email, string? PhoneNumber, string? PreferredLanguage);
 

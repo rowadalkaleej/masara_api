@@ -313,3 +313,47 @@ internal sealed class RevokeUserAccessHandler(
         return Result.Success();
     }
 }
+
+/// <summary>An administrator resets a user's password: every session ends at once. With a link the current
+/// password keeps working until the user sets a new one; without, a temporary password replaces it and must
+/// be changed at the next sign-in.</summary>
+internal sealed class ResetUserPasswordHandler(
+    IdentityModuleDbContext db,
+    ScopeContext scope,
+    ICurrentUser currentUser,
+    IPasswordHasher<ApplicationUser> hasher,
+    PasswordLinks links,
+    SessionRevoker sessions,
+    SecurityEventWriter events) : ICommandHandler<ResetUserPasswordCommand, AdminPasswordReset>
+{
+    public async Task<Result<AdminPasswordReset>> HandleAsync(ResetUserPasswordCommand command, CancellationToken ct = default)
+    {
+        ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.Id == command.UserId, ct);
+        if (user is null || !await UserVisibility.CanManageAsync(db, scope, user.Id, IdentityPermissions.UsersResetPassword, ct))
+        {
+            return IdentityErrors.UserNotFound;
+        }
+
+        if (!user.IsActive)
+        {
+            return IdentityErrors.UserInactive;
+        }
+
+        string? temporaryPassword = null;
+        if (command.SendLink)
+        {
+            await links.IssueAsync(user, PasswordTokenPurpose.Reset, currentUser.UserId, ct);
+            user.RotateSecurityStamp();
+        }
+        else
+        {
+            temporaryPassword = PasswordPolicy.GenerateTemporary();
+            user.SetTemporaryPassword(hasher.HashPassword(user, temporaryPassword));
+        }
+
+        await sessions.RevokeAllAsync(user.Id, currentUser.UserId, SessionRevokeReason.ByAdmin, null, ct);
+        events.Record(SecurityEventType.PasswordResetByAdmin, user.Id, details: new { link = command.SendLink });
+        await db.SaveChangesAsync(ct);
+        return new AdminPasswordReset(temporaryPassword);
+    }
+}

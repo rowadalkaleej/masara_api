@@ -92,3 +92,16 @@ public sealed record RevokeUserSessionCommand(Guid UserId, Guid SessionId) : ICo
 public sealed record RevokeUserAccessCommand(Guid UserId) : ICommand;
 
 public sealed record GetUserHistoryQuery(Guid UserId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<AuditEntry>>;
+
+/// <summary>An administrator resets a user's password (<c>identity.users.reset_password</c>): every session
+/// ends; either a reset link is emailed or a temporary password is returned once.</summary>
+public sealed record ResetUserPasswordCommand(Guid UserId, bool SendLink = true) : ICommand<AdminPasswordReset>;
+
+public sealed record AdminPasswordReset(string? TemporaryPassword)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("TemporaryPassword = ").Append(TemporaryPassword is null ? "null" : "***");
+        return true;
+    }
+}

@@ -109,6 +109,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("JwtSettings:Audience", Audience);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting(BackgroundLoops.EnabledKey, "false");
+        builder.UseSetting("Files:Local:Root", Path.Combine(Path.GetTempPath(), "masara-integration-files"));
         builder.UseSetting("MASARA_SEED_ADMIN_EMAIL", AdminEmail);
         builder.UseSetting("MASARA_SEED_ADMIN_PASSWORD", AdminPassword);
         builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);

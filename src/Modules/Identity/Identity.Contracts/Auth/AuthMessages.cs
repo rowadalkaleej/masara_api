@@ -84,3 +84,7 @@ public sealed record ChangePasswordCommand(string CurrentPassword, string NewPas
         return true;
     }
 }
+
+/// <summary>Ask for a reset link. Always accepted, whether or not the email belongs to an active user, so the
+/// response never tells who has an account; the email goes out in the background.</summary>
+public sealed record ForgotPasswordCommand(string Email, ClientInfo Client) : ICommand;

@@ -94,4 +94,16 @@ internal static class IdentityErrors
 
     public static readonly Error AssignmentRequired =
         Error.BadRequest("identity.users.assignment_required", "Give the new user at least one role you may assign.");
+
+    public static readonly Error UserInactive =
+        Error.Conflict("identity.users.inactive", "The user is deactivated. Activate the account first.");
+
+    public static readonly Error ImageType =
+        Error.BadRequest("identity.me.image_type", "The image must be a PNG, JPEG or WebP file.");
+
+    public static readonly Error ImageTooLarge =
+        Error.BadRequest("identity.me.image_too_large", "The image must be 2 MB or smaller.");
+
+    public static readonly Error ImageNotFound =
+        Error.NotFound("identity.me.image_not_found", "There is no profile image.");
 }

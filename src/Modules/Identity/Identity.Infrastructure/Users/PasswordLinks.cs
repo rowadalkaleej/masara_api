@@ -17,10 +17,13 @@ namespace Identity.Infrastructure.Users;
 internal sealed class PasswordLinks(
     IdentityModuleDbContext db,
     IEmailSender email,
+    BackgroundEmails background,
     IConfiguration cfg,
     TimeProvider clock)
 {
-    public async Task IssueAsync(ApplicationUser user, PasswordTokenPurpose purpose, Guid? issuedBy, CancellationToken ct)
+    /// <param name="inBackground">Send after the request has answered (forgot-password, so its timing does
+    /// not reveal whether the address exists).</param>
+    public async Task IssueAsync(ApplicationUser user, PasswordTokenPurpose purpose, Guid? issuedBy, CancellationToken ct, bool inBackground = false)
     {
         DateTimeOffset now = clock.GetUtcNow();
         List<PasswordResetToken> earlier = await db.PasswordResetTokens
@@ -36,7 +39,14 @@ internal sealed class PasswordLinks(
 
         string baseUrl = (cfg["App:WebBaseUrl"] ?? "http://localhost:4200").TrimEnd('/');
         string link = $"{baseUrl}/auth/reset-password?token={WebUtility.UrlEncode(value)}&purpose={purpose.ToString().ToLowerInvariant()}";
-        await email.SendAsync(Render(user, purpose, link), ct);
+        EmailMessage message = Render(user, purpose, link);
+        if (inBackground)
+        {
+            background.Enqueue(message);
+            return;
+        }
+
+        await email.SendAsync(message, ct);
     }
 
     private static EmailMessage Render(ApplicationUser user, PasswordTokenPurpose purpose, string link)

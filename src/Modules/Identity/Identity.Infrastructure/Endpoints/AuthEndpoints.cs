@@ -11,8 +11,8 @@ using SharedKernel;
 
 namespace Identity.Infrastructure.Endpoints;
 
-/// <summary><c>POST auth/login</c>, <c>auth/refresh</c>, <c>auth/logout</c>, <c>auth/reset-password</c> and
-/// <c>auth/change-password</c> (BR-IAM-002).</summary>
+/// <summary><c>POST auth/login</c>, <c>auth/refresh</c>, <c>auth/logout</c>, <c>auth/forgot-password</c>,
+/// <c>auth/reset-password</c> and <c>auth/change-password</c> (BR-IAM-002).</summary>
 internal sealed class AuthEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -39,10 +39,28 @@ internal sealed class AuthEndpoints : IEndpoint
             .RequireRateLimiting(RateLimitPolicies.AuthLogin)
             .WithName("Identity.ResetPassword");
 
+        // Always 202, known address or not.
+        group.MapPost("/forgot-password", ForgotPasswordAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.ForgotPassword");
+
         group.MapPost("/change-password", ChangePasswordAsync)
             .RequireAuthorization()
             .RequireRateLimiting(RateLimitPolicies.AuthSession)
             .WithName("Identity.ChangePassword");
+    }
+
+    internal sealed record ForgotPasswordRequest(string? Email);
+
+    private static async Task<IResult> ForgotPasswordAsync(
+        [FromBody] ForgotPasswordRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<ForgotPasswordCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(new ForgotPasswordCommand(request.Email ?? string.Empty, Client(http)), ct);
+        return result.IsSuccess ? TypedResults.Accepted((string?)null) : result.ToProblem();
     }
 
     internal sealed record ResetPasswordRequest(string? Token, string? NewPassword);
