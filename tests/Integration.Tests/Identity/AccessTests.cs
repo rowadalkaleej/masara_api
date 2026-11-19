@@ -32,7 +32,7 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
     {
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
-        Guid saraId = await UserIdAsync(ApiFactory.Sara);
+        Guid saraId = await factory.UserIdAsync(ApiFactory.Sara);
 
         JsonElement access = await (await ahmed.GetAsync(TestApi.Url($"/api/v1/identity/users/{saraId}/access"))).ReadAsync<JsonElement>();
         Assert.Equal(["JED", "RUH"], access.GetProperty("branches").EnumerateArray().Select(b => b.GetProperty("code").GetString()));
@@ -60,7 +60,7 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(["JED", "RUH"], page.GetProperty("items").EnumerateArray().Select(b => b.GetProperty("code").GetString()));
 
         // Ahmed has no branch assignment, so a branch manager cannot see him at all.
-        Guid ahmedId = await UserIdAsync(ApiFactory.Ahmed);
+        Guid ahmedId = await factory.UserIdAsync(ApiFactory.Ahmed);
         Assert.Equal(HttpStatusCode.NotFound, (await sara.GetAsync(TestApi.Url($"/api/v1/identity/users/{ahmedId}/access"))).StatusCode);
     }
 
@@ -82,7 +82,7 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
         Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url("/api/v1/identity/me/permissions"))).StatusCode);
-        Guid saraId = await UserIdAsync(ApiFactory.Sara);
+        Guid saraId = await factory.UserIdAsync(ApiFactory.Sara);
         JsonElement access = await (await ahmed.GetAsync(TestApi.Url($"/api/v1/identity/users/{saraId}/access"))).ReadAsync<JsonElement>();
         string assignmentId = access.GetProperty("branches").EnumerateArray()
             .Single(b => b.GetProperty("code").GetString() == "RUH")
@@ -115,7 +115,7 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
     public async Task BR014_SaraDelegatesOnlyWithinHerOwnScope()
     {
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
-        Guid mohamedId = await UserIdAsync(ApiFactory.Mohamed);
+        Guid mohamedId = await factory.UserIdAsync(ApiFactory.Mohamed);
         Guid companyAdmin = await factory.RoleIdAsync("company_admin");
         Guid teacher = await factory.RoleIdAsync("teacher");
 
@@ -134,7 +134,7 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
     public async Task BranchRole_NeedsABranch()
     {
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
-        Guid mohamedId = await UserIdAsync(ApiFactory.Mohamed);
+        Guid mohamedId = await factory.UserIdAsync(ApiFactory.Mohamed);
 
         HttpResponseMessage response = await AssignAsync(ahmed, mohamedId, await factory.RoleIdAsync("teacher"), null);
 
@@ -145,7 +145,7 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
     public async Task TheLastPlatformAdministrator_CannotBeUnassigned()
     {
         using HttpClient admin = await factory.SignInAsAdminAsync();
-        Guid adminId = await UserIdAsync(ApiFactory.AdminEmail);
+        Guid adminId = await factory.UserIdAsync(ApiFactory.AdminEmail);
         JsonElement access = await (await admin.GetAsync(TestApi.Url($"/api/v1/identity/users/{adminId}/access"))).ReadAsync<JsonElement>();
         string assignmentId = access.GetProperty("platform")[0].GetProperty("id").GetString()!;
 
@@ -162,7 +162,4 @@ public sealed class AccessTests(ApiFactory factory) : IAsyncLifetime
 
     private static Task<HttpResponseMessage> AssignAsync(HttpClient client, Guid userId, Guid roleId, Guid? branchId) =>
         client.PostAsJsonAsync(TestApi.Url($"/api/v1/identity/users/{userId}/access"), new { roleId, branchId });
-
-    private Task<Guid> UserIdAsync(string email) =>
-        factory.ScalarAsync<Guid>("select \"Id\" from identity.users where \"NormalizedEmail\" = upper(@email)", ("email", email));
 }

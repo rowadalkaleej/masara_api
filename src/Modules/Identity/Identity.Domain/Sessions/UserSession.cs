@@ -102,4 +102,7 @@ internal sealed class UserSession
 
     private static string? Truncate(string? userAgent) =>
         userAgent is { Length: > UserAgentMaxLength } ? userAgent[..UserAgentMaxLength] : userAgent;
+
+    /// <summary>The user changed their own password in this session: it survives the new security stamp.</summary>
+    public void AdoptSecurityStamp(string securityStamp) => SecurityStamp = securityStamp;
 }

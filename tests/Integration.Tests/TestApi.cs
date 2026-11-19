@@ -71,6 +71,9 @@ internal static class TestApi
     public static async Task<Guid> BranchIdAsync(this ApiFactory factory, string code) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from organization.branches where \"Code\" = @code", ("code", code));
 
+    public static async Task<Guid> UserIdAsync(this ApiFactory factory, string email) =>
+        await factory.ScalarAsync<Guid>("select \"Id\" from identity.users where \"NormalizedEmail\" = upper(@email)", ("email", email));
+
     public static async Task<Guid> RoleIdAsync(this ApiFactory factory, string systemKey) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from identity.roles where \"SystemKey\" = @key", ("key", systemKey));
 }

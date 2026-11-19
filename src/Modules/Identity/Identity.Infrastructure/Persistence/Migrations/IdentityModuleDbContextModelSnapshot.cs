@@ -17,7 +17,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261119111332_AddRolesAndAssignments";
+    public override string LastMigrationId => "20261119112622_AddPasswordResetTokens";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -590,6 +590,13 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(256)
                     .HasColumnType("character varying(256)");
 
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.HasKey("Id");
 
                 b.HasIndex("IsActive")
@@ -614,6 +621,50 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
 
                 b.ToTable("users", "identity");
+            });
+
+        modelBuilder.Entity("Identity.Domain.Users.PasswordResetToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("IssuedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<byte[]>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("bytea");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ExpiresAt");
+
+                b.HasIndex("TokenHash")
+                    .IsUnique();
+
+                b.HasIndex("UserId", "UsedAt");
+
+                b.ToTable("password_reset_tokens", "identity", t =>
+                    {
+                        t.HasCheckConstraint("ck_password_reset_tokens_purpose", "\"Purpose\" IN ('Reset', 'Invite')");
+                    });
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
@@ -705,6 +756,15 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Identity.Domain.Sessions.UserSession", b =>
+            {
+                b.HasOne("Identity.Domain.Users.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Users.PasswordResetToken", b =>
             {
                 b.HasOne("Identity.Domain.Users.ApplicationUser", null)
                     .WithMany()

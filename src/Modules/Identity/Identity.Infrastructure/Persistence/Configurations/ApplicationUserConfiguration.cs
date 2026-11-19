@@ -29,6 +29,7 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.Property(u => u.LastSignInAt).IsNotAudited();
         // A cache key, bumped set-based for every user of a changed role; the cause is audited on the role.
         builder.Property(u => u.AccessStamp).IsNotAudited();
+        builder.Property(u => u.Version).IsRowVersion().IsNotAudited();
 
         // Identity maps NormalizedEmail as a plain index; the sign-in identifier must be unique.
         builder.HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName("ux_users_normalized_email");

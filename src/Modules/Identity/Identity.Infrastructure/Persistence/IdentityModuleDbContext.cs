@@ -26,6 +26,7 @@ internal sealed class IdentityModuleDbContext(DbContextOptions<IdentityModuleDbC
     public DbSet<UserSession> Sessions => Set<UserSession>();
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<Role> Roles => Set<Role>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<UserRoleAssignment> Assignments => Set<UserRoleAssignment>();
     public DbSet<BuildingBlocks.Auditing.AuditLog> AuditLogs => Set<BuildingBlocks.Auditing.AuditLog>();

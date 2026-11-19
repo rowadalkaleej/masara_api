@@ -117,5 +117,69 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
 
     public void BumpAccessStamp() => AccessStamp = Guid.CreateVersion7();
 
+    /// <summary>PostgreSQL <c>xmin</c>; the API's <c>version</c>.</summary>
+    public uint Version { get; private set; }
+
+    public void UpdateProfile(string fullName, string? phoneNumber, string? preferredLanguage)
+    {
+        FullName = fullName.Trim();
+        PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+        PreferredLanguage = string.IsNullOrWhiteSpace(preferredLanguage) ? null : preferredLanguage.Trim().ToLowerInvariant();
+    }
+
+    /// <summary>The sign-in identifier changes; the new address is unconfirmed until a link sent to it is used.</summary>
+    public void ChangeEmail(string email)
+    {
+        string trimmed = email.Trim();
+        if (string.Equals(NormalizeEmail(trimmed), NormalizedEmail, StringComparison.Ordinal))
+        {
+            Email = trimmed;
+            UserName = trimmed;
+            return;
+        }
+
+        Email = trimmed;
+        UserName = trimmed;
+        NormalizedEmail = NormalizeEmail(trimmed);
+        NormalizedUserName = NormalizedEmail;
+        EmailConfirmed = false;
+    }
+
+    public void SetProfileImage(string? key) => ProfileImageKey = key;
+
+    /// <summary>A new security stamp ends every session started before it (the per-request check compares
+    /// stamps): password change or reset, admin revoke.</summary>
+    public void RotateSecurityStamp() => SecurityStamp = NewStamp();
+
+    /// <summary>A password set through an invitation or reset link: the address is proven, the lockout
+    /// cleared, every earlier session ended.</summary>
+    public void CompletePasswordReset(string passwordHash)
+    {
+        PasswordHash = passwordHash;
+        MustChangePassword = false;
+        EmailConfirmed = true;
+        AccessFailedCount = 0;
+        LockoutEnd = null;
+        RotateSecurityStamp();
+    }
+
+    /// <summary>A temporary password chosen by an administrator: it must be changed at the next sign-in.</summary>
+    public void SetTemporaryPassword(string passwordHash)
+    {
+        PasswordHash = passwordHash;
+        MustChangePassword = true;
+        AccessFailedCount = 0;
+        LockoutEnd = null;
+        RotateSecurityStamp();
+    }
+
+    /// <summary>The user changed their own password: other sessions end, the current one is kept by the caller.</summary>
+    public void ChangePassword(string passwordHash)
+    {
+        PasswordHash = passwordHash;
+        MustChangePassword = false;
+        RotateSecurityStamp();
+    }
+
     private static string NewStamp() => Guid.NewGuid().ToString("N");
 }

@@ -71,4 +71,27 @@ internal static class IdentityErrors
 
     public static readonly Error LastPlatformAdministrator =
         Error.Conflict("identity.access.last_platform_admin", "At least one active platform administrator must remain.");
+
+    public static readonly Error EmailTaken =
+        Error.Conflict("identity.users.email_taken", "Another user already uses this email.");
+
+    public static readonly Error CannotDeactivateSelf =
+        Error.Conflict("identity.users.cannot_deactivate_self", "You cannot deactivate your own account.");
+
+    public static readonly Error SessionNotFound =
+        Error.NotFound("identity.sessions.not_found", "The session was not found.");
+
+    /// <summary>Unknown, used or expired invitation or reset link: one error for all three.</summary>
+    public static readonly Error InvalidResetToken =
+        Error.BadRequest("auth.reset_token_invalid", "This link is no longer valid. Ask for a new one.");
+
+    public static readonly Error WrongCurrentPassword =
+        Error.BadRequest("auth.current_password_invalid", "The current password is incorrect.");
+
+    public static Error WeakPassword(IEnumerable<string> codes) =>
+        Error.BadRequest("auth.password_policy", "The password does not meet the password policy.")
+            .WithExtension("rules", codes.ToArray());
+
+    public static readonly Error AssignmentRequired =
+        Error.BadRequest("identity.users.assignment_required", "Give the new user at least one role you may assign.");
 }

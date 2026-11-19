@@ -11,7 +11,8 @@ using SharedKernel;
 
 namespace Identity.Infrastructure.Endpoints;
 
-/// <summary><c>POST auth/login</c>, <c>auth/refresh</c>, <c>auth/logout</c> (BR-IAM-002).</summary>
+/// <summary><c>POST auth/login</c>, <c>auth/refresh</c>, <c>auth/logout</c>, <c>auth/reset-password</c> and
+/// <c>auth/change-password</c> (BR-IAM-002).</summary>
 internal sealed class AuthEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -31,6 +32,43 @@ internal sealed class AuthEndpoints : IEndpoint
         group.MapPost("/logout", LogoutAsync)
             .RequireRateLimiting(RateLimitPolicies.AuthSession)
             .WithName("Identity.Logout");
+
+        // Invitation and reset links: anonymous, and as strictly limited as sign-in.
+        group.MapPost("/reset-password", ResetPasswordAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.ResetPassword");
+
+        group.MapPost("/change-password", ChangePasswordAsync)
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.AuthSession)
+            .WithName("Identity.ChangePassword");
+    }
+
+    internal sealed record ResetPasswordRequest(string? Token, string? NewPassword);
+
+    internal sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
+    private static async Task<IResult> ResetPasswordAsync(
+        [FromBody] ResetPasswordRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<ResetPasswordCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(
+            new ResetPasswordCommand(request.Token ?? string.Empty, request.NewPassword ?? string.Empty, Client(http)), ct);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
+    }
+
+    private static async Task<IResult> ChangePasswordAsync(
+        [FromBody] ChangePasswordRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<ChangePasswordCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(
+            new ChangePasswordCommand(request.CurrentPassword ?? string.Empty, request.NewPassword ?? string.Empty, Client(http)), ct);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
     }
 
     internal sealed record LoginRequest(string? Email, string? Password);

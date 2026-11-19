@@ -63,3 +63,24 @@ public sealed record IssuedSession(
 /// <summary>Body of <c>POST auth/login</c> and <c>POST auth/refresh</c>. The branches the user can switch
 /// between are added in B3.</summary>
 public sealed record AuthResponse(string AccessToken, DateTimeOffset ExpiresAt, MeResponse User);
+
+/// <summary>Set a password from an invitation or reset link (anonymous). Spends the token, confirms the
+/// email, ends every session.</summary>
+public sealed record ResetPasswordCommand(string Token, string NewPassword, ClientInfo Client) : ICommand
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Token = ***, NewPassword = ***, Client = ").Append(Client);
+        return true;
+    }
+}
+
+/// <summary>The signed-in user changes their password: the current session stays, every other one ends.</summary>
+public sealed record ChangePasswordCommand(string CurrentPassword, string NewPassword, ClientInfo Client) : ICommand
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("CurrentPassword = ***, NewPassword = ***, Client = ").Append(Client);
+        return true;
+    }
+}

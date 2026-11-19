@@ -34,6 +34,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// back to the real time, because the JWT handler validates lifetimes against the real clock.</summary>
     public MutableClock Clock { get; } = new();
 
+    /// <summary>Every email the host sent since the last <see cref="ResetDatabaseAsync"/>.</summary>
+    public CapturingEmailSender Emails { get; } = new();
+
     private readonly PostgreSqlContainer? container =
         Environment.GetEnvironmentVariable("MASARA_TEST_CONNECTION") is { Length: > 0 }
             ? null
@@ -67,6 +70,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         });
         await respawner.ResetAsync(connection);
         Clock.Reset();
+        Emails.Clear();
         await SeedAsync();
     }
 
@@ -110,7 +114,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);
         // Every test signs in from the same address; the rate-limit test sets its own low limit.
         builder.UseSetting("RateLimiting:AuthLogin:PermitLimit", "100000");
-        builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(Clock));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<BuildingBlocks.Email.IEmailSender>(Emails);
+        });
     }
 }
 

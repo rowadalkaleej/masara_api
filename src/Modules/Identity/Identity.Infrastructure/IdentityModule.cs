@@ -55,6 +55,7 @@ internal sealed class IdentityModule : IModule
         services.AddSingleton<AccessTokenIssuer>();
         services.AddSingleton<SessionStateCache>();
         services.AddScoped<IUserSessionState, UserSessionState>();
+        services.AddScoped<SessionRevoker>();
         services.AddScoped<IdentitySeeder>();
         services.AddScoped<DemoUserSeeder>();
 
@@ -62,6 +63,9 @@ internal sealed class IdentityModule : IModule
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(AuditPermissions.Module, AuditPermissions.All));
         services.AddSingleton<PermissionCatalog>();
         services.AddScoped<AccessStamps>();
+        services.AddScoped<Users.PasswordLinks>();
+        services.AddScoped<Users.PasswordPolicy>();
+        services.AddScoped<Identity.Contracts.Users.IUserDirectory, Users.UserDirectory>();
         services.AddScoped<SecurityEvents.SecurityEventWriter>();
 
         services.AddSingleton<ISettingDefinitionProvider, IdentitySettings>();
