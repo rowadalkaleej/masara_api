@@ -1,0 +1,48 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Api/Api.csproj" />
+    <Project Path="src/BuildingBlocks.Web/BuildingBlocks.Web.csproj" />
+    <Project Path="src/BuildingBlocks/BuildingBlocks.csproj" />
+    <Project Path="src/SharedKernel/SharedKernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/Identity.Application/Identity.Application.csproj" />
+    <Project Path="src/Modules/Identity/Identity.Contracts/Identity.Contracts.csproj" />
+    <Project Path="src/Modules/Identity/Identity.Domain/Identity.Domain.csproj" />
+    <Project Path="src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Organization/">
+    <Project Path="src/Modules/Organization/Organization.Application/Organization.Application.csproj" />
+    <Project Path="src/Modules/Organization/Organization.Contracts/Organization.Contracts.csproj" />
+    <Project Path="src/Modules/Organization/Organization.Domain/Organization.Domain.csproj" />
+    <Project Path="src/Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Configuration/">
+    <Project Path="src/Modules/Configuration/Configuration.Application/Configuration.Application.csproj" />
+    <Project Path="src/Modules/Configuration/Configuration.Contracts/Configuration.Contracts.csproj" />
+    <Project Path="src/Modules/Configuration/Configuration.Domain/Configuration.Domain.csproj" />
+    <Project Path="src/Modules/Configuration/Configuration.Infrastructure/Configuration.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
+    <Project Path="tests/Integration.Tests/Integration.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/">
+    <Project Path="tests/Modules/Identity.UnitTests/Identity.UnitTests.csproj" />
+    <Project Path="tests/Modules/Identity.Application.Tests/Identity.Application.Tests.csproj" />
+    <Project Path="tests/Modules/Identity.Infrastructure.Tests/Identity.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Modules/Organization.UnitTests/Organization.UnitTests.csproj" />
+    <Project Path="tests/Modules/Organization.Application.Tests/Organization.Application.Tests.csproj" />
+    <Project Path="tests/Modules/Organization.Infrastructure.Tests/Organization.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Modules/Configuration.UnitTests/Configuration.UnitTests.csproj" />
+    <Project Path="tests/Modules/Configuration.Application.Tests/Configuration.Application.Tests.csproj" />
+    <Project Path="tests/Modules/Configuration.Infrastructure.Tests/Configuration.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>
