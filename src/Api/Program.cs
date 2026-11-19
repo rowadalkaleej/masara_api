@@ -43,6 +43,12 @@ if (app.Environment.IsDevelopment())
 // First, so everything after it (rate limits included) sees the real client IP. Only proxies named in
 // ForwardedHeaders:KnownProxies / :KnownNetworks are trusted (see DI.cs).
 app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseCors(CorsPolicies.Default);
 app.UseHttpsRedirection();

@@ -106,4 +106,7 @@ internal static class IdentityErrors
 
     public static readonly Error ImageNotFound =
         Error.NotFound("identity.me.image_not_found", "There is no profile image.");
+
+    public static readonly Error AuditCompanyWideOnly =
+        Error.Forbidden("identity.audit.company_wide_only", "The audit log needs audit access for the whole company.");
 }
