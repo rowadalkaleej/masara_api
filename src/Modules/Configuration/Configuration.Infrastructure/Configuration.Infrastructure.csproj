@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks.Web\BuildingBlocks.Web.csproj" />
+    <ProjectReference Include="..\Configuration.Contracts\Configuration.Contracts.csproj" />
+    <ProjectReference Include="..\Configuration.Domain\Configuration.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Configuration.Application uses this module's internal DbContext directly. -->
+    <InternalsVisibleTo Include="Configuration.Application" />
+    <InternalsVisibleTo Include="Configuration.Application.Tests" />
+    <InternalsVisibleTo Include="Configuration.Infrastructure.Tests" />
+  </ItemGroup>
+
+</Project>

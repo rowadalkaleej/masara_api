@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\Configuration.Contracts\Configuration.Contracts.csproj" />
+    <ProjectReference Include="..\Configuration.Domain\Configuration.Domain.csproj" />
+    <!--
+      Application references its OWN module's Infrastructure (never the reverse): handlers use the
+      module's DbContext directly, with no repository layer. Infrastructure finds this assembly's
+      handlers at runtime via Assembly.Load("Configuration.Application") in ConfigurationModule.Register.
+    -->
+    <ProjectReference Include="..\Configuration.Infrastructure\Configuration.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Configuration.Application.Tests" />
+  </ItemGroup>
+
+</Project>
