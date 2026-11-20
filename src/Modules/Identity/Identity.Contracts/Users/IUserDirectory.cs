@@ -25,6 +25,6 @@ public interface IUserDirectory
     /// <summary>How many distinct users hold a role in any of the branches.</summary>
     Task<int> CountUsersInBranchesAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
 
-    /// <summary>Whether the user holds an active role assigned in that branch (the branch manager warning).</summary>
-    Task<bool> HasRoleInBranchAsync(Guid userId, Guid branchId, CancellationToken ct = default);
+    /// <summary>Whether the user holds the active Branch Manager role in that branch (the branch manager warning).</summary>
+    Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default);
 }

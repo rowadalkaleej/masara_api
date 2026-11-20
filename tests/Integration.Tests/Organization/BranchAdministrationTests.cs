@@ -35,11 +35,15 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
 
         JsonElement riyadhManaged = await (await SetManagerAsync(ahmed, riyadh, sara)).ReadAsync<JsonElement>();
         Assert.Equal(sara, riyadhManaged.GetProperty("manager").GetProperty("userId").GetGuid());
-        Assert.True(riyadhManaged.GetProperty("manager").GetProperty("hasBranchRole").GetBoolean());
+        Assert.True(riyadhManaged.GetProperty("manager").GetProperty("hasManagerRole").GetBoolean());
+
+        // Sara teaches in Jeddah: a role there, but not Branch Manager, so the screen still warns.
+        JsonElement saraInJeddah = await (await SetManagerAsync(ahmed, jeddah, sara)).ReadAsync<JsonElement>();
+        Assert.False(saraInJeddah.GetProperty("manager").GetProperty("hasManagerRole").GetBoolean());
 
         // Mohamed holds no role in Jeddah: allowed, flagged, and no role appears (decision D1).
         JsonElement jeddahManaged = await (await SetManagerAsync(ahmed, jeddah, mohamed)).ReadAsync<JsonElement>();
-        Assert.False(jeddahManaged.GetProperty("manager").GetProperty("hasBranchRole").GetBoolean());
+        Assert.False(jeddahManaged.GetProperty("manager").GetProperty("hasManagerRole").GetBoolean());
         Assert.Equal(assignments, await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments"));
 
         JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Branches}?sort=code"))).ReadAsync<JsonElement>();
@@ -48,7 +52,8 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
         HttpResponseMessage cleared = await SetManagerAsync(ahmed, jeddah, null);
         Assert.Equal(JsonValueKind.Null, (await cleared.ReadAsync<JsonElement>()).GetProperty("manager").ValueKind);
 
-        Assert.Equal(3L, await factory.ScalarAsync<long>(
+        // Riyadh set; Jeddah set to Sara, changed to Mohamed, then cleared.
+        Assert.Equal(4L, await factory.ScalarAsync<long>(
             "select count(*) from shared.outbox_messages where type like '%BranchManagerChanged%'"));
         Assert.Equal(mohamed.ToString(), await factory.ScalarAsync<string>(
             "select old_values->>'ManagerUserId' from shared.audit_logs where entity_name = 'Branch' and entity_id = @id order by timestamp desc limit 1",

@@ -2,6 +2,7 @@ using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
 using Identity.Contracts.Users;
 using Identity.Domain.Access;
+using Identity.Domain.Roles;
 using Identity.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -75,7 +76,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             .Select(a => a.UserId).Distinct().CountAsync(ct);
     }
 
-    public Task<bool> HasRoleInBranchAsync(Guid userId, Guid branchId, CancellationToken ct = default) =>
+    public Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default) =>
         db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
-            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive), ct);
+            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager), ct);
 }

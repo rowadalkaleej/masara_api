@@ -44,9 +44,9 @@ public sealed record BranchDetails(
     DateTimeOffset CreatedAt,
     uint Version);
 
-/// <summary>The branch manager. <paramref name="HasBranchRole"/> is false when the user holds no role in the
-/// branch, so the screen can warn (decision D1: setting a manager grants nothing).</summary>
-public sealed record BranchManager(Guid UserId, string FullName, string Email, bool IsActive, bool HasBranchRole);
+/// <summary>The branch manager. <paramref name="HasManagerRole"/> is false when the user does not hold the Branch
+/// Manager role in the branch, so the screen can warn (decision D1: setting a manager grants nothing).</summary>
+public sealed record BranchManager(Guid UserId, string FullName, string Email, bool IsActive, bool HasManagerRole);
 
 /// <summary>Creates an active branch (<c>organization.branches.create</c>). The code is upper-cased and can
 /// never change (decision D5).</summary>

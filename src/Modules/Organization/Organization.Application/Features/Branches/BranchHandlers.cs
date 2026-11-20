@@ -27,7 +27,7 @@ internal static class BranchMapping
         if (b.ManagerUserId is { } managerId && await users.GetAsync(managerId, ct) is { } user)
         {
             manager = new BranchManager(user.Id, user.FullName, user.Email, user.IsActive,
-                await users.HasRoleInBranchAsync(user.Id, b.Id, ct));
+                await users.HoldsBranchManagerRoleAsync(user.Id, b.Id, ct));
         }
 
         return new BranchDetails(
