@@ -22,4 +22,13 @@ public sealed class AC012_BranchOverridesTests(ApiFactory factory) : AcceptanceB
         HttpResponseMessage companyOnly = await SetAsync(sara, $"security.lockout.maxFailedAttempts/branches/{Riyadh}", 4);
         Assert.Equal(HttpStatusCode.Conflict, companyOnly.StatusCode);
     }
+
+    [Fact]
+    public async Task Sara_WorkingInJeddah_StillOverridesRiyadh_ButNotJeddah()
+    {
+        using HttpClient sara = await Factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, Jeddah);
+
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(sara, $"localization.weekStartDay/branches/{Riyadh}", "monday")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetAsync(sara, $"localization.weekStartDay/branches/{Jeddah}", "monday")).StatusCode);
+    }
 }

@@ -39,7 +39,7 @@ internal sealed class SettingsEndpoints : IEndpoint
 
         group.MapGet("/settings/branches/{branchId:guid}", async (Guid branchId, IQueryHandler<ListBranchSettingsQuery, IReadOnlyList<SettingRow>> h, CancellationToken ct) =>
                 Ok(await h.HandleAsync(new ListBranchSettingsQuery(branchId), ct)))
-            .RequirePermission(ConfigurationPermissions.SettingsView)
+            .RequireBranchPermission(ConfigurationPermissions.SettingsView)
             .WithName("Configuration.ListBranchSettings");
 
         group.MapGet("/settings/effective", async (HttpContext http, IQueryHandler<GetEffectiveSettingsQuery, IReadOnlyDictionary<string, JsonElement>> h, CancellationToken ct) =>
@@ -78,13 +78,13 @@ internal sealed class SettingsEndpoints : IEndpoint
         group.MapPut("/settings/{key}/branches/{branchId:guid}", async (string key, Guid branchId, HttpContext http, [FromBody] SettingValueRequest body,
                 ICommandHandler<SetBranchSettingCommand, SettingRow> h, CancellationToken ct) =>
                 WithETag(http, await h.HandleAsync(new SetBranchSettingCommand(key, branchId, body.Value, IfMatch.Read(http.Request)), ct)))
-            .RequirePermission(ConfigurationPermissions.SettingsManageBranchOverrides)
+            .RequireBranchPermission(ConfigurationPermissions.SettingsManageBranchOverrides)
             .WithName("Configuration.SetBranchSetting");
 
         group.MapDelete("/settings/{key}/branches/{branchId:guid}", async (string key, Guid branchId, HttpContext http,
                 ICommandHandler<RemoveBranchSettingCommand, SettingRow> h, CancellationToken ct) =>
                 WithETag(http, await h.HandleAsync(new RemoveBranchSettingCommand(key, branchId), ct)))
-            .RequirePermission(ConfigurationPermissions.SettingsManageBranchOverrides)
+            .RequireBranchPermission(ConfigurationPermissions.SettingsManageBranchOverrides)
             .WithName("Configuration.RemoveBranchSetting");
 
         group.MapGet("/history", async (
