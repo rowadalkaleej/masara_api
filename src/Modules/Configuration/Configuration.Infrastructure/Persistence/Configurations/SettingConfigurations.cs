@@ -53,3 +53,31 @@ internal sealed class SettingValueConfiguration : IEntityTypeConfiguration<Setti
         builder.HasIndex(v => new { v.ScopeLevel, v.ScopeId }).HasDatabaseName("ix_setting_values_scope");
     }
 }
+
+internal sealed class SettingChangeConfiguration : IEntityTypeConfiguration<SettingChange>
+{
+    public void Configure(EntityTypeBuilder<SettingChange> builder)
+    {
+        builder.ToTable("setting_changes", t =>
+        {
+            t.HasCheckConstraint("ck_setting_changes_scope_level",
+                SettingDefinitionConfiguration.InList("ScopeLevel", Enum.GetNames<ScopeLevel>()));
+            t.HasCheckConstraint("ck_setting_changes_change_type",
+                SettingDefinitionConfiguration.InList("ChangeType", Enum.GetNames<SettingChangeType>()));
+            t.HasCheckConstraint("ck_setting_changes_masked", "NOT \"Masked\" OR (\"OldValue\" IS NULL AND \"NewValue\" IS NULL)");
+        });
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.DefinitionKey).HasMaxLength(SettingDefinition.KeyMaxLength).IsRequired();
+        builder.Property(c => c.Category).HasMaxLength(30).IsRequired();
+        builder.Property(c => c.ScopeLevel).HasConversion<string>().HasMaxLength(10);
+        builder.Property(c => c.ChangeType).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.OldValue).HasColumnType("jsonb");
+        builder.Property(c => c.NewValue).HasColumnType("jsonb");
+        builder.Property(c => c.ChangedByEmail).HasMaxLength(256);
+
+        builder.HasIndex(c => c.ChangedAt).IsDescending().HasDatabaseName("ix_setting_changes_changed_at");
+        builder.HasIndex(c => new { c.DefinitionKey, c.ChangedAt }).IsDescending(false, true).HasDatabaseName("ix_setting_changes_key");
+        builder.HasIndex(c => new { c.ScopeLevel, c.ScopeId, c.ChangedAt }).IsDescending(false, false, true).HasDatabaseName("ix_setting_changes_scope");
+    }
+}

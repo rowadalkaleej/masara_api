@@ -16,7 +16,7 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261120160032_InitialConfiguration";
+    public override string LastMigrationId => "20261120161246_SettingChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -194,6 +194,77 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("outbox_messages", "shared", t =>
                     {
                         t.ExcludeFromMigrations();
+                    });
+            });
+
+        modelBuilder.Entity("Configuration.Domain.Settings.SettingChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Category")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<string>("ChangeType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ChangedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ChangedByEmail")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("DefinitionKey")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<bool>("Masked")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("NewValue")
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("OldValue")
+                    .HasColumnType("jsonb");
+
+                b.Property<Guid?>("ScopeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ScopeLevel")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ChangedAt")
+                    .IsDescending()
+                    .HasDatabaseName("ix_setting_changes_changed_at");
+
+                b.HasIndex("DefinitionKey", "ChangedAt")
+                    .IsDescending(false, true)
+                    .HasDatabaseName("ix_setting_changes_key");
+
+                b.HasIndex("ScopeLevel", "ScopeId", "ChangedAt")
+                    .IsDescending(false, false, true)
+                    .HasDatabaseName("ix_setting_changes_scope");
+
+                b.ToTable("setting_changes", "configuration", t =>
+                    {
+                        t.HasCheckConstraint("ck_setting_changes_change_type", "\"ChangeType\" in ('GlobalUpdated', 'OverrideSet', 'OverrideUpdated', 'OverrideRemoved')");
+
+                        t.HasCheckConstraint("ck_setting_changes_masked", "NOT \"Masked\" OR (\"OldValue\" IS NULL AND \"NewValue\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_setting_changes_scope_level", "\"ScopeLevel\" in ('Global', 'Company', 'Branch')");
                     });
             });
 

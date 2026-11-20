@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
 using BuildingBlocks.Web.Results;
@@ -85,6 +86,42 @@ internal sealed class SettingsEndpoints : IEndpoint
                 WithETag(http, await h.HandleAsync(new RemoveBranchSettingCommand(key, branchId), ct)))
             .RequirePermission(ConfigurationPermissions.SettingsManageBranchOverrides)
             .WithName("Configuration.RemoveBranchSetting");
+
+        group.MapGet("/history", async (
+                string? key, string? category, string? level, Guid? branchId, Guid? userId,
+                DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize,
+                IQueryHandler<ListSettingHistoryQuery, PageResponse<SettingChangeItem>> h, CancellationToken ct) =>
+            {
+                if (!TryParse(category, out SettingCategory? parsedCategory) || !TryParse(level, out SettingLevel? parsedLevel))
+                {
+                    return Result.Failure(new ValidationError([new FieldError(
+                        parsedCategory is null && category is not null ? "category" : "level", "validation.invalid", "Unknown value.")])).ToProblem();
+                }
+
+                return Ok(await h.HandleAsync(new ListSettingHistoryQuery(
+                    key, parsedCategory, parsedLevel, branchId, userId, from, to, page ?? 1, pageSize ?? 50), ct));
+            })
+            .RequirePermission(ConfigurationPermissions.HistoryView)
+            .WithName("Configuration.ListSettingHistory");
+    }
+
+    /// <summary>An optional enum filter, by name in any case (<c>security</c>, <c>branch</c>).</summary>
+    private static bool TryParse<TEnum>(string? text, out TEnum? value)
+        where TEnum : struct, Enum
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        if (Enum.TryParse(text, ignoreCase: true, out TEnum parsed) && Enum.IsDefined(parsed) && !int.TryParse(text, out _))
+        {
+            value = parsed;
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary><c>{ "value": … }</c>; the value's JSON type must match the setting's type.</summary>

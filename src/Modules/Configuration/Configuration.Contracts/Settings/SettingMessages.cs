@@ -94,3 +94,49 @@ public sealed record RemoveBranchSettingCommand(string Key, Guid BranchId) : ICo
 
 /// <summary>The settings anonymous pages need (the sign-in page's language, decision D1).</summary>
 public sealed record GetPublicSettingsQuery : IQuery<IReadOnlyDictionary<string, JsonElement>>;
+
+public enum SettingChangeKind
+{
+    GlobalUpdated,
+    OverrideSet,
+    OverrideUpdated,
+    OverrideRemoved,
+}
+
+/// <summary>
+/// Settings History (BR-CFG-008, BR-012), newest first. Holders of <c>configuration.history.view</c> company-wide
+/// see every row; branch holders see Global and Company rows and those of the branches where they hold it.
+/// <paramref name="BranchId"/> filters branch rows (it is a filter, not a scope: rows outside the caller's
+/// branches are never returned).
+/// </summary>
+public sealed record ListSettingHistoryQuery(
+    string? Key,
+    SettingCategory? Category,
+    SettingLevel? Level,
+    Guid? BranchId,
+    Guid? UserId,
+    DateTimeOffset? From,
+    DateTimeOffset? To,
+    int Page = 1,
+    int PageSize = 50) : IQuery<BuildingBlocks.Pagination.PageResponse<SettingChangeItem>>;
+
+/// <summary>One change. <paramref name="OldValue"/> and <paramref name="NewValue"/> are the edited level's own values
+/// (null for none, and always null when <paramref name="Masked"/>). The branch fields are set for branch rows.</summary>
+public sealed record SettingChangeItem(
+    Guid Id,
+    string Key,
+    string LabelKey,
+    SettingCategory? Category,
+    SettingLevel Level,
+    Guid? ScopeId,
+    string? BranchCode,
+    string? BranchNameAr,
+    string? BranchNameEn,
+    SettingChangeKind ChangeType,
+    JsonElement? OldValue,
+    JsonElement? NewValue,
+    bool Masked,
+    Guid? ChangedBy,
+    string? ChangedByName,
+    string? ChangedByEmail,
+    DateTimeOffset ChangedAt);

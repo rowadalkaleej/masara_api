@@ -9,6 +9,7 @@ using Configuration.Domain.Settings;
 using Configuration.Infrastructure.Persistence;
 using Configuration.Infrastructure.Settings;
 using Microsoft.EntityFrameworkCore;
+using Identity.Contracts.Users;
 using Organization.Contracts.Directory;
 using SharedKernel;
 
@@ -21,6 +22,7 @@ internal sealed record SettingWriteContext(
     SettingsCache Cache,
     IBranchDirectory Branches,
     ICurrentUser CurrentUser,
+    IUserDirectory Users,
     AfterCommit AfterCommit,
     TimeProvider Clock);
 
@@ -42,7 +44,7 @@ internal readonly record struct WriteTarget(SettingLevel Level, Guid? CompanyId,
 /// <summary>
 /// Sets or removes one stored value (BR-CFG-002…007), with the rules in order: the key exists, the level allows
 /// a value, the level is not below <c>EditableFrom</c>, the value's type and constraints, the dependency rules
-/// over the resulting effective values. The caller's permission for the level is checked before (route and
+/// over the resulting effective values. Every change writes one history row (BR-CFG-008). The caller's permission for the level is checked before (route and
 /// scope decorator, plus the handler for company-wide access). Clears the cache after commit and announces
 /// <see cref="SettingChanged"/> through the outbox.
 /// </summary>
@@ -90,17 +92,21 @@ internal static class SettingWrites
             }
 
             DateTimeOffset now = c.Clock.GetUtcNow();
+            Guid? by = c.CurrentUser.UserId;
+            string? byEmail = by is { } userId ? (await c.Users.GetAsync(userId, ct))?.Email : null;
+            c.Db.Changes.Add(SettingChange.Record(
+                key, entry.Spec.Category.ToString(), level, scopeId, row?.Value, json, entry.Spec.IsSensitive, by, byEmail, now));
             if (json is null)
             {
                 c.Db.Values.Remove(row!);
             }
             else if (row is null)
             {
-                c.Db.Values.Add(SettingValue.Create(key, level, scopeId, json, c.CurrentUser.UserId, now));
+                c.Db.Values.Add(SettingValue.Create(key, level, scopeId, json, by, now));
             }
             else
             {
-                row.Set(json, c.CurrentUser.UserId, now);
+                row.Set(json, by, now);
             }
 
             c.Db.Outbox().Enqueue(new SettingChanged(Guid.CreateVersion7(), now, key, target.Level, scopeId));
