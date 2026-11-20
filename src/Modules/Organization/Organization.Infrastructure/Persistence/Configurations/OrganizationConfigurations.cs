@@ -1,5 +1,6 @@
 using Organization.Domain.Branches;
 using Organization.Domain.Companies;
+using BuildingBlocks.Auditing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -19,6 +20,7 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         builder.Property(c => c.Email).HasMaxLength(256);
         builder.Property(c => c.PhoneNumber).HasMaxLength(32);
         builder.Property(c => c.Address).HasMaxLength(500);
+        builder.Property(c => c.Version).IsRowVersion().IsNotAudited();
         builder.HasIndex(c => c.Code).IsUnique();
     }
 }

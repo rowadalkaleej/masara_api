@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Integration.Tests;
@@ -76,4 +77,27 @@ internal static class TestApi
 
     public static async Task<Guid> RoleIdAsync(this ApiFactory factory, string systemKey) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from identity.roles where \"SystemKey\" = @key", ("key", systemKey));
+
+    /// <summary>A 1×1 PNG header: enough for the content sniffer.</summary>
+    public static readonly byte[] Png =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
+    ];
+
+    /// <summary>Posts <paramref name="content"/> as the multipart <c>file</c> field.</summary>
+    public static Task<HttpResponseMessage> UploadAsync(this HttpClient client, string url, byte[] content, string fileName = "logo.png")
+    {
+        MultipartFormDataContent form = [];
+        ByteArrayContent file = new(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(file, "file", fileName);
+        return client.PostAsync(Url(url), form);
+    }
+
+    /// <summary>Delivers pending outbox messages now (background loops are off in tests).</summary>
+    public static Task ProcessOutboxAsync(this ApiFactory factory) =>
+        factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>()
+            .OfType<BuildingBlocks.Outbox.OutboxProcessor>().Single()
+            .ProcessPendingAsync(CancellationToken.None);
 }

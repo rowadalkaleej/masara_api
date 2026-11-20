@@ -27,6 +27,9 @@ internal sealed class Company : IAuditable
     public bool IsActive { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>PostgreSQL <c>xmin</c>: the <c>If-Match</c> token of <c>PUT company</c>.</summary>
+    public uint Version { get; private set; }
+
     public static Company Create(string code, string nameAr, string nameEn, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
@@ -36,4 +39,21 @@ internal sealed class Company : IAuditable
         IsActive = true,
         CreatedAt = now,
     };
+
+    /// <summary>The editable profile (BR-ORG-001). The code is fixed at creation.</summary>
+    public void Update(string nameAr, string nameEn, string? email, string? phoneNumber, string? address)
+    {
+        NameAr = nameAr.Trim();
+        NameEn = nameEn.Trim();
+        Email = Optional(email);
+        PhoneNumber = Optional(phoneNumber);
+        Address = Optional(address);
+    }
+
+    public void SetLogo(string? key) => LogoKey = key;
+
+    /// <summary>Display only in release 1 (decision D2): nothing else reads it yet.</summary>
+    public void SetActive(bool isActive) => IsActive = isActive;
+
+    internal static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
