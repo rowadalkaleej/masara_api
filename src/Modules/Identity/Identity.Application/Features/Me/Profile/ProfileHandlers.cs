@@ -1,4 +1,5 @@
 using BuildingBlocks;
+using BuildingBlocks.Behaviors;
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
 using FluentValidation;
@@ -47,9 +48,9 @@ internal sealed class UpdateMeValidator : AbstractValidator<UpdateMeCommand>
     }
 }
 
-/// <summary>Stores the new image first and deletes the old one only after the user row points at the new
-/// key, so a failure never leaves the profile without its image.</summary>
-internal sealed class SetMyImageHandler(IdentityModuleDbContext db, ICurrentUser currentUser, IFileStorage files)
+/// <summary>Stores the new image first and deletes the old one only after the change has committed, so a
+/// failure never leaves the profile pointing at a deleted file.</summary>
+internal sealed class SetMyImageHandler(IdentityModuleDbContext db, ICurrentUser currentUser, IFileStorage files, AfterCommit afterCommit)
     : ICommandHandler<SetMyImageCommand, MeResponse>
 {
     public async Task<Result<MeResponse>> HandleAsync(SetMyImageCommand command, CancellationToken ct = default)
@@ -86,14 +87,14 @@ internal sealed class SetMyImageHandler(IdentityModuleDbContext db, ICurrentUser
 
         if (previous is not null)
         {
-            await files.DeleteAsync(previous, CancellationToken.None);
+            afterCommit.Add(() => files.DeleteAsync(previous, CancellationToken.None));
         }
 
         return user.ToMe();
     }
 }
 
-internal sealed class RemoveMyImageHandler(IdentityModuleDbContext db, ICurrentUser currentUser, IFileStorage files)
+internal sealed class RemoveMyImageHandler(IdentityModuleDbContext db, ICurrentUser currentUser, IFileStorage files, AfterCommit afterCommit)
     : ICommandHandler<RemoveMyImageCommand, MeResponse>
 {
     public async Task<Result<MeResponse>> HandleAsync(RemoveMyImageCommand command, CancellationToken ct = default)
@@ -108,7 +109,7 @@ internal sealed class RemoveMyImageHandler(IdentityModuleDbContext db, ICurrentU
         {
             user.SetProfileImage(null);
             await db.SaveChangesAsync(ct);
-            await files.DeleteAsync(key, CancellationToken.None);
+            afterCommit.Add(() => files.DeleteAsync(key, CancellationToken.None));
         }
 
         return user.ToMe();

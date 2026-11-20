@@ -154,6 +154,26 @@ public sealed class SelfServiceTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReplacingMyImage_DeletesTheOldFile_OnlyAfterTheNewOneIsSaved()
+    {
+        using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword);
+        string root = Path.Combine(Path.GetTempPath(), "masara-integration-files");
+
+        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(sara, Png, "first.png")).StatusCode);
+        string first = await ImageKeyAsync();
+        Assert.Equal(HttpStatusCode.OK, (await UploadAsync(sara, Png, "second.png")).StatusCode);
+        string second = await ImageKeyAsync();
+
+        Assert.NotEqual(first, second);
+        Assert.False(File.Exists(Path.Combine(root, first)));
+        Assert.True(File.Exists(Path.Combine(root, second)));
+
+        Task<string> ImageKeyAsync() => factory.ScalarAsync<string>(
+            "select \"ProfileImageKey\" from identity.users where \"NormalizedEmail\" = @email",
+            ("email", ApiFactory.Sara.ToUpperInvariant()));
+    }
+
+    [Fact]
     public async Task MySessions_FlagsTheCurrentOne_AndEndsAnother()
     {
         using HttpClient laptop = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword);

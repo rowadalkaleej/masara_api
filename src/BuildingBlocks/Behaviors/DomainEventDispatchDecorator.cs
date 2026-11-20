@@ -51,7 +51,7 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
             {
                 await dispatcher.DispatchAsync(ct);
                 await transaction.CommitAsync(ct);
-                afterCommit.Run();
+                await afterCommit.RunAsync();
 
                 // After commit, never before - see InboxDedupeDecorator's identical nudge for why.
                 // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the
@@ -92,7 +92,7 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
             {
                 await dispatcher.DispatchAsync(ct);
                 await transaction.CommitAsync(ct);
-                afterCommit.Run();
+                await afterCommit.RunAsync();
 
                 // After commit, never before - see InboxDedupeDecorator's identical nudge for why.
                 // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the

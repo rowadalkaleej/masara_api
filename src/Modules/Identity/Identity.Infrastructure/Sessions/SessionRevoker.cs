@@ -1,3 +1,4 @@
+using BuildingBlocks.Behaviors;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
 using Identity.Infrastructure.Persistence;
@@ -11,6 +12,7 @@ namespace Identity.Infrastructure.Sessions;
 internal sealed class SessionRevoker(
     IdentityModuleDbContext db,
     SessionStateCache cache,
+    AfterCommit afterCommit,
     SecurityEventWriter events,
     TimeProvider clock)
 {
@@ -18,13 +20,14 @@ internal sealed class SessionRevoker(
     {
         DateTimeOffset now = clock.GetUtcNow();
         List<UserSession> live = await db.Sessions
-            .Where(s => s.UserId == userId && s.RevokedAt == null && s.Id != exceptSessionId)
+            .Where(s => s.UserId == userId && s.RevokedAt == null && s.Id != exceptSessionId
+                && s.IdleExpiresAt > now && s.AbsoluteExpiresAt > now)
             .ToListAsync(ct);
         foreach (UserSession session in live)
         {
             session.Revoke(by, reason, now);
             events.Record(SecurityEventType.SessionRevoked, userId, details: new { reason = reason.ToString(), sessionId = session.Id });
-            cache.Evict(session.Id);
+            Forget(session.Id);
         }
 
         return live.Count;
@@ -42,9 +45,17 @@ internal sealed class SessionRevoker(
         {
             session.Revoke(by, reason, clock.GetUtcNow());
             events.Record(SecurityEventType.SessionRevoked, userId, details: new { reason = reason.ToString(), sessionId });
-            cache.Evict(sessionId);
+            Forget(sessionId);
         }
 
         return true;
+    }
+
+    // Now, and again once the revocation has committed: a request checked in between would otherwise read
+    // the still-live row and cache "valid" for a few more seconds.
+    private void Forget(Guid sessionId)
+    {
+        cache.Evict(sessionId);
+        afterCommit.Add(() => cache.Evict(sessionId));
     }
 }
