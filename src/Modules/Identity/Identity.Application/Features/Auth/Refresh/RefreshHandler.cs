@@ -1,5 +1,4 @@
 using BuildingBlocks.Messaging;
-using Configuration.Contracts.Settings;
 using Identity.Contracts.Auth;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
@@ -20,7 +19,7 @@ namespace Identity.Application.Features.Auth.Refresh;
 /// </summary>
 internal sealed class RefreshHandler(
     IdentityModuleDbContext db,
-    ISettingsReader settings,
+    Identity.Infrastructure.Auth.CompanySettings settings,
     AccessTokenIssuer tokens,
     SessionStateCache sessionCache,
     TimeProvider clock) : ICommandHandler<RefreshCommand, IssuedSession>

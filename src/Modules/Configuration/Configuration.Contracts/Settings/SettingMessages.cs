@@ -74,3 +74,23 @@ public sealed record SettingConstraints(
     IReadOnlyList<string>? AllowedValues,
     int? MaxLength,
     bool IsRequired);
+
+/// <summary>Sets <paramref name="Key"/> at Global (<c>update_global</c>) or for the caller's company
+/// (<c>update_company</c>). <paramref name="ExpectedVersion"/> is the row's <c>If-Match</c> (0 when it had no value).</summary>
+public sealed record SetSettingCommand(string Key, SettingLevel Level, JsonElement Value, uint? ExpectedVersion) : ICommand<SettingRow>;
+
+/// <summary>Removes the company override of <paramref name="Key"/>, restoring inheritance. Removing a missing
+/// override changes nothing.</summary>
+public sealed record RemoveSettingCommand(string Key, SettingLevel Level) : ICommand<SettingRow>;
+
+/// <summary>Sets a branch override (<c>manage_branch_overrides</c> in that branch; 404 outside the caller's scope).</summary>
+[RequiresPermission(ConfigurationPermissions.SettingsManageBranchOverrides)]
+public sealed record SetBranchSettingCommand(string Key, Guid BranchId, JsonElement Value, uint? ExpectedVersion)
+    : ICommand<SettingRow>, IBranchScoped;
+
+/// <summary>Removes a branch override, restoring inheritance.</summary>
+[RequiresPermission(ConfigurationPermissions.SettingsManageBranchOverrides)]
+public sealed record RemoveBranchSettingCommand(string Key, Guid BranchId) : ICommand<SettingRow>, IBranchScoped;
+
+/// <summary>The settings anonymous pages need (the sign-in page's language, decision D1).</summary>
+public sealed record GetPublicSettingsQuery : IQuery<IReadOnlyDictionary<string, JsonElement>>;

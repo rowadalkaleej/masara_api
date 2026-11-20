@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Configuration.Contracts.Settings;
 
 namespace Identity.Contracts;
@@ -30,5 +31,14 @@ public sealed class IdentitySettings : ISettingDefinitionProvider
         SettingDefinitionSpec.Integer(AbsoluteTimeoutHours, SettingCategory.Security, @default: 12, min: 1, max: 720,
             overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
         SettingDefinitionSpec.Integer(ActivityRetentionDays, SettingCategory.Security, @default: 365, min: 30, max: 3650),
+    ];
+
+    /// <summary>A session may not end on idle before it can end absolutely: hours × 60 ≥ minutes.</summary>
+    public const string AbsoluteAtLeastIdleRule = "absoluteTimeoutAtLeastIdleTimeout";
+
+    public IEnumerable<SettingRule> GetRules() =>
+    [
+        new(AbsoluteAtLeastIdleRule, [IdleTimeoutMinutes, AbsoluteTimeoutHours],
+            static v => v[AbsoluteTimeoutHours].GetInt64() * 60 >= v[IdleTimeoutMinutes].GetInt64()),
     ];
 }

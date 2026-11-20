@@ -119,6 +119,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<BuildingBlocks.Email.IEmailSender>(Emails);
+            services.AddSingleton<global::Configuration.Contracts.Settings.ISettingDefinitionProvider, TestSettings>();
         });
     }
 }

@@ -35,8 +35,10 @@ internal sealed partial class SettingCatalog
     public SettingCatalog(IEnumerable<ISettingDefinitionProvider> providers)
     {
         List<CatalogEntry> all = [];
+        List<SettingRule> rules = [];
         foreach (ISettingDefinitionProvider provider in providers)
         {
+            rules.AddRange(provider.GetRules());
             string module = provider.GetType().Namespace?.Split('.')[0] ?? provider.GetType().Name;
             all.AddRange(provider.GetDefinitions().Select((spec, index) => new CatalogEntry(spec, module, (index + 1) * 10)));
         }
@@ -60,11 +62,32 @@ internal sealed partial class SettingCatalog
             }
         }
 
+        var declared = all.ToDictionary(static e => e.Spec.Key, StringComparer.Ordinal);
+        foreach (SettingRule rule in rules)
+        {
+            if (rule.Keys.Any(k => !declared.ContainsKey(k)))
+            {
+                throw new InvalidOperationException($"Setting rule '{rule.Code}' names an undeclared setting.");
+            }
+
+            if (!rule.Holds(rule.Keys.ToDictionary(k => k, k => declared[k].Spec.DefaultValue, StringComparer.Ordinal)))
+            {
+                throw new InvalidOperationException($"The defaults break setting rule '{rule.Code}'.");
+            }
+        }
+
+        rulesByKey = rules.SelectMany(r => r.Keys.Select(k => (Key: k, Rule: r)))
+            .GroupBy(static x => x.Key, StringComparer.Ordinal)
+            .ToFrozenDictionary(static g => g.Key, static g => (IReadOnlyList<SettingRule>)[.. g.Select(static x => x.Rule)], StringComparer.Ordinal);
         Entries = [.. all.OrderBy(static e => e.Spec.Category).ThenBy(static e => e.DisplayOrder).ThenBy(static e => e.Spec.Key, StringComparer.Ordinal)];
         byKey = Entries.ToFrozenDictionary(static e => e.Spec.Key, StringComparer.Ordinal);
     }
 
     private readonly FrozenDictionary<string, CatalogEntry> byKey;
+    private readonly FrozenDictionary<string, IReadOnlyList<SettingRule>> rulesByKey;
+
+    /// <summary>The rules that involve <paramref name="key"/>.</summary>
+    public IReadOnlyList<SettingRule> RulesFor(string key) => rulesByKey.GetValueOrDefault(key) ?? [];
 
     /// <summary>Ordered by category, then declaration order.</summary>
     public IReadOnlyList<CatalogEntry> Entries { get; }

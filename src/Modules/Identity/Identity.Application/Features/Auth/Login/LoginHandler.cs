@@ -1,5 +1,4 @@
 using BuildingBlocks.Messaging;
-using Configuration.Contracts.Settings;
 using Identity.Contracts.Auth;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
@@ -22,7 +21,7 @@ namespace Identity.Application.Features.Auth.Login;
 internal sealed class LoginHandler(
     IdentityModuleDbContext db,
     IPasswordHasher<ApplicationUser> hasher,
-    ISettingsReader settings,
+    Identity.Infrastructure.Auth.CompanySettings settings,
     AccessTokenIssuer tokens,
     TimeProvider clock) : ICommandHandler<LoginCommand, IssuedSession>
 {

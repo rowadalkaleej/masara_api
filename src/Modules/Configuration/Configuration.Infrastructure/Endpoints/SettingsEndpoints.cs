@@ -7,6 +7,7 @@ using Configuration.Contracts;
 using Configuration.Contracts.Settings;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using SharedKernel;
 
@@ -47,6 +48,56 @@ internal sealed class SettingsEndpoints : IEndpoint
             })
             .RequireAuthorization()
             .WithName("Configuration.GetEffectiveSettings");
+
+        group.MapGet("/settings/public", async (HttpContext http, IQueryHandler<GetPublicSettingsQuery, IReadOnlyDictionary<string, JsonElement>> h, CancellationToken ct) =>
+            {
+                http.Response.Headers.CacheControl = "no-cache";
+                return Ok(await h.HandleAsync(new GetPublicSettingsQuery(), ct));
+            })
+            .AllowAnonymous()
+            .WithName("Configuration.GetPublicSettings");
+
+        group.MapPut("/settings/{key}/global", async (string key, HttpContext http, [FromBody] SettingValueRequest body,
+                ICommandHandler<SetSettingCommand, SettingRow> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new SetSettingCommand(key, SettingLevel.Global, body.Value, IfMatch.Read(http.Request)), ct)))
+            .RequirePermission(ConfigurationPermissions.SettingsUpdateGlobal)
+            .WithName("Configuration.SetGlobalSetting");
+
+        group.MapPut("/settings/{key}/company", async (string key, HttpContext http, [FromBody] SettingValueRequest body,
+                ICommandHandler<SetSettingCommand, SettingRow> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new SetSettingCommand(key, SettingLevel.Company, body.Value, IfMatch.Read(http.Request)), ct)))
+            .RequirePermission(ConfigurationPermissions.SettingsUpdateCompany)
+            .WithName("Configuration.SetCompanySetting");
+
+        group.MapDelete("/settings/{key}/company", async (string key, HttpContext http, ICommandHandler<RemoveSettingCommand, SettingRow> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new RemoveSettingCommand(key, SettingLevel.Company), ct)))
+            .RequirePermission(ConfigurationPermissions.SettingsUpdateCompany)
+            .WithName("Configuration.RemoveCompanySetting");
+
+        group.MapPut("/settings/{key}/branches/{branchId:guid}", async (string key, Guid branchId, HttpContext http, [FromBody] SettingValueRequest body,
+                ICommandHandler<SetBranchSettingCommand, SettingRow> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new SetBranchSettingCommand(key, branchId, body.Value, IfMatch.Read(http.Request)), ct)))
+            .RequirePermission(ConfigurationPermissions.SettingsManageBranchOverrides)
+            .WithName("Configuration.SetBranchSetting");
+
+        group.MapDelete("/settings/{key}/branches/{branchId:guid}", async (string key, Guid branchId, HttpContext http,
+                ICommandHandler<RemoveBranchSettingCommand, SettingRow> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new RemoveBranchSettingCommand(key, branchId), ct)))
+            .RequirePermission(ConfigurationPermissions.SettingsManageBranchOverrides)
+            .WithName("Configuration.RemoveBranchSetting");
+    }
+
+    /// <summary><c>{ "value": … }</c>; the value's JSON type must match the setting's type.</summary>
+    internal sealed record SettingValueRequest(JsonElement Value);
+
+    private static IResult WithETag(HttpContext http, Result<SettingRow> result)
+    {
+        if (result.IsSuccess)
+        {
+            IfMatch.WriteETag(http.Response, result.Value!.Version);
+        }
+
+        return Ok(result);
     }
 
     internal static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
