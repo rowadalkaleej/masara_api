@@ -25,8 +25,9 @@ public class ScopeMarkerTests
     {
         foreach (Assembly contracts in ModuleAssemblies.WithSuffix(".Contracts"))
         {
-            string module = ModuleAssemblies.ModuleOf(contracts.GetName().Name!).ToLowerInvariant();
-            Type? permissions = contracts.GetTypes().SingleOrDefault(t => t.Name.EndsWith("Permissions", StringComparison.Ordinal));
+            string moduleName = ModuleAssemblies.ModuleOf(contracts.GetName().Name!);
+            string module = moduleName.ToLowerInvariant();
+            Type? permissions = contracts.GetTypes().SingleOrDefault(t => t.Name == moduleName + "Permissions");
             Assert.NotNull(permissions);
 
             var all = (IReadOnlyList<BuildingBlocks.PermissionDefinition>)permissions.GetProperty("All")!.GetValue(null)!;

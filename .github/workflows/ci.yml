@@ -32,3 +32,7 @@ jobs:
         run: |
           dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
             --context SharedDbContext --project src/BuildingBlocks --startup-project src/Api
+          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
+            --context IdentityModuleDbContext --project src/Modules/Identity/Identity.Infrastructure --startup-project src/Api
+          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
+            --context OrganizationDbContext --project src/Modules/Organization/Organization.Infrastructure --startup-project src/Api

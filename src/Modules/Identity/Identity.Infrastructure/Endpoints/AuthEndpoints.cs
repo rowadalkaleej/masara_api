@@ -1,0 +1,146 @@
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Web;
+using BuildingBlocks.Web.Results;
+using Identity.Contracts.Auth;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using SharedKernel;
+
+namespace Identity.Infrastructure.Endpoints;
+
+/// <summary><c>POST auth/login</c>, <c>auth/refresh</c>, <c>auth/logout</c>, <c>auth/forgot-password</c>,
+/// <c>auth/reset-password</c> and <c>auth/change-password</c> (BR-IAM-002).</summary>
+internal sealed class AuthEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder group = app.MapGroup("/api/v1/identity/auth").WithTags("Identity: auth");
+
+        group.MapPost("/login", LoginAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.Login");
+
+        group.MapPost("/refresh", RefreshAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthRefresh)
+            .WithName("Identity.Refresh");
+
+        group.MapPost("/logout", LogoutAsync)
+            .RequireRateLimiting(RateLimitPolicies.AuthSession)
+            .WithName("Identity.Logout");
+
+        // Invitation and reset links: anonymous, and as strictly limited as sign-in.
+        group.MapPost("/reset-password", ResetPasswordAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.ResetPassword");
+
+        // Always 202, known address or not.
+        group.MapPost("/forgot-password", ForgotPasswordAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.ForgotPassword");
+
+        group.MapPost("/change-password", ChangePasswordAsync)
+            .RequireAuthorization()
+            .RequireRateLimiting(RateLimitPolicies.AuthSession)
+            .WithName("Identity.ChangePassword");
+    }
+
+    internal sealed record ForgotPasswordRequest(string? Email);
+
+    private static async Task<IResult> ForgotPasswordAsync(
+        [FromBody] ForgotPasswordRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<ForgotPasswordCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(new ForgotPasswordCommand(request.Email ?? string.Empty, Client(http)), ct);
+        return result.IsSuccess ? TypedResults.Accepted((string?)null) : result.ToProblem();
+    }
+
+    internal sealed record ResetPasswordRequest(string? Token, string? NewPassword);
+
+    internal sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
+    private static async Task<IResult> ResetPasswordAsync(
+        [FromBody] ResetPasswordRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<ResetPasswordCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(
+            new ResetPasswordCommand(request.Token ?? string.Empty, request.NewPassword ?? string.Empty, Client(http)), ct);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
+    }
+
+    private static async Task<IResult> ChangePasswordAsync(
+        [FromBody] ChangePasswordRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<ChangePasswordCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(
+            new ChangePasswordCommand(request.CurrentPassword ?? string.Empty, request.NewPassword ?? string.Empty, Client(http)), ct);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
+    }
+
+    internal sealed record LoginRequest(string? Email, string? Password);
+
+    private static async Task<IResult> LoginAsync(
+        [FromBody] LoginRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<LoginCommand, IssuedSession> handler,
+        CancellationToken ct)
+    {
+        Result<IssuedSession> result = await handler.HandleAsync(
+            new LoginCommand(request.Email ?? string.Empty, request.Password ?? string.Empty, Client(http)), ct);
+        return Respond(http, result);
+    }
+
+    private static async Task<IResult> RefreshAsync(
+        HttpContext http,
+        [FromServices] ICommandHandler<RefreshCommand, IssuedSession> handler,
+        CancellationToken ct)
+    {
+        Result<IssuedSession> result = await handler.HandleAsync(
+            new RefreshCommand(RefreshCookie.Read(http.Request) ?? string.Empty, Client(http)), ct);
+        if (result.IsFailure)
+        {
+            RefreshCookie.Clear(http.Response);
+        }
+
+        return Respond(http, result);
+    }
+
+    private static async Task<IResult> LogoutAsync(
+        HttpContext http,
+        [FromServices] ICommandHandler<LogoutCommand> handler,
+        CancellationToken ct)
+    {
+        Result result = await handler.HandleAsync(new LogoutCommand(Client(http)), ct);
+        RefreshCookie.Clear(http.Response);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
+    }
+
+    private static IResult Respond(HttpContext http, Result<IssuedSession> result)
+    {
+        if (result.IsFailure)
+        {
+            return result.ToProblem();
+        }
+
+        IssuedSession issued = result.Value!;
+        RefreshCookie.Write(http.Response, issued.RefreshToken, issued.RefreshTokenExpiresAt);
+        http.Response.Headers.CacheControl = "no-store";
+        return TypedResults.Ok(issued.ToResponse());
+    }
+
+    internal static ClientInfo Client(HttpContext http) => new(
+        http.Connection.RemoteIpAddress?.ToString(),
+        http.Request.Headers.UserAgent.ToString() is { Length: > 0 } agent ? agent : null);
+}

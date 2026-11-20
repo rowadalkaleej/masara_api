@@ -11,9 +11,27 @@ internal sealed class GlobalExceptionHandler(
     ILogger<GlobalExceptionHandler> logger,
     IProblemDetailsService problemDetailsService) : IExceptionHandler
 {
+    private static readonly SharedKernel.Error DuplicateError =
+        SharedKernel.Error.Conflict("common.duplicate", "A record with the same values already exists.");
+
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
+        // Two writers raced past the version check: the same answer as a stale If-Match.
+        if (exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            await SharedKernel.Result.Failure(BuildingBlocks.Concurrency.ConcurrencyErrors.Conflict).ToProblem().ExecuteAsync(httpContext);
+            return true;
+        }
+
+        // Two writers raced past a "does it already exist" check (same email, role name or assignment): the
+        // unique index refused the second. Same answer as a duplicate caught by the check.
+        if (exception is Microsoft.EntityFrameworkCore.DbUpdateException { InnerException: Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation } })
+        {
+            await SharedKernel.Result.Failure(DuplicateError).ToProblem().ExecuteAsync(httpContext);
+            return true;
+        }
+
         logger.LogError(exception, "An unhandled exception occurred");
 
         // BadHttpRequestException (for example a body over the size limit) is raised by the framework

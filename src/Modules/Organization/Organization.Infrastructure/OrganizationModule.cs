@@ -2,7 +2,10 @@ using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Web;
 using Organization.Contracts;
+using Organization.Contracts.Directory;
+using Organization.Infrastructure.Directory;
 using Organization.Infrastructure.Persistence;
+using Organization.Infrastructure.Seeding;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +25,9 @@ internal sealed class OrganizationModule : IModule
         services.AddModuleDbContext<OrganizationDbContext>(cfg);
 
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, OrganizationPermissions.All));
+        services.AddScoped<IBranchDirectory, BranchDirectory>();
+        services.AddScoped<ICompanyDirectory, CompanyDirectory>();
+        services.AddScoped<OrganizationSeeder>();
 
         services.AddModuleCqrs<OrganizationDbContext>(Assembly.Load("Organization.Application"));
 
@@ -30,4 +36,7 @@ internal sealed class OrganizationModule : IModule
 
     public IEndpointRouteBuilder MapEndpoints(IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(OrganizationModule).Assembly);
+
+    public Task SeedAsync(IServiceProvider services, CancellationToken ct = default) =>
+        services.GetRequiredService<OrganizationSeeder>().SeedAsync(ct);
 }

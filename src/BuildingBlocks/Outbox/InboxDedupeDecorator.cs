@@ -43,7 +43,8 @@ internal sealed class InboxDedupeDecorator<TContext, TEvent>(
     IIntegrationEventHandler<TEvent> innerHandler,
     DomainEventDispatcher<TContext> dispatcher,
     TContext dbContext,
-    OutboxSignal signal)
+    OutboxSignal signal,
+    Behaviors.AfterCommit afterCommit)
     : IIntegrationEventHandler<TEvent>
     where TContext : DbContext
     where TEvent : IIntegrationEvent
@@ -69,6 +70,7 @@ internal sealed class InboxDedupeDecorator<TContext, TEvent>(
         await dbContext.SaveChangesAsync(ct);
 
         await transaction.CommitAsync(ct);
+        await afterCommit.RunAsync();
 
         // After commit, never before — a nudge on an uncommitted row races the processor into finding
         // nothing. The inner handler (or the cascade the dispatcher just drained) may itself have

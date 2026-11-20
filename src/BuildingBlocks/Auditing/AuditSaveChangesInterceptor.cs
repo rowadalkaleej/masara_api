@@ -104,6 +104,12 @@ internal sealed class AuditSaveChangesInterceptor(
 
             (string? oldValues, string? newValues, string? changedColumns) = BuildChangeSets(entry);
 
+            // Nothing but not-audited properties (or nothing at all) changed: no row.
+            if (entry.State == EntityState.Modified && changedColumns is null)
+            {
+                continue;
+            }
+
             entries.Add(AuditLog.Record(
                 action: MapAction(entry.State),
                 entityName: entry.Metadata.ClrType.Name,
@@ -126,12 +132,12 @@ internal sealed class AuditSaveChangesInterceptor(
         {
             EntityState.Added => (
                 null,
-                Serialize(entry.Properties.ToDictionary(
+                Serialize(Audited(entry).ToDictionary(
                     p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.CurrentValue))),
                 null),
 
             EntityState.Deleted => (
-                Serialize(entry.Properties.ToDictionary(
+                Serialize(Audited(entry).ToDictionary(
                     p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.OriginalValue))),
                 null,
                 null),
@@ -143,7 +149,7 @@ internal sealed class AuditSaveChangesInterceptor(
 
     private static (string? Old, string? New, string? Changed) BuildModifiedChangeSet(EntityEntry entry)
     {
-        var changed = entry.Properties.Where(p => p.IsModified).ToList();
+        var changed = Audited(entry).Where(p => p.IsModified).ToList();
 
         // An EntityState.Modified entry with no modified property is possible (a no-op setter, or a
         // navigation fix-up). Recording an audit row whose diff is two empty objects says a change
@@ -160,6 +166,9 @@ internal sealed class AuditSaveChangesInterceptor(
                 p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.CurrentValue))),
             Serialize(changed.Select(p => p.Metadata.Name)));
     }
+
+    private static IEnumerable<PropertyEntry> Audited(EntityEntry entry) =>
+        entry.Properties.Where(static p => !p.Metadata.IsNotAudited());
 
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
 

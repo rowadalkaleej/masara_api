@@ -22,4 +22,8 @@ public sealed class DenyAllScopeContext : IScopeContext
 
     public Task<IReadOnlySet<Guid>> GetAccessibleBranchIdsAsync(string permission, CancellationToken ct = default) =>
         Task.FromResult(NoBranches);
+
+    public Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) => Task.FromResult(false);
+
+    public Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default) => Task.FromResult(false);
 }

@@ -28,23 +28,23 @@ public class HostSmokeTests(ApiFactory factory)
     {
         using HttpClient client = factory.CreateClient();
 
-        HttpResponseMessage response = await client.GetAsync(new Uri("/api/me", UriKind.Relative));
+        HttpResponseMessage response = await client.GetAsync(new Uri("/api/v1/identity/me", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
-    public async Task ProtectedRoute_WithToken_SeesUserAndSessionFromSubAndSid()
+    public async Task ProtectedRoute_WithAValidlySignedTokenForNoSession_Returns401SessionExpired()
     {
-        var userId = Guid.CreateVersion7();
-        var sessionId = Guid.CreateVersion7();
         using HttpClient client = factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(userId, sessionId));
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", MintToken(Guid.CreateVersion7(), Guid.CreateVersion7()));
 
-        MeResponse? me = await client.GetFromJsonAsync<MeResponse>(new Uri("/api/me", UriKind.Relative));
+        HttpResponseMessage response = await client.GetAsync(new Uri("/api/v1/identity/me", UriKind.Relative));
 
-        Assert.Equal(userId, me?.UserId);
-        Assert.Equal(sessionId, me?.SessionId);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Problem? problem = await response.Content.ReadFromJsonAsync<Problem>();
+        Assert.Equal("auth.session_expired", problem?.Code);
     }
 
     [Fact]
@@ -52,7 +52,8 @@ public class HostSmokeTests(ApiFactory factory)
     {
         IEnumerable<IModulePermissions> modules = factory.Services.GetServices<IModulePermissions>();
 
-        Assert.Equal(["Identity", "Organization", "Configuration"], modules.Select(m => m.Module));
+        // "Audit" is the cross-module audit reader's permission set, registered by Identity.
+        Assert.Equal(["Identity", "Audit", "Organization", "Configuration"], modules.Select(m => m.Module));
     }
 
     [Fact]
@@ -97,5 +98,5 @@ public class HostSmokeTests(ApiFactory factory)
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private sealed record MeResponse(Guid? UserId, Guid? SessionId);
+    private sealed record Problem(string? Code);
 }

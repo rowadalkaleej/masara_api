@@ -26,4 +26,12 @@ public interface IScopeContext
 
     /// <summary>Every branch in which the caller holds <paramref name="permission"/>, for filtering lists.</summary>
     Task<IReadOnlySet<Guid>> GetAccessibleBranchIdsAsync(string permission, CancellationToken ct = default);
+
+    /// <summary>Whether the caller holds <paramref name="permission"/> without needing a branch (a platform or
+    /// company role), for company-wide screens such as the Organization overview.</summary>
+    Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default);
+
+    /// <summary>Whether <paramref name="branchId"/> is an active branch of the caller's company (BR-008). Unknown
+    /// branches are not active.</summary>
+    Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default);
 }

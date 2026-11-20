@@ -1,0 +1,59 @@
+using Identity.Domain.Access;
+using Identity.Domain.Users;
+using Identity.Infrastructure.Access;
+using Identity.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Identity.Application.Features.Users;
+
+/// <summary>
+/// Which users a caller may see or administer (BR-006, BR-014). A caller holding the permission through a
+/// platform or company role sees everyone; otherwise only users assigned in a branch where the caller holds
+/// it. Administering a user needs the permission at every scope the user is assigned in, so a branch manager
+/// cannot touch a company administrator.
+/// </summary>
+internal static class UserVisibility
+{
+    public static async Task<IQueryable<ApplicationUser>> VisibleAsync(
+        IdentityModuleDbContext db, ScopeContext scope, string permission, CancellationToken ct)
+    {
+        if (await scope.HoldsCompanyWideAsync(permission, ct))
+        {
+            return db.Users;
+        }
+
+        Guid[] branches = [.. await scope.GetAccessibleBranchIdsAsync(permission, ct)];
+        return db.Users.Where(u => db.Assignments.Any(a =>
+            a.UserId == u.Id && a.ScopeType == ScopeType.Branch && branches.Contains(a.ScopeId!.Value)));
+    }
+
+    public static async Task<bool> IsVisibleAsync(
+        IdentityModuleDbContext db, ScopeContext scope, Guid userId, string permission, CancellationToken ct) =>
+        await (await VisibleAsync(db, scope, permission, ct)).AnyAsync(u => u.Id == userId, ct);
+
+    public static async Task<bool> CanManageAsync(
+        IdentityModuleDbContext db, ScopeContext scope, Guid userId, string permission, CancellationToken ct)
+    {
+        var assignments = await db.Assignments.AsNoTracking()
+            .Where(a => a.UserId == userId)
+            .Select(a => new { a.ScopeType, a.ScopeId })
+            .Distinct()
+            .ToListAsync(ct);
+
+        if (assignments.Count == 0)
+        {
+            return await scope.HoldsCompanyWideAsync(permission, ct);
+        }
+
+        foreach (var assignment in assignments)
+        {
+            IReadOnlySet<string> held = await scope.PermissionsAtAsync(assignment.ScopeType, assignment.ScopeId, ct);
+            if (!held.Contains(permission))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

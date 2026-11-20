@@ -1,6 +1,10 @@
+using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Respawn;
 using Testcontainers.PostgreSql;
@@ -19,6 +23,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string SigningKey = "integration-tests-signing-key-at-least-32-bytes-long";
     public const string Issuer = "Masara.Api";
     public const string Audience = "Masara.Client";
+    public const string AdminEmail = "admin@masara.test";
+    public const string AdminPassword = "Admin#2026-pass";
+    public const string DemoPassword = "Demo#2026-pass";
+    public const string Ahmed = "ahmed@demo.masara.local";
+    public const string Sara = "sara@demo.masara.local";
+    public const string Mohamed = "mohamed@demo.masara.local";
+
+    /// <summary>The host's clock. Tests move it (lockout, expiry); <see cref="ResetDatabaseAsync"/> puts it
+    /// back to the real time, because the JWT handler validates lifetimes against the real clock.</summary>
+    public MutableClock Clock { get; } = new();
+
+    /// <summary>Every email the host sent since the last <see cref="ResetDatabaseAsync"/>.</summary>
+    public CapturingEmailSender Emails { get; } = new();
 
     private readonly PostgreSqlContainer? container =
         Environment.GetEnvironmentVariable("MASARA_TEST_CONNECTION") is { Length: > 0 }
@@ -52,6 +69,26 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             TablesToIgnore = ["__EFMigrationsHistory"],
         });
         await respawner.ResetAsync(connection);
+        Clock.Reset();
+        Emails.Clear();
+        await SeedAsync();
+    }
+
+    /// <summary>Runs every module's idempotent seeding again (the platform administrator, from B2 the system
+    /// roles), as the host does at start-up.</summary>
+    public async Task SeedAsync()
+    {
+        IReadOnlyList<IModule> modules = ModuleDiscovery.DiscoverModules(
+        [
+            Assembly.Load("Identity.Infrastructure"),
+            Assembly.Load("Organization.Infrastructure"),
+            Assembly.Load("Configuration.Infrastructure"),
+        ]);
+        using IServiceScope scope = Services.CreateScope();
+        foreach (IModule module in modules.OrderBy(m => m.SeedOrder))
+        {
+            await module.SeedAsync(scope.ServiceProvider);
+        }
     }
 
     async Task IAsyncLifetime.DisposeAsync()
@@ -72,6 +109,17 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("JwtSettings:Audience", Audience);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting(BackgroundLoops.EnabledKey, "false");
+        builder.UseSetting("Files:Local:Root", Path.Combine(Path.GetTempPath(), "masara-integration-files"));
+        builder.UseSetting("MASARA_SEED_ADMIN_EMAIL", AdminEmail);
+        builder.UseSetting("MASARA_SEED_ADMIN_PASSWORD", AdminPassword);
+        builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);
+        // Every test signs in from the same address; the rate-limit test sets its own low limit.
+        builder.UseSetting("RateLimiting:AuthLogin:PermitLimit", "100000");
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<BuildingBlocks.Email.IEmailSender>(Emails);
+        });
     }
 }
 

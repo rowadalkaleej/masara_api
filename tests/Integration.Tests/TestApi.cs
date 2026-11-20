@@ -1,0 +1,103 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace Integration.Tests;
+
+/// <summary>Shared helpers: signed-in clients, problem codes, and direct SQL reads for assertions.</summary>
+internal static class TestApi
+{
+    public const string Login = "/api/v1/identity/auth/login";
+
+    public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    /// <summary>A client signed in as <paramref name="email"/>, optionally working in <paramref name="branchId"/>.</summary>
+    public static async Task<HttpClient> SignInAsync(this ApiFactory factory, string email, string password, Guid? branchId = null)
+    {
+        HttpClient client = factory.CreateClient();
+        HttpResponseMessage response = await client.PostAsJsonAsync(new Uri(Login, UriKind.Relative), new { email, password });
+        response.EnsureSuccessStatusCode();
+        JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("accessToken").GetString());
+        if (branchId is { } branch)
+        {
+            client.DefaultRequestHeaders.Add("X-Branch-Id", branch.ToString());
+        }
+
+        return client;
+    }
+
+    public static Task<HttpClient> SignInAsAdminAsync(this ApiFactory factory) =>
+        factory.SignInAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+
+    public static void WorkIn(this HttpClient client, Guid? branchId)
+    {
+        client.DefaultRequestHeaders.Remove("X-Branch-Id");
+        if (branchId is { } branch)
+        {
+            client.DefaultRequestHeaders.Add("X-Branch-Id", branch.ToString());
+        }
+    }
+
+    public static async Task<string?> CodeAsync(this HttpResponseMessage response)
+    {
+        string text = await response.Content.ReadAsStringAsync();
+        return string.IsNullOrEmpty(text) ? null
+            : JsonElement.Parse(text).TryGetProperty("code", out JsonElement code) ? code.GetString() : null;
+    }
+
+    public static async Task<T> ReadAsync<T>(this HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<T>(Json))!;
+
+    public static Uri Url(string path) => new(path, UriKind.Relative);
+
+    public static async Task<T> ScalarAsync<T>(this ApiFactory factory, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using NpgsqlConnection connection = new(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = new(sql, connection);
+        foreach ((string name, object value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        return (T)(await command.ExecuteScalarAsync())!;
+    }
+
+    public static async Task<Guid> BranchIdAsync(this ApiFactory factory, string code) =>
+        await factory.ScalarAsync<Guid>("select \"Id\" from organization.branches where \"Code\" = @code", ("code", code));
+
+    public static async Task<Guid> UserIdAsync(this ApiFactory factory, string email) =>
+        await factory.ScalarAsync<Guid>("select \"Id\" from identity.users where \"NormalizedEmail\" = upper(@email)", ("email", email));
+
+    public static async Task<Guid> RoleIdAsync(this ApiFactory factory, string systemKey) =>
+        await factory.ScalarAsync<Guid>("select \"Id\" from identity.roles where \"SystemKey\" = @key", ("key", systemKey));
+
+    /// <summary>A 1×1 PNG header: enough for the content sniffer.</summary>
+    public static readonly byte[] Png =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
+    ];
+
+    /// <summary>Posts <paramref name="content"/> as the multipart <c>file</c> field.</summary>
+    public static Task<HttpResponseMessage> UploadAsync(this HttpClient client, string url, byte[] content, string fileName = "logo.png")
+    {
+        MultipartFormDataContent form = [];
+        ByteArrayContent file = new(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(file, "file", fileName);
+        return client.PostAsync(Url(url), form);
+    }
+
+    /// <summary>Delivers pending outbox messages now (background loops are off in tests).</summary>
+    public static Task ProcessOutboxAsync(this ApiFactory factory) =>
+        factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>()
+            .OfType<BuildingBlocks.Outbox.OutboxProcessor>().Single()
+            .ProcessPendingAsync(CancellationToken.None);
+}

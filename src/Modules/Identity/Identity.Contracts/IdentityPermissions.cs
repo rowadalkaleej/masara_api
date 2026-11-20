@@ -5,11 +5,45 @@ namespace Identity.Contracts;
 /// <summary>
 /// The permission codes the Identity module owns, as <c>identity.&lt;resource&gt;.&lt;action&gt;</c> strings.
 /// Public so other modules and the role-administration UI can name them; registered with the host in
-/// <c>IdentityModule.Register</c> through <c>IModulePermissions</c>. Empty until the module has features.
+/// <c>IdentityModule.Register</c> through <c>IModulePermissions</c>.
 /// </summary>
 public static class IdentityPermissions
 {
     public const string Module = "identity";
 
-    public static IReadOnlyList<PermissionDefinition> All { get; } = [];
+    public const string UsersView = "identity.users.view";
+    public const string UsersCreate = "identity.users.create";
+    public const string UsersUpdate = "identity.users.update";
+    public const string UsersActivate = "identity.users.activate";
+    public const string UsersResetPassword = "identity.users.reset_password";
+    public const string RolesView = "identity.roles.view";
+    public const string RolesManage = "identity.roles.manage";
+    public const string AccessAssign = "identity.access.assign";
+    public const string SessionsManage = "identity.sessions.manage";
+    public const string SecurityEventsView = "identity.security_events.view";
+
+    public static IReadOnlyList<PermissionDefinition> All { get; } =
+    [
+        new(UsersView, PermissionLevel.Branch),
+        new(UsersCreate, PermissionLevel.Branch),
+        new(UsersUpdate, PermissionLevel.Branch),
+        new(UsersActivate, PermissionLevel.Branch),
+        new(UsersResetPassword, PermissionLevel.Branch),
+        new(RolesView, PermissionLevel.Branch),
+        new(RolesManage, PermissionLevel.Company),
+        new(AccessAssign, PermissionLevel.Branch),
+        new(SessionsManage, PermissionLevel.Branch),
+        new(SecurityEventsView, PermissionLevel.Branch),
+    ];
+}
+
+/// <summary>The cross-module audit trail reader permission (<c>GET /api/v1/audit</c>, history tabs). Served by
+/// Identity, which maps the shared audit table.</summary>
+public static class AuditPermissions
+{
+    public const string Module = "Audit";
+
+    public const string View = "audit.view";
+
+    public static IReadOnlyList<PermissionDefinition> All { get; } = [new(View, PermissionLevel.Branch)];
 }

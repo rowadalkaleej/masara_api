@@ -15,7 +15,8 @@ public interface IBranchScoped
 /// <summary>
 /// An operational command that must be rejected (409 <c>organization.branch.inactive</c>) when its
 /// branch is inactive (BR-008). Checked by <c>ScopeDecorator</c> once the Organization module provides
-/// branch status; release-1 administration screens do not use it.
+/// branch status (<see cref="IScopeContext.IsBranchActiveAsync"/>); administration screens do not use it, so
+/// administrators can still edit and reactivate an inactive branch.
 /// </summary>
 public interface IRequiresActiveBranch : IBranchScoped;
 
