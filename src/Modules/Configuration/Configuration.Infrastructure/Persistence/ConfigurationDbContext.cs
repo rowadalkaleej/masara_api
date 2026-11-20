@@ -1,5 +1,6 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
+using Configuration.Domain.Settings;
 using Microsoft.EntityFrameworkCore;
 
 namespace Configuration.Infrastructure.Persistence;
@@ -13,6 +14,9 @@ namespace Configuration.Infrastructure.Persistence;
 internal sealed class ConfigurationDbContext(DbContextOptions<ConfigurationDbContext> options) : DbContext(options)
 {
     public const string Schema = "configuration";
+
+    public DbSet<SettingDefinition> Definitions => Set<SettingDefinition>();
+    public DbSet<SettingValue> Values => Set<SettingValue>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
