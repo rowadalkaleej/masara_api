@@ -129,6 +129,12 @@ internal sealed class ScopeContext(
     public async Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) =>
         (await PermissionsAtAsync(Domain.Access.ScopeType.Company, null, ct)).Contains(permission);
 
+    public async Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        return grants is not null && (await BranchesAsync(ct)).TryGetValue(branchId, out BranchSummary? branch) && branch.IsActive;
+    }
+
     private bool Allows(UserGrants g, BranchSummary branch, string? permission)
     {
         if (branch.CompanyId != CompanyId || !g.Covers(CompanyId, branch.Id))

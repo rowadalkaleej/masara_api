@@ -16,4 +16,16 @@ internal static class OrganizationErrors
 
     public static readonly Error FileTooLarge =
         Error.BadRequest("organization.files.too_large", "The image is larger than 1 MB.");
+
+    public static readonly Error BranchNotFound =
+        Error.NotFound("organization.branches.not_found", "The branch was not found.");
+
+    public static readonly Error BranchCodeTaken =
+        Error.Conflict("organization.branches.code_taken", "Another branch already uses this code.");
+
+    public static readonly Error ManagerInvalid =
+        Error.BadRequest("organization.branches.manager_invalid", "The manager must be an active user.");
+
+    public static readonly Error OverviewCompanyWideOnly =
+        Error.Forbidden("organization.overview.company_wide_only", "The overview needs company-wide access.");
 }

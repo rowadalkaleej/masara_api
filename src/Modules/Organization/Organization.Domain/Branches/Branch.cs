@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using Organization.Domain.Companies;
 using SharedKernel;
 
 namespace Organization.Domain.Branches;
@@ -6,11 +8,14 @@ namespace Organization.Domain.Branches;
 /// One school branch of the company (BR-001, BR-ORG-002). Never deleted: deactivation keeps its users,
 /// settings and history and is reversible.
 /// </summary>
-internal sealed class Branch : IAuditable
+internal sealed partial class Branch : IAuditable
 {
     public const int NameMaxLength = 200;
     public const int CodeMaxLength = 20;
     public const int CityMaxLength = 100;
+
+    /// <summary>The code rule (decision D5), also enforced by the <c>ck_branches_code</c> check constraint.</summary>
+    public const string CodePattern = "^[A-Z0-9-]{2,20}$";
 
     // EF Core.
     private Branch()
@@ -33,11 +38,19 @@ internal sealed class Branch : IAuditable
     public Guid? DeactivatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>PostgreSQL <c>xmin</c>: the <c>If-Match</c> token of <c>PUT branches/{id}</c>.</summary>
+    public uint Version { get; private set; }
+
+    /// <summary>Upper-cases and trims a code as the user typed it; the form it is stored and compared in.</summary>
+    public static string NormalizeCode(string code) => code.Trim().ToUpperInvariant();
+
+    public static bool IsValidCode(string code) => CodeRegex().IsMatch(NormalizeCode(code));
+
     public static Branch Create(Guid companyId, string code, string nameAr, string nameEn, string city, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         CompanyId = companyId,
-        Code = code.Trim().ToUpperInvariant(),
+        Code = IsValidCode(code) ? NormalizeCode(code) : throw new ArgumentException("Invalid branch code.", nameof(code)),
         NameAr = nameAr.Trim(),
         NameEn = nameEn.Trim(),
         City = city.Trim(),
@@ -45,22 +58,46 @@ internal sealed class Branch : IAuditable
         CreatedAt = now,
     };
 
-    public void Deactivate(Guid? by, DateTimeOffset now)
+    /// <summary>The editable profile (BR-ORG-002). The code and company never change.</summary>
+    public void Update(string nameAr, string nameEn, string city, string? email, string? phoneNumber, string? address)
+    {
+        NameAr = nameAr.Trim();
+        NameEn = nameEn.Trim();
+        City = city.Trim();
+        Email = Company.Optional(email);
+        PhoneNumber = Company.Optional(phoneNumber);
+        Address = Company.Optional(address);
+    }
+
+    public void SetLogo(string? key) => LogoKey = key;
+
+    /// <summary>Returns whether anything changed, so a repeated request raises no second event.</summary>
+    public bool Deactivate(Guid? by, DateTimeOffset now)
     {
         if (!IsActive)
         {
-            return;
+            return false;
         }
 
         IsActive = false;
         DeactivatedAt = now;
         DeactivatedBy = by;
+        return true;
     }
 
-    public void Activate()
+    public bool Activate()
     {
+        if (IsActive)
+        {
+            return false;
+        }
+
         IsActive = true;
         DeactivatedAt = null;
         DeactivatedBy = null;
+        return true;
     }
+
+    [GeneratedRegex(CodePattern, RegexOptions.CultureInvariant)]
+    private static partial Regex CodeRegex();
 }

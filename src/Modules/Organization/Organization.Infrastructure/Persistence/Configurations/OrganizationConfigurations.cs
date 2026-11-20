@@ -40,9 +40,12 @@ internal sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.Property(b => b.PhoneNumber).HasMaxLength(32);
         builder.Property(b => b.Address).HasMaxLength(500);
         builder.Property(b => b.LogoKey).HasMaxLength(200);
+        builder.Property(b => b.Version).IsRowVersion().IsNotAudited();
+        builder.ToTable(t => t.HasCheckConstraint("ck_branches_code", $"\"Code\" ~ '{Branch.CodePattern}'"));
 
         builder.HasOne<Company>().WithMany().HasForeignKey(b => b.CompanyId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(b => b.Code).IsUnique();
         builder.HasIndex(b => new { b.CompanyId, b.IsActive });
+        builder.HasIndex(b => new { b.CompanyId, b.City }).HasDatabaseName("ix_branches_city");
     }
 }

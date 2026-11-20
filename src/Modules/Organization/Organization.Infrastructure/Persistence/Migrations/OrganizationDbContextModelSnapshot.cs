@@ -16,7 +16,7 @@ partial class OrganizationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261120123951_AddCompanyVersion";
+    public override string LastMigrationId => "20261120125028_BranchRules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -256,14 +256,27 @@ partial class OrganizationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)");
 
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.HasKey("Id");
 
                 b.HasIndex("Code")
                     .IsUnique();
 
+                b.HasIndex("CompanyId", "City")
+                    .HasDatabaseName("ix_branches_city");
+
                 b.HasIndex("CompanyId", "IsActive");
 
-                b.ToTable("branches", "organization");
+                b.ToTable("branches", "organization", t =>
+                    {
+                        t.HasCheckConstraint("ck_branches_code", "\"Code\" ~ '^[A-Z0-9-]{2,20}$'");
+                    });
             });
 
         modelBuilder.Entity("Organization.Domain.Companies.Company", b =>

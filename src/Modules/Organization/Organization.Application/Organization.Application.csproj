@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\Organization.Contracts\Organization.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\Organization.Domain\Organization.Domain.csproj" />
     <!--
       Application references its OWN module's Infrastructure (never the reverse): handlers use the

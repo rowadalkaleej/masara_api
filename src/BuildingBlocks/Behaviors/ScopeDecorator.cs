@@ -8,7 +8,8 @@ namespace BuildingBlocks.Behaviors;
 /// <summary>
 /// For <see cref="IBranchScoped"/> messages: the caller must hold the message's
 /// <see cref="RequiresPermissionAttribute"/> permission in the targeted branch, or the handler is never
-/// called and the result is 404 (<see cref="ScopeErrors.NotFound"/>). Other messages pass straight through.
+/// called and the result is 404 (<see cref="ScopeErrors.NotFound"/>). <see cref="IRequiresActiveBranch"/> messages
+/// for an inactive branch get 409 <see cref="ScopeErrors.BranchInactive"/>. Other messages pass straight through.
 /// Runs after validation and immediately before the handler.
 /// </summary>
 internal static class ScopeDecorator
@@ -20,9 +21,9 @@ internal static class ScopeDecorator
         where TCommand : ICommand<TResponse>
     {
         public async Task<Result<TResponse>> HandleAsync(TCommand command, CancellationToken ct = default) =>
-            await IsAllowedAsync(command, scope, ct)
-                ? await innerHandler.HandleAsync(command, ct)
-                : Result.Failure<TResponse>(ScopeErrors.NotFound);
+            await CheckAsync(command, scope, ct) is { } error
+                ? Result.Failure<TResponse>(error)
+                : await innerHandler.HandleAsync(command, ct);
     }
 
     internal sealed class CommandHandler<TCommand>(
@@ -32,9 +33,9 @@ internal static class ScopeDecorator
         where TCommand : ICommand
     {
         public async Task<Result> HandleAsync(TCommand command, CancellationToken ct = default) =>
-            await IsAllowedAsync(command, scope, ct)
-                ? await innerHandler.HandleAsync(command, ct)
-                : Result.Failure(ScopeErrors.NotFound);
+            await CheckAsync(command, scope, ct) is { } error
+                ? Result.Failure(error)
+                : await innerHandler.HandleAsync(command, ct);
     }
 
     internal sealed class QueryHandler<TQuery, TResponse>(
@@ -44,14 +45,29 @@ internal static class ScopeDecorator
         where TQuery : IQuery<TResponse>
     {
         public async Task<Result<TResponse>> HandleAsync(TQuery query, CancellationToken ct = default) =>
-            await IsAllowedAsync(query, scope, ct)
-                ? await innerHandler.HandleAsync(query, ct)
-                : Result.Failure<TResponse>(ScopeErrors.NotFound);
+            await CheckAsync(query, scope, ct) is { } error
+                ? Result.Failure<TResponse>(error)
+                : await innerHandler.HandleAsync(query, ct);
     }
 
-    private static async Task<bool> IsAllowedAsync<TMessage>(TMessage message, IScopeContext scope, CancellationToken ct) =>
-        message is not IBranchScoped scoped
-        || await scope.CanAccessBranchAsync(scoped.BranchId, PermissionOf<TMessage>.Code, ct);
+    /// <summary>Null when the message may run. Outside the branch is 404 first, so an inactive branch the
+    /// caller cannot see stays invisible; an inactive branch they can see refuses operational work.</summary>
+    private static async Task<Error?> CheckAsync<TMessage>(TMessage message, IScopeContext scope, CancellationToken ct)
+    {
+        if (message is not IBranchScoped scoped)
+        {
+            return null;
+        }
+
+        if (!await scope.CanAccessBranchAsync(scoped.BranchId, PermissionOf<TMessage>.Code, ct))
+        {
+            return ScopeErrors.NotFound;
+        }
+
+        return message is IRequiresActiveBranch && !await scope.IsBranchActiveAsync(scoped.BranchId, ct)
+            ? ScopeErrors.BranchInactive
+            : null;
+    }
 
     private static class PermissionOf<TMessage>
     {

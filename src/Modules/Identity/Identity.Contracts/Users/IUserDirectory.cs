@@ -11,4 +11,7 @@ public interface IUserDirectory
 
     /// <summary>Users holding any role in the branch, ordered by name.</summary>
     Task<IReadOnlyList<UserSummary>> GetUsersInBranchAsync(Guid branchId, int page, int pageSize, CancellationToken ct = default);
+
+    /// <summary>Whether the user holds an active role assigned in that branch (the branch manager warning).</summary>
+    Task<bool> HasRoleInBranchAsync(Guid userId, Guid branchId, CancellationToken ct = default);
 }

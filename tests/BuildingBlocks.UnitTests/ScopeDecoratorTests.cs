@@ -49,6 +49,30 @@ public class ScopeDecoratorTests
     }
 
     [Fact]
+    public async Task ActiveBranchMessage_ForAnInactiveBranch_Is409AndNeverReachesTheHandler()
+    {
+        using ServiceProvider provider = BuildProvider(new FakeScope((Riyadh, GetThingInBranch.Permission)) { Inactive = [Riyadh] });
+        CallLog log = provider.GetRequiredService<CallLog>();
+
+        Result<string> result = await provider.GetRequiredService<IQueryHandler<DoThingInActiveBranch, string>>()
+            .HandleAsync(new DoThingInActiveBranch(Riyadh));
+
+        Assert.Equal(409, result.Error.Status);
+        Assert.Equal("organization.branch.inactive", result.Error.Code);
+        Assert.Equal(0, log.Calls);
+    }
+
+    [Fact]
+    public async Task ActiveBranchMessage_ForAnActiveBranch_ReachesTheHandler_AndOutsideTheBranchIsStill404()
+    {
+        using ServiceProvider provider = BuildProvider(new FakeScope((Riyadh, GetThingInBranch.Permission)) { Inactive = [Dammam] });
+        IQueryHandler<DoThingInActiveBranch, string> handler = provider.GetRequiredService<IQueryHandler<DoThingInActiveBranch, string>>();
+
+        Assert.True((await handler.HandleAsync(new DoThingInActiveBranch(Riyadh))).IsSuccess);
+        Assert.Equal(404, (await handler.HandleAsync(new DoThingInActiveBranch(Dammam))).Error.Status);
+    }
+
+    [Fact]
     public async Task UnscopedQuery_PassesThroughWithoutAScopeCheck()
     {
         using ServiceProvider provider = BuildProvider(new FakeScope());
@@ -93,6 +117,18 @@ public sealed record GetThingInBranch(Guid BranchId) : IQuery<string>, IBranchSc
 
 public sealed record CountThings : IQuery<int>;
 
+[RequiresPermission(GetThingInBranch.Permission)]
+public sealed record DoThingInActiveBranch(Guid BranchId) : IQuery<string>, IRequiresActiveBranch;
+
+internal sealed class DoThingInActiveBranchHandler(CallLog log) : IQueryHandler<DoThingInActiveBranch, string>
+{
+    public Task<Result<string>> HandleAsync(DoThingInActiveBranch query, CancellationToken ct = default)
+    {
+        log.Calls++;
+        return Task.FromResult(Result.Success("done"));
+    }
+}
+
 internal sealed class GetThingInBranchHandler(CallLog log) : IQueryHandler<GetThingInBranch, string>
 {
     public Task<Result<string>> HandleAsync(GetThingInBranch query, CancellationToken ct = default)
@@ -130,4 +166,11 @@ internal sealed class FakeScope(params (Guid Branch, string Permission)[] grants
 
     public Task<IReadOnlySet<Guid>> GetAccessibleBranchIdsAsync(string permission, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlySet<Guid>>(grants.Where(g => g.Permission == permission).Select(g => g.Branch).ToHashSet());
+
+    /// <summary>Branches that exist but are deactivated.</summary>
+    public HashSet<Guid> Inactive { get; init; } = [];
+
+    public Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) => Task.FromResult(false);
+
+    public Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default) => Task.FromResult(!Inactive.Contains(branchId));
 }

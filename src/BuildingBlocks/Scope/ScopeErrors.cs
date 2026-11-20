@@ -8,4 +8,8 @@ public static class ScopeErrors
     /// nothing about what is in it.</summary>
     public static readonly Error NotFound =
         Error.NotFound("common.not_found", "The requested resource was not found.");
+
+    /// <summary>An operational command for a deactivated branch (BR-008, <see cref="IRequiresActiveBranch"/>).</summary>
+    public static readonly Error BranchInactive =
+        Error.Conflict("organization.branch.inactive", "The branch is inactive.");
 }
