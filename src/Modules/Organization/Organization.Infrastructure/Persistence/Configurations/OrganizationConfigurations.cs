@@ -47,5 +47,6 @@ internal sealed class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.HasIndex(b => b.Code).IsUnique();
         builder.HasIndex(b => new { b.CompanyId, b.IsActive });
         builder.HasIndex(b => new { b.CompanyId, b.City }).HasDatabaseName("ix_branches_city");
+        builder.HasIndex(b => b.ManagerUserId).HasDatabaseName("ix_branches_manager_user_id");
     }
 }

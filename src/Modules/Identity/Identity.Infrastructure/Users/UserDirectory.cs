@@ -1,4 +1,5 @@
 using BuildingBlocks.Pagination;
+using BuildingBlocks.Persistence;
 using Identity.Contracts.Users;
 using Identity.Domain.Access;
 using Identity.Infrastructure.Persistence;
@@ -21,14 +22,57 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             .ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<UserSummary>> GetUsersInBranchAsync(Guid branchId, int page, int pageSize, CancellationToken ct = default)
+    public async Task<PageResponse<BranchUser>> SearchUsersInBranchAsync(
+        Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default)
     {
-        (int p, int size) = PageResponse<UserSummary>.Normalize(page, pageSize);
-        return !PageWindow.TrySkip(p, size, out int skip) ? [] : await db.Users.AsNoTracking()
-            .Where(u => db.Assignments.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId))
-            .OrderBy(u => u.FullName).Skip(skip).Take(size)
-            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive))
+        (int p, int size) = PageResponse<BranchUser>.Normalize(page, pageSize);
+        IQueryable<Domain.Users.ApplicationUser> users = db.Users.AsNoTracking()
+            .Where(u => db.Assignments.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId));
+        if (Like.Contains(search) is { } pattern)
+        {
+            users = users.Where(u => EF.Functions.ILike(u.FullName, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.Email!, pattern, Like.EscapeCharacter));
+        }
+
+        int total = await users.CountAsync(ct);
+        if (!PageWindow.TrySkip(p, size, out int skip))
+        {
+            return new PageResponse<BranchUser>([], p, size, total);
+        }
+
+        var rows = await users.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(size)
+            .Select(u => new { u.Id, u.FullName, Email = u.Email!, u.IsActive })
             .ToListAsync(ct);
+        Guid[] ids = [.. rows.Select(r => r.Id)];
+        var roles = await (
+            from a in db.Assignments.AsNoTracking()
+            join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+            where ids.Contains(a.UserId) && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
+            orderby r.NameEn
+            select new { a.UserId, Role = new UserRoleName(r.Id, r.NameAr, r.NameEn) })
+            .ToListAsync(ct);
+        ILookup<Guid, UserRoleName> byUser = roles.ToLookup(x => x.UserId, x => x.Role);
+
+        return new PageResponse<BranchUser>(
+            [.. rows.Select(r => new BranchUser(r.Id, r.FullName, r.Email, r.IsActive, [.. byUser[r.Id]]))], p, size, total);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> CountUsersByBranchAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default)
+    {
+        Guid?[] ids = [.. branchIds.Distinct().Select(id => (Guid?)id)];
+        return ids.Length == 0 ? new Dictionary<Guid, int>() : await db.Assignments.AsNoTracking()
+            .Where(a => a.ScopeType == ScopeType.Branch && ids.Contains(a.ScopeId))
+            .GroupBy(a => a.ScopeId!.Value)
+            .Select(g => new { BranchId = g.Key, Users = g.Select(a => a.UserId).Distinct().Count() })
+            .ToDictionaryAsync(x => x.BranchId, x => x.Users, ct);
+    }
+
+    public async Task<int> CountUsersInBranchesAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default)
+    {
+        Guid?[] ids = [.. branchIds.Distinct().Select(id => (Guid?)id)];
+        return ids.Length == 0 ? 0 : await db.Assignments.AsNoTracking()
+            .Where(a => a.ScopeType == ScopeType.Branch && ids.Contains(a.ScopeId))
+            .Select(a => a.UserId).Distinct().CountAsync(ct);
     }
 
     public Task<bool> HasRoleInBranchAsync(Guid userId, Guid branchId, CancellationToken ct = default) =>

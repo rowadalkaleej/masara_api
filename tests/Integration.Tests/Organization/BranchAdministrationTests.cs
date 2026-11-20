@@ -1,0 +1,163 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Integration.Tests.Organization;
+
+/// <summary>O3: branch manager (BR-ORG-003, D1), branch staff, branch history (BR-ORG-004) and the overview.</summary>
+[Collection(ApiCollection.Name)]
+public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifetime
+{
+    private const string Branches = "/api/v1/organization/branches";
+
+    private Guid riyadh;
+    private Guid jeddah;
+    private Guid dammam;
+
+    public async Task InitializeAsync()
+    {
+        await factory.ResetDatabaseAsync();
+        riyadh = await factory.BranchIdAsync("RUH");
+        jeddah = await factory.BranchIdAsync("JED");
+        dammam = await factory.BranchIdAsync("DMM");
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    [Fact]
+    public async Task Manager_IsSetChangedAndCleared_WarnsWithoutARole_AndGrantsNothing()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid sara = await factory.UserIdAsync(ApiFactory.Sara);
+        Guid mohamed = await factory.UserIdAsync(ApiFactory.Mohamed);
+        long assignments = await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments");
+
+        JsonElement riyadhManaged = await (await SetManagerAsync(ahmed, riyadh, sara)).ReadAsync<JsonElement>();
+        Assert.Equal(sara, riyadhManaged.GetProperty("manager").GetProperty("userId").GetGuid());
+        Assert.True(riyadhManaged.GetProperty("manager").GetProperty("hasBranchRole").GetBoolean());
+
+        // Mohamed holds no role in Jeddah: allowed, flagged, and no role appears (decision D1).
+        JsonElement jeddahManaged = await (await SetManagerAsync(ahmed, jeddah, mohamed)).ReadAsync<JsonElement>();
+        Assert.False(jeddahManaged.GetProperty("manager").GetProperty("hasBranchRole").GetBoolean());
+        Assert.Equal(assignments, await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments"));
+
+        JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Branches}?sort=code"))).ReadAsync<JsonElement>();
+        Assert.Equal("Mohamed Al-Otaibi", list.GetProperty("items")[1].GetProperty("managerName").GetString());
+
+        HttpResponseMessage cleared = await SetManagerAsync(ahmed, jeddah, null);
+        Assert.Equal(JsonValueKind.Null, (await cleared.ReadAsync<JsonElement>()).GetProperty("manager").ValueKind);
+
+        Assert.Equal(3L, await factory.ScalarAsync<long>(
+            "select count(*) from shared.outbox_messages where type like '%BranchManagerChanged%'"));
+        Assert.Equal(mohamed.ToString(), await factory.ScalarAsync<string>(
+            "select old_values->>'ManagerUserId' from shared.audit_logs where entity_name = 'Branch' and entity_id = @id order by timestamp desc limit 1",
+            ("id", jeddah.ToString())));
+    }
+
+    [Fact]
+    public async Task Manager_MustBeAnActiveUser_AndOnlyBranchManagersOfTheCompanyMaySetIt()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
+        Guid mohamed = await factory.UserIdAsync(ApiFactory.Mohamed);
+
+        Assert.Equal("organization.branches.manager_invalid", await (await SetManagerAsync(ahmed, riyadh, Guid.NewGuid())).CodeAsync());
+        await ahmed.PostAsync(TestApi.Url($"/api/v1/identity/users/{mohamed}/deactivate"), null);
+        Assert.Equal("organization.branches.manager_invalid", await (await SetManagerAsync(ahmed, riyadh, mohamed)).CodeAsync());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetManagerAsync(sara, riyadh, null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Manager_WithAStaleVersion_Is409()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid sara = await factory.UserIdAsync(ApiFactory.Sara);
+        string etag = (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}"))).Headers.ETag!.Tag;
+
+        Assert.Equal(HttpStatusCode.OK, (await SetManagerAsync(ahmed, riyadh, sara, etag)).StatusCode);
+        Assert.Equal("common.concurrency_conflict", await (await SetManagerAsync(ahmed, riyadh, null, etag)).CodeAsync());
+    }
+
+    [Fact]
+    public async Task BranchUsers_ListThatBranchsStaffWithTheirRoles_AndAreSearchable()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
+
+        JsonElement staff = await (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users"))).ReadAsync<JsonElement>();
+        string[] emails = [.. staff.GetProperty("items").EnumerateArray().Select(u => u.GetProperty("email").GetString()!)];
+        Assert.Contains(ApiFactory.Sara, emails);
+        Assert.Contains(ApiFactory.Mohamed, emails);
+        Assert.DoesNotContain(ApiFactory.Ahmed, emails);
+        Assert.All(staff.GetProperty("items").EnumerateArray(), u => Assert.NotEmpty(u.GetProperty("roles").EnumerateArray()));
+
+        JsonElement found = await (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users?search=sara%40demo"))).ReadAsync<JsonElement>();
+        Assert.Equal(ApiFactory.Sara, Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("email").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await sara.GetAsync(TestApi.Url($"{Branches}/{dammam}/users"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task History_ShowsOnlyThatBranchsChanges_NewestFirst()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await UpdateNameAsync(ahmed, riyadh, "Riyadh 1");
+        await UpdateNameAsync(ahmed, riyadh, "Riyadh 2");
+        await UpdateNameAsync(ahmed, jeddah, "Jeddah 1");
+
+        JsonElement history = await (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}/history"))).ReadAsync<JsonElement>();
+        JsonElement[] rows = [.. history.GetProperty("items").EnumerateArray()];
+
+        Assert.All(rows, r => Assert.Equal(riyadh.ToString(), r.GetProperty("entityId").GetString()));
+        Assert.Equal("Riyadh 2", rows[0].GetProperty("newValues").GetProperty("NameEn").GetString());
+        Assert.Equal("Riyadh 1", rows[1].GetProperty("newValues").GetProperty("NameEn").GetString());
+    }
+
+    [Fact]
+    public async Task Overview_CountsBranchesAndStaff_ForCompanyWideUsersOnly()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
+        await ahmed.PostAsync(TestApi.Url($"{Branches}/{dammam}/deactivate"), null);
+
+        JsonElement overview = await (await ahmed.GetAsync(TestApi.Url("/api/v1/organization/overview"))).ReadAsync<JsonElement>();
+
+        Assert.Equal(3, overview.GetProperty("branchCount").GetInt32());
+        Assert.Equal(2, overview.GetProperty("activeBranchCount").GetInt32());
+        long staff = await factory.ScalarAsync<long>(
+            "select count(distinct \"UserId\") from identity.user_role_assignments where \"ScopeType\" = 'Branch'");
+        Assert.Equal(staff, overview.GetProperty("userCount").GetInt32());
+        JsonElement ruh = overview.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("code").GetString() == "RUH");
+        Assert.True(ruh.GetProperty("userCount").GetInt32() >= 2);
+
+        HttpResponseMessage denied = await sara.GetAsync(TestApi.Url("/api/v1/organization/overview"));
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal("organization.overview.company_wide_only", await denied.CodeAsync());
+    }
+
+    private Task<HttpClient> AhmedAsync() => factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
+
+    private static Task<HttpResponseMessage> SetManagerAsync(HttpClient client, Guid branchId, Guid? userId, string? etag = null)
+    {
+        HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url($"{Branches}/{branchId}/manager"))
+        {
+            Content = JsonContent.Create(new { userId }),
+        };
+        if (etag is not null)
+        {
+            request.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(etag));
+        }
+
+        return client.SendAsync(request);
+    }
+
+    private static async Task UpdateNameAsync(HttpClient client, Guid branchId, string nameEn)
+    {
+        HttpResponseMessage response = await client.PutAsJsonAsync(
+            TestApi.Url($"{Branches}/{branchId}"), new { nameAr = "فرع", nameEn, city = "City" });
+        response.EnsureSuccessStatusCode();
+    }
+}

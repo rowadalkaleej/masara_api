@@ -1,6 +1,9 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
+using Identity.Contracts;
+using Identity.Contracts.Audit;
+using Identity.Contracts.Users;
 using Organization.Contracts.Companies;
 
 namespace Organization.Contracts.Branches;
@@ -86,3 +89,30 @@ public sealed record DeactivateBranchCommand(Guid BranchId) : ICommand<BranchDet
 
 [RequiresPermission(OrganizationPermissions.BranchesManage)]
 public sealed record ActivateBranchCommand(Guid BranchId) : ICommand<BranchDetails>, IBranchScoped;
+
+/// <summary>Sets or clears the manager (BR-ORG-003). The user must be active; no role is granted (decision D1).</summary>
+[RequiresPermission(OrganizationPermissions.BranchesManage)]
+public sealed record SetBranchManagerCommand(Guid BranchId, Guid? UserId, uint? ExpectedVersion) : ICommand<BranchDetails>, IBranchScoped;
+
+/// <summary>The branch's staff: users holding a role there, with those roles.</summary>
+[RequiresPermission(IdentityPermissions.UsersView)]
+public sealed record ListBranchUsersQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20)
+    : IQuery<PageResponse<BranchUser>>, IBranchScoped;
+
+/// <summary>Every audited change of the branch, newest first (BR-ORG-004).</summary>
+[RequiresPermission(AuditPermissions.View)]
+public sealed record ListBranchHistoryQuery(Guid BranchId, int Page = 1, int PageSize = 20)
+    : IQuery<PageResponse<AuditEntry>>, IBranchScoped;
+
+/// <summary>Company-wide overview: totals and one row per branch. Callers who see branches only through a
+/// branch role get 403 <c>organization.overview.company_wide_only</c>.</summary>
+public sealed record GetOrganizationOverviewQuery : IQuery<OrganizationOverview>;
+
+public sealed record OrganizationOverview(
+    int BranchCount,
+    int ActiveBranchCount,
+    int UserCount,
+    IReadOnlyList<OverviewBranch> Branches);
+
+public sealed record OverviewBranch(
+    Guid Id, string Code, string NameAr, string NameEn, string City, bool IsActive, string? ManagerName, int UserCount);

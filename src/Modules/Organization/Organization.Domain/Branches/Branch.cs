@@ -71,6 +71,15 @@ internal sealed partial class Branch : IAuditable
 
     public void SetLogo(string? key) => LogoKey = key;
 
+    /// <summary>Sets or clears the manager (BR-ORG-003). Grants nothing (decision D1). Returns the previous
+    /// manager, or the same id when nothing changed.</summary>
+    public Guid? SetManager(Guid? userId)
+    {
+        Guid? previous = ManagerUserId;
+        ManagerUserId = userId;
+        return previous;
+    }
+
     /// <summary>Returns whether anything changed, so a repeated request raises no second event.</summary>
     public bool Deactivate(Guid? by, DateTimeOffset now)
     {

@@ -7,6 +7,9 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Identity.Contracts;
+using Identity.Contracts.Audit;
+using Identity.Contracts.Users;
 using Organization.Contracts;
 using Organization.Contracts.Branches;
 using Organization.Contracts.Companies;
@@ -77,11 +80,32 @@ internal sealed class BranchEndpoints : IEndpoint
             .RequirePermission(OrganizationPermissions.BranchesManage)
             .WithName("Organization.DeactivateBranch");
 
+        group.MapPut("/{branchId:guid}/manager", async (Guid branchId, HttpContext http, [FromBody] ManagerRequest body,
+                ICommandHandler<SetBranchManagerCommand, BranchDetails> h, CancellationToken ct) =>
+                EndpointResults.OkWithETag(http, await h.HandleAsync(
+                    new SetBranchManagerCommand(branchId, body.UserId, IfMatch.Read(http.Request)), ct), b => b.Version))
+            .RequirePermission(OrganizationPermissions.BranchesManage)
+            .WithName("Organization.SetBranchManager");
+
+        group.MapGet("/{branchId:guid}/users", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListBranchUsersQuery, PageResponse<BranchUser>> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(new ListBranchUsersQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
+            .RequirePermission(IdentityPermissions.UsersView)
+            .WithName("Organization.ListBranchUsers");
+
+        group.MapGet("/{branchId:guid}/history", async (Guid branchId, [FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListBranchHistoryQuery, PageResponse<AuditEntry>> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(new ListBranchHistoryQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
+            .RequirePermission(AuditPermissions.View)
+            .WithName("Organization.ListBranchHistory");
+
         group.MapPost("/{branchId:guid}/activate", async (Guid branchId, ICommandHandler<ActivateBranchCommand, BranchDetails> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new ActivateBranchCommand(branchId), ct)))
             .RequirePermission(OrganizationPermissions.BranchesManage)
             .WithName("Organization.ActivateBranch");
     }
+
+    internal sealed record ManagerRequest(Guid? UserId);
 
     internal sealed record BranchRequest(
         string? Code, string? NameAr, string? NameEn, string? City, string? Email, string? PhoneNumber, string? Address);
