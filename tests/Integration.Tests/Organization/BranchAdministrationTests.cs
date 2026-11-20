@@ -127,16 +127,20 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
         await ahmed.PostAsync(TestApi.Url($"{Branches}/{dammam}/deactivate"), null);
+        JsonElement before = await (await ahmed.GetAsync(TestApi.Url("/api/v1/organization/overview"))).ReadAsync<JsonElement>();
+
+        // A deactivated user no longer counts as staff, in the total or in their branches.
+        Guid mohamed = await factory.UserIdAsync(ApiFactory.Mohamed);
+        await ahmed.PostAsync(TestApi.Url($"/api/v1/identity/users/{mohamed}/deactivate"), null);
 
         JsonElement overview = await (await ahmed.GetAsync(TestApi.Url("/api/v1/organization/overview"))).ReadAsync<JsonElement>();
 
         Assert.Equal(3, overview.GetProperty("branchCount").GetInt32());
         Assert.Equal(2, overview.GetProperty("activeBranchCount").GetInt32());
-        long staff = await factory.ScalarAsync<long>(
-            "select count(distinct \"UserId\") from identity.user_role_assignments where \"ScopeType\" = 'Branch'");
-        Assert.Equal(staff, overview.GetProperty("userCount").GetInt32());
-        JsonElement ruh = overview.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("code").GetString() == "RUH");
-        Assert.True(ruh.GetProperty("userCount").GetInt32() >= 2);
+        Assert.Equal(before.GetProperty("userCount").GetInt32() - 1, overview.GetProperty("userCount").GetInt32());
+        static int Ruh(JsonElement o) => o.GetProperty("branches").EnumerateArray()
+            .Single(b => b.GetProperty("code").GetString() == "RUH").GetProperty("userCount").GetInt32();
+        Assert.Equal(Ruh(before) - 1, Ruh(overview));
 
         HttpResponseMessage denied = await sara.GetAsync(TestApi.Url("/api/v1/organization/overview"));
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);

@@ -63,6 +63,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         Guid?[] ids = [.. branchIds.Distinct().Select(id => (Guid?)id)];
         return ids.Length == 0 ? new Dictionary<Guid, int>() : await db.Assignments.AsNoTracking()
             .Where(a => a.ScopeType == ScopeType.Branch && ids.Contains(a.ScopeId))
+            .Where(a => db.Users.Any(u => u.Id == a.UserId && u.IsActive) && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive))
             .GroupBy(a => a.ScopeId!.Value)
             .Select(g => new { BranchId = g.Key, Users = g.Select(a => a.UserId).Distinct().Count() })
             .ToDictionaryAsync(x => x.BranchId, x => x.Users, ct);
@@ -73,6 +74,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         Guid?[] ids = [.. branchIds.Distinct().Select(id => (Guid?)id)];
         return ids.Length == 0 ? 0 : await db.Assignments.AsNoTracking()
             .Where(a => a.ScopeType == ScopeType.Branch && ids.Contains(a.ScopeId))
+            .Where(a => db.Users.Any(u => u.Id == a.UserId && u.IsActive) && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive))
             .Select(a => a.UserId).Distinct().CountAsync(ct);
     }
 
