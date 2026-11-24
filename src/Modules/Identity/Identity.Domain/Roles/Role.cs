@@ -172,4 +172,5 @@ internal static class SystemRoleKeys
     public const string Teacher = "teacher";
     public const string Specialist = "specialist";
     public const string AdministrativeStaff = "administrative_staff";
+    public const string SpecialEducationSupervisor = "special_education_supervisor";
 }
