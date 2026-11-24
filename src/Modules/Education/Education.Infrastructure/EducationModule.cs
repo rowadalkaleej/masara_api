@@ -1,0 +1,59 @@
+using System.Reflection;
+using BuildingBlocks;
+using BuildingBlocks.Definitions;
+using BuildingBlocks.Jobs;
+using BuildingBlocks.Web;
+using Education.Contracts;
+using Education.Infrastructure.Persistence;
+using Configuration.Contracts.Settings;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Organization.Contracts.Directory;
+using Education.Infrastructure.Seeding;
+
+namespace Education.Infrastructure;
+
+/// <summary>The Education module's registration, discovered by the host through <see cref="ModuleDiscovery"/>.</summary>
+internal sealed class EducationModule : IModule
+{
+    public string Name => "Education";
+
+    public IServiceCollection Register(IServiceCollection services, IConfiguration cfg)
+    {
+        services.AddModuleDbContext<EducationDbContext>(cfg);
+        services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, EducationPermissions.All));
+        services.AddSingleton<ISettingDefinitionProvider, EducationSettings>();
+
+        var application = Assembly.Load("Education.Application");
+        services.AddModuleDefinitions<EducationDefinitions, EducationDbContext>(EducationDefinitions.Registry, application);
+        services.AddModuleCqrs<EducationDbContext>(application);
+        services.AddScoped<IDefinitionUsageProvider, EducationUsageProvider>();
+        services.AddScoped<IEducationDirectory, EducationDirectory>();
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
+            .As<IPeriodicJob>()
+            .WithScopedLifetime());
+
+        return services;
+    }
+
+    public IEndpointRouteBuilder MapEndpoints(IEndpointRouteBuilder app) =>
+        app.MapModuleEndpoints(typeof(EducationModule).Assembly);
+
+    /// <summary>After Organization (the company) and Identity.</summary>
+    public int SeedOrder => 20;
+
+    /// <summary>The starter definitions (D9), once, when <c>Seed:EducationStarter</c> is true.</summary>
+    public async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
+    {
+        if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:EducationStarter"], out bool enabled) || !enabled
+            || await services.GetRequiredService<ICompanyDirectory>().GetDefaultAsync(ct) is not { } company)
+        {
+            return;
+        }
+
+        await DefinitionSeeder.SeedAsync(services.GetRequiredService<EducationDbContext>(), EducationDefinitions.Registry, company.Id,
+            EducationStarterSeed.Items, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+    }
+}
