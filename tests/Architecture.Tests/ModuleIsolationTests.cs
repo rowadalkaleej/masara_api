@@ -31,6 +31,26 @@ public class ModuleIsolationTests
         }
     }
 
+    /// <summary>
+    /// Foundation modules never depend on the educational modules, even their Contracts (Identity's default role
+    /// permissions name Catalog and Education codes as literals), and Catalog and Education stay independent of each
+    /// other: they refer to each other's definition types by key only.
+    /// </summary>
+    [Theory]
+    [InlineData("Identity", new[] { "Catalog", "Education" })]
+    [InlineData("Organization", new[] { "Catalog", "Education" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education" })]
+    [InlineData("Catalog", new[] { "Education" })]
+    [InlineData("Education", new[] { "Catalog" })]
+    public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
+    {
+        string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];
+        foreach (Assembly assembly in ModuleAssemblies.All.Where(a => ModuleAssemblies.ModuleOf(a.GetName().Name!) == module))
+        {
+            ArchAssert.Passes(assembly, Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult());
+        }
+    }
+
     [Fact]
     public void Modules_MustNotGrantInternalsVisibleToAcrossAModuleBoundary()
     {

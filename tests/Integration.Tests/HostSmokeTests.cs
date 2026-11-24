@@ -48,12 +48,12 @@ public class HostSmokeTests(ApiFactory factory)
     }
 
     [Fact]
-    public void Host_RegistersAllThreeModules()
+    public void Host_RegistersAllModules()
     {
         IEnumerable<IModulePermissions> modules = factory.Services.GetServices<IModulePermissions>();
 
         // "Audit" is the cross-module audit reader's permission set, registered by Identity.
-        Assert.Equal(["Identity", "Audit", "Organization", "Configuration"], modules.Select(m => m.Module));
+        Assert.Equal(["Identity", "Audit", "Organization", "Configuration", "Catalog", "Education"], modules.Select(m => m.Module));
     }
 
     [Fact]
