@@ -32,8 +32,8 @@ internal sealed class OrganizationSeeder(
         {
             company = Company.Create(
                 cfg["Organization:Company:Code"] ?? "RAIS",
-                cfg["Organization:Company:NameAr"] ?? "مدارس رواد الخليج",
-                cfg["Organization:Company:NameEn"] ?? "Rowad Alkhaleej Schools",
+                cfg["Organization:Company:NameAr"] ?? "رواد الخليج",
+                cfg["Organization:Company:NameEn"] ?? "Rowad Alkaleej",
                 now);
             db.Companies.Add(company);
         }

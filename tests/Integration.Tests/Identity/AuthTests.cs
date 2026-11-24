@@ -179,6 +179,32 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Refresh_TwoAtTheSameMoment_BothTokensStayKnownToTheSession()
+    {
+        using HttpClient client = factory.CreateClient();
+        string first = RefreshCookieOf(await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword));
+
+        HttpResponseMessage[] racing = await Task.WhenAll(RefreshAsync(client, first), RefreshAsync(client, first));
+
+        Assert.All(racing, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        // Whichever response the browser keeps, its token is the session's current or just-rotated one, never
+        // a token the last write overwrote.
+        await using NpgsqlConnection connection = new(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = new(
+            "SELECT \"RefreshTokenHash\", \"PreviousTokenHash\" FROM identity.user_sessions", connection);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        byte[][] known = [(byte[])reader[0], (byte[])reader[1]];
+        foreach (HttpResponseMessage response in racing)
+        {
+            byte[] hash = System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(RefreshCookieOf(response)));
+            Assert.Contains(known, k => k.AsSpan().SequenceEqual(hash));
+        }
+    }
+
+    [Fact]
     public async Task Refresh_WithoutACookie_Is401()
     {
         using HttpClient client = factory.CreateClient();
