@@ -4,4 +4,7 @@ namespace Configuration.Contracts.Settings;
 public interface ISettingDefinitionProvider
 {
     IEnumerable<SettingDefinitionSpec> GetDefinitions();
+
+    /// <summary>Rules between this provider's settings, such as "absolute timeout ≥ idle timeout".</summary>
+    IEnumerable<SettingRule> GetRules() => [];
 }

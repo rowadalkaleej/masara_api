@@ -19,6 +19,13 @@ public static class EndpointAuthorizationExtensions
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(new HasPermissionAttribute(permission)).RequireAuthorization();
 
+    /// <summary>As <see cref="RequirePermission{TBuilder}"/> for a route that targets a branch: holding the
+    /// permission in that branch (the <paramref name="branchRouteKey"/> route value) is enough, whichever branch
+    /// the caller is working in. The message's own branch check still decides 404 for other branches.</summary>
+    public static TBuilder RequireBranchPermission<TBuilder>(this TBuilder builder, string permission, string branchRouteKey = "branchId")
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(new HasPermissionAttribute(permission, branchRouteKey)).RequireAuthorization();
+
     /// <summary>As <see cref="RequirePermission{TBuilder}"/>, but the caller needs only one of
     /// <paramref name="permissions"/>.</summary>
     public static TBuilder RequireAnyPermission<TBuilder>(this TBuilder builder, params string[] permissions)

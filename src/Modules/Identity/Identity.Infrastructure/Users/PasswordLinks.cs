@@ -12,7 +12,7 @@ namespace Identity.Infrastructure.Users;
 
 /// <summary>
 /// Issues single-use set-password links (invitation and reset) and emails them in the user's language
-/// (Arabic unless they chose English). The link opens the web app's reset page; only the token's hash is
+/// (their own choice, else the company's default language, decision D1). The link opens the web app's reset page; only the token's hash is
 /// stored, and earlier unused tokens of the same purpose are spent. The email is handed to the background
 /// sender only after the command commits: a slow or failing mail server never holds up or fails the
 /// command, a rolled-back command sends nothing, and a known address answers as fast as an unknown one.
@@ -22,6 +22,7 @@ internal sealed class PasswordLinks(
     BackgroundEmails background,
     AfterCommit afterCommit,
     IConfiguration cfg,
+    Auth.CompanySettings settings,
     TimeProvider clock)
 {
     public async Task IssueAsync(ApplicationUser user, PasswordTokenPurpose purpose, Guid? issuedBy, CancellationToken ct)
@@ -40,13 +41,15 @@ internal sealed class PasswordLinks(
 
         string baseUrl = (cfg["App:WebBaseUrl"] ?? "http://localhost:4200").TrimEnd('/');
         string link = $"{baseUrl}/auth/reset-password?token={WebUtility.UrlEncode(value)}&purpose={purpose.ToString().ToLowerInvariant()}";
-        EmailMessage message = Render(user, purpose, link);
+        string language = user.PreferredLanguage
+            ?? await settings.GetAsync<string>(Configuration.Contracts.ConfigurationSettings.DefaultLanguage, ct);
+        EmailMessage message = Render(user, purpose, link, language);
         afterCommit.Add(() => background.Enqueue(message));
     }
 
-    private static EmailMessage Render(ApplicationUser user, PasswordTokenPurpose purpose, string link)
+    private static EmailMessage Render(ApplicationUser user, PasswordTokenPurpose purpose, string link, string language)
     {
-        bool english = string.Equals(user.PreferredLanguage, "en", StringComparison.OrdinalIgnoreCase);
+        bool english = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase);
         string name = WebUtility.HtmlEncode(user.FullName);
         string hours = (purpose == PasswordTokenPurpose.Invite
             ? PasswordResetToken.InviteLifetime.TotalHours

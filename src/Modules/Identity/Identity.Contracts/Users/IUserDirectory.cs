@@ -19,10 +19,10 @@ public interface IUserDirectory
     /// <summary>Users holding any role in the branch, ordered by name, optionally matching a name or email.</summary>
     Task<PageResponse<BranchUser>> SearchUsersInBranchAsync(Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default);
 
-    /// <summary>How many users hold a role in each branch (branches with none are absent).</summary>
+    /// <summary>How many active users hold an active role in each branch (branches with none are absent).</summary>
     Task<IReadOnlyDictionary<Guid, int>> CountUsersByBranchAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
 
-    /// <summary>How many distinct users hold a role in any of the branches.</summary>
+    /// <summary>How many distinct active users hold an active role in any of the branches.</summary>
     Task<int> CountUsersInBranchesAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
 
     /// <summary>Whether the user holds the active Branch Manager role in that branch (the branch manager warning).</summary>

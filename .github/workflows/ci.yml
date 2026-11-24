@@ -36,3 +36,5 @@ jobs:
             --context IdentityModuleDbContext --project src/Modules/Identity/Identity.Infrastructure --startup-project src/Api
           dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
             --context OrganizationDbContext --project src/Modules/Organization/Organization.Infrastructure --startup-project src/Api
+          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
+            --context ConfigurationDbContext --project src/Modules/Configuration/Configuration.Infrastructure --startup-project src/Api

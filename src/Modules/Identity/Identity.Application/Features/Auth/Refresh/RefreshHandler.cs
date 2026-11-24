@@ -1,5 +1,4 @@
 using BuildingBlocks.Messaging;
-using Configuration.Contracts.Settings;
 using Identity.Contracts.Auth;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
@@ -20,7 +19,7 @@ namespace Identity.Application.Features.Auth.Refresh;
 /// </summary>
 internal sealed class RefreshHandler(
     IdentityModuleDbContext db,
-    ISettingsReader settings,
+    Identity.Infrastructure.Auth.CompanySettings settings,
     AccessTokenIssuer tokens,
     SessionStateCache sessionCache,
     TimeProvider clock) : ICommandHandler<RefreshCommand, IssuedSession>
@@ -37,10 +36,18 @@ internal sealed class RefreshHandler(
         DateTimeOffset now = clock.GetUtcNow();
         byte[] hash = RefreshTokens.Hash(command.RefreshToken);
 
-        UserSession? session = await db.Sessions.SingleOrDefaultAsync(s => s.RefreshTokenHash == hash, ct);
+        // Row locks (FOR UPDATE, inside the command's transaction): two refreshes racing with the same token
+        // queue here instead of both rotating from the same state, where the last write would win and the
+        // other caller's new token would match nothing. The second one then finds the token rotated out by
+        // the first and takes the leeway path below.
+        UserSession? session = await db.Sessions
+            .FromSql($"SELECT * FROM identity.user_sessions WHERE \"RefreshTokenHash\" = {hash} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
         if (session is null)
         {
-            UserSession? rotatedOut = await db.Sessions.FirstOrDefaultAsync(s => s.PreviousTokenHash == hash, ct);
+            UserSession? rotatedOut = await db.Sessions
+                .FromSql($"SELECT * FROM identity.user_sessions WHERE \"PreviousTokenHash\" = {hash} LIMIT 1 FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
             if (rotatedOut is null)
             {
                 return IdentityErrors.SessionExpired;

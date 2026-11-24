@@ -1,0 +1,41 @@
+using SharedKernel;
+
+namespace Education.Domain;
+
+internal static class EducationErrors
+{
+    public static readonly Error YearNotFound = Error.NotFound("education.academic_years.not_found", "The academic year was not found.");
+    public static readonly Error YearNameTaken = Error.Conflict("education.academic_years.name_taken", "Another academic year has this name.");
+    public static readonly Error YearArchived = Error.Conflict("education.academic_years.archived", "An archived year cannot be changed.");
+    public static readonly Error YearTermsOutside = Error.Conflict("education.academic_years.terms_outside", "Some terms would fall outside the new dates.");
+    public static readonly Error YearTransition = Error.Conflict("education.academic_years.status_invalid", "The year cannot move to that status.");
+    public static readonly Error YearCurrentInBranches = Error.Conflict("education.academic_years.current_in_branches", "Branches still have this year as their current year.");
+
+    public static readonly Error TermNotFound = Error.NotFound("education.terms.not_found", "The term was not found.");
+    public static readonly Error TermOverlap = Error.Conflict("education.terms.overlap", "Regular terms of the same calendar must not overlap.");
+    public static readonly Error TermSequenceTaken = Error.Conflict("education.terms.sequence_taken", "Another term of this calendar has this number.");
+    public static readonly Error TermNameTaken = Error.Conflict("education.terms.name_taken", "Another term of this calendar has this name.");
+    public static readonly Error BranchTermsNotAllowed = Error.Conflict("education.terms.branch_terms_not_allowed", "Branch terms are turned off for this company.");
+
+    public static readonly Error CalendarCurrentExists = Error.Conflict("education.calendar.current_exists", "The branch already has a current academic year.");
+    public static readonly Error CalendarYearNotActive = Error.Conflict("education.calendar.year_not_active", "Only an active company year can be started.");
+    public static readonly Error CalendarYearClosed = Error.Conflict("education.calendar.year_closed", "The branch has closed this academic year.");
+    public static readonly Error CalendarNotCurrent = Error.Conflict("education.calendar.not_current", "This is not the branch's current year.");
+    public static readonly Error CalendarNotClosed = Error.Conflict("education.calendar.not_closed", "This branch year is not closed.");
+
+    public static readonly Error GradeSubjectInvalid = Error.BadRequest("education.grade_subjects.invalid", "The grade, subject or program does not exist or is inactive.");
+
+    public static readonly Error OfferingDefinitionInvalid = Error.BadRequest("education.offerings.definition_invalid", "The definition does not exist or is not of that kind.");
+    public static readonly Error OfferingDefinitionInactive = Error.BadRequest("education.offerings.definition_inactive", "Only active definitions can be selected.");
+
+    public static readonly Error FacilityNotFound = Error.NotFound("education.facilities.not_found", "The facility was not found.");
+    public static readonly Error FacilityCodeTaken = Error.Conflict("education.facilities.code_taken", "Another facility of this branch uses this code.");
+    public static readonly Error FacilityNameTaken = Error.Conflict("education.facilities.name_taken", "Another facility of this branch has this name.");
+
+    public static readonly Error GroupNotFound = Error.NotFound("education.groups.not_found", "The group was not found.");
+    public static readonly Error GroupCodeTaken = Error.Conflict("education.groups.code_taken", "Another group of this branch year uses this code.");
+    public static readonly Error GroupNameTaken = Error.Conflict("education.groups.name_taken", "Another group of this branch year has this name.");
+    public static readonly Error GroupNotOffered = Error.BadRequest("education.groups.not_offered", "The branch does not offer this program, stage or grade.");
+    public static readonly Error GroupFacilityInvalid = Error.BadRequest("education.groups.facility_invalid", "Choose an active facility of the same branch.");
+    public static readonly Error GroupYearClosed = Error.Conflict("education.groups.year_closed", "The branch year is closed.");
+}

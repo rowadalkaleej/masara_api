@@ -30,6 +30,18 @@
     <Project Path="src/Modules/Configuration/Configuration.Domain/Configuration.Domain.csproj" />
     <Project Path="src/Modules/Configuration/Configuration.Infrastructure/Configuration.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/Catalog.Application/Catalog.Application.csproj" />
+    <Project Path="src/Modules/Catalog/Catalog.Contracts/Catalog.Contracts.csproj" />
+    <Project Path="src/Modules/Catalog/Catalog.Domain/Catalog.Domain.csproj" />
+    <Project Path="src/Modules/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Education/">
+    <Project Path="src/Modules/Education/Education.Application/Education.Application.csproj" />
+    <Project Path="src/Modules/Education/Education.Contracts/Education.Contracts.csproj" />
+    <Project Path="src/Modules/Education/Education.Domain/Education.Domain.csproj" />
+    <Project Path="src/Modules/Education/Education.Infrastructure/Education.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.UnitTests/BuildingBlocks.UnitTests.csproj" />

@@ -69,6 +69,19 @@ internal static class TestApi
         return (T)(await command.ExecuteScalarAsync())!;
     }
 
+    public static async Task<int> ExecuteAsync(this ApiFactory factory, string sql, params (string Name, object Value)[] parameters)
+    {
+        await using NpgsqlConnection connection = new(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = new(sql, connection);
+        foreach ((string name, object value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        return await command.ExecuteNonQueryAsync();
+    }
+
     public static async Task<Guid> BranchIdAsync(this ApiFactory factory, string code) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from organization.branches where \"Code\" = @code", ("code", code));
 

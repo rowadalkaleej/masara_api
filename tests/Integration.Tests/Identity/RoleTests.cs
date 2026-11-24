@@ -24,7 +24,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         JsonElement catalog = await (await admin.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
 
         string[] modules = [.. catalog.GetProperty("modules").EnumerateArray().Select(m => m.GetProperty("module").GetString()!)];
-        Assert.Equal(["audit", "configuration", "identity", "organization"], modules.Order());
+        Assert.Equal(["audit", "catalog", "configuration", "education", "identity", "organization"], modules.Order());
         string[] codes = [.. catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
@@ -34,14 +34,14 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SixSystemRoles_AreSeeded_AndSeedingTwiceChangesNothing()
+    public async Task SevenSystemRoles_AreSeeded_AndSeedingTwiceChangesNothing()
     {
         long roles = await factory.ScalarAsync<long>("select count(*) from identity.roles");
         long permissions = await factory.ScalarAsync<long>("select count(*) from identity.role_permissions");
 
         await factory.SeedAsync();
 
-        Assert.Equal(6L, roles);
+        Assert.Equal(7L, roles);
         Assert.Equal(roles, await factory.ScalarAsync<long>("select count(*) from identity.roles"));
         Assert.Equal(permissions, await factory.ScalarAsync<long>("select count(*) from identity.role_permissions"));
         // The administrator's platform assignment and the five demo assignments.
