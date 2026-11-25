@@ -174,3 +174,15 @@ internal static class SystemRoleKeys
     public const string AdministrativeStaff = "administrative_staff";
     public const string SpecialEducationSupervisor = "special_education_supervisor";
 }
+
+/// <summary>
+/// A default permission the seeder has already granted to a system role. Each default is granted once: a code
+/// added to a role's defaults in a later release reaches existing databases, and a default an administrator
+/// later removes is not granted again. Bookkeeping only, so not audited (the grant itself is a
+/// <see cref="RolePermission"/> row and is).
+/// </summary>
+internal sealed class SystemRoleDefaultGrant(Guid roleId, string permissionCode)
+{
+    public Guid RoleId { get; private set; } = roleId;
+    public string PermissionCode { get; private set; } = permissionCode;
+}

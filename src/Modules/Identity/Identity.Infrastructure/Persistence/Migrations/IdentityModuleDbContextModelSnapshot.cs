@@ -17,7 +17,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261119112622_AddPasswordResetTokens";
+    public override string LastMigrationId => "20261125051835_AddSystemRoleDefaultGrants";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -353,6 +353,20 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("PermissionCode");
 
                 b.ToTable("role_permissions", "identity");
+            });
+
+        modelBuilder.Entity("Identity.Domain.Roles.SystemRoleDefaultGrant", b =>
+            {
+                b.Property<Guid>("RoleId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("PermissionCode")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.HasKey("RoleId", "PermissionCode");
+
+                b.ToTable("system_role_default_grants", "identity");
             });
 
         modelBuilder.Entity("Identity.Domain.SecurityEvents.SecurityEvent", b =>
@@ -752,6 +766,15 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .WithMany("Permissions")
                     .HasForeignKey("RoleId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Roles.SystemRoleDefaultGrant", b =>
+            {
+                b.HasOne("Identity.Domain.Roles.Role", null)
+                    .WithMany()
+                    .HasForeignKey("RoleId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
