@@ -53,6 +53,17 @@ internal sealed class RolePermissionConfiguration : IEntityTypeConfiguration<Rol
     }
 }
 
+internal sealed class SystemRoleDefaultGrantConfiguration : IEntityTypeConfiguration<SystemRoleDefaultGrant>
+{
+    public void Configure(EntityTypeBuilder<SystemRoleDefaultGrant> builder)
+    {
+        builder.ToTable("system_role_default_grants");
+        builder.HasKey(g => new { g.RoleId, g.PermissionCode });
+        builder.Property(g => g.PermissionCode).HasMaxLength(RolePermission.CodeMaxLength);
+        builder.HasOne<Role>().WithMany().HasForeignKey(g => g.RoleId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 internal sealed class UserRoleAssignmentConfiguration : IEntityTypeConfiguration<UserRoleAssignment>
 {
     public void Configure(EntityTypeBuilder<UserRoleAssignment> builder)

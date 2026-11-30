@@ -137,7 +137,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         int limit = Math.Clamp(query.Limit, 1, 500);
         if (query.Ids is { Count: > 0 } ids)
         {
-            Guid[] wanted = [.. ids.Distinct()];
+            // Bounded like a search: a picker resolves at most one page of selected ids per call.
+            Guid[] wanted = [.. ids.Distinct().Take(500)];
             rows = rows.Where(d => wanted.Contains(d.Id));
             limit = wanted.Length;
         }

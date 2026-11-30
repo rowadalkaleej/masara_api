@@ -48,7 +48,7 @@ internal sealed class BranchEndpoints : IEndpoint
 
         group.MapGet("/{branchId:guid}", async (Guid branchId, HttpContext http, IQueryHandler<GetBranchQuery, BranchDetails> h, CancellationToken ct) =>
                 EndpointResults.OkWithETag(http, await h.HandleAsync(new GetBranchQuery(branchId), ct), b => b.Version))
-            .RequirePermission(OrganizationPermissions.BranchesView)
+            .RequireBranchPermission(OrganizationPermissions.BranchesView)
             .WithName("Organization.GetBranch");
 
         group.MapPut("/{branchId:guid}", async (Guid branchId, HttpContext http, [FromBody] BranchRequest body,
@@ -56,23 +56,23 @@ internal sealed class BranchEndpoints : IEndpoint
                 EndpointResults.OkWithETag(http, await h.HandleAsync(new UpdateBranchCommand(
                     branchId, body.NameAr ?? string.Empty, body.NameEn ?? string.Empty, body.City ?? string.Empty,
                     body.Email, body.PhoneNumber, body.Address, IfMatch.Read(http.Request)), ct), b => b.Version))
-            .RequirePermission(OrganizationPermissions.BranchesUpdate)
+            .RequireBranchPermission(OrganizationPermissions.BranchesUpdate)
             .WithName("Organization.UpdateBranch");
 
         group.MapGet("/{branchId:guid}/logo", async (Guid branchId, HttpContext http, IQueryHandler<GetBranchLogoQuery, LogoFile> h, CancellationToken ct) =>
                 EndpointResults.Image(http, await h.HandleAsync(new GetBranchLogoQuery(branchId), ct), "private", 300))
-            .RequirePermission(OrganizationPermissions.BranchesView)
+            .RequireBranchPermission(OrganizationPermissions.BranchesView)
             .WithName("Organization.GetBranchLogo");
 
         group.MapPost("/{branchId:guid}/logo", SetLogoAsync)
-            .RequirePermission(OrganizationPermissions.BranchesUpdate)
+            .RequireBranchPermission(OrganizationPermissions.BranchesUpdate)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(LogoLimits.MaxBytes + 64 * 1024))
             .WithName("Organization.SetBranchLogo");
 
         group.MapDelete("/{branchId:guid}/logo", async (Guid branchId, ICommandHandler<RemoveBranchLogoCommand, BranchDetails> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new RemoveBranchLogoCommand(branchId), ct)))
-            .RequirePermission(OrganizationPermissions.BranchesUpdate)
+            .RequireBranchPermission(OrganizationPermissions.BranchesUpdate)
             .WithName("Organization.RemoveBranchLogo");
 
         group.MapPost("/{branchId:guid}/deactivate", async (Guid branchId, ICommandHandler<DeactivateBranchCommand, BranchDetails> h, CancellationToken ct) =>
@@ -90,13 +90,13 @@ internal sealed class BranchEndpoints : IEndpoint
         group.MapGet("/{branchId:guid}/users", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
                 IQueryHandler<ListBranchUsersQuery, PageResponse<BranchUser>> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new ListBranchUsersQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
-            .RequirePermission(IdentityPermissions.UsersView)
+            .RequireBranchPermission(IdentityPermissions.UsersView)
             .WithName("Organization.ListBranchUsers");
 
         group.MapGet("/{branchId:guid}/history", async (Guid branchId, [FromQuery] int? page, [FromQuery] int? pageSize,
                 IQueryHandler<ListBranchHistoryQuery, PageResponse<AuditEntry>> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new ListBranchHistoryQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
-            .RequirePermission(AuditPermissions.View)
+            .RequireBranchPermission(AuditPermissions.View)
             .WithName("Organization.ListBranchHistory");
 
         group.MapPost("/{branchId:guid}/activate", async (Guid branchId, ICommandHandler<ActivateBranchCommand, BranchDetails> h, CancellationToken ct) =>

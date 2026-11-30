@@ -109,6 +109,39 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
     }
 
     [Fact]
+    public async Task CopyingGroups_SkipsWhatANewGroupCouldNotBe_AndDropsAnInactiveFacility()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid program = Id(await PostAsync(ahmed, $"{Api}/programs", new { code = "EIP", nameAr = "التدخل المبكر", nameEn = "Early intervention" }));
+        Guid primary = Id(await PostAsync(ahmed, $"{Api}/group-types", new { code = "PRIMARY", nameAr = "مجموعة أساسية", nameEn = "Primary group" }));
+        Guid classroom = Id(await PostAsync(ahmed, $"{Api}/facility-types", new { code = "CLASS", nameAr = "فصل", nameEn = "Classroom" }));
+        Guid year = await ActiveYearAsync(ahmed, "2026/2027", "2026-08-30", "2027-06-20");
+        Guid next = await ActiveYearAsync(ahmed, "2027/2028", "2027-08-29", "2028-06-18");
+
+        using HttpClient sara = await SaraAsync();
+        // The program is offered in Riyadh for the first year only.
+        HttpResponseMessage offered = await sara.PutAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/offerings"),
+            new { kind = "Program", definitionId = program, academicYearId = year });
+        Assert.Equal(HttpStatusCode.OK, offered.StatusCode);
+        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-1", nameAr = "قاعة", nameEn = "Room", facilityTypeId = classroom, capacity = 10 }));
+
+        Guid withProgram = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "A1", nameAr = "أ", nameEn = "Alpha", groupTypeId = primary, programId = program }));
+        Guid withRoom = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "B1", nameAr = "ب", nameEn = "Beta", groupTypeId = primary, defaultFacilityId = room }));
+        Guid sameName = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "C1", nameAr = "ج", nameEn = "Gamma", groupTypeId = primary }));
+        await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = next, code = "X1", nameAr = "س", nameEn = "Gamma", groupTypeId = primary });
+        await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities/{room}/status", new { status = "Inactive" }, HttpStatusCode.OK);
+
+        JsonElement copied = await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups/copy",
+            new { targetAcademicYearId = next, groupIds = new[] { withProgram, withRoom, sameName } }, HttpStatusCode.OK);
+
+        Assert.Equal(["A1", "C1"], copied.GetProperty("skippedCodes").EnumerateArray().Select(c => c.GetString()));
+        Guid copy = Assert.Single(copied.GetProperty("created").EnumerateArray().Select(c => c.GetGuid()));
+        JsonElement beta = await (await sara.GetAsync(TestApi.Url($"{Api}/branches/{Riyadh}/groups/{copy}"))).ReadAsync<JsonElement>();
+        Assert.Equal("B1", beta.GetProperty("code").GetString());
+        Assert.Equal(JsonValueKind.Null, beta.GetProperty("defaultFacilityId").ValueKind);
+    }
+
+    [Fact]
     public async Task BranchServices_AreSelectedPerBranch()
     {
         using HttpClient ahmed = await AhmedAsync();

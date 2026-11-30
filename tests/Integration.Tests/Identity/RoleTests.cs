@@ -49,6 +49,27 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ExistingSystemRole_GainsDefaultsAddedLater_ButNotOnesAnAdministratorRemoved()
+    {
+        Guid teacher = await factory.RoleIdAsync("teacher");
+        // A database from before a release that added "catalog.view" to the Teacher's defaults: the role
+        // never held it and the seeder never granted it.
+        await factory.ExecuteAsync(
+            "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'catalog.view'", ("r", teacher));
+        await factory.ExecuteAsync(
+            "delete from identity.system_role_default_grants where \"RoleId\" = @r and \"PermissionCode\" = 'catalog.view'", ("r", teacher));
+        // An administrator removed another default, which was granted before.
+        await factory.ExecuteAsync(
+            "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'education.groups.view'", ("r", teacher));
+
+        await factory.SeedAsync();
+
+        const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "catalog.view")));
+        Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "education.groups.view")));
+    }
+
+    [Fact]
     public async Task CompanyAdministrator_HoldsNoPlatformPermission()
     {
         using HttpClient admin = await factory.SignInAsAdminAsync();

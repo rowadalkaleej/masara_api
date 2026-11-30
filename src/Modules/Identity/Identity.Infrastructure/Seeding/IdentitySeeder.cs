@@ -17,10 +17,12 @@ namespace Identity.Infrastructure.Seeding;
 /// existing account with that email is left untouched, password included. Production refuses to start
 /// without both values; other environments log a warning and skip.
 ///
-/// <para>Before that, the six system roles: created when missing; roles whose defaults are "everything at
-/// their level" (Platform and Company Administrator) gain new catalog codes; every system role loses codes no
-/// longer in the catalog. Other roles' permissions are left to administrators. The administrator holds
-/// Platform Administrator at Platform scope.</para>
+/// <para>Before that, the system roles: created when missing; roles whose defaults are "everything at
+/// their level" (Platform and Company Administrator) gain new catalog codes; every other system role gains
+/// each of its listed defaults once (<see cref="SystemRoleDefaultGrant"/>), so a default added by a later
+/// release reaches existing databases while a default an administrator removed stays removed; every system
+/// role loses codes no longer in the catalog. The administrator holds Platform Administrator at Platform
+/// scope.</para>
 /// </summary>
 internal sealed partial class IdentitySeeder(
     IdentityModuleDbContext db,
@@ -50,20 +52,35 @@ internal sealed partial class IdentitySeeder(
     {
         DateTimeOffset now = clock.GetUtcNow();
         List<Role> existing = await db.Roles.Include(r => r.Permissions).Where(r => r.IsSystem).ToListAsync(ct);
+        ILookup<Guid, string> granted = (await db.SystemRoleDefaultGrants.AsNoTracking().ToListAsync(ct))
+            .ToLookup(g => g.RoleId, g => g.PermissionCode);
         foreach (SystemRoles.Definition definition in SystemRoles.All)
         {
             Role? role = existing.SingleOrDefault(r => r.SystemKey == definition.Key);
             if (role is null)
             {
                 role = Role.CreateSystem(definition.Key, definition.NameAr, definition.NameEn, definition.Level, now);
-                role.ReplacePermissions(definition.Defaults ?? catalog.CodesAllowedAt(definition.Level));
                 db.Roles.Add(role);
                 existing.Add(role);
-                continue;
             }
 
             IEnumerable<string> kept = role.PermissionCodes.Where(catalog.Contains);
-            role.ReplacePermissions(definition.Defaults is null ? kept.Union(catalog.CodesAllowedAt(definition.Level)) : kept);
+            if (definition.Defaults is null)
+            {
+                role.ReplacePermissions(kept.Union(catalog.CodesAllowedAt(definition.Level)));
+                continue;
+            }
+
+            // Defaults never granted to this role before: new roles get all of them, existing roles the codes a
+            // later release added. Codes no module registers yet wait until one does.
+            HashSet<string> seen = [.. granted[role.Id]];
+            List<string> fresh = [.. definition.Defaults.Where(c => catalog.Contains(c) && !seen.Contains(c)).Distinct(StringComparer.Ordinal)];
+            PermissionDiff diff = role.ReplacePermissions(kept.Union(fresh));
+            db.SystemRoleDefaultGrants.AddRange(fresh.Select(code => new SystemRoleDefaultGrant(role.Id, code)));
+            if (diff.Added.Count > 0 && seen.Count > 0)
+            {
+                LogDefaultsGranted(logger, definition.Key, string.Join(", ", diff.Added));
+            }
         }
 
         await db.SaveChangesAsync(ct);
@@ -119,6 +136,9 @@ internal sealed partial class IdentitySeeder(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Platform administrator not seeded: {EmailKey} and {PasswordKey} are not set.")]
     private static partial void LogSkipped(ILogger logger, string emailKey, string passwordKey);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "System role {RoleKey} was granted its new default permissions: {Codes}.")]
+    private static partial void LogDefaultsGranted(ILogger logger, string roleKey, string codes);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded the platform administrator.")]
     private static partial void LogSeeded(ILogger logger);

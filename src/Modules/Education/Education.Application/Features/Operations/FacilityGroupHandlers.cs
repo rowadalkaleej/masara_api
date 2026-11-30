@@ -394,33 +394,52 @@ internal sealed class SetGroupStatusHandler(EducationDbContext db, IScopeContext
     }
 }
 
-internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext scope, ICurrentUser user, TimeProvider clock)
+/// <summary>Copies groups into another year of the same branch (FR-EDU-095). A group is skipped, by code, when the
+/// target year already has its code or name, or when its program, stage or grade is no longer offered for that year
+/// or is inactive (the rules a new group must meet). A default facility that is now inactive is not carried over.</summary>
+internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext scope, IDefinitionDirectory directory, ICurrentUser user, TimeProvider clock)
     : ICommandHandler<CopyGroupsCommand, CopyGroupsResult>
 {
     public async Task<Result<CopyGroupsResult>> HandleAsync(CopyGroupsCommand command, CancellationToken ct = default)
     {
-        if (await GroupWrites.YearBlockedAsync(db, scope.CompanyId, command.BranchId, command.TargetAcademicYearId, ct) is { } blocked)
+        Guid targetYear = command.TargetAcademicYearId;
+        if (await GroupWrites.YearBlockedAsync(db, scope.CompanyId, command.BranchId, targetYear, ct) is { } blocked)
         {
             return blocked;
         }
 
         Guid[] ids = [.. command.GroupIds.Distinct()];
         List<Group> sources = await db.Groups.AsNoTracking().Where(g => g.BranchId == command.BranchId && ids.Contains(g.Id)).ToListAsync(ct);
-        HashSet<string> taken = [.. await db.Groups.Where(g => g.BranchId == command.BranchId && g.AcademicYearId == command.TargetAcademicYearId)
-            .Select(g => g.Code).ToListAsync(ct)];
+        var existing = await db.Groups.AsNoTracking().Where(g => g.BranchId == command.BranchId && g.AcademicYearId == targetYear)
+            .Select(g => new { g.Code, g.NameAr, g.NameEn }).ToListAsync(ct);
+        HashSet<string> codes = [.. existing.Select(g => g.Code)];
+        HashSet<string> names = new(existing.SelectMany(g => new[] { g.NameAr, g.NameEn }), StringComparer.OrdinalIgnoreCase);
+
+        Guid[] refs = [.. sources.SelectMany(g => new[] { (Guid?)g.GroupTypeId, g.ProgramId, g.StageId, g.GradeId }).OfType<Guid>().Distinct()];
+        HashSet<Guid> active = [.. (await directory.GetManyAsync(refs, ct)).Where(d => d.IsEffectivelyActive).Select(d => d.Id)];
+        Guid[] facilityIds = [.. sources.Select(g => g.DefaultFacilityId).OfType<Guid>().Distinct()];
+        HashSet<Guid> usableFacilities = [.. await db.Facilities.AsNoTracking()
+            .Where(f => facilityIds.Contains(f.Id) && f.BranchId == command.BranchId && f.Status != FacilityStatus.Inactive)
+            .Select(f => f.Id).ToListAsync(ct)];
+
         List<Guid> created = [];
         List<string> skipped = [];
         foreach (Group source in sources.OrderBy(s => s.Code))
         {
-            if (!taken.Add(source.Code))
+            if (codes.Contains(source.Code) || names.Contains(source.NameAr) || names.Contains(source.NameEn)
+                || !await CanCopyAsync(source, active, targetYear, ct))
             {
                 skipped.Add(source.Code);
                 continue;
             }
 
-            var copy = Group.Create(scope.CompanyId, command.BranchId, command.TargetAcademicYearId, source.Code, clock.GetUtcNow(), user.UserId);
+            codes.Add(source.Code);
+            names.Add(source.NameAr);
+            names.Add(source.NameEn);
+            Guid? facility = source.DefaultFacilityId is { } f && usableFacilities.Contains(f) ? f : null;
+            var copy = Group.Create(scope.CompanyId, command.BranchId, targetYear, source.Code, clock.GetUtcNow(), user.UserId);
             copy.Set(new GroupContent(source.NameAr, source.NameEn, source.GroupTypeId, source.ProgramId, source.StageId, source.GradeId,
-                source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, source.DefaultFacilityId, source.DescriptionAr, source.DescriptionEn), source.Domains);
+                source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, facility, source.DescriptionAr, source.DescriptionEn), source.Domains);
             db.Groups.Add(copy);
             foreach (Guid domain in JsonSerializer.Deserialize<Guid[]>(source.Domains) ?? [])
             {
@@ -432,6 +451,24 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
 
         await db.SaveChangesAsync(ct);
         return new CopyGroupsResult(created, skipped);
+    }
+
+    private async Task<bool> CanCopyAsync(Group source, HashSet<Guid> active, Guid targetYear, CancellationToken ct)
+    {
+        if (!active.Contains(source.GroupTypeId))
+        {
+            return false;
+        }
+
+        foreach ((OfferingKind kind, Guid? id) in new[] { (OfferingKind.Program, source.ProgramId), (OfferingKind.Stage, source.StageId), (OfferingKind.Grade, source.GradeId) })
+        {
+            if (id is { } value && (!active.Contains(value) || !await Offerings.IsOfferedAsync(db, source.BranchId, kind, value, targetYear, ct)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
 
