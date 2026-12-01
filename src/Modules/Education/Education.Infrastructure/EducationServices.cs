@@ -57,4 +57,20 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
     public async Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default) =>
         await db.Facilities.AsNoTracking().Where(f => f.BranchId == branchId).OrderBy(f => f.Code)
             .Select(f => new FacilitySummary(f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.Status.ToString(), f.Capacity)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default)
+    {
+        var rows = await (
+            from g in db.GradeSubjects.AsNoTracking()
+            join p in db.GradeSubjectPeriods.AsNoTracking() on g.Id equals p.GradeSubjectId
+            join s in db.AcademicTerms.AsNoTracking() on p.StartTermId equals s.Id into starts
+            from s in starts.DefaultIfEmpty()
+            join e in db.AcademicTerms.AsNoTracking() on p.EndTermId equals e.Id into ends
+            from e in ends.DefaultIfEmpty()
+            where g.GradeId == gradeId && g.ProgramId == programId
+                && (p.StartTermId == null || s.StartDate <= date)
+                && (p.EndTermId == null || e.StartDate > date)
+            select new { g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement }).ToListAsync(ct);
+        return [.. rows.Select(r => new GradeSubjectSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString()))];
+    }
 }

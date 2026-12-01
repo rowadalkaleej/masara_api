@@ -98,14 +98,23 @@ internal sealed class StructureEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/education").WithTags("Education: structure");
 
         g.MapGet("/grade-subjects", async ([FromQuery] Guid? gradeId, [FromQuery] Guid? subjectId, [FromQuery] Guid? programId, [FromQuery] bool? allPrograms,
-                IQueryHandler<ListGradeSubjectsQuery, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListGradeSubjectsQuery(gradeId, subjectId, programId, allPrograms ?? false), ct)))
+                [FromQuery] Guid? termId, IQueryHandler<ListGradeSubjectsQuery, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListGradeSubjectsQuery(gradeId, subjectId, programId, allPrograms ?? false, termId), ct)))
             .RequirePermission(EducationPermissions.StructureView).WithName("Education.ListGradeSubjects");
 
-        g.MapPut("/grade-subjects/grades/{gradeId:guid}", async (Guid gradeId, [FromQuery] Guid? programId, [FromBody] IReadOnlyList<GradeSubjectCell> body,
-                ICommandHandler<SetGradeSubjectsCommand, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new SetGradeSubjectsCommand(gradeId, programId, body), ct)))
+        g.MapGet("/grade-subjects/terms", async (IQueryHandler<ListGradeSubjectTermsQuery, IReadOnlyList<GradeSubjectTermItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListGradeSubjectTermsQuery(), ct)))
+            .RequirePermission(EducationPermissions.StructureView).WithName("Education.ListGradeSubjectTerms");
+
+        g.MapPut("/grade-subjects/grades/{gradeId:guid}", async (Guid gradeId, [FromQuery] Guid? programId, [FromQuery] Guid? termId,
+                [FromBody] IReadOnlyList<GradeSubjectCell> body, ICommandHandler<SetGradeSubjectsCommand, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SetGradeSubjectsCommand(gradeId, programId, body, termId), ct)))
             .RequirePermission(EducationPermissions.StructureManage).WithName("Education.SetGradeSubjects");
+
+        g.MapPut("/grade-subjects/subjects/{subjectId:guid}", async (Guid subjectId, [FromQuery] Guid? programId, [FromQuery] Guid? termId,
+                [FromBody] IReadOnlyList<SubjectGradeCell> body, ICommandHandler<SetSubjectGradesCommand, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SetSubjectGradesCommand(subjectId, programId, body, termId), ct)))
+            .RequirePermission(EducationPermissions.StructureManage).WithName("Education.SetSubjectGrades");
 
         g.MapGet("/branches/{branchId:guid}/offerings", async (Guid branchId, [FromQuery] string? kind, [FromQuery] Guid? academicYearId,
                 IQueryHandler<ListBranchOfferingsQuery, IReadOnlyList<OfferingItem>> h, CancellationToken ct) =>

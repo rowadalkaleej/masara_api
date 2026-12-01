@@ -54,7 +54,9 @@ internal enum GroupStatus
     Closed = 2,
 }
 
-/// <summary>A subject of a grade, by default or for one program (BR-EDU-006). Removing one deactivates it.</summary>
+/// <summary>A subject of a grade, by default or for one program (BR-EDU-006). The stable link that offerings and usage
+/// counts reference; <see cref="GradeSubjectPeriod"/> rows say which terms it applies in. <c>IsActive</c> means it has
+/// an open period, and <c>Requirement</c> mirrors the open (or last) period.</summary>
 internal sealed class GradeSubject : IAuditable
 {
     private GradeSubject()
@@ -78,21 +80,46 @@ internal sealed class GradeSubject : IAuditable
         SubjectId = subjectId,
         ProgramId = programId,
         Requirement = requirement,
-        IsActive = true,
+        IsActive = false,
     };
 
-    internal bool Set(SubjectRequirement? requirement)
+    /// <summary>Refreshes the summary columns from the link's periods.</summary>
+    internal void Sync(IReadOnlyCollection<GradeSubjectPeriod> periods)
     {
-        bool active = requirement is not null;
-        bool changed = active != IsActive || requirement is { } r && r != Requirement;
-        IsActive = active;
-        if (requirement is { } value)
+        GradeSubjectPeriod? open = periods.FirstOrDefault(p => p.EndTermId is null);
+        IsActive = open is not null;
+        if (open is not null)
         {
-            Requirement = value;
+            Requirement = open.Requirement;
         }
-
-        return changed;
     }
+}
+
+/// <summary>When a grade subject applies (lotfi, 2026-12-01): from <c>StartTermId</c> (null: since before terms were
+/// tracked) up to, not including, <c>EndTermId</c> (null: still running). Periods of one link never overlap. Terms
+/// are company regular terms; their dates decide "on date D" questions.</summary>
+internal sealed class GradeSubjectPeriod : IAuditable
+{
+    private GradeSubjectPeriod()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid GradeSubjectId { get; private set; }
+    public Guid? StartTermId { get; private set; }
+    public Guid? EndTermId { get; private set; }
+    public SubjectRequirement Requirement { get; private set; }
+    public uint Version { get; private set; }
+
+    internal static GradeSubjectPeriod Create(Guid gradeSubjectId, Guid? startTermId, SubjectRequirement requirement) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        GradeSubjectId = gradeSubjectId,
+        StartTermId = startTermId,
+        Requirement = requirement,
+    };
+
+    internal void EndAt(Guid? termId) => EndTermId = termId;
 }
 
 /// <summary>A branch's educational offering (BR-EDU-008): a stage, grade, subject, grade subject or program it

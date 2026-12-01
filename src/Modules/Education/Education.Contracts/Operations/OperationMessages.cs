@@ -6,16 +6,40 @@ namespace Education.Contracts.Operations;
 
 // ------------------------------------------------------------------ grade subjects (BR-EDU-006)
 
-/// <summary>Grade-subject associations, active and inactive, optionally for one program (null: the defaults).</summary>
-public sealed record ListGradeSubjectsQuery(Guid? GradeId, Guid? SubjectId, Guid? ProgramId, bool AllPrograms) : IQuery<IReadOnlyList<GradeSubjectItem>>;
+/// <summary>Grade-subject associations, active and inactive, optionally for one program (null: the defaults). With
+/// <paramref name="TermId"/>, <c>IsActive</c> and <c>Requirement</c> describe that company term; without it,
+/// <c>IsActive</c> means the association is still running (has an open period).</summary>
+public sealed record ListGradeSubjectsQuery(Guid? GradeId, Guid? SubjectId, Guid? ProgramId, bool AllPrograms, Guid? TermId = null)
+    : IQuery<IReadOnlyList<GradeSubjectItem>>;
 
-public sealed record GradeSubjectItem(Guid Id, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement, bool IsActive);
+public sealed record GradeSubjectItem(
+    Guid Id, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement, bool IsActive, IReadOnlyList<GradeSubjectPeriodItem> Periods);
 
-/// <summary>Sets a grade's subjects at once (FR-EDU-053): each cell is <c>Mandatory</c>, <c>Elective</c> or null
-/// (removed, which deactivates the association). Subjects not listed are left as they are.</summary>
-public sealed record SetGradeSubjectsCommand(Guid GradeId, Guid? ProgramId, IReadOnlyList<GradeSubjectCell> Cells) : ICommand<IReadOnlyList<GradeSubjectItem>>;
+/// <summary>When an association applies: from <c>StartTermId</c> (null: since before terms were tracked) until the
+/// term before <c>EndTermId</c> (null: still running).</summary>
+public sealed record GradeSubjectPeriodItem(Guid Id, Guid? StartTermId, Guid? EndTermId, string Requirement);
+
+/// <summary>Sets a grade's subjects at once (FR-EDU-053) from company term <paramref name="TermId"/> onwards (null: the
+/// current term). Each cell is <c>Mandatory</c>, <c>Elective</c> or null (removed from that term; earlier terms keep
+/// it). Cells already in that state, and subjects not listed, are left as they are.</summary>
+public sealed record SetGradeSubjectsCommand(Guid GradeId, Guid? ProgramId, IReadOnlyList<GradeSubjectCell> Cells, Guid? TermId = null)
+    : ICommand<IReadOnlyList<GradeSubjectItem>>;
 
 public sealed record GradeSubjectCell(Guid SubjectId, string? Requirement);
+
+/// <summary>The "by subject" edit: one subject's grades from company term <paramref name="TermId"/> onwards, same rules
+/// as <see cref="SetGradeSubjectsCommand"/>.</summary>
+public sealed record SetSubjectGradesCommand(Guid SubjectId, Guid? ProgramId, IReadOnlyList<SubjectGradeCell> Cells, Guid? TermId = null)
+    : ICommand<IReadOnlyList<GradeSubjectItem>>;
+
+public sealed record SubjectGradeCell(Guid GradeId, string? Requirement);
+
+/// <summary>Company regular terms of non-archived years, oldest first, for the grade-subject term picker.</summary>
+public sealed record ListGradeSubjectTermsQuery : IQuery<IReadOnlyList<GradeSubjectTermItem>>;
+
+/// <summary><c>IsCurrent</c> marks the term a change applies from when none is chosen.</summary>
+public sealed record GradeSubjectTermItem(
+    Guid Id, Guid AcademicYearId, string YearNameAr, string YearNameEn, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, bool IsCurrent);
 
 // ------------------------------------------------------------------ branch offerings (BR-EDU-008)
 

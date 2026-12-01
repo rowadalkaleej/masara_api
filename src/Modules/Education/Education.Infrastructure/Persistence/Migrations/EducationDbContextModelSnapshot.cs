@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261124101307_InitialEducation";
+    public override string LastMigrationId => "20261201110801_GradeSubjectPeriods";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -760,6 +760,41 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("grade_subjects", "education");
             });
 
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubjectPeriod", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("EndTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeSubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Requirement")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid?>("StartTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("Id");
+
+                b.HasIndex("EndTermId");
+
+                b.HasIndex("GradeSubjectId");
+
+                b.HasIndex("StartTermId");
+
+                b.ToTable("grade_subject_periods", "education");
+            });
+
         modelBuilder.Entity("Education.Domain.Operations.Group", b =>
             {
                 b.Property<Guid>("Id")
@@ -901,6 +936,25 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("AcademicYearId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubjectPeriod", b =>
+            {
+                b.HasOne("Education.Domain.Calendar.AcademicTerm", null)
+                    .WithMany()
+                    .HasForeignKey("EndTermId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Operations.GradeSubject", null)
+                    .WithMany()
+                    .HasForeignKey("GradeSubjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Calendar.AcademicTerm", null)
+                    .WithMany()
+                    .HasForeignKey("StartTermId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Education.Domain.Operations.Group", b =>

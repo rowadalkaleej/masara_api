@@ -23,6 +23,8 @@ internal static class EducationErrors
     public static readonly Error CalendarNotCurrent = Error.Conflict("education.calendar.not_current", "This is not the branch's current year.");
     public static readonly Error CalendarNotClosed = Error.Conflict("education.calendar.not_closed", "This branch year is not closed.");
 
+    public static readonly Error GradeSubjectTermInvalid = Error.BadRequest("education.grade_subjects.term_invalid", "Choose a regular company term of a year that is not archived.");
+    public static readonly Error TermInUse = Error.Conflict("education.terms.in_use", "Grade subjects start or end in this term.");
     public static readonly Error GradeSubjectInvalid = Error.BadRequest("education.grade_subjects.invalid", "The grade, subject or program does not exist or is inactive.");
 
     public static readonly Error OfferingDefinitionInvalid = Error.BadRequest("education.offerings.definition_invalid", "The definition does not exist or is not of that kind.");
