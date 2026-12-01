@@ -228,7 +228,7 @@ public static class DI
     /// <summary>The <c>ConnectionStrings:DefaultConnection</c> value <c>src/Api/appsettings.json</c> commits.
     /// <c>ConnectionStringCheckTests</c> fails if the two drift apart.</summary>
     internal const string CommittedDefaultConnection =
-        "Host=localhost;Port=5433;Database=masara;Username=postgres;Password=";
+        "Host=localhost;Port=5432;Database=masara;Username=postgres;Password=";
 
     /// <summary><see langword="null"/> unless <paramref name="connectionString"/> is missing, does
     /// not parse, or is still <see cref="CommittedDefaultConnection"/> — each with its own message naming

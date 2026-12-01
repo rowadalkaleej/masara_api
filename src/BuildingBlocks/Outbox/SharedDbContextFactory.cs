@@ -13,7 +13,7 @@ internal sealed class SharedDbContextFactory : IDesignTimeDbContextFactory<Share
     public SharedDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<SharedDbContext> builder = new DbContextOptionsBuilder<SharedDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new SharedDbContext(builder.Options);
     }

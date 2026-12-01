@@ -10,7 +10,7 @@ internal sealed class IdentityModuleDbContextFactory : IDesignTimeDbContextFacto
     public IdentityModuleDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<IdentityModuleDbContext> builder = new DbContextOptionsBuilder<IdentityModuleDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new IdentityModuleDbContext(builder.Options);
     }
