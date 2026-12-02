@@ -70,6 +70,24 @@ internal sealed class GradeSubjectConfiguration : IEntityTypeConfiguration<Grade
     }
 }
 
+internal sealed class GradeSubjectPeriodConfiguration : IEntityTypeConfiguration<GradeSubjectPeriod>
+{
+    public void Configure(EntityTypeBuilder<GradeSubjectPeriod> b)
+    {
+        b.ToTable("grade_subject_periods");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Id).ValueGeneratedNever();
+        b.Property(p => p.Requirement).HasConversion<short>();
+        b.Property(p => p.Version).IsRowVersion().IsNotAudited();
+        b.HasOne<GradeSubject>().WithMany().HasForeignKey(p => p.GradeSubjectId).OnDelete(DeleteBehavior.Cascade);
+
+        // A term a period starts or ends in cannot be deleted (education.terms.in_use).
+        b.HasOne<AcademicTerm>().WithMany().HasForeignKey(p => p.StartTermId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<AcademicTerm>().WithMany().HasForeignKey(p => p.EndTermId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(p => p.GradeSubjectId);
+    }
+}
+
 internal sealed class BranchOfferingConfiguration : IEntityTypeConfiguration<BranchOffering>
 {
     public void Configure(EntityTypeBuilder<BranchOffering> b)

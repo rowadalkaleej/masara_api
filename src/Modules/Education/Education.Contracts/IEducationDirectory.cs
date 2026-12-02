@@ -21,7 +21,14 @@ public interface IEducationDirectory
     Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default);
 
     Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default);
+
+    /// <summary>The subjects a grade has on <paramref name="date"/> (company terms decide when an association starts and
+    /// ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
+    /// subjects are the subjects of the student's grade on a date.</summary>
+    Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default);
 }
+
+public sealed record GradeSubjectSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement);
 
 public sealed record GroupSummary(Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, bool IsPrimaryType, string Status, int Capacity);
 
