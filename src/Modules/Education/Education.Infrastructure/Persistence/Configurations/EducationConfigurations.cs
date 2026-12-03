@@ -134,7 +134,6 @@ internal sealed class FacilityConfiguration : IEntityTypeConfiguration<Facility>
         b.Property(f => f.Version).IsRowVersion().IsNotAudited();
         b.HasIndex(f => new { f.BranchId, f.Code }).IsUnique();
         b.HasIndex(f => new { f.Status, f.UnavailableUntil });
-        b.HasIndex(f => f.FacilityTypeId);
     }
 }
 
@@ -161,7 +160,6 @@ internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
         b.HasOne<Facility>().WithMany().HasForeignKey(g => g.DefaultFacilityId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(g => new { g.BranchId, g.AcademicYearId, g.Code }).IsUnique();
         b.HasIndex(g => new { g.BranchId, g.AcademicYearId, g.Status });
-        b.HasIndex(g => g.GroupTypeId);
         b.HasIndex(g => g.ProgramId);
         b.HasIndex(g => g.StageId);
         b.HasIndex(g => g.GradeId);

@@ -104,36 +104,6 @@ internal static class EducationStarterSeed
             });
         }
 
-        foreach ((string code, string ar, string en) in new[]
-        {
-            ("CLS", "فصل دراسي", "Classroom"),
-            ("SLT", "غرفة علاج النطق والتخاطب", "Speech Therapy Room"),
-            ("OT", "غرفة العلاج الوظيفي", "Occupational Therapy Room"),
-            ("SNS", "الغرفة الحسية", "Sensory Room"),
-            ("RES", "غرفة المصادر", "Resource Room"),
-            ("ASM", "غرفة التقييم", "Assessment Room"),
-            ("LFS", "غرفة المهارات الحياتية", "Life Skills Room"),
-            ("VOC", "الورشة المهنية", "Vocational Workshop"),
-            ("PT", "غرفة العلاج الطبيعي", "Physical Therapy Room"),
-        })
-        {
-            items.Add(new(E.FacilityType, code, ar, en));
-        }
-
-        foreach ((string code, string ar, string en) in new[]
-        {
-            ("PRIMARY", "المجموعة التعليمية الأساسية", "Primary Educational Group"),
-            ("ACAD", "مجموعة أكاديمية", "Academic Group"),
-            ("DEV", "مجموعة نمائية", "Developmental Group"),
-            ("THER", "مجموعة علاجية", "Therapy Group"),
-            ("SOC", "مجموعة المهارات الاجتماعية", "Social Skills Group"),
-            ("LIFE", "مجموعة المهارات الحياتية", "Life Skills Group"),
-            ("VOC", "مجموعة مهنية", "Vocational Group"),
-        })
-        {
-            items.Add(new(E.GroupType, code, ar, en) { Attributes = new JsonObject { ["isPrimary"] = code == "PRIMARY" } });
-        }
-
         return items;
     }
 }

@@ -7,8 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Education.Infrastructure;
 
-/// <summary>References to definitions from Education's own tables (FR-DEF-04/07): grade subjects, offerings, groups and
-/// facilities. Group domains are link rows, counted by the engine's own provider.</summary>
+/// <summary>References to definitions from Education's own tables (FR-DEF-04/07): grade subjects, offerings and groups. Group domains are link rows, counted by the engine's own provider.</summary>
 internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitionUsageProvider
 {
     public async Task<IReadOnlyList<UsageCount>> CountAsync(Guid definitionId, string type, CancellationToken ct = default)
@@ -18,8 +17,7 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
         [
             new("education.grade_subjects", await db.GradeSubjects.CountAsync(g => g.IsActive && (g.GradeId == id || g.SubjectId == id || g.ProgramId == id), ct)),
             new("education.offerings", await db.Offerings.CountAsync(o => o.DefinitionId == id && o.Status != SelectionStatus.Discontinued, ct)),
-            new("education.groups", await db.Groups.CountAsync(g => g.GroupTypeId == id || g.ProgramId == id || g.StageId == id || g.GradeId == id, ct)),
-            new("education.facilities", await db.Facilities.CountAsync(f => f.FacilityTypeId == id, ct)),
+            new("education.groups", await db.Groups.CountAsync(g => g.ProgramId == id || g.StageId == id || g.GradeId == id, ct)),
         ];
     }
 }
@@ -44,13 +42,9 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
     {
         Guid[] ids = [.. groupIds.Distinct()];
         List<Group> rows = await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct);
-        Guid[] typeIds = [.. rows.Select(r => r.GroupTypeId).Distinct()];
-        List<ReferenceDefinition> types = await db.Definitions.AsNoTracking().Where(d => typeIds.Contains(d.Id)).ToListAsync(ct);
         return
         [
-            .. rows.Select(g => new GroupSummary(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn,
-                types.FirstOrDefault(t => t.Id == g.GroupTypeId) is { } t && DefinitionAttributes.Parse(t.Attributes)["isPrimary"]?.GetValue<bool>() == true,
-                g.Status.ToString(), g.Capacity)),
+            .. rows.Select(g => new GroupSummary(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.Status.ToString(), g.Capacity)),
         ];
     }
 

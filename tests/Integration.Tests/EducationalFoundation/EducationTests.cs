@@ -68,9 +68,11 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid grade = Id(await PostAsync(ahmed, $"{Api}/grades", new { code = "G1", nameAr = "الأول", nameEn = "Grade 1", parentId = stage }));
         Guid subject = Id(await PostAsync(ahmed, $"{Api}/subjects", new { code = "MATH", nameAr = "الرياضيات", nameEn = "Mathematics" }));
         Guid program = Id(await PostAsync(ahmed, $"{Api}/programs", new { code = "EIP", nameAr = "التدخل المبكر", nameEn = "Early intervention" }));
-        Guid primary = Id(await PostAsync(ahmed, $"{Api}/group-types", new { code = "PRIMARY", nameAr = "مجموعة أساسية", nameEn = "Primary group", attributes = new { isPrimary = true } }));
-        Guid classroom = Id(await PostAsync(ahmed, $"{Api}/facility-types", new { code = "CLASS", nameAr = "فصل", nameEn = "Classroom" }));
         Assert.NotEqual(Guid.Empty, noGrades);
+
+        // Facility types and group types were removed from the application (2026-12-03).
+        Assert.Equal(HttpStatusCode.NotFound, (await ahmed.GetAsync(TestApi.Url($"{Api}/facility-types"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ahmed.GetAsync(TestApi.Url($"{Api}/group-types"))).StatusCode);
 
         HttpResponseMessage gs = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/grade-subjects/grades/{grade}"), new[] { new { subjectId = subject, requirement = "Mandatory" } });
         Assert.Equal(HttpStatusCode.OK, gs.StatusCode);
@@ -82,29 +84,29 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         JsonElement matrix = await (await ahmed.GetAsync(TestApi.Url($"{Api}/offerings/matrix?kind=Program"))).ReadAsync<JsonElement>();
         Assert.Single(matrix.GetProperty("cells").EnumerateArray());
 
-        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-101", nameAr = "قاعة ١٠١", nameEn = "Room 101", facilityTypeId = classroom, capacity = 6, accessibilityFeatures = Wheelchair }));
+        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-101", nameAr = "قاعة ١٠١", nameEn = "Room 101", capacity = 6, accessibilityFeatures = Wheelchair }));
         Assert.Equal(HttpStatusCode.NotFound, (await sara.PostAsJsonAsync(TestApi.Url($"{Api}/branches/{Jeddah}/facilities"),
-            new { code = "J-1", nameAr = "ج", nameEn = "J", facilityTypeId = classroom, capacity = 4 })).StatusCode);
+            new { code = "J-1", nameAr = "ج", nameEn = "J", capacity = 4 })).StatusCode);
 
         // A group with no grade, stage or program is valid (AC-007); a program the branch does not offer is not (D6).
         JsonElement group = await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new
         {
-            academicYearId = year, code = "SUN", nameAr = "مجموعة الشمس", nameEn = "Sun group", groupTypeId = primary, defaultFacilityId = room,
+            academicYearId = year, code = "SUN", nameAr = "مجموعة الشمس", nameEn = "Sun group", defaultFacilityId = room,
         });
         Assert.Equal(8, group.GetProperty("capacity").GetInt32());
         Assert.Contains("education.groups.facility_capacity_below", group.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
         HttpResponseMessage notOffered = await sara.PostAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/groups"),
-            new { academicYearId = year, code = "MOON", nameAr = "القمر", nameEn = "Moon", groupTypeId = primary, gradeId = grade });
+            new { academicYearId = year, code = "MOON", nameAr = "القمر", nameEn = "Moon", gradeId = grade });
         Assert.Equal(HttpStatusCode.BadRequest, notOffered.StatusCode);
         Assert.Equal("education.groups.not_offered", await notOffered.CodeAsync());
-        await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "STAR", nameAr = "النجوم", nameEn = "Stars", groupTypeId = primary, programId = program });
+        await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "STAR", nameAr = "النجوم", nameEn = "Stars", programId = program });
 
         // Used definitions cannot be deleted; a closed branch year takes no new groups.
         Assert.Equal(HttpStatusCode.Conflict, (await ahmed.DeleteAsync(TestApi.Url($"{Api}/programs/{program}"))).StatusCode);
         await PostAsync(sara, $"{Api}/branches/{Riyadh}/academic-years/{year}/start", new { }, HttpStatusCode.OK);
         await PostAsync(sara, $"{Api}/branches/{Riyadh}/academic-years/{year}/close", new { }, HttpStatusCode.OK);
         HttpResponseMessage closed = await sara.PostAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/groups"),
-            new { academicYearId = year, code = "LATE", nameAr = "متأخر", nameEn = "Late", groupTypeId = primary });
+            new { academicYearId = year, code = "LATE", nameAr = "متأخر", nameEn = "Late" });
         Assert.Equal("education.groups.year_closed", await closed.CodeAsync());
     }
 
@@ -113,8 +115,6 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid program = Id(await PostAsync(ahmed, $"{Api}/programs", new { code = "EIP", nameAr = "التدخل المبكر", nameEn = "Early intervention" }));
-        Guid primary = Id(await PostAsync(ahmed, $"{Api}/group-types", new { code = "PRIMARY", nameAr = "مجموعة أساسية", nameEn = "Primary group" }));
-        Guid classroom = Id(await PostAsync(ahmed, $"{Api}/facility-types", new { code = "CLASS", nameAr = "فصل", nameEn = "Classroom" }));
         Guid year = await ActiveYearAsync(ahmed, "2026/2027", "2026-08-30", "2027-06-20");
         Guid next = await ActiveYearAsync(ahmed, "2027/2028", "2027-08-29", "2028-06-18");
 
@@ -123,12 +123,12 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         HttpResponseMessage offered = await sara.PutAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/offerings"),
             new { kind = "Program", definitionId = program, academicYearId = year });
         Assert.Equal(HttpStatusCode.OK, offered.StatusCode);
-        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-1", nameAr = "قاعة", nameEn = "Room", facilityTypeId = classroom, capacity = 10 }));
+        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-1", nameAr = "قاعة", nameEn = "Room", capacity = 10 }));
 
-        Guid withProgram = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "A1", nameAr = "أ", nameEn = "Alpha", groupTypeId = primary, programId = program }));
-        Guid withRoom = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "B1", nameAr = "ب", nameEn = "Beta", groupTypeId = primary, defaultFacilityId = room }));
-        Guid sameName = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "C1", nameAr = "ج", nameEn = "Gamma", groupTypeId = primary }));
-        await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = next, code = "X1", nameAr = "س", nameEn = "Gamma", groupTypeId = primary });
+        Guid withProgram = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "A1", nameAr = "أ", nameEn = "Alpha", programId = program }));
+        Guid withRoom = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "B1", nameAr = "ب", nameEn = "Beta", defaultFacilityId = room }));
+        Guid sameName = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "C1", nameAr = "ج", nameEn = "Gamma" }));
+        await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = next, code = "X1", nameAr = "س", nameEn = "Gamma" });
         await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities/{room}/status", new { status = "Inactive" }, HttpStatusCode.OK);
 
         JsonElement copied = await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups/copy",

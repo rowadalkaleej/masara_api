@@ -140,9 +140,9 @@ internal sealed class FacilityGroupEndpoints : IEndpoint
     {
         RouteGroupBuilder g = app.MapGroup("/api/v1/education").WithTags("Education: facilities and groups");
 
-        g.MapGet("/facilities", async ([FromQuery] Guid? branchId, [FromQuery] string? search, [FromQuery] string? status, [FromQuery] Guid? facilityTypeId,
+        g.MapGet("/facilities", async ([FromQuery] Guid? branchId, [FromQuery] string? search, [FromQuery] string? status,
                 [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListFacilitiesQuery, PageResponse<FacilityItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListFacilitiesQuery(branchId, search, status, facilityTypeId, page ?? 1, pageSize ?? 50), ct)))
+                R.Ok(await h.HandleAsync(new ListFacilitiesQuery(branchId, search, status, page ?? 1, pageSize ?? 50), ct)))
             .RequirePermission(EducationPermissions.FacilitiesView).WithName("Education.ListFacilities");
 
         g.MapPost("/branches/{branchId:guid}/facilities", async (Guid branchId, [FromBody] FacilityInput body,

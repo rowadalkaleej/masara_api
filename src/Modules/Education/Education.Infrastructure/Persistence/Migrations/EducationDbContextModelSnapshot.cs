@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201110801_GradeSubjectPeriods";
+    public override string LastMigrationId => "20261203221845_RemoveFacilityAndGroupTypes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -653,9 +653,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
 
-                b.Property<Guid>("FacilityTypeId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("Floor")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
@@ -699,8 +696,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("Masara:NotAudited", true);
 
                 b.HasKey("Id");
-
-                b.HasIndex("FacilityTypeId");
 
                 b.HasIndex("BranchId", "Code")
                     .IsUnique();
@@ -847,9 +842,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("GradeId")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("GroupTypeId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("NameAr")
                     .IsRequired()
                     .HasMaxLength(200)
@@ -883,8 +875,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("DefaultFacilityId");
 
                 b.HasIndex("GradeId");
-
-                b.HasIndex("GroupTypeId");
 
                 b.HasIndex("ProgramId");
 

@@ -69,11 +69,11 @@ public sealed record MatrixCell(Guid BranchId, Guid DefinitionId, string Status,
 // ------------------------------------------------------------------ facilities (BR-EDU-009)
 
 /// <summary>Facilities of every branch the caller may view (scope filtered), or one branch.</summary>
-public sealed record ListFacilitiesQuery(Guid? BranchId, string? Search, string? Status, Guid? FacilityTypeId, int Page = 1, int PageSize = 50)
+public sealed record ListFacilitiesQuery(Guid? BranchId, string? Search, string? Status, int Page = 1, int PageSize = 50)
     : IQuery<PageResponse<FacilityItem>>;
 
 public sealed record FacilityItem(
-    Guid Id, Guid BranchId, string Code, string NameAr, string NameEn, Guid FacilityTypeId, int Capacity, string? Building,
+    Guid Id, Guid BranchId, string Code, string NameAr, string NameEn, int Capacity, string? Building,
     string? Floor, string? Room, string Status, DateOnly? UnavailableUntil);
 
 [RequiresPermission(EducationPermissions.FacilitiesView)]
@@ -83,7 +83,6 @@ public sealed record FacilityInput(
     string? Code,
     string? NameAr,
     string? NameEn,
-    Guid? FacilityTypeId,
     int? Capacity,
     string? Building,
     string? Floor,
@@ -114,7 +113,6 @@ public sealed record FacilityDetails(
     string Code,
     string NameAr,
     string NameEn,
-    Guid FacilityTypeId,
     int Capacity,
     string? Building,
     string? Floor,
@@ -141,7 +139,7 @@ public sealed record ListGroupsQuery(Guid? BranchId, Guid? AcademicYearId, strin
     : IQuery<PageResponse<GroupItem>>;
 
 public sealed record GroupItem(
-    Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, Guid GroupTypeId, Guid? ProgramId,
+    Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, Guid? ProgramId,
     Guid? StageId, Guid? GradeId, int Capacity, Guid? DefaultFacilityId, string Status);
 
 [RequiresPermission(EducationPermissions.GroupsView)]
@@ -152,7 +150,6 @@ public sealed record GroupInput(
     string? Code,
     string? NameAr,
     string? NameEn,
-    Guid? GroupTypeId,
     Guid? ProgramId,
     Guid? StageId,
     Guid? GradeId,
@@ -188,7 +185,6 @@ public sealed record GroupDetails(
     string Code,
     string NameAr,
     string NameEn,
-    Guid GroupTypeId,
     Guid? ProgramId,
     Guid? StageId,
     Guid? GradeId,
