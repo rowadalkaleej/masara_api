@@ -486,7 +486,8 @@ internal static class TermWrites
             return EducationErrors.TermNotFound;
         }
 
-        if (await db.GradeSubjectPeriods.AnyAsync(p => p.StartTermId == termId || p.EndTermId == termId, ct))
+        if (await db.GradeSubjectPeriods.AnyAsync(p => p.StartTermId == termId || p.EndTermId == termId, ct)
+            || await db.TeachingAssignments.AnyAsync(a => a.StartTermId == termId || a.EndTermId == termId, ct))
         {
             return EducationErrors.TermInUse;
         }

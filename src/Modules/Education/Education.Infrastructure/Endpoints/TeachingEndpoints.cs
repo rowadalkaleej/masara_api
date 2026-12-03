@@ -65,3 +65,55 @@ internal sealed class TeacherEndpoints : IEndpoint
         Guid? RoleId,
         bool? SendInvitation);
 }
+
+/// <summary>Teaching assignments (teachers plan T3): who teaches which grade subject or group, term by term.</summary>
+internal sealed class TeachingAssignmentEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder g = app.MapGroup("/api/v1/education/branches/{branchId:guid}/assignments").WithTags("Education: teaching assignments");
+
+        g.MapGet("/", async (Guid branchId, [FromQuery] Guid? academicYearId, [FromQuery] Guid? termId, [FromQuery] Guid? userId, [FromQuery] Guid? gradeId,
+                [FromQuery] Guid? subjectId, [FromQuery] Guid? groupId, [FromQuery] string? kind,
+                IQueryHandler<ListTeachingAssignmentsQuery, IReadOnlyList<TeachingAssignmentItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListTeachingAssignmentsQuery(branchId, academicYearId, termId, userId, gradeId, subjectId, groupId, kind), ct)))
+            .RequireBranchPermission(EducationPermissions.AssignmentsView).WithName("Education.ListTeachingAssignments");
+
+        g.MapGet("/coverage", async (Guid branchId, [FromQuery] Guid? academicYearId, [FromQuery] Guid? termId, [FromQuery] Guid? programId,
+                IQueryHandler<GetTeachingCoverageQuery, TeachingCoverage> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetTeachingCoverageQuery(branchId, academicYearId, termId, programId), ct)))
+            .RequireBranchPermission(EducationPermissions.AssignmentsView).WithName("Education.TeachingCoverage");
+
+        g.MapPost("/", async (Guid branchId, [FromBody] TeachingAssignmentInput body,
+                ICommandHandler<CreateTeachingAssignmentCommand, TeachingAssignmentSaved> h, CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new CreateTeachingAssignmentCommand(branchId, body), ct),
+                    s => $"/api/v1/education/branches/{branchId}/assignments/{s.Assignment.Id}"))
+            .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.CreateTeachingAssignment");
+
+        g.MapPost("/copy", async (Guid branchId, [FromBody] CopyAssignmentsRequest body,
+                ICommandHandler<CopyTeachingAssignmentsCommand, CopyTeachingAssignmentsResult> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new CopyTeachingAssignmentsCommand(branchId, body.FromAcademicYearId, body.ToAcademicYearId, body.Ids), ct)))
+            .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.CopyTeachingAssignments");
+
+        g.MapPut("/{id:guid}", async (Guid branchId, Guid id, HttpContext http, [FromBody] UpdateAssignmentRequest body,
+                ICommandHandler<UpdateTeachingAssignmentCommand, TeachingAssignmentItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new UpdateTeachingAssignmentCommand(branchId, id, body.Role, body.Note, body.EndTermId,
+                    IfMatch.Read(http.Request)), ct), a => a.Version))
+            .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.UpdateTeachingAssignment");
+
+        g.MapPost("/{id:guid}/end", async (Guid branchId, Guid id, [FromBody] EndAssignmentRequest body,
+                ICommandHandler<EndTeachingAssignmentCommand, TeachingAssignmentEnded> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new EndTeachingAssignmentCommand(branchId, id, body.TermId), ct)))
+            .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.EndTeachingAssignment");
+
+        g.MapDelete("/{id:guid}", async (Guid branchId, Guid id, ICommandHandler<DeleteTeachingAssignmentCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new DeleteTeachingAssignmentCommand(branchId, id), ct)))
+            .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.DeleteTeachingAssignment");
+    }
+
+    internal sealed record CopyAssignmentsRequest(Guid FromAcademicYearId, Guid ToAcademicYearId, IReadOnlyList<Guid>? Ids);
+
+    internal sealed record UpdateAssignmentRequest(string? Role, string? Note, Guid? EndTermId);
+
+    internal sealed record EndAssignmentRequest(Guid TermId);
+}

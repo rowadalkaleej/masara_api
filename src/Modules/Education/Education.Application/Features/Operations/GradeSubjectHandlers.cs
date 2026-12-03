@@ -209,6 +209,26 @@ internal sealed class GradeSubjectTimeline
 
 internal static class GradeSubjectWrites
 {
+    /// <summary>A grade subject removed from <paramref name="term"/> takes its teaching assignments with it (teachers
+    /// plan T3): those starting in or after the term are removed, those running through it end there. Without a term
+    /// (the company has none) every assignment of the link is removed.</summary>
+    private static async Task EndAssignmentsAsync(EducationDbContext db, GradeSubjectTimeline timeline, Guid gradeSubjectId, TermRef? term, CancellationToken ct)
+    {
+        foreach (Domain.Teaching.TeachingAssignment a in await db.TeachingAssignments.Where(a => a.GradeSubjectId == gradeSubjectId).ToListAsync(ct))
+        {
+            DateOnly start = a.StartTermId is { } s && timeline.Find(s) is { } st ? st.StartDate : DateOnly.MinValue;
+            DateOnly? end = a.EndTermId is { } e && timeline.Find(e) is { } et ? et.StartDate : null;
+            if (term is null || start >= term.StartDate && a.StartTermId is not null)
+            {
+                db.TeachingAssignments.Remove(a);
+            }
+            else if (term.YearId == a.AcademicYearId && (end is null || end > term.StartDate))
+            {
+                a.EndAt(term.Id);
+            }
+        }
+    }
+
     public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     public static async Task<Result<IReadOnlyList<GradeSubjectItem>>> ApplyAsync(
@@ -293,7 +313,10 @@ internal static class GradeSubjectWrites
             }
 
             periods[link.Id] = own;
-            timeline.Apply(db, link, own, term, requirement);
+            if (timeline.Apply(db, link, own, term, requirement) && requirement is null)
+            {
+                await EndAssignmentsAsync(db, timeline, link.Id, term, ct);
+            }
         }
 
         await db.SaveChangesAsync(ct);
