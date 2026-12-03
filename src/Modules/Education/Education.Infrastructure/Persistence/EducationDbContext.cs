@@ -4,6 +4,7 @@ using BuildingBlocks.Outbox;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
 using Education.Domain.Structure;
+using Education.Domain.Teaching;
 using Microsoft.EntityFrameworkCore;
 
 namespace Education.Infrastructure.Persistence;
@@ -38,6 +39,10 @@ internal sealed class EducationDbContext(DbContextOptions<EducationDbContext> op
     public DbSet<BranchOffering> Offerings => Set<BranchOffering>();
     public DbSet<Facility> Facilities => Set<Facility>();
     public DbSet<Group> Groups => Set<Group>();
+    public DbSet<TeacherSubject> TeacherSubjects => Set<TeacherSubject>();
+    public DbSet<TeacherGrade> TeacherGrades => Set<TeacherGrade>();
+    public DbSet<TeacherSpecialization> TeacherSpecializations => Set<TeacherSpecialization>();
+    public DbSet<TeachingAssignment> TeachingAssignments => Set<TeachingAssignment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

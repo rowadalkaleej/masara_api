@@ -27,6 +27,10 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
             new("education.grade_subjects", await db.GradeSubjects.CountAsync(g => g.IsActive && (g.GradeId == id || g.SubjectId == id || g.ProgramId == id), ct)),
             new("education.offerings", await db.Offerings.CountAsync(o => o.DefinitionId == id && o.Status != SelectionStatus.Discontinued, ct)),
             new("education.groups", await db.Groups.CountAsync(g => g.ProgramId == id || g.StageId == id || g.GradeId == id, ct)),
+            new("education.teachers", await db.TeacherSubjects.CountAsync(t => t.SubjectId == id, ct)
+                + await db.TeacherGrades.CountAsync(t => t.GradeId == id, ct)
+                + await db.TeacherSpecializations.CountAsync(t => t.SpecializationId == id, ct)),
+            new("education.assignments", await db.TeachingAssignments.CountAsync(a => a.GradeId == id || a.SubjectId == id, ct)),
         ];
     }
 }

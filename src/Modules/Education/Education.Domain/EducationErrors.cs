@@ -40,4 +40,14 @@ internal static class EducationErrors
     public static readonly Error GroupNotOffered = Error.BadRequest("education.groups.not_offered", "The branch does not offer this program, stage or grade.");
     public static readonly Error GroupFacilityInvalid = Error.BadRequest("education.groups.facility_invalid", "Choose an active facility of the same branch.");
     public static readonly Error GroupYearClosed = Error.Conflict("education.groups.year_closed", "The branch year is closed.");
+
+    public static readonly Error TeacherNotFound = Error.NotFound("education.teachers.not_found", "The teacher was not found in this branch.");
+    public static readonly Error AlreadyTeacher = Error.Conflict("education.teachers.already_teacher", "This user is already a teacher in this branch.");
+    public static readonly Error RoleNotTeaching = Error.Conflict("education.teachers.role_not_teaching", "The chosen role does not make its holders teachers.");
+    public static readonly Error SpecializationRequired = Error.BadRequest("education.teachers.specialization_required", "Choose at least one subject and one grade.");
+    public static readonly Error SubjectInvalid = Error.Conflict("education.teachers.subject_invalid", "A chosen subject does not exist or is inactive.");
+    public static readonly Error GradeInvalid = Error.Conflict("education.teachers.grade_invalid", "A chosen grade does not exist or is inactive.");
+    public static readonly Error ProfessionalSpecializationInvalid = Error.Conflict("education.teachers.specialization_invalid", "A chosen professional specialization does not exist or is inactive.");
+    public static readonly Error PrimarySubjectInvalid = Error.BadRequest("education.teachers.primary_subject_invalid", "The main subject must be one of the teacher's subjects.");
+    public static readonly Error SpecializationInUse = Error.Conflict("education.teachers.specialization_in_use", "Running teaching assignments use a subject or grade you removed.");
 }

@@ -130,6 +130,12 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             .Select(a => a.UserId).Distinct().CountAsync(ct);
     }
 
+    public Task<Guid?> GetSystemRoleIdAsync(string systemKey, CancellationToken ct = default) =>
+        db.Roles.AsNoTracking().Where(r => r.SystemKey == systemKey).Select(r => (Guid?)r.Id).SingleOrDefaultAsync(ct);
+
+    public Task<bool> RoleCarriesAsync(Guid roleId, string permission, CancellationToken ct = default) =>
+        db.Roles.AsNoTracking().AnyAsync(r => r.Id == roleId && r.IsActive && r.Permissions.Any(p => p.PermissionCode == permission), ct);
+
     public Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default) =>
         db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
             && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager), ct);

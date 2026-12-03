@@ -37,6 +37,11 @@ internal sealed class EducationModule : IModule
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime());
+        // Teaching helpers shared by the teacher and assignment handlers (they read Identity through its contracts).
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.Where(t => t.Namespace == "Education.Application.Features.Teaching" && t.Name is "TeacherReads" or "TeachingCounts"), publicOnly: false)
+            .AsSelf()
+            .WithScopedLifetime());
 
         return services;
     }

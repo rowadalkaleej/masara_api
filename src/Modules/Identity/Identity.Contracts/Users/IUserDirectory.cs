@@ -41,6 +41,12 @@ public interface IUserDirectory
     /// <summary>The branches where the user holds <paramref name="permission"/> through a branch-assigned active role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesHoldingAsync(Guid userId, string permission, CancellationToken ct = default);
 
+    /// <summary>The id of a seeded system role by its key (<c>teacher</c>, <c>branch_manager</c>…), or null.</summary>
+    Task<Guid?> GetSystemRoleIdAsync(string systemKey, CancellationToken ct = default);
+
+    /// <summary>Whether the role exists, is active and carries <paramref name="permission"/>.</summary>
+    Task<bool> RoleCarriesAsync(Guid roleId, string permission, CancellationToken ct = default);
+
     /// <summary>Whether the user holds the active Branch Manager role in that branch (the branch manager warning).</summary>
     Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default);
 }
