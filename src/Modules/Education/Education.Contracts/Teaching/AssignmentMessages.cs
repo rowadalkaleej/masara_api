@@ -60,9 +60,9 @@ public sealed record UpdateTeachingAssignmentCommand(Guid BranchId, Guid Id, str
 /// <summary>The assignment no longer applies from <paramref name="TermId"/>. Ending it in the term it starts removes it.</summary>
 [RequiresPermission(EducationPermissions.AssignmentsManage)]
 public sealed record EndTeachingAssignmentCommand(Guid BranchId, Guid Id, Guid TermId)
-    : ICommand<TeachingAssignmentEnded>, IBranchScoped;
+    : ICommand<EndTeachingAssignmentResult>, IBranchScoped;
 
-public sealed record TeachingAssignmentEnded(bool Removed, TeachingAssignmentItem? Assignment);
+public sealed record EndTeachingAssignmentResult(bool Removed, TeachingAssignmentItem? Assignment);
 
 /// <summary>Removes a mistake: only an assignment that starts in the current or a later term.</summary>
 [RequiresPermission(EducationPermissions.AssignmentsManage)]

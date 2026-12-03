@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Scope;
 using Configuration.Contracts.Settings;
 using Education.Application.Features.Operations;
@@ -56,7 +57,7 @@ internal sealed class YearTerms
 /// failure answers. Also used by the copy to next year.</summary>
 internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope, TeacherReads reads, ISettingsReader settings, TimeProvider clock)
 {
-    public sealed record Planned(
+    internal sealed record Planned(
         Guid UserId, Guid YearId, AssignmentKind Kind, GradeSubject? GradeSubject, Group? Group, AssignmentRole Role,
         Guid? StartTermId, Guid? EndTermId, List<string> Warnings);
 
@@ -232,6 +233,13 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
 
 internal static class AssignmentMapping
 {
+    public static void Started(EducationDbContext db, TeachingAssignment a, DateTimeOffset now) =>
+        db.Outbox().Enqueue(new TeachingAssignmentStarted(
+            Guid.CreateVersion7(), now, a.Id, a.UserId, a.BranchId, a.AcademicYearId, a.GradeSubjectId, a.GroupId, a.StartTermId));
+
+    public static void Ended(EducationDbContext db, TeachingAssignment a, bool removed, DateTimeOffset now) =>
+        db.Outbox().Enqueue(new TeachingAssignmentEnded(Guid.CreateVersion7(), now, a.Id, a.UserId, a.EndTermId, removed));
+
     public static async Task<List<TeachingAssignmentItem>> MapAsync(
         EducationDbContext db, IUserDirectory users, IReadOnlyCollection<TeachingAssignment> rows, DateOnly today, CancellationToken ct)
     {
@@ -321,12 +329,13 @@ internal sealed class CreateTeachingAssignmentHandler(
             scope.CompanyId, userId, command.BranchId, yearId, kind, p.GradeSubject?.Id, p.GradeSubject?.GradeId ?? p.Group?.GradeId,
             p.GradeSubject?.SubjectId, p.Group?.Id, role, p.StartTermId, p.EndTermId, input.Note, clock.GetUtcNow(), currentUser.UserId);
         db.TeachingAssignments.Add(assignment);
+        AssignmentMapping.Started(db, assignment, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return new TeachingAssignmentSaved(await AssignmentMapping.MapAsync(db, users, assignment, rules.Today, ct), p.Warnings);
     }
 }
 
-internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUserDirectory users, AssignmentRules rules)
+internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUserDirectory users, AssignmentRules rules, TimeProvider clock)
     : ICommandHandler<UpdateTeachingAssignmentCommand, TeachingAssignmentItem>
 {
     public async Task<Result<TeachingAssignmentItem>> HandleAsync(UpdateTeachingAssignmentCommand command, CancellationToken ct = default)
@@ -365,17 +374,23 @@ internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUs
             return EducationErrors.LeadTaken;
         }
 
+        bool endChanged = assignment.EndTermId != command.EndTermId;
         assignment.Update(role, command.Note);
         assignment.EndAt(command.EndTermId);
+        if (endChanged)
+        {
+            AssignmentMapping.Ended(db, assignment, removed: false, clock.GetUtcNow());
+        }
+
         await db.SaveChangesAsync(ct);
         return await AssignmentMapping.MapAsync(db, users, assignment, rules.Today, ct);
     }
 }
 
-internal sealed class EndTeachingAssignmentHandler(EducationDbContext db, IUserDirectory users, AssignmentRules rules)
-    : ICommandHandler<EndTeachingAssignmentCommand, TeachingAssignmentEnded>
+internal sealed class EndTeachingAssignmentHandler(EducationDbContext db, IUserDirectory users, AssignmentRules rules, TimeProvider clock)
+    : ICommandHandler<EndTeachingAssignmentCommand, EndTeachingAssignmentResult>
 {
-    public async Task<Result<TeachingAssignmentEnded>> HandleAsync(EndTeachingAssignmentCommand command, CancellationToken ct = default)
+    public async Task<Result<EndTeachingAssignmentResult>> HandleAsync(EndTeachingAssignmentCommand command, CancellationToken ct = default)
     {
         if (await db.TeachingAssignments.FirstOrDefaultAsync(a => a.Id == command.Id && a.BranchId == command.BranchId, ct) is not { } assignment)
         {
@@ -398,17 +413,19 @@ internal sealed class EndTeachingAssignmentHandler(EducationDbContext db, IUserD
         if (at == start)
         {
             db.TeachingAssignments.Remove(assignment);
+            AssignmentMapping.Ended(db, assignment, removed: true, clock.GetUtcNow());
             await db.SaveChangesAsync(ct);
-            return new TeachingAssignmentEnded(true, null);
+            return new EndTeachingAssignmentResult(true, null);
         }
 
         assignment.EndAt(command.TermId);
+        AssignmentMapping.Ended(db, assignment, removed: false, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        return new TeachingAssignmentEnded(false, await AssignmentMapping.MapAsync(db, users, assignment, rules.Today, ct));
+        return new EndTeachingAssignmentResult(false, await AssignmentMapping.MapAsync(db, users, assignment, rules.Today, ct));
     }
 }
 
-internal sealed class DeleteTeachingAssignmentHandler(EducationDbContext db, AssignmentRules rules) : ICommandHandler<DeleteTeachingAssignmentCommand>
+internal sealed class DeleteTeachingAssignmentHandler(EducationDbContext db, AssignmentRules rules, TimeProvider clock) : ICommandHandler<DeleteTeachingAssignmentCommand>
 {
     public async Task<Result> HandleAsync(DeleteTeachingAssignmentCommand command, CancellationToken ct = default)
     {
@@ -425,6 +442,7 @@ internal sealed class DeleteTeachingAssignmentHandler(EducationDbContext db, Ass
         }
 
         db.TeachingAssignments.Remove(assignment);
+        AssignmentMapping.Ended(db, assignment, removed: true, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
@@ -489,9 +507,11 @@ internal sealed class CopyTeachingAssignmentsHandler(
                 continue;
             }
 
-            db.TeachingAssignments.Add(TeachingAssignment.Create(
+            var copy = TeachingAssignment.Create(
                 scope.CompanyId, a.UserId, command.BranchId, command.ToAcademicYearId, a.Kind, a.GradeSubjectId, a.GradeId, a.SubjectId, group,
-                a.Role, firstTerm, null, a.Note, clock.GetUtcNow(), currentUser.UserId));
+                a.Role, firstTerm, null, a.Note, clock.GetUtcNow(), currentUser.UserId);
+            db.TeachingAssignments.Add(copy);
+            AssignmentMapping.Started(db, copy, clock.GetUtcNow());
             await db.SaveChangesAsync(ct);
             created++;
         }

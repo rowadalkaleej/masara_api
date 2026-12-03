@@ -102,7 +102,7 @@ internal sealed class TeachingAssignmentEndpoints : IEndpoint
             .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.UpdateTeachingAssignment");
 
         g.MapPost("/{id:guid}/end", async (Guid branchId, Guid id, [FromBody] EndAssignmentRequest body,
-                ICommandHandler<EndTeachingAssignmentCommand, TeachingAssignmentEnded> h, CancellationToken ct) =>
+                ICommandHandler<EndTeachingAssignmentCommand, EndTeachingAssignmentResult> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new EndTeachingAssignmentCommand(branchId, id, body.TermId), ct)))
             .RequireBranchPermission(EducationPermissions.AssignmentsManage).WithName("Education.EndTeachingAssignment");
 
@@ -116,4 +116,15 @@ internal sealed class TeachingAssignmentEndpoints : IEndpoint
     internal sealed record UpdateAssignmentRequest(string? Role, string? Note, Guid? EndTermId);
 
     internal sealed record EndAssignmentRequest(Guid TermId);
+}
+
+/// <summary>"My teaching" (teachers plan T4): the caller's own specialization and assignments in a branch.</summary>
+internal sealed class MyTeachingEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapGet("/api/v1/education/me/teaching", async ([FromQuery] Guid branchId, [FromQuery] Guid? academicYearId, [FromQuery] Guid? termId,
+                IQueryHandler<GetMyTeachingQuery, MyTeaching> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetMyTeachingQuery(branchId, academicYearId, termId), ct)))
+            .WithTags("Education: teaching assignments")
+            .RequirePermission(EducationPermissions.AssignmentsViewAssigned).WithName("Education.MyTeaching");
 }

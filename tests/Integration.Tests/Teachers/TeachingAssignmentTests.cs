@@ -35,7 +35,7 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
     /// Riyadh offering Grade 1 with groups A and B, and three teachers.</summary>
     private sealed record World(
         Guid Year, Guid T1, Guid T2, Guid T3, Guid G1, Guid G2, Guid Math, Guid Science, Guid Art,
-        Guid G1Math, Guid G1Science, Guid G2Math, Guid GroupA, Guid GroupB, Guid Noura, Guid Fahad, Guid Huda);
+        Guid G1Math, Guid G1Science, Guid G2Math, Guid GroupA, Guid GroupB, Guid Noura, Guid Fahad, Guid Huda, string NouraPassword);
 
     private async Task<World> WorldAsync(HttpClient ahmed)
     {
@@ -65,18 +65,22 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
         Guid groupA = await CreateAsync(ahmed, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "1A", nameAr = "الأول أ", nameEn = "1A", gradeId = g1 });
         Guid groupB = await CreateAsync(ahmed, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "1B", nameAr = "الأول ب", nameEn = "1B", gradeId = g1 });
 
-        async Task<Guid> Teacher(string email, string name, Guid[] subjects, Guid[] grades) =>
-            (await SendAsync(ahmed, HttpMethod.Post, $"{Api}/branches/{Riyadh}/teachers", new
+        async Task<(Guid Id, string Password)> Teacher(string email, string name, Guid[] subjects, Guid[] grades)
+        {
+            JsonElement created = await SendAsync(ahmed, HttpMethod.Post, $"{Api}/branches/{Riyadh}/teachers", new
             {
                 person = new { fullName = name, email },
                 specialization = new { subjectIds = subjects, gradeIds = grades },
                 sendInvitation = false,
-            }, HttpStatusCode.Created)).GetProperty("userId").GetGuid();
-        Guid noura = await Teacher("noura@demo.masara.local", "نورة", [math, science], [g1, g2]);
-        Guid fahad = await Teacher("fahad@demo.masara.local", "فهد", [math], [g1]);
-        Guid huda = await Teacher("huda@demo.masara.local", "هدى", [art], [g1]);
+            }, HttpStatusCode.Created);
+            return (created.GetProperty("userId").GetGuid(), created.GetProperty("temporaryPassword").GetString()!);
+        }
 
-        return new World(year, t1, t2, t3, g1, g2, math, science, art, Link(g1, math), Link(g1, science), Link(g2, math), groupA, groupB, noura, fahad, huda);
+        (Guid noura, string nouraPassword) = await Teacher("noura@demo.masara.local", "نورة", [math, science], [g1, g2]);
+        Guid fahad = (await Teacher("fahad@demo.masara.local", "فهد", [math], [g1])).Id;
+        Guid huda = (await Teacher("huda@demo.masara.local", "هدى", [art], [g1])).Id;
+
+        return new World(year, t1, t2, t3, g1, g2, math, science, art, Link(g1, math), Link(g1, science), Link(g2, math), groupA, groupB, noura, fahad, huda, nouraPassword);
     }
 
     private string Assignments => $"{Api}/branches/{Riyadh}/assignments";
@@ -224,5 +228,68 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
         Assert.Equal(HttpStatusCode.Forbidden, (await sara.GetAsync(TestApi.Url($"{Api}/branches/{Jeddah}/assignments"))).StatusCode);
         sara.WorkIn(Riyadh);
         Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Api}/branches/{Riyadh}/assignments"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task ATeacherSeesOnlyTheirOwnTeaching()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        World w = await WorldAsync(ahmed);
+        await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Noura, w.G1Math, w.GroupA), HttpStatusCode.Created);
+        await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Fahad, w.G1Math, w.GroupB), HttpStatusCode.Created);
+        await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Noura, w.G1Science, w.GroupB, start: w.T3), HttpStatusCode.Created);
+
+        using (HttpClient first = await Factory.SignInAsync("noura@demo.masara.local", w.NouraPassword))
+        {
+            Assert.True((await first.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/change-password"),
+                new { currentPassword = w.NouraPassword, newPassword = NewPassword })).IsSuccessStatusCode);
+        }
+
+        using HttpClient noura = await Factory.SignInAsync("noura@demo.masara.local", NewPassword, Riyadh);
+        JsonElement mine = await SendAsync(noura, HttpMethod.Get, $"{Api}/me/teaching?branchId={Riyadh}&academicYearId={w.Year}", null, HttpStatusCode.OK);
+        Assert.Equal(w.T2, mine.GetProperty("termId").GetGuid());
+        JsonElement only = mine.GetProperty("assignments").EnumerateArray().Single();
+        Assert.Equal(w.GroupA, only.GetProperty("groupId").GetGuid());
+        Assert.Equal(2, mine.GetProperty("subjects").GetArrayLength());
+        JsonElement next = await SendAsync(noura, HttpMethod.Get, $"{Api}/me/teaching?branchId={Riyadh}&academicYearId={w.Year}&termId={w.T3}", null, HttpStatusCode.OK);
+        Assert.Equal(2, next.GetProperty("assignments").GetArrayLength());
+
+        // The branch-wide list, coverage and teachers list are not hers to read; another branch is not found.
+        Assert.Equal(HttpStatusCode.Forbidden, (await noura.GetAsync(TestApi.Url(Assignments))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await noura.GetAsync(TestApi.Url($"{Assignments}/coverage"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await noura.GetAsync(TestApi.Url($"{Api}/branches/{Riyadh}/teachers"))).StatusCode);
+        HttpResponseMessage jeddah = await noura.GetAsync(TestApi.Url($"{Api}/me/teaching?branchId={Jeddah}"));
+        Assert.True(jeddah.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden, $"{(int)jeddah.StatusCode}");
+
+        // Every start is in the outbox for later scoring.
+        Assert.Equal(3L, await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where type like '%TeachingAssignmentStarted%'"));
+        Assert.True(await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where type like '%TeacherSpecializationsChanged%'") >= 3);
+    }
+
+    [Fact]
+    public async Task DeactivatingATeacher_EndsTheirRunningAssignmentsFromTheCurrentTerm()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        World w = await WorldAsync(ahmed);
+        Guid running = (await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Noura, w.G1Math, w.GroupA, start: w.T1), HttpStatusCode.Created))
+            .GetProperty("assignment").GetProperty("id").GetGuid();
+        await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Noura, w.G1Science, w.GroupA, start: w.T3), HttpStatusCode.Created);
+        await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Fahad, w.G1Math, w.GroupB), HttpStatusCode.Created);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.PostAsync(TestApi.Url($"/api/v1/identity/users/{w.Noura}/deactivate"), null)).StatusCode);
+        await Factory.ProcessOutboxAsync();
+
+        JsonElement hers = await SendAsync(ahmed, HttpMethod.Get, $"{Assignments}?userId={w.Noura}", null, HttpStatusCode.OK);
+        JsonElement kept = hers.EnumerateArray().Single();
+        Assert.Equal(running, kept.GetProperty("id").GetGuid());
+        Assert.Equal(w.T2, kept.GetProperty("endTermId").GetGuid());
+        Assert.Equal(1, (await SendAsync(ahmed, HttpMethod.Get, $"{Assignments}?userId={w.Fahad}", null, HttpStatusCode.OK)).GetArrayLength());
+
+        // Her slot shows as unassigned in the current term.
+        JsonElement coverage = await SendAsync(ahmed, HttpMethod.Get, $"{Assignments}/coverage?academicYearId={w.Year}", null, HttpStatusCode.OK);
+        JsonElement mathA = coverage.GetProperty("rows").EnumerateArray().Single(r =>
+            r.GetProperty("gradeSubjectId").ValueKind != JsonValueKind.Null && r.GetProperty("gradeSubjectId").GetGuid() == w.G1Math
+            && r.GetProperty("groupId").GetGuid() == w.GroupA);
+        Assert.Equal(JsonValueKind.Null, mathA.GetProperty("lead").ValueKind);
     }
 }

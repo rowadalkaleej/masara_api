@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
 using Education.Contracts;
 using Education.Contracts.Teaching;
@@ -81,7 +82,7 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
 /// Catalog ones, the main subject among the subjects. Returns the cleaned sets.</summary>
 internal static class SpecializationRules
 {
-    public sealed record Clean(Guid[] Subjects, Guid? Primary, Guid[] Grades, Guid[] Specializations);
+    internal sealed record Clean(Guid[] Subjects, Guid? Primary, Guid[] Grades, Guid[] Specializations);
 
     public static async Task<Result<Clean>> CheckAsync(IDefinitionDirectory definitions, TeacherSpecializationInput input, bool requireBoth, CancellationToken ct)
     {
@@ -291,6 +292,7 @@ internal sealed class CreateTeacherHandler(
         }
 
         await SpecializationRules.ApplyAsync(db, userId, clean.Value!, currentUser.UserId, clock.GetUtcNow(), ct);
+        db.Outbox().Enqueue(new TeacherSpecializationsChanged(Guid.CreateVersion7(), clock.GetUtcNow(), userId));
         await db.SaveChangesAsync(ct);
         UserSummary user = (await users.GetAsync(userId, ct))!;
         return await reads.DetailsAsync(user, ct, temporaryPassword);
@@ -325,6 +327,7 @@ internal sealed class SetTeacherSpecializationHandler(
         }
 
         await SpecializationRules.ApplyAsync(db, command.UserId, clean.Value, currentUser.UserId, clock.GetUtcNow(), ct);
+        db.Outbox().Enqueue(new TeacherSpecializationsChanged(Guid.CreateVersion7(), clock.GetUtcNow(), command.UserId));
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(user, ct);
     }
