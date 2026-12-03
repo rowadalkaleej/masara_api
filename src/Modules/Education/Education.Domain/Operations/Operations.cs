@@ -133,6 +133,15 @@ internal sealed class BranchOffering : IAuditable
     public Guid Id { get; private set; }
     public Guid BranchId { get; private set; }
     public OfferingKind Kind { get; private set; }
+
+    // Exactly one of the five is set, the one matching Kind (check ck_branch_offerings_target); each has a foreign key.
+    public Guid? StageId { get; private set; }
+    public Guid? GradeId { get; private set; }
+    public Guid? SubjectId { get; private set; }
+    public Guid? ProgramId { get; private set; }
+    public Guid? GradeSubjectId { get; private set; }
+
+    /// <summary>The offered row, whatever its kind: a stored generated column (<c>coalesce</c> of the five above).</summary>
     public Guid DefinitionId { get; private set; }
     public Guid? AcademicYearId { get; private set; }
     public SelectionStatus Status { get; private set; }
@@ -148,6 +157,11 @@ internal sealed class BranchOffering : IAuditable
         Id = Guid.CreateVersion7(),
         BranchId = branchId,
         Kind = kind,
+        StageId = kind == OfferingKind.Stage ? definitionId : null,
+        GradeId = kind == OfferingKind.Grade ? definitionId : null,
+        SubjectId = kind == OfferingKind.Subject ? definitionId : null,
+        ProgramId = kind == OfferingKind.Program ? definitionId : null,
+        GradeSubjectId = kind == OfferingKind.GradeSubject ? definitionId : null,
         DefinitionId = definitionId,
         AcademicYearId = yearId,
     };

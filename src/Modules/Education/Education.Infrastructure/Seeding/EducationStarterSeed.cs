@@ -5,8 +5,8 @@ using E = Education.Contracts.EducationDefinitions;
 namespace Education.Infrastructure.Seeding;
 
 /// <summary>
-/// The BRD's stages, Saudi grades, subjects, programs, facility types and group types
-/// (plans/educational-foundation/seed-data.md), created once as unreviewed definitions when
+/// The BRD's stages, Saudi grades, subjects and programs
+/// (plans/educational-foundation/seed-data.md; facility and group types were removed on 2026-12-03), created once as unreviewed definitions when
 /// <c>Seed:EducationStarter</c> is true (decision D9).
 /// </summary>
 internal static class EducationStarterSeed

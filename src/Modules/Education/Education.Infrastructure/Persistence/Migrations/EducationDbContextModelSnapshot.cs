@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203221845_RemoveFacilityAndGroupTypes";
+    public override string LastMigrationId => "20261203222841_DedicatedDefinitionTables";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -120,63 +120,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionLink", b =>
-            {
-                b.Property<Guid>("SourceId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Name")
-                    .HasMaxLength(60)
-                    .HasColumnType("character varying(60)");
-
-                b.Property<Guid>("TargetId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("SourceType")
-                    .IsRequired()
-                    .HasMaxLength(60)
-                    .HasColumnType("character varying(60)");
-
-                b.Property<string>("TargetType")
-                    .IsRequired()
-                    .HasMaxLength(60)
-                    .HasColumnType("character varying(60)");
-
-                b.HasKey("SourceId", "Name", "TargetId");
-
-                b.HasIndex("TargetId")
-                    .HasDatabaseName("ix_definition_links_target");
-
-                b.ToTable("definition_links", "education");
-            });
-
-        modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionRevision", b =>
-            {
-                b.Property<Guid>("DefinitionId")
-                    .HasColumnType("uuid");
-
-                b.Property<int>("Revision")
-                    .HasColumnType("integer");
-
-                b.Property<string>("ChangeNote")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
-
-                b.Property<string>("Content")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("CreatedBy")
-                    .HasColumnType("uuid");
-
-                b.HasKey("DefinitionId", "Revision");
-
-                b.ToTable("definition_revisions", "education");
-            });
-
         modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionSeedMarker", b =>
             {
                 b.Property<Guid>("CompanyId")
@@ -195,107 +138,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("CompanyId", "Type", "Code");
 
-                b.ToTable("definition_seed_markers", "education");
-            });
-
-        modelBuilder.Entity("BuildingBlocks.Definitions.ReferenceDefinition", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Attributes")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<string>("Code")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("CreatedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("DescriptionAr")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("DescriptionEn")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("Links")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<string>("NameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("NameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<Guid?>("ParentId")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("ReviewedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("ReviewedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<int>("Revision")
-                    .HasColumnType("integer");
-
-                b.Property<int>("Sequence")
-                    .HasColumnType("integer");
-
-                b.Property<short>("Status")
-                    .HasColumnType("smallint");
-
-                b.Property<string>("Type")
-                    .IsRequired()
-                    .HasMaxLength(60)
-                    .HasColumnType("character varying(60)");
-
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin")
-                    .HasAnnotation("Masara:NotAudited", true);
-
-                b.HasKey("Id");
-
-                var index = b.HasIndex("Attributes")
-                    .HasDatabaseName("ix_definitions_attributes");
-
-                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
-
-                b.HasIndex("ParentId")
-                    .HasDatabaseName("ix_definitions_parent_id");
-
-                b.HasIndex("CompanyId", "Type", "Code")
-                    .IsUnique()
-                    .HasDatabaseName("ux_definitions_code");
-
-                b.HasIndex("CompanyId", "Type", "ParentId", "Sequence")
-                    .HasDatabaseName("ix_definitions_parent");
-
-                b.ToTable("definitions", "education", t =>
-                    {
-                        t.HasCheckConstraint("ck_definitions_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
-
-                        t.HasCheckConstraint("ck_definitions_status", "\"Status\" IN (0, 1)");
-                    });
+                b.ToTable("seed_markers", "education");
             });
 
         modelBuilder.Entity("BuildingBlocks.Outbox.InboxMessage", b =>
@@ -552,6 +395,15 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("DefinitionId")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("uuid")
+                    .HasComputedColumnSql("coalesce(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\")", true)
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<Guid?>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("GradeSubjectId")
                     .HasColumnType("uuid");
 
                 b.Property<short>("Kind")
@@ -565,8 +417,17 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)");
 
+                b.Property<Guid?>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("StageId")
+                    .HasColumnType("uuid");
+
                 b.Property<short>("Status")
                     .HasColumnType("smallint");
+
+                b.Property<Guid?>("SubjectId")
+                    .HasColumnType("uuid");
 
                 b.Property<DateOnly?>("UnavailableUntil")
                     .HasColumnType("date");
@@ -586,6 +447,16 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("GradeId");
+
+                b.HasIndex("GradeSubjectId");
+
+                b.HasIndex("ProgramId");
+
+                b.HasIndex("StageId");
+
+                b.HasIndex("SubjectId");
+
                 b.HasIndex("Kind", "DefinitionId");
 
                 var index = b.HasIndex("BranchId", "Kind", "DefinitionId", "AcademicYearId")
@@ -594,7 +465,10 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
-                b.ToTable("branch_offerings", "education");
+                b.ToTable("branch_offerings", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_branch_offerings_target", "(\"Kind\" = 0 AND \"StageId\" IS NOT NULL AND num_nonnulls(\"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 1 AND \"GradeId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 2 AND \"SubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"ProgramId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 3 AND \"ProgramId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 4 AND \"GradeSubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\") = 0)");
+                    });
             });
 
         modelBuilder.Entity("Education.Domain.Operations.Facility", b =>
@@ -893,21 +767,260 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionRevision", b =>
+        modelBuilder.Entity("Education.Domain.Structure.EducationDefinition", b =>
             {
-                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
-                    .WithMany()
-                    .HasForeignKey("DefinitionId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DescriptionAr")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<string>("DescriptionEn")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("Id");
+
+                b.ToTable((string)null);
+
+                b.UseTpcMappingStrategy();
             });
 
-        modelBuilder.Entity("BuildingBlocks.Definitions.ReferenceDefinition", b =>
+        modelBuilder.Entity("Education.Domain.Structure.GroupDomain", b =>
             {
-                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
-                    .WithMany()
-                    .HasForeignKey("ParentId")
-                    .OnDelete(DeleteBehavior.Restrict);
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DomainId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("GroupId", "DomainId");
+
+                b.HasIndex("DomainId");
+
+                b.ToTable("group_domains", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramDomain", b =>
+            {
+                b.Property<Guid>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DomainId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProgramId", "DomainId");
+
+                b.HasIndex("DomainId");
+
+                b.ToTable("program_domains", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramGrade", b =>
+            {
+                b.Property<Guid>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProgramId", "GradeId");
+
+                b.HasIndex("GradeId");
+
+                b.ToTable("program_grades", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramSpecialization", b =>
+            {
+                b.Property<Guid>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SpecializationId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProgramId", "SpecializationId");
+
+                b.HasIndex("SpecializationId");
+
+                b.ToTable("program_specializations", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramStage", b =>
+            {
+                b.Property<Guid>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StageId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProgramId", "StageId");
+
+                b.HasIndex("StageId");
+
+                b.ToTable("program_stages", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramSubject", b =>
+            {
+                b.Property<Guid>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ProgramId", "SubjectId");
+
+                b.HasIndex("SubjectId");
+
+                b.ToTable("program_subjects", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.Grade", b =>
+            {
+                b.HasBaseType("Education.Domain.Structure.EducationDefinition");
+
+                b.Property<Guid>("StageId")
+                    .HasColumnType("uuid");
+
+                b.HasIndex("CompanyId", "Code")
+                    .IsUnique()
+                    .HasDatabaseName("ux_grades_code");
+
+                b.HasIndex("StageId", "Sequence")
+                    .HasDatabaseName("ix_grades_stage_sequence");
+
+                b.ToTable("grades", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_grades_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
+
+                        t.HasCheckConstraint("ck_grades_status", "\"Status\" IN (0, 1)");
+                    });
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.Program", b =>
+            {
+                b.HasBaseType("Education.Domain.Structure.EducationDefinition");
+
+                b.Property<short?>("DurationUnit")
+                    .HasColumnType("smallint");
+
+                b.Property<int?>("DurationValue")
+                    .HasColumnType("integer");
+
+                b.Property<string>("EligibilityAr")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("EligibilityEn")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("Links")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("ObjectivesAr")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("ObjectivesEn")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.HasIndex("CompanyId", "Code")
+                    .IsUnique()
+                    .HasDatabaseName("ux_programs_code");
+
+                b.ToTable("programs", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_programs_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
+
+                        t.HasCheckConstraint("ck_programs_duration", "(\"DurationValue\" IS NULL AND \"DurationUnit\" IS NULL) OR (\"DurationUnit\" IS NOT NULL AND \"DurationValue\" BETWEEN 1 AND 120 AND \"DurationUnit\" IN (0, 1, 2))");
+
+                        t.HasCheckConstraint("ck_programs_status", "\"Status\" IN (0, 1)");
+                    });
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.Stage", b =>
+            {
+                b.HasBaseType("Education.Domain.Structure.EducationDefinition");
+
+                b.Property<int?>("AgeMaxMonths")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("AgeMinMonths")
+                    .HasColumnType("integer");
+
+                b.HasIndex("CompanyId", "Code")
+                    .IsUnique()
+                    .HasDatabaseName("ux_stages_code");
+
+                b.HasIndex("CompanyId", "Sequence")
+                    .HasDatabaseName("ix_stages_sequence");
+
+                b.ToTable("stages", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_stages_age", "(\"AgeMinMonths\" IS NULL OR \"AgeMinMonths\" BETWEEN 0 AND 360) AND (\"AgeMaxMonths\" IS NULL OR \"AgeMaxMonths\" BETWEEN 0 AND 360) AND (\"AgeMinMonths\" IS NULL OR \"AgeMaxMonths\" IS NULL OR \"AgeMinMonths\" <= \"AgeMaxMonths\")");
+
+                        t.HasCheckConstraint("ck_stages_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
+
+                        t.HasCheckConstraint("ck_stages_status", "\"Status\" IN (0, 1)");
+                    });
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.Subject", b =>
+            {
+                b.HasBaseType("Education.Domain.Structure.EducationDefinition");
+
+                b.HasIndex("CompanyId", "Code")
+                    .IsUnique()
+                    .HasDatabaseName("ux_subjects_code");
+
+                b.ToTable("subjects", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_subjects_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
+
+                        t.HasCheckConstraint("ck_subjects_status", "\"Status\" IN (0, 1)");
+                    });
             });
 
         modelBuilder.Entity("Education.Domain.Calendar.AcademicTerm", b =>
@@ -924,6 +1037,54 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Education.Domain.Calendar.AcademicYear", null)
                     .WithMany()
                     .HasForeignKey("AcademicYearId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.BranchOffering", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Grade", null)
+                    .WithMany()
+                    .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Operations.GradeSubject", null)
+                    .WithMany()
+                    .HasForeignKey("GradeSubjectId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Stage", null)
+                    .WithMany()
+                    .HasForeignKey("StageId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Subject", null)
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubject", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Grade", null)
+                    .WithMany()
+                    .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Subject", null)
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
@@ -959,6 +1120,102 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("DefaultFacilityId")
                     .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Grade", null)
+                    .WithMany()
+                    .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Stage", null)
+                    .WithMany()
+                    .HasForeignKey("StageId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.GroupDomain", b =>
+            {
+                b.HasOne("Education.Domain.Operations.Group", null)
+                    .WithMany()
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramDomain", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramGrade", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Grade", null)
+                    .WithMany()
+                    .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramSpecialization", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramStage", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Structure.Stage", null)
+                    .WithMany()
+                    .HasForeignKey("StageId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.ProgramSubject", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Program", null)
+                    .WithMany()
+                    .HasForeignKey("ProgramId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Structure.Subject", null)
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Structure.Grade", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Stage", null)
+                    .WithMany()
+                    .HasForeignKey("StageId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

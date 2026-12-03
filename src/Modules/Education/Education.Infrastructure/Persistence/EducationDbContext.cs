@@ -3,13 +3,14 @@ using BuildingBlocks.Definitions;
 using BuildingBlocks.Outbox;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
+using Education.Domain.Structure;
 using Microsoft.EntityFrameworkCore;
 
 namespace Education.Infrastructure.Persistence;
 
 /// <summary>
-/// The Education module's only DbContext, owning the <c>education</c> schema: the shared definition tables
-/// (<c>definitions</c>, <c>definition_links</c>, <c>definition_revisions</c>) and the module's own tables. The shared
+/// The Education module's only DbContext, owning the <c>education</c> schema: stages, grades, subjects and programs
+/// (one table each) and the module's other tables. The shared
 /// outbox and audit tables are mapped so writes and their audit rows commit together, but are excluded from these
 /// migrations (<c>SharedDbContext</c> owns them).
 /// </summary>
@@ -17,8 +18,18 @@ internal sealed class EducationDbContext(DbContextOptions<EducationDbContext> op
 {
     public const string Schema = "education";
 
-    public DbSet<ReferenceDefinition> Definitions => Set<ReferenceDefinition>();
-    public DbSet<DefinitionLink> DefinitionLinks => Set<DefinitionLink>();
+    public DbSet<EducationDefinition> Structure => Set<EducationDefinition>();
+    public DbSet<Stage> Stages => Set<Stage>();
+    public DbSet<Grade> Grades => Set<Grade>();
+    public DbSet<Subject> Subjects => Set<Subject>();
+    public DbSet<Program> Programs => Set<Program>();
+    public DbSet<ProgramStage> ProgramStages => Set<ProgramStage>();
+    public DbSet<ProgramGrade> ProgramGrades => Set<ProgramGrade>();
+    public DbSet<ProgramSubject> ProgramSubjects => Set<ProgramSubject>();
+    public DbSet<ProgramDomain> ProgramDomains => Set<ProgramDomain>();
+    public DbSet<ProgramSpecialization> ProgramSpecializations => Set<ProgramSpecialization>();
+    public DbSet<GroupDomain> GroupDomains => Set<GroupDomain>();
+    public DbSet<DefinitionSeedMarker> SeedMarkers => Set<DefinitionSeedMarker>();
     public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
     public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
     public DbSet<BranchAcademicYear> BranchYears => Set<BranchAcademicYear>();
@@ -33,7 +44,6 @@ internal sealed class EducationDbContext(DbContextOptions<EducationDbContext> op
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.HasPostgresExtension("btree_gist");
         modelBuilder.HasPostgresExtension("pg_trgm");
-        modelBuilder.ConfigureDefinitions();
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(EducationDbContext).Assembly);
         modelBuilder.ConfigureOutbox(ownsMigration: false);
         modelBuilder.ConfigureAudit(ownsMigration: false);

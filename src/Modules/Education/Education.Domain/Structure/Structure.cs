@@ -1,0 +1,242 @@
+using Education.Domain.Calendar;
+using SharedKernel;
+
+namespace Education.Domain.Structure;
+
+/// <summary>Whether a structure definition may be used for new assignments (v2:BR-020). Never a delete.</summary>
+internal enum StructureStatus
+{
+    Active = 0,
+    Inactive = 1,
+}
+
+/// <summary>The unit of a program's duration.</summary>
+internal enum DurationUnit
+{
+    Weeks = 0,
+    Months = 1,
+    Years = 2,
+}
+
+/// <summary>
+/// The common part of Education's company-level definitions: stages, grades, subjects and programs. Each concrete
+/// type has its own table (EF Core TPC: table per concrete type); this class holds the shared rules (D2 code,
+/// names, order, status). Never hard-deleted once anything refers to it (v2:BR-023).
+/// </summary>
+internal abstract class EducationDefinition : IAuditable
+{
+    public const int CodeMaxLength = 30;
+    public const int NameMaxLength = 200;
+    public const int DescriptionMaxLength = 2000;
+
+    public Guid Id { get; protected set; }
+    public Guid CompanyId { get; protected set; }
+
+    /// <summary>Upper-case, unique per company and type, immutable (decision D2).</summary>
+    public string Code { get; protected set; } = string.Empty;
+
+    public string NameAr { get; private set; } = string.Empty;
+    public string NameEn { get; private set; } = string.Empty;
+    public string? DescriptionAr { get; private set; }
+    public string? DescriptionEn { get; private set; }
+
+    /// <summary>Display order among siblings (same type and, for grades, same stage), 1…n.</summary>
+    public int Sequence { get; private set; }
+
+    public StructureStatus Status { get; private set; }
+    public DateTimeOffset CreatedAt { get; protected set; }
+    public Guid? CreatedBy { get; protected set; }
+
+    /// <summary>PostgreSQL <c>xmin</c>, the <c>If-Match</c> token.</summary>
+    public uint Version { get; private set; }
+
+    public bool IsActive => Status == StructureStatus.Active;
+
+    public static string NormalizeCode(string code) => code.Trim().ToUpperInvariant();
+
+    protected void Init(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    {
+        Id = id;
+        CompanyId = companyId;
+        Code = NormalizeCode(code);
+        Sequence = sequence;
+        Status = StructureStatus.Active;
+        CreatedAt = now;
+        CreatedBy = by;
+    }
+
+    /// <summary>Sets names and descriptions; returns whether anything changed.</summary>
+    internal bool SetNames(string nameAr, string nameEn, string? descriptionAr, string? descriptionEn)
+    {
+        string ar = nameAr.Trim();
+        string en = nameEn.Trim();
+        string? dAr = Text.Optional(descriptionAr);
+        string? dEn = Text.Optional(descriptionEn);
+        bool changed = NameAr != ar || NameEn != en || DescriptionAr != dAr || DescriptionEn != dEn;
+        NameAr = ar;
+        NameEn = en;
+        DescriptionAr = dAr;
+        DescriptionEn = dEn;
+        return changed;
+    }
+
+    internal void SetSequence(int sequence) => Sequence = sequence;
+
+    internal void SetStatus(StructureStatus status) => Status = status;
+}
+
+/// <summary>An educational stage (FR-EDU-020), with an optional recommended age range in months.</summary>
+internal sealed class Stage : EducationDefinition
+{
+    public const int AgeMaxMonthsLimit = 360;
+
+    private Stage()
+    {
+    }
+
+    public int? AgeMinMonths { get; private set; }
+    public int? AgeMaxMonths { get; private set; }
+
+    internal static Stage Create(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    {
+        var stage = new Stage();
+        stage.Init(id, companyId, code, sequence, now, by);
+        return stage;
+    }
+
+    internal void SetAges(int? min, int? max)
+    {
+        AgeMinMonths = min;
+        AgeMaxMonths = max;
+    }
+}
+
+/// <summary>A grade of a stage (FR-EDU-030). It moves to another stage only while nothing references it.</summary>
+internal sealed class Grade : EducationDefinition
+{
+    private Grade()
+    {
+    }
+
+    public Guid StageId { get; private set; }
+
+    internal static Grade Create(Guid id, Guid companyId, Guid stageId, string code, int sequence, DateTimeOffset now, Guid? by)
+    {
+        var grade = new Grade { StageId = stageId };
+        grade.Init(id, companyId, code, sequence, now, by);
+        return grade;
+    }
+
+    internal void MoveTo(Guid stageId, int sequence)
+    {
+        StageId = stageId;
+        SetSequence(sequence);
+    }
+}
+
+/// <summary>An academic subject (FR-EDU-040).</summary>
+internal sealed class Subject : EducationDefinition
+{
+    private Subject()
+    {
+    }
+
+    internal static Subject Create(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    {
+        var subject = new Subject();
+        subject.Init(id, companyId, code, sequence, now, by);
+        return subject;
+    }
+}
+
+/// <summary>
+/// A specialized program (FR-EDU-050). Its stages, grades and subjects are join rows with foreign keys; its Catalog
+/// domains and specializations are join rows checked through the directory (another schema). <see cref="Links"/>
+/// mirrors all five sets as JSON so the History tab shows link changes as old → new.
+/// </summary>
+internal sealed class Program : EducationDefinition
+{
+    public const int TextMaxLength = 4000;
+    public const int DurationMin = 1;
+    public const int DurationMax = 120;
+
+    private Program()
+    {
+    }
+
+    public string? ObjectivesAr { get; private set; }
+    public string? ObjectivesEn { get; private set; }
+    public string? EligibilityAr { get; private set; }
+    public string? EligibilityEn { get; private set; }
+    public int? DurationValue { get; private set; }
+    public DurationUnit? DurationUnit { get; private set; }
+
+    /// <summary>Audited mirror of the link rows: <c>{ "domains": [ids…], … }</c>, sorted.</summary>
+    public string Links { get; private set; } = "{}";
+
+    internal static Program Create(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    {
+        var program = new Program();
+        program.Init(id, companyId, code, sequence, now, by);
+        return program;
+    }
+
+    internal void SetDetails(string? objectivesAr, string? objectivesEn, string? eligibilityAr, string? eligibilityEn, int? durationValue, DurationUnit? durationUnit)
+    {
+        ObjectivesAr = Text.Optional(objectivesAr);
+        ObjectivesEn = Text.Optional(objectivesEn);
+        EligibilityAr = Text.Optional(eligibilityAr);
+        EligibilityEn = Text.Optional(eligibilityEn);
+        DurationValue = durationValue;
+        DurationUnit = durationValue is null ? null : durationUnit;
+    }
+
+    internal bool SetLinks(string links)
+    {
+        bool changed = Links != links;
+        Links = links;
+        return changed;
+    }
+}
+
+/// <summary>A stage a program covers.</summary>
+internal sealed class ProgramStage
+{
+    public Guid ProgramId { get; init; }
+    public Guid StageId { get; init; }
+}
+
+/// <summary>A grade a program covers.</summary>
+internal sealed class ProgramGrade
+{
+    public Guid ProgramId { get; init; }
+    public Guid GradeId { get; init; }
+}
+
+/// <summary>A subject a program covers.</summary>
+internal sealed class ProgramSubject
+{
+    public Guid ProgramId { get; init; }
+    public Guid SubjectId { get; init; }
+}
+
+/// <summary>A Catalog developmental domain a program targets (id checked through the directory).</summary>
+internal sealed class ProgramDomain
+{
+    public Guid ProgramId { get; init; }
+    public Guid DomainId { get; init; }
+}
+
+/// <summary>A Catalog specialization a program needs (id checked through the directory).</summary>
+internal sealed class ProgramSpecialization
+{
+    public Guid ProgramId { get; init; }
+    public Guid SpecializationId { get; init; }
+}
+
+/// <summary>A Catalog developmental domain a group focuses on (id checked through the directory).</summary>
+internal sealed class GroupDomain
+{
+    public Guid GroupId { get; init; }
+    public Guid DomainId { get; init; }
+}

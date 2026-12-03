@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Organization.Contracts.Directory;
 using Education.Infrastructure.Seeding;
+using Education.Infrastructure.Structure;
 
 namespace Education.Infrastructure;
 
@@ -26,7 +27,9 @@ internal sealed class EducationModule : IModule
         services.AddSingleton<ISettingDefinitionProvider, EducationSettings>();
 
         var application = Assembly.Load("Education.Application");
-        services.AddModuleDefinitions<EducationDefinitions, EducationDbContext>(EducationDefinitions.Registry, application);
+        services.AddDefinitionDirectory();
+        services.AddScoped<StructureService>();
+        services.AddScoped<IDefinitionSource, EducationDefinitionSource>();
         services.AddModuleCqrs<EducationDbContext>(application);
         services.AddScoped<IDefinitionUsageProvider, EducationUsageProvider>();
         services.AddScoped<IEducationDirectory, EducationDirectory>();
@@ -53,7 +56,7 @@ internal sealed class EducationModule : IModule
             return;
         }
 
-        await DefinitionSeeder.SeedAsync(services.GetRequiredService<EducationDbContext>(), EducationDefinitions.Registry, company.Id,
+        await EducationSeeder.SeedAsync(services.GetRequiredService<EducationDbContext>(), company.Id,
             EducationStarterSeed.Items, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
     }
 }

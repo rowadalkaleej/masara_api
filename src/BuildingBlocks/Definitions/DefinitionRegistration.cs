@@ -16,9 +16,7 @@ public static class DefinitionRegistration
         this IServiceCollection services, DefinitionTypeRegistry registry, Assembly rulesAssembly)
         where TContext : DbContext
     {
-        services.TryAddSingleton(TimeProvider.System);
-        services.TryAddScoped<IDefinitionDirectory, CompositeDefinitionDirectory>();
-        services.TryAddScoped<IUserNameLookup, NoUserNames>();
+        services.AddDefinitionDirectory();
         services.AddSingleton(new DefinitionCatalog<TModule>(registry));
         services.AddScoped<DefinitionEngine<TModule, TContext>>();
         services.AddScoped<IDefinitionSource>(sp => new ModuleDefinitionSource<TContext>(sp.GetRequiredService<TContext>(), registry.Module));
@@ -29,6 +27,16 @@ public static class DefinitionRegistration
             services.AddScoped(typeof(IDefinitionRule), rule);
         }
 
+        return services;
+    }
+
+    /// <summary>The shared directory over every module's <see cref="IDefinitionSource"/>, for a module that stores its
+    /// definitions in its own tables (Education) and so does not use <see cref="AddModuleDefinitions{TModule, TContext}"/>.</summary>
+    public static IServiceCollection AddDefinitionDirectory(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped<IDefinitionDirectory, CompositeDefinitionDirectory>();
+        services.TryAddScoped<IUserNameLookup, NoUserNames>();
         return services;
     }
 }

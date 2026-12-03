@@ -12,6 +12,7 @@ using Education.Contracts.Operations;
 using Education.Domain;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
+using Education.Domain.Structure;
 using Education.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -69,7 +70,7 @@ internal sealed class CreateFacilityHandler(EducationDbContext db, IScopeContext
 {
     public async Task<Result<FacilityDetails>> HandleAsync(CreateFacilityCommand command, CancellationToken ct = default)
     {
-        string code = ReferenceDefinition.NormalizeCode(command.Input.Code ?? string.Empty);
+        string code = EducationDefinition.NormalizeCode(command.Input.Code ?? string.Empty);
         if (!FacilityWrites.CodePattern.IsMatch(code))
         {
             return new ValidationError([new("code", "education.facilities.code_invalid", "2 to 30 characters: A–Z, 0–9, '-' or '_'.")]);
@@ -306,7 +307,7 @@ internal sealed class CreateGroupHandler(
     public async Task<Result<GroupDetails>> HandleAsync(CreateGroupCommand command, CancellationToken ct = default)
     {
         GroupInput input = command.Input;
-        string code = ReferenceDefinition.NormalizeCode(input.Code ?? string.Empty);
+        string code = EducationDefinition.NormalizeCode(input.Code ?? string.Empty);
         if (!FacilityWrites.CodePattern.IsMatch(code))
         {
             return new ValidationError([new("code", "education.groups.code_invalid", "2 to 30 characters: A–Z, 0–9, '-' or '_'.")]);
@@ -425,7 +426,7 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
             db.Groups.Add(copy);
             foreach (Guid domain in JsonSerializer.Deserialize<Guid[]>(source.Domains) ?? [])
             {
-                db.DefinitionLinks.Add(DefinitionLink.Create(copy.Id, GroupWrites.SourceType, GroupWrites.DomainsLink, domain, EducationDefinitions.CatalogDomain));
+                db.GroupDomains.Add(new GroupDomain { GroupId = copy.Id, DomainId = domain });
             }
 
             created.Add(copy.Id);
@@ -451,9 +452,6 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
 
 internal static class GroupWrites
 {
-    public const string SourceType = "education.group";
-    public const string DomainsLink = "domains";
-
     /// <summary>Groups are created or reopened only in a year the branch has not closed, of a company year that is
     /// planned or active (FR-EDU-004, FR-EDU-006).</summary>
     public static async Task<Error?> YearBlockedAsync(EducationDbContext db, Guid companyId, Guid branchId, Guid yearId, CancellationToken ct)
@@ -556,11 +554,11 @@ internal static class GroupWrites
             db.Groups.Add(group);
         }
 
-        List<DefinitionLink> links = isNew ? [] : await db.DefinitionLinks.Where(l => l.SourceId == group.Id && l.Name == DomainsLink).ToListAsync(ct);
-        db.DefinitionLinks.RemoveRange(links.Where(l => !domainIds.Contains(l.TargetId)));
-        foreach (Guid domain in domainIds.Where(d => links.All(l => l.TargetId != d)))
+        List<GroupDomain> links = isNew ? [] : await db.GroupDomains.Where(l => l.GroupId == group.Id).ToListAsync(ct);
+        db.GroupDomains.RemoveRange(links.Where(l => !domainIds.Contains(l.DomainId)));
+        foreach (Guid domain in domainIds.Where(d => links.All(l => l.DomainId != d)))
         {
-            db.DefinitionLinks.Add(DefinitionLink.Create(group.Id, SourceType, DomainsLink, domain, EducationDefinitions.CatalogDomain));
+            db.GroupDomains.Add(new GroupDomain { GroupId = group.Id, DomainId = domain });
         }
 
         await db.SaveChangesAsync(ct);
