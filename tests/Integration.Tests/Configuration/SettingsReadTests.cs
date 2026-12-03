@@ -20,7 +20,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
         string? module = await factory.ScalarAsync<string?>(
             "select \"Module\" from configuration.setting_definitions where \"Key\" = 'security.password.minLength'");
 
-        Assert.Equal(19, count); // 17 real ones and the test host's two
+        Assert.Equal(20, count); // 18 real ones and the test host's two
         Assert.Equal("Identity", module);
     }
 

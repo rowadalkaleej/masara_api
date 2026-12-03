@@ -31,6 +31,8 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
         {
             users = users.Where(u =>
                 EF.Functions.ILike(u.FullName, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.FullNameEn!, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.EmployeeCode!, pattern, Like.EscapeCharacter)
                 || EF.Functions.ILike(u.Email!, pattern, Like.EscapeCharacter));
         }
 
@@ -70,7 +72,7 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
         }
 
         var rows = await users.Skip(skip).Take(pageSize)
-            .Select(u => new { u.Id, u.FullName, u.Email, u.PhoneNumber, u.IsActive, Pending = u.PasswordHash == null, u.LastSignInAt, u.CreatedAt })
+            .Select(u => new { u.Id, u.FullName, u.Email, u.PhoneNumber, u.IsActive, Pending = u.PasswordHash == null, u.LastSignInAt, u.CreatedAt, u.FullNameEn, u.EmployeeCode, u.JobTitle })
             .ToListAsync(ct);
         Guid[] ids = [.. rows.Select(r => r.Id)];
         var roles = await (
@@ -82,7 +84,8 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
 
         return new PageResponse<UserListItem>(
             [.. rows.Select(r => new UserListItem(r.Id, r.FullName, r.Email ?? string.Empty, r.PhoneNumber, r.IsActive, r.Pending, r.LastSignInAt, r.CreatedAt,
-                [.. roles.Where(x => x.UserId == r.Id).DistinctBy(x => x.Id).Select(x => new RoleName(x.Id, x.NameAr, x.NameEn, x.SystemKey))]))],
+                [.. roles.Where(x => x.UserId == r.Id).DistinctBy(x => x.Id).Select(x => new RoleName(x.Id, x.NameAr, x.NameEn, x.SystemKey))],
+                r.FullNameEn, r.EmployeeCode, r.JobTitle))],
             page, pageSize, total);
     }
 }

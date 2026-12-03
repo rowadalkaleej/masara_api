@@ -19,7 +19,7 @@ namespace Identity.Application.Features.Me.Profile;
 internal static class MeMapping
 {
     public static MeResponse ToMe(this ApplicationUser u) => new(
-        u.Id, u.FullName, u.Email ?? string.Empty, u.PhoneNumber, u.PreferredLanguage, u.ProfileImageKey != null, u.MustChangePassword);
+        u.Id, u.FullName, u.Email ?? string.Empty, u.PhoneNumber, u.PreferredLanguage, u.ProfileImageKey != null, u.MustChangePassword, u.FullNameEn);
 }
 
 internal sealed class UpdateMeHandler(IdentityModuleDbContext db, ICurrentUser currentUser) : ICommandHandler<UpdateMeCommand, MeResponse>
@@ -33,6 +33,7 @@ internal sealed class UpdateMeHandler(IdentityModuleDbContext db, ICurrentUser c
         }
 
         user.UpdateProfile(command.FullName, command.PhoneNumber, command.PreferredLanguage);
+        user.SetFullNameEn(command.FullNameEn);
         await db.SaveChangesAsync(ct);
         return user.ToMe();
     }
@@ -43,6 +44,7 @@ internal sealed class UpdateMeValidator : AbstractValidator<UpdateMeCommand>
     public UpdateMeValidator()
     {
         RuleFor(c => c.FullName).NotEmpty().MaximumLength(ApplicationUser.FullNameMaxLength);
+        RuleFor(c => c.FullNameEn).MaximumLength(ApplicationUser.FullNameMaxLength);
         RuleFor(c => c.PhoneNumber).MaximumLength(32);
         RuleFor(c => c.PreferredLanguage).Must(l => l is null or "ar" or "en").WithErrorCode("validation.invalid");
     }

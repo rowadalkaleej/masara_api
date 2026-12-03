@@ -17,7 +17,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261125051835_AddSystemRoleDefaultGrants";
+    public override string LastMigrationId => "20261203225016_UserProfileFields";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -542,13 +542,31 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("EmailConfirmed")
                     .HasColumnType("boolean");
 
+                b.Property<string>("EmployeeCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<string>("FullName")
                     .IsRequired()
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)");
 
+                b.Property<string>("FullNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<short?>("Gender")
+                    .HasColumnType("smallint");
+
+                b.Property<DateOnly?>("HireDate")
+                    .HasColumnType("date");
+
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");
+
+                b.Property<string>("JobTitle")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
                 b.Property<DateTimeOffset?>("LastSignInAt")
                     .HasColumnType("timestamp with time zone")
@@ -563,6 +581,10 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<bool>("MustChangePassword")
                     .HasColumnType("boolean");
+
+                b.Property<string>("NationalId")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<string>("NormalizedEmail")
                     .IsRequired()
@@ -592,6 +614,10 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)");
 
+                b.Property<string>("Qualification")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
                 b.Property<string>("SecurityStamp")
                     .IsRequired()
                     .HasColumnType("text");
@@ -612,6 +638,11 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("Masara:NotAudited", true);
 
                 b.HasKey("Id");
+
+                b.HasIndex("EmployeeCode")
+                    .IsUnique()
+                    .HasDatabaseName("ux_users_employee_code")
+                    .HasFilter("\"EmployeeCode\" IS NOT NULL");
 
                 b.HasIndex("IsActive")
                     .HasDatabaseName("ix_users_is_active");

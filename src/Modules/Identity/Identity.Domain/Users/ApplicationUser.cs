@@ -12,6 +12,10 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
 {
     public const int FullNameMaxLength = 200;
     public const int EmailMaxLength = 256;
+    public const int EmployeeCodeMaxLength = 20;
+    public const int NationalIdMaxLength = 20;
+    public const int JobTitleMaxLength = 100;
+    public const int QualificationMaxLength = 200;
 
     // EF Core.
     private ApplicationUser()
@@ -21,6 +25,22 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     public string FullName { get; private set; } = string.Empty;
     public string? ProfileImageKey { get; private set; }
     public string? PreferredLanguage { get; private set; }
+
+    /// <summary>The English name; <see cref="FullName"/> is the display (Arabic) name.</summary>
+    public string? FullNameEn { get; private set; }
+
+    public Gender? Gender { get; private set; }
+
+    /// <summary>Employee number, upper case, unique in the company when set.</summary>
+    public string? EmployeeCode { get; private set; }
+
+    /// <summary>Personal data: kept out of audit rows.</summary>
+    [AuditIgnore]
+    public string? NationalId { get; private set; }
+
+    public string? JobTitle { get; private set; }
+    public string? Qualification { get; private set; }
+    public DateOnly? HireDate { get; private set; }
     public bool IsActive { get; private set; }
     public DateTimeOffset? DeactivatedAt { get; private set; }
     public Guid? DeactivatedBy { get; private set; }
@@ -146,6 +166,24 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     }
 
     public void SetProfileImage(string? key) => ProfileImageKey = key;
+
+    /// <summary>The English name, which the user may also edit on their own profile.</summary>
+    public void SetFullNameEn(string? fullNameEn) => FullNameEn = Clean(fullNameEn);
+
+    /// <summary>Employment fields every person shares, whatever their role; set by administrators only.</summary>
+    public void SetEmployment(Gender? gender, string? employeeCode, string? nationalId, string? jobTitle, string? qualification, DateOnly? hireDate)
+    {
+        Gender = gender;
+        EmployeeCode = NormalizeEmployeeCode(employeeCode);
+        NationalId = Clean(nationalId);
+        JobTitle = Clean(jobTitle);
+        Qualification = Clean(qualification);
+        HireDate = hireDate;
+    }
+
+    public static string? NormalizeEmployeeCode(string? code) => Clean(code)?.ToUpperInvariant();
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>A new security stamp ends every session started before it (the per-request check compares
     /// stamps): password change or reset, admin revoke.</summary>

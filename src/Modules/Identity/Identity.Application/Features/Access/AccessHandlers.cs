@@ -8,6 +8,7 @@ using Identity.Domain.Roles;
 using Identity.Domain.SecurityEvents;
 using Identity.Application.Features.Users;
 using Identity.Infrastructure.Access;
+using Identity.Infrastructure.Permissions;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.SecurityEvents;
 using Microsoft.EntityFrameworkCore;
@@ -89,17 +90,20 @@ internal static class AccessQueries
                 : a.ScopeType == ScopeType.Company ? AccessLevel.Company : AccessLevel.Branch,
             a.ScopeId, a.AssignedAt);
 
-    /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there.</summary>
-    public static async Task<bool> MayDelegateAsync(ScopeContext scope, Role role, ScopeType scopeType, Guid? scopeId, CancellationToken ct)
+    /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there,
+    /// markers aside (a branch manager appoints teachers without being one).</summary>
+    public static async Task<bool> MayDelegateAsync(
+        ScopeContext scope, PermissionCatalog catalog, Role role, ScopeType scopeType, Guid? scopeId, CancellationToken ct)
     {
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(scopeType, scopeType == ScopeType.Branch ? scopeId : null, ct);
-        return held.Contains(IdentityPermissions.AccessAssign) && role.PermissionCodes.All(held.Contains);
+        return held.Contains(IdentityPermissions.AccessAssign) && role.PermissionCodes.All(c => held.Contains(c) || catalog.IsMarker(c));
     }
 }
 
 internal sealed class AssignRoleHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
+    PermissionCatalog catalog,
     IBranchDirectory branches,
     ICurrentUser currentUser,
     AccessStamps stamps,
@@ -145,7 +149,7 @@ internal sealed class AssignRoleHandler(
             }
         }
 
-        if (!await AccessQueries.MayDelegateAsync(scope, role, scopeType, scopeId, ct))
+        if (!await AccessQueries.MayDelegateAsync(scope, catalog, role, scopeType, scopeId, ct))
         {
             return IdentityErrors.DelegationExceedsScope;
         }
@@ -169,6 +173,7 @@ internal sealed class AssignRoleHandler(
 internal sealed class UnassignRoleHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
+    PermissionCatalog catalog,
     AccessStamps stamps,
     SecurityEventWriter events) : ICommandHandler<UnassignRoleCommand>
 {
@@ -182,7 +187,7 @@ internal sealed class UnassignRoleHandler(
         }
 
         Role role = await db.Roles.Include(r => r.Permissions).SingleAsync(r => r.Id == assignment.RoleId, ct);
-        if (!await AccessQueries.MayDelegateAsync(scope, role, assignment.ScopeType, assignment.ScopeId, ct))
+        if (!await AccessQueries.MayDelegateAsync(scope, catalog, role, assignment.ScopeType, assignment.ScopeId, ct))
         {
             return IdentityErrors.DelegationExceedsScope;
         }

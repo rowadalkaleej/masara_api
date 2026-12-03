@@ -40,7 +40,7 @@ internal static class RoleRules
         }
 
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(ScopeType.Company, null, ct);
-        return added.All(held.Contains) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
+        return added.All(c => held.Contains(c) || catalog.IsMarker(c)) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
     }
 
     /// <summary>System roles and the caller's company's roles.</summary>
