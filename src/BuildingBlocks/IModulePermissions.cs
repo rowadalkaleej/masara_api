@@ -30,7 +30,10 @@ public enum PermissionLevel
 /// (<c>users</c>) and the translation key (<c>permissions.identity.users.view</c>) are derived from the code
 /// so they cannot drift from it.
 /// </summary>
-public sealed record PermissionDefinition(string Code, PermissionLevel MinimumLevel)
+/// <para><see cref="IsMarker"/>: the code says who the holder is in a branch (for example a teacher,
+/// <c>education.teaching.assignable</c>) and lets them do nothing by itself. An administrator may give a role that
+/// carries a marker without holding the marker, so a branch manager can appoint teachers without being one.</para>
+public sealed record PermissionDefinition(string Code, PermissionLevel MinimumLevel, bool IsMarker = false)
 {
     public string Module => Code.Split('.')[0];
 

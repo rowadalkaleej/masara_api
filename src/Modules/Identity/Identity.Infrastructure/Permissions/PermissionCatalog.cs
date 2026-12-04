@@ -50,6 +50,9 @@ internal sealed partial class PermissionCatalog
 
     public bool Contains(string code) => byCode.ContainsKey(code);
 
+    /// <summary>Markers are not checked when delegating (see <see cref="PermissionDefinition.IsMarker"/>).</summary>
+    public bool IsMarker(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && p.IsMarker;
+
     /// <summary>A role of <paramref name="level"/> may hold a permission whose minimum level is at or below
     /// it: a Branch role only Branch permissions, a Company role Branch and Company ones, the platform all.</summary>
     public static bool IsAllowedAt(PermissionDefinition permission, ScopeType level) =>

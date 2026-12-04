@@ -2,7 +2,7 @@ using BuildingBlocks.Pagination;
 
 namespace Identity.Contracts.Users;
 
-public sealed record UserSummary(Guid Id, string FullName, string Email, bool IsActive);
+public sealed record UserSummary(Guid Id, string FullName, string Email, bool IsActive, string? FullNameEn = null, string? EmployeeCode = null);
 
 public sealed record UserRoleName(Guid Id, string NameAr, string NameEn);
 
@@ -24,6 +24,28 @@ public interface IUserDirectory
 
     /// <summary>How many distinct active users hold an active role in any of the branches.</summary>
     Task<int> CountUsersInBranchesAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
+
+    /// <summary>The user with this email (case-insensitive), or null.</summary>
+    Task<UserSummary?> FindByEmailAsync(string email, CancellationToken ct = default);
+
+    /// <summary>Active users who hold <paramref name="permission"/> through an active role assigned <b>in that
+    /// branch</b> (company and platform roles do not count), ordered by name. Used for capabilities such as
+    /// <c>education.teaching.assignable</c>, which mark who a person is in a branch rather than what they may do.</summary>
+    Task<PageResponse<UserSummary>> SearchBranchHoldersAsync(
+        Guid branchId, string permission, string? search, int page, int pageSize, CancellationToken ct = default);
+
+    /// <summary>The subset of <paramref name="userIds"/> who are active and hold <paramref name="permission"/> through
+    /// an active role assigned in <paramref name="branchId"/>.</summary>
+    Task<IReadOnlySet<Guid>> FilterBranchHoldersAsync(Guid branchId, string permission, IEnumerable<Guid> userIds, CancellationToken ct = default);
+
+    /// <summary>The branches where the user holds <paramref name="permission"/> through a branch-assigned active role.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesHoldingAsync(Guid userId, string permission, CancellationToken ct = default);
+
+    /// <summary>The id of a seeded system role by its key (<c>teacher</c>, <c>branch_manager</c>…), or null.</summary>
+    Task<Guid?> GetSystemRoleIdAsync(string systemKey, CancellationToken ct = default);
+
+    /// <summary>Whether the role exists, is active and carries <paramref name="permission"/>.</summary>
+    Task<bool> RoleCarriesAsync(Guid roleId, string permission, CancellationToken ct = default);
 
     /// <summary>Whether the user holds the active Branch Manager role in that branch (the branch manager warning).</summary>
     Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default);

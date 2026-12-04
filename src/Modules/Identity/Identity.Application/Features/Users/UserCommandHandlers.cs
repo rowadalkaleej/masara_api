@@ -13,6 +13,7 @@ using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
 using Identity.Domain.Users;
 using Identity.Infrastructure.Access;
+using Identity.Infrastructure.Permissions;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.SecurityEvents;
 using Identity.Infrastructure.Sessions;
@@ -33,6 +34,7 @@ namespace Identity.Application.Features.Users;
 internal sealed class CreateUserHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
+    PermissionCatalog catalog,
     IBranchDirectory branches,
     ICurrentUser currentUser,
     IPasswordHasher<ApplicationUser> hasher,
@@ -48,6 +50,12 @@ internal sealed class CreateUserHandler(
             return IdentityErrors.EmailTaken;
         }
 
+        if (ApplicationUser.NormalizeEmployeeCode(command.Profile?.EmployeeCode) is { } code
+            && await db.Users.AnyAsync(u => u.EmployeeCode == code, ct))
+        {
+            return IdentityErrors.EmployeeCodeTaken;
+        }
+
         if (command.Assignments.Count == 0 && !await scope.HoldsCompanyWideAsync(IdentityPermissions.UsersCreate, ct))
         {
             return IdentityErrors.AssignmentRequired;
@@ -56,6 +64,10 @@ internal sealed class CreateUserHandler(
         DateTimeOffset now = clock.GetUtcNow();
         var user = ApplicationUser.Create(command.Email, command.FullName, currentUser.UserId, now);
         user.UpdateProfile(command.FullName, command.PhoneNumber, command.PreferredLanguage);
+        if (command.Profile is not null)
+        {
+            user.ApplyProfile(command.Profile);
+        }
 
         List<UserRoleAssignment> assignments = [];
         foreach (InitialAssignment initial in command.Assignments.DistinctBy(a => (a.RoleId, a.BranchId)))
@@ -129,7 +141,7 @@ internal sealed class CreateUserHandler(
         }
 
         bool mayCreateThere = (await scope.PermissionsAtAsync(scopeType, scopeId, ct)).Contains(IdentityPermissions.UsersCreate);
-        if (!mayCreateThere || !await AccessQueries.MayDelegateAsync(scope, role, scopeType, scopeId, ct))
+        if (!mayCreateThere || !await AccessQueries.MayDelegateAsync(scope, catalog, role, scopeType, scopeId, ct))
         {
             return IdentityErrors.DelegationExceedsScope;
         }
@@ -158,6 +170,17 @@ internal sealed class UpdateUserHandler(IdentityModuleDbContext db, ScopeContext
         if (normalized != user.NormalizedEmail && await db.Users.AnyAsync(u => u.NormalizedEmail == normalized && u.Id != user.Id, ct))
         {
             return IdentityErrors.EmailTaken;
+        }
+
+        if (command.Profile is not null)
+        {
+            if (ApplicationUser.NormalizeEmployeeCode(command.Profile.EmployeeCode) is { } code
+                && await db.Users.AnyAsync(u => u.EmployeeCode == code && u.Id != user.Id, ct))
+            {
+                return IdentityErrors.EmployeeCodeTaken;
+            }
+
+            user.ApplyProfile(command.Profile);
         }
 
         user.UpdateProfile(command.FullName, command.PhoneNumber, command.PreferredLanguage);

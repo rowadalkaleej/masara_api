@@ -23,6 +23,12 @@ internal static class SystemRoles
     private const string CatalogView = "catalog.view";
     private const string BranchServicesView = "catalog.branch_services.view";
     private const string BranchServicesManage = "catalog.branch_services.manage";
+    private const string TeachingAssignable = "education.teaching.assignable";
+    private const string TeachersView = "education.teachers.view";
+    private const string TeachersManage = "education.teachers.manage";
+    private const string AssignmentsView = "education.assignments.view";
+    private const string AssignmentsViewAssigned = "education.assignments.view_assigned";
+    private const string AssignmentsManage = "education.assignments.manage";
 
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, FacilitiesView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
@@ -45,13 +51,21 @@ internal static class SystemRoles
             ConfigurationPermissions.HistoryView, AuditPermissions.View,
             CalendarView, CalendarManageBranch, StructureView, OfferingsView, OfferingsManage, FacilitiesView, FacilitiesManage,
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
+            TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned]),
         new(SystemRoleKeys.Specialist, "أخصائي", "Specialist", ScopeType.Branch,
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
-            [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads]),
+            [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView]),
+
+        // Teachers plan D8: plans teaching (specializations, assignments) but administers no accounts.
+        new(SystemRoleKeys.AcademicCoordinator, "منسق أكاديمي", "Academic Coordinator", ScopeType.Branch,
+        [
+            OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, OfferingsView,
+            TeachersView, TeachersManage, AssignmentsView, AssignmentsManage,
+        ]),
 
         // Decision D8: maintains and reviews the catalog company-wide; reads the educational structure.
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Company,

@@ -4,6 +4,8 @@ using BuildingBlocks.Definitions;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Web;
 using Education.Contracts;
+using Education.Contracts.Teaching;
+using BuildingBlocks.Outbox;
 using Education.Infrastructure.Persistence;
 using Configuration.Contracts.Settings;
 using Microsoft.AspNetCore.Routing;
@@ -37,6 +39,16 @@ internal sealed class EducationModule : IModule
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime());
+        // Teaching helpers shared by the teacher and assignment handlers (they read Identity through its contracts).
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.Where(t => t.Namespace == "Education.Application.Features.Teaching" && t.Name is "TeacherReads" or "TeachingCounts" or "AssignmentRules"), publicOnly: false)
+            .AsSelf()
+            .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableToAny(typeof(ITeacherDirectory), typeof(ITeachingScope)), publicOnly: false)
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
+        services.AddModuleIntegrationEvents<EducationDbContext>(application);
 
         return services;
     }

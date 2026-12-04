@@ -10,6 +10,18 @@ public sealed record ListUsersQuery(
     string? Search, bool? IsActive, Guid? RoleId, Guid? BranchId, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<UserListItem>>;
 
+/// <summary>Fields every person shares, whatever their role (teachers plan T1). <see cref="Gender"/> is
+/// <c>Male</c> or <c>Female</c>; <see cref="EmployeeCode"/> is upper-cased and unique in the company.
+/// <see cref="NationalId"/> is never written to audit rows.</summary>
+public sealed record UserProfileFields(
+    string? FullNameEn = null,
+    string? Gender = null,
+    string? EmployeeCode = null,
+    string? NationalId = null,
+    string? JobTitle = null,
+    string? Qualification = null,
+    DateOnly? HireDate = null);
+
 public sealed record UserListItem(
     Guid Id,
     string FullName,
@@ -19,7 +31,10 @@ public sealed record UserListItem(
     bool InvitationPending,
     DateTimeOffset? LastSignInAt,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<RoleName> Roles);
+    IReadOnlyList<RoleName> Roles,
+    string? FullNameEn = null,
+    string? EmployeeCode = null,
+    string? JobTitle = null);
 
 public sealed record GetUserQuery(Guid UserId) : IQuery<UserDetails>;
 
@@ -38,7 +53,8 @@ public sealed record UserDetails(
     DateTimeOffset? LastSignInAt,
     DateTimeOffset CreatedAt,
     DateTimeOffset? DeactivatedAt,
-    uint Version);
+    uint Version,
+    UserProfileFields Profile);
 
 public sealed record InitialAssignment(Guid RoleId, Guid? BranchId);
 
@@ -51,7 +67,8 @@ public sealed record CreateUserCommand(
     string? PhoneNumber,
     string? PreferredLanguage,
     IReadOnlyList<InitialAssignment> Assignments,
-    bool SendInvitation = true) : ICommand<CreatedUser>;
+    bool SendInvitation = true,
+    UserProfileFields? Profile = null) : ICommand<CreatedUser>;
 
 /// <summary><see cref="TemporaryPassword"/> is set only when no invitation was sent; it is shown to the
 /// administrator once and never stored in clear.</summary>
@@ -64,7 +81,10 @@ public sealed record CreatedUser(UserDetails User, string? TemporaryPassword)
     }
 }
 
-public sealed record UpdateUserCommand(Guid UserId, string FullName, string Email, string? PhoneNumber, string? PreferredLanguage, uint? ExpectedVersion)
+/// <summary><see cref="Profile"/> null leaves the shared profile fields as they are.</summary>
+public sealed record UpdateUserCommand(
+    Guid UserId, string FullName, string Email, string? PhoneNumber, string? PreferredLanguage, uint? ExpectedVersion,
+    UserProfileFields? Profile = null)
     : ICommand<UserDetails>;
 
 public sealed record ActivateUserCommand(Guid UserId) : ICommand;

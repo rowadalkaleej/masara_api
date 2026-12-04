@@ -12,11 +12,12 @@ public sealed record MeResponse(
     string? PhoneNumber,
     string? PreferredLanguage,
     bool HasProfileImage,
-    bool MustChangePassword);
+    bool MustChangePassword,
+    string? FullNameEn = null);
 
 /// <summary>The signed-in user edits their own name, phone and preferred language. The email is changed only
 /// by an administrator.</summary>
-public sealed record UpdateMeCommand(string FullName, string? PhoneNumber, string? PreferredLanguage) : ICommand<MeResponse>;
+public sealed record UpdateMeCommand(string FullName, string? PhoneNumber, string? PreferredLanguage, string? FullNameEn = null) : ICommand<MeResponse>;
 
 /// <summary>Replace the profile image. The type is detected from the bytes (PNG, JPEG or WebP), never from the
 /// file name; at most <see cref="MaxBytes"/>.</summary>

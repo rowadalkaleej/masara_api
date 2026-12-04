@@ -25,7 +25,7 @@ internal sealed class MeEndpoints : IEndpoint
             .WithName("Identity.GetMe");
 
         group.MapPut("/", async ([FromBody] UpdateMeRequest body, ICommandHandler<UpdateMeCommand, MeResponse> h, CancellationToken ct) =>
-                EndpointResults.Ok(await h.HandleAsync(new UpdateMeCommand(body.FullName ?? string.Empty, body.PhoneNumber, body.PreferredLanguage), ct)))
+                EndpointResults.Ok(await h.HandleAsync(new UpdateMeCommand(body.FullName ?? string.Empty, body.PhoneNumber, body.PreferredLanguage, body.FullNameEn), ct)))
             .WithName("Identity.UpdateMe");
 
         group.MapGet("/image", async (HttpContext http, IQueryHandler<GetMyImageQuery, ProfileImage> h, CancellationToken ct) =>
@@ -60,7 +60,7 @@ internal sealed class MeEndpoints : IEndpoint
             .WithName("Identity.RevokeMySession");
     }
 
-    internal sealed record UpdateMeRequest(string? FullName, string? PhoneNumber, string? PreferredLanguage);
+    internal sealed record UpdateMeRequest(string? FullName, string? PhoneNumber, string? PreferredLanguage, string? FullNameEn);
 
     /// <summary>Multipart form with one file field named <c>file</c>.</summary>
     private static async Task<IResult> SetImageAsync(

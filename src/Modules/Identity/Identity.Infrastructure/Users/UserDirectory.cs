@@ -12,16 +12,68 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
 {
     public Task<UserSummary?> GetAsync(Guid userId, CancellationToken ct = default) =>
         db.Users.AsNoTracking().Where(u => u.Id == userId)
-            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive))
+            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive, u.FullNameEn, u.EmployeeCode))
             .SingleOrDefaultAsync(ct);
 
     public async Task<IReadOnlyList<UserSummary>> GetManyAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. userIds.Distinct()];
         return ids.Length == 0 ? [] : await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id))
-            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive))
+            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive, u.FullNameEn, u.EmployeeCode))
             .ToListAsync(ct);
     }
+
+    public Task<UserSummary?> FindByEmailAsync(string email, CancellationToken ct = default)
+    {
+        string normalized = Domain.Users.ApplicationUser.NormalizeEmail(email);
+        return db.Users.AsNoTracking().Where(u => u.NormalizedEmail == normalized)
+            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive, u.FullNameEn, u.EmployeeCode))
+            .SingleOrDefaultAsync(ct);
+    }
+
+    public async Task<PageResponse<UserSummary>> SearchBranchHoldersAsync(
+        Guid branchId, string permission, string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        (int p, int size) = PageResponse<UserSummary>.Normalize(page, pageSize);
+        IQueryable<Domain.Users.ApplicationUser> users = BranchHolders(branchId, permission);
+        if (Like.Contains(search) is { } pattern)
+        {
+            users = users.Where(u => EF.Functions.ILike(u.FullName, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.FullNameEn!, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.EmployeeCode!, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.Email!, pattern, Like.EscapeCharacter));
+        }
+
+        int total = await users.CountAsync(ct);
+        if (!PageWindow.TrySkip(p, size, out int skip))
+        {
+            return new PageResponse<UserSummary>([], p, size, total);
+        }
+
+        List<UserSummary> rows = await users.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(size)
+            .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive, u.FullNameEn, u.EmployeeCode))
+            .ToListAsync(ct);
+        return new PageResponse<UserSummary>(rows, p, size, total);
+    }
+
+    public async Task<IReadOnlySet<Guid>> FilterBranchHoldersAsync(Guid branchId, string permission, IEnumerable<Guid> userIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. userIds.Distinct()];
+        return ids.Length == 0 ? new HashSet<Guid>()
+            : (await BranchHolders(branchId, permission).Where(u => ids.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct)).ToHashSet();
+    }
+
+    public async Task<IReadOnlySet<Guid>> GetBranchesHoldingAsync(Guid userId, string permission, CancellationToken ct = default) =>
+        (await db.Assignments.AsNoTracking()
+            .Where(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId != null)
+            .Where(a => db.Users.Any(u => u.Id == userId && u.IsActive))
+            .Where(a => db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.Permissions.Any(rp => rp.PermissionCode == permission)))
+            .Select(a => a.ScopeId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+
+    private IQueryable<Domain.Users.ApplicationUser> BranchHolders(Guid branchId, string permission) =>
+        db.Users.AsNoTracking().Where(u => u.IsActive && db.Assignments.Any(a =>
+            a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
+            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.Permissions.Any(rp => rp.PermissionCode == permission))));
 
     public async Task<PageResponse<BranchUser>> SearchUsersInBranchAsync(
         Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default)
@@ -77,6 +129,12 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             .Where(a => db.Users.Any(u => u.Id == a.UserId && u.IsActive) && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive))
             .Select(a => a.UserId).Distinct().CountAsync(ct);
     }
+
+    public Task<Guid?> GetSystemRoleIdAsync(string systemKey, CancellationToken ct = default) =>
+        db.Roles.AsNoTracking().Where(r => r.SystemKey == systemKey).Select(r => (Guid?)r.Id).SingleOrDefaultAsync(ct);
+
+    public Task<bool> RoleCarriesAsync(Guid roleId, string permission, CancellationToken ct = default) =>
+        db.Roles.AsNoTracking().AnyAsync(r => r.Id == roleId && r.IsActive && r.Permissions.Any(p => p.PermissionCode == permission), ct);
 
     public Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default) =>
         db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId

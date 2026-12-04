@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203222841_DedicatedDefinitionTables";
+    public override string LastMigrationId => "20261203230357_Teaching";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -914,6 +914,154 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("program_subjects", "education");
             });
 
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherGrade", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("UserId", "GradeId");
+
+                b.HasIndex("GradeId");
+
+                b.ToTable("teacher_grades", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherSpecialization", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SpecializationId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("UserId", "SpecializationId");
+
+                b.HasIndex("SpecializationId");
+
+                b.ToTable("teacher_specializations", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherSubject", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsPrimary")
+                    .HasColumnType("boolean");
+
+                b.HasKey("UserId", "SubjectId");
+
+                b.HasIndex("SubjectId");
+
+                b.HasIndex(new[] { "UserId" }, "ux_teacher_subjects_primary")
+                    .IsUnique()
+                    .HasFilter("\"IsPrimary\"");
+
+                b.ToTable("teacher_subjects", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeachingAssignment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CompanyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("EndTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("GradeSubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("GroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Kind")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<short>("Role")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid?>("StartTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AcademicYearId");
+
+                b.HasIndex("EndTermId");
+
+                b.HasIndex("GradeId");
+
+                b.HasIndex("GradeSubjectId");
+
+                b.HasIndex("GroupId");
+
+                b.HasIndex("StartTermId");
+
+                b.HasIndex("SubjectId");
+
+                b.HasIndex("UserId", "AcademicYearId");
+
+                b.HasIndex("BranchId", "AcademicYearId", "GradeId", "SubjectId");
+
+                b.ToTable("teaching_assignments", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_teaching_assignments_kind", "(\"Kind\" = 1 AND \"GradeSubjectId\" IS NOT NULL) OR (\"Kind\" = 2 AND \"GroupId\" IS NOT NULL AND \"GradeSubjectId\" IS NULL)");
+                    });
+            });
+
         modelBuilder.Entity("Education.Domain.Structure.Grade", b =>
             {
                 b.HasBaseType("Education.Domain.Structure.EducationDefinition");
@@ -1207,6 +1355,63 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("SubjectId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherGrade", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Grade", null)
+                    .WithMany()
+                    .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherSubject", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Subject", null)
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeachingAssignment", b =>
+            {
+                b.HasOne("Education.Domain.Calendar.AcademicYear", null)
+                    .WithMany()
+                    .HasForeignKey("AcademicYearId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Calendar.AcademicTerm", null)
+                    .WithMany()
+                    .HasForeignKey("EndTermId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Grade", null)
+                    .WithMany()
+                    .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Operations.GradeSubject", null)
+                    .WithMany()
+                    .HasForeignKey("GradeSubjectId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Operations.Group", null)
+                    .WithMany()
+                    .HasForeignKey("GroupId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Calendar.AcademicTerm", null)
+                    .WithMany()
+                    .HasForeignKey("StartTermId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Education.Domain.Structure.Subject", null)
+                    .WithMany()
+                    .HasForeignKey("SubjectId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Education.Domain.Structure.Grade", b =>

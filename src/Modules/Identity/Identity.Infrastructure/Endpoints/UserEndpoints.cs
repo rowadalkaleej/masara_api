@@ -31,7 +31,7 @@ internal sealed class UserEndpoints : IEndpoint
             {
                 Result<CreatedUser> result = await h.HandleAsync(
                     new CreateUserCommand(body.FullName ?? string.Empty, body.Email ?? string.Empty, body.PhoneNumber,
-                        body.PreferredLanguage, body.Assignments ?? [], body.SendInvitation ?? true), ct);
+                        body.PreferredLanguage, body.Assignments ?? [], body.SendInvitation ?? true, body.Profile), ct);
                 if (result.IsFailure)
                 {
                     return EndpointResults.Ok(result);
@@ -47,7 +47,7 @@ internal sealed class UserEndpoints : IEndpoint
         users.MapPut("/{id:guid}", async (Guid id, [FromBody] UpdateUserRequest body, HttpContext http, ICommandHandler<UpdateUserCommand, UserDetails> h, CancellationToken ct) =>
                 WithETag(http, await h.HandleAsync(
                     new UpdateUserCommand(id, body.FullName ?? string.Empty, body.Email ?? string.Empty, body.PhoneNumber,
-                        body.PreferredLanguage, IfMatch.Read(http.Request)), ct)))
+                        body.PreferredLanguage, IfMatch.Read(http.Request), body.Profile), ct)))
             .RequirePermission(IdentityPermissions.UsersUpdate).WithName("Identity.UpdateUser");
 
         users.MapPost("/{id:guid}/deactivate", async (Guid id, ICommandHandler<DeactivateUserCommand> h, CancellationToken ct) =>
@@ -93,11 +93,12 @@ internal sealed class UserEndpoints : IEndpoint
         string? PhoneNumber,
         string? PreferredLanguage,
         IReadOnlyList<InitialAssignment>? Assignments,
-        bool? SendInvitation);
+        bool? SendInvitation,
+        UserProfileFields? Profile);
 
     internal sealed record AdminResetRequest(bool? SendLink);
 
-    internal sealed record UpdateUserRequest(string? FullName, string? Email, string? PhoneNumber, string? PreferredLanguage);
+    internal sealed record UpdateUserRequest(string? FullName, string? Email, string? PhoneNumber, string? PreferredLanguage, UserProfileFields? Profile);
 
     private static async Task<IResult> ListAsync(
         [FromQuery] string? search,
