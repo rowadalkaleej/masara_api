@@ -12,6 +12,7 @@ using Education.Contracts.Operations;
 using Education.Domain;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
+using Education.Domain.Structure;
 using Education.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -38,11 +39,6 @@ internal sealed class ListFacilitiesHandler(EducationDbContext db, IScopeContext
             rows = rows.Where(f => f.Status == status);
         }
 
-        if (query.FacilityTypeId is { } type)
-        {
-            rows = rows.Where(f => f.FacilityTypeId == type);
-        }
-
         (int page, int size) = PageResponse<FacilityItem>.Normalize(query.Page, query.PageSize);
         int total = await rows.CountAsync(ct);
         if (!PageWindow.TrySkip(page, size, out int skip))
@@ -52,7 +48,7 @@ internal sealed class ListFacilitiesHandler(EducationDbContext db, IScopeContext
 
         List<Facility> items = await rows.OrderBy(f => f.BranchId).ThenBy(f => f.Code).Skip(skip).Take(size).ToListAsync(ct);
         return new PageResponse<FacilityItem>(
-            [.. items.Select(f => new FacilityItem(f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.FacilityTypeId, f.Capacity, f.Building, f.Floor, f.Room,
+            [.. items.Select(f => new FacilityItem(f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.Capacity, f.Building, f.Floor, f.Room,
                 f.Status.ToString(), f.UnavailableUntil))],
             page, size, total);
     }
@@ -69,12 +65,12 @@ internal sealed class GetFacilityHandler(EducationDbContext db) : IQueryHandler<
             : EducationErrors.FacilityNotFound;
 }
 
-internal sealed class CreateFacilityHandler(EducationDbContext db, IScopeContext scope, IDefinitionDirectory directory, ICurrentUser user, TimeProvider clock)
+internal sealed class CreateFacilityHandler(EducationDbContext db, IScopeContext scope, ICurrentUser user, TimeProvider clock)
     : ICommandHandler<CreateFacilityCommand, FacilityDetails>
 {
     public async Task<Result<FacilityDetails>> HandleAsync(CreateFacilityCommand command, CancellationToken ct = default)
     {
-        string code = ReferenceDefinition.NormalizeCode(command.Input.Code ?? string.Empty);
+        string code = EducationDefinition.NormalizeCode(command.Input.Code ?? string.Empty);
         if (!FacilityWrites.CodePattern.IsMatch(code))
         {
             return new ValidationError([new("code", "education.facilities.code_invalid", "2 to 30 characters: A–Z, 0–9, '-' or '_'.")]);
@@ -86,11 +82,11 @@ internal sealed class CreateFacilityHandler(EducationDbContext db, IScopeContext
         }
 
         var facility = Facility.Create(scope.CompanyId, command.BranchId, code, clock.GetUtcNow(), user.UserId);
-        return await FacilityWrites.ApplyAsync(db, directory, facility, command.Input, isNew: true, ct);
+        return await FacilityWrites.ApplyAsync(db, facility, command.Input, isNew: true, ct);
     }
 }
 
-internal sealed class UpdateFacilityHandler(EducationDbContext db, IDefinitionDirectory directory) : ICommandHandler<UpdateFacilityCommand, FacilityDetails>
+internal sealed class UpdateFacilityHandler(EducationDbContext db) : ICommandHandler<UpdateFacilityCommand, FacilityDetails>
 {
     public async Task<Result<FacilityDetails>> HandleAsync(UpdateFacilityCommand command, CancellationToken ct = default)
     {
@@ -101,7 +97,7 @@ internal sealed class UpdateFacilityHandler(EducationDbContext db, IDefinitionDi
 
         return command.ExpectedVersion is { } v && v != facility.Version
             ? ConcurrencyErrors.Conflict
-            : await FacilityWrites.ApplyAsync(db, directory, facility, command.Input, isNew: false, ct);
+            : await FacilityWrites.ApplyAsync(db, facility, command.Input, isNew: false, ct);
     }
 }
 
@@ -165,7 +161,7 @@ internal static class FacilityWrites
     public static readonly System.Text.RegularExpressions.Regex CodePattern = new("^[A-Z0-9_-]{2,30}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     public static async Task<Result<FacilityDetails>> ApplyAsync(
-        EducationDbContext db, IDefinitionDirectory directory, Facility facility, FacilityInput input, bool isNew, CancellationToken ct)
+        EducationDbContext db, Facility facility, FacilityInput input, bool isNew, CancellationToken ct)
     {
         List<FieldError> errors = [];
         Names(errors, input.NameAr, input.NameEn);
@@ -208,19 +204,6 @@ internal static class FacilityWrites
             }
         }
 
-        if (input.FacilityTypeId is not { } typeId)
-        {
-            errors.Add(new("facilityTypeId", "validation.required", "This field is required."));
-        }
-        else if (await directory.GetAsync(typeId, ct) is not { Type: EducationDefinitions.FacilityType } type)
-        {
-            errors.Add(new("facilityTypeId", "validation.reference_not_found", "Choose a facility type."));
-        }
-        else if (!type.IsEffectivelyActive && (isNew || facility.FacilityTypeId != typeId))
-        {
-            errors.Add(new("facilityTypeId", "validation.reference_inactive", "The facility type is inactive."));
-        }
-
         if (errors.Count > 0)
         {
             return new ValidationError(errors);
@@ -234,7 +217,7 @@ internal static class FacilityWrites
             return EducationErrors.FacilityNameTaken;
         }
 
-        facility.Set(new FacilityContent(input.NameAr!, input.NameEn!, input.FacilityTypeId!.Value, input.Capacity!.Value, input.Building,
+        facility.Set(new FacilityContent(input.NameAr!, input.NameEn!, input.Capacity!.Value, input.Building,
             input.Floor, input.Room, features, input.AccessibilityNotesAr, input.AccessibilityNotesEn, input.EquipmentAr, input.EquipmentEn,
             input.DescriptionAr, input.DescriptionEn));
         if (isNew)
@@ -262,7 +245,7 @@ internal static class FacilityWrites
     }
 
     public static async Task<FacilityDetails> DetailsAsync(EducationDbContext db, Facility f, CancellationToken ct) => new(
-        f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.FacilityTypeId, f.Capacity, f.Building, f.Floor, f.Room,
+        f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.Capacity, f.Building, f.Floor, f.Room,
         [.. Enum.GetValues<AccessibilityFeatures>().Where(x => x != AccessibilityFeatures.None && f.AccessibilityFeatures.HasFlag(x)).Select(x => x.ToString())],
         f.AccessibilityNotesAr, f.AccessibilityNotesEn, f.EquipmentAr, f.EquipmentEn, f.DescriptionAr, f.DescriptionEn, f.Status.ToString(),
         f.UnavailableFrom, f.UnavailableUntil, f.UnavailableReasonAr, f.UnavailableReasonEn,
@@ -303,7 +286,7 @@ internal sealed class ListGroupsHandler(EducationDbContext db, IScopeContext sco
 
         List<Group> items = await rows.OrderBy(g => g.BranchId).ThenBy(g => g.Code).Skip(skip).Take(size).ToListAsync(ct);
         return new PageResponse<GroupItem>(
-            [.. items.Select(g => new GroupItem(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.GroupTypeId, g.ProgramId,
+            [.. items.Select(g => new GroupItem(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.ProgramId,
                 g.StageId, g.GradeId, g.Capacity, g.DefaultFacilityId, g.Status.ToString()))],
             page, size, total);
     }
@@ -324,7 +307,7 @@ internal sealed class CreateGroupHandler(
     public async Task<Result<GroupDetails>> HandleAsync(CreateGroupCommand command, CancellationToken ct = default)
     {
         GroupInput input = command.Input;
-        string code = ReferenceDefinition.NormalizeCode(input.Code ?? string.Empty);
+        string code = EducationDefinition.NormalizeCode(input.Code ?? string.Empty);
         if (!FacilityWrites.CodePattern.IsMatch(code))
         {
             return new ValidationError([new("code", "education.groups.code_invalid", "2 to 30 characters: A–Z, 0–9, '-' or '_'.")]);
@@ -415,7 +398,7 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
         HashSet<string> codes = [.. existing.Select(g => g.Code)];
         HashSet<string> names = new(existing.SelectMany(g => new[] { g.NameAr, g.NameEn }), StringComparer.OrdinalIgnoreCase);
 
-        Guid[] refs = [.. sources.SelectMany(g => new[] { (Guid?)g.GroupTypeId, g.ProgramId, g.StageId, g.GradeId }).OfType<Guid>().Distinct()];
+        Guid[] refs = [.. sources.SelectMany(g => new[] { g.ProgramId, g.StageId, g.GradeId }).OfType<Guid>().Distinct()];
         HashSet<Guid> active = [.. (await directory.GetManyAsync(refs, ct)).Where(d => d.IsEffectivelyActive).Select(d => d.Id)];
         Guid[] facilityIds = [.. sources.Select(g => g.DefaultFacilityId).OfType<Guid>().Distinct()];
         HashSet<Guid> usableFacilities = [.. await db.Facilities.AsNoTracking()
@@ -438,12 +421,12 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
             names.Add(source.NameEn);
             Guid? facility = source.DefaultFacilityId is { } f && usableFacilities.Contains(f) ? f : null;
             var copy = Group.Create(scope.CompanyId, command.BranchId, targetYear, source.Code, clock.GetUtcNow(), user.UserId);
-            copy.Set(new GroupContent(source.NameAr, source.NameEn, source.GroupTypeId, source.ProgramId, source.StageId, source.GradeId,
+            copy.Set(new GroupContent(source.NameAr, source.NameEn, source.ProgramId, source.StageId, source.GradeId,
                 source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, facility, source.DescriptionAr, source.DescriptionEn), source.Domains);
             db.Groups.Add(copy);
             foreach (Guid domain in JsonSerializer.Deserialize<Guid[]>(source.Domains) ?? [])
             {
-                db.DefinitionLinks.Add(DefinitionLink.Create(copy.Id, GroupWrites.SourceType, GroupWrites.DomainsLink, domain, EducationDefinitions.CatalogDomain));
+                db.GroupDomains.Add(new GroupDomain { GroupId = copy.Id, DomainId = domain });
             }
 
             created.Add(copy.Id);
@@ -455,11 +438,6 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
 
     private async Task<bool> CanCopyAsync(Group source, HashSet<Guid> active, Guid targetYear, CancellationToken ct)
     {
-        if (!active.Contains(source.GroupTypeId))
-        {
-            return false;
-        }
-
         foreach ((OfferingKind kind, Guid? id) in new[] { (OfferingKind.Program, source.ProgramId), (OfferingKind.Stage, source.StageId), (OfferingKind.Grade, source.GradeId) })
         {
             if (id is { } value && (!active.Contains(value) || !await Offerings.IsOfferedAsync(db, source.BranchId, kind, value, targetYear, ct)))
@@ -474,9 +452,6 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
 
 internal static class GroupWrites
 {
-    public const string SourceType = "education.group";
-    public const string DomainsLink = "domains";
-
     /// <summary>Groups are created or reopened only in a year the branch has not closed, of a company year that is
     /// planned or active (FR-EDU-004, FR-EDU-006).</summary>
     public static async Task<Error?> YearBlockedAsync(EducationDbContext db, Guid companyId, Guid branchId, Guid yearId, CancellationToken ct)
@@ -518,16 +493,10 @@ internal static class GroupWrites
             }
         }
 
-        if (input.GroupTypeId is null)
-        {
-            errors.Add(new("groupTypeId", "validation.required", "This field is required."));
-        }
-
         Guid[] domainIds = [.. (input.DomainIds ?? []).Distinct().Order()];
-        Guid[] refs = [.. new[] { input.GroupTypeId, input.ProgramId, input.StageId, input.GradeId }.Where(i => i is not null).Select(i => i!.Value), .. domainIds];
+        Guid[] refs = [.. new[] { input.ProgramId, input.StageId, input.GradeId }.Where(i => i is not null).Select(i => i!.Value), .. domainIds];
         IReadOnlyList<DefinitionSummary> found = await directory.GetManyAsync(refs, ct);
         HashSet<Guid> currentDomains = isNew ? [] : [.. JsonSerializer.Deserialize<Guid[]>(group.Domains) ?? []];
-        Check(errors, found, "groupTypeId", input.GroupTypeId, EducationDefinitions.GroupType, isNew || group.GroupTypeId != input.GroupTypeId);
         Check(errors, found, "programId", input.ProgramId, EducationDefinitions.Program, isNew || group.ProgramId != input.ProgramId);
         Check(errors, found, "stageId", input.StageId, EducationDefinitions.Stage, isNew || group.StageId != input.StageId);
         Check(errors, found, "gradeId", input.GradeId, EducationDefinitions.Grade, isNew || group.GradeId != input.GradeId);
@@ -577,7 +546,7 @@ internal static class GroupWrites
             return EducationErrors.GroupNameTaken;
         }
 
-        group.Set(new GroupContent(input.NameAr!, input.NameEn!, input.GroupTypeId!.Value, input.ProgramId, input.StageId, input.GradeId,
+        group.Set(new GroupContent(input.NameAr!, input.NameEn!, input.ProgramId, input.StageId, input.GradeId,
             input.AgeMinMonths, input.AgeMaxMonths, input.Capacity!.Value, input.DefaultFacilityId, input.DescriptionAr, input.DescriptionEn),
             JsonSerializer.Serialize(domainIds));
         if (isNew)
@@ -585,11 +554,11 @@ internal static class GroupWrites
             db.Groups.Add(group);
         }
 
-        List<DefinitionLink> links = isNew ? [] : await db.DefinitionLinks.Where(l => l.SourceId == group.Id && l.Name == DomainsLink).ToListAsync(ct);
-        db.DefinitionLinks.RemoveRange(links.Where(l => !domainIds.Contains(l.TargetId)));
-        foreach (Guid domain in domainIds.Where(d => links.All(l => l.TargetId != d)))
+        List<GroupDomain> links = isNew ? [] : await db.GroupDomains.Where(l => l.GroupId == group.Id).ToListAsync(ct);
+        db.GroupDomains.RemoveRange(links.Where(l => !domainIds.Contains(l.DomainId)));
+        foreach (Guid domain in domainIds.Where(d => links.All(l => l.DomainId != d)))
         {
-            db.DefinitionLinks.Add(DefinitionLink.Create(group.Id, SourceType, DomainsLink, domain, EducationDefinitions.CatalogDomain));
+            db.GroupDomains.Add(new GroupDomain { GroupId = group.Id, DomainId = domain });
         }
 
         await db.SaveChangesAsync(ct);
@@ -616,7 +585,7 @@ internal static class GroupWrites
 
     public static GroupDetails Details(Group g, IReadOnlyList<string> warnings) =>
         new(
-            g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.GroupTypeId, g.ProgramId, g.StageId, g.GradeId,
+            g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.ProgramId, g.StageId, g.GradeId,
             JsonSerializer.Deserialize<Guid[]>(g.Domains) ?? [], g.AgeMinMonths, g.AgeMaxMonths, g.Capacity, g.DefaultFacilityId,
             g.DescriptionAr, g.DescriptionEn, g.Status.ToString(), warnings, g.CreatedAt, g.Version);
 }

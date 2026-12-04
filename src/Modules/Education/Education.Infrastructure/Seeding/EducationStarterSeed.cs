@@ -5,8 +5,8 @@ using E = Education.Contracts.EducationDefinitions;
 namespace Education.Infrastructure.Seeding;
 
 /// <summary>
-/// The BRD's stages, Saudi grades, subjects, programs, facility types and group types
-/// (plans/educational-foundation/seed-data.md), created once as unreviewed definitions when
+/// The BRD's stages, Saudi grades, subjects and programs
+/// (plans/educational-foundation/seed-data.md; facility and group types were removed on 2026-12-03), created once as unreviewed definitions when
 /// <c>Seed:EducationStarter</c> is true (decision D9).
 /// </summary>
 internal static class EducationStarterSeed
@@ -102,36 +102,6 @@ internal static class EducationStarterSeed
             {
                 Links = stages.Length == 0 ? null : new Dictionary<string, IReadOnlyList<string>> { ["stages"] = stages },
             });
-        }
-
-        foreach ((string code, string ar, string en) in new[]
-        {
-            ("CLS", "فصل دراسي", "Classroom"),
-            ("SLT", "غرفة علاج النطق والتخاطب", "Speech Therapy Room"),
-            ("OT", "غرفة العلاج الوظيفي", "Occupational Therapy Room"),
-            ("SNS", "الغرفة الحسية", "Sensory Room"),
-            ("RES", "غرفة المصادر", "Resource Room"),
-            ("ASM", "غرفة التقييم", "Assessment Room"),
-            ("LFS", "غرفة المهارات الحياتية", "Life Skills Room"),
-            ("VOC", "الورشة المهنية", "Vocational Workshop"),
-            ("PT", "غرفة العلاج الطبيعي", "Physical Therapy Room"),
-        })
-        {
-            items.Add(new(E.FacilityType, code, ar, en));
-        }
-
-        foreach ((string code, string ar, string en) in new[]
-        {
-            ("PRIMARY", "المجموعة التعليمية الأساسية", "Primary Educational Group"),
-            ("ACAD", "مجموعة أكاديمية", "Academic Group"),
-            ("DEV", "مجموعة نمائية", "Developmental Group"),
-            ("THER", "مجموعة علاجية", "Therapy Group"),
-            ("SOC", "مجموعة المهارات الاجتماعية", "Social Skills Group"),
-            ("LIFE", "مجموعة المهارات الحياتية", "Life Skills Group"),
-            ("VOC", "مجموعة مهنية", "Vocational Group"),
-        })
-        {
-            items.Add(new(E.GroupType, code, ar, en) { Attributes = new JsonObject { ["isPrimary"] = code == "PRIMARY" } });
         }
 
         return items;

@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
+using Education.Domain.Structure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -64,6 +65,9 @@ internal sealed class GradeSubjectConfiguration : IEntityTypeConfiguration<Grade
         b.Property(g => g.Id).ValueGeneratedNever();
         b.Property(g => g.Requirement).HasConversion<short>();
         b.Property(g => g.Version).IsRowVersion().IsNotAudited();
+        b.HasOne<Grade>().WithMany().HasForeignKey(g => g.GradeId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Subject>().WithMany().HasForeignKey(g => g.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Program>().WithMany().HasForeignKey(g => g.ProgramId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(g => new { g.GradeId, g.SubjectId, g.ProgramId }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_grade_subjects");
         b.HasIndex(g => g.SubjectId);
         b.HasIndex(g => g.ProgramId);
@@ -92,7 +96,12 @@ internal sealed class BranchOfferingConfiguration : IEntityTypeConfiguration<Bra
 {
     public void Configure(EntityTypeBuilder<BranchOffering> b)
     {
-        b.ToTable("branch_offerings");
+        b.ToTable("branch_offerings", t => t.HasCheckConstraint("ck_branch_offerings_target",
+            "(\"Kind\" = 0 AND \"StageId\" IS NOT NULL AND num_nonnulls(\"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0)"
+            + " OR (\"Kind\" = 1 AND \"GradeId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0)"
+            + " OR (\"Kind\" = 2 AND \"SubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"ProgramId\", \"GradeSubjectId\") = 0)"
+            + " OR (\"Kind\" = 3 AND \"ProgramId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"GradeSubjectId\") = 0)"
+            + " OR (\"Kind\" = 4 AND \"GradeSubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\") = 0)"));
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
         b.Property(o => o.Kind).HasConversion<short>();
@@ -100,6 +109,14 @@ internal sealed class BranchOfferingConfiguration : IEntityTypeConfiguration<Bra
         b.Property(o => o.NoteAr).HasMaxLength(500);
         b.Property(o => o.NoteEn).HasMaxLength(500);
         b.Property(o => o.Version).IsRowVersion().IsNotAudited();
+        b.Property(o => o.DefinitionId)
+            .HasComputedColumnSql("coalesce(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\")", stored: true)
+            .IsNotAudited();
+        b.HasOne<Stage>().WithMany().HasForeignKey(o => o.StageId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Grade>().WithMany().HasForeignKey(o => o.GradeId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Subject>().WithMany().HasForeignKey(o => o.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Program>().WithMany().HasForeignKey(o => o.ProgramId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<GradeSubject>().WithMany().HasForeignKey(o => o.GradeSubjectId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(o => new { o.BranchId, o.Kind, o.DefinitionId, o.AcademicYearId }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_branch_offerings");
         b.HasIndex(o => new { o.Kind, o.DefinitionId });
     }
@@ -134,7 +151,6 @@ internal sealed class FacilityConfiguration : IEntityTypeConfiguration<Facility>
         b.Property(f => f.Version).IsRowVersion().IsNotAudited();
         b.HasIndex(f => new { f.BranchId, f.Code }).IsUnique();
         b.HasIndex(f => new { f.Status, f.UnavailableUntil });
-        b.HasIndex(f => f.FacilityTypeId);
     }
 }
 
@@ -159,9 +175,11 @@ internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
         b.Property(g => g.Version).IsRowVersion().IsNotAudited();
         b.HasOne<AcademicYear>().WithMany().HasForeignKey(g => g.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Facility>().WithMany().HasForeignKey(g => g.DefaultFacilityId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Program>().WithMany().HasForeignKey(g => g.ProgramId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Stage>().WithMany().HasForeignKey(g => g.StageId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Grade>().WithMany().HasForeignKey(g => g.GradeId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(g => new { g.BranchId, g.AcademicYearId, g.Code }).IsUnique();
         b.HasIndex(g => new { g.BranchId, g.AcademicYearId, g.Status });
-        b.HasIndex(g => g.GroupTypeId);
         b.HasIndex(g => g.ProgramId);
         b.HasIndex(g => g.StageId);
         b.HasIndex(g => g.GradeId);

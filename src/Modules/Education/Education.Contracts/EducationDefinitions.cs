@@ -3,7 +3,7 @@ using BuildingBlocks.Definitions;
 namespace Education.Contracts;
 
 /// <summary>
-/// The Education module's company-level definition types (requirements §2.3–2.7, D10), handled by the shared
+/// The Education module's company-level definition types (requirements §2.3–2.6), handled by the shared
 /// definition engine; also the module marker of the engine's messages.
 /// </summary>
 public sealed class EducationDefinitions
@@ -16,8 +16,6 @@ public sealed class EducationDefinitions
     public const string Grade = "education.grade";
     public const string Subject = "education.subject";
     public const string Program = "education.program";
-    public const string FacilityType = "education.facility_type";
-    public const string GroupType = "education.group_type";
 
     // Catalog types programs and groups link to. Literals: Education does not reference Catalog.
     public const string CatalogDomain = "catalog.domain";
@@ -48,8 +46,6 @@ public sealed class EducationDefinitions
                 LinkSpec.To("domains", CatalogDomain), LinkSpec.To("specializations", CatalogSpecialization),
             ],
         },
-        Spec(FacilityType, "facility-types") with { Ordered = true },
-        Spec(GroupType, "group-types") with { Ordered = true, Attributes = [AttributeSpec.Bool("isPrimary")] },
     ]);
 
     private static DefinitionTypeSpec Spec(string key, string segment) =>

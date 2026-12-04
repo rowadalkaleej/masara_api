@@ -133,6 +133,15 @@ internal sealed class BranchOffering : IAuditable
     public Guid Id { get; private set; }
     public Guid BranchId { get; private set; }
     public OfferingKind Kind { get; private set; }
+
+    // Exactly one of the five is set, the one matching Kind (check ck_branch_offerings_target); each has a foreign key.
+    public Guid? StageId { get; private set; }
+    public Guid? GradeId { get; private set; }
+    public Guid? SubjectId { get; private set; }
+    public Guid? ProgramId { get; private set; }
+    public Guid? GradeSubjectId { get; private set; }
+
+    /// <summary>The offered row, whatever its kind: a stored generated column (<c>coalesce</c> of the five above).</summary>
     public Guid DefinitionId { get; private set; }
     public Guid? AcademicYearId { get; private set; }
     public SelectionStatus Status { get; private set; }
@@ -148,6 +157,11 @@ internal sealed class BranchOffering : IAuditable
         Id = Guid.CreateVersion7(),
         BranchId = branchId,
         Kind = kind,
+        StageId = kind == OfferingKind.Stage ? definitionId : null,
+        GradeId = kind == OfferingKind.Grade ? definitionId : null,
+        SubjectId = kind == OfferingKind.Subject ? definitionId : null,
+        ProgramId = kind == OfferingKind.Program ? definitionId : null,
+        GradeSubjectId = kind == OfferingKind.GradeSubject ? definitionId : null,
         DefinitionId = definitionId,
         AcademicYearId = yearId,
     };
@@ -181,7 +195,6 @@ internal sealed class Facility : IAuditable
     public string Code { get; private set; } = string.Empty;
     public string NameAr { get; private set; } = string.Empty;
     public string NameEn { get; private set; } = string.Empty;
-    public Guid FacilityTypeId { get; private set; }
     public int Capacity { get; private set; }
     public string? Building { get; private set; }
     public string? Floor { get; private set; }
@@ -217,7 +230,6 @@ internal sealed class Facility : IAuditable
     {
         NameAr = c.NameAr.Trim();
         NameEn = c.NameEn.Trim();
-        FacilityTypeId = c.FacilityTypeId;
         Capacity = c.Capacity;
         Building = Text.Optional(c.Building);
         Floor = Text.Optional(c.Floor);
@@ -245,7 +257,6 @@ internal sealed class Facility : IAuditable
 internal sealed record FacilityContent(
     string NameAr,
     string NameEn,
-    Guid FacilityTypeId,
     int Capacity,
     string? Building,
     string? Floor,
@@ -277,7 +288,6 @@ internal sealed class Group : IAuditable
     public string Code { get; private set; } = string.Empty;
     public string NameAr { get; private set; } = string.Empty;
     public string NameEn { get; private set; } = string.Empty;
-    public Guid GroupTypeId { get; private set; }
     public Guid? ProgramId { get; private set; }
     public Guid? StageId { get; private set; }
     public Guid? GradeId { get; private set; }
@@ -312,7 +322,6 @@ internal sealed class Group : IAuditable
     {
         NameAr = c.NameAr.Trim();
         NameEn = c.NameEn.Trim();
-        GroupTypeId = c.GroupTypeId;
         ProgramId = c.ProgramId;
         StageId = c.StageId;
         GradeId = c.GradeId;
@@ -331,7 +340,6 @@ internal sealed class Group : IAuditable
 internal sealed record GroupContent(
     string NameAr,
     string NameEn,
-    Guid GroupTypeId,
     Guid? ProgramId,
     Guid? StageId,
     Guid? GradeId,
