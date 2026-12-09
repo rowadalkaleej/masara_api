@@ -29,8 +29,12 @@ internal sealed class StudentsModule : IModule
         // Helpers shared by the handlers (they read other modules through their contracts).
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.Where(t => !t.IsAbstract && (t.Name.EndsWith("Access", StringComparison.Ordinal) || t.Name.EndsWith("Reads", StringComparison.Ordinal)
-                || t.Name.EndsWith("Writes", StringComparison.Ordinal) || t.Name.EndsWith("Sheets", StringComparison.Ordinal))), publicOnly: false)
+                || t.Name.EndsWith("Writes", StringComparison.Ordinal) || t.Name.EndsWith("Sheets", StringComparison.Ordinal) || t.Name.EndsWith("Codes", StringComparison.Ordinal))), publicOnly: false)
             .AsSelf()
+            .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IStudentDirectory>(), publicOnly: false)
+            .AsImplementedInterfaces()
             .WithScopedLifetime());
         services.AddModuleIntegrationEvents<StudentsDbContext>(application);
 

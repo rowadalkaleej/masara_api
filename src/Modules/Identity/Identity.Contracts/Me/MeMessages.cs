@@ -57,3 +57,11 @@ public sealed record GetMyContactQuery : IQuery<MyContact>;
 [BuildingBlocks.Scope.RequiresPermission(IdentityPermissions.MyContactUpdate)]
 public sealed record UpdateMyContactCommand(string? Email, string? AlternatePhone, string? HomePhone, string? WorkPhone, Users.AddressFields? Address)
     : ICommand<MyContact>;
+
+/// <summary>Sends a code to the new phone (students plan S7, S-AC-12): a phone change is confirmed with an SMS code.</summary>
+[BuildingBlocks.Scope.RequiresPermission(IdentityPermissions.MyContactUpdate)]
+public sealed record RequestPhoneChangeCodeCommand(string Phone) : ICommand;
+
+/// <summary>Changes the signed-in user's phone with the code sent to it.</summary>
+[BuildingBlocks.Scope.RequiresPermission(IdentityPermissions.MyContactUpdate)]
+public sealed record ChangeMyPhoneCommand(string Phone, string Code) : ICommand<MyContact>, ICommitOnFailure;

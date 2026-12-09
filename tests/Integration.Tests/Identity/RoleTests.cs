@@ -24,7 +24,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         JsonElement catalog = await (await admin.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
 
         string[] modules = [.. catalog.GetProperty("modules").EnumerateArray().Select(m => m.GetProperty("module").GetString()!)];
-        Assert.Equal(["audit", "catalog", "configuration", "education", "identity", "organization", "students"], modules.Order());
+        Assert.Equal(["audit", "catalog", "configuration", "education", "identity", "notifications", "organization", "students"], modules.Order());
         string[] codes = [.. catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())

@@ -24,7 +24,9 @@ internal sealed class LoginHandler(
     IPasswordHasher<ApplicationUser> hasher,
     Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
-    TimeProvider clock) : ICommandHandler<LoginCommand, IssuedSession>, ICommandHandler<LoginWithPhoneCommand, IssuedSession>
+    BuildingBlocks.OneTimeCodes.IOneTimeCodeService codes,
+    TimeProvider clock) : ICommandHandler<LoginCommand, IssuedSession>, ICommandHandler<LoginWithPhoneCommand, IssuedSession>,
+    ICommandHandler<LoginWithPhoneCodeCommand, IssuedSession>, ICommandHandler<RequestSignInCodeCommand>
 {
     // A valid hash of a random password, verified for unknown emails so they cost the same as known ones.
     private static readonly Lazy<string> DummyHash = new(() =>
@@ -34,18 +36,49 @@ internal sealed class LoginHandler(
     {
         string normalizedEmail = ApplicationUser.NormalizeEmail(command.Email);
         ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
-        return await SignInAsync(user, normalizedEmail, command.Password, command.Client, ct);
+        return await SignInAsync(user, normalizedEmail, command.Password, null, command.Client, ct);
     }
 
     public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCommand command, CancellationToken ct = default)
     {
-        string? phone = SharedKernel.People.PhoneNumbers.Normalize(command.Phone);
-        ApplicationUser? user = phone is null ? null : await db.Users.SingleOrDefaultAsync(u => u.NormalizedPhone == phone, ct);
-        return await SignInAsync(user, "phone:" + SharedKernel.People.PhoneNumbers.Mask(phone ?? command.Phone), command.Password, command.Client, ct);
+        (ApplicationUser? user, string identifier) = await ParentByPhoneAsync(command.Phone, ct);
+        return await SignInAsync(user, identifier, command.Password, null, command.Client, ct);
     }
 
-    /// <summary>The shared sign-in; <paramref name="identifier"/> is recorded for an unknown user.</summary>
-    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? user, string identifier, string password, ClientInfo client, CancellationToken ct)
+    public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCodeCommand command, CancellationToken ct = default)
+    {
+        (ApplicationUser? user, string identifier) = await ParentByPhoneAsync(command.Phone, ct);
+        return await SignInAsync(user, identifier, null, command.Code, command.Client, ct);
+    }
+
+    public async Task<Result> HandleAsync(RequestSignInCodeCommand command, CancellationToken ct = default)
+    {
+        (ApplicationUser? user, _) = await ParentByPhoneAsync(command.Phone, ct);
+        if (user is { IsActive: true, NormalizedPhone: { } phone })
+        {
+            // A rate-limited request is answered like any other: the answer never says who is registered.
+            _ = await codes.SendAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.SignIn, ct);
+        }
+
+        return Result.Success();
+    }
+
+    /// <summary>Phone sign-in is for parents only for now (G6: staff sign in with their email).</summary>
+    private async Task<(ApplicationUser? User, string Identifier)> ParentByPhoneAsync(string raw, CancellationToken ct)
+    {
+        string? phone = SharedKernel.People.PhoneNumbers.Normalize(raw);
+        ApplicationUser? user = phone is null ? null : await db.Users.SingleOrDefaultAsync(u => u.NormalizedPhone == phone, ct);
+        if (user is not null && !await Features.Users.ParentAccounts.IsParentAsync(db, user.Id, ct))
+        {
+            user = null;
+        }
+
+        return (user, "phone:" + SharedKernel.People.PhoneNumbers.Mask(phone ?? raw));
+    }
+
+    /// <summary>The shared sign-in with a password, or (<paramref name="code"/>) a one-time SMS code;
+    /// <paramref name="identifier"/> is recorded for an unknown user.</summary>
+    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? user, string identifier, string? password, string? code, ClientInfo client, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         System.Net.IPAddress? ip = SessionIssuer.ParseIp(client.IpAddress);
@@ -53,7 +86,7 @@ internal sealed class LoginHandler(
 
         if (user is null)
         {
-            hasher.VerifyHashedPassword(null!, DummyHash.Value, password);
+            hasher.VerifyHashedPassword(null!, DummyHash.Value, password ?? string.Empty);
             return await FailAsync(null, identifier, LoginFailureReasons.UnknownUser, IdentityErrors.InvalidCredentials);
         }
 
@@ -62,14 +95,18 @@ internal sealed class LoginHandler(
             return await FailAsync(user, null, LoginFailureReasons.LockedOut, IdentityErrors.LockedOut(user.LockoutEnd!.Value - now));
         }
 
-        PasswordVerificationResult verification = user.PasswordHash is null
-            ? PasswordVerificationResult.Failed
-            : hasher.VerifyHashedPassword(user, user.PasswordHash, password);
+        PasswordVerificationResult verification = code is not null
+            ? user.NormalizedPhone is { } phone && await codes.VerifyAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.SignIn, code, ct)
+                ? PasswordVerificationResult.Success
+                : PasswordVerificationResult.Failed
+            : user.PasswordHash is null
+                ? PasswordVerificationResult.Failed
+                : hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? string.Empty);
         if (verification == PasswordVerificationResult.Failed)
         {
-            if (user.PasswordHash is null)
+            if (user.PasswordHash is null && code is null)
             {
-                hasher.VerifyHashedPassword(user, DummyHash.Value, password);
+                hasher.VerifyHashedPassword(user, DummyHash.Value, password ?? string.Empty);
             }
 
             bool lockedNow = user.RegisterFailedSignIn(policy.MaxFailedAttempts, policy.LockoutDuration, now);
@@ -90,7 +127,7 @@ internal sealed class LoginHandler(
             return await FailAsync(user, null, LoginFailureReasons.Inactive, IdentityErrors.Inactive);
         }
 
-        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
+        if (verification == PasswordVerificationResult.SuccessRehashNeeded && password is not null)
         {
             user.SetPasswordHash(hasher.HashPassword(user, password), user.MustChangePassword);
         }

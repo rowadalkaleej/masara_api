@@ -28,7 +28,8 @@ public sealed record ParentAccount(
     string? NationalId,
     string? Occupation,
     PersonFields Person,
-    uint Version);
+    uint Version,
+    string? PreferredLanguage = null);
 
 /// <summary>
 /// Parent accounts for the Students module (students plan ST2/ST4). A parent is an ordinary user; the Parent role

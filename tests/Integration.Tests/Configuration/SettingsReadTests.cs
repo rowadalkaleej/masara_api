@@ -20,7 +20,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
         string? module = await factory.ScalarAsync<string?>(
             "select \"Module\" from configuration.setting_definitions where \"Key\" = 'security.password.minLength'");
 
-        Assert.Equal(19, count); // 17 real ones and the test host's two
+        Assert.Equal(24, count); // 22 real ones and the test host's two
         Assert.Equal("Identity", module);
     }
 
@@ -31,7 +31,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
 
         JsonElement categories = await (await ahmed.GetAsync(TestApi.Url($"{Api}/categories"))).ReadAsync<JsonElement>();
 
-        Assert.Equal(["general", "localization", "security", "academic", "specialEducation", "documents"], categories.EnumerateArray().Select(c => c.GetProperty("category").GetString()));
+        Assert.Equal(["general", "localization", "security", "notifications", "academic", "specialEducation", "documents"], categories.EnumerateArray().Select(c => c.GetProperty("category").GetString()));
         Assert.Equal(5, categories[1].GetProperty("count").GetInt32());
     }
 

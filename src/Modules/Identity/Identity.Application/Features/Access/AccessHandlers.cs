@@ -1,12 +1,12 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using Identity.Application.Features.Users;
 using Identity.Contracts;
 using Identity.Contracts.Access;
 using Identity.Domain;
 using Identity.Domain.Access;
 using Identity.Domain.Roles;
 using Identity.Domain.SecurityEvents;
-using Identity.Application.Features.Users;
 using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Permissions;
 using Identity.Infrastructure.Persistence;

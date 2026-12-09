@@ -75,6 +75,17 @@ internal sealed class StudentEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new RemoveStudentPhotoCommand(id), ct)))
             .WithName("Students.RemovePhoto");
 
+        // Students plan G3: the ID number changes only with the code sent to the primary guardian.
+        g.MapPost("/{id:guid}/id-number/code", async (Guid id, ICommandHandler<RequestStudentIdCodeCommand, StudentIdCodeSent> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new RequestStudentIdCodeCommand(id), ct)))
+            .WithName("Students.RequestIdChangeCode");
+
+        g.MapPut("/{id:guid}/id-number", async (Guid id, [FromBody] IdChangeRequest body, HttpContext http,
+                ICommandHandler<ChangeStudentIdCommand, StudentDetails> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ChangeStudentIdCommand(id, body.IdType ?? string.Empty, body.IdNumber ?? string.Empty, body.Code ?? string.Empty), ct),
+                    s => s.Version))
+            .WithName("Students.ChangeIdNumber");
+
         g.MapGet("/{id:guid}/previous-schools", async (Guid id, IQueryHandler<ListPreviousSchoolsQuery, IReadOnlyList<PreviousSchoolItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListPreviousSchoolsQuery(id), ct)))
             .WithName("Students.ListPreviousSchools");
@@ -96,6 +107,8 @@ internal sealed class StudentEndpoints : IEndpoint
     internal sealed record RegisterStudentRequest(Guid? BranchId, StudentInput? Student, string? Status);
 
     internal sealed record StatusRequest(string? Status);
+
+    internal sealed record IdChangeRequest(string? IdType, string? IdNumber, string? Code);
 
     /// <summary>Multipart form with one file field named <c>file</c>.</summary>
     private static async Task<IResult> SetPhotoAsync(

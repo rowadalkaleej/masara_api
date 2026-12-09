@@ -1,3 +1,5 @@
+using BuildingBlocks;
+using BuildingBlocks.Concurrency;
 using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
@@ -8,8 +10,6 @@ using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.SecurityEvents;
 using Identity.Infrastructure.Users;
-using BuildingBlocks;
-using BuildingBlocks.Concurrency;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using SharedKernel.People;
@@ -264,7 +264,7 @@ internal sealed class ParentAccounts(
 
     private static ParentAccount Map(ApplicationUser u, bool hasParentRole) => new(
         u.Id, u.FullName, u.FullNameEn, u.Email ?? string.Empty, u.PhoneNumber, u.IsActive, hasParentRole,
-        InvitationPending: u.PasswordHash == null, u.Gender?.ToString(), u.NationalId, u.JobTitle, u.ToPerson(), u.Version);
+        InvitationPending: u.PasswordHash == null, u.Gender?.ToString(), u.NationalId, u.JobTitle, u.ToPerson(), u.Version, u.PreferredLanguage);
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

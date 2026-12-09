@@ -231,3 +231,49 @@ internal sealed class RevokeMySessionHandler(IdentityModuleDbContext db, ICurren
         return Result.Success();
     }
 }
+
+internal sealed class PhoneChangeHandlers(IdentityModuleDbContext db, ICurrentUser currentUser, BuildingBlocks.OneTimeCodes.IOneTimeCodeService codes)
+    : ICommandHandler<RequestPhoneChangeCodeCommand>, ICommandHandler<ChangeMyPhoneCommand, MyContact>
+{
+    public async Task<Result> HandleAsync(RequestPhoneChangeCodeCommand command, CancellationToken ct = default)
+    {
+        if (SharedKernel.People.PhoneNumbers.Normalize(command.Phone) is not { } phone)
+        {
+            return IdentityErrors.PhoneInvalid;
+        }
+
+        if (await UserUniqueness.CheckAsync(db, currentUser.UserId, phone, null, ct) is { } taken)
+        {
+            return taken;
+        }
+
+        return await codes.SendAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.PhoneChange, ct);
+    }
+
+    public async Task<Result<MyContact>> HandleAsync(ChangeMyPhoneCommand command, CancellationToken ct = default)
+    {
+        if (await db.Users.SingleOrDefaultAsync(u => u.Id == currentUser.UserId, ct) is not { } user)
+        {
+            return IdentityErrors.UserNotFound;
+        }
+
+        if (SharedKernel.People.PhoneNumbers.Normalize(command.Phone) is not { } phone)
+        {
+            return IdentityErrors.PhoneInvalid;
+        }
+
+        if (await UserUniqueness.CheckAsync(db, user.Id, phone, null, ct) is { } taken)
+        {
+            return taken;
+        }
+
+        if (!await codes.VerifyAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.PhoneChange, command.Code, ct))
+        {
+            return IdentityErrors.CodeInvalid;
+        }
+
+        user.SetPhone(phone);
+        await db.SaveChangesAsync(ct);
+        return user.ToContact();
+    }
+}

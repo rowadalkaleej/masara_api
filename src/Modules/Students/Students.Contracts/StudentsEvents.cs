@@ -9,3 +9,23 @@ public sealed record StudentRegistered(Guid EventId, DateTimeOffset OccurredAtUt
 
 /// <summary>Personal data, photo, status or previous schools changed; <see cref="What"/> names the part.</summary>
 public sealed record StudentFileChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, string What) : IIntegrationEvent;
+
+/// <summary>The ID number (and so the student number) changed after an SMS code check (G3).</summary>
+public sealed record StudentIdChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;
+
+public sealed record StudentSummary(Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId);
+
+/// <summary>What other modules read about students (Notifications: whom to tell, and the child's name).</summary>
+public interface IStudentDirectory
+{
+    Task<IReadOnlyList<StudentSummary>> GetAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default);
+
+    /// <summary>The guardians with access of the student (F4): the users every message about the child goes to.</summary>
+    Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default);
+
+    /// <summary>The grade, group and branch names of an enrolment (for messages about it).</summary>
+    Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default);
+}
+
+public sealed record EnrolmentSummary(
+    Guid Id, Guid StudentId, string? GradeNameAr, string? GradeNameEn, string? GroupNameAr, string? GroupNameEn, string? BranchNameAr, string? BranchNameEn);

@@ -42,5 +42,7 @@ internal static class StudentsErrors
     public static readonly Error PeriodRequired = Error.BadRequest("students.scores.period_required", "Choose a term period from 1 to 4.");
     public static readonly Error YearResultNotFound = Error.NotFound("students.year_results.not_found", "The year result has not been saved yet.");
     public static readonly Error YearResultNotApproved = Error.Conflict("students.year_results.not_approved", "Approve the year result before publishing it.");
+    public static readonly Error NoPrimaryPhone = Error.Conflict("students.students.no_primary_phone", "The student's primary guardian has no phone to send the code to.");
+    public static readonly Error CodeInvalid = Error.BadRequest("students.students.code_invalid", "The code is wrong or has expired.");
     public static readonly Error ImageNotFound = Error.NotFound("students.photo.not_found", "The student has no photo.");
 }

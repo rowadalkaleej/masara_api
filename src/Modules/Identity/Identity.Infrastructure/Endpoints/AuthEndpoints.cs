@@ -29,6 +29,24 @@ internal sealed class AuthEndpoints : IEndpoint
             .RequireRateLimiting(RateLimitPolicies.AuthLogin)
             .WithName("Identity.LoginWithPhone");
 
+        // Students plan G5: a one-time SMS code instead of the password (parents).
+        group.MapPost("/login/phone/code", async ([FromBody] PhoneCodeRequest request, [FromServices] ICommandHandler<RequestSignInCodeCommand> handler,
+                CancellationToken ct) =>
+            {
+                Result result = await handler.HandleAsync(new RequestSignInCodeCommand(request.Phone ?? string.Empty), ct);
+                return result.IsSuccess ? TypedResults.Accepted((string?)null) : result.ToProblem();
+            })
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.RequestSignInCode");
+
+        group.MapPost("/login/phone/verify", async ([FromBody] PhoneCodeRequest request, HttpContext http,
+                [FromServices] ICommandHandler<LoginWithPhoneCodeCommand, IssuedSession> handler, CancellationToken ct) =>
+                Respond(http, await handler.HandleAsync(new LoginWithPhoneCodeCommand(request.Phone ?? string.Empty, request.Code ?? string.Empty, Client(http)), ct)))
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.LoginWithPhoneCode");
+
         group.MapPost("/refresh", RefreshAsync)
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitPolicies.AuthRefresh)
@@ -97,6 +115,8 @@ internal sealed class AuthEndpoints : IEndpoint
     internal sealed record LoginRequest(string? Email, string? Password);
 
     internal sealed record PhoneLoginRequest(string? Phone, string? Password);
+
+    internal sealed record PhoneCodeRequest(string? Phone, string? Code);
 
     private static async Task<IResult> LoginAsync(
         [FromBody] LoginRequest request,

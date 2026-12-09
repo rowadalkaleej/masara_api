@@ -186,3 +186,13 @@ public sealed record AddPreviousSchoolCommand(Guid StudentId, PreviousSchoolInpu
 public sealed record UpdatePreviousSchoolCommand(Guid StudentId, Guid Id, PreviousSchoolInput Input) : ICommand<PreviousSchoolItem>;
 
 public sealed record RemovePreviousSchoolCommand(Guid StudentId, Guid Id) : ICommand;
+
+/// <summary>Sends a one-time code to the primary guardian's phone before an ID change (G3, H4); answers the masked
+/// phone.</summary>
+public sealed record RequestStudentIdCodeCommand(Guid StudentId) : ICommand<StudentIdCodeSent>;
+
+public sealed record StudentIdCodeSent(string Phone);
+
+/// <summary>Changes the student's ID (and so the student number, S18) with the code; needs
+/// <c>students.id_number.change</c> in the student's branch.</summary>
+public sealed record ChangeStudentIdCommand(Guid StudentId, string IdType, string IdNumber, string Code) : ICommand<StudentDetails>, ICommitOnFailure;
