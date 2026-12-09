@@ -17,7 +17,7 @@ public sealed class DefinitionCatalog<TModule>(DefinitionTypeRegistry registry)
 }
 
 /// <summary>
-/// The common rules of every company-level definition (requirements §1): create, edit, status, review, reorder,
+/// The common rules of every organization-wide definition (requirements §1): create, edit, status, review, reorder,
 /// delete-when-unused, links, revisions, lists and pickers. One instance per request, over the module's own
 /// <typeparamref name="TContext"/>; the module's handlers are thin wrappers so each closed message type has its own
 /// handler class in the module's assembly.
@@ -28,13 +28,12 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     IDefinitionDirectory directory,
     IEnumerable<IDefinitionUsageProvider> usageProviders,
     IEnumerable<IDefinitionRule> rules,
-    IScopeContext scope,
     ICurrentUser currentUser,
     IUserNameLookup userNames,
     TimeProvider clock)
     where TContext : DbContext
 {
-    private IQueryable<ReferenceDefinition> All => db.Set<ReferenceDefinition>().Where(d => d.CompanyId == scope.CompanyId);
+    private IQueryable<ReferenceDefinition> All => db.Set<ReferenceDefinition>();
 
     // ---------------------------------------------------------------- queries
 
@@ -261,7 +260,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         }
 
         int sequence = await NextSequenceAsync(spec, input.ParentId, ct);
-        var definition = ReferenceDefinition.CreateWithId(id, scope.CompanyId, spec.Key, code, input.ParentId, sequence, clock.GetUtcNow(), currentUser.UserId);
+        var definition = ReferenceDefinition.CreateWithId(id, spec.Key, code, input.ParentId, sequence, clock.GetUtcNow(), currentUser.UserId);
         definition.SetContent(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn, DefinitionAttributes.Serialize(prepared.Attributes.Values));
         db.Add(definition);
 

@@ -12,7 +12,6 @@ public static class ConfigurationPermissions
     public const string Module = "configuration";
 
     public const string SettingsView = "configuration.settings.view";
-    public const string SettingsUpdateCompany = "configuration.settings.update_company";
     public const string SettingsManageBranchOverrides = "configuration.settings.manage_branch_overrides";
     public const string SettingsUpdateGlobal = "configuration.settings.update_global";
     public const string HistoryView = "configuration.history.view";
@@ -20,7 +19,6 @@ public static class ConfigurationPermissions
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(SettingsView, PermissionLevel.Branch),
-        new(SettingsUpdateCompany, PermissionLevel.Company),
         new(SettingsManageBranchOverrides, PermissionLevel.Branch),
         new(SettingsUpdateGlobal, PermissionLevel.Platform),
         new(HistoryView, PermissionLevel.Branch),

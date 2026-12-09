@@ -26,13 +26,12 @@ public sealed class ConfigurationSettings : ISettingDefinitionProvider
     /// date display). Nothing sensitive and nothing administrative.</summary>
     public static IReadOnlyList<string> ShellKeys { get; } = [DefaultLanguage, TimeZone, DateFormat, Calendar, WeekStartDay];
 
-    private const SettingLevels Below = SettingLevels.CompanyAndBranch;
+    private const SettingLevels Below = SettingLevels.Branch;
 
     public IEnumerable<SettingDefinitionSpec> GetDefinitions() =>
     [
         SettingDefinitionSpec.Text(PlatformName, SettingCategory.General, "Masara", maxLength: 100),
-        SettingDefinitionSpec.Email(SupportEmail, SettingCategory.General, null,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
+        SettingDefinitionSpec.Email(SupportEmail, SettingCategory.General, null),
         SettingDefinitionSpec.Language(DefaultLanguage, SettingCategory.Localization, "ar",
             overridableAt: Below, editableFrom: SettingLevel.Branch),
         SettingDefinitionSpec.TimeZone(TimeZone, SettingCategory.Localization, "Asia/Riyadh",

@@ -9,7 +9,6 @@ public enum SettingSource
 {
     Default,
     Global,
-    Company,
     Branch,
 }
 
@@ -31,8 +30,9 @@ public sealed record SettingCategoryItem(SettingCategory Category, int Count);
 
 public sealed record ListCategoriesQuery : IQuery<IReadOnlyList<SettingCategoryItem>>;
 
-/// <summary>Every visible setting at Global (platform administrators) or Company level.</summary>
-public sealed record ListSettingsQuery(SettingLevel Level) : IQuery<IReadOnlyList<SettingRow>>;
+/// <summary>Every visible setting at Global level (<c>configuration.settings.view</c> organization-wide; editable with
+/// <c>update_global</c>).</summary>
+public sealed record ListSettingsQuery : IQuery<IReadOnlyList<SettingRow>>;
 
 /// <summary>Every visible setting as it applies to one branch. Scope checked: 404 outside the caller's branches.</summary>
 [RequiresPermission(ConfigurationPermissions.SettingsView)]
@@ -75,13 +75,9 @@ public sealed record SettingConstraints(
     int? MaxLength,
     bool IsRequired);
 
-/// <summary>Sets <paramref name="Key"/> at Global (<c>update_global</c>) or for the caller's company
-/// (<c>update_company</c>). <paramref name="ExpectedVersion"/> is the row's <c>If-Match</c> (0 when it had no value).</summary>
-public sealed record SetSettingCommand(string Key, SettingLevel Level, JsonElement Value, uint? ExpectedVersion) : ICommand<SettingRow>;
-
-/// <summary>Removes the company override of <paramref name="Key"/>, restoring inheritance. Removing a missing
-/// override changes nothing.</summary>
-public sealed record RemoveSettingCommand(string Key, SettingLevel Level) : ICommand<SettingRow>;
+/// <summary>Sets <paramref name="Key"/> at Global (<c>update_global</c>). <paramref name="ExpectedVersion"/> is the
+/// row's <c>If-Match</c> (0 when it had no value).</summary>
+public sealed record SetSettingCommand(string Key, JsonElement Value, uint? ExpectedVersion) : ICommand<SettingRow>;
 
 /// <summary>Sets a branch override (<c>manage_branch_overrides</c> in that branch; 404 outside the caller's scope).</summary>
 [RequiresPermission(ConfigurationPermissions.SettingsManageBranchOverrides)]
@@ -104,8 +100,8 @@ public enum SettingChangeKind
 }
 
 /// <summary>
-/// Settings History (BR-CFG-008, BR-012), newest first. Holders of <c>configuration.history.view</c> company-wide
-/// see every row; branch holders see Global and Company rows and those of the branches where they hold it.
+/// Settings History (BR-CFG-008, BR-012), newest first. Holders of <c>configuration.history.view</c> organization-wide
+/// see every row; branch holders see Global rows and those of the branches where they hold it.
 /// <paramref name="BranchId"/> filters branch rows (it is a filter, not a scope: rows outside the caller's
 /// branches are never returned).
 /// </summary>

@@ -67,7 +67,6 @@ internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeCont
         return new UserAccess(
             query.UserId,
             [.. items.Where(i => i.Scope == AccessLevel.Platform)],
-            [.. items.Where(i => i.Scope == AccessLevel.Company)],
             [.. items.Where(i => i.Scope == AccessLevel.Branch && branchById.ContainsKey(i.ScopeId!.Value))
                 .GroupBy(i => i.ScopeId!.Value)
                 .Select(g => branchById[g.Key])
@@ -86,8 +85,7 @@ internal static class AccessQueries
         orderby a.AssignedAt
         select new AssignmentItem(
             a.Id, r.Id, r.NameAr, r.NameEn, r.SystemKey, r.IsActive,
-            a.ScopeType == ScopeType.Platform ? AccessLevel.Platform
-                : a.ScopeType == ScopeType.Company ? AccessLevel.Company : AccessLevel.Branch,
+            a.ScopeType == ScopeType.Platform ? AccessLevel.Platform : AccessLevel.Branch,
             a.ScopeId, a.AssignedAt);
 
     /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there,
@@ -117,7 +115,7 @@ internal sealed class AssignRoleHandler(
             return IdentityErrors.UserNotFound;
         }
 
-        Role? role = await Roles.RoleRules.Visible(db, scope.CompanyId).Include(r => r.Permissions)
+        Role? role = await Roles.RoleRules.Visible(db).Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
         if (role is null)
         {
@@ -132,7 +130,6 @@ internal sealed class AssignRoleHandler(
         (ScopeType scopeType, Guid? scopeId) = role.Level switch
         {
             ScopeType.Platform => (ScopeType.Platform, (Guid?)null),
-            ScopeType.Company => (ScopeType.Company, scope.CompanyId),
             _ => (ScopeType.Branch, command.BranchId),
         };
 
@@ -143,7 +140,7 @@ internal sealed class AssignRoleHandler(
                 return IdentityErrors.BranchRequired;
             }
 
-            if (await branches.GetAsync(branchId, ct) is not { } branch || branch.CompanyId != scope.CompanyId)
+            if (await branches.GetAsync(branchId, ct) is null)
             {
                 return IdentityErrors.DelegationExceedsScope;
             }

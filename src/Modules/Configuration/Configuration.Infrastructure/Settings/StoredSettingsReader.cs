@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Configuration.Infrastructure.Settings;
 
 /// <summary>
-/// Resolves effective values from stored Global, Company and Branch values (BR-CFG-005), cached per (key,
+/// Resolves effective values from stored Global and Branch values (BR-CFG-005), cached per (key,
 /// scope) for <see cref="SettingsCache.Lifetime"/>. Uncached keys are read in one query by the unique index.
 /// </summary>
 internal sealed class StoredSettingsReader(ConfigurationDbContext db, SettingCatalog catalog, SettingsCache cache) : ISettingsReader
@@ -42,10 +42,9 @@ internal sealed class StoredSettingsReader(ConfigurationDbContext db, SettingCat
             return result;
         }
 
-        SettingLevel viewed = scope.BranchId is not null ? SettingLevel.Branch
-            : scope.CompanyId is not null ? SettingLevel.Company : SettingLevel.Global;
+        SettingLevel viewed = scope.BranchId is not null ? SettingLevel.Branch : SettingLevel.Global;
         Dictionary<string, StoredValues> stored = await StoredValuesQuery.LoadAsync(
-            db, [.. missing.Select(static e => e.Spec.Key)], scope.CompanyId, scope.BranchId, ct);
+            db, [.. missing.Select(static e => e.Spec.Key)], scope.BranchId, ct);
 
         foreach (CatalogEntry entry in missing)
         {
@@ -57,21 +56,19 @@ internal sealed class StoredSettingsReader(ConfigurationDbContext db, SettingCat
         return result;
     }
 
-    /// <summary>A branch without a company resolves like the company-less scope: Global.</summary>
+    /// <summary>An empty branch id resolves like no branch: Global.</summary>
     private static SettingScope Normalize(SettingScope scope) =>
-        scope.CompanyId is null || scope.CompanyId == Guid.Empty ? SettingScope.Global
-            : scope.BranchId == Guid.Empty ? scope with { BranchId = null } : scope;
+        scope.BranchId == Guid.Empty ? SettingScope.Global : scope;
 }
 
-/// <summary>Reads the stored values of some keys at Global, one company and (optionally) one branch.</summary>
+/// <summary>Reads the stored values of some keys at Global and (optionally) one branch.</summary>
 internal static class StoredValuesQuery
 {
     public static async Task<Dictionary<string, StoredValues>> LoadAsync(
-        ConfigurationDbContext db, IReadOnlyCollection<string>? keys, Guid? companyId, Guid? branchId, CancellationToken ct)
+        ConfigurationDbContext db, IReadOnlyCollection<string>? keys, Guid? branchId, CancellationToken ct)
     {
         IQueryable<SettingValue> query = db.Values.AsNoTracking().Where(v =>
             v.ScopeLevel == ScopeLevel.Global
-            || companyId != null && v.ScopeLevel == ScopeLevel.Company && v.ScopeId == companyId
             || branchId != null && v.ScopeLevel == ScopeLevel.Branch && v.ScopeId == branchId);
         if (keys is not null)
         {
@@ -84,11 +81,8 @@ internal static class StoredValuesQuery
             g =>
             {
                 var global = g.FirstOrDefault(r => r.ScopeLevel == ScopeLevel.Global);
-                var company = g.FirstOrDefault(r => r.ScopeLevel == ScopeLevel.Company);
                 var branch = g.FirstOrDefault(r => r.ScopeLevel == ScopeLevel.Branch);
-                return new StoredValues(
-                    Parse(global?.Value), Parse(company?.Value), Parse(branch?.Value),
-                    global?.Version ?? 0, company?.Version ?? 0, branch?.Version ?? 0);
+                return new StoredValues(Parse(global?.Value), Parse(branch?.Value), global?.Version ?? 0, branch?.Version ?? 0);
             },
             StringComparer.Ordinal);
     }

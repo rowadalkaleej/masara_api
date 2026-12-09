@@ -27,7 +27,7 @@ namespace Identity.Application.Features.Users;
 
 /// <summary>
 /// Creates a user (BR-IAM-001, BR-IAM-006) with optional initial roles, each checked like a single assignment
-/// (BR-014). A caller who cannot create users company-wide must give at least one role in their own scope, or
+/// (BR-014). A caller who cannot create users organization-wide must give at least one role in their own scope, or
 /// the new user would be invisible to them. Invitation link by email, or a temporary password returned once
 /// (decision D3).
 /// </summary>
@@ -56,7 +56,7 @@ internal sealed class CreateUserHandler(
             return IdentityErrors.EmployeeCodeTaken;
         }
 
-        if (command.Assignments.Count == 0 && !await scope.HoldsCompanyWideAsync(IdentityPermissions.UsersCreate, ct))
+        if (command.Assignments.Count == 0 && !await scope.HoldsOrganizationWideAsync(IdentityPermissions.UsersCreate, ct))
         {
             return IdentityErrors.AssignmentRequired;
         }
@@ -108,7 +108,7 @@ internal sealed class CreateUserHandler(
 
     private async Task<Result<UserRoleAssignment>> BuildAssignmentAsync(Guid userId, InitialAssignment initial, DateTimeOffset now, CancellationToken ct)
     {
-        Role? role = await RoleRules.Visible(db, scope.CompanyId).Include(r => r.Permissions)
+        Role? role = await RoleRules.Visible(db).Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == initial.RoleId, ct);
         if (role is null)
         {
@@ -123,7 +123,6 @@ internal sealed class CreateUserHandler(
         (ScopeType scopeType, Guid? scopeId) = role.Level switch
         {
             ScopeType.Platform => (ScopeType.Platform, (Guid?)null),
-            ScopeType.Company => (ScopeType.Company, scope.CompanyId),
             _ => (ScopeType.Branch, initial.BranchId),
         };
 
@@ -134,7 +133,7 @@ internal sealed class CreateUserHandler(
                 return IdentityErrors.BranchRequired;
             }
 
-            if (await branches.GetAsync(branchId, ct) is not { } branch || branch.CompanyId != scope.CompanyId)
+            if (await branches.GetAsync(branchId, ct) is null)
             {
                 return IdentityErrors.DelegationExceedsScope;
             }

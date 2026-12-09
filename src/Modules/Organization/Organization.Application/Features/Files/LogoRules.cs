@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
 using System.Text;
 using BuildingBlocks.Files;
-using Organization.Contracts.Companies;
+using Organization.Contracts.Files;
 using Organization.Domain;
 using SharedKernel;
 
 namespace Organization.Application.Features.Files;
 
-/// <summary>Shared by company and branch logos: type and size checks, and the public version of a key.</summary>
+/// <summary>Branch logos: type and size checks, and the public version of a key.</summary>
 internal static class LogoRules
 {
     /// <summary>The sniffed content type, or the error to return.</summary>

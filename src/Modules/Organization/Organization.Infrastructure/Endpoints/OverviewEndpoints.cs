@@ -9,7 +9,7 @@ using Organization.Contracts.Branches;
 
 namespace Organization.Infrastructure.Endpoints;
 
-/// <summary>The company administrator's landing page: every branch at a glance.</summary>
+/// <summary>The organization administrator's landing page: every branch at a glance.</summary>
 internal sealed class OverviewEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>

@@ -21,7 +21,7 @@ namespace Identity.Application.Features.Auth.Login;
 internal sealed class LoginHandler(
     IdentityModuleDbContext db,
     IPasswordHasher<ApplicationUser> hasher,
-    Identity.Infrastructure.Auth.CompanySettings settings,
+    Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
     TimeProvider clock) : ICommandHandler<LoginCommand, IssuedSession>
 {

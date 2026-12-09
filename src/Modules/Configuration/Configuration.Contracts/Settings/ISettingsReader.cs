@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Configuration.Contracts.Settings;
 
 /// <summary>
-/// Effective setting values after Branch → Company → Global → default resolution (BR-CFG-005).
+/// Effective setting values after Branch → Global → default resolution (BR-CFG-005).
 /// Every module reads settings only through this interface. Scoped: resolve it per request or job.
 /// </summary>
 public interface ISettingsReader

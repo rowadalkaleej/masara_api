@@ -4,7 +4,7 @@ using Identity.Contracts;
 namespace Identity.Infrastructure.Auth;
 
 /// <summary>Lockout and session lifetimes in effect for one sign-in or refresh, read from Configuration at the
-/// company's scope each time (one cached read), so a changed setting applies to the next attempt.</summary>
+/// global scope each time (one cached read), so a changed setting applies to the next attempt.</summary>
 internal sealed record SessionPolicy(
     int MaxFailedAttempts,
     TimeSpan LockoutDuration,
@@ -18,7 +18,7 @@ internal sealed record SessionPolicy(
         IdentitySettings.IdleTimeoutMinutes, IdentitySettings.AbsoluteTimeoutHours,
     ];
 
-    public static async Task<SessionPolicy> ReadAsync(CompanySettings settings, CancellationToken ct)
+    public static async Task<SessionPolicy> ReadAsync(OrganizationSettings settings, CancellationToken ct)
     {
         IReadOnlyDictionary<string, JsonElement> v = await settings.GetManyAsync(Keys, ct);
         return new SessionPolicy(

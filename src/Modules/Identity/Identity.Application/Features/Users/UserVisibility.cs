@@ -8,16 +8,16 @@ namespace Identity.Application.Features.Users;
 
 /// <summary>
 /// Which users a caller may see or administer (BR-006, BR-014). A caller holding the permission through a
-/// platform or company role sees everyone; otherwise only users assigned in a branch where the caller holds
+/// platform role sees everyone; otherwise only users assigned in a branch where the caller holds
 /// it. Administering a user needs the permission at every scope the user is assigned in, so a branch manager
-/// cannot touch a company administrator.
+/// cannot touch an organization administrator.
 /// </summary>
 internal static class UserVisibility
 {
     public static async Task<IQueryable<ApplicationUser>> VisibleAsync(
         IdentityModuleDbContext db, ScopeContext scope, string permission, CancellationToken ct)
     {
-        if (await scope.HoldsCompanyWideAsync(permission, ct))
+        if (await scope.HoldsOrganizationWideAsync(permission, ct))
         {
             return db.Users;
         }
@@ -42,7 +42,7 @@ internal static class UserVisibility
 
         if (assignments.Count == 0)
         {
-            return await scope.HoldsCompanyWideAsync(permission, ct);
+            return await scope.HoldsOrganizationWideAsync(permission, ct);
         }
 
         foreach (var assignment in assignments)

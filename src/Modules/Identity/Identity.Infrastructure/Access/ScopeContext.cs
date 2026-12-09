@@ -13,7 +13,7 @@ namespace Identity.Infrastructure.Access;
 
 /// <summary>
 /// The real <see cref="IScopeContext"/> (BR-IAM-005, BR-005, BR-006, BR-015): effective permissions are the
-/// union of the user's active roles at Platform scope, in the company, and in the active branch, resolved per
+/// union of the user's active roles at Platform scope (the whole organization) and in the active branch, resolved per
 /// request. Inactive branches are reachable only with <c>organization.branches.manage</c> there (BR-008).
 /// Deactivated users get nothing.
 /// </summary>
@@ -21,21 +21,18 @@ internal sealed class ScopeContext(
     ICurrentUser currentUser,
     IdentityModuleDbContext db,
     IBranchDirectory branches,
-    ICompanyDirectory companies,
     IMemoryCache cache) : IScopeContext, IScopeContextInitializer
 {
     private static readonly TimeSpan GrantCacheDuration = TimeSpan.FromMinutes(10);
 
     private UserGrants? grants;
-    private Dictionary<Guid, BranchSummary>? companyBranches;
+    private Dictionary<Guid, BranchSummary>? allBranches;
 
-    // Effective sets of this request, by branch (Guid.Empty: company-wide). A request asks several times
+    // Effective sets of this request, by branch (Guid.Empty: organization-wide). A request asks several times
     // (endpoint permission, scope decorator, visibility, delegation), and a list over branches asks once
     // per branch, so each set is built once. Read-only once built.
     private readonly Dictionary<Guid, HashSet<string>> effective = [];
     private bool loaded;
-
-    public Guid CompanyId { get; private set; }
 
     public Guid? ActiveBranchId { get; private set; }
 
@@ -86,7 +83,7 @@ internal sealed class ScopeContext(
         return (await BranchesAsync(ct)).Values.Where(b => Allows(g, b, permission)).Select(b => b.Id).ToHashSet();
     }
 
-    /// <summary>Every branch of the company the user may work in, with the effective permissions there (for
+    /// <summary>Every branch the user may work in, with the effective permissions there (for
     /// <c>me/branches</c>).</summary>
     public async Task<IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)>> GetWorkableBranchesAsync(CancellationToken ct = default)
     {
@@ -104,8 +101,7 @@ internal sealed class ScopeContext(
     }
 
     /// <summary>The caller's permissions at an exact scope, for delegation checks (BR-014): Platform scope
-    /// counts only platform roles; Company adds the company's; a branch adds that branch's, and only if the
-    /// caller may work there.</summary>
+    /// counts only platform roles; a branch adds that branch's, and only if the caller may work there.</summary>
     public async Task<IReadOnlySet<string>> PermissionsAtAsync(Domain.Access.ScopeType scope, Guid? branchId, CancellationToken ct = default)
     {
         await EnsureLoadedAsync(ct);
@@ -117,17 +113,16 @@ internal sealed class ScopeContext(
         return scope switch
         {
             Domain.Access.ScopeType.Platform => new HashSet<string>(grants.Platform, StringComparer.Ordinal),
-            Domain.Access.ScopeType.Company => Effective(null),
             _ => branchId is { } id && await CanAccessBranchAsync(id, null, ct)
                 ? Effective(id)
                 : new HashSet<string>(),
         };
     }
 
-    /// <summary>Whether the caller holds <paramref name="permission"/> without needing a branch (platform or
-    /// company role), so a list can include every branch's rows and users with no assignment yet.</summary>
-    public async Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) =>
-        (await PermissionsAtAsync(Domain.Access.ScopeType.Company, null, ct)).Contains(permission);
+    /// <summary>Whether the caller holds <paramref name="permission"/> without needing a branch (a platform
+    /// role), so a list can include every branch's rows and users with no assignment yet.</summary>
+    public async Task<bool> HoldsOrganizationWideAsync(string permission, CancellationToken ct = default) =>
+        (await PermissionsAtAsync(Domain.Access.ScopeType.Platform, null, ct)).Contains(permission);
 
     public async Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default)
     {
@@ -137,7 +132,7 @@ internal sealed class ScopeContext(
 
     private bool Allows(UserGrants g, BranchSummary branch, string? permission)
     {
-        if (branch.CompanyId != CompanyId || !g.Covers(CompanyId, branch.Id))
+        if (!g.Covers(branch.Id))
         {
             return false;
         }
@@ -156,7 +151,7 @@ internal sealed class ScopeContext(
         Guid key = branchId ?? Guid.Empty;
         if (!effective.TryGetValue(key, out HashSet<string>? set))
         {
-            set = grants!.EffectiveAt(CompanyId, branchId);
+            set = grants!.EffectiveAt(branchId);
             effective[key] = set;
         }
 
@@ -164,7 +159,7 @@ internal sealed class ScopeContext(
     }
 
     private async Task<Dictionary<Guid, BranchSummary>> BranchesAsync(CancellationToken ct) =>
-        companyBranches ??= (await branches.GetAllAsync(CompanyId, ct)).ToDictionary(b => b.Id);
+        allBranches ??= (await branches.GetAllAsync(ct)).ToDictionary(b => b.Id);
 
     private async Task EnsureLoadedAsync(CancellationToken ct)
     {
@@ -189,9 +184,6 @@ internal sealed class ScopeContext(
         }
 
         MustChangePassword = user.MustChangePassword;
-        // Release 1 has one company. One small indexed read per request; not cached across requests, so a
-        // re-seeded database (tests) never sees a stale id.
-        CompanyId = (await companies.GetDefaultAsync(ct))?.Id ?? Guid.Empty;
         grants = await cache.GetOrCreateAsync(
             $"identity:grants:{userId:N}:{user.AccessStamp:N}",
             entry =>

@@ -16,8 +16,8 @@ namespace Identity.Application.Features.Roles;
 internal static class RoleRules
 {
     /// <summary>Every code exists, each is allowed at <paramref name="level"/>, and the caller holds each one
-    /// they add (BR-014: nobody grants more than they hold). Roles belong to the company, so what counts is
-    /// what the caller holds company-wide, not what one branch they are working in adds.</summary>
+    /// they add (BR-014: nobody grants more than they hold). Roles belong to the organization, so what counts is
+    /// what the caller holds organization-wide, not what one branch they are working in adds.</summary>
     public static async Task<Result> CheckPermissionsAsync(
         PermissionCatalog catalog,
         ScopeContext scope,
@@ -39,19 +39,17 @@ internal static class RoleRules
             return IdentityErrors.PermissionsAboveLevel(aboveLevel);
         }
 
-        IReadOnlySet<string> held = await scope.PermissionsAtAsync(ScopeType.Company, null, ct);
+        IReadOnlySet<string> held = await scope.PermissionsAtAsync(ScopeType.Platform, null, ct);
         return added.All(c => held.Contains(c) || catalog.IsMarker(c)) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
     }
 
-    /// <summary>System roles and the caller's company's roles.</summary>
-    public static IQueryable<Role> Visible(IdentityModuleDbContext db, Guid companyId) =>
-        db.Roles.Where(r => r.OwnerScopeType == ScopeType.Platform || r.OwnerScopeId == companyId);
+    /// <summary>Every role: system roles and the organization's custom roles.</summary>
+    public static IQueryable<Role> Visible(IdentityModuleDbContext db) => db.Roles;
 
     public static Task<bool> NameTakenAsync(IdentityModuleDbContext db, Role candidate, Guid? exceptId, CancellationToken ct) =>
         db.Roles.AnyAsync(
             r => r.Id != exceptId
-                && r.NormalizedName == candidate.NormalizedName
-                && (r.OwnerScopeType == ScopeType.Platform || r.OwnerScopeId == candidate.OwnerScopeId),
+                && r.NormalizedName == candidate.NormalizedName,
             ct);
 
     public static async Task<RoleDetails> ToDetailsAsync(IdentityModuleDbContext db, Role role, CancellationToken ct)
@@ -66,7 +64,7 @@ internal static class RoleRules
             role.IsSystem,
             role.SystemKey,
             role.IsActive,
-            IsEditable: !role.IsPlatformAdministrator && !role.IsCompanyAdministrator,
+            IsEditable: !role.IsPlatformAdministrator && !role.IsOrganizationAdministrator,
             [.. role.PermissionCodes.Order(StringComparer.Ordinal)],
             users,
             role.CreatedAt,

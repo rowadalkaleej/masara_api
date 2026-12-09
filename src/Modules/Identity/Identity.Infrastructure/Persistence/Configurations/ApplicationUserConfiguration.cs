@@ -40,7 +40,7 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         // Identity maps NormalizedEmail as a plain index; the sign-in identifier must be unique.
         builder.HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName("ux_users_normalized_email");
         builder.HasIndex(u => u.IsActive).HasDatabaseName("ix_users_is_active");
-        // Release 1 has one company, so the employee code is unique across the table.
+        // One organization, so the employee code is unique across the table.
         builder.HasIndex(u => u.EmployeeCode).IsUnique().HasFilter("\"EmployeeCode\" IS NOT NULL").HasDatabaseName("ux_users_employee_code");
         // Named indexes: a second unnamed HasIndex on NormalizedEmail would reconfigure the unique one.
         builder.HasIndex(u => u.FullName, "ix_users_full_name_trgm")

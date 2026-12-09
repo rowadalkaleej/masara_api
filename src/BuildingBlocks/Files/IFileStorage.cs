@@ -4,7 +4,7 @@ namespace BuildingBlocks.Files;
 public sealed record StoredFile(Stream Content, string ContentType, long Length);
 
 /// <summary>
-/// Stores uploaded files (company/branch logos, profile images) under opaque keys. Entities keep the key,
+/// Stores uploaded files (branch logos, profile images) under opaque keys. Entities keep the key,
 /// never a path or URL. Callers check size and type (<see cref="ImageContentSniffer"/>) before saving.
 /// Release 1: <see cref="LocalDiskFileStorage"/>; an S3-compatible implementation replaces it in production.
 /// </summary>

@@ -67,7 +67,7 @@ internal sealed class IdentityModule : IModule
         services.AddSingleton<Users.BackgroundEmails>();
         services.AddHostedService<Users.BackgroundEmailSender>();
         services.AddScoped<Users.PasswordPolicy>();
-        services.AddScoped<Auth.CompanySettings>();
+        services.AddScoped<Auth.OrganizationSettings>();
         services.AddScoped<Identity.Contracts.Users.IUserDirectory, Users.UserDirectory>();
         services.Replace(ServiceDescriptor.Scoped<BuildingBlocks.Definitions.IUserNameLookup, Users.UserNameLookup>());
         services.AddScoped<SecurityEvents.SecurityEventWriter>();

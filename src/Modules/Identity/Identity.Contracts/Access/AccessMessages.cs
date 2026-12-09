@@ -15,13 +15,12 @@ public sealed record GetMyPermissionsQuery : IQuery<MyPermissions>;
 
 public sealed record MyPermissions(Guid? BranchId, IReadOnlyList<string> Permissions);
 
-/// <summary>A user's assignments grouped Platform / Company / each branch (User Access screen).</summary>
+/// <summary>A user's assignments grouped Platform (whole organization) / each branch (User Access screen).</summary>
 public sealed record GetUserAccessQuery(Guid UserId) : IQuery<UserAccess>;
 
 public sealed record UserAccess(
     Guid UserId,
     IReadOnlyList<AssignmentItem> Platform,
-    IReadOnlyList<AssignmentItem> Company,
     IReadOnlyList<BranchAccess> Branches);
 
 public sealed record BranchAccess(Guid BranchId, string Code, string NameAr, string NameEn, bool IsActive, IReadOnlyList<AssignmentItem> Assignments);

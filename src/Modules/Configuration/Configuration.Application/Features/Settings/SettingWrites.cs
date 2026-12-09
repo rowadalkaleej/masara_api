@@ -26,26 +26,23 @@ internal sealed record SettingWriteContext(
     AfterCommit AfterCommit,
     TimeProvider Clock);
 
-/// <summary>Where a write lands: the level, and the company and branch it applies to.</summary>
-internal readonly record struct WriteTarget(SettingLevel Level, Guid? CompanyId, Guid? BranchId)
+/// <summary>Where a write lands: Global, or the branch it applies to.</summary>
+internal readonly record struct WriteTarget(SettingLevel Level, Guid? BranchId)
 {
+    public static WriteTarget Global => new(SettingLevel.Global, null);
+
     public ScopeLevel StoredLevel => (ScopeLevel)(int)Level;
 
-    public Guid? ScopeId => Level switch
-    {
-        SettingLevel.Global => null,
-        SettingLevel.Company => CompanyId,
-        _ => BranchId,
-    };
+    public Guid? ScopeId => Level == SettingLevel.Global ? null : BranchId;
 
-    public SettingScope Scope => new(CompanyId, BranchId);
+    public SettingScope Scope => new(BranchId);
 }
 
 /// <summary>
 /// Sets or removes one stored value (BR-CFG-002…007), with the rules in order: the key exists, the level allows
 /// a value, the level is not below <c>EditableFrom</c>, the value's type and constraints, the dependency rules
 /// over the resulting effective values. Every change writes one history row (BR-CFG-008). The caller's permission for the level is checked before (route and
-/// scope decorator, plus the handler for company-wide access). Clears the cache after commit and announces
+/// scope decorator). Clears the cache after commit and announces
 /// <see cref="SettingChanged"/> through the outbox.
 /// </summary>
 internal static class SettingWrites
@@ -125,7 +122,7 @@ internal static class SettingWrites
         }
 
         IReadOnlyList<SettingRow> rows = await SettingRows.BuildAsync(
-            c.Db, c.Catalog, target.Level, target.CompanyId, target.BranchId, new EditRights(true), ct, key);
+            c.Db, c.Catalog, target.Level, target.BranchId, new EditRights(true), ct, key);
         return rows[0];
     }
 
@@ -135,7 +132,7 @@ internal static class SettingWrites
 
 /// <summary>
 /// Evaluates the dependency rules of a changed key over the effective values the change would produce: at the
-/// edited scope, and at every scope below it that stores its own value for one of the rule's keys (a company
+/// edited scope, and at every scope below it that stores its own value for one of the rule's keys (a global
 /// change must not leave a branch override invalid).
 /// </summary>
 internal static class SettingRuleCheck
@@ -167,14 +164,13 @@ internal static class SettingRuleCheck
                     k => k,
                     k => SettingResolver.Resolve(c.Catalog.Get(k), scope.Level, new StoredValues(
                         Find(after, k, ScopeLevel.Global, null),
-                        scope.CompanyId is { } company ? Find(after, k, ScopeLevel.Company, company) : null,
                         scope.BranchId is { } branch ? Find(after, k, ScopeLevel.Branch, branch) : null)).Value,
                     StringComparer.Ordinal);
                 if (!rule.Holds(effective))
                 {
                     Error error = ConfigurationErrors.Dependency(keys.First(k => k != key), rule.Code);
                     return scope.Level > target.Level && scope.ScopeId is { } below
-                        ? error.WithExtension(scope.Level == SettingLevel.Branch ? "branchId" : "companyId", below)
+                        ? error.WithExtension("branchId", below)
                         : error;
                 }
             }
@@ -189,20 +185,12 @@ internal static class SettingRuleCheck
         List<WriteTarget> scopes = [target];
         List<(ScopeLevel Level, Guid? ScopeId)> below = [.. stored.Where(s => (int)s.Level > (int)target.Level).Distinct()];
 
-        foreach (Guid company in below.Where(s => s.Level == ScopeLevel.Company).Select(s => s.ScopeId!.Value))
-        {
-            scopes.Add(new WriteTarget(SettingLevel.Company, company, null));
-        }
-
         Guid[] branchIds = [.. below.Where(s => s.Level == ScopeLevel.Branch).Select(s => s.ScopeId!.Value)];
         if (branchIds.Length > 0)
         {
             foreach (BranchSummary branch in await c.Branches.GetManyAsync(branchIds, ct))
             {
-                if (target.Level == SettingLevel.Global || branch.CompanyId == target.CompanyId)
-                {
-                    scopes.Add(new WriteTarget(SettingLevel.Branch, branch.CompanyId, branch.Id));
-                }
+                scopes.Add(new WriteTarget(SettingLevel.Branch, branch.Id));
             }
         }
 

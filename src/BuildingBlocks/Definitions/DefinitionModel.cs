@@ -10,7 +10,7 @@ public enum DefinitionStatus
 }
 
 /// <summary>
-/// One company-level reference definition (a subject, a developmental domain, a skill, an assessment type, …).
+/// One organization-wide reference definition (a subject, a developmental domain, a skill, an assessment type, …).
 /// Every definition type of a module shares this table (<c>&lt;schema&gt;.definitions</c>), told apart by
 /// <see cref="Type"/>; what differs between types is described by its <see cref="DefinitionTypeSpec"/>:
 /// the extra <see cref="Attributes"/>, the allowed parents and the link sets. Never hard-deleted once anything
@@ -27,12 +27,11 @@ public sealed class ReferenceDefinition : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
 
     /// <summary>The definition type key, <c>&lt;module&gt;.&lt;type&gt;</c> (<c>catalog.domain</c>).</summary>
     public string Type { get; private set; } = string.Empty;
 
-    /// <summary>Upper-case, unique per company and type, immutable (decision D2).</summary>
+    /// <summary>Upper-case, unique per type, immutable (decision D2).</summary>
     public string Code { get; private set; } = string.Empty;
 
     public string NameAr { get; private set; } = string.Empty;
@@ -75,10 +74,9 @@ public sealed class ReferenceDefinition : IAuditable
     public static string NormalizeCode(string code) => code.Trim().ToUpperInvariant();
 
     internal static ReferenceDefinition CreateWithId(
-        Guid id, Guid companyId, string type, string code, Guid? parentId, int sequence, DateTimeOffset now, Guid? createdBy) => new()
+        Guid id, string type, string code, Guid? parentId, int sequence, DateTimeOffset now, Guid? createdBy) => new()
     {
         Id = id,
-        CompanyId = companyId,
         Type = type,
         Code = NormalizeCode(code),
         ParentId = parentId,

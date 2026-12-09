@@ -13,8 +13,8 @@ using SharedKernel;
 
 namespace Configuration.Application.Features.Settings;
 
-/// <summary>Settings History: filters combine; branch holders see only their branches' rows plus Global and
-/// Company. Three queries per page (count, rows, then names of the page's users and branches).</summary>
+/// <summary>Settings History: filters combine; branch holders see only their branches' rows plus Global.
+/// Three queries per page (count, rows, then names of the page's users and branches).</summary>
 internal sealed class ListSettingHistoryHandler(
     ConfigurationDbContext db, IScopeContext scope, IBranchDirectory branches, IUserDirectory users)
     : IQueryHandler<ListSettingHistoryQuery, PageResponse<SettingChangeItem>>
@@ -24,7 +24,7 @@ internal sealed class ListSettingHistoryHandler(
         (int page, int pageSize) = PageResponse<SettingChangeItem>.Normalize(query.Page, query.PageSize);
         IQueryable<SettingChange> rows = db.Changes.AsNoTracking();
 
-        if (!await scope.HoldsCompanyWideAsync(ConfigurationPermissions.HistoryView, ct))
+        if (!await scope.HoldsOrganizationWideAsync(ConfigurationPermissions.HistoryView, ct))
         {
             List<Guid> mine = [.. await scope.GetAccessibleBranchIdsAsync(ConfigurationPermissions.HistoryView, ct)];
             rows = rows.Where(c => c.ScopeLevel != ScopeLevel.Branch || mine.Contains(c.ScopeId!.Value));

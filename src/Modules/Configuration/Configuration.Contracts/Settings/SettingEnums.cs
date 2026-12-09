@@ -15,11 +15,10 @@ public enum SettingCategory
     Documents,
 }
 
-/// <summary>A level in the Global → Company → Branch hierarchy.</summary>
+/// <summary>A level in the Global (whole organization) → Branch hierarchy.</summary>
 public enum SettingLevel
 {
     Global = 0,
-    Company = 1,
     Branch = 2,
 }
 
@@ -28,9 +27,7 @@ public enum SettingLevel
 public enum SettingLevels
 {
     None = 0,
-    Company = 1,
     Branch = 2,
-    CompanyAndBranch = Company | Branch,
 }
 
 // The value-type names are the domain vocabulary (they appear in definitions, the API and the UI), so

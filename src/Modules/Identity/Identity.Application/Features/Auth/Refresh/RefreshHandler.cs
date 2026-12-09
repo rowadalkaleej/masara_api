@@ -19,7 +19,7 @@ namespace Identity.Application.Features.Auth.Refresh;
 /// </summary>
 internal sealed class RefreshHandler(
     IdentityModuleDbContext db,
-    Identity.Infrastructure.Auth.CompanySettings settings,
+    Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
     SessionStateCache sessionCache,
     TimeProvider clock) : ICommandHandler<RefreshCommand, IssuedSession>

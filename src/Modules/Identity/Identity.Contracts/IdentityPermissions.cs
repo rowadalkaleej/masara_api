@@ -30,7 +30,7 @@ public static class IdentityPermissions
         new(UsersActivate, PermissionLevel.Branch),
         new(UsersResetPassword, PermissionLevel.Branch),
         new(RolesView, PermissionLevel.Branch),
-        new(RolesManage, PermissionLevel.Company),
+        new(RolesManage, PermissionLevel.Platform),
         new(AccessAssign, PermissionLevel.Branch),
         new(SessionsManage, PermissionLevel.Branch),
         new(SecurityEventsView, PermissionLevel.Branch),

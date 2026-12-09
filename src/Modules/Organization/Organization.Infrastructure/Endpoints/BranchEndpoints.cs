@@ -12,7 +12,7 @@ using Identity.Contracts.Audit;
 using Identity.Contracts.Users;
 using Organization.Contracts;
 using Organization.Contracts.Branches;
-using Organization.Contracts.Companies;
+using Organization.Contracts.Files;
 using SharedKernel;
 
 namespace Organization.Infrastructure.Endpoints;

@@ -11,7 +11,7 @@ public sealed record ListUsersQuery(
     : IQuery<PageResponse<UserListItem>>;
 
 /// <summary>Fields every person shares, whatever their role (teachers plan T1). <see cref="Gender"/> is
-/// <c>Male</c> or <c>Female</c>; <see cref="EmployeeCode"/> is upper-cased and unique in the company.
+/// <c>Male</c> or <c>Female</c>; <see cref="EmployeeCode"/> is upper-cased and unique in the organization.
 /// <see cref="NationalId"/> is never written to audit rows.</summary>
 public sealed record UserProfileFields(
     string? FullNameEn = null,
@@ -60,7 +60,7 @@ public sealed record InitialAssignment(Guid RoleId, Guid? BranchId);
 
 /// <summary>Create a user (BR-IAM-001). With <see cref="SendInvitation"/> an email carries a set-password link
 /// (72 h); otherwise a temporary password is returned once and must be changed at first sign-in (decision D3).
-/// A caller who does not administer the whole company must give at least one assignment in their own scope.</summary>
+/// A caller who does not administer the whole organization must give at least one assignment in their own scope.</summary>
 public sealed record CreateUserCommand(
     string FullName,
     string Email,

@@ -10,8 +10,6 @@ public sealed class DenyAllScopeContext : IScopeContext
     private static readonly IReadOnlySet<string> NoPermissions = new HashSet<string>();
     private static readonly IReadOnlySet<Guid> NoBranches = new HashSet<Guid>();
 
-    public Guid CompanyId => Guid.Empty;
-
     public Guid? ActiveBranchId => null;
 
     public Task<IReadOnlySet<string>> GetPermissionsAsync(CancellationToken ct = default) =>
@@ -23,7 +21,7 @@ public sealed class DenyAllScopeContext : IScopeContext
     public Task<IReadOnlySet<Guid>> GetAccessibleBranchIdsAsync(string permission, CancellationToken ct = default) =>
         Task.FromResult(NoBranches);
 
-    public Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) => Task.FromResult(false);
+    public Task<bool> HoldsOrganizationWideAsync(string permission, CancellationToken ct = default) => Task.FromResult(false);
 
     public Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default) => Task.FromResult(false);
 }

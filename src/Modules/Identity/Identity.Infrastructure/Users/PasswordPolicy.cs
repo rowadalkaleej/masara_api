@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Identity;
 namespace Identity.Infrastructure.Users;
 
 /// <summary>The password policy: ASP.NET Core Identity's character rules plus the configured minimum
-/// length (<c>security.password.minLength</c>, at the company's scope). Returns the failed rule codes, empty when the password passes.</summary>
-internal sealed class PasswordPolicy(UserManager<ApplicationUser> users, Auth.CompanySettings settings)
+/// length (<c>security.password.minLength</c>, at the global scope). Returns the failed rule codes, empty when the password passes.</summary>
+internal sealed class PasswordPolicy(UserManager<ApplicationUser> users, Auth.OrganizationSettings settings)
 {
     public async Task<IReadOnlyList<string>> CheckAsync(ApplicationUser user, string password, CancellationToken ct)
     {

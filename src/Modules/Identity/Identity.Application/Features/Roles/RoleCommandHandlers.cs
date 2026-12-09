@@ -16,7 +16,7 @@ using SharedKernel;
 
 namespace Identity.Application.Features.Roles;
 
-/// <summary>A company role (decision D5), at Company or Branch level, with an initial permission set.</summary>
+/// <summary>A custom role (decision D5), at Platform (whole organization) or Branch level, with an initial permission set.</summary>
 internal sealed class CreateRoleHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
@@ -34,7 +34,7 @@ internal sealed class CreateRoleHandler(
             return allowed.Error;
         }
 
-        var role = Role.CreateCustom(scope.CompanyId, command.NameAr, command.NameEn, command.Description, level, currentUser.UserId, clock.GetUtcNow());
+        var role = Role.CreateCustom(command.NameAr, command.NameEn, command.Description, level, currentUser.UserId, clock.GetUtcNow());
         if (await RoleRules.NameTakenAsync(db, role, null, ct))
         {
             return IdentityErrors.RoleNameTaken;
@@ -42,7 +42,7 @@ internal sealed class CreateRoleHandler(
 
         PermissionDiff diff = role.ReplacePermissions(command.Permissions);
         db.Roles.Add(role);
-        events.Record(SecurityEventType.RoleCreated, scopeType: ScopeType.Company, scopeId: scope.CompanyId,
+        events.Record(SecurityEventType.RoleCreated, scopeType: ScopeType.Platform, scopeId: null,
             details: new { roleId = role.Id, level = level.ToString(), added = diff.Added });
         await db.SaveChangesAsync(ct);
         return await RoleRules.ToDetailsAsync(db, role, ct);
@@ -52,12 +52,12 @@ internal sealed class CreateRoleHandler(
 /// <summary>Names and description of a custom role. System role names are fixed.</summary>
 internal sealed class UpdateRoleHandler(
     IdentityModuleDbContext db,
-    IScopeContext scope,
+    
     SecurityEventWriter events) : ICommandHandler<UpdateRoleCommand, RoleDetails>
 {
     public async Task<Result<RoleDetails>> HandleAsync(UpdateRoleCommand command, CancellationToken ct = default)
     {
-        Role? role = await RoleRules.Visible(db, scope.CompanyId).Include(r => r.Permissions)
+        Role? role = await RoleRules.Visible(db).Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
         if (role is null)
         {
@@ -80,7 +80,7 @@ internal sealed class UpdateRoleHandler(
             return IdentityErrors.RoleNameTaken;
         }
 
-        events.Record(SecurityEventType.RoleUpdated, scopeType: ScopeType.Company, scopeId: scope.CompanyId,
+        events.Record(SecurityEventType.RoleUpdated, scopeType: ScopeType.Platform, scopeId: null,
             details: new { roleId = role.Id });
         await db.SaveChangesAsync(ct);
         return await RoleRules.ToDetailsAsync(db, role, ct);
@@ -99,7 +99,7 @@ internal sealed class ReplaceRolePermissionsHandler(
 {
     public async Task<Result<RoleDetails>> HandleAsync(ReplaceRolePermissionsCommand command, CancellationToken ct = default)
     {
-        Role? role = await RoleRules.Visible(db, scope.CompanyId).Include(r => r.Permissions)
+        Role? role = await RoleRules.Visible(db).Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
         if (role is null)
         {
@@ -113,7 +113,7 @@ internal sealed class ReplaceRolePermissionsHandler(
 
         // The two administrator roles always hold everything at their level (re-synced at start-up), so their
         // permissions are not edited by hand.
-        if (role.IsPlatformAdministrator || role.IsCompanyAdministrator)
+        if (role.IsPlatformAdministrator || role.IsOrganizationAdministrator)
         {
             return IdentityErrors.SystemRoleLocked;
         }
@@ -129,7 +129,7 @@ internal sealed class ReplaceRolePermissionsHandler(
         PermissionDiff diff = role.ReplacePermissions(command.Permissions, clock.GetUtcNow());
         if (!diff.IsEmpty)
         {
-            events.Record(SecurityEventType.RolePermissionsChanged, scopeType: ScopeType.Company, scopeId: scope.CompanyId,
+            events.Record(SecurityEventType.RolePermissionsChanged, scopeType: ScopeType.Platform, scopeId: null,
                 details: new { roleId = role.Id, added = diff.Added, removed = diff.Removed });
             await db.SaveChangesAsync(ct);
             await stamps.BumpUsersOfRoleAsync(role.Id, ct);
@@ -141,7 +141,7 @@ internal sealed class ReplaceRolePermissionsHandler(
 
 internal sealed class DeactivateRoleHandler(
     IdentityModuleDbContext db,
-    IScopeContext scope,
+    
     ICurrentUser currentUser,
     AccessStamps stamps,
     SecurityEventWriter events,
@@ -149,13 +149,13 @@ internal sealed class DeactivateRoleHandler(
 {
     public async Task<Result> HandleAsync(DeactivateRoleCommand command, CancellationToken ct = default)
     {
-        Role? role = await RoleRules.Visible(db, scope.CompanyId).SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
+        Role? role = await RoleRules.Visible(db).SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
         if (role is null)
         {
             return IdentityErrors.RoleNotFound;
         }
 
-        if (role.IsPlatformAdministrator || role.IsCompanyAdministrator)
+        if (role.IsPlatformAdministrator || role.IsOrganizationAdministrator)
         {
             return IdentityErrors.RoleCannotBeDeactivated;
         }
@@ -166,7 +166,7 @@ internal sealed class DeactivateRoleHandler(
         }
 
         role.Deactivate(currentUser.UserId, clock.GetUtcNow());
-        events.Record(SecurityEventType.RoleDeactivated, scopeType: ScopeType.Company, scopeId: scope.CompanyId,
+        events.Record(SecurityEventType.RoleDeactivated, scopeType: ScopeType.Platform, scopeId: null,
             details: new { roleId = role.Id });
         await db.SaveChangesAsync(ct);
         await stamps.BumpUsersOfRoleAsync(role.Id, ct);
@@ -176,13 +176,13 @@ internal sealed class DeactivateRoleHandler(
 
 internal sealed class ActivateRoleHandler(
     IdentityModuleDbContext db,
-    IScopeContext scope,
+    
     AccessStamps stamps,
     SecurityEventWriter events) : ICommandHandler<ActivateRoleCommand>
 {
     public async Task<Result> HandleAsync(ActivateRoleCommand command, CancellationToken ct = default)
     {
-        Role? role = await RoleRules.Visible(db, scope.CompanyId).SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
+        Role? role = await RoleRules.Visible(db).SingleOrDefaultAsync(r => r.Id == command.RoleId, ct);
         if (role is null)
         {
             return IdentityErrors.RoleNotFound;
@@ -194,7 +194,7 @@ internal sealed class ActivateRoleHandler(
         }
 
         role.Activate();
-        events.Record(SecurityEventType.RoleActivated, scopeType: ScopeType.Company, scopeId: scope.CompanyId,
+        events.Record(SecurityEventType.RoleActivated, scopeType: ScopeType.Platform, scopeId: null,
             details: new { roleId = role.Id });
         await db.SaveChangesAsync(ct);
         await stamps.BumpUsersOfRoleAsync(role.Id, ct);

@@ -22,25 +22,19 @@ internal sealed class ListCategoriesHandler(SettingCatalog catalog) : IQueryHand
     }
 }
 
-/// <summary>General Settings (Global, platform administrators: the route requires <c>update_global</c>) and Company
-/// Settings (needs <c>configuration.settings.view</c> company-wide).</summary>
+/// <summary>General Settings (Global): <c>configuration.settings.view</c> held organization-wide to read,
+/// <c>update_global</c> to edit.</summary>
 internal sealed class ListSettingsHandler(ConfigurationDbContext db, SettingCatalog catalog, IScopeContext scope) : IQueryHandler<ListSettingsQuery, IReadOnlyList<SettingRow>>
 {
     public async Task<Result<IReadOnlyList<SettingRow>>> HandleAsync(ListSettingsQuery query, CancellationToken ct = default)
     {
-        if (query.Level == SettingLevel.Global)
+        if (!await scope.HoldsOrganizationWideAsync(ConfigurationPermissions.SettingsView, ct))
         {
-            bool platform = await scope.HoldsCompanyWideAsync(ConfigurationPermissions.SettingsUpdateGlobal, ct);
-            return Result.Success(await SettingRows.BuildAsync(db, catalog, SettingLevel.Global, null, null, new EditRights(platform), ct));
+            return Result.Failure<IReadOnlyList<SettingRow>>(ConfigurationErrors.OrganizationWideOnly);
         }
 
-        if (query.Level != SettingLevel.Company || !await scope.HoldsCompanyWideAsync(ConfigurationPermissions.SettingsView, ct))
-        {
-            return Result.Failure<IReadOnlyList<SettingRow>>(ConfigurationErrors.CompanyWideOnly);
-        }
-
-        bool canEdit = await scope.HoldsCompanyWideAsync(ConfigurationPermissions.SettingsUpdateCompany, ct);
-        return Result.Success(await SettingRows.BuildAsync(db, catalog, SettingLevel.Company, scope.CompanyId, null, new EditRights(canEdit), ct));
+        bool canEdit = await scope.HoldsOrganizationWideAsync(ConfigurationPermissions.SettingsUpdateGlobal, ct);
+        return Result.Success(await SettingRows.BuildAsync(db, catalog, SettingLevel.Global, null, new EditRights(canEdit), ct));
     }
 }
 
@@ -50,13 +44,13 @@ internal sealed class ListBranchSettingsHandler(ConfigurationDbContext db, Setti
 {
     public async Task<Result<IReadOnlyList<SettingRow>>> HandleAsync(ListBranchSettingsQuery query, CancellationToken ct = default)
     {
-        if (await branches.GetAsync(query.BranchId, ct) is not { } branch || branch.CompanyId != scope.CompanyId)
+        if (await branches.GetAsync(query.BranchId, ct) is not { } branch)
         {
             return Result.Failure<IReadOnlyList<SettingRow>>(ScopeErrors.NotFound);
         }
 
         bool canEdit = await scope.CanAccessBranchAsync(branch.Id, ConfigurationPermissions.SettingsManageBranchOverrides, ct);
-        return Result.Success(await SettingRows.BuildAsync(db, catalog, SettingLevel.Branch, branch.CompanyId, branch.Id, new EditRights(canEdit), ct));
+        return Result.Success(await SettingRows.BuildAsync(db, catalog, SettingLevel.Branch, branch.Id, new EditRights(canEdit), ct));
     }
 }
 
@@ -67,9 +61,7 @@ internal sealed class GetEffectiveSettingsHandler(ISettingsReader settings, ISco
 {
     public async Task<Result<IReadOnlyDictionary<string, JsonElement>>> HandleAsync(GetEffectiveSettingsQuery query, CancellationToken ct = default)
     {
-        SettingScope at = scope.CompanyId == Guid.Empty ? SettingScope.Global
-            : scope.ActiveBranchId is { } branchId ? SettingScope.ForBranch(scope.CompanyId, branchId)
-            : SettingScope.ForCompany(scope.CompanyId);
+        SettingScope at = scope.ActiveBranchId is { } branchId ? SettingScope.ForBranch(branchId) : SettingScope.Global;
         return Result.Success(await settings.GetManyEffectiveAsync(ConfigurationSettings.ShellKeys, at, ct));
     }
 }

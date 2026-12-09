@@ -16,13 +16,13 @@ using SharedKernel;
 
 namespace Identity.Application.Features.Roles;
 
-internal sealed class ListRolesHandler(IdentityModuleDbContext db, IScopeContext scope)
+internal sealed class ListRolesHandler(IdentityModuleDbContext db)
     : IQueryHandler<ListRolesQuery, PageResponse<RoleListItem>>
 {
     public async Task<Result<PageResponse<RoleListItem>>> HandleAsync(ListRolesQuery query, CancellationToken ct = default)
     {
         (int page, int pageSize) = PageResponse<RoleListItem>.Normalize(query.Page, query.PageSize);
-        IQueryable<Role> roles = RoleRules.Visible(db, scope.CompanyId).AsNoTracking();
+        IQueryable<Role> roles = RoleRules.Visible(db).AsNoTracking();
 
         if (Like.Contains(query.Search) is { } pattern)
         {
@@ -46,7 +46,7 @@ internal sealed class ListRolesHandler(IdentityModuleDbContext db, IScopeContext
         {
             "-name" => roles.OrderByDescending(r => r.NameEn).ThenBy(r => r.Id),
             "level" => roles.OrderByDescending(r => r.Level == Domain.Access.ScopeType.Platform)
-                .ThenByDescending(r => r.Level == Domain.Access.ScopeType.Company).ThenBy(r => r.NameEn).ThenBy(r => r.Id),
+                .ThenBy(r => r.NameEn).ThenBy(r => r.Id),
             "createdAt" => roles.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id),
             "-createdAt" => roles.OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id),
             _ => roles.OrderByDescending(r => r.IsSystem).ThenBy(r => r.CreatedAt).ThenBy(r => r.Id),
@@ -73,11 +73,11 @@ internal sealed class ListRolesHandler(IdentityModuleDbContext db, IScopeContext
     }
 }
 
-internal sealed class GetRoleHandler(IdentityModuleDbContext db, IScopeContext scope) : IQueryHandler<GetRoleQuery, RoleDetails>
+internal sealed class GetRoleHandler(IdentityModuleDbContext db) : IQueryHandler<GetRoleQuery, RoleDetails>
 {
     public async Task<Result<RoleDetails>> HandleAsync(GetRoleQuery query, CancellationToken ct = default)
     {
-        Role? role = await RoleRules.Visible(db, scope.CompanyId).AsNoTracking()
+        Role? role = await RoleRules.Visible(db).AsNoTracking()
             .Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == query.RoleId, ct);
         return role is null ? IdentityErrors.RoleNotFound : await RoleRules.ToDetailsAsync(db, role, ct);
@@ -103,12 +103,12 @@ internal sealed class GetPermissionCatalogHandler(PermissionCatalog catalog)
 }
 
 /// <summary>Audit rows for the role and for its permissions (one Create/Delete row per code).</summary>
-internal sealed class GetRoleHistoryHandler(IdentityModuleDbContext db, IScopeContext scope)
+internal sealed class GetRoleHistoryHandler(IdentityModuleDbContext db)
     : IQueryHandler<GetRoleHistoryQuery, PageResponse<AuditEntry>>
 {
     public async Task<Result<PageResponse<AuditEntry>>> HandleAsync(GetRoleHistoryQuery query, CancellationToken ct = default)
     {
-        if (!await RoleRules.Visible(db, scope.CompanyId).AnyAsync(r => r.Id == query.RoleId, ct))
+        if (!await RoleRules.Visible(db).AnyAsync(r => r.Id == query.RoleId, ct))
         {
             return IdentityErrors.RoleNotFound;
         }

@@ -1,7 +1,7 @@
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Results;
 using Microsoft.AspNetCore.Http;
-using Organization.Contracts.Companies;
+using Organization.Contracts.Files;
 using SharedKernel;
 
 namespace Organization.Infrastructure.Endpoints;

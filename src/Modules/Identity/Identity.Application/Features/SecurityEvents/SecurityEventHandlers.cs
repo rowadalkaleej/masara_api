@@ -30,7 +30,7 @@ internal sealed class ListSecurityEventsHandler(IdentityModuleDbContext db, Scop
     {
         IQueryable<SecurityEvent> events = db.SecurityEvents.AsNoTracking();
 
-        if (!await scope.HoldsCompanyWideAsync(IdentityPermissions.SecurityEventsView, ct))
+        if (!await scope.HoldsOrganizationWideAsync(IdentityPermissions.SecurityEventsView, ct))
         {
             Guid[] branches = [.. await scope.GetAccessibleBranchIdsAsync(IdentityPermissions.SecurityEventsView, ct)];
             events = events.Where(e =>

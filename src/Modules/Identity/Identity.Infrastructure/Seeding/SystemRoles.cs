@@ -12,10 +12,7 @@ internal static class SystemRoles
     // Education and Catalog codes are written out rather than referenced: Identity must not reference Catalog
     // (specializations are never permissions, v2:BR-019), and the role catalog drops any code no module registers.
     private const string CalendarView = "education.calendar.view";
-    private const string CalendarManageBranch = "education.calendar.manage_branch";
     private const string StructureView = "education.structure.view";
-    private const string OfferingsView = "education.offerings.view";
-    private const string OfferingsManage = "education.offerings.manage";
     private const string FacilitiesView = "education.facilities.view";
     private const string FacilitiesManage = "education.facilities.manage";
     private const string GroupsView = "education.groups.view";
@@ -40,7 +37,7 @@ internal static class SystemRoles
     public static readonly IReadOnlyList<Definition> All =
     [
         new(SystemRoleKeys.PlatformAdministrator, "مدير المنصة", "Platform Administrator", ScopeType.Platform, null),
-        new(SystemRoleKeys.CompanyAdministrator, "مدير المدارس", "Company Administrator", ScopeType.Company, null),
+        new(SystemRoleKeys.OrganizationAdministrator, "مدير المدارس", "Organization Administrator", ScopeType.Platform, null),
         new(SystemRoleKeys.BranchManager, "مدير الفرع", "Branch Manager", ScopeType.Branch,
         [
             IdentityPermissions.UsersView, IdentityPermissions.UsersCreate, IdentityPermissions.UsersUpdate,
@@ -49,7 +46,7 @@ internal static class SystemRoles
             OrganizationPermissions.BranchesView, OrganizationPermissions.BranchesUpdate,
             ConfigurationPermissions.SettingsView, ConfigurationPermissions.SettingsManageBranchOverrides,
             ConfigurationPermissions.HistoryView, AuditPermissions.View,
-            CalendarView, CalendarManageBranch, StructureView, OfferingsView, OfferingsManage, FacilitiesView, FacilitiesManage,
+            CalendarView, StructureView, FacilitiesView, FacilitiesManage,
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
         ]),
@@ -63,17 +60,17 @@ internal static class SystemRoles
         // Teachers plan D8: plans teaching (specializations, assignments) but administers no accounts.
         new(SystemRoleKeys.AcademicCoordinator, "منسق أكاديمي", "Academic Coordinator", ScopeType.Branch,
         [
-            OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, OfferingsView,
+            OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage,
         ]),
 
-        // Decision D8: maintains and reviews the catalog company-wide; reads the educational structure.
-        new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Company,
+        // Decision D8: maintains and reviews the catalog organization-wide; reads the educational structure.
+        new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Platform,
         [
             OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
             CatalogView, "catalog.diagnoses.manage", "catalog.development.manage", "catalog.measurement.manage",
             "catalog.services.manage", "catalog.definitions.review", BranchServicesView,
-            CalendarView, StructureView, OfferingsView, FacilitiesView, GroupsView,
+            CalendarView, StructureView, FacilitiesView, GroupsView,
         ]),
     ];
 }

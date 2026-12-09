@@ -31,7 +31,7 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
 
     public Gender? Gender { get; private set; }
 
-    /// <summary>Employee number, upper case, unique in the company when set.</summary>
+    /// <summary>Employee number, upper case, unique in the organization when set.</summary>
     public string? EmployeeCode { get; private set; }
 
     /// <summary>Personal data: kept out of audit rows.</summary>

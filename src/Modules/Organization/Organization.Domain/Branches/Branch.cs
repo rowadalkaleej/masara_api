@@ -1,11 +1,10 @@
 using System.Text.RegularExpressions;
-using Organization.Domain.Companies;
 using SharedKernel;
 
 namespace Organization.Domain.Branches;
 
 /// <summary>
-/// One school branch of the company (BR-001, BR-ORG-002). Never deleted: deactivation keeps its users,
+/// One school branch of the organization (BR-001, BR-ORG-002). Never deleted: deactivation keeps its users,
 /// settings and history and is reversible.
 /// </summary>
 internal sealed partial class Branch : IAuditable
@@ -23,7 +22,6 @@ internal sealed partial class Branch : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
     public string Code { get; private set; } = string.Empty;
     public string NameAr { get; private set; } = string.Empty;
     public string NameEn { get; private set; } = string.Empty;
@@ -46,10 +44,9 @@ internal sealed partial class Branch : IAuditable
 
     public static bool IsValidCode(string code) => CodeRegex().IsMatch(NormalizeCode(code));
 
-    public static Branch Create(Guid companyId, string code, string nameAr, string nameEn, string city, DateTimeOffset now) => new()
+    public static Branch Create(string code, string nameAr, string nameEn, string city, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
-        CompanyId = companyId,
         Code = IsValidCode(code) ? NormalizeCode(code) : throw new ArgumentException("Invalid branch code.", nameof(code)),
         NameAr = nameAr.Trim(),
         NameEn = nameEn.Trim(),
@@ -58,18 +55,20 @@ internal sealed partial class Branch : IAuditable
         CreatedAt = now,
     };
 
-    /// <summary>The editable profile (BR-ORG-002). The code and company never change.</summary>
+    /// <summary>The editable profile (BR-ORG-002). The code never changes.</summary>
     public void Update(string nameAr, string nameEn, string city, string? email, string? phoneNumber, string? address)
     {
         NameAr = nameAr.Trim();
         NameEn = nameEn.Trim();
         City = city.Trim();
-        Email = Company.Optional(email);
-        PhoneNumber = Company.Optional(phoneNumber);
-        Address = Company.Optional(address);
+        Email = Optional(email);
+        PhoneNumber = Optional(phoneNumber);
+        Address = Optional(address);
     }
 
     public void SetLogo(string? key) => LogoKey = key;
+
+    internal static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>Sets or clears the manager (BR-ORG-003). Grants nothing (decision D1). Returns the previous
     /// manager, or the same id when nothing changed.</summary>
