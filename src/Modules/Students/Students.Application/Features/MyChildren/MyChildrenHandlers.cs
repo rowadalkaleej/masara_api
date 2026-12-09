@@ -77,7 +77,7 @@ internal sealed class GetMyChildHandler(StudentsDbContext db, ParentAccess paren
         StudentDetails details = await students.DetailsAsync(student, ct);
         FamilyDetails? record = student.FamilyId is { } familyId
             && await db.Families.AsNoTracking().SingleOrDefaultAsync(f => f.Id == familyId, ct) is { } f
-                ? await family.FamilyAsync(f, ct)
+                ? await family.FamilyAsync(f, ct) with { HasFamilyProblems = null, Members = [] }
                 : null;
         return new MyChildDetails(
             details with { Social = new SocialResearchInput(), Noor = new NoorInput(), Notes = null },

@@ -31,7 +31,8 @@ public sealed record MyChildSibling(Guid StudentId, string FullNameAr, string? F
 
 /// <summary>What a parent sees of a child (S7): Personal, Family and Enrolment (Grades in ST5). Staff-only parts
 /// of the file are left empty (review fix): the social research, the Noor record and staff notes.
-/// <see cref="Family"/> is the family record (card, address, housing), null when the child has none.</summary>
+/// <see cref="Family"/> is the family record (card, address, housing), null when the child has none; the social
+/// worker's family-problems flag and the member list (which can name children who are not the parent's) are left out.</summary>
 public sealed record MyChildDetails(
     StudentDetails Student,
     IReadOnlyList<GuardianItem> Guardians,
