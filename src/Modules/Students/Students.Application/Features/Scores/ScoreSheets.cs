@@ -65,11 +65,10 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
             return [];
         }
 
-        HashSet<Guid> ids = [.. (await education.GetGradeSubjectsAsync(grade, null, term.StartDate, ct)).Select(s => s.GradeSubjectId)];
-        foreach (Guid program in rows.Select(r => r.ProgramId).Append(group.ProgramId).OfType<Guid>().Distinct())
-        {
-            ids.UnionWith((await education.GetGradeSubjectsAsync(grade, program, term.StartDate, ct)).Select(s => s.GradeSubjectId));
-        }
+        // One read of the grade's subject periods (review fix), then the defaults and each programme's variants.
+        IReadOnlyList<GradeSubjectPeriodSummary> periods = await education.GetGradeSubjectPeriodsAsync([grade], ct);
+        HashSet<Guid?> programs = [null, .. rows.Select(r => r.ProgramId).Append(group.ProgramId).OfType<Guid>().Select(p => (Guid?)p)];
+        HashSet<Guid> ids = [.. periods.Where(p => programs.Contains(p.ProgramId) && p.AppliesOn(term.StartDate)).Select(p => p.GradeSubjectId)];
 
         return await education.GetSubjectScalesAsync(ids, group.ProgramId, ct);
     }
@@ -79,6 +78,26 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
         || await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnterAssigned, ct)
             && currentUser.UserId is { } me
             && (await teachers.GetTeachersOfAsync(branchId, gradeSubjectId, groupId, termId, ct)).Any(a => a.UserId == me);
+
+    /// <summary>The grade subjects the caller may enter in the group and term: null means all (<c>scores.enter</c>);
+    /// otherwise those of the caller's own assignments (<c>scores.enter_assigned</c>), read once for every subject
+    /// (review fix: one query per subject before).</summary>
+    public async Task<HashSet<Guid>?> EnterableAsync(Guid branchId, Guid groupId, Guid termId, CancellationToken ct)
+    {
+        if (await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnter, ct))
+        {
+            return null;
+        }
+
+        if (!await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnterAssigned, ct) || currentUser.UserId is not { } me)
+        {
+            return [];
+        }
+
+        return [.. (await teachers.GetAssignmentsAsync(me, termId, ct))
+            .Where(a => a.BranchId == branchId && a.GradeSubjectId is not null && (a.GroupId == null || a.GroupId == groupId))
+            .Select(a => a.GradeSubjectId!.Value)];
+    }
 
     public Task<bool> CanApproveAsync(Guid branchId, CancellationToken ct) =>
         scope.CanAccessBranchAsync(branchId, StudentsPermissions.ResultsApprove, ct);

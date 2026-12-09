@@ -138,4 +138,72 @@ public sealed class NotificationTests(ApiFactory factory) : AcceptanceBase(facto
         using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
         Assert.Equal(HttpStatusCode.NotFound, (await mohamed.PostAsync(TestApi.Url($"{Students}/{student}/id-number/code"), null)).StatusCode);
     }
+
+    [Fact]
+    public async Task RegisteredWithItsGuardian_TheGuardianIsInvitedAndTold_AndTheLastGuardianStays()
+    {
+        using HttpClient sara = await SaraAsync();
+        Guid saudi = await StudentFileTests.SaudiAsync(sara);
+
+        // Review fix: registering with the guardian in one request, the registration message reaches the guardian,
+        // and the new parent gets the invitation on the primary channel (SMS) as well as in-app.
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(sara, Riyadh, saudi, "1500000004")).GetProperty("id").GetGuid();
+        using HttpClient parent = await SignInWithCodeAsync("0580000004", "04");
+        JsonElement mine = await WaitForNotificationsAsync(parent, 3);
+        string[] keys = [.. mine.GetProperty("page").GetProperty("items").EnumerateArray().Select(i => i.GetProperty("templateKey").GetString()!)];
+        Assert.Contains("students.registered", keys);
+        Assert.Contains("students.parent_linked", keys);
+        Assert.Contains("parents.invited", keys);
+        Assert.Contains(Factory.Console.Lines, l => l.Contains("Sms to +9665******04", StringComparison.Ordinal) && l.Contains("حساب ولي أمر", StringComparison.Ordinal));
+
+        // The only guardian of an applicant cannot be removed (S-AC-17).
+        Guid father = (await (await sara.GetAsync(TestApi.Url($"{Students}/{student}/parents"))).ReadAsync<JsonElement>())[0].GetProperty("userId").GetGuid();
+        HttpResponseMessage removed = await sara.DeleteAsync(TestApi.Url($"{Students}/{student}/parents/{father}"));
+        Assert.Equal(HttpStatusCode.Conflict, removed.StatusCode);
+        Assert.Equal("students.guardians.required", await removed.CodeAsync());
+
+        // With the primary channel set to email, the next message goes by email, not SMS (H3).
+        using HttpClient ahmed = await AhmedAsync();
+        await PutSettingAsync(ahmed, "Email");
+        try
+        {
+            int before = mine.GetProperty("page").GetProperty("totalCount").GetInt32();
+            Assert.Equal(HttpStatusCode.OK, (await sara.PutAsJsonAsync(TestApi.Url($"{Students}/{student}/status"), new { status = "Active" })).StatusCode);
+            await WaitForNotificationsAsync(parent, before + 1);
+            Assert.Contains(Factory.Console.Lines, l => l.Contains("Email to g***@parents.test", StringComparison.Ordinal)
+                && l.Contains("تحديث ملف الطالب", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await PutSettingAsync(ahmed, "Sms");
+        }
+    }
+
+    [Fact]
+    public async Task AnExpiredSignInCode_IsRefused()
+    {
+        using HttpClient sara = await SaraAsync();
+        Guid saudi = await StudentFileTests.SaudiAsync(sara);
+        await StudentFileTests.RegisterWithGuardianAsync(sara, Riyadh, saudi, "1500000005");
+
+        HttpClient anonymous = Factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Accepted, (await anonymous.PostAsJsonAsync(TestApi.Url($"{Auth}/login/phone/code"), new { phone = "0580000005" })).StatusCode);
+        string code = await Factory.Console.WaitForCodeAsync("05");
+        Factory.Clock.Advance(TimeSpan.FromMinutes(6));
+        try
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await anonymous.PostAsJsonAsync(TestApi.Url($"{Auth}/login/phone/verify"), new { phone = "0580000005", code })).StatusCode);
+        }
+        finally
+        {
+            Factory.Clock.Reset();
+        }
+    }
+
+    private static async Task PutSettingAsync(HttpClient client, string channel)
+    {
+        HttpResponseMessage response = await client.PutAsJsonAsync(TestApi.Url("/api/v1/configuration/settings/notifications.primaryChannel/global"), new { value = channel });
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+    }
 }

@@ -33,6 +33,7 @@ public sealed class StudentsAccessTests(ApiFactory factory) : AcceptanceBase(fac
         (HttpMethod.Post, $"{Students}/{student}/transfer"),
         (HttpMethod.Get, $"{Students}/branches/{branch}/parents"),
         (HttpMethod.Get, $"{Students}/{student}/results"),
+        (HttpMethod.Get, $"{Students}/results/groups/{student}"),
         (HttpMethod.Put, $"{Students}/score-sheets"),
         (HttpMethod.Get, "/api/v1/notifications/templates"),
         (HttpMethod.Get, "/api/v1/notifications/deliveries"),
@@ -103,7 +104,15 @@ public sealed class StudentsAccessTests(ApiFactory factory) : AcceptanceBase(fac
         JsonElement session = await (await parent.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/login/phone/verify"), new { phone = "0505550401", code })).ReadAsync<JsonElement>();
         parent.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
 
-        Assert.Equal(HttpStatusCode.OK, (await parent.GetAsync(TestApi.Url($"{Students}/my-children/{student}"))).StatusCode);
+        // Review fix (S7): the parent sees the personal file and the family record, not the staff-only parts.
+        HttpResponseMessage child = await parent.GetAsync(TestApi.Url($"{Students}/my-children/{student}"));
+        Assert.Equal(HttpStatusCode.OK, child.StatusCode);
+        JsonElement childBody = await child.ReadAsync<JsonElement>();
+        Assert.Equal("سالم", childBody.GetProperty("student").GetProperty("nameAr").GetProperty("first").GetString());
+        Assert.Equal(JsonValueKind.Null, childBody.GetProperty("student").GetProperty("social").GetProperty("livesWith").ValueKind);
+        Assert.Equal(JsonValueKind.Null, childBody.GetProperty("student").GetProperty("noor").GetProperty("username").ValueKind);
+        Assert.Equal("الوالدين", before.GetProperty("social").GetProperty("livesWith").GetString());
+        Assert.Equal(before.GetProperty("familyId").GetGuid(), childBody.GetProperty("family").GetProperty("id").GetGuid());
         Assert.Equal(HttpStatusCode.OK, (await parent.GetAsync(TestApi.Url("/api/v1/notifications/me"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await parent.PostAsJsonAsync(TestApi.Url(Students), register)).StatusCode);
         foreach ((HttpMethod method, string url) in StaffRoutes(Riyadh, student).Where(r => r.Url != Students))

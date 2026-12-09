@@ -25,9 +25,10 @@ internal sealed class ListScoreSheetSubjectsHandler(ScoreSheets sheets, Building
         bool seesAll = await scope.CanAccessBranchAsync(group.BranchId, Contracts.StudentsPermissions.ScoresView, ct)
             || await sheets.CanApproveAsync(group.BranchId, ct);
         List<ScoreSheetSubject> result = [];
+        HashSet<Guid>? enterable = await sheets.EnterableAsync(group.BranchId, group.Id, term.Id, ct);
         foreach (GradeSubjectScale scale in await sheets.SubjectsAsync(group, term, enrolments, ct))
         {
-            bool canEnter = await sheets.CanEnterAsync(group.BranchId, scale.GradeSubjectId, group.Id, term.Id, ct);
+            bool canEnter = enterable is null || enterable.Contains(scale.GradeSubjectId);
             if (canEnter || seesAll)
             {
                 result.Add(new ScoreSheetSubject(ScoreSheets.Info(scale), canEnter));

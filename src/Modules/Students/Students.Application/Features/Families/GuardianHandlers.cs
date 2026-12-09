@@ -298,25 +298,21 @@ internal sealed class ListParentsHandler(StudentsDbContext db, IParentAccounts a
     {
         List<Guid> ids = await db.Guardians.Join(db.Students.Where(s => s.BranchId == query.BranchId), g => g.StudentId, s => s.Id, (g, s) => g.UserId)
             .Distinct().ToListAsync(ct);
-        if (query.Search?.Trim() is { Length: > 0 } search)
-        {
-            ids = [.. await accounts.SearchAsync(ids, search, ct)];
-        }
-
-        List<ParentAccount> parents = [.. (await accounts.GetManyAsync(ids, ct)).OrderBy(p => p.FullName, StringComparer.Ordinal)];
         (int page, int size) = PageResponse<ParentListItem>.Normalize(query.Page, query.PageSize);
         if (!PageWindow.TrySkip(page, size, out int skip))
         {
-            return PageResponse<ParentListItem>.Empty(page, size, parents.Count);
+            int count = (await accounts.PageAsync(ids, query.Search, 0, 0, ct)).Total;
+            return PageResponse<ParentListItem>.Empty(page, size, count);
         }
 
-        List<ParentAccount> pageRows = [.. parents.Skip(skip).Take(size)];
+        // Filtered, counted and paged in Identity's database (review fix): only the page's users are read.
+        (IReadOnlyList<ParentAccount> pageRows, int total) = await accounts.PageAsync(ids, query.Search, skip, size, ct);
         Guid[] pageIds = [.. pageRows.Select(p => p.Id)];
         Dictionary<Guid, int> children = await db.Guardians.Where(g => pageIds.Contains(g.UserId)).GroupBy(g => g.UserId)
             .Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         return new PageResponse<ParentListItem>(
             [.. pageRows.Select(p => new ParentListItem(p.Id, p.FullName, p.FullNameEn, p.Phone, p.Email, p.IsActive, p.HasParentRole, children.GetValueOrDefault(p.Id)))],
-            page, size, parents.Count);
+            page, size, total);
     }
 }
 

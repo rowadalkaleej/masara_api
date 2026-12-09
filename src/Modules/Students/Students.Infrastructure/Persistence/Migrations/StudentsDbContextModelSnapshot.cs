@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209181533_StudentsInitial";
+    public override string LastMigrationId => "20261209203251_ReviewIndexes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -253,6 +253,8 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("GradeId");
 
                 b.HasIndex("ProgramId");
+
+                b.HasIndex("GroupId", "AcademicYearId");
 
                 b.HasIndex("StudentId", "AcademicYearId");
 
@@ -1143,15 +1145,25 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
                 NpgsqlIndexBuilderExtensions.HasOperators(index, new[] { "gin_trgm_ops" });
 
+                var index0 = b.HasIndex("FullNameEn");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
+
                 b.HasIndex("IdNumber")
                     .IsUnique();
 
                 b.HasIndex("NationalityId");
 
-                b.HasIndex("StudentNumber")
+                b.HasIndex("BranchId", "Status");
+
+                b.HasIndex(new[] { "StudentNumber" }, "IX_students_StudentNumber")
                     .IsUnique();
 
-                b.HasIndex("BranchId", "Status");
+                var index1 = b.HasIndex(new[] { "StudentNumber" }, "IX_students_StudentNumber_trgm");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index1, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index1, new[] { "gin_trgm_ops" });
 
                 b.ToTable("students", "students");
             });

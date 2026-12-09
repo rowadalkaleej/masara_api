@@ -38,12 +38,28 @@ public interface IEducationDirectory
     /// subjects are the subjects of the student's grade on a date.</summary>
     Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default);
 
+    /// <summary>Every subject period of the given grades (defaults and programme variants), with the dates its start
+    /// and end terms begin, so a caller answers "the grade's subjects on date D" for many enrolments and terms with
+    /// one query (review fix: replaces one <see cref="GetGradeSubjectsAsync"/> call per enrolment and term).</summary>
+    Task<IReadOnlyList<GradeSubjectPeriodSummary>> GetGradeSubjectPeriodsAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
+
     /// <summary>The scales of grade subjects (students plan S15), with the layout a student of
     /// <paramref name="programId"/> uses (subject, then programme, then grade; G4).</summary>
     Task<IReadOnlyList<Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default);
 }
 
 public sealed record GradeSubjectSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement);
+
+/// <summary>A grade subject applies from <see cref="From"/> (null: always) up to, not including, <see cref="Until"/>
+/// (null: still running): the start dates of its start and end terms.</summary>
+public sealed record GradeSubjectPeriodSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement, DateOnly? From, DateOnly? Until)
+{
+    public bool AppliesOn(DateOnly date) => (From is not { } from || from <= date) && (Until is not { } until || until > date);
+
+    /// <summary>The defaults (<paramref name="programId"/> null) or one programme's variants of a grade on a date.</summary>
+    public static IEnumerable<GradeSubjectPeriodSummary> On(IEnumerable<GradeSubjectPeriodSummary> periods, Guid gradeId, Guid? programId, DateOnly date) =>
+        periods.Where(p => p.GradeId == gradeId && p.ProgramId == programId && p.AppliesOn(date));
+}
 
 public sealed record GroupSummary(
     Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, string Status, int Capacity,

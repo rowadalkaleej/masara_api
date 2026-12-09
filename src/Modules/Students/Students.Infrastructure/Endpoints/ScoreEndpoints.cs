@@ -42,6 +42,11 @@ internal sealed class ScoreEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetStudentResultsQuery(id, academicYearId), ct)))
             .RequireAuthorization().WithTags("Students: scores").WithName("Students.GetResults");
 
+        app.MapGet("/api/v1/students/results/groups/{groupId:guid}", async (Guid groupId,
+                IQueryHandler<GetGroupResultsQuery, IReadOnlyList<GroupResultRow>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetGroupResultsQuery(groupId), ct)))
+            .RequireAuthorization().WithTags("Students: scores").WithName("Students.GetGroupResults");
+
         RouteGroupBuilder y = app.MapGroup("/api/v1/students/enrolments/{enrolmentId:guid}/year-result").WithTags("Students: scores").RequireAuthorization();
 
         y.MapPut("/", async (Guid enrolmentId, [FromBody] YearResultRequest body, HttpContext http,

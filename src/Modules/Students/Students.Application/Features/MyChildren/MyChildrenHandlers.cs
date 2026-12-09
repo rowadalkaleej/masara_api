@@ -9,6 +9,7 @@ using Students.Application.Features.Students;
 using Students.Contracts.Enrolments;
 using Students.Contracts.Families;
 using Students.Contracts.MyChildren;
+using Students.Contracts.Students;
 using Students.Domain;
 using Students.Domain.Enrolments;
 using Students.Domain.Families;
@@ -40,7 +41,7 @@ internal sealed class ListMyChildrenHandler(StudentsDbContext db, ParentAccess p
 {
     public async Task<Result<IReadOnlyList<MyChildItem>>> HandleAsync(ListMyChildrenQuery query, CancellationToken ct = default)
     {
-        var rows = await parent.MyLinks().Join(db.Students, g => g.StudentId, s => s.Id, (g, s) => new { g.Relation, Student = s })
+        var rows = await parent.MyLinks().Join(db.Students.AsNoTracking(), g => g.StudentId, s => s.Id, (g, s) => new { g.Relation, Student = s })
             .OrderBy(x => x.Student.DateOfBirth).ToListAsync(ct);
         Guid[] ids = [.. rows.Select(r => r.Student.Id)];
         Dictionary<Guid, string> branches = await family.BranchNamesAsync(rows.Select(r => r.Student.BranchId), ct);
@@ -73,11 +74,17 @@ internal sealed class GetMyChildHandler(StudentsDbContext db, ParentAccess paren
         HashSet<Guid> mine = [.. await parent.MyLinks().Select(g => g.StudentId).ToListAsync(ct)];
         IReadOnlyList<SiblingItem> siblings = await family.SiblingsAsync(student, ct);
         List<Enrolment> rows = await db.Enrolments.AsNoTracking().Where(e => e.StudentId == student.Id).OrderByDescending(e => e.CreatedAt).ToListAsync(ct);
+        StudentDetails details = await students.DetailsAsync(student, ct);
+        FamilyDetails? record = student.FamilyId is { } familyId
+            && await db.Families.AsNoTracking().SingleOrDefaultAsync(f => f.Id == familyId, ct) is { } f
+                ? await family.FamilyAsync(f, ct)
+                : null;
         return new MyChildDetails(
-            await students.DetailsAsync(student, ct),
+            details with { Social = new SocialResearchInput(), Noor = new NoorInput(), Notes = null },
             await family.GuardiansAsync(student.Id, ct),
             [.. siblings.Where(s => mine.Contains(s.StudentId)).Select(s => new MyChildSibling(s.StudentId, s.FullNameAr, s.FullNameEn, s.Relation))],
-            await enrolments.ItemsAsync(rows, ct));
+            await enrolments.ItemsAsync(rows, ct),
+            record);
     }
 }
 

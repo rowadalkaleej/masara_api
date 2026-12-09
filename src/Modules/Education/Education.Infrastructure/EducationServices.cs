@@ -106,6 +106,26 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
         return [.. rows.Select(r => new GradeSubjectSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString()))];
     }
 
+    public async Task<IReadOnlyList<GradeSubjectPeriodSummary>> GetGradeSubjectPeriodsAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. gradeIds.Distinct()];
+        var rows = await (
+            from g in db.GradeSubjects.AsNoTracking()
+            join p in db.GradeSubjectPeriods.AsNoTracking() on g.Id equals p.GradeSubjectId
+            join s in db.AcademicTerms.AsNoTracking() on p.StartTermId equals s.Id into starts
+            from s in starts.DefaultIfEmpty()
+            join e in db.AcademicTerms.AsNoTracking() on p.EndTermId equals e.Id into ends
+            from e in ends.DefaultIfEmpty()
+            where ids.Contains(g.GradeId)
+            select new
+            {
+                g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement,
+                From = p.StartTermId == null ? (DateOnly?)null : s.StartDate,
+                Until = p.EndTermId == null ? (DateOnly?)null : e.StartDate,
+            }).ToListAsync(ct);
+        return [.. rows.Select(r => new GradeSubjectPeriodSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString(), r.From, r.Until))];
+    }
+
     public Task<IReadOnlyList<Contracts.Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default) =>
         Structure.SubjectScales.LoadAsync(db, gradeSubjectIds, programId, ct);
 }

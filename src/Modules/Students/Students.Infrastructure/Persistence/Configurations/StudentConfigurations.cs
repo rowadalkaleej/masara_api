@@ -106,11 +106,15 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
         b.HasOne<Nationality>().WithMany().HasForeignKey(s => s.NationalityId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Nationality>().WithMany().HasForeignKey(s => s.BirthCountryId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(s => s.IdNumber).IsUnique();
-        b.HasIndex(s => s.StudentNumber).IsUnique();
+        b.HasIndex(s => s.StudentNumber, "IX_students_StudentNumber").IsUnique();
         b.HasIndex(s => new { s.BranchId, s.Status });
         b.HasOne<Students.Domain.Families.Family>().WithMany().HasForeignKey(s => s.FamilyId).OnDelete(DeleteBehavior.SetNull);
         b.HasIndex(s => s.FamilyId);
         b.HasIndex(s => s.FullNameAr).HasMethod("gin").HasOperators("gin_trgm_ops");
+
+        // The search ORs these with the Arabic name: each needs its own trigram index, or none is used (review fix).
+        b.HasIndex(s => s.FullNameEn).HasMethod("gin").HasOperators("gin_trgm_ops");
+        b.HasIndex(s => s.StudentNumber, "IX_students_StudentNumber_trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
     }
 }
 
