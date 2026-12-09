@@ -63,5 +63,6 @@
     <Project Path="tests/Modules/Configuration.UnitTests/Configuration.UnitTests.csproj" />
     <Project Path="tests/Modules/Configuration.Application.Tests/Configuration.Application.Tests.csproj" />
     <Project Path="tests/Modules/Configuration.Infrastructure.Tests/Configuration.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Modules/Students.UnitTests/Students.UnitTests.csproj" />
   </Folder>
 </Solution>

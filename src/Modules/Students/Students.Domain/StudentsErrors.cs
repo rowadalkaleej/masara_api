@@ -36,5 +36,11 @@ internal static class StudentsErrors
     public static readonly Error SameBranch = Error.BadRequest("students.transfer.same_branch", "Choose another branch.");
     public static readonly Error ImageTooLarge = Error.BadRequest("students.photo.too_large", "The photo is larger than 2 MB.");
     public static readonly Error ImageType = Error.BadRequest("students.photo.type", "The photo must be a PNG, JPEG or WebP image.");
+    public static readonly Error SheetNotFound = Error.NotFound("students.scores.sheet_not_found", "The score sheet was not found.");
+    public static readonly Error ScoresNotAllowed = Error.Forbidden("students.scores.not_allowed", "You may not change these marks.");
+    public static readonly Error NoComponents = Error.Conflict("students.scores.no_components", "The subject has no mark components for this term; set its scale first.");
+    public static readonly Error PeriodRequired = Error.BadRequest("students.scores.period_required", "Choose a term period from 1 to 4.");
+    public static readonly Error YearResultNotFound = Error.NotFound("students.year_results.not_found", "The year result has not been saved yet.");
+    public static readonly Error YearResultNotApproved = Error.Conflict("students.year_results.not_approved", "Approve the year result before publishing it.");
     public static readonly Error ImageNotFound = Error.NotFound("students.photo.not_found", "The student has no photo.");
 }

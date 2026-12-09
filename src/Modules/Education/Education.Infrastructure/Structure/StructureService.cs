@@ -423,6 +423,14 @@ internal sealed partial class StructureService(
                     result["duration"] = new JsonObject { ["value"] = value, ["unit"] = unit.ToString() };
                 }
 
+                if (p.ResultLayout is { } programLayout)
+                {
+                    result["resultLayout"] = programLayout.ToString();
+                }
+
+                break;
+            case Grade g when g.ResultLayout is { } gradeLayout:
+                result["resultLayout"] = gradeLayout.ToString();
                 break;
         }
 
@@ -587,9 +595,16 @@ internal sealed partial class StructureService(
                     attributes["eligibility"]?["ar"]?.GetValue<string>(), attributes["eligibility"]?["en"]?.GetValue<string>(),
                     Whole(duration?["value"]),
                     duration?["unit"]?.GetValue<string>() is { } unit ? Enum.Parse<DurationUnit>(unit) : null);
+                program.SetResultLayout(Layout(attributes));
+                break;
+            case Grade grade:
+                grade.SetResultLayout(Layout(attributes));
                 break;
         }
     }
+
+    private static ResultLayout? Layout(JsonObject attributes) =>
+        attributes["resultLayout"]?.GetValue<string>() is { } layout ? Enum.Parse<ResultLayout>(layout) : null;
 
     /// <summary>A whole number from a JSON node, whatever CLR type holds it (parsed JSON or a value built in code).</summary>
     private static int? Whole(JsonNode? node) => node is null ? null : (int)node.Deserialize<long>();

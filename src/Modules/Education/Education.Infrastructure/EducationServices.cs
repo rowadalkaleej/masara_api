@@ -105,6 +105,9 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
             select new { g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement }).ToListAsync(ct);
         return [.. rows.Select(r => new GradeSubjectSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString()))];
     }
+
+    public Task<IReadOnlyList<Contracts.Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default) =>
+        Structure.SubjectScales.LoadAsync(db, gradeSubjectIds, programId, ct);
 }
 
 /// <summary>The current academic year of every branch: the one active year (one calendar, A10).</summary>

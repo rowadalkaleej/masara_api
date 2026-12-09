@@ -56,6 +56,7 @@ internal sealed class GradeConfiguration : IEntityTypeConfiguration<Grade>
         EducationDefinitionConfiguration.Common(b, "grades");
         b.HasOne<Stage>().WithMany().HasForeignKey(g => g.StageId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(g => new { g.StageId, g.Sequence }).HasDatabaseName("ix_grades_stage_sequence");
+        b.Property(g => g.ResultLayout).HasConversion<short?>();
     }
 }
 
@@ -75,6 +76,7 @@ internal sealed class ProgramConfiguration : IEntityTypeConfiguration<Program>
         b.Property(p => p.EligibilityAr).HasMaxLength(Program.TextMaxLength);
         b.Property(p => p.EligibilityEn).HasMaxLength(Program.TextMaxLength);
         b.Property(p => p.DurationUnit).HasConversion<short?>();
+        b.Property(p => p.ResultLayout).HasConversion<short?>();
         b.Property(p => p.Links).HasColumnType("jsonb").IsRequired();
     }
 }

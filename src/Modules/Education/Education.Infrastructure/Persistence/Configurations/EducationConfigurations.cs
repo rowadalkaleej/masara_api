@@ -50,6 +50,11 @@ internal sealed class GradeSubjectConfiguration : IEntityTypeConfiguration<Grade
         b.HasKey(g => g.Id);
         b.Property(g => g.Id).ValueGeneratedNever();
         b.Property(g => g.Requirement).HasConversion<short>();
+        b.Property(g => g.MaxMark).HasPrecision(6, 2).HasDefaultValue(100m);
+        b.Property(g => g.PassMark).HasPrecision(6, 2).HasDefaultValue(60m);
+        b.Property(g => g.CreditHours).HasPrecision(4, 2);
+        b.Property(g => g.Weight).HasPrecision(6, 2);
+        b.Property(g => g.ResultLayout).HasConversion<short?>();
         b.Property(g => g.Version).IsRowVersion().IsNotAudited();
         b.HasOne<Grade>().WithMany().HasForeignKey(g => g.GradeId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Subject>().WithMany().HasForeignKey(g => g.SubjectId).OnDelete(DeleteBehavior.Restrict);
@@ -57,6 +62,21 @@ internal sealed class GradeSubjectConfiguration : IEntityTypeConfiguration<Grade
         b.HasIndex(g => new { g.GradeId, g.SubjectId, g.ProgramId }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_grade_subjects");
         b.HasIndex(g => g.SubjectId);
         b.HasIndex(g => g.ProgramId);
+    }
+}
+
+internal sealed class GradeSubjectComponentConfiguration : IEntityTypeConfiguration<GradeSubjectComponent>
+{
+    public void Configure(EntityTypeBuilder<GradeSubjectComponent> b)
+    {
+        b.ToTable("grade_subject_components");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Id).ValueGeneratedNever();
+        b.Property(c => c.NameAr).HasMaxLength(GradeSubjectComponent.NameMaxLength).IsRequired();
+        b.Property(c => c.NameEn).HasMaxLength(GradeSubjectComponent.NameMaxLength).IsRequired();
+        b.Property(c => c.MaxMark).HasPrecision(6, 2);
+        b.HasOne<GradeSubject>().WithMany().HasForeignKey(c => c.GradeSubjectId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(c => new { c.GradeSubjectId, c.Sequence });
     }
 }
 

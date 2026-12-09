@@ -82,7 +82,21 @@ internal sealed class StructureEndpoints : IEndpoint
                 [FromBody] IReadOnlyList<SubjectGradeCell> body, ICommandHandler<SetSubjectGradesCommand, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new SetSubjectGradesCommand(subjectId, programId, body, termId), ct)))
             .RequirePermission(EducationPermissions.StructureManage).WithName("Education.SetSubjectGrades");
+
+        // Students plan S15: the subject scale and its term components.
+        g.MapGet("/grade-subjects/{id:guid}/scale", async (Guid id, HttpContext http, IQueryHandler<GetGradeSubjectScaleQuery, GradeSubjectScale> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetGradeSubjectScaleQuery(id), ct), s => s.Version))
+            .RequirePermission(EducationPermissions.StructureView).WithName("Education.GetGradeSubjectScale");
+
+        g.MapPut("/grade-subjects/{id:guid}/scale", async (Guid id, [FromBody] ScaleRequest body, HttpContext http,
+                ICommandHandler<SetGradeSubjectScaleCommand, GradeSubjectScale> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetGradeSubjectScaleCommand(id, body.MaxMark, body.PassMark, body.CreditHours, body.Weight,
+                    body.ResultLayout, body.Components ?? [], IfMatch.Read(http.Request)), ct), s => s.Version))
+            .RequirePermission(EducationPermissions.StructureManage).WithName("Education.SetGradeSubjectScale");
     }
+
+    internal sealed record ScaleRequest(
+        decimal MaxMark, decimal PassMark, decimal? CreditHours, decimal? Weight, string? ResultLayout, IReadOnlyList<ScaleComponentInput>? Components);
 }
 
 /// <summary>Facilities and groups (BR-EDU-009/010). Branch routes are scope checked: another branch answers 404.</summary>

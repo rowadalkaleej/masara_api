@@ -35,6 +35,7 @@ internal sealed class EducationDbContext(DbContextOptions<EducationDbContext> op
     public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
     public DbSet<GradeSubject> GradeSubjects => Set<GradeSubject>();
     public DbSet<GradeSubjectPeriod> GradeSubjectPeriods => Set<GradeSubjectPeriod>();
+    public DbSet<GradeSubjectComponent> GradeSubjectComponents => Set<GradeSubjectComponent>();
     public DbSet<Facility> Facilities => Set<Facility>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<TeacherSubject> TeacherSubjects => Set<TeacherSubject>();

@@ -23,6 +23,27 @@ internal static class ListSeeder
         new("postgraduate", "دراسات عليا", "Postgraduate"),
     ];
 
+    internal sealed record Band(string Code, string NameAr, string NameEn, decimal MinPercent, decimal Points = 0);
+
+    /// <summary>The four levels printed on the term result notice (layout C) with their bands.</summary>
+    public static IReadOnlyList<Band> MasteryLevels { get; } =
+    [
+        new("outstanding", "متفوق", "Outstanding", 95),
+        new("advanced", "متقدم", "Advanced", 85),
+        new("proficient", "متمكن", "Proficient", 75),
+        new("not_passed", "غير مجتاز", "Not passed", 0),
+    ];
+
+    /// <summary>The certificate's general grades by year average, with the points of layout A.</summary>
+    public static IReadOnlyList<Band> GeneralGrades { get; } =
+    [
+        new("excellent", "ممتاز", "Excellent", 90, 4),
+        new("very_good", "جيد جداً", "Very good", 80, 3),
+        new("good", "جيد", "Good", 70, 2),
+        new("acceptable", "مقبول", "Acceptable", 60, 1),
+        new("weak", "ضعيف", "Weak", 0, 0),
+    ];
+
     public static async Task SeedAsync(StudentsDbContext db, CancellationToken ct)
     {
         HashSet<string> countries = [.. await db.Nationalities.Select(n => n.Code).ToListAsync(ct)];
@@ -44,6 +65,31 @@ internal static class ListSeeder
             if (!levels.Contains(l.Code))
             {
                 db.EducationLevels.Add(new EducationLevel { Id = Guid.CreateVersion7(), Code = l.Code, NameAr = l.NameAr, NameEn = l.NameEn, Sequence = sequence });
+            }
+        }
+
+        HashSet<string> mastery = [.. await db.MasteryLevels.Select(n => n.Code).ToListAsync(ct)];
+        sequence = 0;
+        foreach (Band b in MasteryLevels)
+        {
+            sequence++;
+            if (!mastery.Contains(b.Code))
+            {
+                db.MasteryLevels.Add(new MasteryLevel { Id = Guid.CreateVersion7(), Code = b.Code, NameAr = b.NameAr, NameEn = b.NameEn, MinPercent = b.MinPercent, Sequence = sequence });
+            }
+        }
+
+        HashSet<string> general = [.. await db.GeneralGrades.Select(n => n.Code).ToListAsync(ct)];
+        sequence = 0;
+        foreach (Band b in GeneralGrades)
+        {
+            sequence++;
+            if (!general.Contains(b.Code))
+            {
+                db.GeneralGrades.Add(new GeneralGrade
+                {
+                    Id = Guid.CreateVersion7(), Code = b.Code, NameAr = b.NameAr, NameEn = b.NameEn, MinPercent = b.MinPercent, Points = b.Points, Sequence = sequence,
+                });
             }
         }
 

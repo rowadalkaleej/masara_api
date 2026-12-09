@@ -134,6 +134,14 @@ internal sealed class StudentListEndpoints : IEndpoint
         g.MapGet("/education-levels", async (IQueryHandler<ListEducationLevelsQuery, IReadOnlyList<EducationLevelItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListEducationLevelsQuery(), ct)))
             .WithName("Students.ListEducationLevels");
+
+        g.MapGet("/mastery-levels", async (IQueryHandler<ListMasteryLevelsQuery, IReadOnlyList<MasteryLevelItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListMasteryLevelsQuery(), ct)))
+            .WithName("Students.ListMasteryLevels");
+
+        g.MapGet("/general-grades", async (IQueryHandler<ListGeneralGradesQuery, IReadOnlyList<GeneralGradeItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListGeneralGradesQuery(), ct)))
+            .WithName("Students.ListGeneralGrades");
     }
 }
 

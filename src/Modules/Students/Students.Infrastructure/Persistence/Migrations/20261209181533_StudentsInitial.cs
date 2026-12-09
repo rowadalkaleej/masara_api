@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Students.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261209174944_StudentsInitial : Migration
+internal partial class _20261209181533_StudentsInitial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -64,6 +64,41 @@ internal partial class _20261209174944_StudentsInitial : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_families", x => x.Id);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "general_grades",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                Code = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
+                NameAr = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                NameEn = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                MinPercent = table.Column<decimal>(type: "numeric(5,2)", precision: 5, scale: 2, nullable: false),
+                Points = table.Column<decimal>(type: "numeric(4,2)", precision: 4, scale: 2, nullable: false),
+                Sequence = table.Column<int>(type: "integer", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_general_grades", x => x.Id);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "mastery_levels",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                Code = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
+                NameAr = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                NameEn = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
+                MinPercent = table.Column<decimal>(type: "numeric(5,2)", precision: 5, scale: 2, nullable: false),
+                Sequence = table.Column<int>(type: "integer", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_mastery_levels", x => x.Id);
             });
 
         migrationBuilder.CreateTable(
@@ -304,6 +339,144 @@ internal partial class _20261209174944_StudentsInitial : Migration
                     onDelete: ReferentialAction.Cascade);
             });
 
+        migrationBuilder.CreateTable(
+            name: "subject_scores",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                ComponentId = table.Column<Guid>(type: "uuid", nullable: false),
+                Mark = table.Column<decimal>(type: "numeric(6,2)", precision: 6, scale: 2, nullable: true),
+                IsAbsent = table.Column<bool>(type: "boolean", nullable: false),
+                IsExempt = table.Column<bool>(type: "boolean", nullable: false),
+                EnrolmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                GradeSubjectId = table.Column<Guid>(type: "uuid", nullable: false),
+                TermId = table.Column<Guid>(type: "uuid", nullable: false),
+                Status = table.Column<short>(type: "smallint", nullable: false),
+                EnteredBy = table.Column<Guid>(type: "uuid", nullable: true),
+                EnteredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                ApprovedBy = table.Column<Guid>(type: "uuid", nullable: true),
+                ApprovedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                PublishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_subject_scores", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_subject_scores_enrolments_EnrolmentId",
+                    column: x => x.EnrolmentId,
+                    principalSchema: "students",
+                    principalTable: "enrolments",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_subject_scores_students_StudentId",
+                    column: x => x.StudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "subject_term_levels",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                Period = table.Column<int>(type: "integer", nullable: false),
+                MasteryLevelId = table.Column<Guid>(type: "uuid", nullable: true),
+                EnrolmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                GradeSubjectId = table.Column<Guid>(type: "uuid", nullable: false),
+                TermId = table.Column<Guid>(type: "uuid", nullable: false),
+                Status = table.Column<short>(type: "smallint", nullable: false),
+                EnteredBy = table.Column<Guid>(type: "uuid", nullable: true),
+                EnteredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                ApprovedBy = table.Column<Guid>(type: "uuid", nullable: true),
+                ApprovedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                PublishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_subject_term_levels", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_subject_term_levels_enrolments_EnrolmentId",
+                    column: x => x.EnrolmentId,
+                    principalSchema: "students",
+                    principalTable: "enrolments",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_subject_term_levels_mastery_levels_MasteryLevelId",
+                    column: x => x.MasteryLevelId,
+                    principalSchema: "students",
+                    principalTable: "mastery_levels",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_subject_term_levels_students_StudentId",
+                    column: x => x.StudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "year_results",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                AcademicYearId = table.Column<Guid>(type: "uuid", nullable: false),
+                EnrolmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                ConductMark = table.Column<decimal>(type: "numeric(6,2)", precision: 6, scale: 2, nullable: true),
+                AttendanceNote = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                TotalWeighted = table.Column<decimal>(type: "numeric(8,2)", precision: 8, scale: 2, nullable: true),
+                Average = table.Column<decimal>(type: "numeric(5,2)", precision: 5, scale: 2, nullable: true),
+                Gpa = table.Column<decimal>(type: "numeric(4,2)", precision: 4, scale: 2, nullable: true),
+                GeneralGradeId = table.Column<Guid>(type: "uuid", nullable: true),
+                Result = table.Column<short>(type: "smallint", nullable: true),
+                Session = table.Column<int>(type: "integer", nullable: true),
+                GeneralNote = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
+                IssuedOn = table.Column<DateOnly>(type: "date", nullable: true),
+                Status = table.Column<short>(type: "smallint", nullable: false),
+                ApprovedBy = table.Column<Guid>(type: "uuid", nullable: true),
+                ApprovedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                PublishedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_year_results", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_year_results_enrolments_EnrolmentId",
+                    column: x => x.EnrolmentId,
+                    principalSchema: "students",
+                    principalTable: "enrolments",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_year_results_general_grades_GeneralGradeId",
+                    column: x => x.GeneralGradeId,
+                    principalSchema: "students",
+                    principalTable: "general_grades",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_year_results_students_StudentId",
+                    column: x => x.StudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
         migrationBuilder.CreateIndex(
             name: "IX_education_levels_Code",
             schema: "students",
@@ -348,6 +521,20 @@ internal partial class _20261209174944_StudentsInitial : Migration
             schema: "students",
             table: "families",
             column: "HeadUserId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_general_grades_Code",
+            schema: "students",
+            table: "general_grades",
+            column: "Code",
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_mastery_levels_Code",
+            schema: "students",
+            table: "mastery_levels",
+            column: "Code",
+            unique: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_nationalities_Code",
@@ -434,6 +621,69 @@ internal partial class _20261209174944_StudentsInitial : Migration
             table: "students",
             column: "StudentNumber",
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_scores_EnrolmentId_GradeSubjectId_ComponentId",
+            schema: "students",
+            table: "subject_scores",
+            columns: new[] { "EnrolmentId", "GradeSubjectId", "ComponentId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_scores_GradeSubjectId_TermId",
+            schema: "students",
+            table: "subject_scores",
+            columns: new[] { "GradeSubjectId", "TermId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_scores_StudentId_TermId",
+            schema: "students",
+            table: "subject_scores",
+            columns: new[] { "StudentId", "TermId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_term_levels_EnrolmentId_GradeSubjectId_TermId_Period",
+            schema: "students",
+            table: "subject_term_levels",
+            columns: new[] { "EnrolmentId", "GradeSubjectId", "TermId", "Period" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_term_levels_GradeSubjectId_TermId",
+            schema: "students",
+            table: "subject_term_levels",
+            columns: new[] { "GradeSubjectId", "TermId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_term_levels_MasteryLevelId",
+            schema: "students",
+            table: "subject_term_levels",
+            column: "MasteryLevelId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_subject_term_levels_StudentId_TermId",
+            schema: "students",
+            table: "subject_term_levels",
+            columns: new[] { "StudentId", "TermId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_year_results_EnrolmentId",
+            schema: "students",
+            table: "year_results",
+            column: "EnrolmentId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_year_results_GeneralGradeId",
+            schema: "students",
+            table: "year_results",
+            column: "GeneralGradeId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_year_results_StudentId_AcademicYearId",
+            schema: "students",
+            table: "year_results",
+            columns: new[] { "StudentId", "AcademicYearId" },
+            unique: true);
     }
 
     /// <inheritdoc />
@@ -441,10 +691,6 @@ internal partial class _20261209174944_StudentsInitial : Migration
     {
         migrationBuilder.DropTable(
             name: "education_levels",
-            schema: "students");
-
-        migrationBuilder.DropTable(
-            name: "enrolments",
             schema: "students");
 
         migrationBuilder.DropTable(
@@ -457,6 +703,30 @@ internal partial class _20261209174944_StudentsInitial : Migration
 
         migrationBuilder.DropTable(
             name: "student_relatives",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "subject_scores",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "subject_term_levels",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "year_results",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "mastery_levels",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "enrolments",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "general_grades",
             schema: "students");
 
         migrationBuilder.DropTable(

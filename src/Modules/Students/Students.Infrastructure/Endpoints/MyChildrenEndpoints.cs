@@ -28,6 +28,11 @@ internal sealed class MyChildrenEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetMyChildQuery(id), ct)))
             .WithName("Students.MyChild");
 
+        g.MapGet("/{id:guid}/results", async (Guid id, [Microsoft.AspNetCore.Mvc.FromQuery] Guid? academicYearId,
+                IQueryHandler<GetMyChildResultsQuery, IReadOnlyList<Contracts.Scores.YearResults>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetMyChildResultsQuery(id, academicYearId), ct)))
+            .WithName("Students.MyChildResults");
+
         g.MapGet("/{id:guid}/photo", async (Guid id, HttpContext http, IQueryHandler<GetMyChildPhotoQuery, StudentPhoto> h, CancellationToken ct) =>
             {
                 Result<StudentPhoto> result = await h.HandleAsync(new GetMyChildPhotoQuery(id), ct);

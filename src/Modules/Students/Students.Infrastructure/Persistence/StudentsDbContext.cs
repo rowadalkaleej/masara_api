@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Students.Domain.Enrolments;
 using Students.Domain.Families;
 using Students.Domain.Lists;
+using Students.Domain.Scores;
 using Students.Domain.Students;
 
 namespace Students.Infrastructure.Persistence;
@@ -25,6 +26,11 @@ internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> opti
     public DbSet<Family> Families => Set<Family>();
     public DbSet<StudentRelative> Relatives => Set<StudentRelative>();
     public DbSet<Enrolment> Enrolments => Set<Enrolment>();
+    public DbSet<MasteryLevel> MasteryLevels => Set<MasteryLevel>();
+    public DbSet<GeneralGrade> GeneralGrades => Set<GeneralGrade>();
+    public DbSet<SubjectScore> Scores => Set<SubjectScore>();
+    public DbSet<SubjectTermLevel> TermLevels => Set<SubjectTermLevel>();
+    public DbSet<YearResult> YearResults => Set<YearResult>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

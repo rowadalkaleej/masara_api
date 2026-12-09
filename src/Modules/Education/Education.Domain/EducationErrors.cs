@@ -19,6 +19,7 @@ internal static class EducationErrors
     public static readonly Error GradeSubjectTermInvalid = Error.BadRequest("education.grade_subjects.term_invalid", "Choose a regular term of a year that is not archived.");
     public static readonly Error TermInUse = Error.Conflict("education.terms.in_use", "Grade subjects or teaching assignments start or end in this term.");
     public static readonly Error GradeSubjectInvalid = Error.BadRequest("education.grade_subjects.invalid", "The grade, subject or program does not exist or is inactive.");
+    public static readonly Error GradeSubjectNotFound = Error.NotFound("education.grade_subjects.not_found", "The grade subject was not found.");
 
     public static readonly Error FacilityNotFound = Error.NotFound("education.facilities.not_found", "The facility was not found.");
     public static readonly Error FacilityCodeTaken = Error.Conflict("education.facilities.code_taken", "Another facility of this branch uses this code.");

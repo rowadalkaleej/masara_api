@@ -37,6 +37,10 @@ public interface IEducationDirectory
     /// starts and ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
     /// subjects are the subjects of the student's grade on a date.</summary>
     Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default);
+
+    /// <summary>The scales of grade subjects (students plan S15), with the layout a student of
+    /// <paramref name="programId"/> uses (subject, then programme, then grade; G4).</summary>
+    Task<IReadOnlyList<Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default);
 }
 
 public sealed record GradeSubjectSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement);

@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209174944_StudentsInitial";
+    public override string LastMigrationId => "20261209181533_StudentsInitial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -488,6 +488,82 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("education_levels", "students");
             });
 
+        modelBuilder.Entity("Students.Domain.Lists.GeneralGrade", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<decimal>("MinPercent")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("numeric(5,2)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<decimal>("Points")
+                    .HasPrecision(4, 2)
+                    .HasColumnType("numeric(4,2)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.ToTable("general_grades", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Lists.MasteryLevel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<decimal>("MinPercent")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("numeric(5,2)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.ToTable("mastery_levels", "students");
+            });
+
         modelBuilder.Entity("Students.Domain.Lists.Nationality", b =>
             {
                 b.Property<Guid>("Id")
@@ -521,6 +597,216 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("nationalities", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Scores.SubjectScore", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ApprovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ComponentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("EnrolmentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("EnteredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("EnteredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeSubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsAbsent")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsExempt")
+                    .HasColumnType("boolean");
+
+                b.Property<decimal?>("Mark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TermId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GradeSubjectId", "TermId");
+
+                b.HasIndex("StudentId", "TermId");
+
+                b.HasIndex("EnrolmentId", "GradeSubjectId", "ComponentId")
+                    .IsUnique();
+
+                b.ToTable("subject_scores", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Scores.SubjectTermLevel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ApprovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("EnrolmentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("EnteredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("EnteredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeSubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("MasteryLevelId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Period")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TermId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MasteryLevelId");
+
+                b.HasIndex("GradeSubjectId", "TermId");
+
+                b.HasIndex("StudentId", "TermId");
+
+                b.HasIndex("EnrolmentId", "GradeSubjectId", "TermId", "Period")
+                    .IsUnique();
+
+                b.ToTable("subject_term_levels", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Scores.YearResult", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ApprovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AttendanceNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<decimal?>("Average")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("numeric(5,2)");
+
+                b.Property<decimal?>("ConductMark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<Guid>("EnrolmentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("GeneralGradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("GeneralNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<decimal?>("Gpa")
+                    .HasPrecision(4, 2)
+                    .HasColumnType("numeric(4,2)");
+
+                b.Property<DateOnly?>("IssuedOn")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<short?>("Result")
+                    .HasColumnType("smallint");
+
+                b.Property<int?>("Session")
+                    .HasColumnType("integer");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("TotalWeighted")
+                    .HasPrecision(8, 2)
+                    .HasColumnType("numeric(8,2)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("EnrolmentId");
+
+                b.HasIndex("GeneralGradeId");
+
+                b.HasIndex("StudentId", "AcademicYearId")
+                    .IsUnique();
+
+                b.ToTable("year_results", "students");
             });
 
         modelBuilder.Entity("Students.Domain.Students.Student", b =>
@@ -943,6 +1229,61 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("RelativeStudentId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Scores.SubjectScore", b =>
+            {
+                b.HasOne("Students.Domain.Enrolments.Enrolment", null)
+                    .WithMany()
+                    .HasForeignKey("EnrolmentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Scores.SubjectTermLevel", b =>
+            {
+                b.HasOne("Students.Domain.Enrolments.Enrolment", null)
+                    .WithMany()
+                    .HasForeignKey("EnrolmentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Students.Domain.Lists.MasteryLevel", null)
+                    .WithMany()
+                    .HasForeignKey("MasteryLevelId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Scores.YearResult", b =>
+            {
+                b.HasOne("Students.Domain.Enrolments.Enrolment", null)
+                    .WithMany()
+                    .HasForeignKey("EnrolmentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Students.Domain.Lists.GeneralGrade", null)
+                    .WithMany()
+                    .HasForeignKey("GeneralGradeId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne("Students.Domain.Students.Student", null)
                     .WithMany()

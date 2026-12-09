@@ -41,3 +41,7 @@ public sealed record GetMyChildQuery(Guid StudentId) : IQuery<MyChildDetails>;
 
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
 public sealed record GetMyChildPhotoQuery(Guid StudentId) : IQuery<StudentPhoto>;
+
+/// <summary>Published results only (S16), newest year first.</summary>
+[RequiresPermission(StudentsPermissions.MyChildrenView)]
+public sealed record GetMyChildResultsQuery(Guid StudentId, Guid? AcademicYearId) : IQuery<IReadOnlyList<Scores.YearResults>>;

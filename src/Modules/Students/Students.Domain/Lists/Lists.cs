@@ -27,3 +27,30 @@ internal sealed class EducationLevel : IAuditable
     public int Sequence { get; set; }
     public bool IsActive { get; set; } = true;
 }
+
+/// <summary>A mastery level of the term result notice (layout C), with the percent band printed on it.</summary>
+internal sealed class MasteryLevel : IAuditable
+{
+    public Guid Id { get; init; }
+    public string Code { get; init; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+
+    /// <summary>The band's lower bound; the band runs up to the next level's bound.</summary>
+    public decimal MinPercent { get; set; }
+
+    public int Sequence { get; set; }
+}
+
+/// <summary>A general grade of the certificate (ممتاز, جيد جداً, …), chosen by the year average; <c>Points</c> is
+/// the grading of layout A.</summary>
+internal sealed class GeneralGrade : IAuditable
+{
+    public Guid Id { get; init; }
+    public string Code { get; init; } = string.Empty;
+    public string NameAr { get; set; } = string.Empty;
+    public string NameEn { get; set; } = string.Empty;
+    public decimal MinPercent { get; set; }
+    public decimal Points { get; set; }
+    public int Sequence { get; set; }
+}
