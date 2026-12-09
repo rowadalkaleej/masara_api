@@ -20,6 +20,9 @@ internal static class MeMapping
 {
     public static MeResponse ToMe(this ApplicationUser u) => new(
         u.Id, u.FullName, u.Email ?? string.Empty, u.PhoneNumber, u.PreferredLanguage, u.ProfileImageKey != null, u.MustChangePassword, u.FullNameEn);
+
+    public static MyContact ToContact(this ApplicationUser u) => new(
+        u.Email ?? string.Empty, u.EmailConfirmed, u.PhoneNumber, u.AlternatePhone, u.HomePhone, u.WorkPhone, u.Address.ToFields());
 }
 
 internal sealed class UpdateMeHandler(IdentityModuleDbContext db, ICurrentUser currentUser) : ICommandHandler<UpdateMeCommand, MeResponse>
@@ -32,10 +35,74 @@ internal sealed class UpdateMeHandler(IdentityModuleDbContext db, ICurrentUser c
             return IdentityErrors.UserNotFound;
         }
 
+        // A parent's phone is their sign-in name: it changes only with a code (students plan, ST6).
+        string? phone = SharedKernel.People.PhoneNumbers.Normalize(command.PhoneNumber) ?? command.PhoneNumber?.Trim();
+        if (!string.Equals(phone, user.PhoneNumber, StringComparison.Ordinal))
+        {
+            if (await ParentAccounts.IsParentAsync(db, user.Id, ct))
+            {
+                return IdentityErrors.PhoneChangeNeedsCode;
+            }
+
+            if (await UserUniqueness.CheckAsync(db, user.Id, command.PhoneNumber, null, ct) is { } taken)
+            {
+                return taken;
+            }
+        }
+
         user.UpdateProfile(command.FullName, command.PhoneNumber, command.PreferredLanguage);
         user.SetFullNameEn(command.FullNameEn);
         await db.SaveChangesAsync(ct);
         return user.ToMe();
+    }
+}
+
+internal sealed class GetMyContactHandler(IdentityModuleDbContext db, ICurrentUser currentUser) : IQueryHandler<GetMyContactQuery, MyContact>
+{
+    public async Task<Result<MyContact>> HandleAsync(GetMyContactQuery query, CancellationToken ct = default) =>
+        await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == currentUser.UserId, ct) is { } user
+            ? user.ToContact()
+            : IdentityErrors.UserNotFound;
+}
+
+/// <summary>A parent (or any holder of <c>identity.my_contact.update</c>) edits their own email, extra phones and
+/// address (S7). A new email is unconfirmed, as after an administrator's change.</summary>
+internal sealed class UpdateMyContactHandler(IdentityModuleDbContext db, ICurrentUser currentUser)
+    : ICommandHandler<UpdateMyContactCommand, MyContact>
+{
+    public async Task<Result<MyContact>> HandleAsync(UpdateMyContactCommand command, CancellationToken ct = default)
+    {
+        if (await db.Users.SingleOrDefaultAsync(u => u.Id == currentUser.UserId, ct) is not { } user)
+        {
+            return IdentityErrors.UserNotFound;
+        }
+
+        string? email = command.Email?.Trim();
+        bool emailChanged = email is { Length: > 0 } && !string.Equals(ApplicationUser.NormalizeEmail(email), user.NormalizedEmail, StringComparison.Ordinal);
+        if (emailChanged && await db.Users.AnyAsync(u => u.NormalizedEmail == ApplicationUser.NormalizeEmail(email!) && u.Id != user.Id, ct))
+        {
+            return IdentityErrors.EmailTaken;
+        }
+
+        if (emailChanged)
+        {
+            user.ChangeEmail(email!);
+        }
+
+        user.SetContact(command.AlternatePhone, command.HomePhone, command.WorkPhone, command.Address?.ToAddress());
+        await db.SaveChangesAsync(ct);
+        return user.ToContact();
+    }
+}
+
+internal sealed class UpdateMyContactValidator : AbstractValidator<UpdateMyContactCommand>
+{
+    public UpdateMyContactValidator()
+    {
+        RuleFor(c => c.Email).EmailAddress().MaximumLength(ApplicationUser.EmailMaxLength).When(c => !string.IsNullOrWhiteSpace(c.Email));
+        RuleForEach(c => new[] { c.AlternatePhone, c.HomePhone, c.WorkPhone }).MaximumLength(ApplicationUser.PhoneMaxLength).OverridePropertyName("Phone");
+        RuleFor(c => c.Address).Must(a => a is null || a.ToAddress().FirstInvalidPart() is null)
+            .WithErrorCode("validation.address_invalid").WithMessage("The national address has a part in the wrong format.");
     }
 }
 

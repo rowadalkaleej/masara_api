@@ -64,11 +64,24 @@ internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accou
         return guardian;
     }
 
-    /// <summary>Gives or removes the Parent role so it matches the user's links.</summary>
+    /// <summary>Gives or removes the Parent role so it matches the user's links: only links with access to an
+    /// applicant or active student count, so sign-in ends once every child has left (R1).</summary>
     public async Task SyncAccessAsync(Guid userId, CancellationToken ct)
     {
-        bool any = await db.Guardians.AnyAsync(g => g.UserId == userId && g.HasAccess, ct);
+        bool any = await db.Guardians.Where(g => g.UserId == userId && g.HasAccess)
+            .Join(db.Students, g => g.StudentId, s => s.Id, (g, s) => s.Status)
+            .AnyAsync(s => s == StudentStatus.Applicant || s == StudentStatus.Active, ct);
         _ = await accounts.SetAccessAsync(userId, any, ct);
+    }
+
+    /// <summary>Re-checks the access of every guardian of a student whose status changed.</summary>
+    public async Task SyncStudentGuardiansAsync(Guid studentId, CancellationToken ct)
+    {
+        List<Guid> users = await db.Guardians.Where(g => g.StudentId == studentId && g.HasAccess).Select(g => g.UserId).ToListAsync(ct);
+        foreach (Guid userId in users)
+        {
+            await SyncAccessAsync(userId, ct);
+        }
     }
 
     /// <summary>A student with no family joins the family of the parent's other children, or starts one.</summary>

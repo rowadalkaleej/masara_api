@@ -24,6 +24,11 @@ internal sealed class AuthEndpoints : IEndpoint
             .RequireRateLimiting(RateLimitPolicies.AuthLogin)
             .WithName("Identity.Login");
 
+        group.MapPost("/login/phone", LoginWithPhoneAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthLogin)
+            .WithName("Identity.LoginWithPhone");
+
         group.MapPost("/refresh", RefreshAsync)
             .AllowAnonymous()
             .RequireRateLimiting(RateLimitPolicies.AuthRefresh)
@@ -91,6 +96,8 @@ internal sealed class AuthEndpoints : IEndpoint
 
     internal sealed record LoginRequest(string? Email, string? Password);
 
+    internal sealed record PhoneLoginRequest(string? Phone, string? Password);
+
     private static async Task<IResult> LoginAsync(
         [FromBody] LoginRequest request,
         HttpContext http,
@@ -99,6 +106,17 @@ internal sealed class AuthEndpoints : IEndpoint
     {
         Result<IssuedSession> result = await handler.HandleAsync(
             new LoginCommand(request.Email ?? string.Empty, request.Password ?? string.Empty, Client(http)), ct);
+        return Respond(http, result);
+    }
+
+    private static async Task<IResult> LoginWithPhoneAsync(
+        [FromBody] PhoneLoginRequest request,
+        HttpContext http,
+        [FromServices] ICommandHandler<LoginWithPhoneCommand, IssuedSession> handler,
+        CancellationToken ct)
+    {
+        Result<IssuedSession> result = await handler.HandleAsync(
+            new LoginWithPhoneCommand(request.Phone ?? string.Empty, request.Password ?? string.Empty, Client(http)), ct);
         return Respond(http, result);
     }
 

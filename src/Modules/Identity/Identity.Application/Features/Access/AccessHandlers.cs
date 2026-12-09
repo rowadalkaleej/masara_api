@@ -127,6 +127,11 @@ internal sealed class AssignRoleHandler(
             return IdentityErrors.RoleInactive;
         }
 
+        if (role.IsSystemManaged)
+        {
+            return IdentityErrors.RoleSystemManaged;
+        }
+
         (ScopeType scopeType, Guid? scopeId) = role.Level switch
         {
             ScopeType.Platform => (ScopeType.Platform, (Guid?)null),
@@ -184,6 +189,11 @@ internal sealed class UnassignRoleHandler(
         }
 
         Role role = await db.Roles.Include(r => r.Permissions).SingleAsync(r => r.Id == assignment.RoleId, ct);
+        if (role.IsSystemManaged)
+        {
+            return IdentityErrors.RoleSystemManaged;
+        }
+
         if (!await AccessQueries.MayDelegateAsync(scope, catalog, role, assignment.ScopeType, assignment.ScopeId, ct))
         {
             return IdentityErrors.DelegationExceedsScope;

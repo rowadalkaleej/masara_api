@@ -8,6 +8,7 @@ using Education.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SharedKernel;
+using Students.Application.Features.Families;
 using Students.Contracts;
 using Students.Contracts.Students;
 using Students.Domain;
@@ -217,7 +218,7 @@ internal sealed class UpdateStudentHandler(StudentsDbContext db, StudentAccess a
     }
 }
 
-internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAccess access, StudentReads reads, TimeProvider clock)
+internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAccess access, StudentReads reads, GuardianWrites guardians, TimeProvider clock)
     : ICommandHandler<SetStudentStatusCommand, StudentDetails>
 {
     public async Task<Result<StudentDetails>> HandleAsync(SetStudentStatusCommand command, CancellationToken ct = default)
@@ -233,6 +234,7 @@ internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAcces
             student.SetStatus(status);
             db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, "status"));
             await db.SaveChangesAsync(ct);
+            await guardians.SyncStudentGuardiansAsync(student.Id, ct);
         }
 
         return await reads.DetailsAsync(student, ct);

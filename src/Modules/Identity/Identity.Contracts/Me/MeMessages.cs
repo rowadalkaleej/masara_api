@@ -44,3 +44,16 @@ public sealed record ListMySessionsQuery : IQuery<IReadOnlyList<Users.SessionIte
 
 /// <summary>End one of the caller's own sessions, for example on a lost device.</summary>
 public sealed record RevokeMySessionCommand(Guid SessionId) : ICommand;
+
+/// <summary>The signed-in user's contact details (students plan S7). The phone is the parents' sign-in name: it is
+/// shown here and changed only with a code sent to the new phone.</summary>
+public sealed record MyContact(
+    string Email, bool EmailConfirmed, string? Phone, string? AlternatePhone, string? HomePhone, string? WorkPhone, Users.AddressFields Address);
+
+[BuildingBlocks.Scope.RequiresPermission(IdentityPermissions.MyContactUpdate)]
+public sealed record GetMyContactQuery : IQuery<MyContact>;
+
+/// <summary>Changes the email (unconfirmed after the change), the extra phones and the address.</summary>
+[BuildingBlocks.Scope.RequiresPermission(IdentityPermissions.MyContactUpdate)]
+public sealed record UpdateMyContactCommand(string? Email, string? AlternatePhone, string? HomePhone, string? WorkPhone, Users.AddressFields? Address)
+    : ICommand<MyContact>;

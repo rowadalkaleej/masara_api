@@ -6,6 +6,7 @@ using Education.Contracts;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Families;
 using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Enrolments;
@@ -129,7 +130,7 @@ internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess a
     }
 }
 
-internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, TimeProvider clock)
+internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, GuardianWrites guardians, TimeProvider clock)
     : ICommandHandler<WithdrawEnrolmentCommand, EnrolmentItem>
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(WithdrawEnrolmentCommand command, CancellationToken ct = default)
@@ -157,6 +158,7 @@ internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAcce
         student.SetStatus(StudentStatus.Withdrawn);
         db.Outbox().Enqueue(new StudentWithdrawn(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, current.Id));
         await db.SaveChangesAsync(ct);
+        await guardians.SyncStudentGuardiansAsync(student.Id, ct);
         return await reads.ItemAsync(current, ct);
     }
 }

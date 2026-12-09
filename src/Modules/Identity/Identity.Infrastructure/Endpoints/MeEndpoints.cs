@@ -1,6 +1,8 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
+using BuildingBlocks.Web.Authorization;
 using BuildingBlocks.Web.Results;
+using Identity.Contracts;
 using Identity.Contracts.Me;
 using Identity.Domain;
 using Identity.Contracts.Users;
@@ -50,6 +52,16 @@ internal sealed class MeEndpoints : IEndpoint
         group.MapDelete("/image", async (ICommandHandler<RemoveMyImageCommand, MeResponse> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new RemoveMyImageCommand(), ct)))
             .WithName("Identity.RemoveMyImage");
+
+        group.MapGet("/contact", async (IQueryHandler<GetMyContactQuery, MyContact> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(new GetMyContactQuery(), ct)))
+            .RequirePermission(IdentityPermissions.MyContactUpdate)
+            .WithName("Identity.GetMyContact");
+
+        group.MapPut("/contact", async ([FromBody] UpdateMyContactCommand body, ICommandHandler<UpdateMyContactCommand, MyContact> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(body, ct)))
+            .RequirePermission(IdentityPermissions.MyContactUpdate)
+            .WithName("Identity.UpdateMyContact");
 
         group.MapGet("/sessions", async (IQueryHandler<ListMySessionsQuery, IReadOnlyList<SessionItem>> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new ListMySessionsQuery(), ct)))

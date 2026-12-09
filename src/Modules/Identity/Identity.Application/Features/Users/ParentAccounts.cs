@@ -192,6 +192,10 @@ internal sealed class ParentAccounts(
         return Result.Success();
     }
 
+    /// <summary>Whether the user holds the Parent role.</summary>
+    public static async Task<bool> IsParentAsync(IdentityModuleDbContext db, Guid userId, CancellationToken ct) =>
+        await db.Assignments.AnyAsync(a => a.UserId == userId && db.Roles.Any(r => r.Id == a.RoleId && r.SystemKey == ParentRole.SystemKey), ct);
+
     private async Task GrantAsync(ApplicationUser user, DateTimeOffset now, CancellationToken ct)
     {
         Guid roleId = await ParentRoleIdAsync(ct);

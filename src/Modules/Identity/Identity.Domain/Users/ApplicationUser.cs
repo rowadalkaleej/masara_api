@@ -203,6 +203,15 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
         PhoneNumber = NormalizedPhone ?? (string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim());
     }
 
+    /// <summary>The contact details a user edits themselves (students plan S7): extra phones and the address.</summary>
+    public void SetContact(string? alternatePhone, string? homePhone, string? workPhone, NationalAddress? address)
+    {
+        AlternatePhone = Clean(alternatePhone);
+        HomePhone = Clean(homePhone);
+        WorkPhone = Clean(workPhone);
+        Address = (address ?? NationalAddress.Empty).Clean();
+    }
+
     /// <summary>Sets the person fields. When the four-part names are given, the display names follow them.</summary>
     public void SetPerson(PersonDetails p)
     {

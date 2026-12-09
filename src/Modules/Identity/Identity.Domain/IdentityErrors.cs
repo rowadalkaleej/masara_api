@@ -81,6 +81,8 @@ internal static class IdentityErrors
     public static readonly Error NationalIdTaken =
         Error.Conflict("identity.users.national_id_taken", "Another user has this ID number.");
 
+    public static readonly Error RoleSystemManaged = Error.Conflict("identity.roles.system_managed", "The Parent role is given and removed with the student's guardians.");
+    public static readonly Error PhoneChangeNeedsCode = Error.Conflict("identity.me.phone_change_needs_code", "Your phone is your sign-in name: change it with the code sent to the new phone.");
     public static readonly Error ParentContactRequired =
         Error.BadRequest("identity.parents.contact_required", "A parent needs a valid email and a valid phone number.");
 

@@ -125,6 +125,11 @@ internal sealed class CreateUserHandler(
             return IdentityErrors.RoleInactive;
         }
 
+        if (role.IsSystemManaged)
+        {
+            return IdentityErrors.RoleSystemManaged;
+        }
+
         (ScopeType scopeType, Guid? scopeId) = role.Level switch
         {
             ScopeType.Platform => (ScopeType.Platform, (Guid?)null),

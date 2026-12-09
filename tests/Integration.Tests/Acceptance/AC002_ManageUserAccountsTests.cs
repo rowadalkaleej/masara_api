@@ -35,7 +35,8 @@ public sealed class AC002_ManageUserAccountsTests(ApiFactory factory) : Acceptan
         Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
 
         JsonElement found = await (await ahmed.GetAsync(TestApi.Url($"/api/v1/identity/users?search=dosari&branchId={Dammam}"))).ReadAsync<JsonElement>();
-        Assert.Equal("0501234567", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("phoneNumber").GetString());
+        // Phones are stored in E.164 (students plan F2: the phone is a sign-in name).
+        Assert.Equal("+966501234567", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("phoneNumber").GetString());
     }
 
     [Fact]
