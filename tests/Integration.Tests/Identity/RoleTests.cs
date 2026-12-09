@@ -70,16 +70,19 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CompanyAdministrator_HoldsNoPlatformPermission()
+    public async Task OrganizationAdministrator_IsAPlatformRole_ThatEditsGlobalSettings()
     {
         using HttpClient admin = await factory.SignInAsAdminAsync();
-        Guid companyAdmin = await factory.RoleIdAsync("company_admin");
+        Guid organizationAdmin = await factory.RoleIdAsync("company_admin");
 
-        JsonElement role = await (await admin.GetAsync(TestApi.Url($"{Roles}/{companyAdmin}"))).ReadAsync<JsonElement>();
+        JsonElement role = await (await admin.GetAsync(TestApi.Url($"{Roles}/{organizationAdmin}"))).ReadAsync<JsonElement>();
 
         string[] codes = [.. role.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()!)];
+        Assert.Equal("platform", role.GetProperty("level").GetString());
+        Assert.Equal("Organization Administrator", role.GetProperty("nameEn").GetString());
         Assert.Contains("identity.roles.manage", codes);
-        Assert.DoesNotContain("configuration.settings.update_global", codes);
+        Assert.Contains("configuration.settings.update_global", codes);
+        Assert.Contains("education.structure.manage", codes);
     }
 
     [Fact]
@@ -88,7 +91,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient admin = await factory.SignInAsAdminAsync();
 
         HttpResponseMessage created = await CreateAsync(admin, "Therapist", "branch", ["identity.users.view"]);
-        HttpResponseMessage duplicate = await CreateAsync(admin, " therapist ", "company", []);
+        HttpResponseMessage duplicate = await CreateAsync(admin, " therapist ", "platform", []);
 
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         JsonElement body = await created.ReadAsync<JsonElement>();
@@ -99,17 +102,17 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task BranchRole_CannotHoldACompanyLevelPermission_NorAnUnknownOne()
+    public async Task BranchRole_CannotHoldAPlatformLevelPermission_NorAnUnknownOne()
     {
         using HttpClient admin = await factory.SignInAsAdminAsync();
 
         HttpResponseMessage level = await CreateAsync(admin, "Too much", "branch", ["identity.roles.manage"]);
         HttpResponseMessage unknown = await CreateAsync(admin, "Typo", "branch", ["identity.users.veiw"]);
-        HttpResponseMessage platform = await CreateAsync(admin, "Platform-ish", "platform", []);
+        HttpResponseMessage company = await CreateAsync(admin, "Company-ish", "company", []);
 
         Assert.Equal("identity.roles.permission_level", await level.CodeAsync());
         Assert.Equal("identity.roles.permission_unknown", await unknown.CodeAsync());
-        Assert.Equal(HttpStatusCode.BadRequest, platform.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, company.StatusCode);
     }
 
     [Fact]
@@ -162,29 +165,29 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient admin = await factory.SignInAsAdminAsync();
         JsonElement role = await (await CreateAsync(admin, "Driver", "branch", [])).ReadAsync<JsonElement>();
         string id = role.GetProperty("id").GetString()!;
-        Guid companyAdmin = await factory.RoleIdAsync("company_admin");
+        Guid organizationAdmin = await factory.RoleIdAsync("company_admin");
         Guid platformAdmin = await factory.RoleIdAsync("platform_admin");
 
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsync(TestApi.Url($"{Roles}/{id}/deactivate"), null)).StatusCode);
         JsonElement inactive = await (await admin.GetAsync(TestApi.Url($"{Roles}?status=inactive"))).ReadAsync<JsonElement>();
         Assert.Equal(id, Assert.Single(inactive.GetProperty("items").EnumerateArray()).GetProperty("id").GetString());
 
-        HttpResponseMessage protectedRole = await admin.PostAsync(TestApi.Url($"{Roles}/{companyAdmin}/deactivate"), null);
+        HttpResponseMessage protectedRole = await admin.PostAsync(TestApi.Url($"{Roles}/{organizationAdmin}/deactivate"), null);
         Assert.Equal("identity.roles.cannot_deactivate", await protectedRole.CodeAsync());
         HttpResponseMessage locked = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{platformAdmin}/permissions"), new { permissions = Array.Empty<string>() });
         Assert.Equal("identity.roles.system_locked", await locked.CodeAsync());
-        HttpResponseMessage companyLocked = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{companyAdmin}/permissions"), new { permissions = Array.Empty<string>() });
-        Assert.Equal("identity.roles.system_locked", await companyLocked.CodeAsync());
-        HttpResponseMessage rename = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{companyAdmin}"), new { nameAr = "س", nameEn = "Boss" });
+        HttpResponseMessage organizationLocked = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{organizationAdmin}/permissions"), new { permissions = Array.Empty<string>() });
+        Assert.Equal("identity.roles.system_locked", await organizationLocked.CodeAsync());
+        HttpResponseMessage rename = await admin.PutAsJsonAsync(TestApi.Url($"{Roles}/{organizationAdmin}"), new { nameAr = "س", nameEn = "Boss" });
         Assert.Equal("identity.roles.system_locked", await rename.CodeAsync());
     }
 
     [Fact]
-    public async Task RolePermissions_AreLimitedToWhatTheEditorHoldsCompanyWide_NotInTheirBranch()
+    public async Task RolePermissions_AreLimitedToWhatTheEditorHoldsOrganizationWide_NotInTheirBranch()
     {
-        // Sara manages company roles, and holds "create users" only as Riyadh's branch manager.
+        // Sara manages roles organization-wide, and holds "create users" only as Riyadh's branch manager.
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
-        string curator = (await (await CreateAsync(ahmed, "Role curator", "company", CuratorPermissions)).ReadAsync<JsonElement>())
+        string curator = (await (await CreateAsync(ahmed, "Role curator", "platform", CuratorPermissions)).ReadAsync<JsonElement>())
             .GetProperty("id").GetString()!;
         Guid saraId = await factory.UserIdAsync(ApiFactory.Sara);
         HttpResponseMessage assigned = await ahmed.PostAsJsonAsync(

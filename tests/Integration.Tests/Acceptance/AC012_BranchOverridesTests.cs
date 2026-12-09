@@ -3,15 +3,15 @@ using System.Text.Json;
 
 namespace Integration.Tests.Acceptance;
 
-/// <summary>AC-012: branch administrators can override permitted company settings.</summary>
+/// <summary>AC-012: branch administrators can override permitted global settings.</summary>
 public sealed class AC012_BranchOverridesTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     [Fact]
-    public async Task Sara_OverridesRiyadh_ButNotACompanyOnlySetting()
+    public async Task Sara_OverridesRiyadh_ButNotAGlobalOnlySetting()
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
-        await SetAsync(ahmed, "localization.weekStartDay/company", "sunday");
+        await SetAsync(ahmed, "localization.weekStartDay/global", "sunday");
 
         HttpResponseMessage set = await SetAsync(sara, $"localization.weekStartDay/branches/{Riyadh}", "saturday");
         JsonElement row = await set.ReadAsync<JsonElement>();
@@ -19,8 +19,8 @@ public sealed class AC012_BranchOverridesTests(ApiFactory factory) : AcceptanceB
         Assert.Equal("branch", row.GetProperty("source").GetString());
         Assert.Equal("saturday", await EffectiveAsync(sara, Riyadh, "localization.weekStartDay"));
 
-        HttpResponseMessage companyOnly = await SetAsync(sara, $"security.lockout.maxFailedAttempts/branches/{Riyadh}", 4);
-        Assert.Equal(HttpStatusCode.Conflict, companyOnly.StatusCode);
+        HttpResponseMessage globalOnly = await SetAsync(sara, $"security.lockout.maxFailedAttempts/branches/{Riyadh}", 4);
+        Assert.Equal(HttpStatusCode.Conflict, globalOnly.StatusCode);
     }
 
     [Fact]

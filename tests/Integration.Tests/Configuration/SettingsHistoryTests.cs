@@ -50,7 +50,7 @@ public sealed class SettingsHistoryTests(ApiFactory factory) : IAsyncLifetime
     {
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
 
-        HttpResponseMessage set = await PutAsync(ahmed, $"{Api}/settings/{TestSettings.Secret}/company", "s3cret-value");
+        HttpResponseMessage set = await PutAsync(ahmed, $"{Api}/settings/{TestSettings.Secret}/global", "s3cret-value");
         JsonElement row = await set.ReadAsync<JsonElement>();
         Assert.Equal(HttpStatusCode.OK, set.StatusCode);
         Assert.Equal(JsonValueKind.Null, row.GetProperty("value").ValueKind);
@@ -66,13 +66,13 @@ public sealed class SettingsHistoryTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ABranchManager_SeesGlobalCompanyAndTheirBranches_Only()
+    public async Task ABranchManager_SeesGlobalAndTheirBranches_Only()
     {
         Guid riyadh = await factory.BranchIdAsync("RUH");
         Guid jeddah = await factory.BranchIdAsync("JED");
         Guid dammam = await factory.BranchIdAsync("DMM");
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
-        await PutAsync(ahmed, $"{Api}/settings/{Language}/company", "en");
+        await PutAsync(ahmed, $"{Api}/settings/{Language}/global", "en");
         foreach (Guid branch in new[] { riyadh, jeddah, dammam })
         {
             await PutAsync(ahmed, $"{Api}/settings/{Language}/branches/{branch}", "ar");
@@ -99,12 +99,12 @@ public sealed class SettingsHistoryTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
         using HttpClient admin = await factory.SignInAsAdminAsync();
         await PutAsync(ahmed, $"{Api}/settings/{Language}/branches/{riyadh}", "en");
-        await PutAsync(ahmed, $"{Api}/settings/security.lockout.maxFailedAttempts/company", 4);
+        await PutAsync(ahmed, $"{Api}/settings/security.lockout.maxFailedAttempts/global", 4);
         await PutAsync(admin, $"{Api}/settings/security.lockout.maxFailedAttempts/global", 6);
         Guid ahmedId = await factory.UserIdAsync(ApiFactory.Ahmed);
 
         Assert.Equal(2, await CountAsync(ahmed, "category=security"));
-        Assert.Equal(1, await CountAsync(ahmed, "category=security&level=company"));
+        Assert.Equal(2, await CountAsync(ahmed, "category=security&level=global"));
         Assert.Equal(1, await CountAsync(ahmed, $"level=branch&branchId={riyadh}"));
         Assert.Equal(2, await CountAsync(ahmed, $"userId={ahmedId}"));
         Assert.Equal(1, await CountAsync(ahmed, $"userId={ahmedId}&category=localization"));

@@ -61,7 +61,7 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Manager_MustBeAnActiveUser_AndOnlyBranchManagersOfTheCompanyMaySetIt()
+    public async Task Manager_MustBeAnActiveUser_AndOnlyBranchManagersMaySetIt()
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
@@ -122,7 +122,7 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
     }
 
     [Fact]
-    public async Task Overview_CountsBranchesAndStaff_ForCompanyWideUsersOnly()
+    public async Task Overview_CountsBranchesAndStaff_ForOrganizationWideUsersOnly()
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
@@ -144,7 +144,7 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
 
         HttpResponseMessage denied = await sara.GetAsync(TestApi.Url("/api/v1/organization/overview"));
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-        Assert.Equal("organization.overview.company_wide_only", await denied.CodeAsync());
+        Assert.Equal("organization.overview.organization_wide_only", await denied.CodeAsync());
     }
 
     private Task<HttpClient> AhmedAsync() => factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);

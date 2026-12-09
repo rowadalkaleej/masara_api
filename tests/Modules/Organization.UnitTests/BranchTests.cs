@@ -19,16 +19,16 @@ public class BranchTests
     [Fact]
     public void Create_StoresTheCodeUpperCased_AndRefusesAnInvalidOne()
     {
-        var branch = Branch.Create(Guid.NewGuid(), " mkk-2 ", "فرع مكة", "Makkah", "Makkah", Now);
+        var branch = Branch.Create(" mkk-2 ", "فرع مكة", "Makkah", "Makkah", Now);
 
         Assert.Equal("MKK-2", branch.Code);
-        Assert.Throws<ArgumentException>(() => Branch.Create(Guid.NewGuid(), "a b", "x", "x", "x", Now));
+        Assert.Throws<ArgumentException>(() => Branch.Create("a b", "x", "x", "x", Now));
     }
 
     [Fact]
     public void DeactivateAndActivate_AreIdempotent_AndKeepWhoDeactivated()
     {
-        var branch = Branch.Create(Guid.NewGuid(), "JED", "فرع جدة", "Jeddah", "Jeddah", Now);
+        var branch = Branch.Create("JED", "فرع جدة", "Jeddah", "Jeddah", Now);
         var admin = Guid.NewGuid();
 
         Assert.True(branch.Deactivate(admin, Now));
@@ -44,7 +44,7 @@ public class BranchTests
     [Fact]
     public void Update_TrimsAndClearsBlankContactFields()
     {
-        var branch = Branch.Create(Guid.NewGuid(), "DMM", "فرع الدمام", "Dammam", "Dammam", Now);
+        var branch = Branch.Create("DMM", "فرع الدمام", "Dammam", "Dammam", Now);
 
         branch.Update(" فرع ", " Dammam East ", " Khobar ", "  ", " 0130000000 ", null);
 

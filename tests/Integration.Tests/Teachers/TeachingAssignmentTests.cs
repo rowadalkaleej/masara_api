@@ -32,7 +32,7 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
     private static string D(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A year whose second term is the current one, Grade 1 with Math and Science, Grade 2 with Math,
-    /// Riyadh offering Grade 1 with groups A and B, and three teachers.</summary>
+    /// Riyadh with Grade 1 groups A and B, and three teachers.</summary>
     private sealed record World(
         Guid Year, Guid T1, Guid T2, Guid T3, Guid G1, Guid G2, Guid Math, Guid Science, Guid Art,
         Guid G1Math, Guid G1Science, Guid G2Math, Guid GroupA, Guid GroupB, Guid Noura, Guid Fahad, Guid Huda, string NouraPassword);
@@ -61,7 +61,6 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
         Guid Link(Guid grade, Guid subject) => links.EnumerateArray()
             .Single(l => l.GetProperty("gradeId").GetGuid() == grade && l.GetProperty("subjectId").GetGuid() == subject).GetProperty("id").GetGuid();
 
-        await SendAsync(ahmed, HttpMethod.Put, $"{Api}/branches/{Riyadh}/offerings", new { kind = "Grade", definitionId = g1 }, HttpStatusCode.OK);
         Guid groupA = await CreateAsync(ahmed, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "1A", nameAr = "الأول أ", nameEn = "1A", gradeId = g1 });
         Guid groupB = await CreateAsync(ahmed, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "1B", nameAr = "الأول ب", nameEn = "1B", gradeId = g1 });
 
@@ -107,19 +106,18 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
         await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Fahad, w.G1Math, w.GroupA, "CoTeacher"), HttpStatusCode.Created);
         await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Fahad, w.G1Math, w.GroupB), HttpStatusCode.Created);
 
-        // Refusals: not a teacher, outside the specialization, not offered, not in the term, group of another grade.
+        // Refusals: not a teacher, outside the specialization, not in the term, group of another grade.
         Guid ahmedId = await Factory.UserIdAsync(ApiFactory.Ahmed);
         Assert.Equal("education.teaching.not_teacher", await RefusedAsync(ahmed, Assignments, Subject(w, ahmedId, w.G1Math, null)));
         Assert.Equal("education.teaching.outside_specialization", await RefusedAsync(ahmed, Assignments, Subject(w, w.Huda, w.G1Science, w.GroupB)));
-        Assert.Equal("education.teaching.not_offered", await RefusedAsync(ahmed, Assignments, Subject(w, w.Noura, w.G2Math, null)));
         JsonElement links = await SendAsync(ahmed, HttpMethod.Get, $"{Api}/grade-subjects?gradeId={w.G1}&subjectId={w.Art}", null, HttpStatusCode.OK);
         Guid g1Art = links[0].GetProperty("id").GetGuid();
         Assert.Equal("education.teaching.not_in_term", await RefusedAsync(ahmed, Assignments, Subject(w, w.Huda, g1Art, w.GroupB)));
         Assert.Equal("education.teaching.invalid", await RefusedAsync(ahmed, Assignments,
             new { userId = w.Noura, academicYearId = w.Year, kind = "ClassTeacher", gradeSubjectId = w.G1Math }, HttpStatusCode.BadRequest));
 
-        // With the company setting off, outside the specialization is a warning.
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(ahmed, "education.teaching.requireSpecialization/company", false)).StatusCode);
+        // With the global setting off, outside the specialization is a warning.
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(ahmed, "education.teaching.requireSpecialization/global", false)).StatusCode);
         JsonElement warned = await SendAsync(ahmed, HttpMethod.Post, Assignments, Subject(w, w.Huda, w.G1Science, w.GroupB), HttpStatusCode.Created);
         Assert.Equal("education.teaching.outside_specialization", warned.GetProperty("warnings")[0].GetString());
 
@@ -186,10 +184,9 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.Equal("CoTeacher", (await updated.ReadAsync<JsonElement>()).GetProperty("role").GetString());
 
-        // A closed branch year refuses new assignments.
+        // A completed year refuses new assignments.
         await SendAsync(ahmed, HttpMethod.Post, $"{Api}/academic-years/{w.Year}/activate", null, HttpStatusCode.OK);
-        await SendAsync(ahmed, HttpMethod.Post, $"{Api}/branches/{Riyadh}/academic-years/{w.Year}/start", new { }, HttpStatusCode.OK);
-        await SendAsync(ahmed, HttpMethod.Post, $"{Api}/branches/{Riyadh}/academic-years/{w.Year}/close", new { }, HttpStatusCode.OK);
+        await SendAsync(ahmed, HttpMethod.Post, $"{Api}/academic-years/{w.Year}/complete", null, HttpStatusCode.OK);
         Assert.Equal("education.teaching.year_closed", await RefusedAsync(ahmed, Assignments, Subject(w, w.Fahad, w.G1Math, w.GroupB)));
     }
 

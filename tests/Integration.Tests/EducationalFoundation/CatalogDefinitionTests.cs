@@ -164,7 +164,7 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
     }
 
     [Fact]
-    public async Task BranchUsers_ReadButNeverWriteCompanyDefinitions()
+    public async Task BranchUsers_ReadButNeverWriteGlobalDefinitions()
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid domain = Id(await CreateAsync(ahmed, "domains", new { code = "SOC", nameAr = "الاجتماعي", nameEn = "Social" }));

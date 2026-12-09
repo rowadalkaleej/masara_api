@@ -154,8 +154,6 @@ internal sealed class TestDbContext(DbContextOptions<TestDbContext> options) : D
 /// <summary>Grants exactly the listed (branch, permission) pairs.</summary>
 internal sealed class FakeScope(params (Guid Branch, string Permission)[] grants) : IScopeContext
 {
-    public Guid CompanyId => Guid.Empty;
-
     public Guid? ActiveBranchId => null;
 
     public Task<IReadOnlySet<string>> GetPermissionsAsync(CancellationToken ct = default) =>
@@ -170,7 +168,7 @@ internal sealed class FakeScope(params (Guid Branch, string Permission)[] grants
     /// <summary>Branches that exist but are deactivated.</summary>
     public HashSet<Guid> Inactive { get; init; } = [];
 
-    public Task<bool> HoldsCompanyWideAsync(string permission, CancellationToken ct = default) => Task.FromResult(false);
+    public Task<bool> HoldsOrganizationWideAsync(string permission, CancellationToken ct = default) => Task.FromResult(false);
 
     public Task<bool> IsBranchActiveAsync(Guid branchId, CancellationToken ct = default) => Task.FromResult(!Inactive.Contains(branchId));
 }

@@ -19,7 +19,7 @@ public sealed class AC006_BranchIsolationTests(ApiFactory factory) : AcceptanceB
     }
 
     [Fact]
-    public async Task Sara_SeesRiyadhStaff_ButNotTheCompanyAdministrator()
+    public async Task Sara_SeesRiyadhStaff_ButNotTheOrganizationAdministrator()
     {
         using HttpClient sara = await Factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, Riyadh);
         Guid ahmedId = await Factory.UserIdAsync(ApiFactory.Ahmed);

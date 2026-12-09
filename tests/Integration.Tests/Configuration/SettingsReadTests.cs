@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Integration.Tests.Configuration;
 
-/// <summary>C1: categories, the three settings screens and the shell's effective settings (BR-CFG-001, BR-CFG-005).</summary>
+/// <summary>C1: categories, the two settings screens and the shell's effective settings (BR-CFG-001, BR-CFG-005).</summary>
 [Collection(ApiCollection.Name)]
 public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
 {
@@ -20,7 +20,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
         string? module = await factory.ScalarAsync<string?>(
             "select \"Module\" from configuration.setting_definitions where \"Key\" = 'security.password.minLength'");
 
-        Assert.Equal(20, count); // 18 real ones and the test host's two
+        Assert.Equal(19, count); // 17 real ones and the test host's two
         Assert.Equal("Identity", module);
     }
 
@@ -36,11 +36,11 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CompanySettings_ShowValueSourceAndEditRights_ForTheCompanyAdministrator()
+    public async Task GlobalSettings_ShowValueSourceAndEditRights_ForTheOrganizationAdministrator()
     {
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
 
-        Dictionary<string, JsonElement> rows = await RowsAsync(ahmed, $"{Api}/settings/company");
+        Dictionary<string, JsonElement> rows = await RowsAsync(ahmed, $"{Api}/settings/global");
 
         JsonElement language = rows["localization.defaultLanguage"];
         Assert.Equal("ar", language.GetProperty("value").GetString());
@@ -50,8 +50,8 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("settings.localization.defaultLanguage.label", language.GetProperty("labelKey").GetString());
 
         JsonElement accessToken = rows["security.session.accessTokenMinutes"];
-        Assert.False(accessToken.GetProperty("canEdit").GetBoolean());
-        Assert.Equal("notOverridable", accessToken.GetProperty("readOnlyReason").GetString());
+        Assert.Equal(15, accessToken.GetProperty("value").GetInt32());
+        Assert.True(accessToken.GetProperty("canEdit").GetBoolean());
 
         JsonElement supportEmail = rows["general.supportEmail"];
         Assert.Equal(JsonValueKind.Null, supportEmail.GetProperty("value").ValueKind);
@@ -59,26 +59,24 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task BranchSettings_InheritFromTheCompany_AndReflectBranchRights()
+    public async Task BranchSettings_InheritTheGlobalValue_AndReflectBranchRights()
     {
         Guid riyadh = await factory.BranchIdAsync("RUH");
         Guid jeddah = await factory.BranchIdAsync("JED");
-        Guid company = await factory.ScalarAsync<Guid>("select \"Id\" from organization.companies limit 1");
-        await StoreAsync("localization.defaultLanguage", "Global", null, "\"en\"");
-        await StoreAsync("localization.defaultLanguage", "Company", company, "\"ar\"");
+        await StoreAsync("localization.defaultLanguage", "Global", null, "\"ar\"");
         await StoreAsync("localization.defaultLanguage", "Branch", jeddah, "\"en\"");
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
 
         JsonElement inRiyadh = (await RowsAsync(sara, $"{Api}/settings/branches/{riyadh}"))["localization.defaultLanguage"];
         Assert.Equal("ar", inRiyadh.GetProperty("value").GetString());
-        Assert.Equal("company", inRiyadh.GetProperty("source").GetString());
+        Assert.Equal("global", inRiyadh.GetProperty("source").GetString());
         Assert.True(inRiyadh.GetProperty("canEdit").GetBoolean());
 
         JsonElement inJeddah = (await RowsAsync(sara, $"{Api}/settings/branches/{jeddah}"))["localization.defaultLanguage"];
         Assert.Equal("en", inJeddah.GetProperty("value").GetString());
         Assert.Equal("branch", inJeddah.GetProperty("source").GetString());
         Assert.Equal("ar", inJeddah.GetProperty("inheritedValue").GetString());
-        Assert.Equal("company", inJeddah.GetProperty("inheritedFrom").GetString());
+        Assert.Equal("global", inJeddah.GetProperty("inheritedFrom").GetString());
         Assert.True(inJeddah.GetProperty("isOverridden").GetBoolean());
         Assert.NotEqual(0u, inJeddah.GetProperty("version").GetUInt32());
         Assert.Equal("noPermission", inJeddah.GetProperty("readOnlyReason").GetString());
@@ -100,17 +98,15 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CompanySettings_NeedCompanyWideAccess_AndGlobalNeedsThePlatform()
+    public async Task GlobalSettings_NeedOrganizationWideAccess()
     {
         Guid riyadh = await factory.BranchIdAsync("RUH");
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
-        using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
         using HttpClient admin = await factory.SignInAsAdminAsync();
 
-        HttpResponseMessage company = await sara.GetAsync(TestApi.Url($"{Api}/settings/company"));
-        Assert.Equal(HttpStatusCode.Forbidden, company.StatusCode);
-        Assert.Equal("configuration.settings.company_wide_only", await company.CodeAsync());
-        Assert.Equal(HttpStatusCode.Forbidden, (await ahmed.GetAsync(TestApi.Url($"{Api}/settings/global"))).StatusCode);
+        HttpResponseMessage global = await sara.GetAsync(TestApi.Url($"{Api}/settings/global"));
+        Assert.Equal(HttpStatusCode.Forbidden, global.StatusCode);
+        Assert.Equal("configuration.settings.organization_wide_only", await global.CodeAsync());
 
         JsonElement token = (await RowsAsync(admin, $"{Api}/settings/global"))["security.session.accessTokenMinutes"];
         Assert.Equal(15, token.GetProperty("value").GetInt32());

@@ -109,7 +109,7 @@ public sealed class SecurityActivityTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
         HttpResponseMessage refused = await sara.GetAsync(TestApi.Url("/api/v1/audit"));
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal("identity.audit.company_wide_only", await refused.CodeAsync());
+        Assert.Equal("identity.audit.organization_wide_only", await refused.CodeAsync());
     }
 
     private async Task RunJobAsync(string name)

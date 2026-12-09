@@ -5,7 +5,7 @@ namespace Integration.Tests.Acceptance;
 
 /// <summary>
 /// The BRD's acceptance criteria (§9, AC-001…AC-016), one class each, told with the BRD fixture (§4.5):
-/// Ahmed administers the company; Sara manages Riyadh and teaches in Jeddah; Mohamed is a specialist in Riyadh
+/// Ahmed administers the organization; Sara manages Riyadh and teaches in Jeddah; Mohamed is a specialist in Riyadh
 /// and Dammam. Each class starts from a fresh database.
 /// </summary>
 [Collection(ApiCollection.Name)]
