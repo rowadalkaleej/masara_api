@@ -69,7 +69,8 @@ public sealed record FindParentQuery(Guid BranchId, string? NationalId, string? 
 /// <summary>A child of a parent. A child in a branch where the caller may not view students shows only its
 /// name, branch and grade (<see cref="IsLimited"/>, S10).</summary>
 public sealed record ParentChild(
-    Guid StudentId, string FullNameAr, string? FullNameEn, Guid BranchId, string? BranchName, string Relation, bool IsPrimary, bool HasAccess, bool IsLimited);
+    Guid StudentId, string FullNameAr, string? FullNameEn, Guid BranchId, string? BranchName, string Relation, bool IsPrimary, bool HasAccess, bool IsLimited,
+    string? GradeNameAr = null, string? GradeNameEn = null);
 
 public sealed record ParentDetails(ParentAccount Parent, IReadOnlyList<ParentChild> Children);
 
@@ -91,7 +92,9 @@ public sealed record FamilyInput(
     string? ParentsRelationText = null,
     bool? HasFamilyProblems = null);
 
-public sealed record FamilyMember(Guid StudentId, string FullNameAr, string? FullNameEn, string Gender, Guid BranchId, string? BranchName, bool IsLimited);
+public sealed record FamilyMember(
+    Guid StudentId, string FullNameAr, string? FullNameEn, string Gender, Guid BranchId, string? BranchName, bool IsLimited,
+    string? GradeNameAr = null, string? GradeNameEn = null);
 
 public sealed record FamilyDetails(
     Guid Id,
@@ -126,7 +129,9 @@ public sealed record SiblingItem(
     string? BranchName,
     string? StudentNumber,
     string? Status,
-    bool IsLimited);
+    bool IsLimited,
+    string? GradeNameAr = null,
+    string? GradeNameEn = null);
 
 public sealed record StudentRelations(IReadOnlyList<GuardianItem> Guardians, FamilyDetails? Family, IReadOnlyList<SiblingItem> Siblings);
 

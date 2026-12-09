@@ -1,5 +1,6 @@
 using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Definitions;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Microsoft.AspNetCore.Routing;
@@ -24,6 +25,7 @@ internal sealed class StudentsModule : IModule
 
         var application = Assembly.Load("Students.Application");
         services.AddModuleCqrs<StudentsDbContext>(application);
+        services.AddScoped<IDefinitionUsageProvider, StudentsUsageProvider>();
         // Helpers shared by the handlers (they read other modules through their contracts).
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal) || t.Name.EndsWith("Reads", StringComparison.Ordinal) || t.Name.EndsWith("Writes", StringComparison.Ordinal)), publicOnly: false)

@@ -13,8 +13,8 @@ using Students.Infrastructure.Persistence;
 namespace Students.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(StudentsDbContext))]
-[Migration("20261209173922_StudentsInitial")]
-partial class _20261209173922_StudentsInitial
+[Migration("20261209174944_StudentsInitial")]
+partial class _20261209174944_StudentsInitial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -195,6 +195,68 @@ partial class _20261209173922_StudentsInitial
                     {
                         t.ExcludeFromMigrations();
                     });
+            });
+
+        modelBuilder.Entity("Students.Domain.Enrolments.Enrolment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("EndTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StartTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StudySystem")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GradeId");
+
+                b.HasIndex("ProgramId");
+
+                b.HasIndex("StudentId", "AcademicYearId");
+
+                b.HasIndex("BranchId", "AcademicYearId", "GroupId");
+
+                b.ToTable("enrolments", "students");
             });
 
         modelBuilder.Entity("Students.Domain.Families.Family", b =>
@@ -852,6 +914,15 @@ partial class _20261209173922_StudentsInitial
                 b.HasIndex("StudentId", "Sequence");
 
                 b.ToTable("student_previous_schools", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Enrolments.Enrolment", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Students.Domain.Families.StudentGuardian", b =>

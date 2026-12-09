@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209173922_StudentsInitial";
+    public override string LastMigrationId => "20261209174944_StudentsInitial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -197,6 +197,68 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     {
                         t.ExcludeFromMigrations();
                     });
+            });
+
+        modelBuilder.Entity("Students.Domain.Enrolments.Enrolment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("EndTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GroupId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StartTermId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StudySystem")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GradeId");
+
+                b.HasIndex("ProgramId");
+
+                b.HasIndex("StudentId", "AcademicYearId");
+
+                b.HasIndex("BranchId", "AcademicYearId", "GroupId");
+
+                b.ToTable("enrolments", "students");
             });
 
         modelBuilder.Entity("Students.Domain.Families.Family", b =>
@@ -854,6 +916,15 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("StudentId", "Sequence");
 
                 b.ToTable("student_previous_schools", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Enrolments.Enrolment", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Students.Domain.Families.StudentGuardian", b =>

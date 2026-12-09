@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Students.Domain.Enrolments;
 using Students.Domain.Families;
 using Students.Domain.Lists;
 using Students.Domain.Students;
@@ -23,6 +24,7 @@ internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> opti
     public DbSet<StudentGuardian> Guardians => Set<StudentGuardian>();
     public DbSet<Family> Families => Set<Family>();
     public DbSet<StudentRelative> Relatives => Set<StudentRelative>();
+    public DbSet<Enrolment> Enrolments => Set<Enrolment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

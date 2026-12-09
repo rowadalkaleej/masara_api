@@ -310,12 +310,14 @@ internal sealed class GetParentHandler(StudentsDbContext db, IParentAccounts acc
         }
 
         Dictionary<Guid, string> names = await reads.BranchNamesAsync(links.Select(l => l.Student.BranchId), ct);
+        Dictionary<Guid, Education.Contracts.StructureSummary> grades = await reads.CurrentGradesAsync(links.Select(l => l.Student.Id), ct);
         List<ParentChild> children = [];
         foreach (var l in links.OrderBy(l => l.Student.DateOfBirth))
         {
             bool limited = !await scope.CanAccessBranchAsync(l.Student.BranchId, StudentsPermissions.StudentsView, ct);
             children.Add(new ParentChild(l.Student.Id, l.Student.FullNameAr, l.Student.FullNameEn, l.Student.BranchId, names.GetValueOrDefault(l.Student.BranchId),
-                l.Guardian.Relation.ToString(), l.Guardian.IsPrimary, l.Guardian.HasAccess, limited));
+                l.Guardian.Relation.ToString(), l.Guardian.IsPrimary, l.Guardian.HasAccess, limited,
+                grades.GetValueOrDefault(l.Student.Id)?.NameAr, grades.GetValueOrDefault(l.Student.Id)?.NameEn));
         }
 
         return new ParentDetails(parent, children);

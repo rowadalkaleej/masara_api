@@ -16,6 +16,21 @@ public interface IEducationDirectory
 
     Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default);
 
+    /// <summary>The groups of a branch in a year, by code (the enrolment picker, students plan ST3).</summary>
+    Task<IReadOnlyList<GroupSummary>> GetGroupsByBranchAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default);
+
+    /// <summary>The regular terms of a year, by sequence (students plan ST3).</summary>
+    Task<IReadOnlyList<TermSummary>> GetTermsAsync(Guid academicYearId, CancellationToken ct = default);
+
+    /// <summary>Terms by id, any year.</summary>
+    Task<IReadOnlyList<TermSummary>> GetTermsByIdAsync(IEnumerable<Guid> termIds, CancellationToken ct = default);
+
+    /// <summary>Grades by id, active or not, with their names.</summary>
+    Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
+
+    /// <summary>Programs by id, active or not, with the grades each one covers.</summary>
+    Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default);
+
     Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default);
 
     /// <summary>The subjects a grade has on <paramref name="date"/> (the organization's terms decide when an association
@@ -26,6 +41,15 @@ public interface IEducationDirectory
 
 public sealed record GradeSubjectSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement);
 
-public sealed record GroupSummary(Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, string Status, int Capacity);
+public sealed record GroupSummary(
+    Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, string Status, int Capacity,
+    Guid? GradeId = null, Guid? ProgramId = null);
+
+/// <summary>A regular term of the organization calendar.</summary>
+public sealed record TermSummary(Guid Id, Guid AcademicYearId, int Sequence, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, string Status);
+
+public sealed record StructureSummary(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
+
+public sealed record ProgramSummary(Guid Id, string Code, string NameAr, string NameEn, bool IsActive, IReadOnlyList<Guid> GradeIds);
 
 public sealed record FacilitySummary(Guid Id, Guid BranchId, string Code, string NameAr, string NameEn, string Status, int Capacity);

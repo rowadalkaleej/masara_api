@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Students.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261209173922_StudentsInitial : Migration
+internal partial class _20261209174944_StudentsInitial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -183,6 +183,38 @@ internal partial class _20261209173922_StudentsInitial : Migration
             });
 
         migrationBuilder.CreateTable(
+            name: "enrolments",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                AcademicYearId = table.Column<Guid>(type: "uuid", nullable: false),
+                BranchId = table.Column<Guid>(type: "uuid", nullable: false),
+                GradeId = table.Column<Guid>(type: "uuid", nullable: false),
+                GroupId = table.Column<Guid>(type: "uuid", nullable: false),
+                ProgramId = table.Column<Guid>(type: "uuid", nullable: true),
+                StartTermId = table.Column<Guid>(type: "uuid", nullable: false),
+                EndTermId = table.Column<Guid>(type: "uuid", nullable: true),
+                StudySystem = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
+                Status = table.Column<short>(type: "smallint", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                CreatedBy = table.Column<Guid>(type: "uuid", nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_enrolments", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_enrolments_students_StudentId",
+                    column: x => x.StudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
             name: "student_guardians",
             schema: "students",
             columns: table => new
@@ -278,6 +310,30 @@ internal partial class _20261209173922_StudentsInitial : Migration
             table: "education_levels",
             column: "Code",
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_enrolments_BranchId_AcademicYearId_GroupId",
+            schema: "students",
+            table: "enrolments",
+            columns: new[] { "BranchId", "AcademicYearId", "GroupId" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_enrolments_GradeId",
+            schema: "students",
+            table: "enrolments",
+            column: "GradeId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_enrolments_ProgramId",
+            schema: "students",
+            table: "enrolments",
+            column: "ProgramId");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_enrolments_StudentId_AcademicYearId",
+            schema: "students",
+            table: "enrolments",
+            columns: new[] { "StudentId", "AcademicYearId" });
 
         migrationBuilder.CreateIndex(
             name: "IX_families_FamilyCardNumber",
@@ -385,6 +441,10 @@ internal partial class _20261209173922_StudentsInitial : Migration
     {
         migrationBuilder.DropTable(
             name: "education_levels",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "enrolments",
             schema: "students");
 
         migrationBuilder.DropTable(

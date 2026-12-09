@@ -75,12 +75,25 @@ public sealed record StudentListItem(
     DateOnly DateOfBirth,
     Guid NationalityId,
     string Status,
-    bool HasPhoto);
+    bool HasPhoto,
+    Guid? GradeId = null,
+    string? GradeNameAr = null,
+    string? GradeNameEn = null,
+    Guid? GroupId = null,
+    string? GroupNameAr = null,
+    string? GroupNameEn = null);
 
 /// <summary>Students of a branch. Search matches the Arabic or English name, the student number or the ID
-/// number; <paramref name="Status"/> is one of the student statuses.</summary>
+/// number; <paramref name="Status"/> is one of the student statuses; grade and group filter by the running
+/// enrolment (of <paramref name="AcademicYearId"/>, the current year by default).</summary>
 [RequiresPermission(StudentsPermissions.StudentsView)]
-public sealed record ListStudentsQuery(Guid BranchId, string? Search, string? Status, int Page = 1, int PageSize = 20)
+public sealed record ListStudentsQuery(
+    Guid BranchId, string? Search, string? Status, int Page = 1, int PageSize = 20, Guid? AcademicYearId = null, Guid? GradeId = null, Guid? GroupId = null)
+    : IQuery<PageResponse<StudentListItem>>, IBranchScoped;
+
+/// <summary>The students a teacher teaches in the branch this term (S16, <c>students.view_assigned</c>).</summary>
+[RequiresPermission(StudentsPermissions.StudentsViewAssigned)]
+public sealed record ListAssignedStudentsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, Guid? GroupId = null)
     : IQuery<PageResponse<StudentListItem>>, IBranchScoped;
 
 public sealed record PreviousSchoolInput(

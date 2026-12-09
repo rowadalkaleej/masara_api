@@ -1,0 +1,273 @@
+using BuildingBlocks;
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
+using BuildingBlocks.Scope;
+using Education.Contracts;
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+using Students.Application.Features.Students;
+using Students.Contracts;
+using Students.Contracts.Enrolments;
+using Students.Domain;
+using Students.Domain.Enrolments;
+using Students.Domain.Students;
+using Students.Infrastructure.Persistence;
+
+namespace Students.Application.Features.Enrolments;
+
+internal sealed class ListEnrolmentsHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads)
+    : IQueryHandler<ListEnrolmentsQuery, IReadOnlyList<EnrolmentItem>>
+{
+    public async Task<Result<IReadOnlyList<EnrolmentItem>>> HandleAsync(ListEnrolmentsQuery query, CancellationToken ct = default)
+    {
+        if (await access.FindViewableAsync(query.StudentId, ct) is null)
+        {
+            return StudentsErrors.StudentNotFound;
+        }
+
+        List<Enrolment> rows = await db.Enrolments.AsNoTracking().Where(e => e.StudentId == query.StudentId)
+            .OrderByDescending(e => e.CreatedAt).ToListAsync(ct);
+        return Result.Success(await reads.ItemsAsync(rows, ct));
+    }
+}
+
+internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<EnrolStudentCommand, EnrolmentItem>
+{
+    public async Task<Result<EnrolmentItem>> HandleAsync(EnrolStudentCommand command, CancellationToken ct = default)
+    {
+        if (await access.FindAsync(command.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
+        {
+            return StudentsErrors.StudentNotFound;
+        }
+
+        EnrolmentInput i = command.Input;
+        Guid year = i.AcademicYearId!.Value;
+        IReadOnlyList<TermSummary> terms = await reads.TermsAsync(year, ct);
+        TermSummary? start = i.StartTermId is { } s ? terms.SingleOrDefault(t => t.Id == s) : reads.CurrentTerm(terms);
+        if (start is null)
+        {
+            return StudentsErrors.TermInvalid;
+        }
+
+        Result<Guid?> program = await reads.CheckTargetAsync(student.BranchId, year, i.GradeId!.Value, i.GroupId!.Value, i.ProgramId, ct);
+        if (program.IsFailure)
+        {
+            return program.Error;
+        }
+
+        if (await reads.OverlapsAsync(student.Id, year, start.Sequence, terms, null, ct))
+        {
+            return StudentsErrors.EnrolmentOverlap;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        var enrolment = Enrolment.Start(student.Id, year, student.BranchId, i.GradeId.Value, i.GroupId.Value, program.Value, start.Id, i.StudySystem, currentUser.UserId, now);
+        db.Enrolments.Add(enrolment);
+        if (student.Status == StudentStatus.Applicant)
+        {
+            student.SetStatus(StudentStatus.Active);
+        }
+
+        db.Outbox().Enqueue(new StudentEnrolled(Guid.CreateVersion7(), now, student.Id, enrolment.Id));
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(enrolment, ct);
+    }
+}
+
+internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<MoveEnrolmentCommand, EnrolmentItem>
+{
+    public async Task<Result<EnrolmentItem>> HandleAsync(MoveEnrolmentCommand command, CancellationToken ct = default)
+    {
+        if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
+            || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is null)
+        {
+            return StudentsErrors.EnrolmentNotFound;
+        }
+
+        if (current.Status != EnrolmentStatus.Enrolled)
+        {
+            return StudentsErrors.EnrolmentEnded;
+        }
+
+        IReadOnlyList<TermSummary> terms = await reads.TermsAsync(current.AcademicYearId, ct);
+        TermSummary? from = command.FromTermId is { } f ? terms.SingleOrDefault(t => t.Id == f) : reads.CurrentTerm(terms);
+        TermSummary? first = terms.SingleOrDefault(t => t.Id == current.StartTermId);
+        if (from is null || first is null || from.Sequence < first.Sequence)
+        {
+            return StudentsErrors.TermInvalid;
+        }
+
+        Guid grade = command.GradeId ?? current.GradeId;
+        Result<Guid?> program = await reads.CheckTargetAsync(current.BranchId, current.AcademicYearId, grade, command.GroupId ?? current.GroupId,
+            command.ProgramId ?? (command.GradeId is null ? current.ProgramId : null), ct);
+        if (program.IsFailure)
+        {
+            return program.Error;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Enrolment result;
+        if (from.Sequence == first.Sequence)
+        {
+            current.Correct(grade, command.GroupId ?? current.GroupId, program.Value);
+            result = current;
+        }
+        else
+        {
+            current.End(terms.Last(t => t.Sequence < from.Sequence).Id, EnrolmentStatus.Moved);
+            result = Enrolment.Start(current.StudentId, current.AcademicYearId, current.BranchId, grade, command.GroupId ?? current.GroupId, program.Value,
+                from.Id, current.StudySystem, currentUser.UserId, now);
+            db.Enrolments.Add(result);
+        }
+
+        db.Outbox().Enqueue(new StudentMoved(Guid.CreateVersion7(), now, current.StudentId, result.Id, null, current.BranchId));
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(result, ct);
+    }
+}
+
+internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, TimeProvider clock)
+    : ICommandHandler<WithdrawEnrolmentCommand, EnrolmentItem>
+{
+    public async Task<Result<EnrolmentItem>> HandleAsync(WithdrawEnrolmentCommand command, CancellationToken ct = default)
+    {
+        if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
+            || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
+        {
+            return StudentsErrors.EnrolmentNotFound;
+        }
+
+        if (current.Status != EnrolmentStatus.Enrolled)
+        {
+            return StudentsErrors.EnrolmentEnded;
+        }
+
+        IReadOnlyList<TermSummary> terms = await reads.TermsAsync(current.AcademicYearId, ct);
+        TermSummary? last = command.LastTermId is { } l ? terms.SingleOrDefault(t => t.Id == l) : reads.CurrentTerm(terms);
+        TermSummary? first = terms.SingleOrDefault(t => t.Id == current.StartTermId);
+        if (last is null || first is null || last.Sequence < first.Sequence)
+        {
+            return StudentsErrors.TermInvalid;
+        }
+
+        current.End(last.Id, EnrolmentStatus.Withdrawn);
+        student.SetStatus(StudentStatus.Withdrawn);
+        db.Outbox().Enqueue(new StudentWithdrawn(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, current.Id));
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(current, ct);
+    }
+}
+
+/// <summary>Moves a student to another branch (Platform permission): the running enrolment ends at the term before
+/// (or is removed when it started in that term) and a new one starts in the new branch's group.</summary>
+internal sealed class TransferStudentHandler(
+    StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<TransferStudentCommand, EnrolmentItem>
+{
+    public async Task<Result<EnrolmentItem>> HandleAsync(TransferStudentCommand command, CancellationToken ct = default)
+    {
+        if (!await scope.HoldsOrganizationWideAsync(StudentsPermissions.Transfer, ct))
+        {
+            return StudentsErrors.TransferNotAllowed;
+        }
+
+        if (await db.Students.SingleOrDefaultAsync(s => s.Id == command.StudentId, ct) is not { } student)
+        {
+            return StudentsErrors.StudentNotFound;
+        }
+
+        if (student.BranchId == command.ToBranchId)
+        {
+            return StudentsErrors.SameBranch;
+        }
+
+        if (!await scope.IsBranchActiveAsync(command.ToBranchId, ct))
+        {
+            return StudentsErrors.BranchInvalid;
+        }
+
+        if (await education.GetCurrentYearAsync(ct) is not { } year)
+        {
+            return StudentsErrors.YearClosed;
+        }
+
+        IReadOnlyList<TermSummary> terms = await reads.TermsAsync(year, ct);
+        TermSummary? from = command.FromTermId is { } f ? terms.SingleOrDefault(t => t.Id == f) : reads.CurrentTerm(terms);
+        if (from is null)
+        {
+            return StudentsErrors.TermInvalid;
+        }
+
+        Result<Guid?> program = await reads.CheckTargetAsync(command.ToBranchId, year, command.GradeId!.Value, command.GroupId!.Value, command.ProgramId, ct);
+        if (program.IsFailure)
+        {
+            return program.Error;
+        }
+
+        var seq = terms.ToDictionary(t => t.Id, t => t.Sequence);
+        Guid fromBranch = student.BranchId;
+        if (await db.Enrolments.SingleOrDefaultAsync(e => e.StudentId == student.Id && e.AcademicYearId == year && e.Status == EnrolmentStatus.Enrolled, ct) is { } running)
+        {
+            if (seq.GetValueOrDefault(running.StartTermId) >= from.Sequence)
+            {
+                db.Enrolments.Remove(running);
+            }
+            else
+            {
+                running.End(terms.Last(t => t.Sequence < from.Sequence).Id, EnrolmentStatus.Moved);
+            }
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        student.MoveToBranch(command.ToBranchId);
+        var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id, null, currentUser.UserId, now);
+        db.Enrolments.Add(enrolment);
+        if (student.Status != StudentStatus.Active)
+        {
+            student.SetStatus(StudentStatus.Active);
+        }
+
+        db.Outbox().Enqueue(new StudentMoved(Guid.CreateVersion7(), now, student.Id, enrolment.Id, fromBranch, command.ToBranchId));
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(enrolment, ct);
+    }
+}
+
+internal sealed class ListEnrolmentGroupsHandler(StudentsDbContext db, IEducationDirectory education)
+    : IQueryHandler<ListEnrolmentGroupsQuery, IReadOnlyList<EnrolmentGroupOption>>
+{
+    public async Task<Result<IReadOnlyList<EnrolmentGroupOption>>> HandleAsync(ListEnrolmentGroupsQuery query, CancellationToken ct = default)
+    {
+        IReadOnlyList<GroupSummary> groups = await education.GetGroupsByBranchAsync(query.BranchId, query.AcademicYearId, ct);
+        Guid[] ids = [.. groups.Select(g => g.Id)];
+        Dictionary<Guid, int> counts = await db.Enrolments.Where(e => ids.Contains(e.GroupId) && e.Status == EnrolmentStatus.Enrolled)
+            .GroupBy(e => e.GroupId).Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return Result.Success<IReadOnlyList<EnrolmentGroupOption>>(
+            [.. groups.Select(g => new EnrolmentGroupOption(g.Id, g.Code, g.NameAr, g.NameEn, g.GradeId, g.ProgramId, g.Status, g.Capacity, counts.GetValueOrDefault(g.Id)))]);
+    }
+}
+
+internal sealed class EnrolStudentValidator : AbstractValidator<EnrolStudentCommand>
+{
+    public EnrolStudentValidator()
+    {
+        RuleFor(c => c.Input).NotNull();
+        RuleFor(c => c.Input.AcademicYearId).NotEmpty().When(c => c.Input is not null);
+        RuleFor(c => c.Input.GradeId).NotEmpty().When(c => c.Input is not null);
+        RuleFor(c => c.Input.GroupId).NotEmpty().When(c => c.Input is not null);
+        RuleFor(c => c.Input.StudySystem).MaximumLength(Enrolment.StudySystemMaxLength).When(c => c.Input is not null);
+    }
+}
+
+internal sealed class TransferStudentValidator : AbstractValidator<TransferStudentCommand>
+{
+    public TransferStudentValidator()
+    {
+        RuleFor(c => c.ToBranchId).NotEmpty();
+        RuleFor(c => c.GradeId).NotEmpty();
+        RuleFor(c => c.GroupId).NotEmpty();
+    }
+}

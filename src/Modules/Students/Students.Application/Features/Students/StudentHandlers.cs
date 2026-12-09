@@ -4,19 +4,21 @@ using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
+using Education.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SharedKernel;
 using Students.Contracts;
 using Students.Contracts.Students;
 using Students.Domain;
+using Students.Domain.Enrolments;
 using Students.Domain.Students;
 using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Students;
 
 /// <summary>Reads shared by the student handlers.</summary>
-internal sealed class StudentReads(StudentsDbContext db)
+internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory education)
 {
     public async Task<StudentDetails> DetailsAsync(Student student, CancellationToken ct) =>
         student.ToDetails(await PreviousSchoolsAsync(student.Id, ct));
@@ -43,16 +45,55 @@ internal sealed class StudentReads(StudentsDbContext db)
         return db.Students.AnyAsync(s => s.IdNumber == id && s.Id != exceptId, ct);
     }
 
+    /// <summary>A page of students with their running enrolment's grade and group.</summary>
+    public async Task<PageResponse<StudentListItem>> PageAsync(IQueryable<Student> rows, string? search, int page, int pageSize, Guid? yearId, CancellationToken ct)
+    {
+        if (search?.Trim() is { Length: > 0 } text)
+        {
+            string pattern = "%" + text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            rows = rows.Where(s => EF.Functions.ILike(s.FullNameAr, pattern) || s.FullNameEn != null && EF.Functions.ILike(s.FullNameEn, pattern)
+                || EF.Functions.ILike(s.StudentNumber, pattern) || s.IdNumber == text);
+        }
+
+        int total = await rows.CountAsync(ct);
+        (int p, int size) = PageResponse<StudentListItem>.Normalize(page, pageSize);
+        if (!PageWindow.TrySkip(p, size, out int skip))
+        {
+            return PageResponse<StudentListItem>.Empty(p, size, total);
+        }
+
+        List<Student> pageRows = await rows.OrderBy(s => s.FullNameAr).ThenBy(s => s.Id).Skip(skip).Take(size).ToListAsync(ct);
+        Guid[] ids = [.. pageRows.Select(s => s.Id)];
+        Guid? year = yearId ?? await education.GetCurrentYearAsync(ct);
+        var running = (await db.Enrolments.AsNoTracking()
+            .Where(e => ids.Contains(e.StudentId) && e.AcademicYearId == year && e.Status == EnrolmentStatus.Enrolled).ToListAsync(ct))
+            .GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.OrderByDescending(e => e.CreatedAt).First());
+        var grades = (await education.GetGradesAsync(running.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
+        var groups = (await education.GetGroupsAsync(running.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
+        return new PageResponse<StudentListItem>([.. pageRows.Select(s =>
+        {
+            StudentListItem item = s.ToListItem();
+            if (!running.TryGetValue(s.Id, out Enrolment? e))
+            {
+                return item;
+            }
+
+            StructureSummary? g = grades.GetValueOrDefault(e.GradeId);
+            GroupSummary? gr = groups.GetValueOrDefault(e.GroupId);
+            return item with { GradeId = e.GradeId, GradeNameAr = g?.NameAr, GradeNameEn = g?.NameEn, GroupId = e.GroupId, GroupNameAr = gr?.NameAr, GroupNameEn = gr?.NameEn };
+        })], p, size, total);
+    }
+
     public static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 }
 
-internal sealed class ListStudentsHandler(StudentsDbContext db) : IQueryHandler<ListStudentsQuery, PageResponse<StudentListItem>>
+internal sealed class ListStudentsHandler(StudentsDbContext db, StudentReads reads, IEducationDirectory education)
+    : IQueryHandler<ListStudentsQuery, PageResponse<StudentListItem>>
 {
     public async Task<Result<PageResponse<StudentListItem>>> HandleAsync(ListStudentsQuery query, CancellationToken ct = default)
     {
         IQueryable<Student> rows = db.Students.AsNoTracking().Where(s => s.BranchId == query.BranchId);
-
         if (query.Status is { } status)
         {
             if (!StudentMapping.TryParse(status, out StudentStatus st))
@@ -63,22 +104,40 @@ internal sealed class ListStudentsHandler(StudentsDbContext db) : IQueryHandler<
             rows = rows.Where(s => s.Status == st);
         }
 
-        if (query.Search?.Trim() is { Length: > 0 } search)
+        if (query.GradeId is not null || query.GroupId is not null)
         {
-            string pattern = "%" + search.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-            rows = rows.Where(s => EF.Functions.ILike(s.FullNameAr, pattern) || s.FullNameEn != null && EF.Functions.ILike(s.FullNameEn, pattern)
-                || EF.Functions.ILike(s.StudentNumber, pattern) || s.IdNumber == search);
+            Guid? year = query.AcademicYearId ?? await education.GetCurrentYearAsync(ct);
+            IQueryable<Enrolment> running = db.Enrolments.Where(e => e.AcademicYearId == year && e.Status == EnrolmentStatus.Enrolled);
+            if (query.GradeId is { } grade)
+            {
+                running = running.Where(e => e.GradeId == grade);
+            }
+
+            if (query.GroupId is { } group)
+            {
+                running = running.Where(e => e.GroupId == group);
+            }
+
+            rows = rows.Where(s => running.Any(e => e.StudentId == s.Id));
         }
 
-        int total = await rows.CountAsync(ct);
-        (int page, int size) = PageResponse<StudentListItem>.Normalize(query.Page, query.PageSize);
-        if (!PageWindow.TrySkip(page, size, out int skip))
+        return await reads.PageAsync(rows, query.Search, query.Page, query.PageSize, query.AcademicYearId, ct);
+    }
+}
+
+internal sealed class ListAssignedStudentsHandler(StudentsDbContext db, StudentAccess access, StudentReads reads)
+    : IQueryHandler<ListAssignedStudentsQuery, PageResponse<StudentListItem>>
+{
+    public async Task<Result<PageResponse<StudentListItem>>> HandleAsync(ListAssignedStudentsQuery query, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. await access.AssignedStudentIdsAsync(query.BranchId, ct)];
+        IQueryable<Student> rows = db.Students.AsNoTracking().Where(s => s.BranchId == query.BranchId && ids.Contains(s.Id));
+        if (query.GroupId is { } group)
         {
-            return PageResponse<StudentListItem>.Empty(page, size, total);
+            rows = rows.Where(s => db.Enrolments.Any(e => e.StudentId == s.Id && e.GroupId == group && e.Status == EnrolmentStatus.Enrolled));
         }
 
-        List<Student> pageRows = await rows.OrderBy(s => s.FullNameAr).ThenBy(s => s.Id).Skip(skip).Take(size).ToListAsync(ct);
-        return new PageResponse<StudentListItem>([.. pageRows.Select(s => s.ToListItem())], page, size, total);
+        return await reads.PageAsync(rows, query.Search, query.Page, query.PageSize, null, ct);
     }
 }
 

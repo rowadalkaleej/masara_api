@@ -2,18 +2,18 @@ using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Jobs;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
+using Configuration.Contracts.Settings;
 using Education.Contracts;
 using Education.Contracts.Teaching;
-using BuildingBlocks.Outbox;
 using Education.Infrastructure.Persistence;
-using Configuration.Contracts.Settings;
+using Education.Infrastructure.Seeding;
+using Education.Infrastructure.Structure;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Organization.Contracts.Directory;
-using Education.Infrastructure.Seeding;
-using Education.Infrastructure.Structure;
 
 namespace Education.Infrastructure;
 

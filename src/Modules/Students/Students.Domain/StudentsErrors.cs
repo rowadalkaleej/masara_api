@@ -23,6 +23,17 @@ internal static class StudentsErrors
     public static readonly Error SiblingInvalid = Error.BadRequest("students.siblings.invalid", "Choose another student.");
     public static readonly Error AlreadySiblings = Error.Conflict("students.siblings.already", "The students are already brothers or sisters.");
     public static readonly Error SiblingNotFound = Error.NotFound("students.siblings.not_found", "The brother or sister link was not found.");
+    public static readonly Error EnrolmentNotFound = Error.NotFound("students.enrolments.not_found", "The enrolment was not found.");
+    public static readonly Error YearClosed = Error.Conflict("students.enrolments.year_closed", "The academic year is closed.");
+    public static readonly Error TermInvalid = Error.BadRequest("students.enrolments.term_invalid", "Choose a regular term of the year inside the enrolment.");
+    public static readonly Error GroupInvalid = Error.BadRequest("students.enrolments.group_invalid", "Choose an open group of the student's branch in that year.");
+    public static readonly Error GroupGradeMismatch = Error.Conflict("students.enrolments.group_grade_mismatch", "The group belongs to another grade.");
+    public static readonly Error GradeInvalid = Error.BadRequest("students.enrolments.grade_invalid", "Choose an active grade.");
+    public static readonly Error ProgramInvalid = Error.BadRequest("students.enrolments.program_invalid", "Choose an active programme that covers the grade.");
+    public static readonly Error EnrolmentOverlap = Error.Conflict("students.enrolments.overlap", "The student is already enrolled in one of these terms.");
+    public static readonly Error EnrolmentEnded = Error.Conflict("students.enrolments.ended", "The enrolment has ended.");
+    public static readonly Error TransferNotAllowed = Error.Forbidden("students.transfer.not_allowed", "Moving students between branches needs the organization permission.");
+    public static readonly Error SameBranch = Error.BadRequest("students.transfer.same_branch", "Choose another branch.");
     public static readonly Error ImageTooLarge = Error.BadRequest("students.photo.too_large", "The photo is larger than 2 MB.");
     public static readonly Error ImageType = Error.BadRequest("students.photo.type", "The photo must be a PNG, JPEG or WebP image.");
     public static readonly Error ImageNotFound = Error.NotFound("students.photo.not_found", "The student has no photo.");

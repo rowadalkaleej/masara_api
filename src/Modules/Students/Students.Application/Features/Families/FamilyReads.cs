@@ -1,10 +1,12 @@
 using BuildingBlocks.Scope;
+using Education.Contracts;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
 using Organization.Contracts.Directory;
 using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Families;
+using Students.Domain.Enrolments;
 using Students.Domain.Families;
 using Students.Domain.Students;
 using Students.Infrastructure.Persistence;
@@ -12,7 +14,7 @@ using Students.Infrastructure.Persistence;
 namespace Students.Application.Features.Families;
 
 /// <summary>Reads shared by the guardian, family and relation handlers.</summary>
-internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts, IBranchDirectory branches, IScopeContext scope)
+internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts, IBranchDirectory branches, IScopeContext scope, IEducationDirectory education)
 {
     public async Task<IReadOnlyList<GuardianItem>> GuardiansAsync(Guid studentId, CancellationToken ct)
     {
@@ -26,11 +28,14 @@ internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts
     {
         List<Student> members = await db.Students.AsNoTracking().Where(s => s.FamilyId == family.Id).OrderBy(s => s.DateOfBirth).ToListAsync(ct);
         Dictionary<Guid, string> names = await BranchNamesAsync(members.Select(m => m.BranchId), ct);
+        Dictionary<Guid, StructureSummary> grades = await CurrentGradesAsync(members.Select(m => m.Id), ct);
         List<FamilyMember> rows = [];
         foreach (Student m in members)
         {
             bool limited = !await scope.CanAccessBranchAsync(m.BranchId, StudentsPermissions.StudentsView, ct);
-            rows.Add(new FamilyMember(m.Id, m.FullNameAr, m.FullNameEn, m.Gender.ToString(), m.BranchId, names.GetValueOrDefault(m.BranchId), limited));
+            StructureSummary? grade = grades.GetValueOrDefault(m.Id);
+            rows.Add(new FamilyMember(m.Id, m.FullNameAr, m.FullNameEn, m.Gender.ToString(), m.BranchId, names.GetValueOrDefault(m.BranchId), limited,
+                grade?.NameAr, grade?.NameEn));
         }
 
         return new FamilyDetails(family.Id, family.FamilyCardNumber, family.HeadUserId, family.Address.ToFields(), family.MembersCount, family.SonsCount,
@@ -52,16 +57,28 @@ internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts
         Guid[] extra = [.. addedIds.Where(id => !inFamily.Contains(id))];
         List<Student> added = await db.Students.AsNoTracking().Where(s => extra.Contains(s.Id)).ToListAsync(ct);
         Dictionary<Guid, string> names = await BranchNamesAsync(sameFamily.Concat(added).Select(s => s.BranchId), ct);
+        Dictionary<Guid, StructureSummary> grades = await CurrentGradesAsync(sameFamily.Concat(added).Select(s => s.Id), ct);
 
         List<SiblingItem> rows = [];
         foreach ((Student s, string source) in sameFamily.Select(s => (s, "SameFamily")).Concat(added.Select(s => (s, "Added"))).OrderBy(x => x.s.DateOfBirth))
         {
             bool limited = !await scope.CanAccessBranchAsync(s.BranchId, StudentsPermissions.StudentsView, ct);
             rows.Add(new SiblingItem(s.Id, s.FullNameAr, s.FullNameEn, s.Gender == StudentGender.Female ? "Sister" : "Brother", source,
-                s.BranchId, names.GetValueOrDefault(s.BranchId), limited ? null : s.StudentNumber, limited ? null : s.Status.ToString(), limited));
+                s.BranchId, names.GetValueOrDefault(s.BranchId), limited ? null : s.StudentNumber, limited ? null : s.Status.ToString(), limited,
+                grades.GetValueOrDefault(s.Id)?.NameAr, grades.GetValueOrDefault(s.Id)?.NameEn));
         }
 
         return rows;
+    }
+
+    /// <summary>The grade of each student's running enrolment (shown even for other branches, S10).</summary>
+    public async Task<Dictionary<Guid, StructureSummary>> CurrentGradesAsync(IEnumerable<Guid> studentIds, CancellationToken ct)
+    {
+        Guid[] ids = [.. studentIds.Distinct()];
+        var gradeOf = (await db.Enrolments.AsNoTracking().Where(e => ids.Contains(e.StudentId) && e.Status == EnrolmentStatus.Enrolled)
+            .OrderByDescending(e => e.CreatedAt).ToListAsync(ct)).GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.First().GradeId);
+        var grades = (await education.GetGradesAsync(gradeOf.Values, ct)).ToDictionary(g => g.Id);
+        return gradeOf.Where(x => grades.ContainsKey(x.Value)).ToDictionary(x => x.Key, x => grades[x.Value]);
     }
 
     public async Task<Dictionary<Guid, string>> BranchNamesAsync(IEnumerable<Guid> branchIds, CancellationToken ct) =>
