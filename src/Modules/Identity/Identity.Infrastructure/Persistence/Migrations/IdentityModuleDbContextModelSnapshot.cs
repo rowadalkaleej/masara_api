@@ -17,7 +17,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203225016_UserProfileFields";
+    public override string LastMigrationId => "20261209130643_OneOrganization";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -240,7 +240,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_user_role_assignments_scope_id", "(\"ScopeType\" = 'Platform') = (\"ScopeId\" IS NULL)");
 
-                        t.HasCheckConstraint("ck_user_role_assignments_scope_type", "\"ScopeType\" IN ('Platform', 'Company', 'Branch')");
+                        t.HasCheckConstraint("ck_user_role_assignments_scope_type", "\"ScopeType\" IN ('Platform', 'Branch')");
                     });
             });
 
@@ -291,14 +291,6 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
 
-                b.Property<Guid?>("OwnerScopeId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("OwnerScopeType")
-                    .IsRequired()
-                    .HasMaxLength(16)
-                    .HasColumnType("character varying(16)");
-
                 b.Property<DateTimeOffset?>("PermissionsUpdatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -317,25 +309,17 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("IsActive");
 
+                b.HasIndex("NormalizedName")
+                    .IsUnique()
+                    .HasDatabaseName("ux_roles_name");
+
                 b.HasIndex("SystemKey")
                     .IsUnique()
                     .HasDatabaseName("ux_roles_system_key");
 
-                var index = b.HasIndex("OwnerScopeType", "OwnerScopeId", "NormalizedName")
-                    .IsUnique()
-                    .HasDatabaseName("ux_roles_owner_name");
-
-                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
-
                 b.ToTable("roles", "identity", t =>
                     {
-                        t.HasCheckConstraint("ck_roles_level", "\"Level\" IN ('Platform', 'Company', 'Branch')");
-
-                        t.HasCheckConstraint("ck_roles_owner_scope_id", "(\"OwnerScopeType\" = 'Platform') = (\"OwnerScopeId\" IS NULL)");
-
-                        t.HasCheckConstraint("ck_roles_owner_scope_type", "\"OwnerScopeType\" IN ('Platform', 'Company')");
-
-                        t.HasCheckConstraint("ck_roles_platform_level_owner", "\"Level\" <> 'Platform' OR \"OwnerScopeType\" = 'Platform'");
+                        t.HasCheckConstraint("ck_roles_level", "\"Level\" IN ('Platform', 'Branch')");
                     });
             });
 
