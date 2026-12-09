@@ -325,6 +325,10 @@ internal static class TermWrites
         {
             return EducationErrors.TermOverlap;
         }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return EducationErrors.TermSequenceTaken;
+        }
 
         return CalendarMapping.Term(term);
     }

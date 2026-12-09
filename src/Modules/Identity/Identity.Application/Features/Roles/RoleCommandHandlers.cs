@@ -52,7 +52,6 @@ internal sealed class CreateRoleHandler(
 /// <summary>Names and description of a custom role. System role names are fixed.</summary>
 internal sealed class UpdateRoleHandler(
     IdentityModuleDbContext db,
-    
     SecurityEventWriter events) : ICommandHandler<UpdateRoleCommand, RoleDetails>
 {
     public async Task<Result<RoleDetails>> HandleAsync(UpdateRoleCommand command, CancellationToken ct = default)
@@ -141,7 +140,6 @@ internal sealed class ReplaceRolePermissionsHandler(
 
 internal sealed class DeactivateRoleHandler(
     IdentityModuleDbContext db,
-    
     ICurrentUser currentUser,
     AccessStamps stamps,
     SecurityEventWriter events,
@@ -176,7 +174,6 @@ internal sealed class DeactivateRoleHandler(
 
 internal sealed class ActivateRoleHandler(
     IdentityModuleDbContext db,
-    
     AccessStamps stamps,
     SecurityEventWriter events) : ICommandHandler<ActivateRoleCommand>
 {

@@ -26,7 +26,6 @@ internal sealed partial class StructureService(
     EducationDbContext db,
     IDefinitionDirectory directory,
     IEnumerable<IDefinitionUsageProvider> usageProviders,
-    
     ICurrentUser currentUser,
     TimeProvider clock)
 {
