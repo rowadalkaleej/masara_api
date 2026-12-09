@@ -198,8 +198,9 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     /// <summary>The primary phone: stored as typed, and in E.164 for sign-in and uniqueness.</summary>
     public void SetPhone(string? phoneNumber)
     {
-        PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
-        NormalizedPhone = PhoneNumbers.Normalize(PhoneNumber);
+        // Stored in E.164 when it is a valid number (students plan F2: the phone is a sign-in name), else as typed.
+        NormalizedPhone = PhoneNumbers.Normalize(phoneNumber);
+        PhoneNumber = NormalizedPhone ?? (string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim());
     }
 
     /// <summary>Sets the person fields. When the four-part names are given, the display names follow them.</summary>

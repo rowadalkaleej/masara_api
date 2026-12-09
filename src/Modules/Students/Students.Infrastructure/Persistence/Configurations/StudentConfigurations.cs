@@ -108,6 +108,7 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
         b.HasIndex(s => s.IdNumber).IsUnique();
         b.HasIndex(s => s.StudentNumber).IsUnique();
         b.HasIndex(s => new { s.BranchId, s.Status });
+        b.HasOne<Students.Domain.Families.Family>().WithMany().HasForeignKey(s => s.FamilyId).OnDelete(DeleteBehavior.SetNull);
         b.HasIndex(s => s.FamilyId);
         b.HasIndex(s => s.FullNameAr).HasMethod("gin").HasOperators("gin_trgm_ops");
     }

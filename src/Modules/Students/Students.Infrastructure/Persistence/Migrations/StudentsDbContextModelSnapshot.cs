@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209172750_StudentsInitial";
+    public override string LastMigrationId => "20261209173922_StudentsInitial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -196,6 +196,198 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("outbox_messages", "shared", t =>
                     {
                         t.ExcludeFromMigrations();
+                    });
+            });
+
+        modelBuilder.Entity("Students.Domain.Families.Family", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int?>("DaughtersCount")
+                    .HasColumnType("integer");
+
+                b.Property<string>("FamilyCardNumber")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<bool?>("HasFamilyProblems")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid?>("HeadUserId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("HousingType")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("IncomeLevel")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<int?>("MembersCount")
+                    .HasColumnType("integer");
+
+                b.Property<bool?>("ParentsRelated")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("ParentsRelationText")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<int?>("SonsCount")
+                    .HasColumnType("integer");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Address", "Students.Domain.Families.Family.Address#NationalAddress", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<string>("AdditionalNumber")
+                            .HasMaxLength(4)
+                            .HasColumnType("character varying(4)")
+                            .HasColumnName("AddressAdditionalNumber");
+
+                        b1.Property<string>("BuildingNumber")
+                            .HasMaxLength(4)
+                            .HasColumnType("character varying(4)")
+                            .HasColumnName("AddressBuildingNumber");
+
+                        b1.Property<string>("City")
+                            .HasMaxLength(100)
+                            .HasColumnType("character varying(100)")
+                            .HasColumnName("AddressCity");
+
+                        b1.Property<string>("District")
+                            .HasMaxLength(100)
+                            .HasColumnType("character varying(100)")
+                            .HasColumnName("AddressDistrict");
+
+                        b1.Property<string>("PostalCode")
+                            .HasMaxLength(5)
+                            .HasColumnType("character varying(5)")
+                            .HasColumnName("AddressPostalCode");
+
+                        b1.Property<string>("ShortCode")
+                            .HasMaxLength(8)
+                            .HasColumnType("character varying(8)")
+                            .HasColumnName("AddressShortCode");
+
+                        b1.Property<string>("Street")
+                            .HasMaxLength(100)
+                            .HasColumnType("character varying(100)")
+                            .HasColumnName("AddressStreet");
+
+                        b1.Property<string>("UnitNumber")
+                            .HasMaxLength(10)
+                            .HasColumnType("character varying(10)")
+                            .HasColumnName("AddressUnitNumber");
+                    });
+
+                b.HasKey("Id");
+
+                b.HasIndex("FamilyCardNumber")
+                    .IsUnique()
+                    .HasFilter("\"FamilyCardNumber\" IS NOT NULL");
+
+                b.HasIndex("HeadUserId");
+
+                b.ToTable("families", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Families.StudentGuardian", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("HasAccess")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsAlive")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsEmergencyContact")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsLegalGuardian")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsPrimary")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("KinshipDegree")
+                    .HasColumnType("integer");
+
+                b.Property<bool?>("LivesWithStudent")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Priority")
+                    .HasColumnType("integer");
+
+                b.Property<short>("Relation")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("RelationOther")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId");
+
+                b.HasIndex("StudentId", "UserId")
+                    .IsUnique();
+
+                b.HasIndex(new[] { "StudentId" }, "ux_student_guardians_primary")
+                    .IsUnique()
+                    .HasFilter("\"IsPrimary\"");
+
+                b.ToTable("student_guardians", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Families.StudentRelative", b =>
+            {
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("RelativeStudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("StudentId", "RelativeStudentId");
+
+                b.HasIndex("RelativeStudentId");
+
+                b.ToTable("student_relatives", "students", t =>
+                    {
+                        t.HasCheckConstraint("ck_student_relatives_order", "\"StudentId\" < \"RelativeStudentId\"");
                     });
             });
 
@@ -664,12 +856,41 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("student_previous_schools", "students");
             });
 
+        modelBuilder.Entity("Students.Domain.Families.StudentGuardian", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Families.StudentRelative", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("RelativeStudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Students.Domain.Students.Student", b =>
             {
                 b.HasOne("Students.Domain.Lists.Nationality", null)
                     .WithMany()
                     .HasForeignKey("BirthCountryId")
                     .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Students.Domain.Families.Family", null)
+                    .WithMany()
+                    .HasForeignKey("FamilyId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
                 b.HasOne("Students.Domain.Lists.Nationality", null)
                     .WithMany()

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Students.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261209172750_StudentsInitial : Migration
+internal partial class _20261209173922_StudentsInitial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -32,6 +32,38 @@ internal partial class _20261209172750_StudentsInitial : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_education_levels", x => x.Id);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "families",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                FamilyCardNumber = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: true),
+                HeadUserId = table.Column<Guid>(type: "uuid", nullable: true),
+                MembersCount = table.Column<int>(type: "integer", nullable: true),
+                SonsCount = table.Column<int>(type: "integer", nullable: true),
+                DaughtersCount = table.Column<int>(type: "integer", nullable: true),
+                HousingType = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                IncomeLevel = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                ParentsRelated = table.Column<bool>(type: "boolean", nullable: true),
+                ParentsRelationText = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                HasFamilyProblems = table.Column<bool>(type: "boolean", nullable: true),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false),
+                AddressAdditionalNumber = table.Column<string>(type: "character varying(4)", maxLength: 4, nullable: true),
+                AddressBuildingNumber = table.Column<string>(type: "character varying(4)", maxLength: 4, nullable: true),
+                AddressCity = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                AddressDistrict = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                AddressPostalCode = table.Column<string>(type: "character varying(5)", maxLength: 5, nullable: true),
+                AddressShortCode = table.Column<string>(type: "character varying(8)", maxLength: 8, nullable: true),
+                AddressStreet = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                AddressUnitNumber = table.Column<string>(type: "character varying(10)", maxLength: 10, nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_families", x => x.Id);
             });
 
         migrationBuilder.CreateTable(
@@ -128,6 +160,13 @@ internal partial class _20261209172750_StudentsInitial : Migration
             {
                 table.PrimaryKey("PK_students", x => x.Id);
                 table.ForeignKey(
+                    name: "FK_students_families_FamilyId",
+                    column: x => x.FamilyId,
+                    principalSchema: "students",
+                    principalTable: "families",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.SetNull);
+                table.ForeignKey(
                     name: "FK_students_nationalities_BirthCountryId",
                     column: x => x.BirthCountryId,
                     principalSchema: "students",
@@ -141,6 +180,39 @@ internal partial class _20261209172750_StudentsInitial : Migration
                     principalTable: "nationalities",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "student_guardians",
+            schema: "students",
+            columns: table => new
+            {
+                Id = table.Column<Guid>(type: "uuid", nullable: false),
+                StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                Relation = table.Column<short>(type: "smallint", nullable: false),
+                RelationOther = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
+                KinshipDegree = table.Column<int>(type: "integer", nullable: false),
+                HasAccess = table.Column<bool>(type: "boolean", nullable: false),
+                IsPrimary = table.Column<bool>(type: "boolean", nullable: false),
+                IsLegalGuardian = table.Column<bool>(type: "boolean", nullable: false),
+                IsEmergencyContact = table.Column<bool>(type: "boolean", nullable: false),
+                LivesWithStudent = table.Column<bool>(type: "boolean", nullable: true),
+                IsAlive = table.Column<bool>(type: "boolean", nullable: false),
+                Priority = table.Column<int>(type: "integer", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_student_guardians", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_student_guardians_students_StudentId",
+                    column: x => x.StudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
             });
 
         migrationBuilder.CreateTable(
@@ -171,12 +243,55 @@ internal partial class _20261209172750_StudentsInitial : Migration
                     onDelete: ReferentialAction.Cascade);
             });
 
+        migrationBuilder.CreateTable(
+            name: "student_relatives",
+            schema: "students",
+            columns: table => new
+            {
+                StudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                RelativeStudentId = table.Column<Guid>(type: "uuid", nullable: false),
+                CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_student_relatives", x => new { x.StudentId, x.RelativeStudentId });
+                table.CheckConstraint("ck_student_relatives_order", "\"StudentId\" < \"RelativeStudentId\"");
+                table.ForeignKey(
+                    name: "FK_student_relatives_students_RelativeStudentId",
+                    column: x => x.RelativeStudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+                table.ForeignKey(
+                    name: "FK_student_relatives_students_StudentId",
+                    column: x => x.StudentId,
+                    principalSchema: "students",
+                    principalTable: "students",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
         migrationBuilder.CreateIndex(
             name: "IX_education_levels_Code",
             schema: "students",
             table: "education_levels",
             column: "Code",
             unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_families_FamilyCardNumber",
+            schema: "students",
+            table: "families",
+            column: "FamilyCardNumber",
+            unique: true,
+            filter: "\"FamilyCardNumber\" IS NOT NULL");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_families_HeadUserId",
+            schema: "students",
+            table: "families",
+            column: "HeadUserId");
 
         migrationBuilder.CreateIndex(
             name: "IX_nationalities_Code",
@@ -186,10 +301,37 @@ internal partial class _20261209172750_StudentsInitial : Migration
             unique: true);
 
         migrationBuilder.CreateIndex(
+            name: "IX_student_guardians_StudentId_UserId",
+            schema: "students",
+            table: "student_guardians",
+            columns: new[] { "StudentId", "UserId" },
+            unique: true);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_student_guardians_UserId",
+            schema: "students",
+            table: "student_guardians",
+            column: "UserId");
+
+        migrationBuilder.CreateIndex(
+            name: "ux_student_guardians_primary",
+            schema: "students",
+            table: "student_guardians",
+            column: "StudentId",
+            unique: true,
+            filter: "\"IsPrimary\"");
+
+        migrationBuilder.CreateIndex(
             name: "IX_student_previous_schools_StudentId_Sequence",
             schema: "students",
             table: "student_previous_schools",
             columns: new[] { "StudentId", "Sequence" });
+
+        migrationBuilder.CreateIndex(
+            name: "IX_student_relatives_RelativeStudentId",
+            schema: "students",
+            table: "student_relatives",
+            column: "RelativeStudentId");
 
         migrationBuilder.CreateIndex(
             name: "IX_students_BirthCountryId",
@@ -246,11 +388,23 @@ internal partial class _20261209172750_StudentsInitial : Migration
             schema: "students");
 
         migrationBuilder.DropTable(
+            name: "student_guardians",
+            schema: "students");
+
+        migrationBuilder.DropTable(
             name: "student_previous_schools",
             schema: "students");
 
         migrationBuilder.DropTable(
+            name: "student_relatives",
+            schema: "students");
+
+        migrationBuilder.DropTable(
             name: "students",
+            schema: "students");
+
+        migrationBuilder.DropTable(
+            name: "families",
             schema: "students");
 
         migrationBuilder.DropTable(
