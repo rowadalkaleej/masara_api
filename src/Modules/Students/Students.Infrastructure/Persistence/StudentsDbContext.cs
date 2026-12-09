@@ -1,0 +1,31 @@
+using BuildingBlocks.Auditing;
+using BuildingBlocks.Outbox;
+using Microsoft.EntityFrameworkCore;
+using Students.Domain.Lists;
+using Students.Domain.Students;
+
+namespace Students.Infrastructure.Persistence;
+
+/// <summary>
+/// The Students module's only DbContext, owning the <c>students</c> schema (students plan). The shared outbox and
+/// audit tables are mapped so writes and their audit rows commit together, but are excluded from these migrations
+/// (<c>SharedDbContext</c> owns them).
+/// </summary>
+internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> options) : DbContext(options)
+{
+    public const string Schema = "students";
+
+    public DbSet<Nationality> Nationalities => Set<Nationality>();
+    public DbSet<EducationLevel> EducationLevels => Set<EducationLevel>();
+    public DbSet<Student> Students => Set<Student>();
+    public DbSet<StudentPreviousSchool> PreviousSchools => Set<StudentPreviousSchool>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.HasPostgresExtension("pg_trgm");
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(StudentsDbContext).Assembly);
+        modelBuilder.ConfigureOutbox(ownsMigration: false);
+        modelBuilder.ConfigureAudit(ownsMigration: false);
+    }
+}

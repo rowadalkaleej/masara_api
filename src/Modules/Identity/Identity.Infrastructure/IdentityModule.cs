@@ -87,6 +87,10 @@ internal sealed class IdentityModule : IModule
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<Identity.Contracts.Parents.IParentAccounts>(), publicOnly: false)
+            .As<Identity.Contracts.Parents.IParentAccounts>()
+            .WithScopedLifetime());
 
         return services;
     }

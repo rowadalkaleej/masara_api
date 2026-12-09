@@ -47,6 +47,10 @@
     <ProjectReference Include="..\..\src\Modules\Education\Education.Domain\Education.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Education\Education.Application\Education.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Education\Education.Infrastructure\Education.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Students\Students.Contracts\Students.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Students\Students.Domain\Students.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Students\Students.Application\Students.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Students\Students.Infrastructure\Students.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

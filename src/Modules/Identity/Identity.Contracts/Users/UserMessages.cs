@@ -20,7 +20,44 @@ public sealed record UserProfileFields(
     string? NationalId = null,
     string? JobTitle = null,
     string? Qualification = null,
-    DateOnly? HireDate = null);
+    DateOnly? HireDate = null,
+    PersonFields? Person = null);
+
+/// <summary>The Saudi national address (students plan S8); every part optional.</summary>
+public sealed record AddressFields(
+    string? BuildingNumber = null,
+    string? Street = null,
+    string? District = null,
+    string? City = null,
+    string? PostalCode = null,
+    string? AdditionalNumber = null,
+    string? ShortCode = null,
+    string? UnitNumber = null);
+
+/// <summary>Person fields every user may carry (students plan S2, added for parents): four-part names (when the
+/// first name is given, the display name is built from the parts), nationality and education level (ids from the
+/// Students lists), ID type (<c>NationalId</c>, <c>Iqama</c>, <c>Passport</c>, <c>Other</c>; the number is
+/// <see cref="UserProfileFields.NationalId"/>), ID dates, employer, extra phones and the national address. Null
+/// leaves them unchanged.</summary>
+public sealed record PersonFields(
+    string? FirstNameAr = null,
+    string? FatherNameAr = null,
+    string? GrandfatherNameAr = null,
+    string? FamilyNameAr = null,
+    string? FirstNameEn = null,
+    string? FatherNameEn = null,
+    string? GrandfatherNameEn = null,
+    string? FamilyNameEn = null,
+    Guid? NationalityId = null,
+    string? IdType = null,
+    DateOnly? IdIssueDate = null,
+    DateOnly? IdExpiryDate = null,
+    string? Employer = null,
+    Guid? EducationLevelId = null,
+    string? AlternatePhone = null,
+    string? HomePhone = null,
+    string? WorkPhone = null,
+    AddressFields? Address = null);
 
 public sealed record UserListItem(
     Guid Id,

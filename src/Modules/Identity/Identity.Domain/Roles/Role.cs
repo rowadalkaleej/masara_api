@@ -162,6 +162,9 @@ internal static class SystemRoleKeys
     public const string AdministrativeStaff = "administrative_staff";
     public const string SpecialEducationSupervisor = "special_education_supervisor";
     public const string AcademicCoordinator = "academic_coordinator";
+
+    /// <summary>ولي أمر (students plan): organization level, system-managed by the Students module.</summary>
+    public const string Parent = "parent";
 }
 
 /// <summary>

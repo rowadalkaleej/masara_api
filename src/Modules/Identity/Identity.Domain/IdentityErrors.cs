@@ -75,6 +75,15 @@ internal static class IdentityErrors
     public static readonly Error EmailTaken =
         Error.Conflict("identity.users.email_taken", "Another user already uses this email.");
 
+    public static readonly Error PhoneTaken =
+        Error.Conflict("identity.users.phone_taken", "Another user has this phone number.");
+
+    public static readonly Error NationalIdTaken =
+        Error.Conflict("identity.users.national_id_taken", "Another user has this ID number.");
+
+    public static readonly Error ParentContactRequired =
+        Error.BadRequest("identity.parents.contact_required", "A parent needs a valid email and a valid phone number.");
+
     public static readonly Error EmployeeCodeTaken =
         Error.Conflict("identity.users.employee_code_taken", "Another user already has this employee code.");
 

@@ -42,6 +42,12 @@
     <Project Path="src/Modules/Education/Education.Domain/Education.Domain.csproj" />
     <Project Path="src/Modules/Education/Education.Infrastructure/Education.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Students/">
+    <Project Path="src/Modules/Students/Students.Application/Students.Application.csproj" />
+    <Project Path="src/Modules/Students/Students.Contracts/Students.Contracts.csproj" />
+    <Project Path="src/Modules/Students/Students.Domain/Students.Domain.csproj" />
+    <Project Path="src/Modules/Students/Students.Infrastructure/Students.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Architecture.Tests/Architecture.Tests.csproj" />
     <Project Path="tests/BuildingBlocks.UnitTests/BuildingBlocks.UnitTests.csproj" />

@@ -37,11 +37,11 @@ public class ModuleIsolationTests
     /// other: they refer to each other's definition types by key only.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education" })]
-    [InlineData("Organization", new[] { "Catalog", "Education" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education" })]
-    [InlineData("Catalog", new[] { "Education" })]
-    [InlineData("Education", new[] { "Catalog" })]
+    [InlineData("Identity", new[] { "Catalog", "Education", "Students" })]
+    [InlineData("Organization", new[] { "Catalog", "Education", "Students" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education", "Students" })]
+    [InlineData("Catalog", new[] { "Education", "Students" })]
+    [InlineData("Education", new[] { "Catalog", "Students" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];

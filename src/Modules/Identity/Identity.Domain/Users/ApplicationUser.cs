@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using SharedKernel;
+using SharedKernel.People;
 
 namespace Identity.Domain.Users;
 
@@ -16,6 +17,9 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     public const int NationalIdMaxLength = 20;
     public const int JobTitleMaxLength = 100;
     public const int QualificationMaxLength = 200;
+    public const int NamePartMaxLength = 50;
+    public const int EmployerMaxLength = 200;
+    public const int PhoneMaxLength = 32;
 
     // EF Core.
     private ApplicationUser()
@@ -41,6 +45,30 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     public string? JobTitle { get; private set; }
     public string? Qualification { get; private set; }
     public DateOnly? HireDate { get; private set; }
+
+    // Person fields (students plan S2): parents are users with these, and every role may use them.
+    public string? FirstNameAr { get; private set; }
+    public string? FatherNameAr { get; private set; }
+    public string? GrandfatherNameAr { get; private set; }
+    public string? FamilyNameAr { get; private set; }
+    public string? FirstNameEn { get; private set; }
+    public string? FatherNameEn { get; private set; }
+    public string? GrandfatherNameEn { get; private set; }
+    public string? FamilyNameEn { get; private set; }
+    public Guid? NationalityId { get; private set; }
+    public IdDocumentType? IdType { get; private set; }
+    public DateOnly? IdIssueDate { get; private set; }
+    public DateOnly? IdExpiryDate { get; private set; }
+    public string? Employer { get; private set; }
+    public Guid? EducationLevelId { get; private set; }
+    public string? AlternatePhone { get; private set; }
+    public string? HomePhone { get; private set; }
+    public string? WorkPhone { get; private set; }
+    public NationalAddress Address { get; private set; } = NationalAddress.Empty;
+
+    /// <summary><see cref="IdentityUser{TKey}.PhoneNumber"/> in E.164, unique when set: a parent signs in with it
+    /// (students plan F2).</summary>
+    public string? NormalizedPhone { get; private set; }
     public bool IsActive { get; private set; }
     public DateTimeOffset? DeactivatedAt { get; private set; }
     public Guid? DeactivatedBy { get; private set; }
@@ -143,7 +171,7 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     public void UpdateProfile(string fullName, string? phoneNumber, string? preferredLanguage)
     {
         FullName = fullName.Trim();
-        PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+        SetPhone(phoneNumber);
         PreferredLanguage = string.IsNullOrWhiteSpace(preferredLanguage) ? null : preferredLanguage.Trim().ToLowerInvariant();
     }
 
@@ -166,6 +194,49 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     }
 
     public void SetProfileImage(string? key) => ProfileImageKey = key;
+
+    /// <summary>The primary phone: stored as typed, and in E.164 for sign-in and uniqueness.</summary>
+    public void SetPhone(string? phoneNumber)
+    {
+        PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim();
+        NormalizedPhone = PhoneNumbers.Normalize(PhoneNumber);
+    }
+
+    /// <summary>Sets the person fields. When the four-part names are given, the display names follow them.</summary>
+    public void SetPerson(PersonDetails p)
+    {
+        FirstNameAr = Clean(p.FirstNameAr);
+        FatherNameAr = Clean(p.FatherNameAr);
+        GrandfatherNameAr = Clean(p.GrandfatherNameAr);
+        FamilyNameAr = Clean(p.FamilyNameAr);
+        FirstNameEn = Clean(p.FirstNameEn);
+        FatherNameEn = Clean(p.FatherNameEn);
+        GrandfatherNameEn = Clean(p.GrandfatherNameEn);
+        FamilyNameEn = Clean(p.FamilyNameEn);
+        NationalityId = p.NationalityId;
+        IdType = p.IdType;
+        IdIssueDate = p.IdIssueDate;
+        IdExpiryDate = p.IdExpiryDate;
+        Employer = Clean(p.Employer);
+        EducationLevelId = p.EducationLevelId;
+        AlternatePhone = Clean(p.AlternatePhone);
+        HomePhone = Clean(p.HomePhone);
+        WorkPhone = Clean(p.WorkPhone);
+        Address = (p.Address ?? NationalAddress.Empty).Clean();
+        if (JoinName(FirstNameAr, FatherNameAr, GrandfatherNameAr, FamilyNameAr) is { } ar)
+        {
+            FullName = ar;
+        }
+
+        if (JoinName(FirstNameEn, FatherNameEn, GrandfatherNameEn, FamilyNameEn) is { } en)
+        {
+            FullNameEn = en;
+        }
+    }
+
+    /// <summary>The parts that are set, joined by spaces, or null when the first name is missing.</summary>
+    public static string? JoinName(params string?[] parts) =>
+        string.IsNullOrWhiteSpace(parts[0]) ? null : string.Join(' ', parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
 
     /// <summary>The English name, which the user may also edit on their own profile.</summary>
     public void SetFullNameEn(string? fullNameEn) => FullNameEn = Clean(fullNameEn);

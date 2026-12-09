@@ -52,6 +52,10 @@ internal static class AuditRedaction
         return property.PropertyInfo?.GetCustomAttribute<AuditIgnoreAttribute>() is not null;
     }
 
+    /// <summary>A complex property (value object) marked <see cref="AuditIgnoreAttribute"/>: all its columns are redacted.</summary>
+    internal static bool IsSensitive(IComplexProperty property) =>
+        property.PropertyInfo?.GetCustomAttribute<AuditIgnoreAttribute>() is not null;
+
     internal static object? Redact(IProperty property, object? value) =>
         IsSensitive(property) ? RedactedValue : value;
 }
