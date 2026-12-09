@@ -1,5 +1,6 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using Education.Contracts;
 using Education.Contracts.Operations;
 using Education.Domain;
 using Education.Domain.Operations;
@@ -21,7 +22,7 @@ internal sealed class GetGradeSubjectScaleHandler(EducationDbContext db) : IQuer
             : EducationErrors.GradeSubjectNotFound;
 }
 
-internal sealed class SetGradeSubjectScaleHandler(EducationDbContext db) : ICommandHandler<SetGradeSubjectScaleCommand, GradeSubjectScale>
+internal sealed class SetGradeSubjectScaleHandler(EducationDbContext db, IEnumerable<IGradeSubjectMarks> marks) : ICommandHandler<SetGradeSubjectScaleCommand, GradeSubjectScale>
 {
     public async Task<Result<GradeSubjectScale>> HandleAsync(SetGradeSubjectScaleCommand command, CancellationToken ct = default)
     {
@@ -40,9 +41,14 @@ internal sealed class SetGradeSubjectScaleHandler(EducationDbContext db) : IComm
             return invalid;
         }
 
+        List<GradeSubjectComponent> existing = await db.GradeSubjectComponents.Where(c => c.GradeSubjectId == link.Id).ToListAsync(ct);
+        if (await LockedAsync(link, existing, command, layout, ct))
+        {
+            return EducationErrors.ScaleInUse;
+        }
+
         link.SetScale(command.MaxMark, command.PassMark, command.CreditHours, command.Weight, layout);
 
-        List<GradeSubjectComponent> existing = await db.GradeSubjectComponents.Where(c => c.GradeSubjectId == link.Id).ToListAsync(ct);
         HashSet<Guid> kept = [.. command.Components.Select(c => c.Id).OfType<Guid>()];
         db.GradeSubjectComponents.RemoveRange(existing.Where(c => !kept.Contains(c.Id)));
         int sequence = 0;
@@ -60,6 +66,45 @@ internal sealed class SetGradeSubjectScaleHandler(EducationDbContext db) : IComm
 
         await db.SaveChangesAsync(ct);
         return (await SubjectScales.LoadAsync(db, [link.Id], null, ct))[0];
+    }
+
+    /// <summary>Review fix (2026-12-09): the scale is the same every year, so once marks exist the parts that decide
+    /// past results stay as they are: the components that have marks (their maximum and term), the subject's maximum
+    /// mark and its own layout. Names, the pass mark, credit hours, weight and new components can still change.</summary>
+    private async Task<bool> LockedAsync(GradeSubject link, List<GradeSubjectComponent> existing, SetGradeSubjectScaleCommand command,
+        ResultLayout? layout, CancellationToken ct)
+    {
+        GradeSubjectMarkUsage usage = GradeSubjectMarkUsage.None;
+        foreach (IGradeSubjectMarks source in marks)
+        {
+            GradeSubjectMarkUsage found = await source.GetAsync(link.Id, ct);
+            if (found.HasEntries)
+            {
+                usage = found;
+                break;
+            }
+        }
+
+        if (!usage.HasEntries)
+        {
+            return false;
+        }
+
+        if (command.MaxMark != link.MaxMark || layout != link.ResultLayout)
+        {
+            return true;
+        }
+
+        foreach (GradeSubjectComponent used in existing.Where(c => usage.ComponentIds.Contains(c.Id)))
+        {
+            if (command.Components.SingleOrDefault(x => x.Id == used.Id) is not { } input
+                || input.MaxMark != used.MaxMark || input.TermSequence != used.TermSequence)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static ValidationError? Validate(SetGradeSubjectScaleCommand c, out ResultLayout? layout)

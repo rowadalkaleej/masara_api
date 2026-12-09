@@ -55,10 +55,13 @@ public static class NotificationTemplateKeys
     public const string YearResultPublished = "students.year_result_published";
     public const string OneTimeCode = "auth.one_time_code";
 
+    /// <summary>The welcome to a new parent (F3): how to sign in with the phone.</summary>
+    public const string ParentInvited = "parents.invited";
+
     public static IReadOnlyList<string> All { get; } =
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
-        TermResultPublished, YearResultPublished, OneTimeCode,
+        TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited,
     ];
 }
 

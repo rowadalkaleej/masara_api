@@ -20,8 +20,86 @@ namespace Students.Application.Features.Families;
 /// the one chosen; choosing another moves the flag), at least one guardian with access, and a parent's sign-in
 /// (the Parent role) follows whether any of their links has access (R1 placeholder: removed when none has).
 /// </summary>
-internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accounts)
+internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accounts, TimeProvider clock)
 {
+    /// <summary>Links a guardian (an existing user, or a parent account found or created from <c>Parent</c>) to the
+    /// student with the primary and access rules (F4, S6). Used when a guardian is added and when a student is
+    /// registered with its guardians in one request (review fix).</summary>
+    public async Task<Result<(StudentGuardian Guardian, ParentAccount Parent)>> LinkAsync(Student student, NewGuardianInput input, CancellationToken ct)
+    {
+        GuardianLinkInput link = input.Link ?? new GuardianLinkInput(null);
+        GuardianRelation relation = RelationOf(link);
+        bool wantsAccess = link.IsAlive && (link.HasAccess || !GuardianRelations.IsParent(relation));
+        if (!wantsAccess && !await db.Guardians.AnyAsync(g => g.StudentId == student.Id && g.HasAccess, ct))
+        {
+            return StudentsErrors.AccessRequired;
+        }
+
+        ParentAccount? parent;
+        bool created = false;
+        if (input.UserId is { } userId)
+        {
+            parent = (await accounts.GetManyAsync([userId], ct)).SingleOrDefault();
+            if (parent is null)
+            {
+                return StudentsErrors.ParentNotFound;
+            }
+        }
+        else if (input.Parent is { } account)
+        {
+            parent = await accounts.FindAsync(account.NationalId, account.Phone, account.Email, ct);
+            if (parent is not null && !string.IsNullOrWhiteSpace(account.NationalId) && parent.NationalId is { } known
+                && !string.Equals(known, account.NationalId.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return StudentsErrors.ContactMismatch;
+            }
+
+            if (parent is null)
+            {
+                Result<ParentAccount> made = await accounts.CreateAsync(account, wantsAccess, ct);
+                if (made.IsFailure)
+                {
+                    return made.Error;
+                }
+
+                parent = made.Value!;
+                created = true;
+            }
+        }
+        else
+        {
+            return StudentsErrors.ParentRequired;
+        }
+
+        if (await db.Guardians.AnyAsync(g => g.StudentId == student.Id && g.UserId == parent.Id, ct))
+        {
+            return StudentsErrors.AlreadyLinked;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        var guardian = StudentGuardian.Link(student.Id, parent.Id, now);
+        await JoinFamilyAsync(student, parent.Id, relation, now, ct);
+        db.Outbox().Enqueue(new ParentLinked(Guid.CreateVersion7(), now, student.Id, parent.Id, wantsAccess));
+        Result<StudentGuardian> saved = await ApplyAsync(student, guardian, link, isNew: true, ct);
+        if (saved.IsFailure)
+        {
+            return saved.Error;
+        }
+
+        if (!created || !wantsAccess)
+        {
+            await SyncAccessAsync(parent.Id, ct);
+        }
+
+        return (guardian, (await accounts.GetManyAsync([parent.Id], ct)).Single());
+    }
+
+    /// <summary>Review fix (S-AC-17): a student is made active only with a primary guardian, and with at least one
+    /// guardian who has access.</summary>
+    public async Task<bool> HasRequiredGuardiansAsync(Guid studentId, CancellationToken ct) =>
+        await db.Guardians.AnyAsync(g => g.StudentId == studentId && g.IsPrimary, ct)
+        && await db.Guardians.AnyAsync(g => g.StudentId == studentId && g.HasAccess, ct);
+
     public static GuardianRelation RelationOf(GuardianLinkInput link) => StudentMapping.Parse<GuardianRelation>(link.Relation);
 
     public async Task<Result<StudentGuardian>> ApplyAsync(Student student, StudentGuardian guardian, GuardianLinkInput link, bool isNew, CancellationToken ct)
@@ -115,8 +193,7 @@ internal sealed class ListGuardiansHandler(StudentAccess access, FamilyReads rea
             : Result.Success(await reads.GuardiansAsync(query.StudentId, ct));
 }
 
-internal sealed class AddGuardianHandler(
-    StudentsDbContext db, StudentAccess access, GuardianWrites writes, IParentAccounts accounts, TimeProvider clock)
+internal sealed class AddGuardianHandler(StudentAccess access, GuardianWrites writes)
     : ICommandHandler<AddGuardianCommand, GuardianItem>
 {
     public async Task<Result<GuardianItem>> HandleAsync(AddGuardianCommand command, CancellationToken ct = default)
@@ -126,71 +203,9 @@ internal sealed class AddGuardianHandler(
             return StudentsErrors.StudentNotFound;
         }
 
-        GuardianRelation relation = GuardianWrites.RelationOf(command.Link);
-        bool wantsAccess = command.Link.IsAlive && (command.Link.HasAccess || !GuardianRelations.IsParent(relation));
-        if (!wantsAccess && !await db.Guardians.AnyAsync(g => g.StudentId == student.Id && g.HasAccess, ct))
-        {
-            return StudentsErrors.AccessRequired;
-        }
-
-        ParentAccount? parent;
-        bool created = false;
-        if (command.UserId is { } userId)
-        {
-            parent = (await accounts.GetManyAsync([userId], ct)).SingleOrDefault();
-            if (parent is null)
-            {
-                return StudentsErrors.ParentNotFound;
-            }
-        }
-        else if (command.Parent is { } input)
-        {
-            parent = await accounts.FindAsync(input.NationalId, input.Phone, input.Email, ct);
-            if (parent is not null && !string.IsNullOrWhiteSpace(input.NationalId) && parent.NationalId is { } known
-                && !string.Equals(known, input.NationalId.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                return StudentsErrors.ContactMismatch;
-            }
-
-            if (parent is null)
-            {
-                Result<ParentAccount> made = await accounts.CreateAsync(input, wantsAccess, ct);
-                if (made.IsFailure)
-                {
-                    return made.Error;
-                }
-
-                parent = made.Value!;
-                created = true;
-            }
-        }
-        else
-        {
-            return StudentsErrors.ParentRequired;
-        }
-
-        if (await db.Guardians.AnyAsync(g => g.StudentId == student.Id && g.UserId == parent.Id, ct))
-        {
-            return StudentsErrors.AlreadyLinked;
-        }
-
-        DateTimeOffset now = clock.GetUtcNow();
-        var guardian = StudentGuardian.Link(student.Id, parent.Id, now);
-        await writes.JoinFamilyAsync(student, parent.Id, relation, now, ct);
-        db.Outbox().Enqueue(new ParentLinked(Guid.CreateVersion7(), now, student.Id, parent.Id, wantsAccess));
-        Result<StudentGuardian> saved = await writes.ApplyAsync(student, guardian, command.Link, isNew: true, ct);
-        if (saved.IsFailure)
-        {
-            return saved.Error;
-        }
-
-        if (!created || !wantsAccess)
-        {
-            await writes.SyncAccessAsync(parent.Id, ct);
-        }
-
-        ParentAccount current = (await accounts.GetManyAsync([parent.Id], ct)).Single();
-        return guardian.ToItem(current);
+        Result<(StudentGuardian Guardian, ParentAccount Parent)> linked =
+            await writes.LinkAsync(student, new NewGuardianInput(command.UserId, command.Parent, command.Link), ct);
+        return linked.IsFailure ? linked.Error : linked.Value.Guardian.ToItem(linked.Value.Parent);
     }
 }
 
@@ -248,6 +263,11 @@ internal sealed class RemoveGuardianHandler(StudentsDbContext db, StudentAccess 
         }
 
         List<StudentGuardian> rest = [.. all.Where(g => g != guardian)];
+        if (rest.Count == 0 && student.Status is StudentStatus.Applicant or StudentStatus.Active)
+        {
+            return StudentsErrors.GuardianRequired;
+        }
+
         if (rest.Count > 0 && !rest.Any(g => g.HasAccess))
         {
             return StudentsErrors.AccessRequired;

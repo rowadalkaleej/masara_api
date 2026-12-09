@@ -151,7 +151,7 @@ internal sealed class GetStudentHandler(StudentAccess access, StudentReads reads
 }
 
 /// <summary>Registers a student (S12: the ID number is required and unique; the student number follows it).</summary>
-internal sealed class RegisterStudentHandler(StudentsDbContext db, StudentReads reads, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class RegisterStudentHandler(StudentsDbContext db, StudentReads reads, GuardianWrites guardians, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<RegisterStudentCommand, StudentDetails>
 {
     public async Task<Result<StudentDetails>> HandleAsync(RegisterStudentCommand command, CancellationToken ct = default)
@@ -170,8 +170,13 @@ internal sealed class RegisterStudentHandler(StudentsDbContext db, StudentReads 
         StudentStatus status = command.Status is null ? StudentStatus.Applicant : StudentMapping.Parse<StudentStatus>(command.Status);
         DateTimeOffset now = clock.GetUtcNow();
         var student = Student.Register(command.BranchId, personal, status, currentUser.UserId, now);
+        IReadOnlyList<Contracts.Families.NewGuardianInput> given = command.Guardians ?? [];
+        if (status == StudentStatus.Active && given.Count == 0)
+        {
+            return StudentsErrors.GuardianRequired;
+        }
+
         db.Students.Add(student);
-        db.Outbox().Enqueue(new StudentRegistered(Guid.CreateVersion7(), now, student.Id, student.BranchId));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -181,6 +186,25 @@ internal sealed class RegisterStudentHandler(StudentsDbContext db, StudentReads 
             return StudentsErrors.IdNumberTaken;
         }
 
+        // The primary guardian first, so the rules see the student's first parent as the primary one. The command
+        // runs in one transaction: a guardian that fails rolls the whole registration back.
+        foreach (Contracts.Families.NewGuardianInput guardian in given.OrderByDescending(g => g.Link?.IsPrimary == true))
+        {
+            Result<(Domain.Families.StudentGuardian Guardian, Identity.Contracts.Parents.ParentAccount Parent)> linked = await guardians.LinkAsync(student, guardian, ct);
+            if (linked.IsFailure)
+            {
+                return linked.Error;
+            }
+        }
+
+        if (status == StudentStatus.Active && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        {
+            return StudentsErrors.GuardianRequired;
+        }
+
+        // Raised after the guardians are linked, so the message reaches them (review fix).
+        db.Outbox().Enqueue(new StudentRegistered(Guid.CreateVersion7(), now, student.Id, student.BranchId));
+        await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(student, ct);
     }
 }
@@ -229,6 +253,11 @@ internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAcces
         }
 
         StudentStatus status = StudentMapping.Parse<StudentStatus>(command.Status);
+        if (status == StudentStatus.Active && student.Status != status && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        {
+            return StudentsErrors.GuardianRequired;
+        }
+
         if (student.Status != status)
         {
             student.SetStatus(status);

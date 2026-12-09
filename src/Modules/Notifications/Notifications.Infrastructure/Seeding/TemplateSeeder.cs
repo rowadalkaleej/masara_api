@@ -33,6 +33,9 @@ internal static class TemplateSeeder
             "النتيجة النهائية للطالب {student} متاحة الآن في التطبيق.", "The year result of {student} is now available in the app."),
         new(NotificationTemplateKeys.OneTimeCode, "رمز التحقق", "Verification code",
             "رمز التحقق: {code}. صالح لمدة {minutes} دقائق.", "Your code is {code}. It is valid for {minutes} minutes."),
+        new(NotificationTemplateKeys.ParentInvited, "حسابكم في مسارة", "Your Masara account",
+            "تم إنشاء حساب ولي أمر لكم. ادخلوا برقم هذا الجوال برمز يصلكم برسالة، أو بكلمة المرور بعد تعيينها من الرابط المرسل إلى بريدكم.",
+            "A guardian account was created for you. Sign in with this phone number using a code sent by SMS, or with a password after setting it from the link sent to your email."),
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

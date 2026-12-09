@@ -16,6 +16,7 @@ internal static class StudentsErrors
     public static readonly Error AlreadyLinked = Error.Conflict("students.parents.already_linked", "This parent is already a guardian of the student.");
     public static readonly Error GuardianNotFound = Error.NotFound("students.guardians.not_found", "The guardian was not found for this student.");
     public static readonly Error PrimaryRequired = Error.Conflict("students.guardians.primary_required", "A student keeps one primary guardian: make another guardian primary instead.");
+    public static readonly Error GuardianRequired = Error.Conflict("students.guardians.required", "An applicant or active student keeps at least one guardian; an active student needs a primary guardian and one with access.");
     public static readonly Error AccessRequired = Error.Conflict("students.guardians.access_required", "At least one guardian of the student must have access.");
     public static readonly Error FamilyNotFound = Error.NotFound("students.families.not_found", "The family was not found.");
     public static readonly Error FamilyCardTaken = Error.Conflict("students.families.card_taken", "Another family has this family card number.");

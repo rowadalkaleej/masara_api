@@ -27,7 +27,7 @@ public sealed class EnrolmentTests(ApiFactory factory) : AcceptanceBase(factory)
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
         using HttpClient sara = await SaraAsync();
         Guid saudi = await StudentFileTests.SaudiAsync(sara);
-        Guid student = (await StudentFileTests.RegisterAsync(sara, Riyadh, StudentFileTests.Student(saudi, "1300000001"))).GetProperty("id").GetGuid();
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(sara, Riyadh, saudi, "1300000001")).GetProperty("id").GetGuid();
 
         // The group is required, of the grade, in the student's branch; the programme must cover the grade.
         Assert.Equal(HttpStatusCode.BadRequest, (await sara.PostAsJsonAsync(TestApi.Url($"{Students}/{student}/enrolments"), new { academicYearId = w.Year, gradeId = w.G1 })).StatusCode);
@@ -77,7 +77,7 @@ public sealed class EnrolmentTests(ApiFactory factory) : AcceptanceBase(factory)
         using HttpClient ahmed = await AhmedAsync();
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
         Guid saudi = await StudentFileTests.SaudiAsync(ahmed);
-        Guid student = (await StudentFileTests.RegisterAsync(ahmed, Riyadh, StudentFileTests.Student(saudi, "1300000002"))).GetProperty("id").GetGuid();
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, saudi, "1300000002")).GetProperty("id").GetGuid();
         await PostAsync(ahmed, $"{Students}/{student}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA, startTermId = w.T1 }, HttpStatusCode.Created);
 
         using HttpClient sara = await SaraAsync();
@@ -103,8 +103,8 @@ public sealed class EnrolmentTests(ApiFactory factory) : AcceptanceBase(factory)
         using HttpClient ahmed = await AhmedAsync();
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
         Guid saudi = await StudentFileTests.SaudiAsync(ahmed);
-        Guid inA = (await StudentFileTests.RegisterAsync(ahmed, Riyadh, StudentFileTests.Student(saudi, "1300000003"))).GetProperty("id").GetGuid();
-        Guid inB = (await StudentFileTests.RegisterAsync(ahmed, Riyadh, StudentFileTests.Student(saudi, "1300000004", "فهد"))).GetProperty("id").GetGuid();
+        Guid inA = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, saudi, "1300000003")).GetProperty("id").GetGuid();
+        Guid inB = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, saudi, "1300000004", "فهد")).GetProperty("id").GetGuid();
         await PostAsync(ahmed, $"{Students}/{inA}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA }, HttpStatusCode.Created);
         await PostAsync(ahmed, $"{Students}/{inB}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupB }, HttpStatusCode.Created);
         await PostAsync(ahmed, $"/api/v1/education/branches/{Riyadh}/assignments", new

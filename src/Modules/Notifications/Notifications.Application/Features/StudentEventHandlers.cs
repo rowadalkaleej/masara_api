@@ -108,3 +108,20 @@ internal sealed class YearResultPublishedNotification(StudentMessages messages) 
 {
     public Task HandleAsync(YearResultPublished e, CancellationToken ct) => messages.SendAsync(e.StudentId, K.YearResultPublished, ct);
 }
+
+/// <summary>The welcome to a new parent on the primary channel (F3, review fix): the set-password link itself
+/// goes by email from Identity; this message tells the parent how to sign in with the phone.</summary>
+internal sealed class ParentInvitedNotification(Identity.Contracts.Parents.IParentAccounts accounts, INotificationSender sender)
+    : IIntegrationEventHandler<Identity.Contracts.Parents.ParentInvited>
+{
+    public async Task HandleAsync(Identity.Contracts.Parents.ParentInvited e, CancellationToken ct)
+    {
+        if ((await accounts.GetManyAsync([e.UserId], ct)).SingleOrDefault() is not { } parent)
+        {
+            return;
+        }
+
+        // No phone or email in the text: the console log of SMS masks only the destination.
+        await sender.SendAsync([parent.Id], K.ParentInvited, new Dictionary<string, string>(), null, "/my-children", ct);
+    }
+}

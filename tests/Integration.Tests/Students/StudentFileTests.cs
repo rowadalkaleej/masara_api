@@ -48,6 +48,25 @@ public sealed class StudentFileTests(ApiFactory factory) : AcceptanceBase(factor
         return await response.ReadAsync<JsonElement>();
     }
 
+    /// <summary>A guardian made from the student's ID number, so every student gets its own father.</summary>
+    internal static object GuardianFor(string idNumber) => new
+    {
+        parent = FamilyTests.Father("2" + idNumber[1..], "058" + idNumber[^7..], $"g{idNumber}@parents.test"),
+        link = new { relation = "Father", hasAccess = true, isPrimary = true },
+    };
+
+    /// <summary>Registers the student with a primary guardian in the same request (review fix: an active student
+    /// needs one).</summary>
+    internal static async Task<JsonElement> RegisterWithGuardianAsync(HttpClient client, Guid branchId, Guid nationalityId, string idNumber, string first = "سالم")
+    {
+        HttpResponseMessage response = await client.PostAsJsonAsync(TestApi.Url(Students), new
+        {
+            branchId, student = Student(nationalityId, idNumber, first), guardians = new[] { GuardianFor(idNumber) },
+        });
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return await response.ReadAsync<JsonElement>();
+    }
+
     [Fact]
     public async Task RegisterAStudent_TheNumberFollowsTheId_AndTheIdIsUniqueAndNotAudited()
     {
@@ -109,6 +128,12 @@ public sealed class StudentFileTests(ApiFactory factory) : AcceptanceBase(factor
         Assert.Equal(id, byName.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid());
         JsonElement byNumber = await (await sara.GetAsync(TestApi.Url($"{Students}?branchId={Riyadh}&search=ra1100000002"))).ReadAsync<JsonElement>();
         Assert.Equal(1, byNumber.GetProperty("totalCount").GetInt32());
+
+        // Review fix (S-AC-17): no guardian yet, so the student cannot be made active.
+        HttpResponseMessage refused = await sara.PutAsJsonAsync(TestApi.Url($"{Students}/{id}/status"), new { status = "Active" });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("students.guardians.required", await refused.CodeAsync());
+        await FamilyTests.AddGuardianAsync(sara, id, GuardianFor("1100000002"));
 
         HttpResponseMessage status = await sara.PutAsJsonAsync(TestApi.Url($"{Students}/{id}/status"), new { status = "Active" });
         Assert.Equal("Active", (await status.ReadAsync<JsonElement>()).GetProperty("status").GetString());

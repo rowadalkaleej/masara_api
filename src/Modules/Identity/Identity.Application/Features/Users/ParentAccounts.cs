@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
+using BuildingBlocks.Outbox;
 using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
@@ -102,6 +103,7 @@ internal sealed class ParentAccounts(
         if (grantAccess)
         {
             await links.IssueAsync(user, PasswordTokenPurpose.Invite, currentUser.UserId, ct);
+            db.Outbox().Enqueue(new ParentInvited(Guid.CreateVersion7(), clock.GetUtcNow(), user.Id));
             await db.SaveChangesAsync(ct);
         }
 
@@ -168,6 +170,7 @@ internal sealed class ParentAccounts(
             if (user.PasswordHash is null)
             {
                 await links.IssueAsync(user, PasswordTokenPurpose.Invite, currentUser.UserId, ct);
+                db.Outbox().Enqueue(new ParentInvited(Guid.CreateVersion7(), clock.GetUtcNow(), user.Id));
                 await db.SaveChangesAsync(ct);
             }
 

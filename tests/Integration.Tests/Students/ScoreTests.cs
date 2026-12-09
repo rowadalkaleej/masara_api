@@ -73,8 +73,8 @@ public sealed class ScoreTests(ApiFactory factory) : AcceptanceBase(factory)
 
         using HttpClient sara = await SaraAsync();
         Guid saudi = await StudentFileTests.SaudiAsync(sara);
-        Guid first = (await StudentFileTests.RegisterAsync(sara, Riyadh, StudentFileTests.Student(saudi, "1400000001"))).GetProperty("id").GetGuid();
-        Guid second = (await StudentFileTests.RegisterAsync(sara, Riyadh, StudentFileTests.Student(saudi, "1400000002", "فهد"))).GetProperty("id").GetGuid();
+        Guid first = (await StudentFileTests.RegisterWithGuardianAsync(sara, Riyadh, saudi, "1400000001")).GetProperty("id").GetGuid();
+        Guid second = (await StudentFileTests.RegisterWithGuardianAsync(sara, Riyadh, saudi, "1400000002", "فهد")).GetProperty("id").GetGuid();
         Guid e1 = (await SendAsync(sara, HttpMethod.Post, $"{Students}/{first}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA },
             HttpStatusCode.Created)).GetProperty("id").GetGuid();
         Guid e2 = (await SendAsync(sara, HttpMethod.Post, $"{Students}/{second}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA },
