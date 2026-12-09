@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Education.Infrastructure;
 
 /// <summary>References to definitions (Education's own and Catalog's) from Education's tables (FR-DEF-04/07): grades
-/// of a stage, program and group link rows, grade subjects, offerings and groups. Kinds keep the engine's names
+/// of a stage, program and group link rows, grade subjects and groups. Kinds keep the engine's names
 /// (<c>education.grade</c>, <c>education.program.domains</c>) so the screens translate them as before.</summary>
 internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitionUsageProvider
 {
@@ -25,7 +25,6 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
             new("education.program.specializations", await db.ProgramSpecializations.CountAsync(l => l.SpecializationId == id, ct)),
             new("education.group.domains", await db.GroupDomains.CountAsync(l => l.DomainId == id, ct)),
             new("education.grade_subjects", await db.GradeSubjects.CountAsync(g => g.IsActive && (g.GradeId == id || g.SubjectId == id || g.ProgramId == id), ct)),
-            new("education.offerings", await db.Offerings.CountAsync(o => o.DefinitionId == id && o.Status != SelectionStatus.Discontinued, ct)),
             new("education.groups", await db.Groups.CountAsync(g => g.ProgramId == id || g.StageId == id || g.GradeId == id, ct)),
             new("education.teachers", await db.TeacherSubjects.CountAsync(t => t.SubjectId == id, ct)
                 + await db.TeacherGrades.CountAsync(t => t.GradeId == id, ct)
@@ -37,19 +36,10 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
 
 internal sealed class EducationDirectory(EducationDbContext db) : IEducationDirectory
 {
-    public async Task<bool> IsOfferedAsync(Guid branchId, string kind, Guid definitionId, Guid? academicYearId, CancellationToken ct = default) =>
-        Enum.TryParse(kind, true, out OfferingKind k)
-        && await db.Offerings.AsNoTracking().AnyAsync(o => o.BranchId == branchId && o.Kind == k && o.DefinitionId == definitionId
-            && o.Status != SelectionStatus.Discontinued && (o.AcademicYearId == null || o.AcademicYearId == academicYearId), ct);
+    public Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default) =>
+        db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId && (y.Status == AcademicYearStatus.Planned || y.Status == AcademicYearStatus.Active), ct);
 
-    public async Task<bool> IsYearOpenAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default) =>
-        await db.BranchYears.AsNoTracking().Where(b => b.BranchId == branchId && b.AcademicYearId == academicYearId)
-            .Select(b => (BranchYearStatus?)b.Status).FirstOrDefaultAsync(ct) is not BranchYearStatus.Closed
-        && await db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId && (y.Status == AcademicYearStatus.Planned || y.Status == AcademicYearStatus.Active), ct);
-
-    public Task<Guid?> GetCurrentYearAsync(Guid branchId, CancellationToken ct = default) =>
-        db.BranchYears.AsNoTracking().Where(b => b.BranchId == branchId && b.Status == BranchYearStatus.Current)
-            .Select(b => (Guid?)b.AcademicYearId).FirstOrDefaultAsync(ct);
+    public Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default) => CurrentYear.GetAsync(db, ct);
 
     public async Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default)
     {
@@ -80,4 +70,12 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
             select new { g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement }).ToListAsync(ct);
         return [.. rows.Select(r => new GradeSubjectSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString()))];
     }
+}
+
+/// <summary>The current academic year of every branch: the one active year (one calendar, A10).</summary>
+internal static class CurrentYear
+{
+    public static Task<Guid?> GetAsync(EducationDbContext db, CancellationToken ct) =>
+        db.AcademicYears.AsNoTracking().Where(y => y.Status == AcademicYearStatus.Active)
+            .Select(y => (Guid?)y.Id).FirstOrDefaultAsync(ct);
 }

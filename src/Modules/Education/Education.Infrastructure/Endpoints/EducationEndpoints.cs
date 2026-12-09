@@ -14,7 +14,7 @@ using SharedKernel;
 
 namespace Education.Infrastructure.Endpoints;
 
-/// <summary>Academic calendar (BR-EDU-001/002): company years and terms, and each branch's calendar.</summary>
+/// <summary>Academic calendar (BR-EDU-001/002): one calendar of years and terms for every branch.</summary>
 internal sealed class CalendarEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -43,54 +43,21 @@ internal sealed class CalendarEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChangeAcademicYearStatusCommand(id, action), ct), y => y.Version))
             .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.ChangeAcademicYearStatus");
 
-        g.MapPost("/academic-years/{id:guid}/terms", async (Guid id, [FromBody] TermInput body, ICommandHandler<CreateCompanyTermCommand, TermItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new CreateCompanyTermCommand(id, body), ct)))
-            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.CreateCompanyTerm");
+        g.MapPost("/academic-years/{id:guid}/terms", async (Guid id, [FromBody] TermInput body, ICommandHandler<CreateTermCommand, TermItem> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new CreateTermCommand(id, body), ct)))
+            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.CreateTerm");
 
-        g.MapPut("/terms/{termId:guid}", async (Guid termId, HttpContext http, [FromBody] TermInput body, ICommandHandler<UpdateCompanyTermCommand, TermItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new UpdateCompanyTermCommand(termId, body, IfMatch.Read(http.Request)), ct)))
-            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.UpdateCompanyTerm");
+        g.MapPut("/terms/{termId:guid}", async (Guid termId, HttpContext http, [FromBody] TermInput body, ICommandHandler<UpdateTermCommand, TermItem> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new UpdateTermCommand(termId, body, IfMatch.Read(http.Request)), ct)))
+            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.UpdateTerm");
 
-        g.MapDelete("/terms/{termId:guid}", async (Guid termId, ICommandHandler<DeleteCompanyTermCommand> h, CancellationToken ct) =>
-                R.NoContent(await h.HandleAsync(new DeleteCompanyTermCommand(termId), ct)))
-            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.DeleteCompanyTerm");
-
-        g.MapGet("/branches/{branchId:guid}/calendar", async (Guid branchId, IQueryHandler<GetBranchCalendarQuery, BranchCalendar> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new GetBranchCalendarQuery(branchId), ct)))
-            .RequireBranchPermission(EducationPermissions.CalendarView).WithName("Education.GetBranchCalendar");
-
-        g.MapPost("/branches/{branchId:guid}/academic-years/{yearId:guid}/start", async (Guid branchId, Guid yearId, [FromQuery] bool? closeCurrent,
-                ICommandHandler<StartBranchYearCommand, BranchCalendar> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new StartBranchYearCommand(branchId, yearId, closeCurrent ?? false), ct)))
-            .RequireBranchPermission(EducationPermissions.CalendarManageBranch).WithName("Education.StartBranchYear");
-
-        g.MapPost("/branches/{branchId:guid}/academic-years/{yearId:guid}/close", async (Guid branchId, Guid yearId,
-                ICommandHandler<CloseBranchYearCommand, BranchCalendar> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new CloseBranchYearCommand(branchId, yearId), ct)))
-            .RequireBranchPermission(EducationPermissions.CalendarManageBranch).WithName("Education.CloseBranchYear");
-
-        g.MapPost("/branches/{branchId:guid}/academic-years/{yearId:guid}/reopen", async (Guid branchId, Guid yearId,
-                ICommandHandler<ReopenBranchYearCommand, BranchCalendar> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ReopenBranchYearCommand(branchId, yearId), ct)))
-            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.ReopenBranchYear");
-
-        g.MapPost("/branches/{branchId:guid}/academic-years/{yearId:guid}/terms", async (Guid branchId, Guid yearId, [FromBody] TermInput body,
-                ICommandHandler<CreateBranchTermCommand, TermItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new CreateBranchTermCommand(branchId, yearId, body), ct)))
-            .RequireBranchPermission(EducationPermissions.CalendarManageBranch).WithName("Education.CreateBranchTerm");
-
-        g.MapPut("/branches/{branchId:guid}/terms/{termId:guid}", async (Guid branchId, Guid termId, HttpContext http, [FromBody] TermInput body,
-                ICommandHandler<UpdateBranchTermCommand, TermItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new UpdateBranchTermCommand(branchId, termId, body, IfMatch.Read(http.Request)), ct)))
-            .RequireBranchPermission(EducationPermissions.CalendarManageBranch).WithName("Education.UpdateBranchTerm");
-
-        g.MapDelete("/branches/{branchId:guid}/terms/{termId:guid}", async (Guid branchId, Guid termId, ICommandHandler<DeleteBranchTermCommand> h, CancellationToken ct) =>
-                R.NoContent(await h.HandleAsync(new DeleteBranchTermCommand(branchId, termId), ct)))
-            .RequireBranchPermission(EducationPermissions.CalendarManageBranch).WithName("Education.DeleteBranchTerm");
+        g.MapDelete("/terms/{termId:guid}", async (Guid termId, ICommandHandler<DeleteTermCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new DeleteTermCommand(termId), ct)))
+            .RequirePermission(EducationPermissions.CalendarManage).WithName("Education.DeleteTerm");
     }
 }
 
-/// <summary>Grade subjects and branch offerings (BR-EDU-006, BR-EDU-008).</summary>
+/// <summary>Grade subjects (BR-EDU-006).</summary>
 internal sealed class StructureEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -115,21 +82,6 @@ internal sealed class StructureEndpoints : IEndpoint
                 [FromBody] IReadOnlyList<SubjectGradeCell> body, ICommandHandler<SetSubjectGradesCommand, IReadOnlyList<GradeSubjectItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new SetSubjectGradesCommand(subjectId, programId, body, termId), ct)))
             .RequirePermission(EducationPermissions.StructureManage).WithName("Education.SetSubjectGrades");
-
-        g.MapGet("/branches/{branchId:guid}/offerings", async (Guid branchId, [FromQuery] string? kind, [FromQuery] Guid? academicYearId,
-                IQueryHandler<ListBranchOfferingsQuery, IReadOnlyList<OfferingItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListBranchOfferingsQuery(branchId, kind, academicYearId), ct)))
-            .RequireBranchPermission(EducationPermissions.OfferingsView).WithName("Education.ListBranchOfferings");
-
-        g.MapPut("/branches/{branchId:guid}/offerings", async (Guid branchId, [FromBody] OfferingInput body,
-                ICommandHandler<SetBranchOfferingCommand, OfferingItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new SetBranchOfferingCommand(branchId, body), ct)))
-            .RequireBranchPermission(EducationPermissions.OfferingsManage).WithName("Education.SetBranchOffering");
-
-        g.MapGet("/offerings/matrix", async ([FromQuery] string? kind, [FromQuery] Guid? academicYearId,
-                IQueryHandler<GetOfferingsMatrixQuery, SelectionMatrix> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new GetOfferingsMatrixQuery(kind ?? "Program", academicYearId), ct)))
-            .RequirePermission(EducationPermissions.OfferingsView).WithName("Education.GetOfferingsMatrix");
     }
 }
 

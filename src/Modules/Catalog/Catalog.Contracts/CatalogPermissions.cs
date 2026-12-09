@@ -20,11 +20,11 @@ public static class CatalogPermissions
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(View, PermissionLevel.Branch),
-        new(DiagnosesManage, PermissionLevel.Company),
-        new(DevelopmentManage, PermissionLevel.Company),
-        new(MeasurementManage, PermissionLevel.Company),
-        new(ServicesManage, PermissionLevel.Company),
-        new(DefinitionsReview, PermissionLevel.Company),
+        new(DiagnosesManage, PermissionLevel.Platform),
+        new(DevelopmentManage, PermissionLevel.Platform),
+        new(MeasurementManage, PermissionLevel.Platform),
+        new(ServicesManage, PermissionLevel.Platform),
+        new(DefinitionsReview, PermissionLevel.Platform),
         new(BranchServicesView, PermissionLevel.Branch),
         new(BranchServicesManage, PermissionLevel.Branch),
     ];

@@ -4,7 +4,7 @@ using BuildingBlocks.Scope;
 namespace Education.Contracts.Teaching;
 
 // Teachers plan T3: who teaches what. An assignment is a teacher (user) × a grade subject (or a class-teacher slot of a
-// group) × branch × academic year, over a window of company regular terms: from StartTermId until before EndTermId
+// group) × branch × academic year, over a window of the organization's regular terms: from StartTermId until before EndTermId
 // (null: to the end of the year).
 
 public sealed record TeachingAssignmentItem(
@@ -45,7 +45,7 @@ public sealed record TeachingAssignmentInput(
     string? Note);
 
 /// <summary>A saved assignment and the warnings it was saved with (for example outside the specialization when the
-/// company allows it).</summary>
+/// setting allows it).</summary>
 public sealed record TeachingAssignmentSaved(TeachingAssignmentItem Assignment, IReadOnlyList<string> Warnings);
 
 [RequiresPermission(EducationPermissions.AssignmentsManage)]
@@ -87,8 +87,8 @@ public sealed record CoverageRow(
 
 public sealed record TeachingCoverage(Guid AcademicYearId, Guid? TermId, int Unassigned, IReadOnlyList<CoverageRow> Rows);
 
-/// <summary>Offered grade subjects in force in the term × the year's groups, with their lead and co-teachers.
-/// Defaults: the branch's current year and the current term.</summary>
+/// <summary>Grade subjects in force in the term of the grades the branch teaches (a group of that grade, or an existing
+/// assignment) × the year's groups, with their lead and co-teachers. Defaults: the active year and the current term.</summary>
 [RequiresPermission(EducationPermissions.AssignmentsView)]
 public sealed record GetTeachingCoverageQuery(Guid BranchId, Guid? AcademicYearId, Guid? TermId, Guid? ProgramId)
     : IQuery<TeachingCoverage>, IBranchScoped;

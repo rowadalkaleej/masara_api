@@ -26,7 +26,7 @@ internal sealed partial class StructureService(
     EducationDbContext db,
     IDefinitionDirectory directory,
     IEnumerable<IDefinitionUsageProvider> usageProviders,
-    IScopeContext scope,
+    
     ICurrentUser currentUser,
     TimeProvider clock)
 {
@@ -214,10 +214,10 @@ internal sealed partial class StructureService(
         DateTimeOffset now = clock.GetUtcNow();
         EducationDefinition definition = type switch
         {
-            E.Stage => Stage.Create(id, scope.CompanyId, code, sequence, now, currentUser.UserId),
-            E.Grade => Grade.Create(id, scope.CompanyId, input.ParentId!.Value, code, sequence, now, currentUser.UserId),
-            E.Subject => Subject.Create(id, scope.CompanyId, code, sequence, now, currentUser.UserId),
-            _ => Program.Create(id, scope.CompanyId, code, sequence, now, currentUser.UserId),
+            E.Stage => Stage.Create(id, code, sequence, now, currentUser.UserId),
+            E.Grade => Grade.Create(id, input.ParentId!.Value, code, sequence, now, currentUser.UserId),
+            E.Subject => Subject.Create(id, code, sequence, now, currentUser.UserId),
+            _ => Program.Create(id, code, sequence, now, currentUser.UserId),
         };
         definition.SetNames(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn);
         ApplyAttributes(definition, prepared.Attributes);
@@ -439,18 +439,14 @@ internal sealed partial class StructureService(
 
     private static Error NotFound(DefinitionTypeSpec spec) => Error.NotFound($"{spec.ErrorPrefix}.not_found", "The definition was not found.");
 
-    private IQueryable<EducationDefinition> Rows(string type)
+    private IQueryable<EducationDefinition> Rows(string type) => type switch
     {
-        Guid company = scope.CompanyId;
-        return type switch
-        {
-            E.Stage => db.Stages.Where(d => d.CompanyId == company),
-            E.Grade => db.Grades.Where(d => d.CompanyId == company),
-            E.Subject => db.Subjects.Where(d => d.CompanyId == company),
-            E.Program => db.Programs.Where(d => d.CompanyId == company),
-            _ => db.Structure.Where(_ => false),
-        };
-    }
+        E.Stage => db.Stages,
+        E.Grade => db.Grades,
+        E.Subject => db.Subjects,
+        E.Program => db.Programs,
+        _ => db.Structure.Where(_ => false),
+    };
 
     /// <summary>Only grades have a parent (their stage); any other type has nothing below a given id.</summary>
     private static IQueryable<EducationDefinition> UnderParent(string type, IQueryable<EducationDefinition> rows, Guid parentId) =>
@@ -549,7 +545,7 @@ internal sealed partial class StructureService(
             return;
         }
 
-        Stage? stage = await db.Stages.AsNoTracking().FirstOrDefaultAsync(s => s.Id == pid && s.CompanyId == scope.CompanyId, ct);
+        Stage? stage = await db.Stages.AsNoTracking().FirstOrDefaultAsync(s => s.Id == pid, ct);
         if (stage is null)
         {
             errors.Add(new FieldError("parentId", $"{spec.ErrorPrefix}.parent_invalid", "The parent does not exist or is of the wrong type."));

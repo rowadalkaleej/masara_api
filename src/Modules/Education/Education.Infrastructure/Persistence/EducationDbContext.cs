@@ -33,10 +33,8 @@ internal sealed class EducationDbContext(DbContextOptions<EducationDbContext> op
     public DbSet<DefinitionSeedMarker> SeedMarkers => Set<DefinitionSeedMarker>();
     public DbSet<AcademicYear> AcademicYears => Set<AcademicYear>();
     public DbSet<AcademicTerm> AcademicTerms => Set<AcademicTerm>();
-    public DbSet<BranchAcademicYear> BranchYears => Set<BranchAcademicYear>();
     public DbSet<GradeSubject> GradeSubjects => Set<GradeSubject>();
     public DbSet<GradeSubjectPeriod> GradeSubjectPeriods => Set<GradeSubjectPeriod>();
-    public DbSet<BranchOffering> Offerings => Set<BranchOffering>();
     public DbSet<Facility> Facilities => Set<Facility>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<TeacherSubject> TeacherSubjects => Set<TeacherSubject>();

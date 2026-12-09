@@ -34,7 +34,7 @@ internal sealed class EducationDefinitionConfiguration : IEntityTypeConfiguratio
             t.HasCheckConstraint($"ck_{table}_status", "\"Status\" IN (0, 1)");
             more?.Invoke(t);
         });
-        b.HasIndex(d => new { d.CompanyId, d.Code }).IsUnique().HasDatabaseName($"ux_{table}_code");
+        b.HasIndex(d => d.Code).IsUnique().HasDatabaseName($"ux_{table}_code");
     }
 }
 
@@ -45,7 +45,7 @@ internal sealed class StageConfiguration : IEntityTypeConfiguration<Stage>
         EducationDefinitionConfiguration.Common(b, "stages", t => t.HasCheckConstraint("ck_stages_age",
             "(\"AgeMinMonths\" IS NULL OR \"AgeMinMonths\" BETWEEN 0 AND 360) AND (\"AgeMaxMonths\" IS NULL OR \"AgeMaxMonths\" BETWEEN 0 AND 360)"
             + " AND (\"AgeMinMonths\" IS NULL OR \"AgeMaxMonths\" IS NULL OR \"AgeMinMonths\" <= \"AgeMaxMonths\")"));
-        b.HasIndex(s => new { s.CompanyId, s.Sequence }).HasDatabaseName("ix_stages_sequence");
+        b.HasIndex(s => s.Sequence).HasDatabaseName("ix_stages_sequence");
     }
 }
 
@@ -154,7 +154,7 @@ internal sealed class SeedMarkerConfiguration : IEntityTypeConfiguration<Definit
     public void Configure(EntityTypeBuilder<DefinitionSeedMarker> b)
     {
         b.ToTable("seed_markers");
-        b.HasKey(m => new { m.CompanyId, m.Type, m.Code });
+        b.HasKey(m => new { m.Type, m.Code });
         b.Property(m => m.Type).HasMaxLength(60);
         b.Property(m => m.Code).HasMaxLength(EducationDefinition.CodeMaxLength);
     }

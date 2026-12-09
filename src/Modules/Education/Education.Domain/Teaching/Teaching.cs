@@ -51,7 +51,7 @@ internal enum AssignmentRole : short
 
 /// <summary>
 /// Who actually teaches what (teachers plan T3): a teacher (user), a grade subject or a class-teacher slot, in a
-/// branch and academic year, over a window of company regular terms: from <see cref="StartTermId"/> (null: the first
+/// branch and academic year, over a window of the organization's regular terms: from <see cref="StartTermId"/> (null: the first
 /// term of the year) until before <see cref="EndTermId"/> (null: still running), like grade subject periods. Ended,
 /// never deleted, once it covered a term that has started, so later scoring can rely on it.
 /// </summary>
@@ -64,7 +64,6 @@ internal sealed class TeachingAssignment : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
     public Guid UserId { get; private set; }
     public Guid BranchId { get; private set; }
     public Guid AcademicYearId { get; private set; }
@@ -89,12 +88,11 @@ internal sealed class TeachingAssignment : IAuditable
     public uint Version { get; private set; }
 
     public static TeachingAssignment Create(
-        Guid companyId, Guid userId, Guid branchId, Guid academicYearId, AssignmentKind kind, Guid? gradeSubjectId, Guid? gradeId,
+        Guid userId, Guid branchId, Guid academicYearId, AssignmentKind kind, Guid? gradeSubjectId, Guid? gradeId,
         Guid? subjectId, Guid? groupId, AssignmentRole role, Guid? startTermId, Guid? endTermId, string? note, DateTimeOffset now, Guid? by) =>
         new()
         {
             Id = Guid.CreateVersion7(),
-            CompanyId = companyId,
             UserId = userId,
             BranchId = branchId,
             AcademicYearId = academicYearId,

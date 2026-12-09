@@ -56,19 +56,18 @@ internal sealed class EducationModule : IModule
     public IEndpointRouteBuilder MapEndpoints(IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(EducationModule).Assembly);
 
-    /// <summary>After Organization (the company) and Identity.</summary>
+    /// <summary>After Organization and Identity.</summary>
     public int SeedOrder => 20;
 
     /// <summary>The starter definitions (D9), once, when <c>Seed:EducationStarter</c> is true.</summary>
     public async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
-        if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:EducationStarter"], out bool enabled) || !enabled
-            || await services.GetRequiredService<ICompanyDirectory>().GetDefaultAsync(ct) is not { } company)
+        if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:EducationStarter"], out bool enabled) || !enabled)
         {
             return;
         }
 
-        await EducationSeeder.SeedAsync(services.GetRequiredService<EducationDbContext>(), company.Id,
+        await EducationSeeder.SeedAsync(services.GetRequiredService<EducationDbContext>(),
             EducationStarterSeed.Items, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
     }
 }

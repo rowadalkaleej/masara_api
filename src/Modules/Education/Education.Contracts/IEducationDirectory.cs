@@ -7,23 +7,19 @@ namespace Education.Contracts;
 /// </summary>
 public interface IEducationDirectory
 {
-    /// <summary>Whether the branch offers the definition (available or temporarily unavailable), for every year or
-    /// for <paramref name="academicYearId"/>.</summary>
-    Task<bool> IsOfferedAsync(Guid branchId, string kind, Guid definitionId, Guid? academicYearId, CancellationToken ct = default);
+    /// <summary>Whether routine activities may be recorded in the year: it is active or still planned, not completed
+    /// (one calendar for every branch).</summary>
+    Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default);
 
-    /// <summary>Whether routine activities may be recorded in the branch's year: the year is the branch's current
-    /// one or still planned, not closed.</summary>
-    Task<bool> IsYearOpenAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default);
-
-    /// <summary>The branch's current academic year, if any.</summary>
-    Task<Guid?> GetCurrentYearAsync(Guid branchId, CancellationToken ct = default);
+    /// <summary>The current academic year of every branch (the one active year), if any.</summary>
+    Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default);
 
     Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default);
 
-    /// <summary>The subjects a grade has on <paramref name="date"/> (company terms decide when an association starts and
-    /// ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
+    /// <summary>The subjects a grade has on <paramref name="date"/> (the organization's terms decide when an association
+    /// starts and ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
     /// subjects are the subjects of the student's grade on a date.</summary>
     Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default);
 }

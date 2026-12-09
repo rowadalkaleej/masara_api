@@ -9,23 +9,6 @@ internal enum SubjectRequirement
     Elective = 1,
 }
 
-internal enum OfferingKind
-{
-    Stage = 0,
-    Grade = 1,
-    Subject = 2,
-    Program = 3,
-    GradeSubject = 4,
-}
-
-/// <summary>A branch's selection of a company definition (FR-SEL-02). Never deleted.</summary>
-internal enum SelectionStatus
-{
-    Available = 0,
-    TemporarilyUnavailable = 1,
-    Discontinued = 2,
-}
-
 internal enum FacilityStatus
 {
     Active = 0,
@@ -54,8 +37,8 @@ internal enum GroupStatus
     Closed = 2,
 }
 
-/// <summary>A subject of a grade, by default or for one program (BR-EDU-006). The stable link that offerings and usage
-/// counts reference; <see cref="GradeSubjectPeriod"/> rows say which terms it applies in. <c>IsActive</c> means it has
+/// <summary>A subject of a grade, by default or for one program (BR-EDU-006). The stable link that usage counts and
+/// teaching assignments reference; <see cref="GradeSubjectPeriod"/> rows say which terms it applies in. <c>IsActive</c> means it has
 /// an open period, and <c>Requirement</c> mirrors the open (or last) period.</summary>
 internal sealed class GradeSubject : IAuditable
 {
@@ -64,7 +47,6 @@ internal sealed class GradeSubject : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
     public Guid GradeId { get; private set; }
     public Guid SubjectId { get; private set; }
     public Guid? ProgramId { get; private set; }
@@ -72,10 +54,9 @@ internal sealed class GradeSubject : IAuditable
     public bool IsActive { get; private set; }
     public uint Version { get; private set; }
 
-    internal static GradeSubject Create(Guid companyId, Guid gradeId, Guid subjectId, Guid? programId, SubjectRequirement requirement) => new()
+    internal static GradeSubject Create(Guid gradeId, Guid subjectId, Guid? programId, SubjectRequirement requirement) => new()
     {
         Id = Guid.CreateVersion7(),
-        CompanyId = companyId,
         GradeId = gradeId,
         SubjectId = subjectId,
         ProgramId = programId,
@@ -97,7 +78,7 @@ internal sealed class GradeSubject : IAuditable
 
 /// <summary>When a grade subject applies (lotfi, 2026-12-01): from <c>StartTermId</c> (null: since before terms were
 /// tracked) up to, not including, <c>EndTermId</c> (null: still running). Periods of one link never overlap. Terms
-/// are company regular terms; their dates decide "on date D" questions.</summary>
+/// are the organization's regular terms; their dates decide "on date D" questions.</summary>
 internal sealed class GradeSubjectPeriod : IAuditable
 {
     private GradeSubjectPeriod()
@@ -122,61 +103,6 @@ internal sealed class GradeSubjectPeriod : IAuditable
     internal void EndAt(Guid? termId) => EndTermId = termId;
 }
 
-/// <summary>A branch's educational offering (BR-EDU-008): a stage, grade, subject, grade subject or program it
-/// provides, for every year or one year.</summary>
-internal sealed class BranchOffering : IAuditable
-{
-    private BranchOffering()
-    {
-    }
-
-    public Guid Id { get; private set; }
-    public Guid BranchId { get; private set; }
-    public OfferingKind Kind { get; private set; }
-
-    // Exactly one of the five is set, the one matching Kind (check ck_branch_offerings_target); each has a foreign key.
-    public Guid? StageId { get; private set; }
-    public Guid? GradeId { get; private set; }
-    public Guid? SubjectId { get; private set; }
-    public Guid? ProgramId { get; private set; }
-    public Guid? GradeSubjectId { get; private set; }
-
-    /// <summary>The offered row, whatever its kind: a stored generated column (<c>coalesce</c> of the five above).</summary>
-    public Guid DefinitionId { get; private set; }
-    public Guid? AcademicYearId { get; private set; }
-    public SelectionStatus Status { get; private set; }
-    public DateOnly? UnavailableUntil { get; private set; }
-    public string? NoteAr { get; private set; }
-    public string? NoteEn { get; private set; }
-    public DateTimeOffset UpdatedAt { get; private set; }
-    public Guid? UpdatedBy { get; private set; }
-    public uint Version { get; private set; }
-
-    internal static BranchOffering Create(Guid branchId, OfferingKind kind, Guid definitionId, Guid? yearId) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        BranchId = branchId,
-        Kind = kind,
-        StageId = kind == OfferingKind.Stage ? definitionId : null,
-        GradeId = kind == OfferingKind.Grade ? definitionId : null,
-        SubjectId = kind == OfferingKind.Subject ? definitionId : null,
-        ProgramId = kind == OfferingKind.Program ? definitionId : null,
-        GradeSubjectId = kind == OfferingKind.GradeSubject ? definitionId : null,
-        DefinitionId = definitionId,
-        AcademicYearId = yearId,
-    };
-
-    internal void Set(SelectionStatus status, DateOnly? until, string? noteAr, string? noteEn, DateTimeOffset now, Guid? by)
-    {
-        Status = status;
-        UnavailableUntil = status == SelectionStatus.TemporarilyUnavailable ? until : null;
-        NoteAr = Text.Optional(noteAr);
-        NoteEn = Text.Optional(noteEn);
-        UpdatedAt = now;
-        UpdatedBy = by;
-    }
-}
-
 /// <summary>A physical space of a branch (BR-EDU-009). Separate from groups (v2:BR-007).</summary>
 internal sealed class Facility : IAuditable
 {
@@ -190,7 +116,6 @@ internal sealed class Facility : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
     public Guid BranchId { get; private set; }
     public string Code { get; private set; } = string.Empty;
     public string NameAr { get; private set; } = string.Empty;
@@ -215,10 +140,9 @@ internal sealed class Facility : IAuditable
     public Guid? CreatedBy { get; private set; }
     public uint Version { get; private set; }
 
-    internal static Facility Create(Guid companyId, Guid branchId, string code, DateTimeOffset now, Guid? by) => new()
+    internal static Facility Create(Guid branchId, string code, DateTimeOffset now, Guid? by) => new()
     {
         Id = Guid.CreateVersion7(),
-        CompanyId = companyId,
         BranchId = branchId,
         Code = code,
         Status = FacilityStatus.Active,
@@ -282,7 +206,6 @@ internal sealed class Group : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
     public Guid BranchId { get; private set; }
     public Guid AcademicYearId { get; private set; }
     public string Code { get; private set; } = string.Empty;
@@ -306,10 +229,9 @@ internal sealed class Group : IAuditable
     public Guid? CreatedBy { get; private set; }
     public uint Version { get; private set; }
 
-    internal static Group Create(Guid companyId, Guid branchId, Guid yearId, string code, DateTimeOffset now, Guid? by) => new()
+    internal static Group Create(Guid branchId, Guid yearId, string code, DateTimeOffset now, Guid? by) => new()
     {
         Id = Guid.CreateVersion7(),
-        CompanyId = companyId,
         BranchId = branchId,
         AcademicYearId = yearId,
         Code = code,

@@ -96,7 +96,7 @@ internal sealed class GetBranchServicesMatrixHandler(CatalogDbContext db, IScope
 
         IReadOnlySet<Guid> visible = await scope.GetAccessibleBranchIdsAsync(CatalogPermissions.BranchServicesView, ct);
         IReadOnlySet<Guid> manageable = await scope.GetAccessibleBranchIdsAsync(CatalogPermissions.BranchServicesManage, ct);
-        List<BranchSummary> all = [.. (await branches.GetAllAsync(scope.CompanyId, ct)).Where(b => visible.Contains(b.Id)).OrderBy(b => b.Code)];
+        List<BranchSummary> all = [.. (await branches.GetAllAsync(ct)).Where(b => visible.Contains(b.Id)).OrderBy(b => b.Code)];
         Guid[] ids = [.. all.Select(b => b.Id)];
         List<BranchService> rows = await db.BranchServices.AsNoTracking().Where(s => ids.Contains(s.BranchId) && s.Kind == kind).ToListAsync(ct);
         return new ServiceMatrix(kind.ToString(),

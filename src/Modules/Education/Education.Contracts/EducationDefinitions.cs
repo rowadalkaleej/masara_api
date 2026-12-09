@@ -3,7 +3,7 @@ using BuildingBlocks.Definitions;
 namespace Education.Contracts;
 
 /// <summary>
-/// The Education module's company-level definition types (requirements §2.3–2.6), handled by the shared
+/// The Education module's global definition types (requirements §2.3–2.6), handled by the shared
 /// definition engine; also the module marker of the engine's messages.
 /// </summary>
 public sealed class EducationDefinitions

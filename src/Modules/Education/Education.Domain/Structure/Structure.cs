@@ -19,9 +19,9 @@ internal enum DurationUnit
 }
 
 /// <summary>
-/// The common part of Education's company-level definitions: stages, grades, subjects and programs. Each concrete
-/// type has its own table (EF Core TPC: table per concrete type); this class holds the shared rules (D2 code,
-/// names, order, status). Never hard-deleted once anything refers to it (v2:BR-023).
+/// The common part of Education's global definitions (one set for every branch): stages, grades, subjects and
+/// programs. Each concrete type has its own table (EF Core TPC: table per concrete type); this class holds the
+/// shared rules (D2 code, names, order, status). Never hard-deleted once anything refers to it (v2:BR-023).
 /// </summary>
 internal abstract class EducationDefinition : IAuditable
 {
@@ -30,9 +30,8 @@ internal abstract class EducationDefinition : IAuditable
     public const int DescriptionMaxLength = 2000;
 
     public Guid Id { get; protected set; }
-    public Guid CompanyId { get; protected set; }
 
-    /// <summary>Upper-case, unique per company and type, immutable (decision D2).</summary>
+    /// <summary>Upper-case, unique per type, immutable (decision D2).</summary>
     public string Code { get; protected set; } = string.Empty;
 
     public string NameAr { get; private set; } = string.Empty;
@@ -54,10 +53,9 @@ internal abstract class EducationDefinition : IAuditable
 
     public static string NormalizeCode(string code) => code.Trim().ToUpperInvariant();
 
-    protected void Init(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    protected void Init(Guid id, string code, int sequence, DateTimeOffset now, Guid? by)
     {
         Id = id;
-        CompanyId = companyId;
         Code = NormalizeCode(code);
         Sequence = sequence;
         Status = StructureStatus.Active;
@@ -97,10 +95,10 @@ internal sealed class Stage : EducationDefinition
     public int? AgeMinMonths { get; private set; }
     public int? AgeMaxMonths { get; private set; }
 
-    internal static Stage Create(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    internal static Stage Create(Guid id, string code, int sequence, DateTimeOffset now, Guid? by)
     {
         var stage = new Stage();
-        stage.Init(id, companyId, code, sequence, now, by);
+        stage.Init(id, code, sequence, now, by);
         return stage;
     }
 
@@ -120,10 +118,10 @@ internal sealed class Grade : EducationDefinition
 
     public Guid StageId { get; private set; }
 
-    internal static Grade Create(Guid id, Guid companyId, Guid stageId, string code, int sequence, DateTimeOffset now, Guid? by)
+    internal static Grade Create(Guid id, Guid stageId, string code, int sequence, DateTimeOffset now, Guid? by)
     {
         var grade = new Grade { StageId = stageId };
-        grade.Init(id, companyId, code, sequence, now, by);
+        grade.Init(id, code, sequence, now, by);
         return grade;
     }
 
@@ -141,10 +139,10 @@ internal sealed class Subject : EducationDefinition
     {
     }
 
-    internal static Subject Create(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    internal static Subject Create(Guid id, string code, int sequence, DateTimeOffset now, Guid? by)
     {
         var subject = new Subject();
-        subject.Init(id, companyId, code, sequence, now, by);
+        subject.Init(id, code, sequence, now, by);
         return subject;
     }
 }
@@ -174,10 +172,10 @@ internal sealed class Program : EducationDefinition
     /// <summary>Audited mirror of the link rows: <c>{ "domains": [ids…], … }</c>, sorted.</summary>
     public string Links { get; private set; } = "{}";
 
-    internal static Program Create(Guid id, Guid companyId, string code, int sequence, DateTimeOffset now, Guid? by)
+    internal static Program Create(Guid id, string code, int sequence, DateTimeOffset now, Guid? by)
     {
         var program = new Program();
-        program.Init(id, companyId, code, sequence, now, by);
+        program.Init(id, code, sequence, now, by);
         return program;
     }
 

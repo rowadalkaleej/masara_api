@@ -7,7 +7,7 @@ namespace Education.Contracts.Operations;
 // ------------------------------------------------------------------ grade subjects (BR-EDU-006)
 
 /// <summary>Grade-subject associations, active and inactive, optionally for one program (null: the defaults). With
-/// <paramref name="TermId"/>, <c>IsActive</c> and <c>Requirement</c> describe that company term; without it,
+/// <paramref name="TermId"/>, <c>IsActive</c> and <c>Requirement</c> describe that term; without it,
 /// <c>IsActive</c> means the association is still running (has an open period).</summary>
 public sealed record ListGradeSubjectsQuery(Guid? GradeId, Guid? SubjectId, Guid? ProgramId, bool AllPrograms, Guid? TermId = null)
     : IQuery<IReadOnlyList<GradeSubjectItem>>;
@@ -19,7 +19,7 @@ public sealed record GradeSubjectItem(
 /// term before <c>EndTermId</c> (null: still running).</summary>
 public sealed record GradeSubjectPeriodItem(Guid Id, Guid? StartTermId, Guid? EndTermId, string Requirement);
 
-/// <summary>Sets a grade's subjects at once (FR-EDU-053) from company term <paramref name="TermId"/> onwards (null: the
+/// <summary>Sets a grade's subjects at once (FR-EDU-053) from term <paramref name="TermId"/> onwards (null: the
 /// current term). Each cell is <c>Mandatory</c>, <c>Elective</c> or null (removed from that term; earlier terms keep
 /// it). Cells already in that state, and subjects not listed, are left as they are.</summary>
 public sealed record SetGradeSubjectsCommand(Guid GradeId, Guid? ProgramId, IReadOnlyList<GradeSubjectCell> Cells, Guid? TermId = null)
@@ -27,44 +27,19 @@ public sealed record SetGradeSubjectsCommand(Guid GradeId, Guid? ProgramId, IRea
 
 public sealed record GradeSubjectCell(Guid SubjectId, string? Requirement);
 
-/// <summary>The "by subject" edit: one subject's grades from company term <paramref name="TermId"/> onwards, same rules
+/// <summary>The "by subject" edit: one subject's grades from term <paramref name="TermId"/> onwards, same rules
 /// as <see cref="SetGradeSubjectsCommand"/>.</summary>
 public sealed record SetSubjectGradesCommand(Guid SubjectId, Guid? ProgramId, IReadOnlyList<SubjectGradeCell> Cells, Guid? TermId = null)
     : ICommand<IReadOnlyList<GradeSubjectItem>>;
 
 public sealed record SubjectGradeCell(Guid GradeId, string? Requirement);
 
-/// <summary>Company regular terms of non-archived years, oldest first, for the grade-subject term picker.</summary>
+/// <summary>Regular terms of non-archived years, oldest first, for the grade-subject term picker.</summary>
 public sealed record ListGradeSubjectTermsQuery : IQuery<IReadOnlyList<GradeSubjectTermItem>>;
 
 /// <summary><c>IsCurrent</c> marks the term a change applies from when none is chosen.</summary>
 public sealed record GradeSubjectTermItem(
     Guid Id, Guid AcademicYearId, string YearNameAr, string YearNameEn, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, bool IsCurrent);
-
-// ------------------------------------------------------------------ branch offerings (BR-EDU-008)
-
-[RequiresPermission(EducationPermissions.OfferingsView)]
-public sealed record ListBranchOfferingsQuery(Guid BranchId, string? Kind, Guid? AcademicYearId) : IQuery<IReadOnlyList<OfferingItem>>, IBranchScoped;
-
-public sealed record OfferingItem(
-    Guid Id, Guid BranchId, string Kind, Guid DefinitionId, Guid? AcademicYearId, string Status, DateOnly? UnavailableUntil,
-    string? NoteAr, string? NoteEn, bool DefinitionActive, DateTimeOffset UpdatedAt, uint Version);
-
-/// <summary>Adds or changes one selection (FR-SEL-01/02). New selections need an active definition.</summary>
-[RequiresPermission(EducationPermissions.OfferingsManage)]
-public sealed record SetBranchOfferingCommand(Guid BranchId, OfferingInput Input) : ICommand<OfferingItem>, IBranchScoped;
-
-public sealed record OfferingInput(
-    string? Kind, Guid DefinitionId, Guid? AcademicYearId, string? Status, DateOnly? UnavailableUntil, string? NoteAr, string? NoteEn);
-
-/// <summary>The company view (FR-EDU-073): every branch the caller may view, with its selections of one kind.</summary>
-public sealed record GetOfferingsMatrixQuery(string Kind, Guid? AcademicYearId) : IQuery<SelectionMatrix>;
-
-public sealed record SelectionMatrix(string Kind, IReadOnlyList<MatrixBranch> Branches, IReadOnlyList<MatrixCell> Cells);
-
-public sealed record MatrixBranch(Guid Id, string Code, string NameAr, string NameEn, bool IsActive, bool CanManage);
-
-public sealed record MatrixCell(Guid BranchId, Guid DefinitionId, string Status, DateOnly? UnavailableUntil);
 
 // ------------------------------------------------------------------ facilities (BR-EDU-009)
 

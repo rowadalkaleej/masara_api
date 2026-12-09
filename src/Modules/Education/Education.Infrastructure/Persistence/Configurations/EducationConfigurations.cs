@@ -20,7 +20,8 @@ internal sealed class AcademicYearConfiguration : IEntityTypeConfiguration<Acade
         b.Property(y => y.DescriptionEn).HasMaxLength(2000);
         b.Property(y => y.Status).HasConversion<short>();
         b.Property(y => y.Version).IsRowVersion().IsNotAudited();
-        b.HasIndex(y => new { y.CompanyId, y.StartDate });
+        b.HasIndex(y => y.StartDate);
+        b.HasIndex(y => y.Status).IsUnique().HasFilter("\"Status\" = 1").HasDatabaseName("ux_academic_years_active");
     }
 }
 
@@ -37,22 +38,7 @@ internal sealed class AcademicTermConfiguration : IEntityTypeConfiguration<Acade
         b.Property(t => t.Status).HasConversion<short>();
         b.Property(t => t.Version).IsRowVersion().IsNotAudited();
         b.HasOne<AcademicYear>().WithMany().HasForeignKey(t => t.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(t => new { t.AcademicYearId, t.BranchId, t.Sequence }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_academic_terms_sequence");
-    }
-}
-
-internal sealed class BranchAcademicYearConfiguration : IEntityTypeConfiguration<BranchAcademicYear>
-{
-    public void Configure(EntityTypeBuilder<BranchAcademicYear> b)
-    {
-        b.ToTable("branch_academic_years");
-        b.HasKey(y => y.Id);
-        b.Property(y => y.Id).ValueGeneratedNever();
-        b.Property(y => y.Status).HasConversion<short>();
-        b.Property(y => y.Version).IsRowVersion().IsNotAudited();
-        b.HasOne<AcademicYear>().WithMany().HasForeignKey(y => y.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(y => new { y.BranchId, y.AcademicYearId }).IsUnique();
-        b.HasIndex(y => y.BranchId).IsUnique().HasFilter("\"Status\" = 1").HasDatabaseName("ux_branch_current_year");
+        b.HasIndex(t => new { t.AcademicYearId, t.Sequence }).IsUnique().HasDatabaseName("ux_academic_terms_sequence");
     }
 }
 
@@ -89,36 +75,6 @@ internal sealed class GradeSubjectPeriodConfiguration : IEntityTypeConfiguration
         b.HasOne<AcademicTerm>().WithMany().HasForeignKey(p => p.StartTermId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<AcademicTerm>().WithMany().HasForeignKey(p => p.EndTermId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(p => p.GradeSubjectId);
-    }
-}
-
-internal sealed class BranchOfferingConfiguration : IEntityTypeConfiguration<BranchOffering>
-{
-    public void Configure(EntityTypeBuilder<BranchOffering> b)
-    {
-        b.ToTable("branch_offerings", t => t.HasCheckConstraint("ck_branch_offerings_target",
-            "(\"Kind\" = 0 AND \"StageId\" IS NOT NULL AND num_nonnulls(\"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0)"
-            + " OR (\"Kind\" = 1 AND \"GradeId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0)"
-            + " OR (\"Kind\" = 2 AND \"SubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"ProgramId\", \"GradeSubjectId\") = 0)"
-            + " OR (\"Kind\" = 3 AND \"ProgramId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"GradeSubjectId\") = 0)"
-            + " OR (\"Kind\" = 4 AND \"GradeSubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\") = 0)"));
-        b.HasKey(o => o.Id);
-        b.Property(o => o.Id).ValueGeneratedNever();
-        b.Property(o => o.Kind).HasConversion<short>();
-        b.Property(o => o.Status).HasConversion<short>();
-        b.Property(o => o.NoteAr).HasMaxLength(500);
-        b.Property(o => o.NoteEn).HasMaxLength(500);
-        b.Property(o => o.Version).IsRowVersion().IsNotAudited();
-        b.Property(o => o.DefinitionId)
-            .HasComputedColumnSql("coalesce(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\")", stored: true)
-            .IsNotAudited();
-        b.HasOne<Stage>().WithMany().HasForeignKey(o => o.StageId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<Grade>().WithMany().HasForeignKey(o => o.GradeId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<Subject>().WithMany().HasForeignKey(o => o.SubjectId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<Program>().WithMany().HasForeignKey(o => o.ProgramId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<GradeSubject>().WithMany().HasForeignKey(o => o.GradeSubjectId).OnDelete(DeleteBehavior.Restrict);
-        b.HasIndex(o => new { o.BranchId, o.Kind, o.DefinitionId, o.AcademicYearId }).IsUnique().AreNullsDistinct(false).HasDatabaseName("ux_branch_offerings");
-        b.HasIndex(o => new { o.Kind, o.DefinitionId });
     }
 }
 

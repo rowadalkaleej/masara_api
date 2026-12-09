@@ -13,10 +13,10 @@ namespace Education.Infrastructure.Seeding;
 /// </summary>
 internal static class EducationSeeder
 {
-    public static async Task<int> SeedAsync(EducationDbContext db, Guid companyId, IEnumerable<SeedDefinition> items, DateTimeOffset now, CancellationToken ct)
+    public static async Task<int> SeedAsync(EducationDbContext db, IEnumerable<SeedDefinition> items, DateTimeOffset now, CancellationToken ct)
     {
-        HashSet<(string, string)> seeded = [.. (await db.SeedMarkers.AsNoTracking().Where(m => m.CompanyId == companyId).ToListAsync(ct)).Select(m => (m.Type, m.Code))];
-        List<EducationDefinition> existing = await db.Structure.AsNoTracking().Where(d => d.CompanyId == companyId).ToListAsync(ct);
+        HashSet<(string, string)> seeded = [.. (await db.SeedMarkers.AsNoTracking().ToListAsync(ct)).Select(m => (m.Type, m.Code))];
+        List<EducationDefinition> existing = await db.Structure.AsNoTracking().ToListAsync(ct);
         Dictionary<(string, string), Guid> ids = existing.ToDictionary(d => (StructureService.TypeOf(d), d.Code), d => d.Id);
         var sequences = existing.GroupBy(d => (StructureService.TypeOf(d), StructureService.ParentOf(d)))
             .ToDictionary(g => g.Key, g => g.Max(d => d.Sequence));
@@ -40,10 +40,10 @@ internal static class EducationSeeder
             var id = Guid.CreateVersion7();
             EducationDefinition definition = item.Type switch
             {
-                E.Stage => Stage.Create(id, companyId, item.Code, sequence, now, null),
-                E.Grade => Grade.Create(id, companyId, parentId!.Value, item.Code, sequence, now, null),
-                E.Subject => Subject.Create(id, companyId, item.Code, sequence, now, null),
-                E.Program => Program.Create(id, companyId, item.Code, sequence, now, null),
+                E.Stage => Stage.Create(id, item.Code, sequence, now, null),
+                E.Grade => Grade.Create(id, parentId!.Value, item.Code, sequence, now, null),
+                E.Subject => Subject.Create(id, item.Code, sequence, now, null),
+                E.Program => Program.Create(id, item.Code, sequence, now, null),
                 _ => throw new InvalidOperationException($"Unknown Education definition type {item.Type}."),
             };
             definition.SetNames(item.NameAr, item.NameEn, item.DescriptionAr, item.DescriptionEn);
@@ -74,7 +74,7 @@ internal static class EducationSeeder
                 program.SetLinks(StructureService.Mirror(sets));
             }
 
-            db.SeedMarkers.Add(DefinitionSeedMarker.Create(companyId, item.Type, item.Code, now));
+            db.SeedMarkers.Add(DefinitionSeedMarker.Create(item.Type, item.Code, now));
             ids[(item.Type, item.Code)] = id;
             created++;
         }
