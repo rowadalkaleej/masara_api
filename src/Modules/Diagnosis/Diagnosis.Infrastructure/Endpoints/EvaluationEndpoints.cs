@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using P = Diagnosis.Contracts.DiagnosisPermissions;
 
 namespace Diagnosis.Infrastructure.Endpoints;
 
@@ -31,7 +32,7 @@ internal sealed class EvaluationEndpoints : IEndpoint
 
         g.MapGet("/my-tasks", async (IQueryHandler<MyEvaluationTasksQuery, IReadOnlyList<EvaluationTask>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new MyEvaluationTasksQuery(), ct)))
-            .WithName("Diagnosis.MyEvaluationTasks");
+            .RequireAnyPermission(P.EvaluationsFill, P.EvaluationsManage, P.EvaluationsApprove).WithName("Diagnosis.MyEvaluationTasks");
 
         g.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetEvaluationQuery, EvaluationDetails> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new GetEvaluationQuery(id), ct), x => x.Version))

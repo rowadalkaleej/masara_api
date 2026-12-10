@@ -22,10 +22,11 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
         JsonElement grades = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/grades?pageSize=50"))).ReadAsync<JsonElement>();
         Assert.Equal(15, grades.GetProperty("totalCount").GetInt32());
 
+        // 8 BRD examples + 96 starter evaluation metrics of the Diagnosis plan (EV-…).
         JsonElement skills = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?pageSize=50"))).ReadAsync<JsonElement>();
-        Assert.Equal(8, skills.GetProperty("totalCount").GetInt32());
+        Assert.Equal(104, skills.GetProperty("totalCount").GetInt32());
         JsonElement unreviewed = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?review=needed&pageSize=50"))).ReadAsync<JsonElement>();
-        Assert.Equal(8, unreviewed.GetProperty("totalCount").GetInt32());
+        Assert.Equal(104, unreviewed.GetProperty("totalCount").GetInt32());
 
         JsonElement methods = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/measurement-methods/lookup?search=ACH"))).ReadAsync<JsonElement>();
         Guid achievement = methods.EnumerateArray().Single(m => m.GetProperty("code").GetString() == "ACH").GetProperty("id").GetGuid();
@@ -41,7 +42,7 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
         JsonElement after = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/subjects?pageSize=50"))).ReadAsync<JsonElement>();
         Assert.Equal(8, after.GetProperty("totalCount").GetInt32());
         JsonElement skillsAfter = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?pageSize=50"))).ReadAsync<JsonElement>();
-        Assert.Equal(8, skillsAfter.GetProperty("totalCount").GetInt32());
+        Assert.Equal(104, skillsAfter.GetProperty("totalCount").GetInt32());
     }
 
     private async Task SeedStarterAsync()

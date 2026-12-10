@@ -103,7 +103,10 @@ internal static class CatalogStarterSeed
         {
             items.Add(new(C.DevelopmentalLevel, $"FC-L{i + 1}", $"المستوى {ordinalsAr[i]}", $"Level {i + 1}")
             {
-                Parent = "FC", ParentType = C.Domain, DescriptionAr = levels[i].Ar, DescriptionEn = levels[i].En,
+                Parent = "FC",
+                ParentType = C.Domain,
+                DescriptionAr = levels[i].Ar,
+                DescriptionEn = levels[i].En,
                 Attributes = new JsonObject { ["expectedAbilities"] = Localized(levels[i].Ar, levels[i].En) },
             });
         }
@@ -124,6 +127,9 @@ internal static class CatalogStarterSeed
         // The school's weak / medium / good scale (diagnosis plan E9): good is mastery.
         items.Add(Scale("WMG-3", "مقياس ضعيف / متوسط / جيد", "Weak / medium / good", "Achievement",
             Level(1, "WEAK", "ضعيف", "Weak"), Level(2, "MEDIUM", "متوسط", "Medium"), Level(3, "GOOD", "جيد", "Good", mastery: true)));
+        // The physical therapist's present / mild / absent rating of body deformities (metrics.md): absent is mastery.
+        items.Add(Scale("DEF-3", "مقياس ظاهرة / بسيطة / لا توجد", "Present / mild / absent", "Achievement",
+            Level(1, "PRESENT", "ظاهرة", "Present"), Level(2, "MILD", "بسيطة", "Mild"), Level(3, "ABSENT", "لا توجد", "Absent", mastery: true)));
 
         // Measurement methods: level kinds use a scale, quantitative kinds a unit.
         foreach ((string code, string ar, string en, string kind, string? scale, string? unit) in new (string, string, string, string, string?, string?)[]
@@ -173,7 +179,8 @@ internal static class CatalogStarterSeed
         {
             items.Add(new(C.Skill, code, ar, en)
             {
-                Parent = category, ParentType = C.SkillCategory,
+                Parent = category,
+                ParentType = C.SkillCategory,
                 Attributes = new JsonObject
                 {
                     ["observableBehavior"] = Localized(ar, en),
@@ -290,6 +297,8 @@ internal static class CatalogStarterSeed
             items.Add(new(C.AssistiveTool, code, ar, en) { Parent = category, ParentType = C.AssistiveToolCategory });
         }
 
+        // The Diagnosis module's starter evaluation metrics, after the domains and scales they use.
+        EvaluationMetricSeed.AddTo(items);
         return items;
     }
 

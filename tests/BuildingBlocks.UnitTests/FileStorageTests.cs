@@ -18,6 +18,17 @@ public sealed class FileStorageTests : IDisposable
     }
 
     [Fact]
+    public void DocumentSniffer_AcceptsPdfAndImages_AndRefusesARenamedExecutable()
+    {
+        Assert.Equal(DocumentContentSniffer.Pdf, DocumentContentSniffer.Detect("%PDF-1.7\n"u8));
+        Assert.Equal(ImageContentSniffer.Png, DocumentContentSniffer.Detect(PngHeader));
+        Assert.Equal(ImageContentSniffer.Jpeg, DocumentContentSniffer.Detect([0xFF, 0xD8, 0xFF, 0xE0]));
+        Assert.Null(DocumentContentSniffer.Detect("MZ\x90\0\x03\0\0\0"u8)); // a Windows executable named report.pdf
+        Assert.Null(DocumentContentSniffer.Detect("RIFF\0\0\0\0WEBP"u8));
+        Assert.Null(DocumentContentSniffer.Detect([]));
+    }
+
+    [Fact]
     public async Task SavedFile_CanBeReadBackAndDeleted()
     {
         LocalDiskFileStorage storage = new(root, TimeProvider.System);

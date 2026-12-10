@@ -99,11 +99,11 @@ internal sealed class DefinitionEndpoints : IEndpoint
 
         g.MapGet("/noor-categories", async (IQueryHandler<ListNoorCategoriesQuery, IReadOnlyList<NamedItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListNoorCategoriesQuery(), ct)))
-            .RequireAuthorization().WithName("Diagnosis.ListNoorCategories");
+            .RequireAnyPermission(Readers).WithName("Diagnosis.ListNoorCategories");
 
         g.MapGet("/instruments", async (IQueryHandler<ListInstrumentsQuery, IReadOnlyList<NamedItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListInstrumentsQuery(), ct)))
-            .RequireAuthorization().WithName("Diagnosis.ListInstruments");
+            .RequireAnyPermission(Readers).WithName("Diagnosis.ListInstruments");
     }
 
     internal sealed record StatusRequest(bool Active);

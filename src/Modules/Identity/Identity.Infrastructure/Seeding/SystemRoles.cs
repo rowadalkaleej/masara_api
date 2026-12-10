@@ -78,7 +78,9 @@ internal static class SystemRoles
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
             StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
             ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange,
-            DxRecordsView, DxAttachmentsView, DxEvaluationsView,
+            // §6 plus what the Teacher and Specialist roles carry, so the branch manager can still assign those roles
+            // (delegation stays within the assigner's own permissions, BR014).
+            DxRecordsView, DxAttachmentsView, DxEvaluationsView, DxRecordsViewAssigned, DxRecordsSuggest, DxRecordsManage, DxEvaluationsFill,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
