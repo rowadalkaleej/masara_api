@@ -10,27 +10,6 @@ internal enum SubjectRequirement
     Elective = 1,
 }
 
-internal enum FacilityStatus
-{
-    Active = 0,
-    Unavailable = 1,
-    Inactive = 2,
-}
-
-[Flags]
-internal enum AccessibilityFeatures
-{
-    None = 0,
-    WheelchairAccess = 1,
-    Elevator = 2,
-    AccessibleRestroom = 4,
-    SensoryFriendlyLighting = 8,
-    SoundInsulation = 16,
-    HearingLoop = 32,
-    TactileSignage = 64,
-    Other = 128,
-}
-
 internal enum GroupStatus
 {
     Planned = 0,
@@ -154,96 +133,6 @@ internal sealed class GradeSubjectPeriod : IAuditable
     internal void EndAt(Guid? termId) => EndTermId = termId;
 }
 
-/// <summary>A physical space of a branch (BR-EDU-009). Separate from groups (v2:BR-007).</summary>
-internal sealed class Facility : IAuditable
-{
-    public const int CodeMaxLength = 30;
-    public const int NameMaxLength = 200;
-    public const int LocationMaxLength = 50;
-    public const int TextMaxLength = 2000;
-
-    private Facility()
-    {
-    }
-
-    public Guid Id { get; private set; }
-    public Guid BranchId { get; private set; }
-    public string Code { get; private set; } = string.Empty;
-    public string NameAr { get; private set; } = string.Empty;
-    public string NameEn { get; private set; } = string.Empty;
-    public int Capacity { get; private set; }
-    public string? Building { get; private set; }
-    public string? Floor { get; private set; }
-    public string? Room { get; private set; }
-    public AccessibilityFeatures AccessibilityFeatures { get; private set; }
-    public string? AccessibilityNotesAr { get; private set; }
-    public string? AccessibilityNotesEn { get; private set; }
-    public string? EquipmentAr { get; private set; }
-    public string? EquipmentEn { get; private set; }
-    public string? DescriptionAr { get; private set; }
-    public string? DescriptionEn { get; private set; }
-    public FacilityStatus Status { get; private set; }
-    public DateOnly? UnavailableFrom { get; private set; }
-    public DateOnly? UnavailableUntil { get; private set; }
-    public string? UnavailableReasonAr { get; private set; }
-    public string? UnavailableReasonEn { get; private set; }
-    public DateTimeOffset CreatedAt { get; private set; }
-    public Guid? CreatedBy { get; private set; }
-    public uint Version { get; private set; }
-
-    internal static Facility Create(Guid branchId, string code, DateTimeOffset now, Guid? by) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        BranchId = branchId,
-        Code = code,
-        Status = FacilityStatus.Active,
-        CreatedAt = now,
-        CreatedBy = by,
-    };
-
-    internal void Set(FacilityContent c)
-    {
-        NameAr = c.NameAr.Trim();
-        NameEn = c.NameEn.Trim();
-        Capacity = c.Capacity;
-        Building = Text.Optional(c.Building);
-        Floor = Text.Optional(c.Floor);
-        Room = Text.Optional(c.Room);
-        AccessibilityFeatures = c.AccessibilityFeatures;
-        AccessibilityNotesAr = Text.Optional(c.AccessibilityNotesAr);
-        AccessibilityNotesEn = Text.Optional(c.AccessibilityNotesEn);
-        EquipmentAr = Text.Optional(c.EquipmentAr);
-        EquipmentEn = Text.Optional(c.EquipmentEn);
-        DescriptionAr = Text.Optional(c.DescriptionAr);
-        DescriptionEn = Text.Optional(c.DescriptionEn);
-    }
-
-    internal void SetStatus(FacilityStatus status, DateOnly? from, DateOnly? until, string? reasonAr, string? reasonEn)
-    {
-        Status = status;
-        bool unavailable = status == FacilityStatus.Unavailable;
-        UnavailableFrom = unavailable ? from : null;
-        UnavailableUntil = unavailable ? until : null;
-        UnavailableReasonAr = unavailable ? Text.Optional(reasonAr) : null;
-        UnavailableReasonEn = unavailable ? Text.Optional(reasonEn) : null;
-    }
-}
-
-internal sealed record FacilityContent(
-    string NameAr,
-    string NameEn,
-    int Capacity,
-    string? Building,
-    string? Floor,
-    string? Room,
-    AccessibilityFeatures AccessibilityFeatures,
-    string? AccessibilityNotesAr,
-    string? AccessibilityNotesEn,
-    string? EquipmentAr,
-    string? EquipmentEn,
-    string? DescriptionAr,
-    string? DescriptionEn);
-
 /// <summary>An educational group of a branch year (BR-EDU-010). Grade, stage and program are optional (v2:BR-008).
 /// Its developmental domains are link rows (<c>education.group → catalog.domain</c>), mirrored in
 /// <see cref="Domains"/> for the audit trail.</summary>
@@ -268,7 +157,6 @@ internal sealed class Group : IAuditable
     public int? AgeMinMonths { get; private set; }
     public int? AgeMaxMonths { get; private set; }
     public int Capacity { get; private set; }
-    public Guid? DefaultFacilityId { get; private set; }
     public string? DescriptionAr { get; private set; }
     public string? DescriptionEn { get; private set; }
 
@@ -301,7 +189,6 @@ internal sealed class Group : IAuditable
         AgeMinMonths = c.AgeMinMonths;
         AgeMaxMonths = c.AgeMaxMonths;
         Capacity = c.Capacity;
-        DefaultFacilityId = c.DefaultFacilityId;
         DescriptionAr = Text.Optional(c.DescriptionAr);
         DescriptionEn = Text.Optional(c.DescriptionEn);
         Domains = domains;
@@ -319,6 +206,5 @@ internal sealed record GroupContent(
     int? AgeMinMonths,
     int? AgeMaxMonths,
     int Capacity,
-    Guid? DefaultFacilityId,
     string? DescriptionAr,
     string? DescriptionEn);

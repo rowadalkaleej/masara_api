@@ -22,14 +22,10 @@ internal static class EducationErrors
     public static readonly Error GradeSubjectNotFound = Error.NotFound("education.grade_subjects.not_found", "The grade subject was not found.");
     public static readonly Error ScaleInUse = Error.Conflict("education.grade_subjects.scale_in_use", "Marks were entered with this scale: its components, maximum marks, terms and layout cannot change. Names and the pass mark can.");
 
-    public static readonly Error FacilityNotFound = Error.NotFound("education.facilities.not_found", "The facility was not found.");
-    public static readonly Error FacilityCodeTaken = Error.Conflict("education.facilities.code_taken", "Another facility of this branch uses this code.");
-    public static readonly Error FacilityNameTaken = Error.Conflict("education.facilities.name_taken", "Another facility of this branch has this name.");
 
     public static readonly Error GroupNotFound = Error.NotFound("education.groups.not_found", "The group was not found.");
     public static readonly Error GroupCodeTaken = Error.Conflict("education.groups.code_taken", "Another group of this branch year uses this code.");
     public static readonly Error GroupNameTaken = Error.Conflict("education.groups.name_taken", "Another group of this branch year has this name.");
-    public static readonly Error GroupFacilityInvalid = Error.BadRequest("education.groups.facility_invalid", "Choose an active facility of the same branch.");
     public static readonly Error GroupYearClosed = Error.Conflict("education.groups.year_closed", "The academic year is closed.");
 
     public static readonly Error TeacherNotFound = Error.NotFound("education.teachers.not_found", "The teacher was not found in this branch.");

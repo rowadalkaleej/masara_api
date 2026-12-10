@@ -52,7 +52,7 @@ public sealed class FamilyTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal("+966501111111", father.GetProperty("parent").GetProperty("phone").GetString());
         Assert.Equal("خالد محمد علي التجريبي", father.GetProperty("parent").GetProperty("fullName").GetString());
         Guid fatherId = father.GetProperty("userId").GetGuid();
-        Assert.Contains(Factory.Emails.Sent, m => m.To == "father@parents.test");
+        await Factory.Emails.WaitForTokenAsync("father@parents.test");
 
         // The mother without access; the father stays the only one with access, so he cannot be unlinked.
         JsonElement mother = await AddGuardianAsync(sara, first, new { parent = Mother(), link = new { relation = "Mother", hasAccess = false } });

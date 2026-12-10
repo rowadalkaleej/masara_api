@@ -99,38 +99,12 @@ internal sealed class StructureEndpoints : IEndpoint
         decimal MaxMark, decimal PassMark, decimal? CreditHours, decimal? Weight, string? ResultLayout, IReadOnlyList<ScaleComponentInput>? Components);
 }
 
-/// <summary>Facilities and groups (BR-EDU-009/010). Branch routes are scope checked: another branch answers 404.</summary>
-internal sealed class FacilityGroupEndpoints : IEndpoint
+/// <summary>Groups (BR-EDU-010). Branch routes are scope checked: another branch answers 404.</summary>
+internal sealed class GroupEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        RouteGroupBuilder g = app.MapGroup("/api/v1/education").WithTags("Education: facilities and groups");
-
-        g.MapGet("/facilities", async ([FromQuery] Guid? branchId, [FromQuery] string? search, [FromQuery] string? status,
-                [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListFacilitiesQuery, PageResponse<FacilityItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListFacilitiesQuery(branchId, search, status, page ?? 1, pageSize ?? 50), ct)))
-            .RequirePermission(EducationPermissions.FacilitiesView).WithName("Education.ListFacilities");
-
-        g.MapPost("/branches/{branchId:guid}/facilities", async (Guid branchId, [FromBody] FacilityInput body,
-                ICommandHandler<CreateFacilityCommand, FacilityDetails> h, CancellationToken ct) =>
-                R.Created(await h.HandleAsync(new CreateFacilityCommand(branchId, body), ct), f => $"/api/v1/education/branches/{branchId}/facilities/{f.Id}"))
-            .RequireBranchPermission(EducationPermissions.FacilitiesManage).WithName("Education.CreateFacility");
-
-        g.MapGet("/branches/{branchId:guid}/facilities/{id:guid}", async (Guid branchId, Guid id, HttpContext http,
-                IQueryHandler<GetFacilityQuery, FacilityDetails> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new GetFacilityQuery(branchId, id), ct), f => f.Version))
-            .RequireBranchPermission(EducationPermissions.FacilitiesView).WithName("Education.GetFacility");
-
-        g.MapPut("/branches/{branchId:guid}/facilities/{id:guid}", async (Guid branchId, Guid id, HttpContext http, [FromBody] FacilityInput body,
-                ICommandHandler<UpdateFacilityCommand, FacilityDetails> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new UpdateFacilityCommand(branchId, id, body, IfMatch.Read(http.Request)), ct), f => f.Version))
-            .RequireBranchPermission(EducationPermissions.FacilitiesManage).WithName("Education.UpdateFacility");
-
-        g.MapPost("/branches/{branchId:guid}/facilities/{id:guid}/status", async (Guid branchId, Guid id, HttpContext http, [FromBody] FacilityStatusRequest body,
-                ICommandHandler<SetFacilityStatusCommand, FacilityDetails> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new SetFacilityStatusCommand(branchId, id, body.Status, body.UnavailableFrom, body.UnavailableUntil,
-                    body.ReasonAr, body.ReasonEn), ct), f => f.Version))
-            .RequireBranchPermission(EducationPermissions.FacilitiesManage).WithName("Education.SetFacilityStatus");
+        RouteGroupBuilder g = app.MapGroup("/api/v1/education").WithTags("Education: groups");
 
         g.MapGet("/groups", async ([FromQuery] Guid? branchId, [FromQuery] Guid? academicYearId, [FromQuery] string? status, [FromQuery] string? search,
                 [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListGroupsQuery, PageResponse<GroupItem>> h, CancellationToken ct) =>
@@ -162,8 +136,6 @@ internal sealed class FacilityGroupEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new SetGroupStatusCommand(branchId, id, body.Status), ct), x => x.Version))
             .RequireBranchPermission(EducationPermissions.GroupsManage).WithName("Education.SetGroupStatus");
     }
-
-    internal sealed record FacilityStatusRequest(string? Status, DateOnly? UnavailableFrom, DateOnly? UnavailableUntil, string? ReasonAr, string? ReasonEn);
 
     internal sealed record GroupStatusRequest(string? Status);
 

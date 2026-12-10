@@ -19,215 +19,13 @@ using SharedKernel;
 
 namespace Education.Application.Features.Operations;
 
-// ------------------------------------------------------------------ facilities
-
-internal sealed class ListFacilitiesHandler(EducationDbContext db, IScopeContext scope) : IQueryHandler<ListFacilitiesQuery, PageResponse<FacilityItem>>
-{
-    public async Task<Result<PageResponse<FacilityItem>>> HandleAsync(ListFacilitiesQuery query, CancellationToken ct = default)
-    {
-        IReadOnlySet<Guid> visible = await scope.GetAccessibleBranchIdsAsync(EducationPermissions.FacilitiesView, ct);
-        Guid[] branches = [.. visible.Where(b => query.BranchId is null || b == query.BranchId)];
-        IQueryable<Facility> rows = db.Facilities.AsNoTracking().Where(f => branches.Contains(f.BranchId));
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            string pattern = $"%{Like(query.Search)}%";
-            rows = rows.Where(f => EF.Functions.ILike(f.Code, pattern) || EF.Functions.ILike(f.NameAr, pattern) || EF.Functions.ILike(f.NameEn, pattern));
-        }
-
-        if (query.Status is { } s && Enum.TryParse(s, true, out FacilityStatus status))
-        {
-            rows = rows.Where(f => f.Status == status);
-        }
-
-        (int page, int size) = PageResponse<FacilityItem>.Normalize(query.Page, query.PageSize);
-        int total = await rows.CountAsync(ct);
-        if (!PageWindow.TrySkip(page, size, out int skip))
-        {
-            return PageResponse<FacilityItem>.Empty(page, size, total);
-        }
-
-        List<Facility> items = await rows.OrderBy(f => f.BranchId).ThenBy(f => f.Code).Skip(skip).Take(size).ToListAsync(ct);
-        return new PageResponse<FacilityItem>(
-            [.. items.Select(f => new FacilityItem(f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.Capacity, f.Building, f.Floor, f.Room,
-                f.Status.ToString(), f.UnavailableUntil))],
-            page, size, total);
-    }
-
-    internal static string Like(string value) => value.Trim().Replace("\\", "\\\\", StringComparison.Ordinal)
-        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
-}
-
-internal sealed class GetFacilityHandler(EducationDbContext db) : IQueryHandler<GetFacilityQuery, FacilityDetails>
-{
-    public async Task<Result<FacilityDetails>> HandleAsync(GetFacilityQuery query, CancellationToken ct = default) =>
-        await db.Facilities.AsNoTracking().FirstOrDefaultAsync(f => f.Id == query.Id && f.BranchId == query.BranchId, ct) is { } facility
-            ? await FacilityWrites.DetailsAsync(db, facility, ct)
-            : EducationErrors.FacilityNotFound;
-}
-
-internal sealed class CreateFacilityHandler(EducationDbContext db, ICurrentUser user, TimeProvider clock)
-    : ICommandHandler<CreateFacilityCommand, FacilityDetails>
-{
-    public async Task<Result<FacilityDetails>> HandleAsync(CreateFacilityCommand command, CancellationToken ct = default)
-    {
-        string code = EducationDefinition.NormalizeCode(command.Input.Code ?? string.Empty);
-        if (!FacilityWrites.CodePattern.IsMatch(code))
-        {
-            return new ValidationError([new("code", "education.facilities.code_invalid", "2 to 30 characters: A–Z, 0–9, '-' or '_'.")]);
-        }
-
-        if (await db.Facilities.AnyAsync(f => f.BranchId == command.BranchId && f.Code == code, ct))
-        {
-            return EducationErrors.FacilityCodeTaken;
-        }
-
-        var facility = Facility.Create(command.BranchId, code, clock.GetUtcNow(), user.UserId);
-        return await FacilityWrites.ApplyAsync(db, facility, command.Input, isNew: true, ct);
-    }
-}
-
-internal sealed class UpdateFacilityHandler(EducationDbContext db) : ICommandHandler<UpdateFacilityCommand, FacilityDetails>
-{
-    public async Task<Result<FacilityDetails>> HandleAsync(UpdateFacilityCommand command, CancellationToken ct = default)
-    {
-        if (await db.Facilities.FirstOrDefaultAsync(f => f.Id == command.Id && f.BranchId == command.BranchId, ct) is not { } facility)
-        {
-            return EducationErrors.FacilityNotFound;
-        }
-
-        return command.ExpectedVersion is { } v && v != facility.Version
-            ? ConcurrencyErrors.Conflict
-            : await FacilityWrites.ApplyAsync(db, facility, command.Input, isNew: false, ct);
-    }
-}
-
-internal sealed class SetFacilityStatusHandler(EducationDbContext db) : ICommandHandler<SetFacilityStatusCommand, FacilityDetails>
-{
-    public async Task<Result<FacilityDetails>> HandleAsync(SetFacilityStatusCommand command, CancellationToken ct = default)
-    {
-        if (await db.Facilities.FirstOrDefaultAsync(f => f.Id == command.Id && f.BranchId == command.BranchId, ct) is not { } facility)
-        {
-            return EducationErrors.FacilityNotFound;
-        }
-
-        if (!Enum.TryParse(command.Status, true, out FacilityStatus status))
-        {
-            return new ValidationError([new("status", "validation.invalid", "Active, Unavailable or Inactive.")]);
-        }
-
-        if (status == FacilityStatus.Unavailable)
-        {
-            if (command.UnavailableFrom is null)
-            {
-                return new ValidationError([new("unavailableFrom", "validation.required", "This field is required.")]);
-            }
-
-            if (command.UnavailableUntil is { } until && until < command.UnavailableFrom)
-            {
-                return new ValidationError([new("unavailableUntil", "validation.out_of_range", "Must not be before the start.")]);
-            }
-        }
-
-        facility.SetStatus(status, command.UnavailableFrom, command.UnavailableUntil, command.ReasonAr, command.ReasonEn);
-        await db.SaveChangesAsync(ct);
-        return await FacilityWrites.DetailsAsync(db, facility, ct);
-    }
-}
-
-/// <summary>A facility whose unavailability has ended is active again (FR-EDU-081), recorded as the system.</summary>
-internal sealed class FacilityAvailabilityJob(EducationDbContext db, TimeProvider clock) : IPeriodicJob
-{
-    public string Name => "education.facility-availability";
-
-    public async Task RunAsync(CancellationToken ct)
-    {
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        List<Facility> ended = await db.Facilities
-            .Where(f => f.Status == FacilityStatus.Unavailable && f.UnavailableUntil != null && f.UnavailableUntil < today).ToListAsync(ct);
-        foreach (Facility facility in ended)
-        {
-            facility.SetStatus(FacilityStatus.Active, null, null, null, null);
-        }
-
-        if (ended.Count > 0)
-        {
-            await db.SaveChangesAsync(ct);
-        }
-    }
-}
-
-internal static class FacilityWrites
+/// <summary>Text helpers the group handlers share.</summary>
+internal static class GroupText
 {
     public static readonly System.Text.RegularExpressions.Regex CodePattern = new("^[A-Z0-9_-]{2,30}$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
-    public static async Task<Result<FacilityDetails>> ApplyAsync(
-        EducationDbContext db, Facility facility, FacilityInput input, bool isNew, CancellationToken ct)
-    {
-        List<FieldError> errors = [];
-        Names(errors, input.NameAr, input.NameEn);
-        if (input.Capacity is not { } capacity || capacity is < 1 or > 500)
-        {
-            errors.Add(new("capacity", input.Capacity is null ? "validation.required" : "validation.out_of_range", "1 to 500."));
-        }
-
-        foreach ((string field, string? value) in new[] { ("building", input.Building), ("floor", input.Floor), ("room", input.Room) })
-        {
-            if (value is { Length: > Facility.LocationMaxLength })
-            {
-                errors.Add(new(field, "validation.too_long", "At most 50 characters."));
-            }
-        }
-
-        foreach ((string field, string? value) in new[]
-                 {
-                     ("accessibilityNotesAr", input.AccessibilityNotesAr), ("accessibilityNotesEn", input.AccessibilityNotesEn),
-                     ("equipmentAr", input.EquipmentAr), ("equipmentEn", input.EquipmentEn),
-                     ("descriptionAr", input.DescriptionAr), ("descriptionEn", input.DescriptionEn),
-                 })
-        {
-            if (value is { Length: > Facility.TextMaxLength })
-            {
-                errors.Add(new(field, "validation.too_long", "At most 2000 characters."));
-            }
-        }
-
-        AccessibilityFeatures features = AccessibilityFeatures.None;
-        foreach (string feature in input.AccessibilityFeatures ?? [])
-        {
-            if (Enum.TryParse(feature, true, out AccessibilityFeatures f) && f != AccessibilityFeatures.None && Enum.IsDefined(f))
-            {
-                features |= f;
-            }
-            else
-            {
-                errors.Add(new("accessibilityFeatures", "validation.invalid", $"Unknown feature '{feature}'."));
-            }
-        }
-
-        if (errors.Count > 0)
-        {
-            return new ValidationError(errors);
-        }
-
-        string ar = ListFacilitiesHandler.Like(input.NameAr!);
-        string en = ListFacilitiesHandler.Like(input.NameEn!);
-        if (await db.Facilities.AnyAsync(f => f.BranchId == facility.BranchId && f.Id != facility.Id
-                && (EF.Functions.ILike(f.NameAr, ar) || EF.Functions.ILike(f.NameEn, en)), ct))
-        {
-            return EducationErrors.FacilityNameTaken;
-        }
-
-        facility.Set(new FacilityContent(input.NameAr!, input.NameEn!, input.Capacity!.Value, input.Building,
-            input.Floor, input.Room, features, input.AccessibilityNotesAr, input.AccessibilityNotesEn, input.EquipmentAr, input.EquipmentEn,
-            input.DescriptionAr, input.DescriptionEn));
-        if (isNew)
-        {
-            db.Facilities.Add(facility);
-        }
-
-        await db.SaveChangesAsync(ct);
-        return await DetailsAsync(db, facility, ct);
-    }
+    internal static string Like(string value) => value.Trim().Replace("\\", "\\\\", StringComparison.Ordinal)
+        .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 
     public static void Names(List<FieldError> errors, string? nameAr, string? nameEn)
     {
@@ -243,13 +41,6 @@ internal static class FacilityWrites
             }
         }
     }
-
-    public static async Task<FacilityDetails> DetailsAsync(EducationDbContext db, Facility f, CancellationToken ct) => new(
-        f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.Capacity, f.Building, f.Floor, f.Room,
-        [.. Enum.GetValues<AccessibilityFeatures>().Where(x => x != AccessibilityFeatures.None && f.AccessibilityFeatures.HasFlag(x)).Select(x => x.ToString())],
-        f.AccessibilityNotesAr, f.AccessibilityNotesEn, f.EquipmentAr, f.EquipmentEn, f.DescriptionAr, f.DescriptionEn, f.Status.ToString(),
-        f.UnavailableFrom, f.UnavailableUntil, f.UnavailableReasonAr, f.UnavailableReasonEn,
-        await db.Groups.CountAsync(g => g.DefaultFacilityId == f.Id && g.Status != GroupStatus.Closed, ct), f.CreatedAt, f.Version);
 }
 
 // ------------------------------------------------------------------ groups
@@ -273,7 +64,7 @@ internal sealed class ListGroupsHandler(EducationDbContext db, IScopeContext sco
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            string pattern = $"%{ListFacilitiesHandler.Like(query.Search)}%";
+            string pattern = $"%{GroupText.Like(query.Search)}%";
             rows = rows.Where(g => EF.Functions.ILike(g.Code, pattern) || EF.Functions.ILike(g.NameAr, pattern) || EF.Functions.ILike(g.NameEn, pattern));
         }
 
@@ -287,7 +78,7 @@ internal sealed class ListGroupsHandler(EducationDbContext db, IScopeContext sco
         List<Group> items = await rows.OrderBy(g => g.BranchId).ThenBy(g => g.Code).Skip(skip).Take(size).ToListAsync(ct);
         return new PageResponse<GroupItem>(
             [.. items.Select(g => new GroupItem(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.ProgramId,
-                g.StageId, g.GradeId, g.Capacity, g.DefaultFacilityId, g.Status.ToString()))],
+                g.StageId, g.GradeId, g.Capacity, g.Status.ToString()))],
             page, size, total);
     }
 }
@@ -308,7 +99,7 @@ internal sealed class CreateGroupHandler(
     {
         GroupInput input = command.Input;
         string code = EducationDefinition.NormalizeCode(input.Code ?? string.Empty);
-        if (!FacilityWrites.CodePattern.IsMatch(code))
+        if (!GroupText.CodePattern.IsMatch(code))
         {
             return new ValidationError([new("code", "education.groups.code_invalid", "2 to 30 characters: A–Z, 0–9, '-' or '_'.")]);
         }
@@ -379,7 +170,7 @@ internal sealed class SetGroupStatusHandler(EducationDbContext db) : ICommandHan
 
 /// <summary>Copies groups into another year of the same branch (FR-EDU-095). A group is skipped, by code, when the
 /// target year already has its code or name, or when its program, stage or grade is inactive (the rules a new
-/// group must meet). A default facility that is now inactive is not carried over.</summary>
+/// group must meet).</summary>
 internal sealed class CopyGroupsHandler(EducationDbContext db, IDefinitionDirectory directory, ICurrentUser user, TimeProvider clock)
     : ICommandHandler<CopyGroupsCommand, CopyGroupsResult>
 {
@@ -400,10 +191,6 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IDefinitionDirect
 
         Guid[] refs = [.. sources.SelectMany(g => new[] { g.ProgramId, g.StageId, g.GradeId }).OfType<Guid>().Distinct()];
         HashSet<Guid> active = [.. (await directory.GetManyAsync(refs, ct)).Where(d => d.IsEffectivelyActive).Select(d => d.Id)];
-        Guid[] facilityIds = [.. sources.Select(g => g.DefaultFacilityId).OfType<Guid>().Distinct()];
-        HashSet<Guid> usableFacilities = [.. await db.Facilities.AsNoTracking()
-            .Where(f => facilityIds.Contains(f.Id) && f.BranchId == command.BranchId && f.Status != FacilityStatus.Inactive)
-            .Select(f => f.Id).ToListAsync(ct)];
 
         List<Guid> created = [];
         List<string> skipped = [];
@@ -419,10 +206,9 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IDefinitionDirect
             codes.Add(source.Code);
             names.Add(source.NameAr);
             names.Add(source.NameEn);
-            Guid? facility = source.DefaultFacilityId is { } f && usableFacilities.Contains(f) ? f : null;
             var copy = Group.Create(command.BranchId, targetYear, source.Code, clock.GetUtcNow(), user.UserId);
             copy.Set(new GroupContent(source.NameAr, source.NameEn, source.ProgramId, source.StageId, source.GradeId,
-                source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, facility, source.DescriptionAr, source.DescriptionEn), source.Domains);
+                source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, source.DescriptionAr, source.DescriptionEn), source.Domains);
             db.Groups.Add(copy);
             foreach (Guid domain in JsonSerializer.Deserialize<Guid[]>(source.Domains) ?? [])
             {
@@ -460,7 +246,7 @@ internal static class GroupWrites
         EducationDbContext db, IDefinitionDirectory directory, Group group, GroupInput input, bool isNew, CancellationToken ct)
     {
         List<FieldError> errors = [];
-        FacilityWrites.Names(errors, input.NameAr, input.NameEn);
+        GroupText.Names(errors, input.NameAr, input.NameEn);
         if (input.Capacity is not { } capacity || capacity is < 1 or > 100)
         {
             errors.Add(new("capacity", input.Capacity is null ? "validation.required" : "validation.out_of_range", "1 to 100."));
@@ -498,22 +284,9 @@ internal static class GroupWrites
         }
 
         List<string> warnings = [];
-        if (input.DefaultFacilityId is { } facilityId)
-        {
-            Facility? facility = await db.Facilities.AsNoTracking().FirstOrDefaultAsync(f => f.Id == facilityId && f.BranchId == group.BranchId, ct);
-            if (facility is null || facility.Status == FacilityStatus.Inactive && (isNew || group.DefaultFacilityId != facilityId))
-            {
-                return EducationErrors.GroupFacilityInvalid;
-            }
 
-            if (facility.Capacity < input.Capacity)
-            {
-                warnings.Add("education.groups.facility_capacity_below");
-            }
-        }
-
-        string ar = ListFacilitiesHandler.Like(input.NameAr!);
-        string en = ListFacilitiesHandler.Like(input.NameEn!);
+        string ar = GroupText.Like(input.NameAr!);
+        string en = GroupText.Like(input.NameEn!);
         if (await db.Groups.AnyAsync(g => g.BranchId == group.BranchId && g.AcademicYearId == group.AcademicYearId && g.Id != group.Id
                 && (EF.Functions.ILike(g.NameAr, ar) || EF.Functions.ILike(g.NameEn, en)), ct))
         {
@@ -521,7 +294,7 @@ internal static class GroupWrites
         }
 
         group.Set(new GroupContent(input.NameAr!, input.NameEn!, input.ProgramId, input.StageId, input.GradeId,
-            input.AgeMinMonths, input.AgeMaxMonths, input.Capacity!.Value, input.DefaultFacilityId, input.DescriptionAr, input.DescriptionEn),
+            input.AgeMinMonths, input.AgeMaxMonths, input.Capacity!.Value, input.DescriptionAr, input.DescriptionEn),
             JsonSerializer.Serialize(domainIds));
         if (isNew)
         {
@@ -560,6 +333,6 @@ internal static class GroupWrites
     public static GroupDetails Details(Group g, IReadOnlyList<string> warnings) =>
         new(
             g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.ProgramId, g.StageId, g.GradeId,
-            JsonSerializer.Deserialize<Guid[]>(g.Domains) ?? [], g.AgeMinMonths, g.AgeMaxMonths, g.Capacity, g.DefaultFacilityId,
+            JsonSerializer.Deserialize<Guid[]>(g.Domains) ?? [], g.AgeMinMonths, g.AgeMaxMonths, g.Capacity,
             g.DescriptionAr, g.DescriptionEn, g.Status.ToString(), warnings, g.CreatedAt, g.Version);
 }
