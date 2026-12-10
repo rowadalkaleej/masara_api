@@ -56,6 +56,11 @@ internal sealed class CreateUserHandler(
             return IdentityErrors.EmployeeCodeTaken;
         }
 
+        if (await UserUniqueness.CheckAsync(db, null, command.PhoneNumber, command.Profile?.NationalId, ct) is { } taken)
+        {
+            return taken;
+        }
+
         if (command.Assignments.Count == 0 && !await scope.HoldsOrganizationWideAsync(IdentityPermissions.UsersCreate, ct))
         {
             return IdentityErrors.AssignmentRequired;
@@ -120,6 +125,11 @@ internal sealed class CreateUserHandler(
             return IdentityErrors.RoleInactive;
         }
 
+        if (role.IsSystemManaged)
+        {
+            return IdentityErrors.RoleSystemManaged;
+        }
+
         (ScopeType scopeType, Guid? scopeId) = role.Level switch
         {
             ScopeType.Platform => (ScopeType.Platform, (Guid?)null),
@@ -169,6 +179,11 @@ internal sealed class UpdateUserHandler(IdentityModuleDbContext db, ScopeContext
         if (normalized != user.NormalizedEmail && await db.Users.AnyAsync(u => u.NormalizedEmail == normalized && u.Id != user.Id, ct))
         {
             return IdentityErrors.EmailTaken;
+        }
+
+        if (await UserUniqueness.CheckAsync(db, user.Id, command.PhoneNumber, command.Profile?.NationalId, ct) is { } taken)
+        {
+            return taken;
         }
 
         if (command.Profile is not null)
@@ -377,5 +392,23 @@ internal sealed class ResetUserPasswordHandler(
         events.Record(SecurityEventType.PasswordResetByAdmin, user.Id, details: new { link = command.SendLink });
         await db.SaveChangesAsync(ct);
         return new AdminPasswordReset(temporaryPassword);
+    }
+}
+
+/// <summary>The phone (in E.164) and the ID number are unique across users when set (students plan F2, S12).</summary>
+internal static class UserUniqueness
+{
+    public static async Task<Error?> CheckAsync(IdentityModuleDbContext db, Guid? userId, string? phone, string? nationalId, CancellationToken ct)
+    {
+        if (SharedKernel.People.PhoneNumbers.Normalize(phone) is { } normalized
+            && await db.Users.AnyAsync(u => u.NormalizedPhone == normalized && u.Id != userId, ct))
+        {
+            return IdentityErrors.PhoneTaken;
+        }
+
+        string? id = string.IsNullOrWhiteSpace(nationalId) ? null : nationalId.Trim();
+        return id is not null && await db.Users.AnyAsync(u => u.NationalId == id && u.Id != userId, ct)
+            ? IdentityErrors.NationalIdTaken
+            : null;
     }
 }

@@ -1,4 +1,5 @@
 using Education.Domain.Calendar;
+using Education.Domain.Structure;
 using SharedKernel;
 
 namespace Education.Domain.Operations;
@@ -52,7 +53,26 @@ internal sealed class GradeSubject : IAuditable
     public Guid? ProgramId { get; private set; }
     public SubjectRequirement Requirement { get; private set; }
     public bool IsActive { get; private set; }
+
+    // The subject scale (students plan S15): the same every year.
+    public decimal MaxMark { get; private set; } = 100;
+    public decimal PassMark { get; private set; } = 60;
+    public decimal? CreditHours { get; private set; }
+    public decimal? Weight { get; private set; }
+
+    /// <summary>Overrides the programme's and grade's layout (null: inherit).</summary>
+    public ResultLayout? ResultLayout { get; private set; }
+
     public uint Version { get; private set; }
+
+    internal void SetScale(decimal maxMark, decimal passMark, decimal? creditHours, decimal? weight, ResultLayout? layout)
+    {
+        MaxMark = maxMark;
+        PassMark = passMark;
+        CreditHours = creditHours;
+        Weight = weight;
+        ResultLayout = layout;
+    }
 
     internal static GradeSubject Create(Guid gradeId, Guid subjectId, Guid? programId, SubjectRequirement requirement) => new()
     {
@@ -73,6 +93,37 @@ internal sealed class GradeSubject : IAuditable
         {
             Requirement = open.Requirement;
         }
+    }
+}
+
+/// <summary>A part of a grade subject's mark, for one term of the year (students plan S15): for example 30 / 30 / 40
+/// for layout A, one component out of 100 for layout B. The components of a subject add up to its maximum mark.</summary>
+internal sealed class GradeSubjectComponent : IAuditable
+{
+    public const int NameMaxLength = 100;
+    public const int MaxTerms = 6;
+
+    private GradeSubjectComponent()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid GradeSubjectId { get; private set; }
+    public int TermSequence { get; private set; }
+    public string NameAr { get; private set; } = string.Empty;
+    public string NameEn { get; private set; } = string.Empty;
+    public decimal MaxMark { get; private set; }
+    public int Sequence { get; private set; }
+
+    internal static GradeSubjectComponent Create(Guid gradeSubjectId) => new() { Id = Guid.CreateVersion7(), GradeSubjectId = gradeSubjectId };
+
+    internal void Set(int termSequence, string nameAr, string nameEn, decimal maxMark, int sequence)
+    {
+        TermSequence = termSequence;
+        NameAr = nameAr.Trim();
+        NameEn = nameEn.Trim();
+        MaxMark = maxMark;
+        Sequence = sequence;
     }
 }
 

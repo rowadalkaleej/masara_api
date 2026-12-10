@@ -153,7 +153,7 @@ internal sealed class DeactivateRoleHandler(
             return IdentityErrors.RoleNotFound;
         }
 
-        if (role.IsPlatformAdministrator || role.IsOrganizationAdministrator)
+        if (role.IsPlatformAdministrator || role.IsOrganizationAdministrator || role.IsSystemManaged)
         {
             return IdentityErrors.RoleCannotBeDeactivated;
         }

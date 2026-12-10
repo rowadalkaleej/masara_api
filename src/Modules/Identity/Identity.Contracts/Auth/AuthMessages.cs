@@ -23,6 +23,40 @@ public sealed record LoginCommand(string Email, string Password, ClientInfo Clie
     }
 }
 
+/// <summary>Sign in with the phone number and password (students plan F2: parents). The phone is matched in E.164
+/// form, so <c>05…</c>, <c>9665…</c> and <c>+9665…</c> all work.</summary>
+public sealed record LoginWithPhoneCommand(string Phone, string Password, ClientInfo Client)
+    : ICommand<IssuedSession>, ICommitOnFailure
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Phone = ").Append(SharedKernel.People.PhoneNumbers.Mask(Phone)).Append(", Password = ***, Client = ").Append(Client);
+        return true;
+    }
+}
+
+/// <summary>Sends a one-time sign-in code by SMS to a parent's phone (students plan G5). Always succeeds for an
+/// unknown phone, so the answer tells nothing about who is registered.</summary>
+public sealed record RequestSignInCodeCommand(string Phone) : ICommand
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Phone = ").Append(SharedKernel.People.PhoneNumbers.Mask(Phone));
+        return true;
+    }
+}
+
+/// <summary>Sign in with the phone and the code sent to it (students plan G5); failures count toward lockout.</summary>
+public sealed record LoginWithPhoneCodeCommand(string Phone, string Code, ClientInfo Client)
+    : ICommand<IssuedSession>, ICommitOnFailure
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("Phone = ").Append(SharedKernel.People.PhoneNumbers.Mask(Phone)).Append(", Code = ***, Client = ").Append(Client);
+        return true;
+    }
+}
+
 /// <summary>Exchange the refresh token (from the cookie) for a new access token and a rotated refresh token.
 /// A replayed token's revocation is committed even though the refresh fails.</summary>
 public sealed record RefreshCommand(string RefreshToken, ClientInfo Client)

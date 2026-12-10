@@ -47,9 +47,44 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
         List<Group> rows = await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct);
         return
         [
-            .. rows.Select(g => new GroupSummary(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.Status.ToString(), g.Capacity)),
+            .. rows.Select(ToSummary),
         ];
     }
+
+    public async Task<IReadOnlyList<GroupSummary>> GetGroupsByBranchAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default) =>
+        [.. (await db.Groups.AsNoTracking().Where(g => g.BranchId == branchId && g.AcademicYearId == academicYearId).OrderBy(g => g.Code).ToListAsync(ct)).Select(ToSummary)];
+
+    public async Task<IReadOnlyList<TermSummary>> GetTermsAsync(Guid academicYearId, CancellationToken ct = default) =>
+        [.. (await db.AcademicTerms.AsNoTracking().Where(t => t.AcademicYearId == academicYearId && t.Kind == TermKind.Regular)
+            .OrderBy(t => t.Sequence).ToListAsync(ct)).Select(ToSummary)];
+
+    public async Task<IReadOnlyList<TermSummary>> GetTermsByIdAsync(IEnumerable<Guid> termIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. termIds.Distinct()];
+        return [.. (await db.AcademicTerms.AsNoTracking().Where(t => ids.Contains(t.Id)).ToListAsync(ct)).Select(ToSummary)];
+    }
+
+    public async Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. gradeIds.Distinct()];
+        return [.. (await db.Grades.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct))
+            .Select(g => new StructureSummary(g.Id, g.Code, g.NameAr, g.NameEn, g.IsActive))];
+    }
+
+    public async Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. programIds.Distinct()];
+        List<Domain.Structure.Program> programs = await db.Programs.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
+        List<Domain.Structure.ProgramGrade> grades = await db.ProgramGrades.AsNoTracking().Where(l => ids.Contains(l.ProgramId)).ToListAsync(ct);
+        return [.. programs.Select(p => new ProgramSummary(p.Id, p.Code, p.NameAr, p.NameEn, p.IsActive,
+            [.. grades.Where(l => l.ProgramId == p.Id).Select(l => l.GradeId)]))];
+    }
+
+    private static GroupSummary ToSummary(Group g) =>
+        new(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.Status.ToString(), g.Capacity, g.GradeId, g.ProgramId);
+
+    private static TermSummary ToSummary(AcademicTerm t) =>
+        new(t.Id, t.AcademicYearId, t.Sequence, t.NameAr, t.NameEn, t.StartDate, t.EndDate, t.Status.ToString());
 
     public async Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default) =>
         await db.Facilities.AsNoTracking().Where(f => f.BranchId == branchId).OrderBy(f => f.Code)
@@ -70,6 +105,29 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
             select new { g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement }).ToListAsync(ct);
         return [.. rows.Select(r => new GradeSubjectSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString()))];
     }
+
+    public async Task<IReadOnlyList<GradeSubjectPeriodSummary>> GetGradeSubjectPeriodsAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. gradeIds.Distinct()];
+        var rows = await (
+            from g in db.GradeSubjects.AsNoTracking()
+            join p in db.GradeSubjectPeriods.AsNoTracking() on g.Id equals p.GradeSubjectId
+            join s in db.AcademicTerms.AsNoTracking() on p.StartTermId equals s.Id into starts
+            from s in starts.DefaultIfEmpty()
+            join e in db.AcademicTerms.AsNoTracking() on p.EndTermId equals e.Id into ends
+            from e in ends.DefaultIfEmpty()
+            where ids.Contains(g.GradeId)
+            select new
+            {
+                g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement,
+                From = p.StartTermId == null ? (DateOnly?)null : s.StartDate,
+                Until = p.EndTermId == null ? (DateOnly?)null : e.StartDate,
+            }).ToListAsync(ct);
+        return [.. rows.Select(r => new GradeSubjectPeriodSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString(), r.From, r.Until))];
+    }
+
+    public Task<IReadOnlyList<Contracts.Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default) =>
+        Structure.SubjectScales.LoadAsync(db, gradeSubjectIds, programId, ct);
 }
 
 /// <summary>The current academic year of every branch: the one active year (one calendar, A10).</summary>

@@ -27,6 +27,21 @@ internal static class SystemRoles
     private const string AssignmentsViewAssigned = "education.assignments.view_assigned";
     private const string AssignmentsManage = "education.assignments.manage";
 
+    // Students plan, backend.md "Permissions" (written out for the same reason).
+    private const string StudentsView = "students.students.view";
+    private const string StudentsViewAssigned = "students.students.view_assigned";
+    private const string StudentsManage = "students.students.manage";
+    private const string ParentsManage = "students.parents.manage";
+    private const string RelationsView = "students.relations.view";
+    private const string RelationsManage = "students.relations.manage";
+    private const string EnrolmentsManage = "students.enrolments.manage";
+    private const string ScoresView = "students.scores.view";
+    private const string ScoresEnter = "students.scores.enter";
+    private const string ScoresEnterAssigned = "students.scores.enter_assigned";
+    private const string ResultsApprove = "students.results.approve";
+    private const string IdNumberChange = "students.id_number.change";
+    private const string MyChildrenView = "students.my_children.view";
+
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, FacilitiesView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
@@ -49,20 +64,29 @@ internal static class SystemRoles
             CalendarView, StructureView, FacilitiesView, FacilitiesManage,
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
+            StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
+            ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
+                StudentsViewAssigned, ScoresEnterAssigned]),
         new(SystemRoleKeys.Specialist, "أخصائي", "Specialist", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
-            [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView]),
+            [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView,
+                StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage]),
 
         // Teachers plan D8: plans teaching (specializations, assignments) but administers no accounts.
         new(SystemRoleKeys.AcademicCoordinator, "منسق أكاديمي", "Academic Coordinator", ScopeType.Branch,
         [
             OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage,
+            StudentsView, RelationsView, ScoresView, ScoresEnter, ResultsApprove,
         ]),
+
+        // Students plan: every parent is a user with this role; given and removed only by the Students module.
+        new(SystemRoleKeys.Parent, "ولي أمر", "Parent", ScopeType.Platform,
+            [MyChildrenView, IdentityPermissions.MyContactUpdate]),
 
         // Decision D8: maintains and reviews the catalog organization-wide; reads the educational structure.
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Platform,

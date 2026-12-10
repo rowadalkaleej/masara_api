@@ -52,6 +52,9 @@ internal sealed class Role : IAuditable
 
     public bool IsOrganizationAdministrator => SystemKey == SystemRoleKeys.OrganizationAdministrator;
 
+    /// <summary>Given and removed only by the Students module (students plan): never on the access screens.</summary>
+    public bool IsSystemManaged => SystemKey == SystemRoleKeys.Parent;
+
     public static string Normalize(string nameEn) => nameEn.Trim().ToUpperInvariant();
 
     public static Role CreateSystem(string key, string nameAr, string nameEn, ScopeType level, DateTimeOffset now) => new()
@@ -162,6 +165,9 @@ internal static class SystemRoleKeys
     public const string AdministrativeStaff = "administrative_staff";
     public const string SpecialEducationSupervisor = "special_education_supervisor";
     public const string AcademicCoordinator = "academic_coordinator";
+
+    /// <summary>ولي أمر (students plan): organization level, system-managed by the Students module.</summary>
+    public const string Parent = "parent";
 }
 
 /// <summary>

@@ -1,6 +1,7 @@
 using FluentValidation;
 using Identity.Contracts.Users;
 using Identity.Domain.Users;
+using SharedKernel.People;
 
 namespace Identity.Application.Features.Users;
 
@@ -42,5 +43,25 @@ internal sealed class UserProfileFieldsValidator : AbstractValidator<UserProfile
         RuleFor(p => p.JobTitle).MaximumLength(ApplicationUser.JobTitleMaxLength);
         RuleFor(p => p.Qualification).MaximumLength(ApplicationUser.QualificationMaxLength);
         RuleFor(p => p.HireDate).Must(d => d is null || d.Value.Year is >= 1950 and <= 2100).WithErrorCode("validation.invalid");
+        RuleFor(p => p.Person!).SetValidator(new PersonFieldsValidator()).When(p => p.Person is not null);
+    }
+}
+
+internal sealed class PersonFieldsValidator : AbstractValidator<PersonFields>
+{
+    public PersonFieldsValidator()
+    {
+        RuleForEach(p => new[] { p.FirstNameAr, p.FatherNameAr, p.GrandfatherNameAr, p.FamilyNameAr, p.FirstNameEn, p.FatherNameEn, p.GrandfatherNameEn, p.FamilyNameEn })
+            .MaximumLength(ApplicationUser.NamePartMaxLength).OverridePropertyName("Name");
+        RuleFor(p => p.IdType).Must(t => t is null || Enum.TryParse(t, ignoreCase: true, out IdDocumentType v) && Enum.IsDefined(v))
+            .WithErrorCode("validation.invalid");
+        RuleFor(p => p.IdExpiryDate).GreaterThanOrEqualTo(p => p.IdIssueDate).When(p => p.IdIssueDate is not null && p.IdExpiryDate is not null)
+            .WithErrorCode("validation.invalid");
+        RuleFor(p => p.Employer).MaximumLength(ApplicationUser.EmployerMaxLength);
+        RuleFor(p => p.AlternatePhone).MaximumLength(ApplicationUser.PhoneMaxLength);
+        RuleFor(p => p.HomePhone).MaximumLength(ApplicationUser.PhoneMaxLength);
+        RuleFor(p => p.WorkPhone).MaximumLength(ApplicationUser.PhoneMaxLength);
+        RuleFor(p => p.Address).Must(a => a is null || a.ToAddress().FirstInvalidPart() is null)
+            .WithErrorCode("validation.address_invalid").WithMessage("The national address has a part in the wrong format.");
     }
 }

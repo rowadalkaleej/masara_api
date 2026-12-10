@@ -132,13 +132,11 @@ internal sealed class AuditSaveChangesInterceptor(
         {
             EntityState.Added => (
                 null,
-                Serialize(Audited(entry).ToDictionary(
-                    p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.CurrentValue))),
+                Serialize(Audited(entry).ToDictionary(p => p.Name, p => p.Value(current: true))),
                 null),
 
             EntityState.Deleted => (
-                Serialize(Audited(entry).ToDictionary(
-                    p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.OriginalValue))),
+                Serialize(Audited(entry).ToDictionary(p => p.Name, p => p.Value(current: false))),
                 null,
                 null),
 
@@ -149,7 +147,7 @@ internal sealed class AuditSaveChangesInterceptor(
 
     private static (string? Old, string? New, string? Changed) BuildModifiedChangeSet(EntityEntry entry)
     {
-        var changed = Audited(entry).Where(p => p.IsModified).ToList();
+        var changed = Audited(entry).Where(p => p.Entry.IsModified).ToList();
 
         // An EntityState.Modified entry with no modified property is possible (a no-op setter, or a
         // navigation fix-up). Recording an audit row whose diff is two empty objects says a change
@@ -160,15 +158,30 @@ internal sealed class AuditSaveChangesInterceptor(
         }
 
         return (
-            Serialize(changed.ToDictionary(
-                p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.OriginalValue))),
-            Serialize(changed.ToDictionary(
-                p => p.Metadata.Name, p => AuditRedaction.Redact(p.Metadata, p.CurrentValue))),
-            Serialize(changed.Select(p => p.Metadata.Name)));
+            Serialize(changed.ToDictionary(p => p.Name, p => p.Value(current: false))),
+            Serialize(changed.ToDictionary(p => p.Name, p => p.Value(current: true))),
+            Serialize(changed.Select(p => p.Name)));
     }
 
-    private static IEnumerable<PropertyEntry> Audited(EntityEntry entry) =>
-        entry.Properties.Where(static p => !p.Metadata.IsNotAudited());
+    /// <summary>The entity's own columns, and the columns of its complex properties (value objects such as an
+    /// address) named <c>Complex.Property</c>. A complex property marked <see cref="SharedKernel.AuditIgnoreAttribute"/>
+    /// redacts all its columns.</summary>
+    private static IEnumerable<AuditedProperty> Audited(EntityEntry entry) =>
+    [
+        .. entry.Properties.Where(static p => !p.Metadata.IsNotAudited())
+            .Select(p => new AuditedProperty(p.Metadata.Name, p, AuditRedaction.IsSensitive(p.Metadata))),
+        .. entry.ComplexProperties.SelectMany(c => c.Properties
+            .Where(static p => !p.Metadata.IsNotAudited())
+            .Select(p => new AuditedProperty(
+                c.Metadata.Name + "." + p.Metadata.Name, p,
+                AuditRedaction.IsSensitive(p.Metadata) || AuditRedaction.IsSensitive(c.Metadata)))),
+    ];
+
+    private sealed record AuditedProperty(string Name, PropertyEntry Entry, bool Sensitive)
+    {
+        public object? Value(bool current) =>
+            Sensitive ? AuditRedaction.RedactedValue : current ? Entry.CurrentValue : Entry.OriginalValue;
+    }
 
     private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, JsonOptions);
 

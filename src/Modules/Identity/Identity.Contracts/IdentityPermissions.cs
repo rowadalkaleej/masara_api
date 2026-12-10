@@ -22,6 +22,9 @@ public static class IdentityPermissions
     public const string SessionsManage = "identity.sessions.manage";
     public const string SecurityEventsView = "identity.security_events.view";
 
+    /// <summary>Edit one's own phones, email and national address (students plan S7: parents).</summary>
+    public const string MyContactUpdate = "identity.my_contact.update";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(UsersView, PermissionLevel.Branch),
@@ -34,6 +37,7 @@ public static class IdentityPermissions
         new(AccessAssign, PermissionLevel.Branch),
         new(SessionsManage, PermissionLevel.Branch),
         new(SecurityEventsView, PermissionLevel.Branch),
+        new(MyContactUpdate, PermissionLevel.Platform),
     ];
 }
 

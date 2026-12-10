@@ -18,6 +18,16 @@ internal enum DurationUnit
     Years = 2,
 }
 
+/// <summary>How a subject's results are written (students plan S14): A term averages with credit hours and points,
+/// B obtained and weighted marks, C mastery levels per term period. Set on the grade, overridden by a programme,
+/// then by a grade subject (F5, G4).</summary>
+internal enum ResultLayout : short
+{
+    TermAverages = 1,
+    WeightedMarks = 2,
+    MasteryLevels = 3,
+}
+
 /// <summary>
 /// The common part of Education's global definitions (one set for every branch): stages, grades, subjects and
 /// programs. Each concrete type has its own table (EF Core TPC: table per concrete type); this class holds the
@@ -118,6 +128,11 @@ internal sealed class Grade : EducationDefinition
 
     public Guid StageId { get; private set; }
 
+    /// <summary>The grade's default result layout (null: term averages).</summary>
+    public ResultLayout? ResultLayout { get; private set; }
+
+    internal void SetResultLayout(ResultLayout? layout) => ResultLayout = layout;
+
     internal static Grade Create(Guid id, Guid stageId, string code, int sequence, DateTimeOffset now, Guid? by)
     {
         var grade = new Grade { StageId = stageId };
@@ -168,6 +183,11 @@ internal sealed class Program : EducationDefinition
     public string? EligibilityEn { get; private set; }
     public int? DurationValue { get; private set; }
     public DurationUnit? DurationUnit { get; private set; }
+
+    /// <summary>Overrides the grade's result layout for the programme's students (null: inherit).</summary>
+    public ResultLayout? ResultLayout { get; private set; }
+
+    internal void SetResultLayout(ResultLayout? layout) => ResultLayout = layout;
 
     /// <summary>Audited mirror of the link rows: <c>{ "domains": [ids…], … }</c>, sorted.</summary>
     public string Links { get; private set; } = "{}";

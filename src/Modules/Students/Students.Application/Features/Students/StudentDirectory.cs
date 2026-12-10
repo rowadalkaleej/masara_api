@@ -1,0 +1,33 @@
+using Education.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Organization.Contracts.Directory;
+using Students.Contracts;
+using Students.Infrastructure.Persistence;
+
+namespace Students.Application.Features.Students;
+
+internal sealed class StudentDirectory(StudentsDbContext db, IEducationDirectory education, IBranchDirectory branches) : IStudentDirectory
+{
+    public async Task<IReadOnlyList<StudentSummary>> GetAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. studentIds.Distinct()];
+        return await db.Students.AsNoTracking().Where(s => ids.Contains(s.Id))
+            .Select(s => new StudentSummary(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.BranchId)).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default) =>
+        await db.Guardians.AsNoTracking().Where(g => g.StudentId == studentId && g.HasAccess).Select(g => g.UserId).Distinct().ToListAsync(ct);
+
+    public async Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default)
+    {
+        if (await db.Enrolments.AsNoTracking().SingleOrDefaultAsync(e => e.Id == enrolmentId, ct) is not { } e)
+        {
+            return null;
+        }
+
+        StructureSummary? grade = (await education.GetGradesAsync([e.GradeId], ct)).SingleOrDefault();
+        GroupSummary? group = (await education.GetGroupsAsync([e.GroupId], ct)).SingleOrDefault();
+        BranchSummary? branch = (await branches.GetManyAsync([e.BranchId], ct)).SingleOrDefault();
+        return new EnrolmentSummary(e.Id, e.StudentId, grade?.NameAr, grade?.NameEn, group?.NameAr, group?.NameEn, branch?.NameAr, branch?.NameEn);
+    }
+}

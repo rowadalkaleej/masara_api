@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209130651_OneOrganization";
+    public override string LastMigrationId => "20261209180757_SubjectScale";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -444,16 +444,35 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<decimal?>("CreditHours")
+                    .HasPrecision(4, 2)
+                    .HasColumnType("numeric(4,2)");
+
                 b.Property<Guid>("GradeId")
                     .HasColumnType("uuid");
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");
 
+                b.Property<decimal>("MaxMark")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)")
+                    .HasDefaultValue(100m);
+
+                b.Property<decimal>("PassMark")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)")
+                    .HasDefaultValue(60m);
+
                 b.Property<Guid?>("ProgramId")
                     .HasColumnType("uuid");
 
                 b.Property<short>("Requirement")
+                    .HasColumnType("smallint");
+
+                b.Property<short?>("ResultLayout")
                     .HasColumnType("smallint");
 
                 b.Property<Guid>("SubjectId")
@@ -465,6 +484,10 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("xid")
                     .HasColumnName("xmin")
                     .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<decimal?>("Weight")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
 
                 b.HasKey("Id");
 
@@ -479,6 +502,41 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
                 b.ToTable("grade_subjects", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubjectComponent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeSubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("MaxMark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<int>("TermSequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GradeSubjectId", "Sequence");
+
+                b.ToTable("grade_subject_components", "education");
             });
 
         modelBuilder.Entity("Education.Domain.Operations.GradeSubjectPeriod", b =>
@@ -909,6 +967,9 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasBaseType("Education.Domain.Structure.EducationDefinition");
 
+                b.Property<short?>("ResultLayout")
+                    .HasColumnType("smallint");
+
                 b.Property<Guid>("StageId")
                     .HasColumnType("uuid");
 
@@ -956,6 +1017,9 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("ObjectivesEn")
                     .HasMaxLength(4000)
                     .HasColumnType("character varying(4000)");
+
+                b.Property<short?>("ResultLayout")
+                    .HasColumnType("smallint");
 
                 b.HasIndex("Code")
                     .IsUnique()
@@ -1040,6 +1104,15 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("SubjectId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubjectComponent", b =>
+            {
+                b.HasOne("Education.Domain.Operations.GradeSubject", null)
+                    .WithMany()
+                    .HasForeignKey("GradeSubjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

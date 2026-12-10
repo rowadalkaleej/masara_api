@@ -1,9 +1,11 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
+using BuildingBlocks.Web.Authorization;
 using BuildingBlocks.Web.Results;
+using Identity.Contracts;
 using Identity.Contracts.Me;
-using Identity.Domain;
 using Identity.Contracts.Users;
+using Identity.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -51,6 +53,30 @@ internal sealed class MeEndpoints : IEndpoint
                 EndpointResults.Ok(await h.HandleAsync(new RemoveMyImageCommand(), ct)))
             .WithName("Identity.RemoveMyImage");
 
+        group.MapGet("/contact", async (IQueryHandler<GetMyContactQuery, MyContact> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(new GetMyContactQuery(), ct)))
+            .RequirePermission(IdentityPermissions.MyContactUpdate)
+            .WithName("Identity.GetMyContact");
+
+        group.MapPut("/contact", async ([FromBody] UpdateMyContactCommand body, ICommandHandler<UpdateMyContactCommand, MyContact> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(body, ct)))
+            .RequirePermission(IdentityPermissions.MyContactUpdate)
+            .WithName("Identity.UpdateMyContact");
+
+        group.MapPost("/phone/code", async ([FromBody] PhoneCodeRequest body, ICommandHandler<RequestPhoneChangeCodeCommand> h, CancellationToken ct) =>
+            {
+                Result result = await h.HandleAsync(new RequestPhoneChangeCodeCommand(body.Phone ?? string.Empty), ct);
+                return result.IsSuccess ? TypedResults.Accepted((string?)null) : result.ToProblem();
+            })
+            .RequirePermission(IdentityPermissions.MyContactUpdate).WithName("Identity.RequestPhoneChangeCode");
+
+        group.MapPut("/phone", async ([FromBody] PhoneCodeRequest body, ICommandHandler<ChangeMyPhoneCommand, MyContact> h, CancellationToken ct) =>
+            {
+                Result<MyContact> result = await h.HandleAsync(new ChangeMyPhoneCommand(body.Phone ?? string.Empty, body.Code ?? string.Empty), ct);
+                return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
+            })
+            .RequirePermission(IdentityPermissions.MyContactUpdate).WithName("Identity.ChangeMyPhone");
+
         group.MapGet("/sessions", async (IQueryHandler<ListMySessionsQuery, IReadOnlyList<SessionItem>> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new ListMySessionsQuery(), ct)))
             .WithName("Identity.ListMySessions");
@@ -82,4 +108,6 @@ internal sealed class MeEndpoints : IEndpoint
         await file.CopyToAsync(buffer, ct);
         return EndpointResults.Ok(await handler.HandleAsync(new SetMyImageCommand(buffer.ToArray()), ct));
     }
+
+    internal sealed record PhoneCodeRequest(string? Phone, string? Code);
 }

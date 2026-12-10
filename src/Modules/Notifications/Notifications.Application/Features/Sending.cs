@@ -1,0 +1,172 @@
+using System.Security.Cryptography;
+using System.Text;
+using BuildingBlocks.OneTimeCodes;
+using Configuration.Contracts.Settings;
+using Identity.Contracts.Parents;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Notifications.Contracts;
+using Notifications.Domain;
+using Notifications.Infrastructure.Persistence;
+using Notifications.Infrastructure.Sending;
+using SharedKernel;
+using SharedKernel.People;
+
+namespace Notifications.Application.Features;
+
+/// <summary>
+/// Stores the in-app notification of each recipient (in both languages) and sends it on the organization's primary
+/// channel (H3) in the recipient's language. A channel failure is recorded on its delivery and never stops the other
+/// recipients; a send is tried up to <see cref="Delivery.MaxAttempts"/> times.
+/// </summary>
+internal sealed partial class NotificationSender(
+    NotificationsDbContext db, IParentAccounts accounts, ISettingsReader settings, IEnumerable<IChannelSender> senders, TimeProvider clock,
+    ILogger<NotificationSender> logger) : INotificationSender
+{
+    public async Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
+        CancellationToken ct = default)
+    {
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        Channel? primary = Enum.TryParse(await settings.GetEffectiveAsync<string>(NotificationsSettings.PrimaryChannel, SettingScope.Global, ct), out Channel c) ? c : null;
+        List<Template> templates = await db.Templates.AsNoTracking().Where(t => t.Key == templateKey && t.IsActive).ToListAsync(ct);
+        if (templates.SingleOrDefault(t => t.Channel == Channel.InApp) is not { } inApp)
+        {
+            return;
+        }
+
+        Template? outside = primary is { } p ? templates.SingleOrDefault(t => t.Channel == p) : null;
+        DateTimeOffset now = clock.GetUtcNow();
+        List<(Delivery Delivery, Channel Channel)> toSend = [];
+        foreach (ParentAccount user in await accounts.GetManyAsync(userIds, ct))
+        {
+            var notification = Notification.Create(user.Id, templateKey,
+                TemplateText.Render(inApp.TitleAr, data, true), TemplateText.Render(inApp.TitleEn, data, false),
+                TemplateText.Render(inApp.BodyAr, data, true), TemplateText.Render(inApp.BodyEn, data, false), link, studentId, now);
+            db.Notifications.Add(notification);
+            var shown = Delivery.Create(notification.Id, Channel.InApp, null, notification.TitleEn, notification.BodyEn, now);
+            shown.Sent(null, now);
+            db.Deliveries.Add(shown);
+
+            if (outside is not null)
+            {
+                bool arabic = user.PreferredLanguage is null or "ar";
+                string? destination = outside.Channel == Channel.Email ? user.Email : user.Phone;
+                var delivery = Delivery.Create(notification.Id, outside.Channel, destination,
+                    TemplateText.Render(arabic ? outside.TitleAr : outside.TitleEn, data, arabic),
+                    TemplateText.Render(arabic ? outside.BodyAr : outside.BodyEn, data, arabic), now);
+                db.Deliveries.Add(delivery);
+                toSend.Add((delivery, outside.Channel));
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        foreach ((Delivery delivery, Channel channel) in toSend)
+        {
+            await TrySendAsync(delivery, channel, ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Sends a delivery, retrying up to the attempt limit.</summary>
+    public async Task TrySendAsync(Delivery delivery, Channel channel, CancellationToken ct)
+    {
+        if (delivery.Destination is null)
+        {
+            delivery.Failed("No destination for this channel.");
+            return;
+        }
+
+        if (senders.FirstOrDefault(s => s.Handles(channel)) is not { } sender)
+        {
+            delivery.Failed("No sender for this channel.");
+            return;
+        }
+
+        while (delivery.Status != DeliveryStatus.Sent && delivery.Attempts < Delivery.MaxAttempts)
+        {
+            try
+            {
+                delivery.Sent(await sender.SendAsync(channel, delivery.Destination, delivery.Subject, delivery.Body, ct), clock.GetUtcNow());
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogFailed(logger, ex, channel, delivery.Id);
+                delivery.Failed(ex.Message);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sending {Channel} delivery {DeliveryId} failed")]
+    private static partial void LogFailed(ILogger logger, Exception ex, Channel channel, Guid deliveryId);
+}
+
+/// <summary>One-time SMS codes (G3, G5): random digits, stored as a hash of phone, purpose and code; limits from
+/// the Configuration settings. The SMS goes through the channel adapter (the console until a provider, H1).</summary>
+internal sealed class OneTimeCodeService(
+    NotificationsDbContext db, ISettingsReader settings, IEnumerable<IChannelSender> senders, TimeProvider clock) : IOneTimeCodeService
+{
+    public async Task<Result> SendAsync(string phone, OneTimeCodePurpose purpose, CancellationToken ct = default)
+    {
+        if (PhoneNumbers.Normalize(phone) is not { } e164)
+        {
+            return NotificationsErrors.PhoneInvalid;
+        }
+
+        IReadOnlyDictionary<string, System.Text.Json.JsonElement> values = await settings.GetManyEffectiveAsync(
+            [NotificationsSettings.OtpLength, NotificationsSettings.OtpTtlMinutes, NotificationsSettings.OtpPerPhoneLimit], SettingScope.Global, ct);
+        int length = values[NotificationsSettings.OtpLength].GetInt32();
+        int ttl = values[NotificationsSettings.OtpTtlMinutes].GetInt32();
+        int limit = values[NotificationsSettings.OtpPerPhoneLimit].GetInt32();
+
+        DateTimeOffset now = clock.GetUtcNow();
+        DateTimeOffset since = now.AddMinutes(-15);
+        if (await db.Codes.CountAsync(c => c.Phone == e164 && c.CreatedAt > since, ct) >= limit)
+        {
+            return NotificationsErrors.CodeRateLimited;
+        }
+
+        string code = RandomNumberGenerator.GetInt32(0, (int)Math.Pow(10, length)).ToString(new string('0', length), System.Globalization.CultureInfo.InvariantCulture);
+        db.Codes.Add(OneTimeCode.Create(e164, (CodePurpose)purpose, Hash(e164, purpose, code), now, TimeSpan.FromMinutes(ttl)));
+        await db.SaveChangesAsync(ct);
+
+        Template? template = await db.Templates.AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Key == NotificationTemplateKeys.OneTimeCode && t.Channel == Channel.Sms, ct);
+        Dictionary<string, string> data = new() { ["code"] = code, ["minutes"] = ttl.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        string body = template is null ? code : TemplateText.Render(template.BodyAr, data, true) + " / " + TemplateText.Render(template.BodyEn, data, false);
+        if (senders.FirstOrDefault(s => s.Handles(Channel.Sms)) is { } sender)
+        {
+            await sender.SendAsync(Channel.Sms, e164, template?.TitleEn ?? "Code", body, ct);
+        }
+
+        return Result.Success();
+    }
+
+    public async Task<bool> VerifyAsync(string phone, OneTimeCodePurpose purpose, string code, CancellationToken ct = default)
+    {
+        if (PhoneNumbers.Normalize(phone) is not { } e164 || string.IsNullOrWhiteSpace(code))
+        {
+            return false;
+        }
+
+        int maxAttempts = await settings.GetEffectiveAsync<int>(NotificationsSettings.OtpMaxAttempts, SettingScope.Global, ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        var kind = (CodePurpose)purpose;
+        OneTimeCode? latest = await db.Codes.Where(c => c.Phone == e164 && c.Purpose == kind).OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+        if (latest is null || !latest.IsUsable(now, maxAttempts))
+        {
+            return false;
+        }
+
+        bool ok = latest.Try(Hash(e164, purpose, code.Trim()), now);
+        await db.SaveChangesAsync(ct);
+        return ok;
+    }
+
+    private static string Hash(string phone, OneTimeCodePurpose purpose, string code) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{phone}|{(int)purpose}|{code}")));
+}

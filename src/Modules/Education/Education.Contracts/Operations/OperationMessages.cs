@@ -34,6 +34,44 @@ public sealed record SetSubjectGradesCommand(Guid SubjectId, Guid? ProgramId, IR
 
 public sealed record SubjectGradeCell(Guid GradeId, string? Requirement);
 
+/// <summary>A grade subject's scale (students plan S15, the same every year) and its term components.
+/// <c>ResultLayout</c> is the subject's own override; <c>EffectiveLayout</c> follows subject, then programme (the
+/// subject's programme variant, or <paramref name="ProgramId"/> asked for), then grade (G4).</summary>
+public sealed record GradeSubjectScale(
+    Guid GradeSubjectId,
+    Guid GradeId,
+    Guid SubjectId,
+    Guid? ProgramId,
+    string SubjectCode,
+    string SubjectNameAr,
+    string SubjectNameEn,
+    int SubjectSequence,
+    decimal MaxMark,
+    decimal PassMark,
+    decimal? CreditHours,
+    decimal? Weight,
+    string? ResultLayout,
+    string EffectiveLayout,
+    IReadOnlyList<ScaleComponent> Components,
+    uint Version);
+
+public sealed record ScaleComponent(Guid Id, int TermSequence, string NameAr, string NameEn, decimal MaxMark, int Sequence);
+
+public sealed record GetGradeSubjectScaleQuery(Guid GradeSubjectId) : IQuery<GradeSubjectScale>;
+
+/// <summary>Sets the scale; components are matched by <c>Id</c> (null: new) and the ones left out are removed.</summary>
+public sealed record SetGradeSubjectScaleCommand(
+    Guid GradeSubjectId,
+    decimal MaxMark,
+    decimal PassMark,
+    decimal? CreditHours,
+    decimal? Weight,
+    string? ResultLayout,
+    IReadOnlyList<ScaleComponentInput> Components,
+    uint? ExpectedVersion = null) : ICommand<GradeSubjectScale>;
+
+public sealed record ScaleComponentInput(Guid? Id, int TermSequence, string NameAr, string NameEn, decimal MaxMark);
+
 /// <summary>Regular terms of non-archived years, oldest first, for the grade-subject term picker.</summary>
 public sealed record ListGradeSubjectTermsQuery : IQuery<IReadOnlyList<GradeSubjectTermItem>>;
 
