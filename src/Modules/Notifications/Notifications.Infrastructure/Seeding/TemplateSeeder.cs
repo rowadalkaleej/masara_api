@@ -36,6 +36,20 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ParentInvited, "حسابكم في مسارة", "Your Masara account",
             "تم إنشاء حساب ولي أمر لكم. ادخلوا برقم هذا الجوال برمز يصلكم برسالة، أو بكلمة المرور بعد تعيينها من الرابط المرسل إلى بريدكم.",
             "A guardian account was created for you. Sign in with this phone number using a code sent by SMS, or with a password after setting it from the link sent to your email."),
+        new(NotificationTemplateKeys.EvaluationSectionAssigned, "قسم تقييم جديد", "Evaluation section assigned",
+            "أُسند إليك قسم {discipline} في تقييم الطالب {student}.", "You were assigned the {discipline} section of the evaluation of {student}."),
+        new(NotificationTemplateKeys.EvaluationSectionReturned, "إعادة قسم التقييم", "Evaluation section returned",
+            "أُعيد إليك قسم {discipline} في تقييم الطالب {student}: {reason}.", "The {discipline} section of the evaluation of {student} was returned to you: {reason}."),
+        new(NotificationTemplateKeys.EvaluationSubmitted, "تقييم جاهز للاعتماد", "Evaluation ready for approval",
+            "اكتملت أقسام تقييم الطالب {student} وهو بانتظار قرارات المشرف واعتماده.", "All sections of the evaluation of {student} are submitted and wait for the supervisor's decisions."),
+        new(NotificationTemplateKeys.SuspectedDiagnosisRecorded, "اشتباه بتشخيص", "Suspected diagnosis",
+            "سُجّل اشتباه بـ {diagnosis} للطالب {student} ويحتاج إلى تحقق.", "A suspected {diagnosis} was recorded for {student} and needs verification."),
+        new(NotificationTemplateKeys.ReevaluationDue, "موعد إعادة التقييم", "Re-evaluation due",
+            "يحين موعد إعادة تقييم {diagnosis} للطالب {student} في {date}.", "The re-evaluation of {diagnosis} for {student} is due on {date}."),
+        new(NotificationTemplateKeys.ParentQuestionnaire, "استبيان ولي الأمر", "Parent questionnaire",
+            "يرجى تعبئة استبيان التقييم للطالب {student} في التطبيق.", "Please fill in the evaluation questionnaire for {student} in the app."),
+        new(NotificationTemplateKeys.EvaluationShared, "نتيجة التقييم", "Evaluation results",
+            "نتيجة تقييم الطالب {student} متاحة الآن في التطبيق.", "The evaluation results of {student} are now available in the app."),
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

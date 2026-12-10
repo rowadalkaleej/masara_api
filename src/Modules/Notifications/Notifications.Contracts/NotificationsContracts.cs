@@ -58,10 +58,21 @@ public static class NotificationTemplateKeys
     /// <summary>The welcome to a new parent (F3): how to sign in with the phone.</summary>
     public const string ParentInvited = "parents.invited";
 
+    // Diagnosis module (diagnosis plan A7).
+    public const string EvaluationSectionAssigned = "diagnosis.section_assigned";
+    public const string EvaluationSectionReturned = "diagnosis.section_returned";
+    public const string EvaluationSubmitted = "diagnosis.evaluation_submitted";
+    public const string SuspectedDiagnosisRecorded = "diagnosis.suspected_recorded";
+    public const string ReevaluationDue = "diagnosis.reevaluation_due";
+    public const string ParentQuestionnaire = "diagnosis.parent_questionnaire";
+    public const string EvaluationShared = "diagnosis.evaluation_shared";
+
     public static IReadOnlyList<string> All { get; } =
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited,
+        EvaluationSectionAssigned, EvaluationSectionReturned, EvaluationSubmitted, SuspectedDiagnosisRecorded, ReevaluationDue,
+        ParentQuestionnaire, EvaluationShared,
     ];
 }
 

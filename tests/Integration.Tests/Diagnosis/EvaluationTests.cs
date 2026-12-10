@@ -31,6 +31,27 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
     private static object Answer(JsonElement item, int? level, string state = "Scored") =>
         new { itemId = Id(item), resultState = state, level = state == "Scored" ? level : null };
 
+    /// <summary>Waits for the outbox to deliver an in-app notification with this template to the client's user.</summary>
+    private async Task<JsonElement> NotifiedAsync(HttpClient client, string templateKey)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            await Factory.ProcessOutboxAsync();
+            JsonElement mine = await (await client.GetAsync(TestApi.Url("/api/v1/notifications/me?pageSize=100"))).ReadAsync<JsonElement>();
+            foreach (JsonElement n in mine.GetProperty("page").GetProperty("items").EnumerateArray())
+            {
+                if (n.GetProperty("templateKey").GetString() == templateKey)
+                {
+                    return n;
+                }
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new InvalidOperationException($"No {templateKey} notification arrived.");
+    }
+
     /// <summary>Student A with both diagnoses confirmed, Mohamed on the care team (psychology), Noura as subject teacher.</summary>
     private async Task<(DxWorld World, HttpClient Ahmed, HttpClient Mohamed, HttpClient Noura)> SetUpAsync()
     {
@@ -101,6 +122,9 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{psychology}/return", new { reason = "" }, HttpStatusCode.BadRequest);
             JsonElement returned = await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{psychology}/return", new { reason = "Check the score" });
             Assert.Equal("Returned", Section(returned, "Psychology").GetProperty("status").GetString());
+            JsonElement told = await NotifiedAsync(mohamed, "diagnosis.section_returned");
+            Assert.Contains("Check the score", told.GetProperty("bodyEn").GetString(), StringComparison.Ordinal);
+            Assert.Contains("psychology", told.GetProperty("bodyEn").GetString(), StringComparison.Ordinal);
             await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 1) } });
             await SendAsync(mohamed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{psychology}/submit", null);
 
@@ -176,6 +200,7 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             using HttpClient father = await FatherAsync("1700000001");
             JsonElement e = await SendAsync(ahmed, HttpMethod.Post, $"{Dx}/students/{w.StudentA}/evaluations", new { type = "Initial" }, HttpStatusCode.Created);
             string mine = $"{Dx}/my-children/{w.StudentA}";
+            Assert.Equal($"/my-children/{w.StudentA}", (await NotifiedAsync(father, "diagnosis.parent_questionnaire")).GetProperty("link").GetString());
 
             JsonElement diagnoses = await SendAsync(father, HttpMethod.Get, $"{mine}/diagnoses", null);
             Assert.Equal(2, diagnoses.GetArrayLength());

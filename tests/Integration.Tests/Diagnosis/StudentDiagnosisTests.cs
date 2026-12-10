@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using static Integration.Tests.Diagnosis.DiagnosisDefinitionTests;
 
@@ -206,5 +207,27 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         Assert.Equal(HttpStatusCode.OK, due.StatusCode);
         JsonElement dueList = await (await sara.GetAsync(TestApi.Url($"{Dx}/branches/{Riyadh}/reports/reevaluation-due?withinDays=30"))).ReadAsync<JsonElement>();
         Assert.Single(dueList.EnumerateArray());
+
+        // The daily job reminds once (the default reminder window is 30 days); a second run sends nothing more.
+        Assert.Equal(1L, await RunReminderJobAsync());
+        Assert.Equal(0L, await RunReminderJobAsync());
+    }
+
+    /// <summary>Runs the re-evaluation reminder job and counts the records it newly marked as reminded.</summary>
+    private async Task<long> RunReminderJobAsync()
+    {
+        await using NpgsqlConnection connection = new(Factory.ConnectionString);
+        await connection.OpenAsync();
+        const string Sql = "SELECT count(*) FROM diagnosis.student_diagnoses WHERE \"LastReminderOn\" IS NOT NULL";
+        await using NpgsqlCommand before = new(Sql, connection);
+        long count = (long)(await before.ExecuteScalarAsync())!;
+        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetServices<BuildingBlocks.Jobs.IPeriodicJob>().Single(j => j.Name == "diagnosis.reevaluation-reminders")
+                .RunAsync(CancellationToken.None);
+        }
+
+        await using NpgsqlCommand after = new(Sql, connection);
+        return (long)(await after.ExecuteScalarAsync())! - count;
     }
 }
