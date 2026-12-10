@@ -99,17 +99,19 @@ internal sealed class Evaluation : IAuditable
         return evaluation;
     }
 
-    /// <summary>Q2: the supervisor moves the weak-point line before approval; weak points of a submitted evaluation are
-    /// computed again.</summary>
+    /// <summary>Q2: the supervisor moves the weak-point line before approval; the weak points are computed again.</summary>
     public void SetWeakBelow(int weakBelow)
     {
         WeakBelow = weakBelow;
-        if (Status == EvaluationStatus.Submitted)
+        ComputeWeakPoints();
+    }
+
+    /// <summary>Marks every active item weak or not against the current line (defaults set on new weak points).</summary>
+    public void ComputeWeakPoints()
+    {
+        foreach (EvaluationItem item in _items.Where(i => i.IsActive))
         {
-            foreach (EvaluationItem item in _items.Where(i => i.IsActive))
-            {
-                item.ComputeWeak(WeakBelow);
-            }
+            item.ComputeWeak(WeakBelow);
         }
     }
 
@@ -126,7 +128,8 @@ internal sealed class Evaluation : IAuditable
         return section;
     }
 
-    /// <summary>Adds an item (one per skill); a section that was submitted is reopened.</summary>
+    /// <summary>Adds an item (one per skill). A submitted evaluation goes back in progress, since the new item still
+    /// needs an answer; a submitted section is reopened.</summary>
     public EvaluationItem? AddItem(ItemSource source)
     {
         if (_items.Any(i => i.IsActive && i.SkillId == source.SkillId))
@@ -140,7 +143,12 @@ internal sealed class Evaluation : IAuditable
         if (section.Status == SectionStatus.Submitted)
         {
             section.Reopen(null);
+        }
+
+        if (Status == EvaluationStatus.Submitted)
+        {
             Status = EvaluationStatus.InProgress;
+            SubmittedAt = null;
         }
 
         return item;
@@ -161,11 +169,7 @@ internal sealed class Evaluation : IAuditable
 
         Status = EvaluationStatus.Submitted;
         SubmittedAt = now;
-        foreach (EvaluationItem item in _items.Where(i => i.IsActive))
-        {
-            item.ComputeWeak(WeakBelow);
-        }
-
+        ComputeWeakPoints();
         return true;
     }
 
@@ -174,6 +178,7 @@ internal sealed class Evaluation : IAuditable
         section.Reopen(reason);
         Status = EvaluationStatus.InProgress;
         SubmittedAt = null;
+        ComputeWeakPoints();
     }
 
     public bool SectionComplete(EvaluationSection section) =>
@@ -366,10 +371,13 @@ internal sealed class EvaluationItem
     }
 
     /// <summary>Whether an answer fits the item: a score 0–10, or a number for a quantity.</summary>
+    /// <summary>The largest quantity an answer or target may hold (the columns are numeric(12,3)).</summary>
+    public const decimal NumberLimit = 999_999_999m;
+
     public bool Fits(ResultState state, int? score, decimal? number) => state switch
     {
         ResultState.Scored when !IsQuantity => score is >= RatingLevel.Lowest and <= RatingLevel.Highest && number is null,
-        ResultState.Scored => number is not null && score is null,
+        ResultState.Scored => number is >= -NumberLimit and <= NumberLimit && score is null,
         _ => score is null && number is null,
     };
 
@@ -384,7 +392,8 @@ internal sealed class EvaluationItem
         IsWeak = Staff is { State: ResultState.Scored } answer && Respondent != Respondent.Parent && Meets(answer, weakBelow) == false;
         if (IsWeak)
         {
-            Decision ??= WeakPointDecision.AddToIep;
+            // A required metric goes to the IEP by default; an optional one is monitored (W6).
+            Decision ??= Required ? WeakPointDecision.AddToIep : WeakPointDecision.Monitor;
         }
         else
         {

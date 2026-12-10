@@ -24,6 +24,8 @@ internal sealed class ReevaluationReminderJob(DiagnosisDbContext db, ISettingsRe
         List<StudentDiagnosis> due = await db.StudentDiagnoses
             .Where(s => s.Status == DiagnosisStatus.Confirmed && s.LastReminderOn == null
                 && (s.ReevaluateOn != null && s.ReevaluateOn <= furthest || s.ReportValidUntil != null && s.ReportValidUntil <= furthest))
+            // Soonest first, so a backlog of later dates never keeps due ones out of the batch.
+            .OrderBy(s => s.ReevaluateOn ?? s.ReportValidUntil).ThenBy(s => s.ReportValidUntil)
             .Take(1000).ToListAsync(ct);
         if (due.Count == 0)
         {

@@ -178,8 +178,8 @@ internal sealed class EvaluationWrites(DiagnosisDbContext db, ICatalogReader cat
         return evaluation;
     }
 
-    /// <summary>Resolves metrics against the Catalog, one source per skill (the first metric wins its measure and
-    /// discipline; the diagnoses are merged). Inactive skills and disciplines are skipped.</summary>
+    /// <summary>Resolves metrics against the Catalog, one source per skill (the first metric with an active discipline
+    /// wins its measure and discipline; the diagnoses are merged). Inactive skills are skipped.</summary>
     public async Task<IReadOnlyList<ItemSource>> SourcesAsync(IReadOnlyList<DiagnosisMetric> metrics, CancellationToken ct)
     {
         var skills = (await catalog.GetSkillsAsync(metrics.Select(m => m.SkillId), ct)).ToDictionary(s => s.Id);
@@ -187,16 +187,14 @@ internal sealed class EvaluationWrites(DiagnosisDbContext db, ICatalogReader cat
         List<ItemSource> sources = [];
         foreach (IGrouping<Guid, DiagnosisMetric> group in metrics.GroupBy(m => m.SkillId))
         {
-            DiagnosisMetric first = group.First();
-            if (!skills.TryGetValue(first.SkillId, out CatalogSkill? skill) || !skill.IsActive)
+            // The first metric whose discipline is active decides the measure and the section.
+            if (group.FirstOrDefault(m => disciplines.TryGetValue(m.DisciplineId, out Discipline? d) && d.IsActive) is not { } first
+                || !skills.TryGetValue(first.SkillId, out CatalogSkill? skill) || !skill.IsActive)
             {
                 continue;
             }
 
-            if (!disciplines.TryGetValue(first.DisciplineId, out Discipline? discipline) || !discipline.IsActive)
-            {
-                continue;
-            }
+            Discipline discipline = disciplines[first.DisciplineId];
 
             sources.Add(Source(skill, first.Unit, first.Threshold, first.HigherIsBetter, group.Any(m => m.Respondent != first.Respondent) ? Respondent.Both : first.Respondent,
                 group.Any(m => m.Required), group.Any(m => m.DiagnosisId is null), [.. group.Where(m => m.DiagnosisId is not null).Select(m => m.DiagnosisId!.Value).Distinct()],

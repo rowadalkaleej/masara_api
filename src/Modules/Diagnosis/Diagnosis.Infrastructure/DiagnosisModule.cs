@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Jobs;
@@ -21,7 +22,8 @@ internal sealed class DiagnosisModule : IModule
 
     public IServiceCollection Register(IServiceCollection services, IConfiguration cfg)
     {
-        services.AddModuleDbContext<DiagnosisDbContext>(cfg);
+        // Definitions and records auto-include several child tables: split them so one query does not multiply rows.
+        services.AddModuleDbContext<DiagnosisDbContext>(cfg, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, DiagnosisPermissions.All));
         services.AddSingleton<ISettingDefinitionProvider, DiagnosisSettings>();
 

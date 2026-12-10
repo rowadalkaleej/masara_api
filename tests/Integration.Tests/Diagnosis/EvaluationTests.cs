@@ -237,6 +237,58 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
         }
     }
 
+    [Fact]
+    public async Task SubmittedSections_StayClosed_AndLateChangesReopenOrConflict()
+    {
+        (DxWorld w, HttpClient ahmed, HttpClient mohamed, HttpClient noura) = await SetUpAsync();
+        using (ahmed)
+        using (mohamed)
+        using (noura)
+        {
+            JsonElement e = await StartAsync(ahmed, w.StudentA, "INITIAL");
+            Guid id = Id(e);
+            (string Discipline, int Skill, int Score)[] plan = [("SpeechLanguage", 0, 9), ("Psychology", 1, 6), ("SubjectTeacher", 2, 4), ("SpecialEducation", 3, 10)];
+            foreach ((string discipline, int skill, int score) in plan)
+            {
+                Guid section = Id(Section(e, discipline));
+                await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{section}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[skill]), score) } });
+                await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{section}/submit", null);
+                if (discipline == "SpeechLanguage")
+                {
+                    // E4: an item of a submitted section cannot be removed while the section stays submitted.
+                    await SendAsync(ahmed, HttpMethod.Delete, $"{Evaluations}/{id}/items/{Id(Item(e, w.Metrics.Skills[0]))}?reason=x", null, HttpStatusCode.Conflict);
+                }
+            }
+
+            JsonElement submitted = await SendAsync(ahmed, HttpMethod.Get, $"{Evaluations}/{id}", null);
+            Assert.Equal("Submitted", submitted.GetProperty("status").GetString());
+
+            // Decisions sent against a version the approver no longer sees are refused.
+            uint seen = submitted.GetProperty("version").GetUInt32();
+            await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/weak-below", new { weakBelow = 5 });
+            using (HttpRequestMessage stale = new(HttpMethod.Put, TestApi.Url($"{Evaluations}/{id}/decisions")) { Content = JsonContent.Create(new { decisions = Array.Empty<object>() }) })
+            {
+                stale.Headers.TryAddWithoutValidation("If-Match", $"\"{seen}\"");
+                Assert.Equal(HttpStatusCode.Conflict, (await ahmed.SendAsync(stale)).StatusCode);
+            }
+
+            // An item added in a discipline without a section opens one and takes the evaluation back in progress, so it
+            // cannot be approved unanswered.
+            HttpResponseMessage created = await ahmed.PostAsJsonAsync(TestApi.Url("/api/v1/catalog/skills"), new
+            {
+                code = "SK-LATE", nameAr = "مهارة متأخرة", nameEn = "Late skill", parentId = w.Metrics.HeadingId,
+                attributes = new { observableBehavior = new { ar = "سلوك", en = "Behaviour" } },
+            });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            Guid late = Id(await created.ReadAsync<JsonElement>());
+            JsonElement added = await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/items",
+                new { skillId = late, disciplineId = w.Metrics.Discipline("OccupationalTherapy"), respondent = "Staff" });
+            Assert.Equal("InProgress", added.GetProperty("status").GetString());
+            Assert.Equal(5, added.GetProperty("sections").GetArrayLength());
+            await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/approve", new { parentVisibility = "None" }, HttpStatusCode.Conflict);
+        }
+    }
+
     private async Task<HttpClient> FatherAsync(string idNumber)
     {
         string email = $"g{idNumber}@parents.test";

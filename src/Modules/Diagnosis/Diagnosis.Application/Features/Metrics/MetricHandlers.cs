@@ -167,7 +167,9 @@ internal sealed class SetMetricsHandler(
 
     /// <summary>A rated metric has no unit and no target; a quantity has a unit (at most 30 characters) and a target.</summary>
     internal static bool MeasureValid(string? unit, decimal? threshold) =>
-        string.IsNullOrWhiteSpace(unit) ? threshold is null : unit.Trim().Length <= DiagnosisMetric.UnitMaxLength && threshold is not null;
+        string.IsNullOrWhiteSpace(unit)
+            ? threshold is null
+            : unit.Trim().Length <= DiagnosisMetric.UnitMaxLength && threshold is >= -Domain.Evaluations.EvaluationItem.NumberLimit and <= Domain.Evaluations.EvaluationItem.NumberLimit;
 
     private async Task<Guid?> DomainOfHeadingAsync(Guid? headingId, CancellationToken ct)
     {

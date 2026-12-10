@@ -240,7 +240,8 @@ internal sealed class ListDiagnosesHandler(DiagnosisDbContext db) : IQueryHandle
         int page = Math.Max(1, query.Page);
         int size = Math.Clamp(query.PageSize, 1, 200);
         int total = await rows.CountAsync(ct);
-        List<DiagnosisDefinition> items = await rows.OrderBy(d => d.Sequence).ThenBy(d => d.Code).Skip((page - 1) * size).Take(size).ToListAsync(ct);
+        List<DiagnosisDefinition> items = await rows.IgnoreAutoIncludes().Include(d => d.Codes)
+            .OrderBy(d => d.Sequence).ThenBy(d => d.Code).Skip((page - 1) * size).Take(size).ToListAsync(ct);
         Guid[] ids = [.. items.Select(d => d.Id)];
         Dictionary<Guid, int> metrics = await db.Metrics.Where(m => m.DiagnosisId != null && ids.Contains(m.DiagnosisId.Value))
             .GroupBy(m => m.DiagnosisId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
@@ -267,7 +268,9 @@ internal sealed class LookupDiagnosesHandler(DiagnosisDbContext db) : IQueryHand
         }
 
         Dictionary<Guid, DiagnosisCategory> categories = await db.Categories.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
-        List<DiagnosisDefinition> items = await rows.OrderBy(d => d.Sequence).ThenBy(d => d.NameEn).Take(500).ToListAsync(ct);
+        // Names only: no child tables.
+        var items = await rows.IgnoreAutoIncludes().OrderBy(d => d.Sequence).ThenBy(d => d.NameEn).Take(500)
+            .Select(d => new { d.Id, d.Code, d.NameAr, d.NameEn, d.CategoryId, d.IsActive }).ToListAsync(ct);
         return items.Select(d => new DiagnosisLookupItem(d.Id, d.Code, d.NameAr, d.NameEn, d.CategoryId, categories[d.CategoryId].NameAr,
             categories[d.CategoryId].NameEn, d.IsActive)).ToList();
     }
@@ -348,6 +351,15 @@ internal sealed class UpdateDiagnosisHandler(DiagnosisDbContext db, DiagnosisRea
         ];
         HashSet<Guid> used = await reads.UsedChildIdsAsync(diagnosis.Id, ct);
         if (diagnosis.ChildIds().Any(id => used.Contains(id) && !kept.Contains(id)) || !await reads.RangesKeepValuesAsync(children.Item3, ct))
+        {
+            return DiagnosisErrors.ChildInUse;
+        }
+
+        // A scale or field that students' records use keeps its side setting and its kind: their values would no
+        // longer fit (a value without a side on a per-ear scale, a number on a text field).
+        if (diagnosis.Scales.Any(old => used.Contains(old.Id) && children.Item3.FirstOrDefault(n => n.Id == old.Id) is { } now && now.PerSide != old.PerSide)
+            || diagnosis.Fields.Any(old => used.Contains(old.Id) && children.Item4.FirstOrDefault(n => n.Id == old.Id) is { } now
+                && (now.Kind != old.Kind || now.PerSide != old.PerSide)))
         {
             return DiagnosisErrors.ChildInUse;
         }

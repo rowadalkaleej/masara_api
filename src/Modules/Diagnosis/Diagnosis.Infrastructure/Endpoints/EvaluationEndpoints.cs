@@ -73,9 +73,10 @@ internal sealed class EvaluationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ReturnSectionCommand(id, sectionId, body.Reason ?? string.Empty), ct)))
             .WithName("Diagnosis.ReturnSection");
 
-        g.MapPut("/{id:guid}/decisions", async (Guid id, [FromBody] DecisionsRequest body, ICommandHandler<SetDecisionsCommand, EvaluationDetails> h,
+        g.MapPut("/{id:guid}/decisions", async (Guid id, [FromBody] DecisionsRequest body, HttpContext http, ICommandHandler<SetDecisionsCommand, EvaluationDetails> h,
                 CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new SetDecisionsCommand(id, body.Decisions ?? [], body.Summary), ct)))
+                R.OkWithETag(http, await h.HandleAsync(new SetDecisionsCommand(id, body.Decisions ?? [], body.Summary, IfMatch.Read(http.Request)), ct),
+                    x => x.Version))
             .WithName("Diagnosis.SetDecisions");
 
         g.MapPost("/{id:guid}/approve", async (Guid id, [FromBody] ApproveRequest body, HttpContext http, ICommandHandler<ApproveEvaluationCommand, EvaluationDetails> h,

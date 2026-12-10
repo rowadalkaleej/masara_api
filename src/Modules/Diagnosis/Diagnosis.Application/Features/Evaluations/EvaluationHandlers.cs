@@ -25,7 +25,8 @@ internal sealed class ListEvaluationsHandler(DiagnosisDbContext db, DiagnosisAcc
             return DiagnosisErrors.StudentNotFound;
         }
 
-        List<Evaluation> list = await db.Evaluations.AsNoTracking().Include(e => e.Sections).Include(e => e.Items).AsSplitQuery()
+        // Counts only: the items without their answers and sources.
+        List<Evaluation> list = await db.Evaluations.AsNoTracking().IgnoreAutoIncludes().Include(e => e.Sections).Include(e => e.Items).AsSplitQuery()
             .Where(e => e.StudentId == query.StudentId).OrderByDescending(e => e.StartedAt).ToListAsync(ct);
         Dictionary<Guid, EvaluationType> types = await lookups.TypesAsync(ct);
         return list.Where(e => student.Rights.CanViewEvaluations || e.Sections.Any(s => s.AssigneeId == access.UserId))
@@ -146,6 +147,17 @@ internal sealed class RemoveEvaluationItemHandler(DiagnosisDbContext db, Evaluat
             return DiagnosisErrors.ItemNotFound;
         }
 
+        // E4: a submitted section changes only after it is returned.
+        if (scope.Evaluation.Sections.Single(s => s.Id == item.SectionId).Status == SectionStatus.Submitted)
+        {
+            return DiagnosisErrors.SectionSubmitted;
+        }
+
+        if ((command.Reason?.Length ?? 0) > 1000)
+        {
+            return DiagnosisErrors.ReasonRequired;
+        }
+
         Evaluation.RemoveItem(item, command.Reason);
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(scope, ct);
@@ -172,7 +184,7 @@ internal sealed class AssignSectionHandler(DiagnosisDbContext db, EvaluationRead
             return DiagnosisErrors.SectionNotFound;
         }
 
-        if (command.AssigneeId is { } user && !await AddCareTeamMemberHandler.IsStaffAsync(users, scope.Student.BranchId, user, ct))
+        if (command.AssigneeId is { } user && !await CanFillAsync(users, scope.Student.BranchId, user, ct))
         {
             return DiagnosisErrors.MemberInvalid;
         }
@@ -187,6 +199,26 @@ internal sealed class AssignSectionHandler(DiagnosisDbContext db, EvaluationRead
 
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(scope, ct);
+    }
+
+    /// <summary>Staff of the branch who may fill evaluation sections there (fill, manage or approve through a role in the
+    /// branch); anyone else would only get a notification about a student they cannot open.</summary>
+    private static async Task<bool> CanFillAsync(IUserDirectory users, Guid branchId, Guid userId, CancellationToken ct)
+    {
+        if (!await AddCareTeamMemberHandler.IsStaffAsync(users, branchId, userId, ct))
+        {
+            return false;
+        }
+
+        foreach (string permission in (string[])[DiagnosisPermissions.EvaluationsFill, DiagnosisPermissions.EvaluationsManage, DiagnosisPermissions.EvaluationsApprove])
+        {
+            if ((await users.FilterBranchHoldersAsync(branchId, permission, [userId], ct)).Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 
@@ -305,6 +337,9 @@ internal sealed class SubmitSectionHandler(DiagnosisDbContext db, EvaluationRead
             db.Outbox().Enqueue(new EvaluationSubmitted(Guid.CreateVersion7(), now, e.Id, e.StudentId, e.StartedBy));
         }
 
+        // Writes the evaluation row too, so two last sections submitted at once conflict instead of both seeing the
+        // other still open and leaving the evaluation in progress.
+        db.Entry(e).Property(x => x.Status).IsModified = true;
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(scope, ct);
 
@@ -401,6 +436,11 @@ internal sealed class SetDecisionsHandler(DiagnosisDbContext db, EvaluationReads
             return DiagnosisErrors.NotSubmitted;
         }
 
+        if (command.ExpectedVersion is { } v && v != scope.Evaluation.Version)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
         foreach (DecisionInput input in command.Decisions)
         {
             if (scope.Evaluation.Items.SingleOrDefault(i => i.Id == input.ItemId && i.IsActive && i.IsWeak) is not { } item
@@ -423,6 +463,8 @@ internal sealed class SetDecisionsHandler(DiagnosisDbContext db, EvaluationReads
             scope.Evaluation.SetSummary(command.Summary);
         }
 
+        // Decisions are item rows: write the evaluation row as well so its version moves and a stale approval fails.
+        db.Entry(scope.Evaluation).Property(x => x.Status).IsModified = true;
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(scope, ct);
     }

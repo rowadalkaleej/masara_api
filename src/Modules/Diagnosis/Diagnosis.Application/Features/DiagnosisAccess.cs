@@ -34,6 +34,9 @@ internal sealed class DiagnosisAccess(DiagnosisDbContext db, IScopeContext scope
         return rights.CanView ? new StudentScope(student.Id, student.BranchId, student.StudentNumber, student.FullNameAr, student.FullNameEn, rights) : null;
     }
 
+    private readonly Dictionary<Guid, IReadOnlySet<string>> heldByBranch = [];
+    private readonly Dictionary<Guid, IReadOnlySet<Guid>> taught = [];
+
     public async Task<StudentDiagnosisRights> RightsAsync(Guid studentId, Guid branchId, CancellationToken ct)
     {
         IReadOnlySet<string> held = await HeldAsync(branchId, ct);
@@ -62,12 +65,24 @@ internal sealed class DiagnosisAccess(DiagnosisDbContext db, IScopeContext scope
             return true;
         }
 
-        return (await students.GetTaughtStudentIdsAsync(user, branchId, ct)).Contains(studentId);
+        if (!taught.TryGetValue(branchId, out IReadOnlySet<Guid>? ids))
+        {
+            ids = (await students.GetTaughtStudentIdsAsync(user, branchId, ct)).ToHashSet();
+            taught[branchId] = ids;
+        }
+
+        return ids.Contains(studentId);
     }
 
     /// <summary>The Diagnosis permissions the caller holds in the branch.</summary>
     public async Task<IReadOnlySet<string>> HeldAsync(Guid branchId, CancellationToken ct)
     {
+        // Kept for the request: lists ask for many students of the same branch.
+        if (heldByBranch.TryGetValue(branchId, out IReadOnlySet<string>? cached))
+        {
+            return cached;
+        }
+
         HashSet<string> held = [];
         foreach (PermissionDefinition? permission in P.All.Where(p => p.MinimumLevel == BuildingBlocks.PermissionLevel.Branch))
         {
@@ -77,6 +92,7 @@ internal sealed class DiagnosisAccess(DiagnosisDbContext db, IScopeContext scope
             }
         }
 
+        heldByBranch[branchId] = held;
         return held;
     }
 

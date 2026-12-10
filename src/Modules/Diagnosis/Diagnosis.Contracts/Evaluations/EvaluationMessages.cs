@@ -62,7 +62,7 @@ public sealed record DecisionInput(Guid ItemId, string Decision, int? Priority, 
 /// <summary>Q2: the supervisor moves this evaluation's weak-point line (1–10) before approving it.</summary>
 public sealed record SetEvaluationWeakBelowCommand(Guid Id, int WeakBelow) : ICommand<EvaluationDetails>;
 
-public sealed record SetDecisionsCommand(Guid Id, IReadOnlyList<DecisionInput> Decisions, string? Summary) : ICommand<EvaluationDetails>;
+public sealed record SetDecisionsCommand(Guid Id, IReadOnlyList<DecisionInput> Decisions, string? Summary, uint? ExpectedVersion = null) : ICommand<EvaluationDetails>;
 
 public sealed record ApproveEvaluationCommand(Guid Id, string ParentVisibility, string? Summary, uint? ExpectedVersion) : ICommand<EvaluationDetails>;
 
