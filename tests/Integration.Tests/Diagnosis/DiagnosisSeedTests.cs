@@ -28,11 +28,22 @@ public sealed class DiagnosisSeedTests(ApiFactory factory) : AcceptanceBase(fact
         Guid asd = all.GetProperty("items").EnumerateArray().Single(d => d.GetProperty("code").GetString() == "ASD").GetProperty("id").GetGuid();
         JsonElement details = await Get(ahmed, $"{Dx}/diagnoses/{asd}");
         Assert.Equal(2, details.GetProperty("scales").GetArrayLength());
+        Assert.Equal(3, details.GetProperty("scales")[0].GetProperty("maxValue").GetInt32());
         JsonElement metrics = await Get(ahmed, $"{Dx}/diagnoses/{asd}/metrics");
         Assert.Equal(10, metrics.GetArrayLength());
         JsonElement core = await Get(ahmed, $"{Dx}/core-metrics");
-        Assert.Equal(63, core.GetArrayLength());
-        Assert.Contains(core.EnumerateArray(), m => m.GetProperty("scaleCode").GetString() == "WMG-3" && m.GetProperty("discipline").GetString() == "PhysicalTherapy");
+        Assert.Equal(54, core.GetArrayLength());
+        Assert.Contains(core.EnumerateArray(), m => m.GetProperty("skillCode").GetString() == "EVS-WPM" && m.GetProperty("unit").GetString() == "words/min"
+            && m.GetProperty("disciplineCode").GetString() == "SUBJ");
+        Assert.Contains(core.EnumerateArray(), m => m.GetProperty("skillCode").GetString() == "EVS-STAIRS" && m.GetProperty("disciplineCode").GetString() == "PT");
+
+        // The defaults of revision 2: disciplines, evaluation types, the 0–10 rating with line 7, domain defaults.
+        Assert.Equal(7, (await Get(ahmed, $"{Dx}/disciplines")).GetArrayLength());
+        Assert.Equal(["Initial", "Other", "Review"], [.. (await Get(ahmed, $"{Dx}/evaluation-types")).EnumerateArray().Select(t => t.GetProperty("purpose").GetString()!).Order()]);
+        JsonElement rating = await Get(ahmed, $"{Dx}/rating");
+        Assert.Equal(11, rating.GetProperty("levels").GetArrayLength());
+        Assert.Equal(7, rating.GetProperty("weakBelow").GetInt32());
+        Assert.All((await Get(ahmed, $"{Dx}/domain-disciplines")).EnumerateArray(), d => Assert.NotEqual(JsonValueKind.Null, d.GetProperty("disciplineId").ValueKind));
 
         JsonElement instruments = await Get(ahmed, $"{Dx}/instruments");
         Assert.Equal(36, instruments.GetArrayLength());
@@ -44,7 +55,7 @@ public sealed class DiagnosisSeedTests(ApiFactory factory) : AcceptanceBase(fact
         Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"{Dx}/diagnoses/{voice}"))).StatusCode);
         await SeedStarterAsync();
         Assert.Equal(33, (await Get(ahmed, $"{Dx}/diagnoses?pageSize=100")).GetProperty("totalCount").GetInt32());
-        Assert.Equal(63, (await Get(ahmed, $"{Dx}/core-metrics")).GetArrayLength());
+        Assert.Equal(54, (await Get(ahmed, $"{Dx}/core-metrics")).GetArrayLength());
     }
 
     private static async Task<JsonElement> Get(HttpClient client, string url)

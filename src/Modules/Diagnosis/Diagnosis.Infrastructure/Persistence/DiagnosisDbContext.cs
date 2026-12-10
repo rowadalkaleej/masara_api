@@ -30,6 +30,22 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
     public DbSet<EvaluationSection> Sections => Set<EvaluationSection>();
     public DbSet<EvaluationItem> Items => Set<EvaluationItem>();
     public DbSet<SeedMarker> SeedMarkers => Set<SeedMarker>();
+    public DbSet<Domain.Discipline> Disciplines => Set<Domain.Discipline>();
+    public DbSet<Domain.EvaluationType> EvaluationTypes => Set<Domain.EvaluationType>();
+    public DbSet<Domain.RatingLevel> RatingLevels => Set<Domain.RatingLevel>();
+    public DbSet<Domain.RatingSettings> RatingSettings => Set<Domain.RatingSettings>();
+    public DbSet<Domain.DomainDiscipline> DomainDisciplines => Set<Domain.DomainDiscipline>();
+    public DbSet<DiagnosisSubtype> Subtypes => Set<DiagnosisSubtype>();
+    public DbSet<SeverityScale> SeverityScales => Set<SeverityScale>();
+    public DbSet<ReportField> ReportFields => Set<ReportField>();
+    public DbSet<ReportFieldOption> ReportFieldOptions => Set<ReportFieldOption>();
+    public DbSet<StudentSubtype> StudentSubtypes => Set<StudentSubtype>();
+    public DbSet<StudentSeverity> StudentSeverities => Set<StudentSeverity>();
+    public DbSet<StudentFieldValue> StudentFieldValues => Set<StudentFieldValue>();
+    public DbSet<StudentFieldOption> StudentFieldOptions => Set<StudentFieldOption>();
+    public DbSet<StudentDiagnosisPart> StudentParts => Set<StudentDiagnosisPart>();
+    public DbSet<EvaluationAnswer> Answers => Set<EvaluationAnswer>();
+    public DbSet<EvaluationItemSource> ItemSources => Set<EvaluationItemSource>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

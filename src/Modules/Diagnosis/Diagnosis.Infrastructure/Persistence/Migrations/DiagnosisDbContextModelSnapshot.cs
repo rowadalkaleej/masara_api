@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210170126_MoveDiagnosesFromCatalog";
+    public override string LastMigrationId => "20261210214601_DiagnosisRevision2";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -293,6 +293,47 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("diagnosis_categories", "diagnosis");
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisCode", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("LabelAr")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<string>("LabelEn")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<string>("System")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("SystemOther")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId", "System", "Code")
+                    .IsUnique();
+
+                b.ToTable("diagnosis_codes", "diagnosis");
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisDefinition", b =>
             {
                 b.Property<Guid>("Id")
@@ -306,10 +347,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
 
-                b.Property<string>("Codes")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -320,10 +357,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("DescriptionEn")
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
-
-                b.Property<string>("Fields")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
 
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");
@@ -350,16 +383,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("ReviewedBy")
                     .HasColumnType("uuid");
 
-                b.Property<string>("Scales")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
                 b.Property<int>("Sequence")
                     .HasColumnType("integer");
-
-                b.Property<string>("Subtypes")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
 
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
@@ -385,10 +410,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("DiagnosisId")
                     .HasColumnType("uuid");
 
-                b.Property<string>("Discipline")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
+                b.Property<Guid>("DisciplineId")
+                    .HasColumnType("uuid");
 
                 b.Property<bool>("HigherIsBetter")
                     .HasColumnType("boolean");
@@ -400,9 +423,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(10)
                     .HasColumnType("character varying(10)");
-
-                b.Property<Guid?>("ScaleId")
-                    .HasColumnType("uuid");
 
                 b.Property<int>("Sequence")
                     .HasColumnType("integer");
@@ -417,7 +437,13 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(12, 3)
                     .HasColumnType("numeric(12,3)");
 
+                b.Property<string>("Unit")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
                 b.HasKey("Id");
+
+                b.HasIndex("DisciplineId");
 
                 b.HasIndex("SkillId");
 
@@ -427,6 +453,50 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
                 b.ToTable("diagnosis_metrics", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisSubtype", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Group")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("Multiple")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId", "Code")
+                    .IsUnique();
+
+                b.ToTable("diagnosis_subtypes", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Definitions.NoorCategory", b =>
@@ -463,6 +533,317 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("noor_categories", "diagnosis");
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.ReportField", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<decimal?>("Max")
+                    .HasPrecision(12, 3)
+                    .HasColumnType("numeric(12,3)");
+
+                b.Property<decimal?>("Min")
+                    .HasPrecision(12, 3)
+                    .HasColumnType("numeric(12,3)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("PerSide")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<bool>("Required")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Unit")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId", "Code")
+                    .IsUnique();
+
+                b.ToTable("diagnosis_report_fields", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.ReportFieldOption", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("FieldId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FieldId", "Code")
+                    .IsUnique();
+
+                b.ToTable("diagnosis_report_field_options", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.SeverityLevel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<int>("From")
+                    .HasColumnType("integer");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("ScaleId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<int>("To")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ScaleId", "Code")
+                    .IsUnique();
+
+                b.ToTable("diagnosis_severity_levels", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_diagnosis_severity_levels_band", "\"From\" <= \"To\"");
+                    });
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.SeverityScale", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("MaxValue")
+                    .HasColumnType("integer");
+
+                b.Property<int>("MinValue")
+                    .HasColumnType("integer");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("PerSide")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<bool>("Required")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId", "Code")
+                    .IsUnique();
+
+                b.ToTable("diagnosis_severity_scales", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_diagnosis_severity_scales_range", "\"MinValue\" <= \"MaxValue\"");
+                    });
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Discipline", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<bool>("NeedsSubject")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("SpecializationId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.ToTable("disciplines", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.DomainDiscipline", b =>
+            {
+                b.Property<Guid>("DomainId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DisciplineId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("DomainId");
+
+                b.HasIndex("DisciplineId");
+
+                b.ToTable("domain_disciplines", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EvaluationType", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("Purpose")
+                    .IsUnique()
+                    .HasDatabaseName("IX_evaluation_types_one_active_purpose")
+                    .HasFilter("\"IsActive\" AND \"Purpose\" IN ('Initial', 'Review')");
+
+                b.ToTable("evaluation_types", "diagnosis");
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Evaluations.Evaluation", b =>
             {
                 b.Property<Guid>("Id")
@@ -491,6 +872,11 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("PreviousEvaluationId")
                     .HasColumnType("uuid");
 
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<string>("Reason")
                     .HasMaxLength(1000)
                     .HasColumnType("character varying(1000)");
@@ -516,16 +902,17 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(4000)
                     .HasColumnType("character varying(4000)");
 
-                b.Property<string>("Type")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
+                b.Property<Guid>("TypeId")
+                    .HasColumnType("uuid");
 
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("xid")
                     .HasColumnName("xmin");
+
+                b.Property<int>("WeakBelow")
+                    .HasColumnType("integer");
 
                 b.HasKey("Id");
 
@@ -534,9 +921,60 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("IX_evaluations_one_open")
                     .HasFilter("\"Status\" IN ('InProgress', 'Submitted')");
 
+                b.HasIndex("TypeId");
+
                 b.HasIndex("StudentId", "Status");
 
-                b.ToTable("evaluations", "diagnosis");
+                b.ToTable("evaluations", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_evaluations_weak_below", "\"WeakBelow\" BETWEEN 1 AND 10");
+                    });
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationAnswer", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AnsweredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<decimal?>("Number")
+                    .HasPrecision(12, 3)
+                    .HasColumnType("numeric(12,3)");
+
+                b.Property<string>("Respondent")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<int?>("Score")
+                    .HasColumnType("integer");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ItemId", "Respondent")
+                    .IsUnique();
+
+                b.ToTable("evaluation_item_answers", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_evaluation_item_answers_score", "\"Score\" IS NULL OR \"Score\" BETWEEN 0 AND 10");
+                    });
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationItem", b =>
@@ -551,6 +989,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("DecisionNote")
                     .HasMaxLength(1000)
                     .HasColumnType("character varying(1000)");
+
+                b.Property<Guid?>("DomainId")
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("EvaluationId")
                     .HasColumnType("uuid");
@@ -580,10 +1021,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsWeak")
                     .HasColumnType("boolean");
 
-                b.Property<string>("Levels")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
                 b.Property<string>("NameAr")
                     .IsRequired()
                     .HasMaxLength(300)
@@ -602,9 +1039,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
 
-                b.Property<string>("Parent")
-                    .HasColumnType("jsonb");
-
                 b.Property<int?>("Priority")
                     .HasColumnType("integer");
 
@@ -619,16 +1053,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(10)
                     .HasColumnType("character varying(10)");
-
-                b.Property<string>("ScaleCode")
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid?>("ScaleId")
-                    .HasColumnType("uuid");
-
-                b.Property<int?>("ScaleRevision")
-                    .HasColumnType("integer");
 
                 b.Property<Guid>("SectionId")
                     .HasColumnType("uuid");
@@ -647,16 +1071,13 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("SkillRevision")
                     .HasColumnType("integer");
 
-                b.Property<string>("SourceDiagnosisIds")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<string>("Staff")
-                    .HasColumnType("jsonb");
-
                 b.Property<decimal?>("Threshold")
                     .HasPrecision(12, 3)
                     .HasColumnType("numeric(12,3)");
+
+                b.Property<string>("Unit")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
 
                 b.HasKey("Id");
 
@@ -669,6 +1090,56 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("evaluation_items", "diagnosis");
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationItemSource", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ItemId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId");
+
+                b.HasIndex("ItemId", "DiagnosisId")
+                    .IsUnique();
+
+                b.ToTable("evaluation_item_sources", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationRatingLevel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("EvaluationId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("MeaningAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("MeaningEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int>("Value")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("EvaluationId", "Value")
+                    .IsUnique();
+
+                b.ToTable("evaluation_rating_levels", "diagnosis");
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationSection", b =>
             {
                 b.Property<Guid>("Id")
@@ -677,10 +1148,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("AssigneeId")
                     .HasColumnType("uuid");
 
-                b.Property<string>("Discipline")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
+                b.Property<Guid>("DisciplineId")
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("EvaluationId")
                     .HasColumnType("uuid");
@@ -713,11 +1182,58 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("DisciplineId");
+
                 b.HasIndex("EvaluationId");
 
                 b.HasIndex("AssigneeId", "Status");
 
                 b.ToTable("evaluation_sections", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.RatingLevel", b =>
+            {
+                b.Property<int>("Value")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MeaningAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("MeaningEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("Value");
+
+                b.ToTable("rating_levels", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_rating_levels_value", "\"Value\" BETWEEN 0 AND 10");
+                    });
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.RatingSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("UpdatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("WeakBelow")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.ToTable("rating_settings", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_rating_settings_weak_below", "\"WeakBelow\" BETWEEN 1 AND 10");
+                    });
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Records.CareTeamMember", b =>
@@ -731,10 +1247,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<string>("Discipline")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
+                b.Property<Guid>("DisciplineId")
+                    .HasColumnType("uuid");
 
                 b.Property<string>("Role")
                     .HasMaxLength(100)
@@ -751,9 +1265,11 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("DisciplineId");
+
                 b.HasIndex("UserId", "AcademicYearId");
 
-                var index = b.HasIndex("StudentId", "AcademicYearId", "UserId", "Discipline", "SubjectId")
+                var index = b.HasIndex("StudentId", "AcademicYearId", "UserId", "DisciplineId", "SubjectId")
                     .IsUnique();
 
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
@@ -927,10 +1443,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(4000)
                     .HasColumnType("character varying(4000)");
 
-                b.Property<string>("PartOfIds")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
                 b.Property<string>("ProfessionalLicence")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
@@ -967,10 +1479,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("ReportValidUntil")
                     .HasColumnType("date");
 
-                b.Property<string>("Severities")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
                 b.Property<string>("SourceCity")
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
@@ -991,18 +1499,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("StudentId")
                     .HasColumnType("uuid");
 
-                b.Property<string>("SubtypeIds")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<string>("Tests")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<string>("Values")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
                 b.Property<DateTimeOffset?>("VerifiedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -1017,6 +1513,10 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("CausedById");
+
+                b.HasIndex("ReplacesId");
+
                 b.HasIndex("StudentId")
                     .IsUnique()
                     .HasDatabaseName("IX_student_diagnoses_one_primary")
@@ -1025,6 +1525,185 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("DiagnosisId", "Status");
 
                 b.ToTable("student_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentDiagnosisPart", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CompositeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("PartId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PartId");
+
+                b.HasIndex("CompositeId", "PartId")
+                    .IsUnique();
+
+                b.ToTable("student_diagnosis_parts", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentFieldOption", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FieldValueId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("OptionId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OptionId");
+
+                b.HasIndex("FieldValueId", "OptionId")
+                    .IsUnique();
+
+                b.ToTable("student_diagnosis_field_value_options", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentFieldValue", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<bool?>("Bool")
+                    .HasColumnType("boolean");
+
+                b.Property<DateOnly?>("Date")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("FieldId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Number")
+                    .HasPrecision(12, 3)
+                    .HasColumnType("numeric(12,3)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Side")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<Guid>("StudentDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Text")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FieldId");
+
+                var index = b.HasIndex("StudentDiagnosisId", "FieldId", "Side")
+                    .IsUnique();
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("student_diagnosis_field_values", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentSeverity", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ScaleId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Side")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
+                b.Property<Guid>("StudentDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Value")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ScaleId");
+
+                var index = b.HasIndex("StudentDiagnosisId", "ScaleId", "Side")
+                    .IsUnique();
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("student_diagnosis_severities", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentSubtype", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StudentDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SubtypeId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SubtypeId");
+
+                b.HasIndex("StudentDiagnosisId", "SubtypeId")
+                    .IsUnique();
+
+                b.ToTable("student_diagnosis_subtypes", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentTest", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Assessor")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateOnly?>("Date")
+                    .HasColumnType("date");
+
+                b.Property<string>("Instrument")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<Guid?>("InstrumentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Result")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("StudentDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("InstrumentId");
+
+                b.HasIndex("StudentDiagnosisId");
+
+                b.ToTable("student_diagnosis_tests", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Infrastructure.Persistence.SeedMarker", b =>
@@ -1049,6 +1728,15 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisCode", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.DiagnosisDefinition", null)
+                    .WithMany("Codes")
+                    .HasForeignKey("DiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisDefinition", b =>
             {
                 b.HasOne("Diagnosis.Domain.Definitions.DiagnosisCategory", null)
@@ -1064,6 +1752,84 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("DiagnosisId")
                     .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Diagnosis.Domain.Discipline", null)
+                    .WithMany()
+                    .HasForeignKey("DisciplineId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisSubtype", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.DiagnosisDefinition", null)
+                    .WithMany("Subtypes")
+                    .HasForeignKey("DiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.ReportField", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.DiagnosisDefinition", null)
+                    .WithMany("Fields")
+                    .HasForeignKey("DiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.ReportFieldOption", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.ReportField", null)
+                    .WithMany("Options")
+                    .HasForeignKey("FieldId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.SeverityLevel", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.SeverityScale", null)
+                    .WithMany("Levels")
+                    .HasForeignKey("ScaleId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.SeverityScale", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.DiagnosisDefinition", null)
+                    .WithMany("Scales")
+                    .HasForeignKey("DiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.DomainDiscipline", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Discipline", null)
+                    .WithMany()
+                    .HasForeignKey("DisciplineId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.Evaluation", b =>
+            {
+                b.HasOne("Diagnosis.Domain.EvaluationType", null)
+                    .WithMany()
+                    .HasForeignKey("TypeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationAnswer", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Evaluations.EvaluationItem", null)
+                    .WithMany("Answers")
+                    .HasForeignKey("ItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationItem", b =>
@@ -1081,12 +1847,51 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationItemSource", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.DiagnosisDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("DiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Evaluations.EvaluationItem", null)
+                    .WithMany("Sources")
+                    .HasForeignKey("ItemId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationRatingLevel", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Evaluations.Evaluation", null)
+                    .WithMany("Rating")
+                    .HasForeignKey("EvaluationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationSection", b =>
             {
+                b.HasOne("Diagnosis.Domain.Discipline", null)
+                    .WithMany()
+                    .HasForeignKey("DisciplineId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
                 b.HasOne("Diagnosis.Domain.Evaluations.Evaluation", null)
                     .WithMany("Sections")
                     .HasForeignKey("EvaluationId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.CareTeamMember", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Discipline", null)
+                    .WithMany()
+                    .HasForeignKey("DisciplineId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 
@@ -1118,18 +1923,147 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Diagnosis.Domain.Records.StudentDiagnosis", b =>
             {
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("CausedById")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("Diagnosis.Domain.Definitions.DiagnosisDefinition", null)
                     .WithMany()
                     .HasForeignKey("DiagnosisId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("ReplacesId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentDiagnosisPart", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany("PartRows")
+                    .HasForeignKey("CompositeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("PartId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentFieldOption", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Records.StudentFieldValue", null)
+                    .WithMany("Options")
+                    .HasForeignKey("FieldValueId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Definitions.ReportFieldOption", null)
+                    .WithMany()
+                    .HasForeignKey("OptionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentFieldValue", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.ReportField", null)
+                    .WithMany()
+                    .HasForeignKey("FieldId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany("ValueRows")
+                    .HasForeignKey("StudentDiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentSeverity", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.SeverityScale", null)
+                    .WithMany()
+                    .HasForeignKey("ScaleId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany("SeverityRows")
+                    .HasForeignKey("StudentDiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentSubtype", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany("SubtypeRows")
+                    .HasForeignKey("StudentDiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Diagnosis.Domain.Definitions.DiagnosisSubtype", null)
+                    .WithMany()
+                    .HasForeignKey("SubtypeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentTest", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Definitions.AssessmentInstrument", null)
+                    .WithMany()
+                    .HasForeignKey("InstrumentId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Diagnosis.Domain.Records.StudentDiagnosis", null)
+                    .WithMany("TestRows")
+                    .HasForeignKey("StudentDiagnosisId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.DiagnosisDefinition", b =>
+            {
+                b.Navigation("Codes");
+
+                b.Navigation("Fields");
+
+                b.Navigation("Scales");
+
+                b.Navigation("Subtypes");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.ReportField", b =>
+            {
+                b.Navigation("Options");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Definitions.SeverityScale", b =>
+            {
+                b.Navigation("Levels");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Evaluations.Evaluation", b =>
             {
                 b.Navigation("Items");
 
+                b.Navigation("Rating");
+
                 b.Navigation("Sections");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Evaluations.EvaluationItem", b =>
+            {
+                b.Navigation("Answers");
+
+                b.Navigation("Sources");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Records.StudentDiagnosis", b =>
@@ -1137,6 +2071,21 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Attachments");
 
                 b.Navigation("History");
+
+                b.Navigation("PartRows");
+
+                b.Navigation("SeverityRows");
+
+                b.Navigation("SubtypeRows");
+
+                b.Navigation("TestRows");
+
+                b.Navigation("ValueRows");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Records.StudentFieldValue", b =>
+            {
+                b.Navigation("Options");
             });
 #pragma warning restore 612, 618
     }

@@ -36,8 +36,8 @@ internal sealed partial class DiagnosisReads(DiagnosisDbContext db)
     public static CodeDto ToDto(DiagnosisCode c) => new(c.System, c.Code, c.SystemOther, c.LabelAr, c.LabelEn);
 
     public static SeverityScaleDto ToDto(SeverityScale s) =>
-        new(s.Id, s.Code, s.NameAr, s.NameEn, [.. s.Levels.Select(l => new LevelDto(l.Id, l.Code, l.NameAr, l.NameEn, l.Value, l.Min, l.Max))], s.PerSide,
-            s.Required, s.IsActive);
+        new(s.Id, s.Code, s.NameAr, s.NameEn, s.MinValue, s.MaxValue, [.. s.Levels.Select(l => new LevelDto(l.Id, l.Code, l.NameAr, l.NameEn, l.From, l.To))],
+            s.PerSide, s.Required, s.IsActive);
 
     public static ReportFieldDto ToDto(ReportField f) =>
         new(f.Id, f.Code, f.NameAr, f.NameEn, f.Kind.ToString(), f.Unit, f.Min, f.Max, f.PerSide, f.Required, f.IsActive,
@@ -83,29 +83,33 @@ internal sealed partial class DiagnosisReads(DiagnosisDbContext db)
         List<SeverityScale> scales = [];
         foreach (SeverityScaleDto s in input.Scales ?? [])
         {
-            if (!ValidChild(s.Code, s.NameAr, s.NameEn) || s.Levels.Count == 0 || s.PerSide is not null && !Sides.Contains(s.PerSide))
+            // Q3: a number range (0–1000), with optional bands inside it as hints.
+            if (!ValidChild(s.Code, s.NameAr, s.NameEn) || s.MinValue < 0 || s.MaxValue > 1000 || s.MinValue >= s.MaxValue
+                || s.PerSide is not null && !Sides.Contains(s.PerSide))
             {
                 return null;
             }
 
             SeverityScale? old = existing?.Scales.FirstOrDefault(x => x.Id == s.Id || x.Code == Norm(s.Code));
             List<SeverityLevel> levels = [];
-            foreach (LevelDto l in s.Levels)
+            foreach (LevelDto l in s.Levels ?? [])
             {
-                if (!ValidChild(l.Code, l.NameAr, l.NameEn) || l.Min is { } min && l.Max is { } max && min > max)
+                if (!ValidChild(l.Code, l.NameAr, l.NameEn) || l.From > l.To || l.From < s.MinValue || l.To > s.MaxValue)
                 {
                     return null;
                 }
 
-                levels.Add(new SeverityLevel(KeepId(l.Id, l.Code, old?.Levels.Select(x => (x.Id, x.Code))), Norm(l.Code), l.NameAr.Trim(), l.NameEn.Trim(), l.Value, l.Min, l.Max));
+                levels.Add(new SeverityLevel(KeepId(l.Id, l.Code, old?.Levels.Select(x => (x.Id, x.Code))), Norm(l.Code), l.NameAr.Trim(), l.NameEn.Trim(), l.From, l.To));
             }
 
-            if (levels.GroupBy(l => l.Code).Any(g => g.Count() > 1))
+            List<SeverityLevel> byFrom = [.. levels.OrderBy(l => l.From)];
+            if (levels.GroupBy(l => l.Code).Any(g => g.Count() > 1) || byFrom.Zip(byFrom.Skip(1)).Any(p => p.Second.From <= p.First.To))
             {
                 return null;
             }
 
-            scales.Add(new SeverityScale(old?.Id ?? Guid.CreateVersion7(), Norm(s.Code), s.NameAr.Trim(), s.NameEn.Trim(), levels, s.PerSide, s.Required, s.IsActive));
+            scales.Add(new SeverityScale(old?.Id ?? Guid.CreateVersion7(), Norm(s.Code), s.NameAr.Trim(), s.NameEn.Trim(), s.MinValue, s.MaxValue, levels, s.PerSide,
+                s.Required, s.IsActive));
         }
 
         List<ReportField> fields = [];
@@ -148,19 +152,33 @@ internal sealed partial class DiagnosisReads(DiagnosisDbContext db)
         return (codes, subtypes, scales, fields);
     }
 
-    /// <summary>The ids of children that student records of this diagnosis use.</summary>
+    /// <summary>The ids of children that student records of this diagnosis use (the child tables' foreign keys refuse
+    /// deleting them too).</summary>
     public async Task<HashSet<Guid>> UsedChildIdsAsync(Guid diagnosisId, CancellationToken ct)
     {
-        List<StudentDiagnosis> records = await db.StudentDiagnoses.AsNoTracking().Where(s => s.DiagnosisId == diagnosisId).ToListAsync(ct);
-        HashSet<Guid> used = [];
-        foreach (StudentDiagnosis r in records)
+        IQueryable<Guid> records = db.StudentDiagnoses.Where(s => s.DiagnosisId == diagnosisId).Select(s => s.Id);
+        return
+        [
+            .. await db.StudentSubtypes.Where(x => records.Contains(x.StudentDiagnosisId)).Select(x => x.SubtypeId).Distinct().ToListAsync(ct),
+            .. await db.StudentSeverities.Where(x => records.Contains(x.StudentDiagnosisId)).Select(x => x.ScaleId).Distinct().ToListAsync(ct),
+            .. await db.StudentFieldValues.Where(x => records.Contains(x.StudentDiagnosisId)).Select(x => x.FieldId).Distinct().ToListAsync(ct),
+            .. await db.StudentFieldOptions.Where(x => db.StudentFieldValues.Any(v => v.Id == x.FieldValueId && records.Contains(v.StudentDiagnosisId)))
+                .Select(x => x.OptionId).Distinct().ToListAsync(ct),
+        ];
+    }
+
+    /// <summary>Q3: a scale used by students cannot shrink below the values they hold.</summary>
+    public async Task<bool> RangesKeepValuesAsync(IReadOnlyList<SeverityScale> scales, CancellationToken ct)
+    {
+        foreach (SeverityScale scale in scales)
         {
-            used.UnionWith(r.SubtypeIds);
-            used.UnionWith(r.Severities.SelectMany(s => new[] { s.ScaleId, s.LevelId }));
-            used.UnionWith(r.Values.SelectMany(v => (v.OptionIds ?? []).Prepend(v.FieldId)));
+            if (await db.StudentSeverities.AnyAsync(x => x.ScaleId == scale.Id && (x.Value < scale.MinValue || x.Value > scale.MaxValue), ct))
+            {
+                return false;
+            }
         }
 
-        return used;
+        return true;
     }
 
     private static bool ValidChild(string? code, string? nameAr, string? nameEn) =>
@@ -326,11 +344,10 @@ internal sealed class UpdateDiagnosisHandler(DiagnosisDbContext db, DiagnosisRea
 
         HashSet<Guid> kept =
         [
-            .. children.Item2.Select(s => s.Id), .. children.Item3.SelectMany(s => s.Levels.Select(l => l.Id).Prepend(s.Id)),
-            .. children.Item4.SelectMany(f => f.Options.Select(o => o.Id).Prepend(f.Id)),
+            .. children.Item2.Select(s => s.Id), .. children.Item3.Select(s => s.Id), .. children.Item4.SelectMany(f => f.Options.Select(o => o.Id).Prepend(f.Id)),
         ];
         HashSet<Guid> used = await reads.UsedChildIdsAsync(diagnosis.Id, ct);
-        if (diagnosis.ChildIds().Any(id => used.Contains(id) && !kept.Contains(id)))
+        if (diagnosis.ChildIds().Any(id => used.Contains(id) && !kept.Contains(id)) || !await reads.RangesKeepValuesAsync(children.Item3, ct))
         {
             return DiagnosisErrors.ChildInUse;
         }

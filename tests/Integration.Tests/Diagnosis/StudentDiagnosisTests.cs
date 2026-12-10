@@ -34,14 +34,14 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
     /// <summary>A confirmed diagnosis with a report file, recorded by the supervisor (Ahmed).</summary>
     internal static async Task<Guid> ConfirmedAsync(HttpClient ahmed, Guid student, JsonElement diagnosis)
     {
-        (Guid scale, Guid mild, Guid iq, _) = DxWorld.Ids(diagnosis);
+        (Guid scale, _, Guid iq, _) = DxWorld.Ids(diagnosis);
         JsonElement record = await PostAsync(ahmed, $"students/{student}/diagnoses", new
         {
             status = "UnderAssessment",
             input = new
             {
                 diagnosisId = Id(diagnosis), diagnosedOn = "2025-01-10", sourceType = "GovernmentHospital",
-                severities = new[] { new { scaleId = scale, levelId = mild } }, values = new[] { new { fieldId = iq, number = 65 } },
+                severities = new[] { new { scaleId = scale, value = 1 } }, values = new[] { new { fieldId = iq, number = 65 } },
             },
         });
         await UploadAsync(ahmed, student, Id(record), Pdf);
@@ -62,8 +62,8 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         Assert.Equal(HttpStatusCode.NotFound, (await mohamed.GetAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses"))).StatusCode);
         JsonElement mohamedId = (await (await ahmed.GetAsync(TestApi.Url($"{Student(w.StudentA)}/care-team/candidates?search=mohamed"))).ReadAsync<JsonElement>())[0];
         JsonElement member = await PostAsync(ahmed, $"students/{w.StudentA}/care-team",
-            new { userId = mohamedId.GetProperty("userId").GetGuid(), discipline = "Psychology", role = "Lead" });
-        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = mohamedId.GetProperty("userId").GetGuid(), discipline = "Psychology" }, HttpStatusCode.Conflict);
+            new { userId = mohamedId.GetProperty("userId").GetGuid(), disciplineId = w.Metrics.Discipline("Psychology"), role = "Lead" });
+        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = mohamedId.GetProperty("userId").GetGuid(), disciplineId = w.Metrics.Discipline("Psychology") }, HttpStatusCode.Conflict);
         Assert.Equal(HttpStatusCode.OK, (await mohamed.GetAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await mohamed.GetAsync(TestApi.Url($"{Student(w.StudentB)}/diagnoses"))).StatusCode);
 
@@ -76,13 +76,13 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
 
         // Teachers of the group join as subject teachers; filling twice adds nobody twice.
         JsonElement team = await PostAsync(ahmed, $"students/{w.StudentA}/care-team/fill-from-teaching", new { }, HttpStatusCode.OK);
-        Assert.Contains(team.EnumerateArray(), m => m.GetProperty("userId").GetGuid() == w.School.Noura && m.GetProperty("discipline").GetString() == "SubjectTeacher");
+        Assert.Contains(team.EnumerateArray(), m => m.GetProperty("userId").GetGuid() == w.School.Noura && m.GetProperty("disciplineCode").GetString() == "SUBJ");
         JsonElement again = await PostAsync(ahmed, $"students/{w.StudentA}/care-team/fill-from-teaching", new { }, HttpStatusCode.OK);
         Assert.Equal(team.GetArrayLength(), again.GetArrayLength());
 
         // Sara manages no care team; removing the member hides the student again.
         Assert.Equal(HttpStatusCode.NotFound, (await sara.PostAsJsonAsync(TestApi.Url($"{Student(w.StudentA)}/care-team"),
-            new { userId = w.School.Noura, discipline = "Behaviour" })).StatusCode);
+            new { userId = w.School.Noura, disciplineId = w.Metrics.Discipline("Behaviour") })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"{Student(w.StudentA)}/care-team/{Id(member)}"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await mohamed.GetAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses"))).StatusCode);
     }
@@ -94,7 +94,7 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         using HttpClient sara = await SaraAsync();
         DxWorld w = await DxWorld.CreateAsync(ahmed, sara, Riyadh, Jeddah);
         using HttpClient noura = await w.School.NouraAsync(Factory, Riyadh);
-        (Guid scale, Guid mild, Guid iq, Guid db) = DxWorld.Ids(w.Asd);
+        (Guid scale, _, Guid iq, Guid db) = DxWorld.Ids(w.Asd);
 
         // A teacher records a suspected diagnosis only.
         await PostAsync(noura, $"students/{w.StudentA}/diagnoses", new { status = "UnderAssessment", input = new { diagnosisId = w.AsdId } }, HttpStatusCode.Forbidden);
@@ -111,6 +111,9 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         HttpResponseMessage range = await ahmed.PutAsJsonAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses/{record}"),
             new { diagnosisId = w.AsdId, values = new[] { new { fieldId = iq, number = 400 } } });
         Assert.Equal(HttpStatusCode.BadRequest, range.StatusCode);
+        HttpResponseMessage severity = await ahmed.PutAsJsonAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses/{record}"),
+            new { diagnosisId = w.AsdId, severities = new[] { new { scaleId = scale, value = 4 } } });
+        Assert.Equal(HttpStatusCode.BadRequest, severity.StatusCode);
 
         // Confirming needs the date, the required scale and field, and a report file; only the verifier confirms.
         await PostAsync(ahmed, $"students/{w.StudentA}/diagnoses/{record}/status", new { to = "UnderAssessment" }, HttpStatusCode.OK);
@@ -118,7 +121,7 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         HttpResponseMessage filled = await ahmed.PutAsJsonAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses/{record}"), new
         {
             diagnosisId = w.AsdId, diagnosedOn = "2025-01-10", reevaluateOn = "2027-01-10",
-            severities = new[] { new { scaleId = scale, levelId = mild } },
+            severities = new[] { new { scaleId = scale, value = 1 } },
             values = new object[] { new { fieldId = iq, number = 70 }, new { fieldId = db, side = "Right", number = 40 } },
             tests = new[] { new { instrument = "Stanford-Binet 5", result = "70" } },
         });
@@ -131,6 +134,18 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         Assert.Equal("Confirmed", confirmed.GetProperty("status").GetString());
         Assert.Equal(3, confirmed.GetProperty("history").GetArrayLength());
         await PostAsync(ahmed, $"students/{w.StudentA}/diagnoses/{record}/status", new { to = "Suspected" }, HttpStatusCode.Conflict);
+
+        // A scale a student holds a value of cannot be removed: by the handler, and by the database's foreign key.
+        HttpResponseMessage dropScale = await ahmed.PutAsJsonAsync(TestApi.Url($"{DiagnosisDefinitionTests.Dx}/diagnoses/{w.AsdId}"),
+            new { code = "ASD", nameAr = "س", nameEn = "X", categoryId = w.Asd.GetProperty("categoryId").GetGuid(), scales = Array.Empty<object>() });
+        Assert.Equal(HttpStatusCode.Conflict, dropScale.StatusCode);
+        await using (NpgsqlConnection sql = new(Factory.ConnectionString))
+        {
+            await sql.OpenAsync();
+            await using NpgsqlCommand delete = new($"DELETE FROM diagnosis.diagnosis_severity_scales WHERE \"Id\" = '{scale}'", sql);
+            PostgresException fk = await Assert.ThrowsAsync<PostgresException>(() => delete.ExecuteNonQueryAsync());
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, fk.SqlState);
+        }
 
         // One primary per student.
         Guid second = await ConfirmedAsync(ahmed, w.StudentA, w.Adhd);
@@ -197,12 +212,12 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
         Assert.Equal(w.StudentA, primary.GetProperty("items")[0].GetProperty("studentId").GetGuid());
         Assert.Equal(HttpStatusCode.NotFound, (await sara.GetAsync(TestApi.Url($"{Dx}/branches/{Jeddah}/reports/students"))).StatusCode);
 
-        (Guid scale, Guid mild, Guid iq, _) = DxWorld.Ids(w.Asd);
+        (Guid scale, _, Guid iq, _) = DxWorld.Ids(w.Asd);
         string soon = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(10).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         HttpResponseMessage due = await ahmed.PutAsJsonAsync(TestApi.Url($"{Student(w.StudentA)}/diagnoses/{record}"), new
         {
             diagnosisId = w.AsdId, diagnosedOn = "2025-01-10", reevaluateOn = soon,
-            severities = new[] { new { scaleId = scale, levelId = mild } }, values = new[] { new { fieldId = iq, number = 65 } },
+            severities = new[] { new { scaleId = scale, value = 1 } }, values = new[] { new { fieldId = iq, number = 65 } },
         });
         Assert.Equal(HttpStatusCode.OK, due.StatusCode);
         JsonElement dueList = await (await sara.GetAsync(TestApi.Url($"{Dx}/branches/{Riyadh}/reports/reevaluation-due?withinDays=30"))).ReadAsync<JsonElement>();

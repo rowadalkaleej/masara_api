@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Reflection;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
 using Npgsql;
@@ -34,8 +33,8 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
             {
                 new
                 {
-                    code = "SEV", nameAr = "الشدة", nameEn = "Severity", required = true,
-                    levels = new[] { new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", value = 1 }, new { code = "SEVERE", nameAr = "شديد", nameEn = "Severe", value = 2 } },
+                    code = "SEV", nameAr = "الشدة", nameEn = "Severity", required = true, minValue = 1, maxValue = 3,
+                    levels = new[] { new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", from = 1, to = 1 }, new { code = "SEVERE", nameAr = "شديد", nameEn = "Severe", from = 2, to = 3 } },
                 },
             },
             fields = new object[]
@@ -80,7 +79,7 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
             subtypes = new[] { new { code = "TYPE-A", nameAr = "نوع أ", nameEn = "Type A (renamed)" } },
             scales = new[]
             {
-                new { code = "SEV", nameAr = "الشدة", nameEn = "Severity", levels = new[] { new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", value = 1 } } },
+                new { code = "SEV", nameAr = "الشدة", nameEn = "Severity", minValue = 1, maxValue = 3, levels = new[] { new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", from = 1, to = 1 } } },
             },
         });
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
@@ -118,34 +117,30 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
     }
 
     [Fact]
-    public async Task CatalogDiagnoses_MoveWithTheirIds_AuditAndPermission()
+    public async Task SeverityScales_AreNumberRanges_WithBandsInside()
     {
-        var category = Guid.CreateVersion7();
-        var diagnosis = Guid.CreateVersion7();
-        await using NpgsqlConnection connection = new(Factory.ConnectionString);
-        await connection.OpenAsync();
-        await ExecAsync(connection, $"""
-            INSERT INTO catalog.definitions ("Id", "Type", "Code", "NameAr", "NameEn", "ParentId", "Sequence", "Status", "Attributes", "Links", "Revision", "CreatedAt")
-            VALUES ('{category}', 'catalog.diagnosis_category', 'OLD-CAT', 'قديم', 'Old', NULL, 1, 0, '{"{}"}', '{"{}"}', 1, now()),
-                   ('{diagnosis}', 'catalog.diagnosis', 'OLD-DX', 'تشخيص قديم', 'Old diagnosis', '{category}', 1, 1,
-                    '{"{"}"classificationSystem": "ICD10", "classificationCode": "F84.0"{"}"}', '{"{}"}', 1, now());
-            INSERT INTO shared.audit_logs (id, action, entity_name, entity_id, module, timestamp)
-            VALUES (gen_random_uuid(), 0, 'ReferenceDefinition', '{diagnosis}', 'catalog', now());
-            """);
-        string sql = (string)Type.GetType("Diagnosis.Infrastructure.Persistence.Migrations._20261210170126_MoveDiagnosesFromCatalog, Diagnosis.Infrastructure", true)!
-            .GetField("Sql", BindingFlags.NonPublic | BindingFlags.Static)!.GetRawConstantValue()!;
-        await ExecAsync(connection, sql);
-        await ExecAsync(connection, sql);
-
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement moved = await (await ahmed.GetAsync(TestApi.Url($"{Dx}/diagnoses/{diagnosis}"))).ReadAsync<JsonElement>();
-        Assert.Equal("OLD-DX", moved.GetProperty("code").GetString());
-        Assert.False(moved.GetProperty("isActive").GetBoolean());
-        Assert.Equal(category, moved.GetProperty("categoryId").GetGuid());
-        Assert.Equal("F84.0", moved.GetProperty("codes")[0].GetProperty("code").GetString());
-        Assert.Equal(0L, await ScalarAsync(connection, $"SELECT count(*) FROM catalog.definitions WHERE \"Id\" IN ('{category}', '{diagnosis}')"));
-        Assert.Equal(1L, await ScalarAsync(connection, $"SELECT count(*) FROM shared.audit_logs WHERE entity_id = '{diagnosis}' AND module = 'diagnosis' AND entity_name = 'DiagnosisDefinition'"));
-        Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM identity.role_permissions WHERE \"PermissionCode\" = 'catalog.diagnoses.manage'"));
+        JsonElement created = await DiagnosisAsync(ahmed, "ASD");
+        JsonElement scale = created.GetProperty("scales")[0];
+        Assert.Equal(1, scale.GetProperty("minValue").GetInt32());
+        Assert.Equal(3, scale.GetProperty("maxValue").GetInt32());
+        Assert.Equal(2, scale.GetProperty("levels")[1].GetProperty("from").GetInt32());
+        Guid category = created.GetProperty("categoryId").GetGuid();
+
+        // A band outside the range, overlapping bands and an empty range are refused.
+        foreach (object bad in new object[]
+        {
+            new { code = "S", nameAr = "س", nameEn = "S", minValue = 1, maxValue = 3, levels = new[] { new { code = "A", nameAr = "أ", nameEn = "A", from = 2, to = 4 } } },
+            new
+            {
+                code = "S", nameAr = "س", nameEn = "S", minValue = 1, maxValue = 5,
+                levels = new[] { new { code = "A", nameAr = "أ", nameEn = "A", from = 1, to = 3 }, new { code = "B", nameAr = "ب", nameEn = "B", from = 3, to = 5 } },
+            },
+            new { code = "S", nameAr = "س", nameEn = "S", minValue = 4, maxValue = 4, levels = Array.Empty<object>() },
+        })
+        {
+            await PostAsync(ahmed, "diagnoses", new { code = "BAD", nameAr = "س", nameEn = "X", categoryId = category, scales = new[] { bad } }, HttpStatusCode.BadRequest);
+        }
     }
 
     private static async Task ExecAsync(NpgsqlConnection connection, string sql)

@@ -1,17 +1,5 @@
 namespace Diagnosis.Domain;
 
-/// <summary>Who fills a metric's section of an evaluation (R6). Stored by name.</summary>
-internal enum Discipline
-{
-    Psychology,
-    SpeechLanguage,
-    OccupationalTherapy,
-    PhysicalTherapy,
-    SpecialEducation,
-    SubjectTeacher,
-    Behaviour,
-}
-
 /// <summary>Who answers a metric (E1).</summary>
 internal enum Respondent
 {
@@ -30,11 +18,13 @@ internal enum DiagnosisStatus
     NoLongerApplies,
 }
 
-internal enum EvaluationType
+/// <summary>What an evaluation type is for (revision 2, C1): the system's rules read this, never the type's name.
+/// Initial = required (approved) before an IEP (E3); Review = started when an IEP review is due (E5).</summary>
+internal enum EvaluationPurpose
 {
     Initial,
-    Periodic,
-    Final,
+    Review,
+    Other,
 }
 
 internal enum EvaluationStatus

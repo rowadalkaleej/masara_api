@@ -7,7 +7,8 @@ namespace Diagnosis.Infrastructure.Seeding;
 /// The starter catalogue of plans/diagnosis (A9, R9): the Ministry category list (DX4), the diagnoses of
 /// diagnoses.md §3 with their codes, sub-types, severity scales and report fields (chronic conditions without
 /// medication, DX12; no giftedness, DX13), the instruments of §4, Noor categories, and the evaluation metrics of
-/// metrics.md linked by Catalog skill code. Autism, ADHD, specific learning disability and intellectual disability
+/// metrics.md linked by Catalog skill code, and the default disciplines, evaluation types, 0–10 rating and
+/// domain disciplines of revision-2.md. Autism, ADHD, specific learning disability and intellectual disability
 /// are active (E12); the rest are seeded inactive. Everything is unreviewed until a specialist reviews it. Codes are
 /// reference values to be checked by a qualified specialist.
 /// </summary>
@@ -18,9 +19,6 @@ internal static class DiagnosisStarterData
     internal sealed record Dx(
         string Code, string Category, string Ar, string En, bool Active, DiagnosisCode[] Codes, DiagnosisSubtype[] Subtypes, SeverityScale[] Scales,
         ReportField[] Fields, bool Formal = true, bool Composite = false);
-
-    /// <summary>A metric link: <c>Diagnosis</c> null is the shared core; <c>Scale</c> null is a number.</summary>
-    internal sealed record Metric(string? Diagnosis, string Skill, string? Scale, Discipline Discipline, Respondent Respondent, bool HigherIsBetter = true);
 
     public static readonly Category[] Categories =
     [
@@ -97,129 +95,137 @@ internal static class DiagnosisStarterData
         ("GENETIC", "الفحص الجيني (كروموسومات، مصفوفة، إكسوم)", "Karyotype, microarray, exome"),
     ];
 
+    /// <summary>A metric link: <c>Diagnosis</c> null is the shared core. With a <c>Unit</c> the item is a number
+    /// with a target (<c>Threshold</c>); without one it is rated on the 0–10 rating. The discipline is the default of
+    /// the item's domain.</summary>
+    internal sealed record Metric(string? Diagnosis, string Skill, Respondent Respondent, string? Unit = null, decimal? Threshold = null, bool HigherIsBetter = true);
+
+    /// <summary>A default discipline (revision-2.md C1).</summary>
+    internal sealed record DisciplineSeed(string Code, string Ar, string En, bool NeedsSubject = false);
+
+    public static readonly DisciplineSeed[] Disciplines =
+    [
+        new("PSY", "الأخصائي النفسي", "Psychology"),
+        new("SLT", "النطق واللغة", "Speech and language"),
+        new("OT", "العلاج الوظيفي", "Occupational therapy"),
+        new("PT", "العلاج الطبيعي", "Physical therapy"),
+        new("SPED", "التربية الخاصة", "Special education"),
+        new("SUBJ", "معلم المادة", "Subject teacher", NeedsSubject: true),
+        new("BEH", "تعديل السلوك", "Behaviour"),
+    ];
+
+    public static readonly (string Code, EvaluationPurpose Purpose, string Ar, string En)[] EvaluationTypes =
+    [
+        ("INITIAL", EvaluationPurpose.Initial, "التقييم المبدئي", "Initial"),
+        ("PERIODIC", EvaluationPurpose.Review, "التقييم الدوري", "Periodic"),
+        ("FINAL", EvaluationPurpose.Other, "التقييم الختامي", "Final"),
+    ];
+
+    /// <summary>The 0–10 rating meanings (Q1, editable).</summary>
+    public static IReadOnlyList<(int Value, string Ar, string En)> RatingLevels { get; } =
+    [
+        .. Enumerable.Range(RatingLevel.Lowest, RatingLevel.Highest - RatingLevel.Lowest + 1).Select(v => v switch
+        {
+            0 => (v, "لم تظهر المهارة بعد", "Not shown yet"),
+            <= 3 => (v, "يؤديها بمساعدة كاملة", "With full help"),
+            <= 6 => (v, "يؤديها بمساعدة جزئية", "With partial help"),
+            <= 9 => (v, "يؤديها غالباً بمفرده مع تذكير", "Mostly on own, with reminders"),
+            _ => (v, "متقنة ويؤديها باستقلالية", "Mastered, independent"),
+        }),
+    ];
+
+    /// <summary>Who assesses each Catalog domain by default (revision-2.md C4).</summary>
+    public static readonly (string Domain, string Discipline)[] DomainDisciplines =
+    [
+        ("COG", "PSY"), ("SOC", "PSY"), ("EMO", "PSY"),
+        ("RL", "SLT"), ("EL", "SLT"), ("FC", "SLT"),
+        ("FM", "OT"), ("SNS", "OT"),
+        ("GM", "PT"),
+        ("BEH", "BEH"),
+        ("ADP", "SPED"), ("VOC", "SPED"),
+        ("ACD", "SUBJ"),
+    ];
+
+    /// <summary>Items that are not in the core, as diagnoses use them.</summary>
+    private static readonly Metric[] Extra =
+    [
+        new(null, "EVS-INIT", Respondent.Staff), new(null, "EVS-JATT", Respondent.Staff), new(null, "EVS-REP", Respondent.Staff),
+        new(null, "EVS-COLOUR", Respondent.Staff), new(null, "EVS-OWNNAME", Respondent.Staff), new(null, "EVS-SIGNS", Respondent.Staff),
+        new(null, "EVS-LSND", Respondent.Staff), new(null, "EVS-SPELL", Respondent.Staff), new(null, "EVS-ORGW", Respondent.Staff),
+        new(null, "EVS-PLACE", Respondent.Staff), new(null, "EVS-FACTS", Respondent.Staff), new(null, "EVS-WORDP", Respondent.Staff),
+        new(null, "EVS-ONTASK", Respondent.Staff), new(null, "EVS-FINISH", Respondent.Staff), new(null, "EVS-IMPULSE", Respondent.Both),
+        new(null, "EVS-FLUENT", Respondent.Staff), new(null, "EVS-INTEL", Respondent.Staff, "%", 80), new(null, "EVS-CTURN", Respondent.Staff),
+        new(null, "EVS-DETECT", Respondent.Staff), new(null, "EVS-DISCRIM", Respondent.Staff), new(null, "EVS-AUDWD", Respondent.Staff),
+        new(null, "EVS-SIGNLANG", Respondent.Staff), new(null, "EVS-LIPREAD", Respondent.Staff), new(null, "EVS-AIDCARE", Respondent.Both),
+        new(null, "EVS-BRAILLE", Respondent.Staff), new(null, "EVS-TOUCHID", Respondent.Staff), new(null, "EVS-OM", Respondent.Staff),
+        new(null, "EVS-CANE", Respondent.Staff), new(null, "EVS-SIT", Respondent.Staff), new(null, "EVS-TRANSFER", Respondent.Staff),
+        new(null, "EVS-ADTOOL", Respondent.Both), new(null, "EVS-ACCEPTC", Respondent.Staff), new(null, "EVS-COOP", Respondent.Staff),
+    ];
+
     public static IReadOnlyList<Dx> Diagnoses { get; } = BuildDiagnoses();
 
+    /// <summary>Every metric link, core first.</summary>
+    public static IReadOnlyList<Metric> Metrics { get; } = BuildMetrics();
+
     /// <summary>The Catalog skill codes the metrics use.</summary>
-    public static IReadOnlyList<string> SkillCodes { get; } = [.. BuildMetrics(new Dictionary<string, string>()).Select(m => m.Skill).Distinct()];
+    public static IReadOnlyList<string> SkillCodes { get; } = [.. Metrics.Select(m => m.Skill).Distinct()];
 
-    // Disciplines of the headings (metrics.md breakdown, R6).
-    private static readonly Dictionary<string, Discipline> HeadingDiscipline = new(StringComparer.Ordinal)
-    {
-        ["EVH-BEHAV"] = Discipline.Psychology,
-        ["EVH-INTER"] = Discipline.Psychology,
-        ["EVH-ATTN"] = Discipline.Psychology,
-        ["EVH-VPER"] = Discipline.Psychology,
-        ["EVH-SOCS"] = Discipline.Psychology,
-        ["EVH-EMOR"] = Discipline.Psychology,
-        ["EVH-COGN"] = Discipline.Psychology,
-        ["EVH-VCOM"] = Discipline.Psychology,
-        ["EVH-ORAL"] = Discipline.SpeechLanguage,
-        ["EVH-ARTIC"] = Discipline.SpeechLanguage,
-        ["EVH-IMIT"] = Discipline.SpeechLanguage,
-        ["EVH-RECL"] = Discipline.SpeechLanguage,
-        ["EVH-EXPL"] = Discipline.SpeechLanguage,
-        ["EVH-FCOM"] = Discipline.SpeechLanguage,
-        ["EVH-HEAR"] = Discipline.SpeechLanguage,
-        ["EVH-GMOT"] = Discipline.OccupationalTherapy,
-        ["EVH-FMOT"] = Discipline.OccupationalTherapy,
-        ["EVH-BAL"] = Discipline.OccupationalTherapy,
-        ["EVH-SENS"] = Discipline.OccupationalTherapy,
-        ["EVH-PERC"] = Discipline.OccupationalTherapy,
-        ["EVH-EYE"] = Discipline.OccupationalTherapy,
-        ["EVH-POST"] = Discipline.PhysicalTherapy,
-        ["EVH-WALK"] = Discipline.PhysicalTherapy,
-        ["EVH-READ"] = Discipline.SubjectTeacher,
-        ["EVH-WRIT"] = Discipline.SubjectTeacher,
-        ["EVH-MATH"] = Discipline.SubjectTeacher,
-        ["EVH-ENG"] = Discipline.SubjectTeacher,
-        ["EVH-SELF"] = Discipline.SpecialEducation,
-        ["EVH-DLS"] = Discipline.SpecialEducation,
-        ["EVH-WORK"] = Discipline.SpecialEducation,
-        ["EVH-VISN"] = Discipline.SpecialEducation,
-    };
-
-    /// <summary>Every metric link, core first; the heading of each skill gives its discipline.</summary>
-    public static IReadOnlyList<Metric> Metrics(IReadOnlyDictionary<string, string> skillHeadings) => BuildMetrics(skillHeadings);
-
-    private static List<Metric> BuildMetrics(IReadOnlyDictionary<string, string> heading)
+    private static List<Metric> BuildMetrics()
     {
         List<Metric> list = [];
-        Discipline Of(string skill) =>
-            heading.TryGetValue(skill, out string? h) && HeadingDiscipline.TryGetValue(h, out Discipline d) ? d : Discipline.SpecialEducation;
+        const Respondent S = Respondent.Staff, P = Respondent.Both;
 
-        // Shared core: the school's IEP sheet, one section per discipline, rated weak / medium / good (E9, E11).
-        foreach (string skill in new[]
+        // The standard core (revision-2.md C4): P = the parent answers too (E1).
+        foreach ((string skill, Respondent who) in new[]
         {
-            "EV-CALMS", "EV-JOIN", "EV-ANGER", "EV-RULES", "EV-SPEC", "EV-INIT", "EV-EYE", "EV-ONTSK", "EV-INS2", "EV-REFOC",
-            "EV-MTCH", "EV-SHAPE", "EV-COPYD", "EV-NEEDS", "EV-ANSQ", "EV-SENT3", "EV-TOIL", "EV-FEED", "EV-DRESS",
-            "EV-LIPS", "EV-TSND", "EV-IMACT", "EV-IMSND", "EV-PNTP", "EV-INS1", "EV-WHQ", "EV-NAMEO", "EV-CTURN",
-            "EV-STAIR", "EV-JUMP", "EV-BALL", "EV-PENC", "EV-SMALL", "EV-SCIS", "EV-FOOT1", "EV-LINE", "EV-SENSIN", "EV-SNDT",
-            "EV-PUZZ", "EV-SORT", "EV-TRACK", "EV-SIT", "EV-WALK10", "EV-RUN", "EV-XFER",
-            "EV-LSND", "EV-RDWD", "EV-RCOMP", "EV-WLTR", "EV-SPELL", "EV-ORGW", "EV-CNT10", "EV-PLACE", "EV-FACTS", "EV-WORDP",
-            "EV-ENLTR", "EV-ENWD", "EV-ENQ",
+            ("EVS-MATCH", S), ("EVS-SORT", S), ("EVS-ATTN5", S), ("EVS-RECALL3", S), ("EVS-PUZZ4", S),
+            ("EVS-NAME", S), ("EVS-INS1", S), ("EVS-INS2", S), ("EVS-POINT", S), ("EVS-WHQ", S),
+            ("EVS-NAMEO", S), ("EVS-SENT3", S), ("EVS-SOUNDS", S), ("EVS-DESC", S),
+            ("EVS-REQ", P), ("EVS-NEEDS", P), ("EVS-REFUSE", S),
+            ("EVS-EYE", S), ("EVS-TURN", S), ("EVS-JOIN", S), ("EVS-GREET", P), ("EVS-IMIT", S),
+            ("EVS-FEEL", S), ("EVS-CALM", S), ("EVS-CHANGE", P),
+            ("EVS-SEAT", S), ("EVS-RULES", S), ("EVS-WAIT", S),
         })
         {
-            // The specialists rate these three in the shared core; self-help items are also asked of the parent (E1).
-            Respondent who = skill is "EV-NEEDS" or "EV-TOIL" or "EV-FEED" or "EV-DRESS" or "EV-SNDT" ? Respondent.Both : Respondent.Staff;
-            Discipline discipline = skill is "EV-NEEDS" or "EV-ANSQ" or "EV-SENT3" ? Discipline.Psychology : Of(skill);
-            list.Add(new(null, skill, "WMG-3", discipline, who));
+            list.Add(new(null, skill, who));
         }
 
-        list.Add(new(null, "EV-ORALX", "BIN", Discipline.SpeechLanguage, Respondent.Staff));
-        list.Add(new(null, "EV-INTEL", null, Discipline.SpeechLanguage, Respondent.Staff));
-        list.Add(new(null, "EV-DEFRM", "DEF-3", Discipline.PhysicalTherapy, Respondent.Staff));
-        list.Add(new(null, "EV-NAME", "IND-3", Discipline.SpeechLanguage, Respondent.Staff));
-        list.Add(new(null, "EV-SEAT", "ACH-5", Discipline.Psychology, Respondent.Staff));
-
-        void Add(string diagnosis, params (string Skill, string? Scale, bool Parent)[] items)
+        list.Add(new(null, "EVS-EPIS", S, "per day", 1, HigherIsBetter: false));
+        foreach ((string skill, Respondent who) in new[]
         {
-            foreach ((string skill, string? scale, bool parent) in items)
+            ("EVS-GRASP", S), ("EVS-COPY", S), ("EVS-CUT", S), ("EVS-SMALL", S),
+            ("EVS-WALK10", S), ("EVS-STAIRS", S), ("EVS-FOOT1", S), ("EVS-BALL", S), ("EVS-POSTURE", S),
+            ("EVS-TOILET", P), ("EVS-FEED", P), ("EVS-DRESS", P), ("EVS-WASH", P), ("EVS-DANGER", P),
+            ("EVS-TOLER", P), ("EVS-TRACK", S), ("EVS-MESSY", S),
+            ("EVS-READWD", S), ("EVS-RCOMP", S), ("EVS-WRITE", S), ("EVS-NUM20", S), ("EVS-ADD10", S),
+        })
+        {
+            list.Add(new(null, skill, who));
+        }
+
+        list.Add(new(null, "EVS-WPM", S, "words/min", 60));
+        list.Add(new(null, "EVS-TASK3", S));
+        list.Add(new(null, "EVS-ORG", S));
+
+        // Items of each diagnosis (metrics.md): core items listed again mark the diagnosis as their source.
+        void Add(string diagnosis, params string[] skills)
+        {
+            foreach (string skill in skills)
             {
-                list.Add(new(diagnosis, skill, scale, Of(skill), parent ? Respondent.Both : Respondent.Staff, skill != "EV-EPIS"));
+                Metric core = list.FirstOrDefault(m => m.Diagnosis is null && m.Skill == skill) ?? Extra.First(m => m.Skill == skill);
+                list.Add(core with { Diagnosis = diagnosis });
             }
         }
 
-        const string A = "ACH-5", I = "IND-3", B = "BIN";
-        (string, string?, bool)[] autism =
-        [
-            ("EV-INIT", A, false), ("EV-JATT", A, false), ("EV-TURN", I, false), ("EV-REQ", I, false), ("EV-ANSQ", A, false),
-            ("EV-CHNG", A, true), ("EV-REP", A, false), ("EV-SNDT", A, true), ("EV-CALM", I, false), ("EV-MTCH", A, false),
-        ];
-        (string, string?, bool)[] intellectual =
-        [
-            ("EV-CLR", A, false), ("EV-SORT", A, false), ("EV-CNT10", A, false), ("EV-NAMEL", A, false), ("EV-DRESS", I, true),
-            ("EV-WASH", I, false), ("EV-SAFE", B, false), ("EV-GREET", I, false), ("EV-TASK3", I, false),
-        ];
-        (string, string?, bool)[] learning =
-        [
-            ("EV-LSND", A, false), ("EV-RDWD", A, false), ("EV-RRATE", null, false), ("EV-RCOMP", A, false), ("EV-SPELL", A, false),
-            ("EV-ORGW", A, false), ("EV-PLACE", A, false), ("EV-FACTS", A, false), ("EV-WORDP", A, false),
-        ];
-        (string, string?, bool)[] adhd =
-        [
-            ("EV-ONTSK", A, false), ("EV-NOINT", A, true), ("EV-FINSH", A, false), ("EV-ORGM", I, true), ("EV-INS2", A, false), ("EV-IMPUL", A, false),
-        ];
-        (string, string?, bool)[] communication =
-        [
-            ("EV-PNTP", A, false), ("EV-WHQ", A, false), ("EV-SENT3", A, false), ("EV-TSND", A, false), ("EV-INTEL", null, false),
-            ("EV-FLU", A, false), ("EV-CTURN", A, false),
-        ];
-        (string, string?, bool)[] hearing =
-        [
-            ("EV-DETS", B, false), ("EV-DISS", A, false), ("EV-AUDW", A, false), ("EV-SIGN", A, false), ("EV-LIP", A, false), ("EV-AID", I, true),
-        ];
-        (string, string?, bool)[] vision =
-        [
-            ("EV-TRACK", A, false), ("EV-BRL", A, false), ("EV-TOUCH", A, false), ("EV-OM", I, false), ("EV-CANE", I, false),
-        ];
-        (string, string?, bool)[] physical =
-        [
-            ("EV-SIT", I, false), ("EV-XFER", I, false), ("EV-WALK10", I, false), ("EV-SMALL", A, false), ("EV-SCIS", I, false), ("EV-ADTOOL", I, true),
-        ];
-        (string, string?, bool)[] behaviour =
-        [
-            ("EV-RULES", A, false), ("EV-EPIS", null, false), ("EV-FEEL", A, false), ("EV-CORR", A, false), ("EV-COOP", A, false),
-        ];
+        string[] autism = ["EVS-INIT", "EVS-JATT", "EVS-EYE", "EVS-TURN", "EVS-REQ", "EVS-CHANGE", "EVS-REP", "EVS-TOLER", "EVS-CALM", "EVS-IMIT"];
+        string[] intellectual = ["EVS-COLOUR", "EVS-SORT", "EVS-NUM20", "EVS-OWNNAME", "EVS-DRESS", "EVS-WASH", "EVS-SIGNS", "EVS-GREET", "EVS-TASK3"];
+        string[] learning = ["EVS-LSND", "EVS-READWD", "EVS-WPM", "EVS-RCOMP", "EVS-SPELL", "EVS-ORGW", "EVS-PLACE", "EVS-FACTS", "EVS-WORDP"];
+        string[] adhd = ["EVS-ONTASK", "EVS-WAIT", "EVS-FINISH", "EVS-ORG", "EVS-INS2", "EVS-IMPULSE"];
+        string[] communication = ["EVS-POINT", "EVS-WHQ", "EVS-SENT3", "EVS-SOUNDS", "EVS-INTEL", "EVS-FLUENT", "EVS-CTURN"];
+        string[] hearing = ["EVS-DETECT", "EVS-DISCRIM", "EVS-AUDWD", "EVS-SIGNLANG", "EVS-LIPREAD", "EVS-AIDCARE"];
+        string[] vision = ["EVS-TRACK", "EVS-BRAILLE", "EVS-TOUCHID", "EVS-OM", "EVS-CANE"];
+        string[] physical = ["EVS-SIT", "EVS-TRANSFER", "EVS-WALK10", "EVS-SMALL", "EVS-CUT", "EVS-ADTOOL"];
+        string[] behaviour = ["EVS-RULES", "EVS-EPIS", "EVS-FEEL", "EVS-ACCEPTC", "EVS-COOP"];
 
         Add("ASD", autism);
         Add("ID", intellectual);
@@ -246,6 +252,7 @@ internal static class DiagnosisStarterData
 
         return list;
     }
+
 
     private static List<Dx> BuildDiagnoses()
     {
@@ -286,9 +293,11 @@ internal static class DiagnosisStarterData
                 ("SIGN", "لغة الإشارة السعودية", "Saudi sign language"), ("TOTAL", "التواصل الكلي", "Total communication")),
             Date("AUDIOGRAM", "تاريخ مخطط السمع", "Audiogram date"),
         ];
-        SeverityScale hearingGrade = Scale("WHO_HEAR", "درجة الفقد السمعي (منظمة الصحة العالمية)", "WHO hearing grade", "Ear",
-            ("MILD", "بسيط", "Mild", 20, 34), ("MODERATE", "متوسط", "Moderate", 35, 49), ("MOD_SEVERE", "متوسط الشدة", "Moderately severe", 50, 64),
-            ("SEVERE", "شديد", "Severe", 65, 79), ("PROFOUND", "شديد جداً", "Profound", 80, 94), ("COMPLETE", "كلي", "Complete", 95, null));
+        // WHO grades, numbered in order (Q3); the band names give the dB range of each grade.
+        SeverityScale HearingGrade() => Graded("WHO_HEAR", "درجة الفقد السمعي (منظمة الصحة العالمية)", "WHO hearing grade", "Ear",
+            ("MILD", "بسيط (٢٠–٣٤ ديسيبل)", "Mild (20–34 dB)"), ("MODERATE", "متوسط (٣٥–٤٩ ديسيبل)", "Moderate (35–49 dB)"),
+            ("MOD_SEVERE", "متوسط الشدة (٥٠–٦٤ ديسيبل)", "Moderately severe (50–64 dB)"), ("SEVERE", "شديد (٦٥–٧٩ ديسيبل)", "Severe (65–79 dB)"),
+            ("PROFOUND", "شديد جداً (٨٠–٩٤ ديسيبل)", "Profound (80–94 dB)"), ("COMPLETE", "كلي (٩٥ ديسيبل فأكثر)", "Complete (95 dB or more)"));
         ReportField[] vision =
         [
             Text("ACUITY", "حدة البصر بأفضل تصحيح (6/x)", "Best-corrected visual acuity (6/x)", "Eye"),
@@ -302,9 +311,8 @@ internal static class DiagnosisStarterData
                 ("CCTV", "مكبر إلكتروني", "Video magnifier"), ("CANE", "عصا بيضاء", "White cane")),
             YesNo("OM_SUPPORT", "يحتاج دعم التوجه والحركة", "Orientation and mobility support needed"),
         ];
-        SeverityScale visionGrade = Scale("WHO_VIS", "درجة ضعف البصر (منظمة الصحة العالمية)", "WHO vision grade", "Eye",
-            ("MILD", "بسيط", "Mild", null, null), ("MODERATE", "متوسط", "Moderate", null, null), ("SEVERE", "شديد", "Severe", null, null),
-            ("BLIND", "كف البصر", "Blindness", null, null));
+        SeverityScale VisionGrade() => Graded("WHO_VIS", "درجة ضعف البصر (منظمة الصحة العالمية)", "WHO vision grade", "Eye",
+            ("MILD", "بسيط", "Mild"), ("MODERATE", "متوسط", "Moderate"), ("SEVERE", "شديد", "Severe"), ("BLIND", "كف البصر", "Blindness"));
 
         return
         [
@@ -313,12 +321,13 @@ internal static class DiagnosisStarterData
                     I11("6A00.0", "بسيطة", "Mild"), I11("6A00.1", "متوسطة", "Moderate"), I11("6A00.2", "شديدة", "Severe"), I11("6A00.3", "شديدة جداً", "Profound"),
                     I11("6A00.4", "مؤقت", "Provisional"), Dsm("F70"), Dsm("F71"), Dsm("F72"), Dsm("F73")],
                 noSubtypes,
-                [Scale("SEV", "الشدة", "Severity", null, ("MILD", "بسيطة", "Mild", 50, 69), ("MODERATE", "متوسطة", "Moderate", 35, 49),
-                    ("SEVERE", "شديدة", "Severe", 20, 34), ("PROFOUND", "شديدة جداً", "Profound", null, 19))],
+                [Graded("SEV", "الشدة", "Severity", null, ("MILD", "بسيطة", "Mild"), ("MODERATE", "متوسطة", "Moderate"),
+                    ("SEVERE", "شديدة", "Severe"), ("PROFOUND", "شديدة جداً", "Profound"))],
                 [Number("IQ", "درجة الذكاء", "IQ score", null, 0, 200), Text("IQ_TEST", "اختبار الذكاء", "IQ test"),
                     Number("ADAPTIVE", "الدرجة المركبة للسلوك التكيفي", "Adaptive behaviour composite", null, 0, 200),
-                    Choice("CONCEPTUAL", "المجال المفاهيمي", "Conceptual area", Levels()), Choice("SOCIAL", "المجال الاجتماعي", "Social area", Levels()),
-                    Choice("PRACTICAL", "المجال العملي", "Practical area", Levels()), YesNo("PROVISIONAL", "تشخيص مؤقت", "Provisional")]),
+                    Number("CONCEPTUAL", "الدرجة المعيارية للمجال المفاهيمي", "Conceptual area standard score", null, 0, 200),
+                    Number("SOCIAL", "الدرجة المعيارية للمجال الاجتماعي", "Social area standard score", null, 0, 200),
+                    Number("PRACTICAL", "الدرجة المعيارية للمجال العملي", "Practical area standard score", null, 0, 200), YesNo("PROVISIONAL", "تشخيص مؤقت", "Provisional")]),
             new("GDD", "NDD", "تأخر النمو الشامل", "Global developmental delay", false,
                 [I10("F88"), I11("6A00.4"), Dsm("F88")], noSubtypes, noScales,
                 [Multi("DOMAINS", "مجالات التأخر", "Delayed domains", ("GROSS", "الحركة الكبيرة", "Gross motor"), ("FINE", "الحركة الدقيقة", "Fine motor"),
@@ -335,11 +344,10 @@ internal static class DiagnosisStarterData
                 [Sub("WITH_ID", "مع إعاقة فكرية", "With intellectual impairment", "intellect"), Sub("WITHOUT_ID", "دون إعاقة فكرية", "Without intellectual impairment", "intellect"),
                     Sub("WITH_LANG", "مع اضطراب لغوي", "With language impairment", "language"), Sub("WITHOUT_LANG", "دون اضطراب لغوي", "Without language impairment", "language"),
                     Sub("CATATONIA", "مع الجمود الحركي", "With catatonia", "other", multiple: true)],
-                [Scale("SOCIAL", "التواصل الاجتماعي", "Social communication", null, ("L1", "المستوى ١: يحتاج دعماً", "Level 1: requiring support", null, null),
-                        ("L2", "المستوى ٢: يحتاج دعماً كبيراً", "Level 2: requiring substantial support", null, null),
-                        ("L3", "المستوى ٣: يحتاج دعماً كبيراً جداً", "Level 3: requiring very substantial support", null, null)),
-                    Scale("RRB", "السلوكيات المقيدة والمتكررة", "Restricted, repetitive behaviours", null, ("L1", "المستوى ١", "Level 1", null, null),
-                        ("L2", "المستوى ٢", "Level 2", null, null), ("L3", "المستوى ٣", "Level 3", null, null))],
+                [Graded("SOCIAL", "التواصل الاجتماعي", "Social communication", null, ("L1", "يحتاج دعماً", "Requiring support"),
+                        ("L2", "يحتاج دعماً كبيراً", "Requiring substantial support"), ("L3", "يحتاج دعماً كبيراً جداً", "Requiring very substantial support")),
+                    Graded("RRB", "السلوكيات المقيدة والمتكررة", "Restricted, repetitive behaviours", null, ("L1", "يحتاج دعماً", "Requiring support"),
+                        ("L2", "يحتاج دعماً كبيراً", "Requiring substantial support"), ("L3", "يحتاج دعماً كبيراً جداً", "Requiring very substantial support"))],
                 [Choice("FUNC_LANG", "اللغة الوظيفية", "Functional language", ("NONE", "لا توجد", "None"), ("WORDS", "كلمات مفردة", "Single words"),
                         ("PHRASES", "عبارات", "Phrases"), ("FLUENT", "كلام طليق", "Fluent speech")),
                     Text("SENSORY", "ملاحظات الملف الحسي", "Sensory profile notes"),
@@ -400,13 +408,13 @@ internal static class DiagnosisStarterData
                 [I10("H90.3", "حسي عصبي ثنائي", "Sensorineural, bilateral"), I10("H90.0", "توصيلي ثنائي", "Conductive, bilateral"),
                     I10("H90.6", "مختلط ثنائي", "Mixed, bilateral"), I10("H91.9"), I11("AB50"), I11("AB51"), I11("AB52")],
                 [Sub("DEAF", "أصم", "Deaf", "label"), Sub("HOH", "ضعيف سمع", "Hard of hearing", "label")],
-                [hearingGrade], hearing),
+                [HearingGrade()], hearing),
             new("VI", "VI", "الإعاقة البصرية (كف البصر وضعف البصر)", "Visual impairment", false,
                 [I10("H54.0"), I10("H54.1"), I10("H54.2"), I11("9D90")],
                 [Sub("BLIND", "كفيف", "Blind", "label"), Sub("LOW_VISION", "ضعيف بصر", "Low vision", "label"), Sub("CVI", "ضعف بصري دماغي", "Cortical visual impairment", "label")],
-                [visionGrade], vision),
+                [VisionGrade()], vision),
             new("DB", "DB", "الصمم وكف البصر", "Deafblindness", false,
-                [], noSubtypes, [hearingGrade with { Id = Guid.CreateVersion7() }, visionGrade with { Id = Guid.CreateVersion7() }],
+                [], noSubtypes, [HearingGrade(), VisionGrade()],
                 [.. hearing.Select(Copy), .. vision.Select(Copy),
                     Choice("DB_COMM", "طريقة التواصل الرئيسية", "Main communication method", ("TACTILE", "الإشارة اللمسية", "Tactile sign"),
                         ("BRAILLE", "برايل", "Braille"), ("OBJECTS", "مجسمات مرجعية", "Objects of reference"))]),
@@ -493,20 +501,17 @@ internal static class DiagnosisStarterData
     private static DiagnosisSubtype Sub(string code, string ar, string en, string group, bool multiple = false) =>
         new(Guid.CreateVersion7(), code, ar, en, group, multiple, true);
 
-    private static SeverityScale Scale(string code, string ar, string en, string? perSide, params (string Code, string Ar, string En, decimal? Min, decimal? Max)[] levels) =>
-        new(Guid.CreateVersion7(), code, ar, en,
-            [.. levels.Select((l, i) => new SeverityLevel(Guid.CreateVersion7(), l.Code, l.Ar, l.En, i + 1, l.Min, l.Max))], perSide, false, true);
+    /// <summary>A numbered scale (Q3): values 1..n, each number with its band hint.</summary>
+    private static SeverityScale Graded(string code, string ar, string en, string? perSide, params (string Code, string Ar, string En)[] grades) =>
+        new(Guid.CreateVersion7(), code, ar, en, 1, grades.Length,
+            [.. grades.Select((g, i) => new SeverityLevel(Guid.CreateVersion7(), g.Code, g.Ar, g.En, i + 1, i + 1))], perSide, false, true);
 
     private static SeverityScale Mms() =>
-        Scale("SEV", "الشدة", "Severity", null, ("MILD", "بسيطة", "Mild", null, null), ("MODERATE", "متوسطة", "Moderate", null, null),
-            ("SEVERE", "شديدة", "Severe", null, null));
+        Graded("SEV", "الشدة", "Severity", null, ("MILD", "بسيطة", "Mild"), ("MODERATE", "متوسطة", "Moderate"), ("SEVERE", "شديدة", "Severe"));
 
     private static SeverityScale Gmfcs(string code, string ar, string en) =>
-        Scale(code, ar, en, null, ("I", "المستوى الأول", "Level I", null, null), ("II", "المستوى الثاني", "Level II", null, null),
-            ("III", "المستوى الثالث", "Level III", null, null), ("IV", "المستوى الرابع", "Level IV", null, null), ("V", "المستوى الخامس", "Level V", null, null));
-
-    private static (string, string, string)[] Levels() =>
-        [("WEAK", "ضعيف", "Weak"), ("MEDIUM", "متوسط", "Medium"), ("GOOD", "جيد", "Good")];
+        Graded(code, ar, en, null, ("I", "المستوى الأول", "Level I"), ("II", "المستوى الثاني", "Level II"), ("III", "المستوى الثالث", "Level III"),
+            ("IV", "المستوى الرابع", "Level IV"), ("V", "المستوى الخامس", "Level V"));
 
     private static ReportField Field(string code, string ar, string en, ReportFieldKind kind, string? unit = null, decimal? min = null, decimal? max = null,
         string? perSide = null, bool required = false, params (string Code, string Ar, string En)[] options) =>
@@ -534,5 +539,6 @@ internal static class DiagnosisStarterData
 
     /// <summary>A shared field list reused by another diagnosis gets ids of its own.</summary>
     private static ReportField Copy(ReportField f) =>
-        f with { Id = Guid.CreateVersion7(), Options = [.. f.Options.Select(o => o with { Id = Guid.CreateVersion7() })] };
+        new(Guid.CreateVersion7(), f.Code, f.NameAr, f.NameEn, f.Kind, f.Unit, f.Min, f.Max, f.PerSide, f.Required, f.IsActive,
+            [.. f.Options.Select(o => new ReportFieldOption(Guid.CreateVersion7(), o.Code, o.NameAr, o.NameEn, o.IsActive))]);
 }

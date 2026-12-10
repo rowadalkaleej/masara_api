@@ -36,11 +36,14 @@ public sealed record CodeDto(string System, string Code, string? SystemOther = n
 /// <summary>A sub-type; sub-types with the same <see cref="Group"/> exclude each other unless <see cref="Multiple"/>.</summary>
 public sealed record SubtypeDto(Guid? Id, string Code, string NameAr, string NameEn, string? Group = null, bool Multiple = false, bool IsActive = true);
 
-public sealed record LevelDto(Guid? Id, string Code, string NameAr, string NameEn, int Value, decimal? Min = null, decimal? Max = null);
+/// <summary>A band of a severity scale: a hint for the numbers <see cref="From"/> to <see cref="To"/>.</summary>
+public sealed record LevelDto(Guid? Id, string Code, string NameAr, string NameEn, int From, int To);
 
-/// <summary>A severity scale of the diagnosis. <see cref="PerSide"/> is <c>Ear</c>, <c>Eye</c> or null.</summary>
-public sealed record SeverityScaleDto(Guid? Id, string Code, string NameAr, string NameEn, IReadOnlyList<LevelDto> Levels, string? PerSide = null,
-    bool Required = false, bool IsActive = true);
+/// <summary>A severity scale of the diagnosis (revision 2, Q3): the severity is a number from <see cref="MinValue"/> to
+/// <see cref="MaxValue"/>; <see cref="Levels"/> are optional band hints. <see cref="PerSide"/> is <c>Ear</c>,
+/// <c>Eye</c> or null.</summary>
+public sealed record SeverityScaleDto(Guid? Id, string Code, string NameAr, string NameEn, int MinValue, int MaxValue, IReadOnlyList<LevelDto>? Levels = null,
+    string? PerSide = null, bool Required = false, bool IsActive = true);
 
 public sealed record OptionDto(Guid? Id, string Code, string NameAr, string NameEn, bool IsActive = true);
 

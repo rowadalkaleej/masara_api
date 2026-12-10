@@ -15,7 +15,7 @@ internal sealed class CareTeamMember : IAuditable
     public Guid StudentId { get; private set; }
     public Guid AcademicYearId { get; private set; }
     public Guid UserId { get; private set; }
-    public Discipline Discipline { get; private set; }
+    public Guid DisciplineId { get; private set; }
     public Guid? SubjectId { get; private set; }
     public string? Role { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -23,16 +23,141 @@ internal sealed class CareTeamMember : IAuditable
     public static CareTeamMember Create(Guid studentId, Guid yearId, Guid userId, Discipline discipline, Guid? subjectId, string? role, DateTimeOffset now) =>
         new()
         {
-            Id = Guid.CreateVersion7(), StudentId = studentId, AcademicYearId = yearId, UserId = userId, Discipline = discipline,
-            SubjectId = discipline == Discipline.SubjectTeacher ? subjectId : null, Role = string.IsNullOrWhiteSpace(role) ? null : role.Trim(), CreatedAt = now,
+            Id = Guid.CreateVersion7(), StudentId = studentId, AcademicYearId = yearId, UserId = userId, DisciplineId = discipline.Id,
+            SubjectId = discipline.NeedsSubject ? subjectId : null, Role = string.IsNullOrWhiteSpace(role) ? null : role.Trim(), CreatedAt = now,
         };
 }
 
-internal sealed record SeverityValue(Guid ScaleId, Guid LevelId, string? Side);
+/// <summary>A severity of the record (Q3): a number of the scale's range; per side for hearing and vision.</summary>
+internal sealed record SeverityValue(Guid ScaleId, int Value, string? Side);
 
 internal sealed record FieldValue(Guid FieldId, string? Side, decimal? Number, string? Text, DateOnly? Date, bool? Bool, IReadOnlyList<Guid>? OptionIds);
 
 internal sealed record TestResult(string Instrument, Guid? InstrumentId, DateOnly? Date, string? Assessor, string? Result);
+
+// Child rows of a student diagnosis (revision 2, C2): replaced as a whole when the details are saved.
+
+/// <summary><c>student_diagnosis_subtypes</c>.</summary>
+internal sealed class StudentSubtype
+{
+    private StudentSubtype()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid StudentDiagnosisId { get; private set; }
+    public Guid SubtypeId { get; private set; }
+
+    public static StudentSubtype Create(Guid subtypeId) => new() { Id = Guid.CreateVersion7(), SubtypeId = subtypeId };
+}
+
+/// <summary><c>student_diagnosis_severities</c>.</summary>
+internal sealed class StudentSeverity
+{
+    private StudentSeverity()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid StudentDiagnosisId { get; private set; }
+    public Guid ScaleId { get; private set; }
+    public int Value { get; private set; }
+    public string? Side { get; private set; }
+    public int Sequence { get; private set; }
+
+    public static StudentSeverity Create(SeverityValue v, int sequence) =>
+        new() { Id = Guid.CreateVersion7(), ScaleId = v.ScaleId, Value = v.Value, Side = v.Side, Sequence = sequence };
+
+    public SeverityValue ToValue() => new(ScaleId, Value, Side);
+}
+
+/// <summary><c>student_diagnosis_field_values</c>, with the chosen options in
+/// <c>student_diagnosis_field_value_options</c>.</summary>
+internal sealed class StudentFieldValue
+{
+    private readonly List<StudentFieldOption> _options = [];
+
+    private StudentFieldValue()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid StudentDiagnosisId { get; private set; }
+    public Guid FieldId { get; private set; }
+    public string? Side { get; private set; }
+    public decimal? Number { get; private set; }
+    public string? Text { get; private set; }
+    public DateOnly? Date { get; private set; }
+    public bool? Bool { get; private set; }
+    public int Sequence { get; private set; }
+    public IReadOnlyList<StudentFieldOption> Options => _options;
+
+    public static StudentFieldValue Create(FieldValue v, int sequence)
+    {
+        StudentFieldValue row = new()
+        {
+            Id = Guid.CreateVersion7(), FieldId = v.FieldId, Side = v.Side, Number = v.Number, Text = v.Text, Date = v.Date, Bool = v.Bool, Sequence = sequence,
+        };
+        row._options.AddRange((v.OptionIds ?? []).Select(StudentFieldOption.Create));
+        return row;
+    }
+
+    public FieldValue ToValue() =>
+        new(FieldId, Side, Number, Text, Date, Bool, _options.Count == 0 ? null : [.. _options.OrderBy(o => o.Id).Select(o => o.OptionId)]);
+}
+
+internal sealed class StudentFieldOption
+{
+    private StudentFieldOption()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid FieldValueId { get; private set; }
+    public Guid OptionId { get; private set; }
+
+    public static StudentFieldOption Create(Guid optionId) => new() { Id = Guid.CreateVersion7(), OptionId = optionId };
+}
+
+/// <summary><c>student_diagnosis_tests</c>.</summary>
+internal sealed class StudentTest
+{
+    private StudentTest()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid StudentDiagnosisId { get; private set; }
+    public string Instrument { get; private set; } = null!;
+    public Guid? InstrumentId { get; private set; }
+    public DateOnly? Date { get; private set; }
+    public string? Assessor { get; private set; }
+    public string? Result { get; private set; }
+    public int Sequence { get; private set; }
+
+    public static StudentTest Create(TestResult t, int sequence) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(), Instrument = t.Instrument, InstrumentId = t.InstrumentId, Date = t.Date, Assessor = t.Assessor, Result = t.Result,
+            Sequence = sequence,
+        };
+
+    public TestResult ToValue() => new(Instrument, InstrumentId, Date, Assessor, Result);
+}
+
+/// <summary><c>student_diagnosis_parts</c>: a student diagnosis that a composite one is made of.</summary>
+internal sealed class StudentDiagnosisPart
+{
+    private StudentDiagnosisPart()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid CompositeId { get; private set; }
+    public Guid PartId { get; private set; }
+
+    public static StudentDiagnosisPart Create(Guid partId) => new() { Id = Guid.CreateVersion7(), PartId = partId };
+}
 
 /// <summary>The common report fields of a student diagnosis (diagnoses.md §1).</summary>
 internal sealed record DiagnosisReport(
@@ -49,6 +174,11 @@ internal sealed class StudentDiagnosis : IAuditable
 {
     private readonly List<DiagnosisStatusChange> _history = [];
     private readonly List<DiagnosisAttachment> _attachments = [];
+    private readonly List<StudentSubtype> _subtypes = [];
+    private readonly List<StudentSeverity> _severities = [];
+    private readonly List<StudentFieldValue> _values = [];
+    private readonly List<StudentTest> _tests = [];
+    private readonly List<StudentDiagnosisPart> _parts = [];
 
     private StudentDiagnosis()
     {
@@ -76,13 +206,19 @@ internal sealed class StudentDiagnosis : IAuditable
     public DateOnly? ReevaluateOn { get; private set; }
     public DateOnly? ReportValidUntil { get; private set; }
     public string? Notes { get; private set; }
-    public IReadOnlyList<Guid> SubtypeIds { get; private set; } = [];
-    public IReadOnlyList<SeverityValue> Severities { get; private set; } = [];
-    public IReadOnlyList<FieldValue> Values { get; private set; } = [];
-    public IReadOnlyList<TestResult> Tests { get; private set; } = [];
+    public IReadOnlyList<StudentSubtype> SubtypeRows => _subtypes;
+    public IReadOnlyList<StudentSeverity> SeverityRows => _severities;
+    public IReadOnlyList<StudentFieldValue> ValueRows => _values;
+    public IReadOnlyList<StudentTest> TestRows => _tests;
+    public IReadOnlyList<StudentDiagnosisPart> PartRows => _parts;
+
+    public IReadOnlyList<Guid> SubtypeIds => [.. _subtypes.Select(s => s.SubtypeId)];
+    public IReadOnlyList<SeverityValue> Severities => [.. _severities.OrderBy(s => s.Sequence).Select(s => s.ToValue())];
+    public IReadOnlyList<FieldValue> Values => [.. _values.OrderBy(v => v.Sequence).Select(v => v.ToValue())];
+    public IReadOnlyList<TestResult> Tests => [.. _tests.OrderBy(t => t.Sequence).Select(t => t.ToValue())];
 
     /// <summary>For a composite diagnosis (multiple disabilities): the student's diagnoses it is made of.</summary>
-    public IReadOnlyList<Guid> PartOfIds { get; private set; } = [];
+    public IReadOnlyList<Guid> PartOfIds => [.. _parts.Select(p => p.PartId)];
 
     /// <summary>A secondary diagnosis caused by another of the student's diagnoses.</summary>
     public Guid? CausedById { get; private set; }
@@ -140,11 +276,36 @@ internal sealed class StudentDiagnosis : IAuditable
         ReevaluateOn = report.ReevaluateOn;
         ReportValidUntil = report.ReportValidUntil;
         Notes = Clean(report.Notes);
-        SubtypeIds = subtypeIds;
-        Severities = severities;
-        Values = values;
-        Tests = tests;
-        PartOfIds = partOfIds;
+        if (!SubtypeIds.Order().SequenceEqual(subtypeIds.Distinct().Order()))
+        {
+            _subtypes.Clear();
+            _subtypes.AddRange(subtypeIds.Distinct().Select(StudentSubtype.Create));
+        }
+
+        if (!Severities.SequenceEqual(severities))
+        {
+            _severities.Clear();
+            _severities.AddRange(severities.Select((v, i) => StudentSeverity.Create(v, i + 1)));
+        }
+
+        if (!Values.Select(Key).SequenceEqual(values.Select(Key)))
+        {
+            _values.Clear();
+            _values.AddRange(values.Select((v, i) => StudentFieldValue.Create(v, i + 1)));
+        }
+
+        if (!Tests.SequenceEqual(tests))
+        {
+            _tests.Clear();
+            _tests.AddRange(tests.Select((t, i) => StudentTest.Create(t, i + 1)));
+        }
+
+        if (!PartOfIds.Order().SequenceEqual(partOfIds.Distinct().Order()))
+        {
+            _parts.Clear();
+            _parts.AddRange(partOfIds.Distinct().Select(StudentDiagnosisPart.Create));
+        }
+
         CausedById = causedById;
     }
 
@@ -190,6 +351,9 @@ internal sealed class StudentDiagnosis : IAuditable
     public void Detach(DiagnosisAttachment attachment) => _attachments.Remove(attachment);
 
     public void Reminded(DateOnly on) => LastReminderOn = on;
+
+    private static string Key(FieldValue v) =>
+        $"{v.FieldId}|{v.Side}|{v.Number}|{v.Text}|{v.Date}|{v.Bool}|{string.Join(',', (v.OptionIds ?? []).Order())}";
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

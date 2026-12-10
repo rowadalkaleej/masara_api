@@ -2,7 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.Evaluations;
-using Diagnosis.Contracts.Metrics;
+using Diagnosis.Contracts.Lookups;
 using Diagnosis.Domain;
 using Diagnosis.Domain.Definitions;
 using Diagnosis.Domain.Evaluations;
@@ -55,15 +55,16 @@ internal sealed class ChildQuestionnairesHandler(DiagnosisDbContext db, ParentAc
         List<Evaluation> list = await db.Evaluations.AsNoTracking().Include(e => e.Items)
             .Where(e => e.StudentId == query.StudentId && e.Status != EvaluationStatus.Cancelled
                 && e.Items.Any(i => i.IsActive && i.Respondent != Respondent.Staff))
-            .OrderByDescending(e => e.StartedAt).Take(10).ToListAsync(ct);
-        return list.Select(Map).ToList();
+            .OrderByDescending(e => e.StartedAt).Take(10).AsSplitQuery().ToListAsync(ct);
+        Dictionary<Guid, EvaluationType> types = await db.EvaluationTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
+        return list.Select(e => Map(e, types[e.TypeId])).ToList();
     }
 
-    internal static Questionnaire Map(Evaluation e) =>
-        new(e.Id, e.StudentId, e.Type.ToString(), e.ParentQuestionnaireOpen, e.StartedAt,
-            [.. e.Items.Where(i => i.IsActive && i.Respondent != Respondent.Staff).OrderBy(i => i.HeadingNameEn).ThenBy(i => i.Sequence).Select(i => new QuestionnaireItem(
-                i.Id, i.NameAr, i.NameEn, i.ObservableBehaviorAr, i.ObservableBehaviorEn, i.HeadingNameAr, i.HeadingNameEn,
-                [.. i.Levels.Select(l => new ScaleLevelItem(l.Value, l.Code, l.NameAr, l.NameEn, l.MeetsMastery))], EvaluationReads.ToDto(i.Parent)))]);
+    internal static Questionnaire Map(Evaluation e, EvaluationType type) =>
+        new(e.Id, e.StudentId, type.NameAr, type.NameEn, e.ParentQuestionnaireOpen, e.StartedAt, EvaluationReads.Rating(e),
+            [.. e.Items.Where(i => i.IsActive && i.Respondent != Respondent.Staff).OrderBy(i => i.Sequence).Select(i => new QuestionnaireItem(
+                i.Id, i.NameAr, i.NameEn, i.ObservableBehaviorAr, i.ObservableBehaviorEn, i.HeadingNameAr, i.HeadingNameEn, i.Unit,
+                EvaluationReads.ToDto(i.Parent)))]);
 }
 
 /// <summary>E1: parents answer their items until the evaluation is submitted; their answers never make weak points.</summary>
@@ -72,7 +73,8 @@ internal sealed class SaveQuestionnaireHandler(DiagnosisDbContext db, ParentAcce
     public async Task<Result<Questionnaire>> HandleAsync(SaveQuestionnaireCommand command, CancellationToken ct = default)
     {
         if (!await parents.IsGuardianAsync(command.StudentId, ct)
-            || await db.Evaluations.Include(e => e.Items).SingleOrDefaultAsync(e => e.Id == command.EvaluationId && e.StudentId == command.StudentId, ct) is not { } e)
+            || await db.Evaluations.Include(e => e.Items).AsSplitQuery().SingleOrDefaultAsync(e => e.Id == command.EvaluationId && e.StudentId == command.StudentId, ct)
+                is not { } e)
         {
             return DiagnosisErrors.EvaluationNotFound;
         }
@@ -96,17 +98,17 @@ internal sealed class SaveQuestionnaireHandler(DiagnosisDbContext db, ParentAcce
                 continue;
             }
 
-            if (!Enums.TryParse(input.ResultState, out ResultState state) || !item.Fits(state, input.Level, input.Number)
+            if (!Enums.TryParse(input.ResultState, out ResultState state) || !item.Fits(state, input.Score, input.Number)
                 || (input.Note?.Length ?? 0) > EvaluationItem.NoteMaxLength)
             {
                 return DiagnosisErrors.AnswerInvalid;
             }
 
-            item.AnswerParent(new Answer(state, input.Level, input.Number, string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(), parents.UserId, now));
+            item.AnswerParent(new Answer(state, input.Score, input.Number, string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(), parents.UserId, now));
         }
 
         await db.SaveChangesAsync(ct);
-        return ChildQuestionnairesHandler.Map(e);
+        return ChildQuestionnairesHandler.Map(e, await db.EvaluationTypes.AsNoTracking().SingleAsync(t => t.Id == e.TypeId, ct));
     }
 }
 
@@ -123,17 +125,15 @@ internal sealed class ChildEvaluationsHandler(DiagnosisDbContext db, ParentAcces
 
         List<Evaluation> list = await db.Evaluations.AsNoTracking().Include(e => e.Items)
             .Where(e => e.StudentId == query.StudentId && e.Status == EvaluationStatus.Approved && e.ParentVisibility != ParentVisibility.None)
-            .OrderByDescending(e => e.ApprovedAt).ToListAsync(ct);
+            .OrderByDescending(e => e.ApprovedAt).AsSplitQuery().ToListAsync(ct);
+        Dictionary<Guid, EvaluationType> types = await db.EvaluationTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
         return list.Select(e => new SharedEvaluation(
-            e.Id, e.Type.ToString(), e.ApprovedAt!.Value, e.ParentVisibility.ToString(), e.Summary,
+            e.Id, types[e.TypeId].NameAr, types[e.TypeId].NameEn, e.ApprovedAt!.Value, e.ParentVisibility.ToString(), e.Summary,
             e.ParentVisibility != ParentVisibility.SummaryAndPoints
                 ? []
                 : [.. e.Items.Where(i => i.IsActive && i.IsWeak && i.Decision is WeakPointDecision.AddToIep or WeakPointDecision.Monitor).OrderBy(i => i.Priority ?? 9)
-                    .Select(i =>
-                    {
-                        ScaleLevelSnapshot? level = i.Levels.FirstOrDefault(l => l.Value == i.Staff?.Level);
-                        return new SharedPoint(i.NameAr, i.NameEn, i.HeadingNameAr, i.HeadingNameEn, level?.NameAr, level?.NameEn, i.Decision!.Value.ToString());
-                    })])).ToList();
+                    .Select(i => new SharedPoint(i.NameAr, i.NameEn, i.HeadingNameAr, i.HeadingNameEn, i.Staff?.Score, i.Staff?.Number, i.Unit,
+                        i.Decision!.Value.ToString()))])).ToList();
     }
 }
 
@@ -141,12 +141,12 @@ internal sealed class ChildEvaluationsHandler(DiagnosisDbContext db, ParentAcces
 internal sealed class EvaluationReader(DiagnosisDbContext db, EvaluationWrites writes, IStudentDirectory students) : IEvaluationReader
 {
     public async Task<ApprovedEvaluation?> GetApprovedAsync(Guid evaluationId, CancellationToken ct = default) =>
-        Map(await db.Evaluations.AsNoTracking().Include(e => e.Items).Include(e => e.Sections)
+        Map(await db.Evaluations.AsNoTracking().Include(e => e.Items).Include(e => e.Sections).AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == evaluationId && e.Status == EvaluationStatus.Approved, ct));
 
     public async Task<ApprovedEvaluation?> GetLatestApprovedInitialAsync(Guid studentId, CancellationToken ct = default) =>
-        Map(await db.Evaluations.AsNoTracking().Include(e => e.Items).Include(e => e.Sections)
-            .Where(e => e.StudentId == studentId && e.Status == EvaluationStatus.Approved && e.Type == EvaluationType.Initial)
+        Map(await db.Evaluations.AsNoTracking().Include(e => e.Items).Include(e => e.Sections).AsSplitQuery()
+            .Where(e => e.StudentId == studentId && e.Status == EvaluationStatus.Approved && e.Purpose == EvaluationPurpose.Initial)
             .OrderByDescending(e => e.ApprovedAt).FirstOrDefaultAsync(ct));
 
     public async Task<Guid?> StartReevaluationAsync(Guid studentId, string reason, CancellationToken ct = default)
@@ -162,7 +162,12 @@ internal sealed class EvaluationReader(DiagnosisDbContext db, EvaluationWrites w
             return null;
         }
 
-        Result<Evaluation> started = await writes.StartAsync(studentId, student.BranchId, EvaluationType.Periodic, reason, null, ct);
+        if (await db.EvaluationTypes.AsNoTracking().FirstOrDefaultAsync(t => t.IsActive && t.Purpose == EvaluationPurpose.Review, ct) is not { } review)
+        {
+            return null;
+        }
+
+        Result<Evaluation> started = await writes.StartAsync(studentId, student.BranchId, review, reason, null, ct);
         if (started.IsFailure)
         {
             return null;
@@ -175,8 +180,11 @@ internal sealed class EvaluationReader(DiagnosisDbContext db, EvaluationWrites w
     private static ApprovedEvaluation? Map(Evaluation? e) =>
         e is null
             ? null
-            : new ApprovedEvaluation(e.Id, e.StudentId, e.BranchId, e.Type.ToString(), e.ApprovedAt!.Value, e.Summary,
-                [.. e.Items.Where(i => i.IsActive && i.IsWeak).Select(i => new ApprovedWeakPoint(
-                    i.Id, i.SkillId, i.SkillRevision, i.ScaleId, i.ScaleRevision, e.Sections.Single(s => s.Id == i.SectionId).Discipline.ToString(),
-                    i.Staff?.Level, i.Staff?.Number, i.Decision?.ToString() ?? nameof(WeakPointDecision.NoAction), i.Priority, i.DecisionNote))]);
+            : new ApprovedEvaluation(e.Id, e.StudentId, e.BranchId, e.TypeId, e.Purpose.ToString(), e.ApprovedAt!.Value, e.Summary, e.WeakBelow,
+                [.. e.Items.Where(i => i.IsActive && i.IsWeak).Select(i =>
+                {
+                    EvaluationSection section = e.Sections.Single(s => s.Id == i.SectionId);
+                    return new ApprovedWeakPoint(i.Id, i.SkillId, i.SkillRevision, section.DisciplineId, section.SubjectId, i.Staff?.Score, i.Staff?.Number, i.Unit,
+                        i.Threshold, i.Decision?.ToString() ?? nameof(WeakPointDecision.NoAction), i.Priority, i.DecisionNote);
+                })]);
 }

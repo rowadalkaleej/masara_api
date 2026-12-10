@@ -29,8 +29,11 @@ internal sealed class StudentDiagnosisReads(DiagnosisDbContext db)
 
     private static StudentDiagnosisItem Map(StudentDiagnosis r, DiagnosisDefinition d, DiagnosisCategory c, bool limited)
     {
-        List<SeverityValueDto> severities = [.. r.Severities.Select(s => new SeverityValueDto(s.ScaleId, s.LevelId, s.Side))];
-        List<SeverityLevel?> levels = [.. r.Severities.Select(s => d.Scales.FirstOrDefault(x => x.Id == s.ScaleId)?.Levels.FirstOrDefault(l => l.Id == s.LevelId))];
+        List<SeverityValueDto> severities = [.. r.Severities.Select(s => new SeverityValueDto(s.ScaleId, s.Value, s.Side))];
+        // Q3: the severity is a number; its band (e.g. "mild") is shown as a hint next to it.
+        List<(SeverityScale? Scale, SeverityValue Value)> rated = [.. r.Severities.Select(s => (d.Scales.FirstOrDefault(x => x.Id == s.ScaleId), s))];
+        List<string> labelsAr = [.. rated.Select(x => Label(x.Scale, x.Value, ar: true))];
+        List<string> labelsEn = [.. rated.Select(x => Label(x.Scale, x.Value, ar: false))];
         StudentDiagnosisInput? details = limited ? null : new StudentDiagnosisInput(
             r.DiagnosisId, r.ClassificationSystem, r.ClassificationCode, r.DiagnosedOn, r.SourceType, r.SourceName, r.SourceCity, r.ProfessionalName,
             r.ProfessionalSpecialization, r.ProfessionalLicence, r.ReportNumber, r.ReportDate, r.ReportLanguage, r.Recommendations, r.ReevaluateOn,
@@ -39,10 +42,22 @@ internal sealed class StudentDiagnosisReads(DiagnosisDbContext db)
             [.. r.Tests.Select(t => new TestResultDto(t.Instrument, t.Date, t.Assessor, t.Result, t.InstrumentId))], r.PartOfIds, r.CausedById);
         return new StudentDiagnosisItem(
             r.Id, r.StudentId, d.Id, d.Code, d.NameAr, d.NameEn, c.NameAr, c.NameEn, r.Status.ToString(), r.IsPrimary, limited, severities,
-            [.. levels.Select(l => l?.NameAr ?? string.Empty)], [.. levels.Select(l => l?.NameEn ?? string.Empty)], details,
+            labelsAr, labelsEn, details,
             limited ? [] : [.. r.Attachments.OrderBy(a => a.UploadedAt).Select(a => new AttachmentItem(a.Id, a.Kind, a.FileName, a.ContentType, a.SizeBytes, a.UploadedAt, a.UploadedBy))],
             limited ? [] : [.. r.History.OrderBy(h => h.ChangedAt).Select(h => new StatusChangeItem(h.From?.ToString(), h.To.ToString(), h.Reason, h.ChangedAt, h.ChangedBy))],
             r.VerifiedAt, r.VerifiedBy, r.ReplacesId, r.CreatedAt, r.CreatedBy, r.Version);
+    }
+
+    /// <summary>"2 / 3 (moderate)": the value out of the scale's top number, with its band hint.</summary>
+    private static string Label(SeverityScale? scale, SeverityValue v, bool ar)
+    {
+        if (scale is null)
+        {
+            return v.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        string text = $"{v.Value} / {scale.MaxValue}";
+        return scale.BandOf(v.Value) is { } band ? $"{text} ({(ar ? band.NameAr : band.NameEn)})" : text;
     }
 
     /// <summary>Checks the details against the definition (sub-types, severity, report fields, links); returns the
@@ -65,12 +80,12 @@ internal sealed class StudentDiagnosisReads(DiagnosisDbContext db)
         foreach (SeverityValueDto s in input.Severities ?? [])
         {
             SeverityScale? scale = d.Scales.FirstOrDefault(x => x.Id == s.ScaleId);
-            if (scale is null || scale.Levels.All(l => l.Id != s.LevelId) || !SideFits(scale.PerSide, s.Side))
+            if (scale is null || s.Value < scale.MinValue || s.Value > scale.MaxValue || !SideFits(scale.PerSide, s.Side))
             {
                 return DiagnosisErrors.RecordInvalid;
             }
 
-            severities.Add(new SeverityValue(s.ScaleId, s.LevelId, scale.PerSide is null ? null : s.Side));
+            severities.Add(new SeverityValue(s.ScaleId, s.Value, scale.PerSide is null ? null : s.Side));
         }
 
         if (severities.GroupBy(s => (s.ScaleId, s.Side)).Any(g => g.Count() > 1))

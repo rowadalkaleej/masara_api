@@ -10,10 +10,10 @@ namespace Diagnosis.Contracts.Records;
 // ---------------------------------------------------------------- care team (R10)
 
 public sealed record CareTeamMemberItem(
-    Guid Id, Guid StudentId, Guid AcademicYearId, Guid UserId, string? UserName, string? UserEmail, string Discipline, Guid? SubjectId, string? Role,
-    DateTimeOffset CreatedAt);
+    Guid Id, Guid StudentId, Guid AcademicYearId, Guid UserId, string? UserName, string? UserEmail, Guid DisciplineId, string DisciplineCode,
+    string DisciplineNameAr, string DisciplineNameEn, Guid? SubjectId, string? Role, DateTimeOffset CreatedAt);
 
-public sealed record CareTeamMemberInput(Guid UserId, string Discipline, Guid? SubjectId = null, string? Role = null, Guid? AcademicYearId = null);
+public sealed record CareTeamMemberInput(Guid UserId, Guid DisciplineId, Guid? SubjectId = null, string? Role = null, Guid? AcademicYearId = null);
 
 public sealed record ListCareTeamQuery(Guid StudentId, Guid? AcademicYearId) : IQuery<IReadOnlyList<CareTeamMemberItem>>;
 
@@ -31,7 +31,8 @@ public sealed record SearchCareTeamCandidatesQuery(Guid StudentId, string? Searc
 
 // ---------------------------------------------------------------- student diagnoses (A5)
 
-public sealed record SeverityValueDto(Guid ScaleId, Guid LevelId, string? Side = null);
+/// <summary>A severity (Q3): a number within the scale's range; <see cref="Side"/> for per-ear or per-eye scales.</summary>
+public sealed record SeverityValueDto(Guid ScaleId, int Value, string? Side = null);
 
 /// <summary>A report field value; <see cref="Side"/> is Right or Left for per-ear or per-eye fields.</summary>
 public sealed record FieldValueDto(Guid FieldId, string? Side = null, decimal? Number = null, string? Text = null, DateOnly? Date = null, bool? Bool = null,

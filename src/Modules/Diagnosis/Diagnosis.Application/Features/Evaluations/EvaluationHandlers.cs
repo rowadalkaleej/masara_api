@@ -2,6 +2,7 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using Catalog.Contracts;
+using Diagnosis.Application.Features.Lookups;
 using Diagnosis.Application.Features.Records;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.Evaluations;
@@ -15,7 +16,7 @@ using Students.Contracts;
 
 namespace Diagnosis.Application.Features.Evaluations;
 
-internal sealed class ListEvaluationsHandler(DiagnosisDbContext db, DiagnosisAccess access) : IQueryHandler<ListEvaluationsQuery, IReadOnlyList<EvaluationListItem>>
+internal sealed class ListEvaluationsHandler(DiagnosisDbContext db, DiagnosisAccess access, LookupReads lookups) : IQueryHandler<ListEvaluationsQuery, IReadOnlyList<EvaluationListItem>>
 {
     public async Task<Result<IReadOnlyList<EvaluationListItem>>> HandleAsync(ListEvaluationsQuery query, CancellationToken ct = default)
     {
@@ -24,9 +25,11 @@ internal sealed class ListEvaluationsHandler(DiagnosisDbContext db, DiagnosisAcc
             return DiagnosisErrors.StudentNotFound;
         }
 
-        List<Evaluation> list = await db.Evaluations.AsNoTracking().Include(e => e.Sections).Include(e => e.Items)
+        List<Evaluation> list = await db.Evaluations.AsNoTracking().Include(e => e.Sections).Include(e => e.Items).AsSplitQuery()
             .Where(e => e.StudentId == query.StudentId).OrderByDescending(e => e.StartedAt).ToListAsync(ct);
-        return list.Where(e => student.Rights.CanViewEvaluations || e.Sections.Any(s => s.AssigneeId == access.UserId)).Select(EvaluationReads.ToListItem).ToList();
+        Dictionary<Guid, EvaluationType> types = await lookups.TypesAsync(ct);
+        return list.Where(e => student.Rights.CanViewEvaluations || e.Sections.Any(s => s.AssigneeId == access.UserId))
+            .Select(e => EvaluationReads.ToListItem(e, types[e.TypeId])).ToList();
     }
 }
 
@@ -46,7 +49,7 @@ internal sealed class StartEvaluationHandler(DiagnosisDbContext db, DiagnosisAcc
             return DiagnosisErrors.StudentNotFound;
         }
 
-        if (!Enums.TryParse(command.Type, out EvaluationType type) || (command.Reason?.Length ?? 0) > 1000)
+        if (await db.EvaluationTypes.AsNoTracking().SingleOrDefaultAsync(t => t.Id == command.TypeId, ct) is not { } type || (command.Reason?.Length ?? 0) > 1000)
         {
             return DiagnosisErrors.EvaluationTypeInvalid;
         }
@@ -63,7 +66,7 @@ internal sealed class StartEvaluationHandler(DiagnosisDbContext db, DiagnosisAcc
 }
 
 /// <summary>The supervisor adds a metric of the bank to a running evaluation (R6).</summary>
-internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, EvaluationReads reads, ICatalogReader catalog)
+internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, EvaluationReads reads, ICatalogReader catalog, LookupReads lookups)
     : ICommandHandler<AddEvaluationItemCommand, EvaluationDetails>
 {
     public async Task<Result<EvaluationDetails>> HandleAsync(AddEvaluationItemCommand command, CancellationToken ct = default)
@@ -78,7 +81,7 @@ internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, Evaluation
             return DiagnosisErrors.EvaluationLocked;
         }
 
-        if (!Enums.TryParse(command.Discipline, out Discipline discipline) || !Enums.TryParse(command.Respondent, out Respondent respondent))
+        if (!Enums.TryParse(command.Respondent, out Respondent respondent))
         {
             return DiagnosisErrors.MetricInvalid;
         }
@@ -88,24 +91,26 @@ internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, Evaluation
             return DiagnosisErrors.MetricSkillInvalid;
         }
 
-        CatalogScale? scale = null;
-        if (command.ScaleId is { } scaleId)
-        {
-            if (await catalog.GetScalesAsync([scaleId], ct) is not [{ IsActive: true } found] || command.Threshold is not null)
-            {
-                return DiagnosisErrors.MetricScaleInvalid;
-            }
-
-            scale = found;
-        }
-        else if (command.Threshold is null)
+        if (!Metrics.SetMetricsHandler.MeasureValid(command.Unit, command.Threshold))
         {
             return DiagnosisErrors.MetricScaleInvalid;
         }
 
+        Dictionary<Guid, Guid> defaults = await lookups.DomainDefaultsAsync(ct);
+        Guid? disciplineId = command.DisciplineId ?? (skill.DomainId is { } domain && defaults.TryGetValue(domain, out Guid d) ? d : null);
+        if (disciplineId is null)
+        {
+            return DiagnosisErrors.DisciplineMissing;
+        }
+
+        if (!(await lookups.DisciplinesAsync(ct)).TryGetValue(disciplineId.Value, out Discipline? discipline) || !discipline.IsActive)
+        {
+            return DiagnosisErrors.DisciplineInactive;
+        }
+
         int sectionsBefore = scope.Evaluation.Sections.Count;
         EvaluationItem? item = scope.Evaluation.AddItem(EvaluationWrites.Source(
-            skill, scale, command.Threshold, command.HigherIsBetter, respondent, true, false, [], discipline, command.SubjectId));
+            skill, command.Unit?.Trim(), command.Threshold, command.HigherIsBetter, respondent, true, false, [], discipline, command.SubjectId));
         if (item is null)
         {
             return DiagnosisErrors.ItemDuplicate;
@@ -147,7 +152,7 @@ internal sealed class RemoveEvaluationItemHandler(DiagnosisDbContext db, Evaluat
     }
 }
 
-internal sealed class AssignSectionHandler(DiagnosisDbContext db, EvaluationReads reads, IUserDirectory users, TimeProvider clock)
+internal sealed class AssignSectionHandler(DiagnosisDbContext db, EvaluationReads reads, IUserDirectory users, LookupReads lookups, TimeProvider clock)
     : ICommandHandler<AssignSectionCommand, EvaluationDetails>
 {
     public async Task<Result<EvaluationDetails>> HandleAsync(AssignSectionCommand command, CancellationToken ct = default)
@@ -175,8 +180,9 @@ internal sealed class AssignSectionHandler(DiagnosisDbContext db, EvaluationRead
         section.Assign(command.AssigneeId);
         if (command.AssigneeId is { } assignee)
         {
+            Discipline d = (await lookups.DisciplinesAsync(ct))[section.DisciplineId];
             db.Outbox().Enqueue(new EvaluationSectionAssigned(Guid.CreateVersion7(), clock.GetUtcNow(), scope.Evaluation.Id, scope.Evaluation.StudentId, assignee,
-                section.Discipline.ToString()));
+                d.NameAr, d.NameEn));
         }
 
         await db.SaveChangesAsync(ct);
@@ -235,13 +241,13 @@ internal sealed class SaveSectionHandler(DiagnosisDbContext db, EvaluationReads 
                 continue;
             }
 
-            if (!Enums.TryParse(input.ResultState, out ResultState state) || !item.Fits(state, input.Level, input.Number)
+            if (!Enums.TryParse(input.ResultState, out ResultState state) || !item.Fits(state, input.Score, input.Number)
                 || (input.Note?.Length ?? 0) > EvaluationItem.NoteMaxLength)
             {
                 return DiagnosisErrors.AnswerInvalid;
             }
 
-            item.AnswerStaff(new Answer(state, input.Level, input.Number, string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(), access.UserId, now));
+            item.AnswerStaff(new Answer(state, input.Score, input.Number, string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(), access.UserId, now));
         }
 
         section.SetTexts(command.Strengths, command.Weaknesses);
@@ -251,7 +257,7 @@ internal sealed class SaveSectionHandler(DiagnosisDbContext db, EvaluationReads 
 }
 
 /// <summary>Submits a section (every required staff item answered). Empty strengths and weaknesses are filled from the
-/// ratings: the top level makes a strength, below mastery a weakness. The last section submits the evaluation.</summary>
+/// scores: 10 makes a strength, below the weak-point line a weakness. The last section submits the evaluation.</summary>
 internal sealed class SubmitSectionHandler(DiagnosisDbContext db, EvaluationReads reads, DiagnosisAccess access, TimeProvider clock)
     : ICommandHandler<SubmitSectionCommand, EvaluationDetails>
 {
@@ -289,8 +295,8 @@ internal sealed class SubmitSectionHandler(DiagnosisDbContext db, EvaluationRead
         }
 
         List<EvaluationItem> items = [.. e.Items.Where(i => i.IsActive && i.SectionId == section.Id && i.Staff is { State: ResultState.Scored })];
-        string? strengths = section.Strengths ?? Join(items.Where(i => i.Levels.Count > 0 && i.Staff!.Level == i.Levels.Max(l => l.Value)));
-        string? weaknesses = section.Weaknesses ?? Join(items.Where(i => i.AtMastery(i.Staff) == false));
+        string? strengths = section.Strengths ?? Join(items.Where(i => !i.IsQuantity && i.Staff!.Score == RatingLevel.Highest));
+        string? weaknesses = section.Weaknesses ?? Join(items.Where(i => i.Meets(i.Staff, e.WeakBelow) == false));
         section.SetTexts(strengths, weaknesses);
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -311,7 +317,7 @@ internal sealed class SubmitSectionHandler(DiagnosisDbContext db, EvaluationRead
 }
 
 /// <summary>E4: the supervisor returns a submitted section with a reason; only that section reopens.</summary>
-internal sealed class ReturnSectionHandler(DiagnosisDbContext db, EvaluationReads reads, TimeProvider clock) : ICommandHandler<ReturnSectionCommand, EvaluationDetails>
+internal sealed class ReturnSectionHandler(DiagnosisDbContext db, EvaluationReads reads, LookupReads lookups, TimeProvider clock) : ICommandHandler<ReturnSectionCommand, EvaluationDetails>
 {
     public async Task<Result<EvaluationDetails>> HandleAsync(ReturnSectionCommand command, CancellationToken ct = default)
     {
@@ -343,10 +349,37 @@ internal sealed class ReturnSectionHandler(DiagnosisDbContext db, EvaluationRead
         scope.Evaluation.ReturnSection(section, command.Reason.Trim());
         if (section.AssigneeId is { } assignee)
         {
+            Discipline d = (await lookups.DisciplinesAsync(ct))[section.DisciplineId];
             db.Outbox().Enqueue(new EvaluationSectionReturned(Guid.CreateVersion7(), clock.GetUtcNow(), scope.Evaluation.Id, scope.Evaluation.StudentId, assignee,
-                section.Discipline.ToString(), command.Reason.Trim()));
+                d.NameAr, d.NameEn, command.Reason.Trim()));
         }
 
+        await db.SaveChangesAsync(ct);
+        return await reads.DetailsAsync(scope, ct);
+    }
+}
+
+/// <summary>Q2: the supervisor moves this evaluation's weak-point line before approving it.</summary>
+internal sealed class SetEvaluationWeakBelowHandler(DiagnosisDbContext db, EvaluationReads reads) : ICommandHandler<SetEvaluationWeakBelowCommand, EvaluationDetails>
+{
+    public async Task<Result<EvaluationDetails>> HandleAsync(SetEvaluationWeakBelowCommand command, CancellationToken ct = default)
+    {
+        if (await reads.FindAsync(command.Id, ct) is not { Student.Rights.CanApprove: true } scope)
+        {
+            return DiagnosisErrors.EvaluationNotFound;
+        }
+
+        if (scope.Evaluation.IsLocked)
+        {
+            return DiagnosisErrors.EvaluationLocked;
+        }
+
+        if (!RatingSettings.Valid(command.WeakBelow))
+        {
+            return DiagnosisErrors.WeakBelowInvalid;
+        }
+
+        scope.Evaluation.SetWeakBelow(command.WeakBelow);
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(scope, ct);
     }
@@ -438,7 +471,7 @@ internal sealed class ApproveEvaluationHandler(DiagnosisDbContext db, Evaluation
 
         DateTimeOffset now = clock.GetUtcNow();
         e.Approve(visibility, access.UserId, now);
-        db.Outbox().Enqueue(new EvaluationApproved(Guid.CreateVersion7(), now, e.Id, e.StudentId, e.BranchId, e.Type.ToString(), visibility.ToString()));
+        db.Outbox().Enqueue(new EvaluationApproved(Guid.CreateVersion7(), now, e.Id, e.StudentId, e.BranchId, e.Purpose.ToString(), visibility.ToString()));
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(scope, ct);
     }
@@ -469,7 +502,8 @@ internal sealed class CancelEvaluationHandler(DiagnosisDbContext db, EvaluationR
     }
 }
 
-/// <summary>Previous → now per metric and the share at mastery per heading (A8).</summary>
+/// <summary>Previous → now per metric, and per skill area the share at or above each evaluation's weak-point line and
+/// the average score (A8).</summary>
 internal sealed class GetComparisonHandler(DiagnosisDbContext db, EvaluationReads reads) : IQueryHandler<GetComparisonQuery, EvaluationComparison>
 {
     public async Task<Result<EvaluationComparison>> HandleAsync(GetComparisonQuery query, CancellationToken ct = default)
@@ -483,24 +517,34 @@ internal sealed class GetComparisonHandler(DiagnosisDbContext db, EvaluationRead
         Dictionary<Guid, EvaluationItem> previous = e.PreviousEvaluationId is { } prev
             ? (await db.Items.AsNoTracking().Where(i => i.EvaluationId == prev && i.IsActive).ToListAsync(ct)).GroupBy(i => i.SkillId).ToDictionary(g => g.Key, g => g.First())
             : [];
+        int previousLine = e.PreviousEvaluationId is { } p0
+            ? await db.Evaluations.Where(x => x.Id == p0).Select(x => x.WeakBelow).SingleAsync(ct)
+            : e.WeakBelow;
         List<ComparisonRow> rows = [];
         foreach (EvaluationItem i in e.Items.Where(i => i.IsActive).OrderBy(i => i.HeadingNameEn).ThenBy(i => i.Sequence))
         {
             EvaluationItem? p = previous.GetValueOrDefault(i.SkillId);
-            rows.Add(new ComparisonRow(i.SkillId, i.NameAr, i.NameEn, i.HeadingId, i.HeadingNameAr, i.HeadingNameEn, p?.Staff?.Level, p?.Staff?.Number,
-                p?.AtMastery(p.Staff), i.Staff?.Level, i.Staff?.Number, i.AtMastery(i.Staff)));
+            rows.Add(new ComparisonRow(i.SkillId, i.NameAr, i.NameEn, i.HeadingId, i.HeadingNameAr, i.HeadingNameEn, p?.Staff?.Score, p?.Staff?.Number,
+                p?.Meets(p.Staff, previousLine), i.Staff?.Score, i.Staff?.Number, i.Meets(i.Staff, e.WeakBelow)));
         }
 
         List<HeadingShare> headings =
         [
             .. rows.GroupBy(r => r.HeadingId).Select(g => new HeadingShare(g.Key, g.First().HeadingNameAr, g.First().HeadingNameEn, g.Count(),
-                g.Count(r => r.PreviousAtMastery == true), g.Count(r => r.AtMastery == true))),
+                g.Count(r => r.PreviousAtMastery == true), g.Count(r => r.AtMastery == true), Average(g.Select(r => r.PreviousScore)),
+                Average(g.Select(r => r.Score)))),
         ];
         return new EvaluationComparison(e.Id, e.PreviousEvaluationId, rows, headings);
+
+        static decimal? Average(IEnumerable<int?> scores)
+        {
+            List<int> list = [.. scores.Where(s => s is not null).Select(s => s!.Value)];
+            return list.Count == 0 ? null : Math.Round((decimal)list.Average(), 1);
+        }
     }
 }
 
-internal sealed class MyEvaluationTasksHandler(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students)
+internal sealed class MyEvaluationTasksHandler(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, LookupReads lookups)
     : IQueryHandler<MyEvaluationTasksQuery, IReadOnlyList<EvaluationTask>>
 {
     public async Task<Result<IReadOnlyList<EvaluationTask>>> HandleAsync(MyEvaluationTasksQuery query, CancellationToken ct = default)
@@ -510,9 +554,11 @@ internal sealed class MyEvaluationTasksHandler(DiagnosisDbContext db, DiagnosisA
             return Result.Success<IReadOnlyList<EvaluationTask>>([]);
         }
 
-        List<Evaluation> open = await db.Evaluations.AsNoTracking().Include(e => e.Sections).Include(e => e.Items)
+        List<Evaluation> open = await db.Evaluations.AsNoTracking().Include(e => e.Sections).Include(e => e.Items).AsSplitQuery()
             .Where(e => e.Status == EvaluationStatus.InProgress && e.Sections.Any(s => s.AssigneeId == me && s.Status != SectionStatus.Submitted))
             .OrderBy(e => e.StartedAt).Take(200).ToListAsync(ct);
+        Dictionary<Guid, EvaluationType> types = await lookups.TypesAsync(ct);
+        Dictionary<Guid, Discipline> disciplines = await lookups.DisciplinesAsync(ct);
         var people = (await students.GetAsync(open.Select(e => e.StudentId).Distinct(), ct)).ToDictionary(s => s.Id);
         List<EvaluationTask> tasks = [];
         foreach (Evaluation e in open.Where(e => people.ContainsKey(e.StudentId)))
@@ -526,7 +572,9 @@ internal sealed class MyEvaluationTasksHandler(DiagnosisDbContext db, DiagnosisA
             foreach (EvaluationSection section in e.Sections.Where(x => x.AssigneeId == me && x.Status != SectionStatus.Submitted))
             {
                 List<EvaluationItem> items = [.. e.Items.Where(i => i.IsActive && i.SectionId == section.Id)];
-                tasks.Add(new EvaluationTask(e.Id, section.Id, e.StudentId, s.StudentNumber, s.FullNameAr, s.FullNameEn, e.Type.ToString(), section.Discipline.ToString(),
+                EvaluationType type = types[e.TypeId];
+                Discipline d = disciplines[section.DisciplineId];
+                tasks.Add(new EvaluationTask(e.Id, section.Id, e.StudentId, s.StudentNumber, s.FullNameAr, s.FullNameEn, type.NameAr, type.NameEn, d.NameAr, d.NameEn,
                     section.Status.ToString(), items.Count, items.Count(i => i.Staff is not null || i.Respondent == Respondent.Parent), e.StartedAt));
             }
         }

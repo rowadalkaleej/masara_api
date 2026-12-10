@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
+using Diagnosis.Application.Features.Lookups;
 using Diagnosis.Contracts.Records;
 using Diagnosis.Domain;
 using Diagnosis.Domain.Records;
@@ -14,21 +15,26 @@ using Students.Contracts;
 namespace Diagnosis.Application.Features.Records;
 
 /// <summary>The care team of a student per academic year (plan A4, R10).</summary>
-internal sealed class CareTeamReads(DiagnosisDbContext db, IUserDirectory users)
+internal sealed class CareTeamReads(DiagnosisDbContext db, IUserDirectory users, LookupReads lookups)
 {
     public async Task<IReadOnlyList<CareTeamMemberItem>> ListAsync(Guid studentId, Guid yearId, CancellationToken ct)
     {
         List<CareTeamMember> members = await db.CareTeam.AsNoTracking().Where(m => m.StudentId == studentId && m.AcademicYearId == yearId)
-            .OrderBy(m => m.Discipline).ThenBy(m => m.CreatedAt).ToListAsync(ct);
+            .OrderBy(m => m.CreatedAt).ToListAsync(ct);
         return await MapAsync(members, ct);
     }
 
     public async Task<IReadOnlyList<CareTeamMemberItem>> MapAsync(IReadOnlyList<CareTeamMember> members, CancellationToken ct)
     {
         var people = (await users.GetManyAsync(members.Select(m => m.UserId).Distinct(), ct)).ToDictionary(u => u.Id);
-        return [.. members.Select(m => new CareTeamMemberItem(
-            m.Id, m.StudentId, m.AcademicYearId, m.UserId, people.GetValueOrDefault(m.UserId)?.FullName, people.GetValueOrDefault(m.UserId)?.Email,
-            m.Discipline.ToString(), m.SubjectId, m.Role, m.CreatedAt))];
+        Dictionary<Guid, Discipline> disciplines = await lookups.DisciplinesAsync(ct);
+        return [.. members.OrderBy(m => disciplines[m.DisciplineId].Sequence).ThenBy(m => m.CreatedAt).Select(m =>
+        {
+            Discipline d = disciplines[m.DisciplineId];
+            return new CareTeamMemberItem(
+                m.Id, m.StudentId, m.AcademicYearId, m.UserId, people.GetValueOrDefault(m.UserId)?.FullName, people.GetValueOrDefault(m.UserId)?.Email,
+                d.Id, d.Code, d.NameAr, d.NameEn, m.SubjectId, m.Role, m.CreatedAt);
+        })];
     }
 }
 
@@ -58,7 +64,8 @@ internal sealed class AddCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisA
         }
 
         CareTeamMemberInput input = command.Input;
-        if (!Enums.TryParse(input.Discipline, out Discipline discipline) || (input.Role?.Length ?? 0) > CareTeamMember.RoleMaxLength)
+        if (await db.Disciplines.AsNoTracking().SingleOrDefaultAsync(d => d.Id == input.DisciplineId, ct) is not { IsActive: true } discipline
+            || (input.Role?.Length ?? 0) > CareTeamMember.RoleMaxLength)
         {
             return DiagnosisErrors.MemberInvalid;
         }
@@ -74,9 +81,9 @@ internal sealed class AddCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisA
             return DiagnosisErrors.MemberInvalid;
         }
 
-        Guid? subject = discipline == Discipline.SubjectTeacher ? input.SubjectId : null;
+        Guid? subject = discipline.NeedsSubject ? input.SubjectId : null;
         if (await db.CareTeam.AnyAsync(m => m.StudentId == command.StudentId && m.AcademicYearId == yearId && m.UserId == input.UserId
-            && m.Discipline == discipline && m.SubjectId == subject, ct))
+            && m.DisciplineId == discipline.Id && m.SubjectId == subject, ct))
         {
             return DiagnosisErrors.MemberDuplicate;
         }
@@ -150,16 +157,22 @@ internal sealed class FillCareTeamFromTeachingHandler(
         IReadOnlyList<GradeSubjectSummary> subjects = await education.GetGradeSubjectsAsync(enrolment.GradeId, program, on, ct);
         List<CareTeamMember> existing = await db.CareTeam.Where(m => m.StudentId == command.StudentId && m.AcademicYearId == enrolment.AcademicYearId).ToListAsync(ct);
         DateTimeOffset now = clock.GetUtcNow();
+        // The subject teachers' discipline: the first active one split per subject.
+        if (await db.Disciplines.AsNoTracking().Where(d => d.IsActive && d.NeedsSubject).OrderBy(d => d.Sequence).FirstOrDefaultAsync(ct) is not { } discipline)
+        {
+            return DiagnosisErrors.DisciplineMissing;
+        }
+
         foreach (GradeSubjectSummary subject in subjects)
         {
             foreach (TeachingAssignmentRef teacher in await teachers.GetTeachersOfAsync(student.BranchId, subject.GradeSubjectId, enrolment.GroupId, term.Id, ct))
             {
-                if (existing.Any(m => m.UserId == teacher.UserId && m.Discipline == Discipline.SubjectTeacher && m.SubjectId == subject.SubjectId))
+                if (existing.Any(m => m.UserId == teacher.UserId && m.DisciplineId == discipline.Id && m.SubjectId == subject.SubjectId))
                 {
                     continue;
                 }
 
-                var member = CareTeamMember.Create(command.StudentId, enrolment.AcademicYearId, teacher.UserId, Discipline.SubjectTeacher, subject.SubjectId, null, now);
+                var member = CareTeamMember.Create(command.StudentId, enrolment.AcademicYearId, teacher.UserId, discipline, subject.SubjectId, null, now);
                 existing.Add(member);
                 db.CareTeam.Add(member);
             }

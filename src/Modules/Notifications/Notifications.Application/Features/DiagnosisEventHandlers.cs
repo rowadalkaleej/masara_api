@@ -16,17 +16,6 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
     /// <summary>The permission of the people who confirm diagnoses in a branch (DX5).</summary>
     private const string Verify = "diagnosis.records.verify";
 
-    private static readonly Dictionary<string, (string Ar, string En)> Disciplines = new(StringComparer.Ordinal)
-    {
-        ["Psychology"] = ("النفسي", "psychology"),
-        ["SpeechLanguage"] = ("النطق والتخاطب", "speech and language"),
-        ["OccupationalTherapy"] = ("العلاج الوظيفي", "occupational therapy"),
-        ["PhysicalTherapy"] = ("العلاج الطبيعي", "physical therapy"),
-        ["SpecialEducation"] = ("التربية الخاصة", "special education"),
-        ["SubjectTeacher"] = ("معلم المادة", "subject teacher"),
-        ["Behaviour"] = ("السلوك", "behaviour"),
-    };
-
     public async Task SendAsync(IReadOnlyCollection<Guid> to, Guid studentId, string key, string link, CancellationToken ct,
         Action<Dictionary<string, string>>? more = null)
     {
@@ -63,11 +52,10 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
         }
     }
 
-    public static void Discipline(Dictionary<string, string> data, string discipline)
+    public static void Discipline(Dictionary<string, string> data, string nameAr, string nameEn)
     {
-        (string ar, string en) = Disciplines.GetValueOrDefault(discipline, (discipline, discipline));
-        data["disciplineAr"] = ar;
-        data["disciplineEn"] = en;
+        data["disciplineAr"] = nameAr;
+        data["disciplineEn"] = nameEn;
     }
 }
 
@@ -75,7 +63,7 @@ internal sealed class EvaluationSectionAssignedNotification(DiagnosisMessages me
 {
     public Task HandleAsync(EvaluationSectionAssigned e, CancellationToken ct) =>
         messages.SendAsync([e.AssigneeId], e.StudentId, K.EvaluationSectionAssigned, $"/diagnosis/evaluations/{e.EvaluationId}", ct,
-            data => DiagnosisMessages.Discipline(data, e.Discipline));
+            data => DiagnosisMessages.Discipline(data, e.DisciplineNameAr, e.DisciplineNameEn));
 }
 
 internal sealed class EvaluationSectionReturnedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<EvaluationSectionReturned>
@@ -83,7 +71,7 @@ internal sealed class EvaluationSectionReturnedNotification(DiagnosisMessages me
     public Task HandleAsync(EvaluationSectionReturned e, CancellationToken ct) =>
         messages.SendAsync([e.AssigneeId], e.StudentId, K.EvaluationSectionReturned, $"/diagnosis/evaluations/{e.EvaluationId}", ct, data =>
         {
-            DiagnosisMessages.Discipline(data, e.Discipline);
+            DiagnosisMessages.Discipline(data, e.DisciplineNameAr, e.DisciplineNameEn);
             data["reason"] = e.Reason;
         });
 }

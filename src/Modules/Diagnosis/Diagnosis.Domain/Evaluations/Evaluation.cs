@@ -2,18 +2,34 @@ using SharedKernel;
 
 namespace Diagnosis.Domain.Evaluations;
 
-/// <summary>A level of the item's scale, frozen when the item was added (the Catalog scale may change later).</summary>
-internal sealed record ScaleLevelSnapshot(int Value, string Code, string NameAr, string NameEn, bool MeetsMastery);
+/// <summary>An answer: a score of the 0–10 rating, a number for a quantity, or not assessed / not applicable, with a
+/// note.</summary>
+internal sealed record Answer(ResultState State, int? Score, decimal? Number, string? Note, Guid? By, DateTimeOffset At);
 
-/// <summary>An answer: a scale level, a number, or not assessed / not applicable, with a note.</summary>
-internal sealed record Answer(ResultState State, int? Level, decimal? Number, string? Note, Guid? By, DateTimeOffset At);
-
-/// <summary>What an item is built from (a metric resolved against the Catalog).</summary>
+/// <summary>What an item is built from (a metric resolved against the Catalog). <see cref="Unit"/> set = a quantity
+/// against the target <see cref="Threshold"/>; otherwise rated 0–10.</summary>
 internal sealed record ItemSource(
     Guid SkillId, int SkillRevision, string SkillCode, string NameAr, string NameEn, string? ObservableBehaviorAr, string? ObservableBehaviorEn,
-    Guid HeadingId, string HeadingNameAr, string HeadingNameEn, Guid? ScaleId, int? ScaleRevision, string? ScaleCode, IReadOnlyList<ScaleLevelSnapshot> Levels,
-    decimal? Threshold, bool HigherIsBetter, Respondent Respondent, bool Required, bool IsCore, IReadOnlyList<Guid> SourceDiagnosisIds, Discipline Discipline,
-    Guid? SubjectId);
+    Guid HeadingId, string HeadingNameAr, string HeadingNameEn, Guid? DomainId, string? Unit, decimal? Threshold, bool HigherIsBetter, Respondent Respondent,
+    bool Required, bool IsCore, IReadOnlyList<Guid> SourceDiagnosisIds, Guid DisciplineId, bool NeedsSubject, Guid? SubjectId);
+
+/// <summary>A number of the rating as it was when the evaluation started (<c>evaluation_rating_levels</c>): an approved
+/// evaluation never changes when the rating is edited later.</summary>
+internal sealed class EvaluationRatingLevel
+{
+    private EvaluationRatingLevel()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid EvaluationId { get; private set; }
+    public int Value { get; private set; }
+    public string MeaningAr { get; private set; } = null!;
+    public string MeaningEn { get; private set; } = null!;
+
+    public static EvaluationRatingLevel Create(int value, string meaningAr, string meaningEn) =>
+        new() { Id = Guid.CreateVersion7(), Value = value, MeaningAr = meaningAr, MeaningEn = meaningEn };
+}
 
 /// <summary>
 /// An evaluation of a student (R6): items = the core metrics plus the metrics of the student's open diagnoses, one per
@@ -27,6 +43,7 @@ internal sealed class Evaluation : IAuditable
 
     private readonly List<EvaluationSection> _sections = [];
     private readonly List<EvaluationItem> _items = [];
+    private readonly List<EvaluationRatingLevel> _rating = [];
 
     private Evaluation()
     {
@@ -36,8 +53,17 @@ internal sealed class Evaluation : IAuditable
     public Guid StudentId { get; private set; }
     public Guid BranchId { get; private set; }
     public Guid? AcademicYearId { get; private set; }
-    public EvaluationType Type { get; private set; }
+    public Guid TypeId { get; private set; }
+
+    /// <summary>The type's purpose, copied at start (a type's purpose never changes).</summary>
+    public EvaluationPurpose Purpose { get; private set; }
+
     public EvaluationStatus Status { get; private set; }
+
+    /// <summary>A staff score below this is a weak point (Q2): the default when started; the supervisor may change it
+    /// until approval.</summary>
+    public int WeakBelow { get; private set; }
+
     public Guid? PreviousEvaluationId { get; private set; }
     public string? Reason { get; private set; }
     public string? Summary { get; private set; }
@@ -52,27 +78,48 @@ internal sealed class Evaluation : IAuditable
 
     public IReadOnlyList<EvaluationSection> Sections => _sections;
     public IReadOnlyList<EvaluationItem> Items => _items;
+    public IReadOnlyList<EvaluationRatingLevel> Rating => [.. _rating.OrderBy(r => r.Value)];
 
     public bool IsLocked => Status is EvaluationStatus.Approved or EvaluationStatus.Cancelled;
 
     /// <summary>Parents answer their items until the evaluation is submitted (E1).</summary>
     public bool ParentQuestionnaireOpen => Status == EvaluationStatus.InProgress && _items.Any(i => i.IsActive && i.Respondent != Respondent.Staff);
 
-    public static Evaluation Start(Guid studentId, Guid branchId, Guid? yearId, EvaluationType type, Guid? previousId, string? reason, Guid? by, DateTimeOffset now) =>
-        new()
-        {
-            Id = Guid.CreateVersion7(), StudentId = studentId, BranchId = branchId, AcademicYearId = yearId, Type = type, Status = EvaluationStatus.InProgress,
-            PreviousEvaluationId = previousId, Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), StartedAt = now, StartedBy = by,
-            ParentVisibility = ParentVisibility.None,
-        };
-
-    public EvaluationSection SectionFor(Discipline discipline, Guid? subjectId)
+    public static Evaluation Start(
+        Guid studentId, Guid branchId, Guid? yearId, EvaluationType type, IEnumerable<RatingLevel> rating, int weakBelow, Guid? previousId, string? reason,
+        Guid? by, DateTimeOffset now)
     {
-        Guid? subject = discipline == Discipline.SubjectTeacher ? subjectId : null;
-        EvaluationSection? section = _sections.FirstOrDefault(s => s.Discipline == discipline && s.SubjectId == subject);
+        Evaluation evaluation = new()
+        {
+            Id = Guid.CreateVersion7(), StudentId = studentId, BranchId = branchId, AcademicYearId = yearId, TypeId = type.Id, Purpose = type.Purpose,
+            Status = EvaluationStatus.InProgress, WeakBelow = weakBelow, PreviousEvaluationId = previousId,
+            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), StartedAt = now, StartedBy = by, ParentVisibility = ParentVisibility.None,
+        };
+        evaluation._rating.AddRange(rating.Select(r => EvaluationRatingLevel.Create(r.Value, r.MeaningAr, r.MeaningEn)));
+        return evaluation;
+    }
+
+    /// <summary>Q2: the supervisor moves the weak-point line before approval; weak points of a submitted evaluation are
+    /// computed again.</summary>
+    public void SetWeakBelow(int weakBelow)
+    {
+        WeakBelow = weakBelow;
+        if (Status == EvaluationStatus.Submitted)
+        {
+            foreach (EvaluationItem item in _items.Where(i => i.IsActive))
+            {
+                item.ComputeWeak(WeakBelow);
+            }
+        }
+    }
+
+    public EvaluationSection SectionFor(Guid disciplineId, bool needsSubject, Guid? subjectId)
+    {
+        Guid? subject = needsSubject ? subjectId : null;
+        EvaluationSection? section = _sections.FirstOrDefault(s => s.DisciplineId == disciplineId && s.SubjectId == subject);
         if (section is null)
         {
-            section = EvaluationSection.Create(Id, discipline, subject);
+            section = EvaluationSection.Create(Id, disciplineId, subject);
             _sections.Add(section);
         }
 
@@ -87,7 +134,7 @@ internal sealed class Evaluation : IAuditable
             return null;
         }
 
-        EvaluationSection section = SectionFor(source.Discipline, source.SubjectId);
+        EvaluationSection section = SectionFor(source.DisciplineId, source.NeedsSubject, source.SubjectId);
         var item = EvaluationItem.Create(Id, section.Id, source, _items.Count + 1);
         _items.Add(item);
         if (section.Status == SectionStatus.Submitted)
@@ -116,7 +163,7 @@ internal sealed class Evaluation : IAuditable
         SubmittedAt = now;
         foreach (EvaluationItem item in _items.Where(i => i.IsActive))
         {
-            item.ComputeWeak();
+            item.ComputeWeak(WeakBelow);
         }
 
         return true;
@@ -163,7 +210,7 @@ internal sealed class EvaluationSection
 
     public Guid Id { get; private set; }
     public Guid EvaluationId { get; private set; }
-    public Discipline Discipline { get; private set; }
+    public Guid DisciplineId { get; private set; }
     public Guid? SubjectId { get; private set; }
     public Guid? AssigneeId { get; private set; }
     public SectionStatus Status { get; private set; }
@@ -173,8 +220,8 @@ internal sealed class EvaluationSection
     public DateTimeOffset? SubmittedAt { get; private set; }
     public Guid? SubmittedBy { get; private set; }
 
-    public static EvaluationSection Create(Guid evaluationId, Discipline discipline, Guid? subjectId) =>
-        new() { Id = Guid.CreateVersion7(), EvaluationId = evaluationId, Discipline = discipline, SubjectId = subjectId, Status = SectionStatus.Open };
+    public static EvaluationSection Create(Guid evaluationId, Guid disciplineId, Guid? subjectId) =>
+        new() { Id = Guid.CreateVersion7(), EvaluationId = evaluationId, DisciplineId = disciplineId, SubjectId = subjectId, Status = SectionStatus.Open };
 
     public void Assign(Guid? userId) => AssigneeId = userId;
 
@@ -201,9 +248,63 @@ internal sealed class EvaluationSection
     }
 }
 
+/// <summary>Which diagnosis (definition) an item comes from (<c>evaluation_item_sources</c>).</summary>
+internal sealed class EvaluationItemSource
+{
+    private EvaluationItemSource()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid ItemId { get; private set; }
+    public Guid DiagnosisId { get; private set; }
+
+    public static EvaluationItemSource Create(Guid diagnosisId) => new() { Id = Guid.CreateVersion7(), DiagnosisId = diagnosisId };
+}
+
+/// <summary>The staff's or the parent's answer to an item (<c>evaluation_item_answers</c>, one per respondent).</summary>
+internal sealed class EvaluationAnswer
+{
+    private EvaluationAnswer()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid ItemId { get; private set; }
+    public Respondent Respondent { get; private set; }
+    public ResultState State { get; private set; }
+    public int? Score { get; private set; }
+    public decimal? Number { get; private set; }
+    public string? Note { get; private set; }
+    public Guid? AnsweredBy { get; private set; }
+    public DateTimeOffset AnsweredAt { get; private set; }
+
+    public static EvaluationAnswer Create(Respondent respondent, Answer a) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(), Respondent = respondent, State = a.State, Score = a.Score, Number = a.Number, Note = a.Note, AnsweredBy = a.By,
+            AnsweredAt = a.At,
+        };
+
+    public void Set(Answer a)
+    {
+        State = a.State;
+        Score = a.Score;
+        Number = a.Number;
+        Note = a.Note;
+        AnsweredBy = a.By;
+        AnsweredAt = a.At;
+    }
+
+    public Answer ToAnswer() => new(State, Score, Number, Note, AnsweredBy, AnsweredAt);
+}
+
 internal sealed class EvaluationItem
 {
     public const int NoteMaxLength = 1000;
+
+    private readonly List<EvaluationItemSource> _sources = [];
+    private readonly List<EvaluationAnswer> _answers = [];
 
     private EvaluationItem()
     {
@@ -223,34 +324,40 @@ internal sealed class EvaluationItem
     public Guid HeadingId { get; private set; }
     public string HeadingNameAr { get; private set; } = null!;
     public string HeadingNameEn { get; private set; } = null!;
-    public Guid? ScaleId { get; private set; }
-    public int? ScaleRevision { get; private set; }
-    public string? ScaleCode { get; private set; }
-    public IReadOnlyList<ScaleLevelSnapshot> Levels { get; private set; } = [];
+    public Guid? DomainId { get; private set; }
+    public string? Unit { get; private set; }
     public decimal? Threshold { get; private set; }
     public bool HigherIsBetter { get; private set; }
     public Respondent Respondent { get; private set; }
     public bool Required { get; private set; }
     public bool IsCore { get; private set; }
-    public IReadOnlyList<Guid> SourceDiagnosisIds { get; private set; } = [];
     public bool IsActive { get; private set; }
     public string? RemovedReason { get; private set; }
-    public Answer? Staff { get; private set; }
-    public Answer? Parent { get; private set; }
     public bool IsWeak { get; private set; }
     public WeakPointDecision? Decision { get; private set; }
     public int? Priority { get; private set; }
     public string? DecisionNote { get; private set; }
 
-    public static EvaluationItem Create(Guid evaluationId, Guid sectionId, ItemSource s, int sequence) =>
-        new()
+    public IReadOnlyList<EvaluationItemSource> Sources => _sources;
+    public IReadOnlyList<EvaluationAnswer> Answers => _answers;
+    public IReadOnlyList<Guid> SourceDiagnosisIds => [.. _sources.Select(s => s.DiagnosisId)];
+    public bool IsQuantity => Unit is not null;
+    public Answer? Staff => _answers.FirstOrDefault(a => a.Respondent == Respondent.Staff)?.ToAnswer();
+    public Answer? Parent => _answers.FirstOrDefault(a => a.Respondent == Respondent.Parent)?.ToAnswer();
+
+    public static EvaluationItem Create(Guid evaluationId, Guid sectionId, ItemSource s, int sequence)
+    {
+        EvaluationItem item = new()
         {
             Id = Guid.CreateVersion7(), EvaluationId = evaluationId, SectionId = sectionId, Sequence = sequence, SkillId = s.SkillId, SkillRevision = s.SkillRevision,
             SkillCode = s.SkillCode, NameAr = s.NameAr, NameEn = s.NameEn, ObservableBehaviorAr = s.ObservableBehaviorAr, ObservableBehaviorEn = s.ObservableBehaviorEn,
-            HeadingId = s.HeadingId, HeadingNameAr = s.HeadingNameAr, HeadingNameEn = s.HeadingNameEn, ScaleId = s.ScaleId, ScaleRevision = s.ScaleRevision,
-            ScaleCode = s.ScaleCode, Levels = [.. s.Levels.OrderBy(l => l.Value)], Threshold = s.Threshold, HigherIsBetter = s.HigherIsBetter,
-            Respondent = s.Respondent, Required = s.Required, IsCore = s.IsCore, SourceDiagnosisIds = s.SourceDiagnosisIds, IsActive = true,
+            HeadingId = s.HeadingId, HeadingNameAr = s.HeadingNameAr, HeadingNameEn = s.HeadingNameEn, DomainId = s.DomainId,
+            Unit = string.IsNullOrWhiteSpace(s.Unit) ? null : s.Unit.Trim(), Threshold = string.IsNullOrWhiteSpace(s.Unit) ? null : s.Threshold,
+            HigherIsBetter = s.HigherIsBetter, Respondent = s.Respondent, Required = s.Required, IsCore = s.IsCore, IsActive = true,
         };
+        item._sources.AddRange(s.SourceDiagnosisIds.Distinct().Select(EvaluationItemSource.Create));
+        return item;
+    }
 
     public void Remove(string? reason)
     {
@@ -258,48 +365,28 @@ internal sealed class EvaluationItem
         RemovedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
     }
 
-    /// <summary>Whether an answer fits the item: a level of its scale, or a number for a numeric item.</summary>
-    public bool Fits(ResultState state, int? level, decimal? number) => state switch
+    /// <summary>Whether an answer fits the item: a score 0–10, or a number for a quantity.</summary>
+    public bool Fits(ResultState state, int? score, decimal? number) => state switch
     {
-        ResultState.Scored when ScaleId is not null => level is { } l && Levels.Any(x => x.Value == l) && number is null,
-        ResultState.Scored => number is not null && level is null,
-        _ => level is null && number is null,
+        ResultState.Scored when !IsQuantity => score is >= RatingLevel.Lowest and <= RatingLevel.Highest && number is null,
+        ResultState.Scored => number is not null && score is null,
+        _ => score is null && number is null,
     };
 
-    public void AnswerStaff(Answer? answer) => Staff = answer;
+    public void AnswerStaff(Answer? answer) => SetAnswer(Respondent.Staff, answer);
 
-    public void AnswerParent(Answer? answer) => Parent = answer;
+    public void AnswerParent(Answer? answer) => SetAnswer(Respondent.Parent, answer);
 
-    /// <summary>E9: the staff answer is below the scale's lowest mastery level (or on the wrong side of the numeric
-    /// threshold). The default decision is Add to IEP for the scale's lowest level, Monitor otherwise.</summary>
-    public void ComputeWeak()
+    /// <summary>Q2: a staff score below <paramref name="weakBelow"/> (or a quantity on the wrong side of its target) is a
+    /// weak point, by default added to the IEP.</summary>
+    public void ComputeWeak(int weakBelow)
     {
-        IsWeak = false;
-        if (Staff is not { State: ResultState.Scored } answer || Respondent == Respondent.Parent)
+        IsWeak = Staff is { State: ResultState.Scored } answer && Respondent != Respondent.Parent && Meets(answer, weakBelow) == false;
+        if (IsWeak)
         {
-            Decision = null;
-            return;
+            Decision ??= WeakPointDecision.AddToIep;
         }
-
-        if (ScaleId is not null && answer.Level is { } level)
-        {
-            int? mastery = Levels.Where(l => l.MeetsMastery).Select(l => (int?)l.Value).Min();
-            IsWeak = mastery is { } m && level < m;
-            if (IsWeak && Decision is null)
-            {
-                Decision = level == Levels.Min(l => l.Value) ? WeakPointDecision.AddToIep : WeakPointDecision.Monitor;
-            }
-        }
-        else if (Threshold is { } t && answer.Number is { } n)
-        {
-            IsWeak = HigherIsBetter ? n < t : n > t;
-            if (IsWeak && Decision is null)
-            {
-                Decision = WeakPointDecision.AddToIep;
-            }
-        }
-
-        if (!IsWeak)
+        else
         {
             Decision = null;
             Priority = null;
@@ -314,20 +401,40 @@ internal sealed class EvaluationItem
         DecisionNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
     }
 
-    /// <summary>Whether a scored answer meets mastery (for the comparison).</summary>
-    public bool? AtMastery(Answer? answer)
+    /// <summary>Whether a scored answer is at or above the line (or meets the quantity's target); null when not
+    /// scored.</summary>
+    public bool? Meets(Answer? answer, int weakBelow)
     {
         if (answer is not { State: ResultState.Scored })
         {
             return null;
         }
 
-        if (ScaleId is not null && answer.Level is { } level)
+        if (!IsQuantity)
         {
-            int? mastery = Levels.Where(l => l.MeetsMastery).Select(l => (int?)l.Value).Min();
-            return mastery is { } m ? level >= m : null;
+            return answer.Score is { } score ? score >= weakBelow : null;
         }
 
         return Threshold is { } t && answer.Number is { } n ? (HigherIsBetter ? n >= t : n <= t) : null;
+    }
+
+    private void SetAnswer(Respondent respondent, Answer? answer)
+    {
+        EvaluationAnswer? row = _answers.FirstOrDefault(a => a.Respondent == respondent);
+        if (answer is null)
+        {
+            if (row is not null)
+            {
+                _answers.Remove(row);
+            }
+        }
+        else if (row is null)
+        {
+            _answers.Add(EvaluationAnswer.Create(respondent, answer));
+        }
+        else
+        {
+            row.Set(answer);
+        }
     }
 }

@@ -5,183 +5,150 @@ using C = Catalog.Contracts.CatalogDefinitions;
 namespace Catalog.Infrastructure.Seeding;
 
 /// <summary>
-/// The starter evaluation metrics of the Diagnosis plan (plans/diagnosis/metrics.md): the headings the school's
-/// IEP sheet uses become skill categories (<c>EVH-…</c>) and the observable metrics under them become skills
-/// (<c>EV-…</c>). The Diagnosis module links them to diagnoses by code. Seeded unreviewed, with the other starter
-/// definitions, when <c>Seed:CatalogStarter</c> is true; specialists review and edit them.
+/// The standard evaluation items of the Diagnosis module (plans/diagnosis/revision-2.md, C4): skill areas
+/// (<c>EVA-…</c>) under the Catalog's developmental domains, and observable items (<c>EVS-…</c>) under them, written
+/// as what the student does. The Diagnosis module links them to the shared core and to diagnoses by code and rates
+/// them on its own 0–10 rating. Seeded unreviewed, with the other starter definitions, when
+/// <c>Seed:CatalogStarter</c> is true; specialists review and edit them.
 /// </summary>
 internal static class EvaluationMetricSeed
 {
-    /// <summary>Headings: code, domain, Arabic, English.</summary>
-    public static readonly (string Code, string Domain, string Ar, string En)[] Headings =
+    /// <summary>Skill areas: code, domain, Arabic, English.</summary>
+    public static readonly (string Code, string Domain, string Ar, string En)[] Areas =
     [
-        ("EVH-BEHAV", "BEH", "السلوك", "Behaviour"),
-        ("EVH-INTER", "SOC", "التفاعل", "Interaction"),
-        ("EVH-ATTN", "COG", "الانتباه", "Attention"),
-        ("EVH-VPER", "COG", "الإدراك البصري", "Visual perception"),
-        ("EVH-VCOM", "EL", "التواصل اللفظي", "Verbal communication"),
-        ("EVH-SELF", "ADP", "مساعدة الذات", "Self-help"),
-        ("EVH-ORAL", "EL", "أعضاء النطق", "Oral-motor"),
-        ("EVH-ARTIC", "EL", "مخارج الحروف", "Articulation"),
-        ("EVH-IMIT", "SOC", "التقليد", "Imitation"),
-        ("EVH-RECL", "RL", "اللغة الاستقبالية", "Receptive language"),
-        ("EVH-EXPL", "EL", "اللغة التعبيرية", "Expressive language"),
-        ("EVH-GMOT", "GM", "المهارات الحركية الكبيرة", "Gross motor"),
-        ("EVH-FMOT", "FM", "المهارات الحركية الدقيقة", "Fine motor"),
-        ("EVH-BAL", "GM", "التوازن", "Balance"),
-        ("EVH-SENS", "SNS", "المعالجة الحسية", "Sensory"),
-        ("EVH-PERC", "COG", "الإدراك والتركيز", "Perception and focus"),
-        ("EVH-EYE", "SOC", "التواصل البصري", "Eye contact"),
-        ("EVH-POST", "GM", "القوام", "Posture and body"),
-        ("EVH-WALK", "GM", "المشي والتنقل", "Walking and mobility"),
-        ("EVH-READ", "ACD", "القراءة", "Reading"),
-        ("EVH-WRIT", "ACD", "الكتابة", "Writing"),
-        ("EVH-MATH", "ACD", "الرياضيات", "Mathematics"),
-        ("EVH-ENG", "ACD", "اللغة الإنجليزية", "English"),
-        ("EVH-SOCS", "SOC", "المهارات الاجتماعية", "Social skills"),
-        ("EVH-FCOM", "FC", "التواصل الوظيفي", "Functional communication"),
-        ("EVH-EMOR", "EMO", "التنظيم الانفعالي", "Emotional regulation"),
-        ("EVH-COGN", "COG", "المفاهيم المعرفية", "Cognitive concepts"),
-        ("EVH-DLS", "ADP", "مهارات الحياة اليومية", "Daily living"),
-        ("EVH-WORK", "VOC", "عادات العمل", "Work habits"),
-        ("EVH-HEAR", "SNS", "المهارات السمعية", "Listening skills"),
-        ("EVH-VISN", "SNS", "المهارات البصرية واللمسية", "Vision and touch skills"),
+        ("EVA-COG-CON", "COG", "المفاهيم والتفكير", "Concepts and thinking"),
+        ("EVA-COG-ATT", "COG", "الانتباه والذاكرة", "Attention and memory"),
+        ("EVA-RL-UND", "RL", "فهم اللغة", "Understanding language"),
+        ("EVA-EL-LANG", "EL", "المفردات والجمل", "Words and sentences"),
+        ("EVA-EL-SPCH", "EL", "النطق والطلاقة", "Speech sounds and fluency"),
+        ("EVA-FC-USE", "FC", "التواصل اليومي", "Everyday communication"),
+        ("EVA-SOC-INT", "SOC", "التفاعل", "Interaction"),
+        ("EVA-SOC-PLAY", "SOC", "اللعب والتقليد", "Play and imitation"),
+        ("EVA-EMO-REG", "EMO", "المشاعر وضبط النفس", "Feelings and self-control"),
+        ("EVA-BEH-CLS", "BEH", "السلوك الصفي", "Classroom behaviour"),
+        ("EVA-FM-HAND", "FM", "مهارات اليد", "Hand skills"),
+        ("EVA-FM-PRE", "FM", "مهارات ما قبل الكتابة", "Pre-writing"),
+        ("EVA-GM-MOB", "GM", "التنقل", "Mobility"),
+        ("EVA-GM-BAL", "GM", "التوازن والقوام", "Balance and posture"),
+        ("EVA-GM-BALL", "GM", "مهارات الكرة", "Ball skills"),
+        ("EVA-ADP-SELF", "ADP", "العناية بالذات", "Self-care"),
+        ("EVA-ADP-SAFE", "ADP", "السلامة", "Safety"),
+        ("EVA-SNS-RESP", "SNS", "الاستجابة الحسية", "Sensory responses"),
+        ("EVA-SNS-VIS", "SNS", "البصر واللمس", "Seeing and touch"),
+        ("EVA-SNS-HEAR", "SNS", "السمع", "Listening"),
+        ("EVA-ACD-READ", "ACD", "القراءة", "Reading"),
+        ("EVA-ACD-WRIT", "ACD", "الكتابة", "Writing"),
+        ("EVA-ACD-MATH", "ACD", "الرياضيات", "Mathematics"),
+        ("EVA-VOC-WORK", "VOC", "عادات العمل", "Work habits"),
     ];
 
-    /// <summary>Metrics: code, heading, Arabic, English (written as observable behaviours).</summary>
-    public static readonly (string Code, string Heading, string Ar, string En)[] Metrics =
+    /// <summary>Items: code, skill area, Arabic, English.</summary>
+    public static readonly (string Code, string Area, string Ar, string En)[] Items =
     [
-        // Shared core.
-        ("EV-NAME", "EVH-RECL", "يستجيب لاسمه", "Responds to own name"),
-        ("EV-INS1", "EVH-RECL", "ينفذ تعليمات من خطوة واحدة", "Follows a one-step instruction"),
-        ("EV-NEEDS", "EVH-VCOM", "يعبّر عن احتياجاته الأساسية", "Expresses basic needs"),
-        ("EV-EYE", "EVH-EYE", "يحافظ على التواصل البصري أثناء التفاعل", "Keeps eye contact during interaction"),
-        ("EV-SEAT", "EVH-BEHAV", "يبقى في مقعده أثناء النشاط (١٠ دقائق)", "Stays seated during an activity (10 minutes)"),
-        ("EV-TOIL", "EVH-SELF", "يستخدم دورة المياه باستقلالية", "Uses the toilet independently"),
-        ("EV-FEED", "EVH-SELF", "يأكل بمفرده", "Feeds self"),
-        ("EV-PENC", "EVH-FMOT", "يمسك القلم بطريقة صحيحة", "Holds a pencil correctly"),
-        ("EV-STAIR", "EVH-GMOT", "يصعد الدرج ويهبطه", "Goes up and down stairs"),
+        // Standard core (revision-2.md C4, approved 2026-12-11).
+        ("EVS-MATCH", "EVA-COG-CON", "يطابق الأشياء والصور المتماثلة", "Matches identical objects and pictures"),
+        ("EVS-SORT", "EVA-COG-CON", "يصنّف الأشياء حسب اللون أو الشكل أو الحجم", "Sorts objects by colour, shape or size"),
+        ("EVS-ATTN5", "EVA-COG-ATT", "يركّز على نشاط يقوده الكبار مدة ٥ دقائق", "Keeps attention on an adult-led task for 5 minutes"),
+        ("EVS-RECALL3", "EVA-COG-ATT", "يتذكر ثلاثة أشياء بعد إخفائها", "Recalls three objects after they are hidden"),
+        ("EVS-PUZZ4", "EVA-COG-CON", "يُكمل لغزاً من ٤ قطع", "Completes a 4-piece puzzle"),
+        ("EVS-NAME", "EVA-RL-UND", "يستجيب لاسمه", "Responds to own name"),
+        ("EVS-INS1", "EVA-RL-UND", "ينفذ تعليمات من خطوة واحدة", "Follows a one-step instruction"),
+        ("EVS-INS2", "EVA-RL-UND", "ينفذ تعليمات من خطوتين", "Follows a two-step instruction"),
+        ("EVS-POINT", "EVA-RL-UND", "يشير إلى الأشياء المألوفة عند تسميتها", "Points to common objects when named"),
+        ("EVS-WHQ", "EVA-RL-UND", "يجيب عن أسئلة من/ماذا/أين البسيطة", "Answers simple who/what/where questions"),
+        ("EVS-NAMEO", "EVA-EL-LANG", "يسمّي الأشياء والصور المألوفة", "Names common objects and pictures"),
+        ("EVS-SENT3", "EVA-EL-LANG", "يستخدم جملاً من ثلاث كلمات أو أكثر", "Uses sentences of three words or more"),
+        ("EVS-SOUNDS", "EVA-EL-SPCH", "ينطق الأصوات المتوقعة لعمره بوضوح", "Produces age-expected speech sounds clearly"),
+        ("EVS-DESC", "EVA-EL-LANG", "يصف صورة أو حدثاً", "Describes a picture or an event"),
+        ("EVS-REQ", "EVA-FC-USE", "يطلب ما يريد (بالكلام أو الإشارة أو الصور)", "Requests wanted items (words, signs or pictures)"),
+        ("EVS-NEEDS", "EVA-FC-USE", "يعبّر عن احتياجاته الأساسية", "Expresses basic needs (hungry, toilet, pain)"),
+        ("EVS-REFUSE", "EVA-FC-USE", "يرفض أو يعترض بطريقة مقبولة", "Refuses or protests appropriately"),
+        ("EVS-EYE", "EVA-SOC-INT", "يحافظ على التواصل البصري أثناء التفاعل", "Keeps eye contact during interaction"),
+        ("EVS-TURN", "EVA-SOC-PLAY", "ينتظر دوره في اللعب", "Takes turns in a game"),
+        ("EVS-JOIN", "EVA-SOC-PLAY", "يشارك أقرانه في نشاط جماعي", "Joins peers in a shared activity"),
+        ("EVS-GREET", "EVA-SOC-INT", "يحيّي الأشخاص المألوفين", "Greets familiar people"),
+        ("EVS-IMIT", "EVA-SOC-PLAY", "يقلّد حركات الكبار", "Imitates an adult's actions"),
+        ("EVS-FEEL", "EVA-EMO-REG", "يسمّي المشاعر الأساسية", "Names basic feelings (happy, sad, angry)"),
+        ("EVS-CALM", "EVA-EMO-REG", "يهدأ خلال ٥ دقائق بمساعدة", "Calms down within 5 minutes with support"),
+        ("EVS-CHANGE", "EVA-EMO-REG", "يتقبّل التغيير في الروتين", "Accepts a change in routine"),
+        ("EVS-SEAT", "EVA-BEH-CLS", "يبقى في مقعده أثناء النشاط (١٠ دقائق)", "Stays seated during an activity (10 minutes)"),
+        ("EVS-RULES", "EVA-BEH-CLS", "يلتزم بقواعد الفصل", "Follows class rules"),
+        ("EVS-WAIT", "EVA-BEH-CLS", "ينتظر دون مقاطعة", "Waits without interrupting"),
+        ("EVS-EPIS", "EVA-BEH-CLS", "عدد نوبات السلوك المستهدف في اليوم", "Target behaviour episodes per day"),
+        ("EVS-GRASP", "EVA-FM-PRE", "يمسك القلم بمسكة وظيفية", "Holds a pencil with a functional grasp"),
+        ("EVS-COPY", "EVA-FM-PRE", "ينسخ خطاً ودائرة وعلامة +", "Copies a line, a circle and a cross"),
+        ("EVS-CUT", "EVA-FM-HAND", "يقص على خط مستقيم بالمقص", "Cuts along a straight line with scissors"),
+        ("EVS-SMALL", "EVA-FM-HAND", "يلتقط الأشياء الصغيرة ويضعها", "Picks up and places small objects"),
+        ("EVS-WALK10", "EVA-GM-MOB", "يمشي ١٠ أمتار دون مساعدة", "Walks 10 metres without support"),
+        ("EVS-STAIRS", "EVA-GM-MOB", "يصعد الدرج وينزله", "Goes up and down stairs"),
+        ("EVS-FOOT1", "EVA-GM-BAL", "يحافظ على توازنه على قدم واحدة ٣ ثوانٍ", "Keeps balance on one foot for 3 seconds"),
+        ("EVS-BALL", "EVA-GM-BALL", "يرمي كرة كبيرة ويلتقطها", "Throws and catches a large ball"),
+        ("EVS-POSTURE", "EVA-GM-BAL", "يحافظ على جلسة معتدلة أثناء النشاط", "Keeps an upright sitting posture during a task"),
+        ("EVS-TOILET", "EVA-ADP-SELF", "يستخدم دورة المياه باستقلالية", "Uses the toilet independently"),
+        ("EVS-FEED", "EVA-ADP-SELF", "يأكل ويشرب بمفرده", "Feeds self with a spoon and cup"),
+        ("EVS-DRESS", "EVA-ADP-SELF", "يلبس ملابسه ويخلعها", "Dresses and undresses"),
+        ("EVS-WASH", "EVA-ADP-SELF", "يغسل يديه ويجففهما", "Washes and dries hands"),
+        ("EVS-DANGER", "EVA-ADP-SAFE", "يدرك مصادر الخطر (الطريق، الحرارة، الغرباء)", "Recognises danger (road, heat, strangers)"),
+        ("EVS-TOLER", "EVA-SNS-RESP", "يتقبّل الأصوات والملامس اليومية", "Tolerates everyday sounds and textures"),
+        ("EVS-TRACK", "EVA-SNS-VIS", "يتتبع شيئاً متحركاً بعينيه", "Tracks a moving object with the eyes"),
+        ("EVS-MESSY", "EVA-SNS-RESP", "يشارك في أنشطة اللعب بالرمل والألوان", "Takes part in messy play (sand, paint)"),
+        ("EVS-READWD", "EVA-ACD-READ", "يقرأ كلمات مستوى صفه", "Reads grade-level words"),
+        ("EVS-RCOMP", "EVA-ACD-READ", "يفهم نصاً قصيراً مقروءاً", "Understands a short read text"),
+        ("EVS-WRITE", "EVA-ACD-WRIT", "يكتب الحروف والكلمات بشكل صحيح", "Writes letters and words correctly"),
+        ("EVS-NUM20", "EVA-ACD-MATH", "يعد ويتعرف على الأعداد حتى ٢٠", "Counts and recognises numbers to 20"),
+        ("EVS-ADD10", "EVA-ACD-MATH", "يجمع ويطرح ضمن ١٠", "Adds and subtracts within 10"),
+        ("EVS-WPM", "EVA-ACD-READ", "عدد الكلمات المقروءة صحيحاً في الدقيقة", "Words read correctly per minute"),
+        ("EVS-TASK3", "EVA-VOC-WORK", "يُكمل مهمة من ثلاث خطوات حتى النهاية", "Completes a three-step task to the end"),
+        ("EVS-ORG", "EVA-VOC-WORK", "ينظم أدواته وأغراضه", "Keeps own materials organised"),
 
-        // Autism.
-        ("EV-INIT", "EVH-INTER", "يبادر بالتفاعل مع الآخرين", "Starts interaction with others"),
-        ("EV-JATT", "EVH-SOCS", "يشارك في الانتباه المشترك (ينظر لما يُشار إليه)", "Shows joint attention (looks where pointed)"),
-        ("EV-TURN", "EVH-SOCS", "ينتظر دوره في لعبة", "Waits for turn in a game"),
-        ("EV-REQ", "EVH-FCOM", "يطلب ما يريده بالكلمة أو الصورة أو الإشارة", "Requests a wanted item with a word, picture or sign"),
-        ("EV-ANSQ", "EVH-VCOM", "يرد على سؤال بسيط (ما هذا؟)", "Answers a simple question (\"what is this?\")"),
-        ("EV-CHNG", "EVH-BEHAV", "يتقبل التغيير في الروتين", "Accepts a change in routine"),
-        ("EV-REP", "EVH-BEHAV", "يُكمل النشاط دون أن تعيقه السلوكيات النمطية", "Completes an activity without repetitive behaviour getting in the way"),
-        ("EV-SNDT", "EVH-SENS", "يتحمل الأصوات والملمس في الفصل", "Tolerates classroom sounds and textures"),
-        ("EV-CALM", "EVH-EMOR", "يهدأ بعد الانزعاج خلال ٥ دقائق", "Calms down within 5 minutes after upset"),
-        ("EV-MTCH", "EVH-VPER", "يطابق الصور المتشابهة", "Matches identical pictures"),
-
-        // Intellectual disability and global developmental delay.
-        ("EV-CLR", "EVH-COGN", "يميز الألوان الأساسية", "Identifies basic colours"),
-        ("EV-SORT", "EVH-PERC", "يصنف الأشياء حسب الفئة", "Sorts objects by category"),
-        ("EV-CNT10", "EVH-MATH", "يعد حتى ١٠", "Counts to 10"),
-        ("EV-NAMEL", "EVH-READ", "يتعرف على حروف اسمه", "Recognises the letters of own name"),
-        ("EV-DRESS", "EVH-SELF", "يلبس ملابسه ويخلعها", "Dresses and undresses"),
-        ("EV-WASH", "EVH-DLS", "يغسل يديه", "Washes hands"),
-        ("EV-SAFE", "EVH-DLS", "يتعرف على علامات الأمان (خطر، توقف)", "Recognises safety signs (danger, stop)"),
-        ("EV-GREET", "EVH-SOCS", "يحيّي الآخرين", "Greets others"),
-        ("EV-TASK3", "EVH-WORK", "يكمل مهمة من ثلاث خطوات", "Completes a three-step task"),
-
-        // Learning disabilities.
-        ("EV-LSND", "EVH-READ", "يميز أصوات الحروف", "Identifies letter sounds"),
-        ("EV-RDWD", "EVH-READ", "يقرأ كلمات الصف بدقة", "Reads grade-level words accurately"),
-        ("EV-RRATE", "EVH-READ", "سرعة القراءة (كلمة في الدقيقة)", "Reading rate (words per minute)"),
-        ("EV-RCOMP", "EVH-READ", "يفهم المقروء ويجيب عن أسئلته", "Understands a read passage and answers questions"),
-        ("EV-SPELL", "EVH-WRIT", "يكتب الكلمات إملائياً بشكل صحيح", "Spells words correctly"),
-        ("EV-ORGW", "EVH-WRIT", "يرتب الأفكار في جملة مكتوبة", "Organises ideas in a written sentence"),
-        ("EV-PLACE", "EVH-MATH", "يفهم القيمة المكانية", "Understands place value"),
-        ("EV-FACTS", "EVH-MATH", "يحفظ حقائق الجمع والطرح", "Recalls addition and subtraction facts"),
-        ("EV-WORDP", "EVH-MATH", "يحل مسألة لفظية", "Solves a word problem"),
-
-        // ADHD.
-        ("EV-ONTSK", "EVH-ATTN", "يركز على المهمة ١٠ دقائق", "Stays on task for 10 minutes"),
-        ("EV-NOINT", "EVH-BEHAV", "ينتظر دوره دون مقاطعة", "Waits without interrupting"),
-        ("EV-FINSH", "EVH-ATTN", "يكمل المهمة حتى النهاية", "Finishes a task"),
-        ("EV-ORGM", "EVH-WORK", "ينظم أدواته وواجباته", "Organises materials and homework"),
-        ("EV-INS2", "EVH-ATTN", "يتذكر تعليمات من خطوتين", "Remembers a two-step instruction"),
-        ("EV-IMPUL", "EVH-EMOR", "يتحكم في اندفاعه في اللعب", "Controls impulses in play"),
-
-        // Communication disorders.
-        ("EV-PNTP", "EVH-RECL", "يشير إلى الصورة المسماة", "Points to a named picture"),
-        ("EV-WHQ", "EVH-RECL", "يفهم أسئلة من؟ ماذا؟ أين؟", "Understands who, what, where questions"),
-        ("EV-SENT3", "EVH-EXPL", "يستخدم جملاً من ٣ كلمات", "Uses three-word sentences"),
-        ("EV-TSND", "EVH-ARTIC", "ينطق الأصوات المستهدفة في الكلمة", "Produces target sounds in words"),
-        ("EV-INTEL", "EVH-ARTIC", "وضوح الكلام لغير المألوفين (%)", "Speech intelligibility to unfamiliar listeners (%)"),
-        ("EV-FLU", "EVH-EXPL", "يتكلم بطلاقة دون تأتأة في المحادثة", "Speaks fluently in conversation"),
-        ("EV-CTURN", "EVH-EXPL", "يلتزم بالدور في المحادثة", "Takes turns in conversation"),
-
-        // Hearing impairment.
-        ("EV-DETS", "EVH-HEAR", "يكتشف وجود الصوت", "Detects sound"),
-        ("EV-DISS", "EVH-HEAR", "يميز بين صوتين مختلفين", "Discriminates between two sounds"),
-        ("EV-AUDW", "EVH-HEAR", "يتعرف على كلمات مألوفة بالسمع فقط", "Identifies familiar words by listening only"),
-        ("EV-SIGN", "EVH-FCOM", "يستخدم لغة الإشارة للتواصل", "Uses sign language to communicate"),
-        ("EV-LIP", "EVH-FCOM", "يقرأ الشفاه", "Lip-reads"),
-        ("EV-AID", "EVH-DLS", "يعتني بالسماعة أو القوقعة", "Cares for hearing aid or implant"),
-
-        // Visual impairment.
-        ("EV-TRACK", "EVH-EYE", "يتتبع الأشياء بصرياً", "Tracks objects visually"),
-        ("EV-BRL", "EVH-VISN", "يقرأ بالخط المكبر أو برايل", "Reads large print or Braille"),
-        ("EV-TOUCH", "EVH-VISN", "يتعرف على الأشياء باللمس", "Identifies objects by touch"),
-        ("EV-OM", "EVH-WALK", "يتنقل في المدرسة باستقلالية (التوجه والحركة)", "Moves around the school independently (orientation and mobility)"),
-        ("EV-CANE", "EVH-WALK", "يستخدم العصا البيضاء", "Uses the white cane"),
-
-        // Physical disabilities and cerebral palsy.
-        ("EV-SIT", "EVH-POST", "يجلس دون دعم", "Sits without support"),
-        ("EV-XFER", "EVH-WALK", "ينتقل من الكرسي وإليه", "Transfers to and from a chair"),
-        ("EV-WALK10", "EVH-WALK", "يمشي مسافة ١٠ أمتار", "Walks 10 metres"),
-        ("EV-SMALL", "EVH-FMOT", "يلتقط الأشياء الصغيرة", "Picks up small objects"),
-        ("EV-SCIS", "EVH-FMOT", "يستخدم المقص", "Uses scissors"),
-        ("EV-ADTOOL", "EVH-SELF", "يستخدم أداة الأكل المعدلة", "Uses an adapted eating tool"),
-
-        // Emotional and behavioural disorders.
-        ("EV-RULES", "EVH-BEHAV", "يلتزم بقواعد الفصل", "Follows class rules"),
-        ("EV-EPIS", "EVH-BEHAV", "عدد نوبات السلوك المستهدف في اليوم", "Target behaviour episodes per day (baseline)"),
-        ("EV-FEEL", "EVH-EMOR", "يعبّر عن مشاعره بالكلام", "Expresses feelings in words"),
-        ("EV-CORR", "EVH-EMOR", "يتقبل التصحيح دون انفعال", "Accepts correction without outburst"),
-        ("EV-COOP", "EVH-SOCS", "يتعاون مع زملائه في نشاط", "Cooperates with peers in an activity"),
-
-        // New items from the school's IEP sheet (breakdown E11).
-        ("EV-CALMS", "EVH-BEHAV", "يبقى هادئاً وفي مكانه أثناء النشاط", "Stays calm and seated during an activity"),
-        ("EV-JOIN", "EVH-BEHAV", "يشارك الآخرين في النشاط", "Joins others in activities"),
-        ("EV-ANGER", "EVH-BEHAV", "يتعامل مع الغضب دون إيذاء الآخرين", "Handles anger without hurting others"),
-        ("EV-SPEC", "EVH-INTER", "يستجيب عندما يبادر الأخصائي بالتفاعل", "Responds when the specialist starts interaction"),
-        ("EV-REFOC", "EVH-ATTN", "يعود إلى المهمة بعد التشتت", "Returns to the task after a distraction"),
-        ("EV-SHAPE", "EVH-VPER", "يجد شكلاً بين أشكال أخرى", "Finds a shape among others"),
-        ("EV-COPYD", "EVH-VPER", "ينسخ رسماً بسيطاً", "Copies a simple drawing"),
-        ("EV-ORALX", "EVH-ORAL", "لا يحتاج إلى تدريبات أعضاء النطق", "Does not need oral-motor exercises"),
-        ("EV-LIPS", "EVH-ORAL", "يقلد حركات الشفاه واللسان", "Imitates lip and tongue movements"),
-        ("EV-IMACT", "EVH-IMIT", "يقلد حركة", "Imitates an action"),
-        ("EV-IMSND", "EVH-IMIT", "يقلد صوتاً أو كلمة", "Imitates a sound or word"),
-        ("EV-NAMEO", "EVH-EXPL", "يسمي الأشياء المألوفة", "Names common objects"),
-        ("EV-JUMP", "EVH-GMOT", "يقفز بالقدمين معاً", "Jumps with both feet"),
-        ("EV-BALL", "EVH-GMOT", "يرمي الكرة ويلتقطها", "Throws and catches a ball"),
-        ("EV-FOOT1", "EVH-BAL", "يقف على قدم واحدة ٥ ثوانٍ", "Stands on one foot for 5 seconds"),
-        ("EV-LINE", "EVH-BAL", "يمشي على خط مستقيم", "Walks along a line"),
-        ("EV-SENSIN", "EVH-SENS", "يتحمل المثيرات الحسية في الفصل", "Tolerates sensory input in class"),
-        ("EV-PUZZ", "EVH-PERC", "يكمل لغزاً بسيطاً (بزل)", "Completes a simple puzzle"),
-        ("EV-DEFRM", "EVH-POST", "سلامة القوام من التشوهات", "Body posture free of deformities"),
-        ("EV-RUN", "EVH-WALK", "يجري دون أن يسقط", "Runs without falling"),
-        ("EV-WLTR", "EVH-WRIT", "يكتب الحروف بشكل صحيح", "Writes letters correctly"),
-        ("EV-ENLTR", "EVH-ENG", "يتعرف على الحروف الإنجليزية", "Recognises English letters"),
-        ("EV-ENWD", "EVH-ENG", "يقرأ كلمات إنجليزية بسيطة", "Reads simple English words"),
-        ("EV-ENQ", "EVH-ENG", "يجيب عن سؤال بسيط بالإنجليزية", "Answers a simple question in English"),
+        // Extra items linked to diagnoses (plans/diagnosis/metrics.md, rated on the 0–10 rating).
+        ("EVS-INIT", "EVA-SOC-INT", "يبادر بالتفاعل مع الآخرين", "Starts interaction with others"),
+        ("EVS-JATT", "EVA-SOC-INT", "ينظر إلى ما يُشار إليه (الانتباه المشترك)", "Looks where an adult points (joint attention)"),
+        ("EVS-REP", "EVA-BEH-CLS", "يُكمل النشاط دون أن تعيقه السلوكيات النمطية", "Completes an activity without repetitive behaviour getting in the way"),
+        ("EVS-COLOUR", "EVA-COG-CON", "يميز الألوان الأساسية", "Identifies basic colours"),
+        ("EVS-OWNNAME", "EVA-ACD-READ", "يتعرف على حروف اسمه", "Recognises the letters of own name"),
+        ("EVS-SIGNS", "EVA-ADP-SAFE", "يتعرف على علامات الأمان (خطر، توقف)", "Recognises safety signs (danger, stop)"),
+        ("EVS-LSND", "EVA-ACD-READ", "يميز أصوات الحروف", "Identifies letter sounds"),
+        ("EVS-SPELL", "EVA-ACD-WRIT", "يكتب الكلمات إملائياً بشكل صحيح", "Spells words correctly"),
+        ("EVS-ORGW", "EVA-ACD-WRIT", "يرتب الأفكار في جملة مكتوبة", "Organises ideas in a written sentence"),
+        ("EVS-PLACE", "EVA-ACD-MATH", "يفهم القيمة المكانية", "Understands place value"),
+        ("EVS-FACTS", "EVA-ACD-MATH", "يتذكر حقائق الجمع والطرح", "Recalls addition and subtraction facts"),
+        ("EVS-WORDP", "EVA-ACD-MATH", "يحل مسألة لفظية", "Solves a word problem"),
+        ("EVS-ONTASK", "EVA-COG-ATT", "يركز على المهمة ١٠ دقائق", "Stays on task for 10 minutes"),
+        ("EVS-FINISH", "EVA-COG-ATT", "يكمل المهمة حتى النهاية", "Finishes a task"),
+        ("EVS-IMPULSE", "EVA-EMO-REG", "يتحكم في اندفاعه أثناء اللعب", "Controls impulses in play"),
+        ("EVS-FLUENT", "EVA-EL-SPCH", "يتكلم بطلاقة في المحادثة", "Speaks fluently in conversation"),
+        ("EVS-INTEL", "EVA-EL-SPCH", "وضوح الكلام لغير المألوفين", "Speech intelligibility to unfamiliar listeners"),
+        ("EVS-CTURN", "EVA-EL-LANG", "يلتزم بالدور في المحادثة", "Takes turns in conversation"),
+        ("EVS-DETECT", "EVA-SNS-HEAR", "يكتشف وجود الصوت", "Detects sound"),
+        ("EVS-DISCRIM", "EVA-SNS-HEAR", "يميز بين صوتين مختلفين", "Tells two different sounds apart"),
+        ("EVS-AUDWD", "EVA-SNS-HEAR", "يتعرف على كلمات مألوفة بالسمع فقط", "Identifies familiar words by listening only"),
+        ("EVS-SIGNLANG", "EVA-FC-USE", "يستخدم لغة الإشارة للتواصل", "Uses sign language to communicate"),
+        ("EVS-LIPREAD", "EVA-FC-USE", "يقرأ الشفاه", "Lip-reads"),
+        ("EVS-AIDCARE", "EVA-ADP-SELF", "يعتني بالسماعة أو القوقعة", "Cares for own hearing aid or implant"),
+        ("EVS-BRAILLE", "EVA-SNS-VIS", "يقرأ بالخط المكبر أو برايل", "Reads large print or Braille"),
+        ("EVS-TOUCHID", "EVA-SNS-VIS", "يتعرف على الأشياء باللمس", "Identifies objects by touch"),
+        ("EVS-OM", "EVA-GM-MOB", "يتنقل في المدرسة باستقلالية", "Moves around the school independently"),
+        ("EVS-CANE", "EVA-GM-MOB", "يستخدم العصا البيضاء", "Uses the white cane"),
+        ("EVS-SIT", "EVA-GM-BAL", "يجلس دون دعم", "Sits without support"),
+        ("EVS-TRANSFER", "EVA-GM-MOB", "ينتقل من الكرسي وإليه", "Transfers to and from a chair"),
+        ("EVS-ADTOOL", "EVA-ADP-SELF", "يستخدم أداة الأكل المعدلة", "Uses an adapted eating tool"),
+        ("EVS-ACCEPTC", "EVA-EMO-REG", "يتقبل التصحيح بهدوء", "Accepts correction calmly"),
+        ("EVS-COOP", "EVA-SOC-PLAY", "يتعاون مع زملائه في نشاط", "Cooperates with peers in an activity"),
     ];
 
     public static void AddTo(List<SeedDefinition> items)
     {
-        foreach ((string code, string domain, string ar, string en) in Headings)
+        foreach ((string code, string domain, string ar, string en) in Areas)
         {
             items.Add(new(C.SkillCategory, code, ar, en) { Parent = domain, ParentType = C.Domain });
         }
 
-        foreach ((string code, string heading, string ar, string en) in Metrics)
+        foreach ((string code, string area, string ar, string en) in Items)
         {
             items.Add(new(C.Skill, code, ar, en)
             {
-                Parent = heading,
+                Parent = area,
                 ParentType = C.SkillCategory,
                 Attributes = new JsonObject { ["observableBehavior"] = new JsonObject { ["ar"] = ar, ["en"] = en } },
             });

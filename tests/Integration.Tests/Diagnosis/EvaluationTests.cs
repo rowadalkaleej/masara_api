@@ -22,14 +22,28 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
         return text.Length == 0 ? default : JsonElement.Parse(text);
     }
 
+    /// <summary>Seeded discipline codes by the names the tests use.</summary>
+    private static readonly Dictionary<string, string> Codes = new()
+    {
+        ["Psychology"] = "PSY", ["SpeechLanguage"] = "SLT", ["SpecialEducation"] = "SPED", ["SubjectTeacher"] = "SUBJ",
+    };
+
     private static JsonElement Section(JsonElement evaluation, string discipline) =>
-        evaluation.GetProperty("sections").EnumerateArray().Single(s => s.GetProperty("discipline").GetString() == discipline);
+        evaluation.GetProperty("sections").EnumerateArray().Single(s => s.GetProperty("disciplineCode").GetString() == Codes[discipline]);
+
+    /// <summary>Starts an evaluation of a seeded type (INITIAL, PERIODIC, FINAL).</summary>
+    internal static async Task<JsonElement> StartAsync(HttpClient client, Guid student, string type, HttpStatusCode expected = HttpStatusCode.Created)
+    {
+        JsonElement types = await SendAsync(client, HttpMethod.Get, $"{Dx}/evaluation-types", null);
+        Guid typeId = types.EnumerateArray().Single(t => t.GetProperty("code").GetString() == type).GetProperty("id").GetGuid();
+        return await SendAsync(client, HttpMethod.Post, $"{Dx}/students/{student}/evaluations", new { typeId }, expected);
+    }
 
     private static JsonElement Item(JsonElement evaluation, Guid skill) =>
         evaluation.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("skillId").GetGuid() == skill);
 
-    private static object Answer(JsonElement item, int? level, string state = "Scored") =>
-        new { itemId = Id(item), resultState = state, level = state == "Scored" ? level : null };
+    private static object Answer(JsonElement item, int? score, string state = "Scored") =>
+        new { itemId = Id(item), resultState = state, score = state == "Scored" ? score : null };
 
     /// <summary>Waits for the outbox to deliver an in-app notification with this template to the client's user.</summary>
     private async Task<JsonElement> NotifiedAsync(HttpClient client, string templateKey)
@@ -61,8 +75,8 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
         await StudentDiagnosisTests.ConfirmedAsync(ahmed, w.StudentA, w.Asd);
         await StudentDiagnosisTests.ConfirmedAsync(ahmed, w.StudentA, w.Adhd);
         JsonElement candidates = await SendAsync(ahmed, HttpMethod.Get, $"{Dx}/students/{w.StudentA}/care-team/candidates?search=mohamed", null);
-        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = candidates[0].GetProperty("userId").GetGuid(), discipline = "Psychology" });
-        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = w.School.Noura, discipline = "SubjectTeacher" });
+        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = candidates[0].GetProperty("userId").GetGuid(), disciplineId = w.Metrics.Discipline("Psychology") });
+        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = w.School.Noura, disciplineId = w.Metrics.Discipline("SubjectTeacher") });
         HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
         HttpClient noura = await w.School.NouraAsync(Factory, Riyadh);
         return (w, ahmed, mohamed, noura);
@@ -77,9 +91,9 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
         using (noura)
         {
             // Periodic needs an approved evaluation before it.
-            await SendAsync(ahmed, HttpMethod.Post, $"{Dx}/students/{w.StudentA}/evaluations", new { type = "Periodic" }, HttpStatusCode.BadRequest);
-            JsonElement e = await SendAsync(ahmed, HttpMethod.Post, $"{Dx}/students/{w.StudentA}/evaluations", new { type = "Initial" }, HttpStatusCode.Created);
-            await SendAsync(ahmed, HttpMethod.Post, $"{Dx}/students/{w.StudentA}/evaluations", new { type = "Initial" }, HttpStatusCode.Conflict);
+            await StartAsync(ahmed, w.StudentA, "PERIODIC", HttpStatusCode.BadRequest);
+            JsonElement e = await StartAsync(ahmed, w.StudentA, "INITIAL");
+            await StartAsync(ahmed, w.StudentA, "INITIAL", HttpStatusCode.Conflict);
             Guid id = Id(e);
 
             // Core + both diagnoses, the shared metric once (from both), sections per discipline, assignees from the care team.
@@ -88,7 +102,10 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             Assert.Equal(2, shared.GetProperty("sourceDiagnosisIds").GetArrayLength());
             Assert.True(Item(e, w.Metrics.Skills[3]).GetProperty("isCore").GetBoolean());
             Assert.Equal(4, e.GetProperty("sections").GetArrayLength());
-            Assert.Equal("Psychology", Section(e, "Psychology").GetProperty("discipline").GetString());
+            Assert.Equal("Psychology", Section(e, "Psychology").GetProperty("disciplineNameEn").GetString());
+            Assert.Equal("Initial", e.GetProperty("purpose").GetString());
+            Assert.Equal(7, e.GetProperty("weakBelow").GetInt32());
+            Assert.Equal(11, e.GetProperty("rating").GetArrayLength());
             Assert.Equal(w.School.Noura, Section(e, "SubjectTeacher").GetProperty("assigneeId").GetGuid());
             Assert.True(e.GetProperty("parentQuestionnaireOpen").GetBoolean());
 
@@ -105,14 +122,14 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
 
             // Mohamed fills and submits psychology; Noura may not fill his section; a submitted section is closed to him.
             Guid psychology = Id(Section(e, "Psychology"));
-            await SendAsync(noura, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 1) } }, HttpStatusCode.Forbidden);
+            await SendAsync(noura, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 2) } }, HttpStatusCode.Forbidden);
             await SendAsync(mohamed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{psychology}/submit", null, HttpStatusCode.Conflict);
-            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 7) } }, HttpStatusCode.BadRequest);
-            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 1) } });
+            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 11) } }, HttpStatusCode.BadRequest);
+            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 2) } });
             JsonElement submitted = await SendAsync(mohamed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{psychology}/submit", null);
             Assert.Equal("Skill 2", Section(submitted, "Psychology").GetProperty("weaknesses").GetString() is { } weak && weak.Contains("مهارة 2", StringComparison.Ordinal)
                 ? "Skill 2" : "missing");
-            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 3) } }, HttpStatusCode.Conflict);
+            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 5) } }, HttpStatusCode.Conflict);
 
             // My tasks: Noura has the subject teacher section.
             JsonElement tasks = await SendAsync(noura, HttpMethod.Get, $"{Evaluations}/my-tasks", null);
@@ -124,16 +141,16 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             Assert.Equal("Returned", Section(returned, "Psychology").GetProperty("status").GetString());
             JsonElement told = await NotifiedAsync(mohamed, "diagnosis.section_returned");
             Assert.Contains("Check the score", told.GetProperty("bodyEn").GetString(), StringComparison.Ordinal);
-            Assert.Contains("psychology", told.GetProperty("bodyEn").GetString(), StringComparison.Ordinal);
-            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 1) } });
+            Assert.Contains("psychology", told.GetProperty("bodyEn").GetString(), StringComparison.OrdinalIgnoreCase);
+            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{psychology}", new { answers = new[] { Answer(shared, 2) } });
             await SendAsync(mohamed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{psychology}/submit", null);
 
-            // The other sections: Noura (medium), the supervisor fills the unassigned ones.
+            // The other sections: Noura (5), the supervisor fills the unassigned ones.
             Guid subject = Id(Section(e, "SubjectTeacher"));
-            await SendAsync(noura, HttpMethod.Put, $"{Evaluations}/{id}/sections/{subject}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[2]), 2) } });
+            await SendAsync(noura, HttpMethod.Put, $"{Evaluations}/{id}/sections/{subject}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[2]), 5) } });
             await SendAsync(noura, HttpMethod.Post, $"{Evaluations}/{id}/sections/{subject}/submit", null);
             Guid speech = Id(Section(e, "SpeechLanguage"));
-            await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{speech}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[0]), 3) } });
+            await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{speech}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[0]), 9) } });
             await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{speech}/submit", null);
             await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/approve", new { parentVisibility = "Summary" }, HttpStatusCode.Conflict);
             Guid core = Id(Section(e, "SpecialEducation"));
@@ -141,9 +158,9 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             JsonElement all = await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{core}/submit", null);
             Assert.Equal("Submitted", all.GetProperty("status").GetString());
 
-            // Weak points (E9): lowest level → Add to IEP, other levels below mastery → Monitor; good and not assessed are not weak.
+            // Weak points: a score below the line (7) → Add to IEP by default; 9 and not assessed are not weak.
             Assert.Equal("AddToIep", Item(all, w.Metrics.Skills[1]).GetProperty("decision").GetString());
-            Assert.Equal("Monitor", Item(all, w.Metrics.Skills[2]).GetProperty("decision").GetString());
+            Assert.Equal("AddToIep", Item(all, w.Metrics.Skills[2]).GetProperty("decision").GetString());
             Assert.False(Item(all, w.Metrics.Skills[0]).GetProperty("isWeak").GetBoolean());
             Assert.False(Item(all, w.Metrics.Skills[3]).GetProperty("isWeak").GetBoolean());
 
@@ -162,15 +179,61 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{core}/return", new { reason = "x" }, HttpStatusCode.Conflict);
 
             // A periodic evaluation links the approved one; the comparison shows previous → now.
-            JsonElement periodic = await SendAsync(ahmed, HttpMethod.Post, $"{Dx}/students/{w.StudentA}/evaluations", new { type = "Periodic" }, HttpStatusCode.Created);
+            JsonElement periodic = await StartAsync(ahmed, w.StudentA, "PERIODIC");
             Assert.Equal(id, periodic.GetProperty("previousEvaluationId").GetGuid());
-            Assert.Equal(1, Item(periodic, w.Metrics.Skills[1]).GetProperty("previousLevel").GetInt32());
+            Assert.Equal(2, Item(periodic, w.Metrics.Skills[1]).GetProperty("previousScore").GetInt32());
             JsonElement comparison = await SendAsync(ahmed, HttpMethod.Get, $"{Evaluations}/{Id(periodic)}/comparison", null);
             Assert.Equal(4, comparison.GetProperty("rows").GetArrayLength());
             Assert.Equal(1, comparison.GetProperty("headings")[0].GetProperty("previousAtMastery").GetInt32());
+            Assert.Equal(5.3m, comparison.GetProperty("headings")[0].GetProperty("previousAverage").GetDecimal());
 
             // A teacher of another group cannot open it.
             Assert.Equal(HttpStatusCode.NotFound, (await noura.GetAsync(TestApi.Url($"{Dx}/students/{w.StudentB}/evaluations"))).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task WeakLine_IsCopiedOnStart_AndTheSupervisorMovesItPerEvaluation()
+    {
+        (DxWorld w, HttpClient ahmed, HttpClient mohamed, HttpClient noura) = await SetUpAsync();
+        using (ahmed)
+        using (mohamed)
+        using (noura)
+        {
+            JsonElement e = await StartAsync(ahmed, w.StudentA, "INITIAL");
+            Guid id = Id(e);
+
+            // A later change of the rating or of the default line does not touch the started evaluation.
+            object[] levels = [.. Enumerable.Range(0, 11).Select(v => new { value = v, meaningAr = $"جديد {v}", meaningEn = $"New {v}" })];
+            await SendAsync(ahmed, HttpMethod.Put, $"{Dx}/rating/levels", new { levels });
+            await SendAsync(ahmed, HttpMethod.Put, $"{Dx}/rating/weak-below", new { weakBelow = 5 });
+            JsonElement same = await SendAsync(ahmed, HttpMethod.Get, $"{Evaluations}/{id}", null);
+            Assert.Equal(7, same.GetProperty("weakBelow").GetInt32());
+            Assert.NotEqual("New 0", same.GetProperty("rating")[0].GetProperty("meaningEn").GetString());
+
+            foreach ((string discipline, int skill, int score) in new[] { ("SpeechLanguage", 0, 9), ("Psychology", 1, 6), ("SubjectTeacher", 2, 4), ("SpecialEducation", 3, 10) })
+            {
+                Guid section = Id(Section(e, discipline));
+                await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/sections/{section}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[skill]), score) } });
+                await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/sections/{section}/submit", null);
+            }
+
+            JsonElement before = await SendAsync(ahmed, HttpMethod.Get, $"{Evaluations}/{id}", null);
+            Assert.True(Item(before, w.Metrics.Skills[1]).GetProperty("isWeak").GetBoolean());
+            Assert.True(Item(before, w.Metrics.Skills[2]).GetProperty("isWeak").GetBoolean());
+
+            // Only the approver moves the line, from 1 to 10; weak points follow it.
+            await SendAsync(mohamed, HttpMethod.Put, $"{Evaluations}/{id}/weak-below", new { weakBelow = 6 }, HttpStatusCode.NotFound);
+            await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/weak-below", new { weakBelow = 0 }, HttpStatusCode.BadRequest);
+            JsonElement after = await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/weak-below", new { weakBelow = 6 });
+            Assert.False(Item(after, w.Metrics.Skills[1]).GetProperty("isWeak").GetBoolean());
+            Assert.True(Item(after, w.Metrics.Skills[2]).GetProperty("isWeak").GetBoolean());
+            JsonElement domain = after.GetProperty("domains")[0];
+            Assert.Equal(4, domain.GetProperty("rated").GetInt32());
+            Assert.Equal(1, domain.GetProperty("weak").GetInt32());
+
+            await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{id}/approve", new { parentVisibility = "None" });
+            await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{id}/weak-below", new { weakBelow = 7 }, HttpStatusCode.Conflict);
         }
     }
 
@@ -198,7 +261,7 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
         using (noura)
         {
             using HttpClient father = await FatherAsync("1700000001");
-            JsonElement e = await SendAsync(ahmed, HttpMethod.Post, $"{Dx}/students/{w.StudentA}/evaluations", new { type = "Initial" }, HttpStatusCode.Created);
+            JsonElement e = await StartAsync(ahmed, w.StudentA, "INITIAL");
             string mine = $"{Dx}/my-children/{w.StudentA}";
             Assert.Equal($"/my-children/{w.StudentA}", (await NotifiedAsync(father, "diagnosis.parent_questionnaire")).GetProperty("link").GetString());
 
@@ -209,26 +272,26 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
             Assert.Single(items.EnumerateArray());
             Guid parentItem = items[0].GetProperty("itemId").GetGuid();
             await SendAsync(father, HttpMethod.Put, $"{mine}/questionnaires/{Id(e)}",
-                new { answers = new[] { new { itemId = Id(Item(e, w.Metrics.Skills[1])), resultState = "Scored", level = 1 } } }, HttpStatusCode.NotFound);
-            await SendAsync(father, HttpMethod.Put, $"{mine}/questionnaires/{Id(e)}", new { answers = new[] { new { itemId = parentItem, resultState = "Scored", level = 1 } } });
+                new { answers = new[] { new { itemId = Id(Item(e, w.Metrics.Skills[1])), resultState = "Scored", score = 2 } } }, HttpStatusCode.NotFound);
+            await SendAsync(father, HttpMethod.Put, $"{mine}/questionnaires/{Id(e)}", new { answers = new[] { new { itemId = parentItem, resultState = "Scored", score = 2 } } });
 
             // Staff see the parent's answer; it does not make a weak point.
             JsonElement seen = await SendAsync(ahmed, HttpMethod.Get, $"{Evaluations}/{Id(e)}", null);
-            Assert.Equal(1, Item(seen, w.Metrics.Skills[0]).GetProperty("parent").GetProperty("level").GetInt32());
+            Assert.Equal(2, Item(seen, w.Metrics.Skills[0]).GetProperty("parent").GetProperty("score").GetInt32());
 
             // Another child is not his.
             Assert.Equal(HttpStatusCode.NotFound, (await father.GetAsync(TestApi.Url($"{Dx}/my-children/{w.StudentB}/diagnoses"))).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await noura.GetAsync(TestApi.Url($"{mine}/diagnoses"))).StatusCode);
 
             // Finish: everything good except the shared metric (weak). Visibility Summary hides the points.
-            foreach ((string discipline, int skill, int level) in new[] { ("SpeechLanguage", 0, 3), ("Psychology", 1, 1), ("SubjectTeacher", 2, 3), ("SpecialEducation", 3, 3) })
+            foreach ((string discipline, int skill, int level) in new[] { ("SpeechLanguage", 0, 9), ("Psychology", 1, 2), ("SubjectTeacher", 2, 9), ("SpecialEducation", 3, 10) })
             {
                 Guid section = Id(Section(e, discipline));
                 await SendAsync(ahmed, HttpMethod.Put, $"{Evaluations}/{Id(e)}/sections/{section}", new { answers = new[] { Answer(Item(e, w.Metrics.Skills[skill]), level) } });
                 await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{Id(e)}/sections/{section}/submit", null);
             }
 
-            await SendAsync(father, HttpMethod.Put, $"{mine}/questionnaires/{Id(e)}", new { answers = new[] { new { itemId = parentItem, resultState = "Scored", level = 2 } } },
+            await SendAsync(father, HttpMethod.Put, $"{mine}/questionnaires/{Id(e)}", new { answers = new[] { new { itemId = parentItem, resultState = "Scored", score = 5 } } },
                 HttpStatusCode.Conflict);
             Assert.Empty((await SendAsync(father, HttpMethod.Get, $"{mine}/evaluations", null)).EnumerateArray());
             await SendAsync(ahmed, HttpMethod.Post, $"{Evaluations}/{Id(e)}/approve", new { parentVisibility = "Summary", summary = "Good progress" });

@@ -25,7 +25,7 @@ internal sealed class EvaluationEndpoints : IEndpoint
             .WithName("Diagnosis.ListEvaluations");
 
         s.MapPost("/", async (Guid studentId, [FromBody] StartRequest body, ICommandHandler<StartEvaluationCommand, EvaluationDetails> h, CancellationToken ct) =>
-                R.Created(await h.HandleAsync(new StartEvaluationCommand(studentId, body.Type ?? "Initial", body.Reason), ct), x => $"/api/v1/diagnosis/evaluations/{x.Id}"))
+                R.Created(await h.HandleAsync(new StartEvaluationCommand(studentId, body.TypeId, body.Reason), ct), x => $"/api/v1/diagnosis/evaluations/{x.Id}"))
             .WithName("Diagnosis.StartEvaluation");
 
         RouteGroupBuilder g = app.MapGroup("/api/v1/diagnosis/evaluations").WithTags("Diagnosis: evaluations").RequireAuthorization();
@@ -39,14 +39,19 @@ internal sealed class EvaluationEndpoints : IEndpoint
             .WithName("Diagnosis.GetEvaluation");
 
         g.MapPost("/{id:guid}/items", async (Guid id, [FromBody] AddItemRequest body, ICommandHandler<AddEvaluationItemCommand, EvaluationDetails> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new AddEvaluationItemCommand(id, body.SkillId, body.ScaleId, body.Discipline ?? string.Empty, body.SubjectId,
-                    body.Respondent ?? "Staff", body.Threshold, body.HigherIsBetter ?? true), ct)))
+                R.Ok(await h.HandleAsync(new AddEvaluationItemCommand(id, body.SkillId, body.DisciplineId, body.SubjectId,
+                    body.Respondent ?? "Staff", body.Unit, body.Threshold, body.HigherIsBetter ?? true), ct)))
             .WithName("Diagnosis.AddEvaluationItem");
 
         g.MapDelete("/{id:guid}/items/{itemId:guid}", async (Guid id, Guid itemId, [FromQuery] string? reason,
                 ICommandHandler<RemoveEvaluationItemCommand, EvaluationDetails> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new RemoveEvaluationItemCommand(id, itemId, reason), ct)))
             .WithName("Diagnosis.RemoveEvaluationItem");
+
+        g.MapPut("/{id:guid}/weak-below", async (Guid id, [FromBody] WeakBelowRequest body, ICommandHandler<SetEvaluationWeakBelowCommand, EvaluationDetails> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SetEvaluationWeakBelowCommand(id, body.WeakBelow), ct)))
+            .WithName("Diagnosis.SetEvaluationWeakBelow");
 
         g.MapPut("/{id:guid}/sections/{sectionId:guid}/assignee", async (Guid id, Guid sectionId, [FromBody] AssignRequest body,
                 ICommandHandler<AssignSectionCommand, EvaluationDetails> h, CancellationToken ct) =>
@@ -107,9 +112,11 @@ internal sealed class EvaluationEndpoints : IEndpoint
             .RequirePermission(MyChildrenView).WithName("Diagnosis.ChildEvaluations");
     }
 
-    internal sealed record StartRequest(string? Type, string? Reason);
+    internal sealed record StartRequest(Guid TypeId, string? Reason);
 
-    internal sealed record AddItemRequest(Guid SkillId, Guid? ScaleId, string? Discipline, Guid? SubjectId, string? Respondent, decimal? Threshold, bool? HigherIsBetter);
+    internal sealed record AddItemRequest(Guid SkillId, Guid? DisciplineId, Guid? SubjectId, string? Respondent, string? Unit, decimal? Threshold, bool? HigherIsBetter);
+
+    internal sealed record WeakBelowRequest(int WeakBelow);
 
     internal sealed record AssignRequest(Guid? AssigneeId);
 

@@ -124,13 +124,6 @@ internal static class CatalogStarterSeed
         items.Add(Scale("RATE-5", "التقدير الرقمي من 1 إلى 5", "Rating 1 to 5", "Achievement",
             Level(1, "R1", "1", "1"), Level(2, "R2", "2", "2"), Level(3, "R3", "3", "3"),
             Level(4, "R4", "4", "4", mastery: true), Level(5, "R5", "5", "5", mastery: true)));
-        // The school's weak / medium / good scale (diagnosis plan E9): good is mastery.
-        items.Add(Scale("WMG-3", "مقياس ضعيف / متوسط / جيد", "Weak / medium / good", "Achievement",
-            Level(1, "WEAK", "ضعيف", "Weak"), Level(2, "MEDIUM", "متوسط", "Medium"), Level(3, "GOOD", "جيد", "Good", mastery: true)));
-        // The physical therapist's present / mild / absent rating of body deformities (metrics.md): absent is mastery.
-        items.Add(Scale("DEF-3", "مقياس ظاهرة / بسيطة / لا توجد", "Present / mild / absent", "Achievement",
-            Level(1, "PRESENT", "ظاهرة", "Present"), Level(2, "MILD", "بسيطة", "Mild"), Level(3, "ABSENT", "لا توجد", "Absent", mastery: true)));
-
         // Measurement methods: level kinds use a scale, quantitative kinds a unit.
         foreach ((string code, string ar, string en, string kind, string? scale, string? unit) in new (string, string, string, string, string?, string?)[]
         {
@@ -297,7 +290,7 @@ internal static class CatalogStarterSeed
             items.Add(new(C.AssistiveTool, code, ar, en) { Parent = category, ParentType = C.AssistiveToolCategory });
         }
 
-        // The Diagnosis module's starter evaluation metrics, after the domains and scales they use.
+        // The Diagnosis module's standard evaluation items, after the domains they sit under.
         EvaluationMetricSeed.AddTo(items);
         return items;
     }
