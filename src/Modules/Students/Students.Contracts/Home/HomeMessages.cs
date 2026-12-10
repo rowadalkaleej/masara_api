@@ -10,7 +10,7 @@ namespace Students.Contracts.Home;
 public sealed record HomeBranchStudents(Guid BranchId, int Active, int Applicants, int? SheetsToApprove, int? YearResultsToApprove);
 
 /// <summary>Students enrolled this year in a grade of a branch (for the stage bar).</summary>
-public sealed record HomeGradeStudents(Guid BranchId, Guid GradeId, int Students);
+public sealed record HomeGradeStudents(Guid BranchId, Guid GradeId, string GradeNameAr, string GradeNameEn, int Students);
 
 /// <summary>One subject the caller teaches this term and how far its marks are entered.</summary>
 public sealed record HomeTeachingSheet(

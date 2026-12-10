@@ -55,11 +55,15 @@ internal sealed class GetStudentsHomeHandler(
             approving.Contains(b) ? sheets.GetValueOrDefault(b) : null,
             approving.Contains(b) ? years.GetValueOrDefault(b) : null))];
 
-        List<HomeGradeStudents> grades = yearId is not { } y || branchIds.Length == 0 ? [] : [.. (await db.Enrolments.AsNoTracking()
-                .Where(e => e.AcademicYearId == y && e.Status == EnrolmentStatus.Enrolled && branchIds.Contains(e.BranchId))
-                .GroupBy(e => new { e.BranchId, e.GradeId }).Select(g => new { g.Key.BranchId, g.Key.GradeId, Count = g.Count() })
-                .ToListAsync(ct))
-            .OrderBy(g => g.BranchId).Select(g => new HomeGradeStudents(g.BranchId, g.GradeId, g.Count))];
+        var byGrade = yearId is not { } y || branchIds.Length == 0 ? [] : await db.Enrolments.AsNoTracking()
+            .Where(e => e.AcademicYearId == y && e.Status == EnrolmentStatus.Enrolled && branchIds.Contains(e.BranchId))
+            .GroupBy(e => new { e.BranchId, e.GradeId }).Select(g => new { g.Key.BranchId, g.Key.GradeId, Count = g.Count() })
+            .ToListAsync(ct);
+        Dictionary<Guid, StructureSummary> gradeNames = byGrade.Count == 0 ? [] : (await education.GetGradesAsync(byGrade.Select(g => g.GradeId).Distinct(), ct))
+            .ToDictionary(g => g.Id);
+        List<HomeGradeStudents> grades = [.. byGrade.OrderBy(g => g.BranchId).ThenBy(g => gradeNames.GetValueOrDefault(g.GradeId)?.Code)
+            .Select(g => new HomeGradeStudents(g.BranchId, g.GradeId, gradeNames.GetValueOrDefault(g.GradeId)?.NameAr ?? "—",
+                gradeNames.GetValueOrDefault(g.GradeId)?.NameEn ?? "—", g.Count))];
 
         return new StudentsHome(branches, grades, await MyStudentsAsync(ct), await TeachingAsync(ct));
     }
