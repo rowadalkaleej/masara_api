@@ -150,6 +150,13 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
         BumpAccessStamp();
     }
 
+    /// <summary>Marks a deactivation made by the system, not by a person: the Parent role was removed because none of
+    /// the user's children is current (students plan R1). Only such a deactivation is undone when a child becomes
+    /// current again (review fix M1).</summary>
+    public static readonly Guid SystemActor = new("00000000-0000-0000-0000-00000000a001");
+
+    public bool DeactivatedBySystem => !IsActive && DeactivatedBy == SystemActor;
+
     public void Activate()
     {
         if (IsActive)

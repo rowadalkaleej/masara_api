@@ -1,4 +1,5 @@
 using BuildingBlocks.Auditing;
+using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,12 +41,20 @@ public static class ModuleDbContextRegistration
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAuditContextAccessor, NullAuditContextAccessor>();
         services.TryAddSingleton<AuditSaveChangesInterceptor>();
+        services.TryAddSingleton<AmbientTransactionInterceptor>();
+        // Read per scope, as before: tests change the connection string after the modules register.
+        services.TryAddScoped(sp => new ScopedDbConnection(
+            cfg.GetConnectionString("DefaultConnection") ?? string.Empty));
 
         services.AddSingleton(new ModuleDbContextType(typeof(TContext)));
 
+        // Every module context in a scope shares the scope's connection, so one command's transaction can span
+        // modules (review fix H1, see AmbientTransactions).
         services.AddDbContext<TContext>((sp, options) => options
-            .UseNpgsql(cfg.GetConnectionString("DefaultConnection"))
-            .AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>()));
+            .UseNpgsql(sp.GetRequiredService<ScopedDbConnection>().Connection)
+            .AddInterceptors(
+                sp.GetRequiredService<AuditSaveChangesInterceptor>(),
+                sp.GetRequiredService<AmbientTransactionInterceptor>()));
 
         return services;
     }

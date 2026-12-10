@@ -61,15 +61,32 @@ internal sealed class InboxDedupeDecorator<TContext, TEvent>(
             return;
         }
 
-        await using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(ct);
+        // Review fix H1: other modules the handler writes to join this transaction (see AmbientTransactions).
+        IDbContextTransaction? transaction = await Persistence.AmbientTransactions.BeginOrJoinAsync(dbContext, ct);
+        try
+        {
+            await innerHandler.HandleAsync(@event, ct);
+            await dispatcher.DispatchAsync(ct);
 
-        await innerHandler.HandleAsync(@event, ct);
-        await dispatcher.DispatchAsync(ct);
+            dbContext.Set<InboxMessage>().Add(new InboxMessage(@event.EventId, handlerName, DateTimeOffset.UtcNow));
+            await dbContext.SaveChangesAsync(ct);
 
-        dbContext.Set<InboxMessage>().Add(new InboxMessage(@event.EventId, handlerName, DateTimeOffset.UtcNow));
-        await dbContext.SaveChangesAsync(ct);
+            if (transaction is null)
+            {
+                return;
+            }
 
-        await transaction.CommitAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                Persistence.AmbientTransactions.Release(dbContext);
+                await transaction.DisposeAsync();
+            }
+        }
+
         await afterCommit.RunAsync();
 
         // After commit, never before — a nudge on an uncommitted row races the processor into finding

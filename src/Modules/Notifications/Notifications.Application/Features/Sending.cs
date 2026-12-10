@@ -131,7 +131,8 @@ internal sealed class OneTimeCodeService(
         }
 
         string code = RandomNumberGenerator.GetInt32(0, (int)Math.Pow(10, length)).ToString(new string('0', length), System.Globalization.CultureInfo.InvariantCulture);
-        db.Codes.Add(OneTimeCode.Create(e164, (CodePurpose)purpose, Hash(e164, purpose, code), now, TimeSpan.FromMinutes(ttl)));
+        string salt = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+        db.Codes.Add(OneTimeCode.Create(e164, (CodePurpose)purpose, salt + ":" + Hash(salt, e164, purpose, code), now, TimeSpan.FromMinutes(ttl)));
         await db.SaveChangesAsync(ct);
 
         Template? template = await db.Templates.AsNoTracking()
@@ -156,17 +157,30 @@ internal sealed class OneTimeCodeService(
         int maxAttempts = await settings.GetEffectiveAsync<int>(NotificationsSettings.OtpMaxAttempts, SettingScope.Global, ct);
         DateTimeOffset now = clock.GetUtcNow();
         var kind = (CodePurpose)purpose;
-        OneTimeCode? latest = await db.Codes.Where(c => c.Phone == e164 && c.Purpose == kind).OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+        OneTimeCode? latest = await db.Codes.AsNoTracking().Where(c => c.Phone == e164 && c.Purpose == kind)
+            .OrderByDescending(c => c.CreatedAt).FirstOrDefaultAsync(ct);
         if (latest is null || !latest.IsUsable(now, maxAttempts))
         {
             return false;
         }
 
-        bool ok = latest.Try(Hash(e164, purpose, code.Trim()), now);
-        await db.SaveChangesAsync(ct);
-        return ok;
+        // Review fix M3: the try is counted in one statement that also checks the limit, so tries sent at the same
+        // time cannot each count as the first.
+        int counted = await db.Codes
+            .Where(c => c.Id == latest.Id && c.ConsumedAt == null && c.ExpiresAt > now && c.Attempts < maxAttempts)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.Attempts, c => c.Attempts + 1), ct);
+        if (counted == 0 || latest.CodeHash.Split(':') is not [var salt, var hash]
+            || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(hash), Encoding.ASCII.GetBytes(Hash(salt, e164, purpose, code.Trim()))))
+        {
+            return false;
+        }
+
+        // A right code is used up once, even when two requests carry it.
+        return await db.Codes.Where(c => c.Id == latest.Id && c.ConsumedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.ConsumedAt, now), ct) == 1;
     }
 
-    private static string Hash(string phone, OneTimeCodePurpose purpose, string code) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{phone}|{(int)purpose}|{code}")));
+    // Salted per code (review fix M3), so a copy of the table does not give the codes away at a glance.
+    private static string Hash(string salt, string phone, OneTimeCodePurpose purpose, string code) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{salt}|{phone}|{(int)purpose}|{code}")));
 }

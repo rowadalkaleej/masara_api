@@ -9,7 +9,7 @@ internal sealed class NotificationsDbContextFactory : IDesignTimeDbContextFactor
     public NotificationsDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<NotificationsDbContext> builder = new DbContextOptionsBuilder<NotificationsDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new NotificationsDbContext(builder.Options);
     }

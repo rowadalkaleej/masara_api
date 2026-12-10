@@ -24,6 +24,10 @@ namespace Api;
 
 public static class DI
 {
+    // The values committed in appsettings.Development.json; refused outside Development (review fix H2).
+    private const string DevelopmentJwtKey = "wemATmUqnmKdchdntsLrxmO/yuGv6NmQit6c8GL3PQk=";
+    private const string DevelopmentAdminPassword = "Admin@123";
+
     public static IServiceCollection AddApi(this IServiceCollection services, IConfiguration cfg, IHostEnvironment env)
     {
         services.AddHttpContextAccessor();
@@ -47,6 +51,24 @@ public static class DI
                 + "`dotnet user-secrets set \"JwtSettings:Key\" \"<a long random value>\" --project src/Api` "
                 + "for local development, or via configured environment variables elsewhere. There is no "
                 + "default — a committed signing key is a credential in the repository.");
+        }
+
+        // Review fix H2: the development key and administrator password are in the repository
+        // (appsettings.Development.json), so anywhere else they must be replaced.
+        if (!env.IsDevelopment())
+        {
+            if (jwtKey == DevelopmentJwtKey || Encoding.UTF8.GetByteCount(jwtKey) < 32)
+            {
+                throw new InvalidOperationException(
+                    "JwtSettings:Key is the development key or shorter than 32 bytes. Set a long random value "
+                    + "through an environment variable or a secret store for this environment.");
+            }
+
+            if (cfg["MASARA_SEED_ADMIN_PASSWORD"] == DevelopmentAdminPassword)
+            {
+                throw new InvalidOperationException(
+                    "MASARA_SEED_ADMIN_PASSWORD is the development password. Set another one for this environment.");
+            }
         }
 
         EnsureConnectionStringConfigured(cfg, env);

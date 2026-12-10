@@ -10,7 +10,7 @@ internal sealed class ConfigurationDbContextFactory : IDesignTimeDbContextFactor
     public ConfigurationDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<ConfigurationDbContext> builder = new DbContextOptionsBuilder<ConfigurationDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new ConfigurationDbContext(builder.Options);
     }

@@ -10,7 +10,7 @@ internal sealed class OrganizationDbContextFactory : IDesignTimeDbContextFactory
     public OrganizationDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<OrganizationDbContext> builder = new DbContextOptionsBuilder<OrganizationDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new OrganizationDbContext(builder.Options);
     }
