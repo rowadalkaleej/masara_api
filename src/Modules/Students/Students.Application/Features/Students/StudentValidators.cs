@@ -58,6 +58,10 @@ internal sealed class RegisterStudentValidator : AbstractValidator<RegisterStude
     {
         RuleFor(c => c.Student).NotNull().SetValidator(new StudentInputValidator());
         RuleFor(c => c.Status).Must(s => s is null || StudentMapping.TryParse(s, out StudentStatus _)).WithErrorCode("validation.invalid");
+        RuleFor(c => c.Guardians!.Count).LessThanOrEqualTo(10).When(c => c.Guardians is not null).OverridePropertyName("Guardians");
+        RuleFor(c => c.Guardians).Must(g => g is null || g.Count(x => x.Link?.IsPrimary == true) <= 1)
+            .WithErrorCode("students.guardians.primary_required").WithMessage("Choose one primary guardian.");
+        RuleForEach(c => c.Guardians).SetValidator(new Families.NewGuardianInputValidator());
     }
 }
 

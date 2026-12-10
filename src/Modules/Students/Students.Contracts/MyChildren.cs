@@ -29,12 +29,16 @@ public sealed record ListMyChildrenQuery : IQuery<IReadOnlyList<MyChildItem>>;
 /// <summary>A brother or sister who is also the parent's own child.</summary>
 public sealed record MyChildSibling(Guid StudentId, string FullNameAr, string? FullNameEn, string Relation);
 
-/// <summary>What a parent sees of a child (S7): Personal, Family and Enrolment (Grades in ST5).</summary>
+/// <summary>What a parent sees of a child (S7): Personal, Family and Enrolment (Grades in ST5). Staff-only parts
+/// of the file are left empty (review fix): the social research, the Noor record and staff notes.
+/// <see cref="Family"/> is the family record (card, address, housing), null when the child has none; the social
+/// worker's family-problems flag and the member list (which can name children who are not the parent's) are left out.</summary>
 public sealed record MyChildDetails(
     StudentDetails Student,
     IReadOnlyList<GuardianItem> Guardians,
     IReadOnlyList<MyChildSibling> Siblings,
-    IReadOnlyList<EnrolmentItem> Enrolments);
+    IReadOnlyList<EnrolmentItem> Enrolments,
+    FamilyDetails? Family = null);
 
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
 public sealed record GetMyChildQuery(Guid StudentId) : IQuery<MyChildDetails>;

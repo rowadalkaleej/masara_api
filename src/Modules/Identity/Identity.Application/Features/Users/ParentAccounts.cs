@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
+using BuildingBlocks.Outbox;
 using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
@@ -58,20 +59,35 @@ internal sealed class ParentAccounts(
         return [.. users.Select(u => Map(u, parents.Contains(u.Id)))];
     }
 
-    public async Task<IReadOnlyList<Guid>> SearchAsync(IEnumerable<Guid> userIds, string search, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Guid>> SearchAsync(IEnumerable<Guid> userIds, string search, CancellationToken ct = default) =>
+        await Matching([.. userIds.Distinct()], search).Select(u => u.Id).ToListAsync(ct);
+
+    public async Task<(IReadOnlyList<ParentAccount> Items, int Total)> PageAsync(
+        IEnumerable<Guid> userIds, string? search, int skip, int take, CancellationToken ct = default)
     {
-        Guid[] ids = [.. userIds.Distinct()];
-        string term = search.Trim();
+        IQueryable<ApplicationUser> query = Matching([.. userIds.Distinct()], search);
+        int total = await query.CountAsync(ct);
+        List<ApplicationUser> page = total <= skip ? [] : await query.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(take).ToListAsync(ct);
+        HashSet<Guid> parents = await ParentHoldersAsync([.. page.Select(u => u.Id)], ct);
+        return ([.. page.Select(u => Map(u, parents.Contains(u.Id)))], total);
+    }
+
+    private IQueryable<ApplicationUser> Matching(Guid[] ids, string? search)
+    {
+        IQueryable<ApplicationUser> query = db.Users.AsNoTracking().Where(u => ids.Contains(u.Id));
+        if (search?.Trim() is not { Length: > 0 } term)
+        {
+            return query;
+        }
+
         string? phone = PhoneNumbers.Normalize(term);
         string upper = term.ToUpperInvariant();
-        return await db.Users.AsNoTracking()
-            .Where(u => ids.Contains(u.Id) && (
-                EF.Functions.ILike(u.FullName, "%" + term + "%")
-                || u.FullNameEn != null && EF.Functions.ILike(u.FullNameEn, "%" + term + "%")
-                || u.NormalizedEmail!.Contains(upper)
-                || u.NationalId == term
-                || phone != null && u.NormalizedPhone == phone))
-            .Select(u => u.Id).ToListAsync(ct);
+        return query.Where(u =>
+            EF.Functions.ILike(u.FullName, "%" + term + "%")
+            || u.FullNameEn != null && EF.Functions.ILike(u.FullNameEn, "%" + term + "%")
+            || u.NormalizedEmail!.Contains(upper)
+            || u.NationalId == term
+            || phone != null && u.NormalizedPhone == phone);
     }
 
     public async Task<Result<ParentAccount>> CreateAsync(ParentAccountInput input, bool grantAccess, CancellationToken ct = default)
@@ -102,6 +118,7 @@ internal sealed class ParentAccounts(
         if (grantAccess)
         {
             await links.IssueAsync(user, PasswordTokenPurpose.Invite, currentUser.UserId, ct);
+            db.Outbox().Enqueue(new ParentInvited(Guid.CreateVersion7(), clock.GetUtcNow(), user.Id));
             await db.SaveChangesAsync(ct);
         }
 
@@ -168,6 +185,7 @@ internal sealed class ParentAccounts(
             if (user.PasswordHash is null)
             {
                 await links.IssueAsync(user, PasswordTokenPurpose.Invite, currentUser.UserId, ct);
+                db.Outbox().Enqueue(new ParentInvited(Guid.CreateVersion7(), clock.GetUtcNow(), user.Id));
                 await db.SaveChangesAsync(ct);
             }
 

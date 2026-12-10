@@ -53,13 +53,10 @@ internal sealed class MarkAllNotificationsReadHandler(NotificationsDbContext db,
 {
     public async Task<Result> HandleAsync(MarkAllNotificationsReadCommand command, CancellationToken ct = default)
     {
+        // One UPDATE (review fix): the rows are not audited, so nothing needs them loaded.
         DateTimeOffset now = clock.GetUtcNow();
-        foreach (Notification n in await db.Notifications.Where(n => n.UserId == currentUser.UserId && n.ReadAt == null).ToListAsync(ct))
-        {
-            n.MarkRead(now);
-        }
-
-        await db.SaveChangesAsync(ct);
+        await db.Notifications.Where(n => n.UserId == currentUser.UserId && n.ReadAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
         return Result.Success();
     }
 }

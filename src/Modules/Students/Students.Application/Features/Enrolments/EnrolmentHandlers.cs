@@ -33,7 +33,7 @@ internal sealed class ListEnrolmentsHandler(StudentsDbContext db, StudentAccess 
     }
 }
 
-internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, GuardianWrites guardians, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<EnrolStudentCommand, EnrolmentItem>
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(EnrolStudentCommand command, CancellationToken ct = default)
@@ -61,6 +61,11 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
         if (await reads.OverlapsAsync(student.Id, year, start.Sequence, terms, null, ct))
         {
             return StudentsErrors.EnrolmentOverlap;
+        }
+
+        if (student.Status == StudentStatus.Applicant && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        {
+            return StudentsErrors.GuardianRequired;
         }
 
         DateTimeOffset now = clock.GetUtcNow();

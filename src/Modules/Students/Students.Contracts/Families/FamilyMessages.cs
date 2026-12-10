@@ -45,6 +45,10 @@ public sealed record ListGuardiansQuery(Guid StudentId) : IQuery<IReadOnlyList<G
 
 /// <summary>Links a guardian: an existing user (<paramref name="UserId"/>), or the user found by the ID number,
 /// phone or email in <paramref name="Parent"/>, or a new user made from it (email and phone required, F2).</summary>
+/// <summary>A guardian given with a new student (review fix): an existing user, or a parent account to find or
+/// create.</summary>
+public sealed record NewGuardianInput(Guid? UserId, ParentAccountInput? Parent, GuardianLinkInput? Link);
+
 public sealed record AddGuardianCommand(Guid StudentId, Guid? UserId, ParentAccountInput? Parent, GuardianLinkInput Link) : ICommand<GuardianItem>;
 
 /// <summary>Changes the link and, when <paramref name="Parent"/> is given, the parent's account fields.</summary>

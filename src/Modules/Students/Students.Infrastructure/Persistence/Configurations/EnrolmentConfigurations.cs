@@ -18,6 +18,8 @@ internal sealed class EnrolmentConfiguration : IEntityTypeConfiguration<Enrolmen
         b.HasOne<Student>().WithMany().HasForeignKey(e => e.StudentId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(e => new { e.StudentId, e.AcademicYearId });
         b.HasIndex(e => new { e.BranchId, e.AcademicYearId, e.GroupId });
+        // Score sheets and group results read a group's enrolments in a year without the branch (review fix).
+        b.HasIndex(e => new { e.GroupId, e.AcademicYearId });
         b.HasIndex(e => e.GradeId);
         b.HasIndex(e => e.ProgramId);
     }

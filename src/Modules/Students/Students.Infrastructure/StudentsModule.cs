@@ -26,6 +26,7 @@ internal sealed class StudentsModule : IModule
         var application = Assembly.Load("Students.Application");
         services.AddModuleCqrs<StudentsDbContext>(application);
         services.AddScoped<IDefinitionUsageProvider, StudentsUsageProvider>();
+        services.AddScoped<Education.Contracts.IGradeSubjectMarks, StudentsGradeSubjectMarks>();
         // Helpers shared by the handlers (they read other modules through their contracts).
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.Where(t => !t.IsAbstract && (t.Name.EndsWith("Access", StringComparison.Ordinal) || t.Name.EndsWith("Reads", StringComparison.Ordinal)

@@ -157,7 +157,10 @@ public sealed record StudentDetails(
 
 /// <summary>Registers a student in the branch. <paramref name="Status"/> defaults to <c>Applicant</c>.</summary>
 [RequiresPermission(StudentsPermissions.StudentsManage)]
-public sealed record RegisterStudentCommand(Guid BranchId, StudentInput Student, string? Status = null)
+/// <summary>Registers a student with its guardians in one transaction (review fix, S-AC-17): the primary guardian
+/// is linked first. An <c>Active</c> student needs at least one guardian; an applicant may get them later.</summary>
+public sealed record RegisterStudentCommand(Guid BranchId, StudentInput Student, string? Status = null,
+    IReadOnlyList<Families.NewGuardianInput>? Guardians = null)
     : ICommand<StudentDetails>, IBranchScoped, IRequiresActiveBranch;
 
 public sealed record GetStudentQuery(Guid Id) : IQuery<StudentDetails>;

@@ -30,6 +30,21 @@ internal sealed class AddGuardianValidator : AbstractValidator<AddGuardianComman
     }
 }
 
+/// <summary>A guardian given at registration: the same rules as adding one.</summary>
+internal sealed class NewGuardianInputValidator : AbstractValidator<NewGuardianInput>
+{
+    public NewGuardianInputValidator()
+    {
+        RuleFor(g => g.Link).SetValidator(new GuardianLinkInputValidator()!).When(g => g.Link is not null);
+        RuleFor(g => g.Parent).NotNull().When(g => g.UserId is null).WithErrorCode("students.guardians.parent_required");
+        RuleFor(g => g.Parent!.Email).NotEmpty().When(g => g.UserId is null && g.Parent is not null);
+        RuleFor(g => g.Parent!.Phone).NotEmpty().When(g => g.UserId is null && g.Parent is not null);
+        RuleFor(g => g.Parent!.Person).NotNull().When(g => g.UserId is null && g.Parent is not null);
+        RuleFor(g => g.Parent!.Person!.FirstNameAr).NotEmpty().When(g => g.UserId is null && g.Parent?.Person is not null);
+        RuleFor(g => g.Parent!.Person!.FamilyNameAr).NotEmpty().When(g => g.UserId is null && g.Parent?.Person is not null);
+    }
+}
+
 internal sealed class UpdateGuardianValidator : AbstractValidator<UpdateGuardianCommand>
 {
     public UpdateGuardianValidator() => RuleFor(c => c.Link).NotNull().SetValidator(new GuardianLinkInputValidator());

@@ -37,7 +37,7 @@ internal sealed class StudentEndpoints : IEndpoint
             .WithName("Students.ListAssigned");
 
         g.MapPost("/", async ([FromBody] RegisterStudentRequest body, ICommandHandler<RegisterStudentCommand, StudentDetails> h, CancellationToken ct) =>
-                R.Created(await h.HandleAsync(new RegisterStudentCommand(body.BranchId ?? Guid.Empty, body.Student!, body.Status), ct), s => $"/api/v1/students/{s.Id}"))
+                R.Created(await h.HandleAsync(new RegisterStudentCommand(body.BranchId ?? Guid.Empty, body.Student!, body.Status, body.Guardians), ct), s => $"/api/v1/students/{s.Id}"))
             .WithName("Students.Register");
 
         g.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetStudentQuery, StudentDetails> h, CancellationToken ct) =>
@@ -104,7 +104,7 @@ internal sealed class StudentEndpoints : IEndpoint
             .WithName("Students.RemovePreviousSchool");
     }
 
-    internal sealed record RegisterStudentRequest(Guid? BranchId, StudentInput? Student, string? Status);
+    internal sealed record RegisterStudentRequest(Guid? BranchId, StudentInput? Student, string? Status, IReadOnlyList<Contracts.Families.NewGuardianInput>? Guardians);
 
     internal sealed record StatusRequest(string? Status);
 

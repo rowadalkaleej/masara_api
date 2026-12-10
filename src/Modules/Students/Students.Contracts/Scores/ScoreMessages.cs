@@ -135,6 +135,13 @@ public sealed record YearResults(
 /// <summary>A student's results, newest year first (one year with <paramref name="AcademicYearId"/>).</summary>
 public sealed record GetStudentResultsQuery(Guid StudentId, Guid? AcademicYearId) : IQuery<IReadOnlyList<YearResults>>;
 
+/// <summary>One row of a group's results: the student and the year of the group (null when nothing applies yet).</summary>
+public sealed record GroupResultRow(Guid StudentId, string StudentNumber, string FullNameAr, string? FullNameEn, string Status, YearResults? Year);
+
+/// <summary>The year results of every student enrolled in the group during its year, in one call (review fix: the
+/// approval screen asked once per student). Needs <c>scores.view</c> or <c>results.approve</c> in the group's branch.</summary>
+public sealed record GetGroupResultsQuery(Guid GroupId) : IQuery<IReadOnlyList<GroupResultRow>>;
+
 /// <summary>Saves the year result of the enrolment's student and year, storing the calculated totals.
 /// <c>Result</c> (Passed, PassedSecondSession, Repeat) defaults to Passed when every subject is passed, else Repeat.</summary>
 public sealed record SaveYearResultCommand(
