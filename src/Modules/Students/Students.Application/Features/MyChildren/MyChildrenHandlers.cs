@@ -26,6 +26,8 @@ internal sealed class ParentAccess(StudentsDbContext db, ICurrentUser currentUse
 {
     public static readonly StudentStatus[] Current = [StudentStatus.Applicant, StudentStatus.Active];
 
+    public Guid? UserId => currentUser.UserId;
+
     public IQueryable<StudentGuardian> MyLinks() =>
         db.Guardians.Where(g => g.UserId == currentUser.UserId && g.HasAccess
             && db.Students.Any(s => s.Id == g.StudentId && Current.Contains(s.Status)));
@@ -81,11 +83,19 @@ internal sealed class GetMyChildHandler(StudentsDbContext db, ParentAccess paren
                 : null;
         return new MyChildDetails(
             details with { Social = new SocialResearchInput(), Noor = new NoorInput(), Notes = null },
-            await family.GuardiansAsync(student.Id, ct),
+            [.. (await family.GuardiansAsync(student.Id, ct)).Select(g => g.UserId == parent.UserId ? g : NameAndRelationOnly(g))],
             [.. siblings.Where(s => mine.Contains(s.StudentId)).Select(s => new MyChildSibling(s.StudentId, s.FullNameAr, s.FullNameEn, s.Relation))],
             await enrolments.ItemsAsync(rows, ct),
             record);
     }
+
+    /// <summary>Review fix M2 (lotfi, 2026-12-10): a parent sees only the name and relation of the child's other
+    /// guardians, never their ID number, contacts, address or link details.</summary>
+    private static GuardianItem NameAndRelationOnly(GuardianItem g) => new(
+        g.UserId, g.Relation, g.RelationOther, g.KinshipDegree, HasAccess: false, IsPrimary: false, IsLegalGuardian: false,
+        IsEmergencyContact: false, LivesWithStudent: null, IsAlive: true, Priority: 0,
+        new Identity.Contracts.Parents.ParentAccount(g.Parent.Id, g.Parent.FullName, g.Parent.FullNameEn, string.Empty, null, IsActive: true,
+            HasParentRole: false, InvitationPending: false, null, null, null, new Identity.Contracts.Users.PersonFields(), 0));
 }
 
 internal sealed class GetMyChildPhotoHandler(ParentAccess parent, IFileStorage files) : IQueryHandler<GetMyChildPhotoQuery, Contracts.Students.StudentPhoto>

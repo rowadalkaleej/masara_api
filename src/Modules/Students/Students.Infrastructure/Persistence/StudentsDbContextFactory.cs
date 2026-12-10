@@ -9,7 +9,7 @@ internal sealed class StudentsDbContextFactory : IDesignTimeDbContextFactory<Stu
     public StudentsDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<StudentsDbContext> builder = new DbContextOptionsBuilder<StudentsDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new StudentsDbContext(builder.Options);
     }

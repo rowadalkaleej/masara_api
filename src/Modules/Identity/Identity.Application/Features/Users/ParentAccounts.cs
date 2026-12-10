@@ -55,8 +55,8 @@ internal sealed class ParentAccounts(
     {
         Guid[] ids = [.. userIds.Distinct()];
         List<ApplicationUser> users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync(ct);
-        HashSet<Guid> parents = await ParentHoldersAsync(ids, ct);
-        return [.. users.Select(u => Map(u, parents.Contains(u.Id)))];
+        (HashSet<Guid> parents, HashSet<Guid> staff) = await HoldersAsync(ids, ct);
+        return [.. users.Select(u => Map(u, parents.Contains(u.Id), staff.Contains(u.Id)))];
     }
 
     public async Task<IReadOnlyList<Guid>> SearchAsync(IEnumerable<Guid> userIds, string search, CancellationToken ct = default) =>
@@ -68,8 +68,8 @@ internal sealed class ParentAccounts(
         IQueryable<ApplicationUser> query = Matching([.. userIds.Distinct()], search);
         int total = await query.CountAsync(ct);
         List<ApplicationUser> page = total <= skip ? [] : await query.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(take).ToListAsync(ct);
-        HashSet<Guid> parents = await ParentHoldersAsync([.. page.Select(u => u.Id)], ct);
-        return ([.. page.Select(u => Map(u, parents.Contains(u.Id)))], total);
+        (HashSet<Guid> parents, HashSet<Guid> staff) = await HoldersAsync([.. page.Select(u => u.Id)], ct);
+        return ([.. page.Select(u => Map(u, parents.Contains(u.Id), staff.Contains(u.Id)))], total);
     }
 
     private IQueryable<ApplicationUser> Matching(Guid[] ids, string? search)
@@ -122,7 +122,7 @@ internal sealed class ParentAccounts(
             await db.SaveChangesAsync(ct);
         }
 
-        return Map(user, grantAccess);
+        return Map(user, grantAccess, isStaff: false);
     }
 
     public async Task<Result<ParentAccount>> UpdateAsync(Guid userId, ParentAccountInput input, uint? expectedVersion, CancellationToken ct = default)
@@ -135,6 +135,13 @@ internal sealed class ParentAccounts(
         if (expectedVersion is { } v && v != user.Version)
         {
             return ConcurrencyErrors.Conflict;
+        }
+
+        // Review fix C1: a staff member's email, phone and ID are changed only on the Users page, where the staff
+        // scope rules apply; otherwise a branch user could take over any account through a guardian link.
+        if ((await HoldersAsync([user.Id], ct)).Staff.Contains(user.Id))
+        {
+            return IdentityErrors.ParentIsStaff;
         }
 
         if (Check(input) is { } invalid)
@@ -165,7 +172,7 @@ internal sealed class ParentAccounts(
         UserRoleAssignment? assignment = await db.Assignments.FirstOrDefaultAsync(a => a.UserId == userId && a.RoleId == roleId, ct);
         if (hasAccess)
         {
-            if (assignment is not null && user.IsActive)
+            if (assignment is not null && !user.DeactivatedBySystem)
             {
                 return Result.Success();
             }
@@ -175,14 +182,16 @@ internal sealed class ParentAccounts(
                 await GrantAsync(user, now, ct);
             }
 
-            if (!user.IsActive)
+            // Review fix M1: only a deactivation the system made (no current child) is undone here; a user an
+            // administrator deactivated stays deactivated until they are activated on the Users page.
+            if (user.DeactivatedBySystem)
             {
                 user.Activate();
                 events.Record(SecurityEventType.UserActivated, user.Id);
             }
 
             await db.SaveChangesAsync(ct);
-            if (user.PasswordHash is null)
+            if (user.PasswordHash is null && user.IsActive)
             {
                 await links.IssueAsync(user, PasswordTokenPurpose.Invite, currentUser.UserId, ct);
                 db.Outbox().Enqueue(new ParentInvited(Guid.CreateVersion7(), clock.GetUtcNow(), user.Id));
@@ -202,7 +211,7 @@ internal sealed class ParentAccounts(
         user.BumpAccessStamp();
         if (!await db.Assignments.AnyAsync(a => a.UserId == userId && a.Id != assignment.Id, ct))
         {
-            user.Deactivate(currentUser.UserId ?? Guid.Empty, now);
+            user.Deactivate(ApplicationUser.SystemActor, now);
             events.Record(SecurityEventType.UserDeactivated, user.Id, details: new { reason = "no_children_with_access" });
         }
 
@@ -269,20 +278,30 @@ internal sealed class ParentAccounts(
         }
     }
 
-    private async Task<HashSet<Guid>> ParentHoldersAsync(Guid[] userIds, CancellationToken ct)
+    /// <summary>Who among <paramref name="userIds"/> holds the Parent role, and who holds any other role (staff).</summary>
+    private async Task<(HashSet<Guid> Parents, HashSet<Guid> Staff)> HoldersAsync(Guid[] userIds, CancellationToken ct)
     {
         Guid? roleId = await db.Roles.Where(r => r.SystemKey == ParentRole.SystemKey).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
-        return roleId is null
-            ? []
-            : [.. await db.Assignments.AsNoTracking().Where(a => a.RoleId == roleId && userIds.Contains(a.UserId)).Select(a => a.UserId).ToListAsync(ct)];
+        var rows = await db.Assignments.AsNoTracking().Where(a => userIds.Contains(a.UserId))
+            .Select(a => new { a.UserId, a.RoleId }).ToListAsync(ct);
+        return ([.. rows.Where(r => r.RoleId == roleId).Select(r => r.UserId)], [.. rows.Where(r => r.RoleId != roleId).Select(r => r.UserId)]);
     }
 
-    private async Task<ParentAccount> MapAsync(ApplicationUser user, CancellationToken ct) =>
-        Map(user, (await ParentHoldersAsync([user.Id], ct)).Contains(user.Id));
+    private async Task<ParentAccount> MapAsync(ApplicationUser user, CancellationToken ct)
+    {
+        (HashSet<Guid> parents, HashSet<Guid> staff) = await HoldersAsync([user.Id], ct);
+        return Map(user, parents.Contains(user.Id), staff.Contains(user.Id));
+    }
 
-    private static ParentAccount Map(ApplicationUser u, bool hasParentRole) => new(
+    // A staff member's ID number, occupation, gender and personal fields stay on the Users page (review fix C1).
+    private static ParentAccount Map(ApplicationUser u, bool hasParentRole, bool isStaff) => new(
         u.Id, u.FullName, u.FullNameEn, u.Email ?? string.Empty, u.PhoneNumber, u.IsActive, hasParentRole,
-        InvitationPending: u.PasswordHash == null, u.Gender?.ToString(), u.NationalId, u.JobTitle, u.ToPerson(), u.Version, u.PreferredLanguage);
+        InvitationPending: u.PasswordHash == null,
+        isStaff ? null : u.Gender?.ToString(),
+        isStaff ? null : u.NationalId,
+        isStaff ? null : u.JobTitle,
+        isStaff ? new PersonFields() : u.ToPerson(),
+        u.Version, u.PreferredLanguage, isStaff);
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

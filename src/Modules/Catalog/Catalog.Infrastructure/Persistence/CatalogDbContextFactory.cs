@@ -9,7 +9,7 @@ internal sealed class CatalogDbContextFactory : IDesignTimeDbContextFactory<Cata
     public CatalogDbContext CreateDbContext(string[] args)
     {
         DbContextOptionsBuilder<CatalogDbContext> builder = new DbContextOptionsBuilder<CatalogDbContext>()
-            .UseNpgsql("Host=localhost;Port=5433;Database=masara;Username=postgres;Password=postgres");
+            .UseNpgsql("Host=localhost;Port=5432;Database=masara;Username=postgres;Password=postgres");
 
         return new CatalogDbContext(builder.Options);
     }

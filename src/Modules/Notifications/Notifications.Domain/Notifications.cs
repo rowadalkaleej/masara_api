@@ -188,19 +188,6 @@ internal sealed class OneTimeCode
     };
 
     public bool IsUsable(DateTimeOffset now, int maxAttempts) => ConsumedAt is null && now < ExpiresAt && Attempts < maxAttempts;
-
-    /// <summary>Counts a try; a right code is used up.</summary>
-    public bool Try(string codeHash, DateTimeOffset now)
-    {
-        Attempts++;
-        if (!string.Equals(codeHash, CodeHash, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        ConsumedAt = now;
-        return true;
-    }
 }
 
 /// <summary>Fills <c>{name}</c> placeholders; unknown names are left as they are.</summary>

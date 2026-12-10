@@ -1,6 +1,7 @@
 using BuildingBlocks.DomainEvents;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using SharedKernel;
@@ -43,33 +44,54 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
     {
         public async Task<Result<TResponse>> HandleAsync(TCommand command, CancellationToken ct = default)
         {
-            await using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(ct);
-
-            Result<TResponse> result = await innerHandler.HandleAsync(command, ct);
-
-            if (result.IsSuccess)
+            // Review fix H1: the transaction spans every module the command writes to; a command run inside
+            // another joins the outer one (null here) and leaves commit, rollback and after-commit work to it.
+            IDbContextTransaction? transaction = await AmbientTransactions.BeginOrJoinAsync(dbContext, ct);
+            if (transaction is null)
             {
-                await dispatcher.DispatchAsync(ct);
-                await transaction.CommitAsync(ct);
-                await afterCommit.RunAsync();
+                Result<TResponse> joined = await innerHandler.HandleAsync(command, ct);
+                if (joined.IsSuccess)
+                {
+                    await dispatcher.DispatchAsync(ct);
+                }
 
-                // After commit, never before - see InboxDedupeDecorator's identical nudge for why.
-                // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the
-                // ones that do call db.Outbox().Enqueue(...) are what this exists for.
-                signal.Nudge();
-            }
-            else if (command is ICommitOnFailure)
-            {
-                afterCommit.Discard();
-                await transaction.CommitAsync(ct);
-            }
-            else
-            {
-                afterCommit.Discard();
-                await transaction.RollbackAsync(ct);
+                return joined;
             }
 
-            return result;
+            try
+            {
+                Result<TResponse> result = await innerHandler.HandleAsync(command, ct);
+
+                if (result.IsSuccess)
+                {
+                    await dispatcher.DispatchAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    AmbientTransactions.Release(dbContext);
+                    await afterCommit.RunAsync();
+
+                    // After commit, never before - see InboxDedupeDecorator's identical nudge for why.
+                    // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the
+                    // ones that do call db.Outbox().Enqueue(...) are what this exists for.
+                    signal.Nudge();
+                }
+                else if (command is ICommitOnFailure)
+                {
+                    afterCommit.Discard();
+                    await transaction.CommitAsync(ct);
+                }
+                else
+                {
+                    afterCommit.Discard();
+                    await transaction.RollbackAsync(ct);
+                }
+
+                return result;
+            }
+            finally
+            {
+                AmbientTransactions.Release(dbContext);
+                await transaction.DisposeAsync();
+            }
         }
     }
 
@@ -84,33 +106,54 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
     {
         public async Task<Result> HandleAsync(TCommand command, CancellationToken ct = default)
         {
-            await using IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(ct);
-
-            Result result = await innerHandler.HandleAsync(command, ct);
-
-            if (result.IsSuccess)
+            // Review fix H1: the transaction spans every module the command writes to; a command run inside
+            // another joins the outer one (null here) and leaves commit, rollback and after-commit work to it.
+            IDbContextTransaction? transaction = await AmbientTransactions.BeginOrJoinAsync(dbContext, ct);
+            if (transaction is null)
             {
-                await dispatcher.DispatchAsync(ct);
-                await transaction.CommitAsync(ct);
-                await afterCommit.RunAsync();
+                Result joined = await innerHandler.HandleAsync(command, ct);
+                if (joined.IsSuccess)
+                {
+                    await dispatcher.DispatchAsync(ct);
+                }
 
-                // After commit, never before - see InboxDedupeDecorator's identical nudge for why.
-                // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the
-                // ones that do call db.Outbox().Enqueue(...) are what this exists for.
-                signal.Nudge();
-            }
-            else if (command is ICommitOnFailure)
-            {
-                afterCommit.Discard();
-                await transaction.CommitAsync(ct);
-            }
-            else
-            {
-                afterCommit.Discard();
-                await transaction.RollbackAsync(ct);
+                return joined;
             }
 
-            return result;
+            try
+            {
+                Result result = await innerHandler.HandleAsync(command, ct);
+
+                if (result.IsSuccess)
+                {
+                    await dispatcher.DispatchAsync(ct);
+                    await transaction.CommitAsync(ct);
+                    AmbientTransactions.Release(dbContext);
+                    await afterCommit.RunAsync();
+
+                    // After commit, never before - see InboxDedupeDecorator's identical nudge for why.
+                    // Most commands enqueue nothing, so this is a cheap no-op call most of the time; the
+                    // ones that do call db.Outbox().Enqueue(...) are what this exists for.
+                    signal.Nudge();
+                }
+                else if (command is ICommitOnFailure)
+                {
+                    afterCommit.Discard();
+                    await transaction.CommitAsync(ct);
+                }
+                else
+                {
+                    afterCommit.Discard();
+                    await transaction.RollbackAsync(ct);
+                }
+
+                return result;
+            }
+            finally
+            {
+                AmbientTransactions.Release(dbContext);
+                await transaction.DisposeAsync();
+            }
         }
     }
 }

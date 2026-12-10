@@ -15,6 +15,9 @@ public sealed record ParentAccountInput(
     string? Occupation,
     PersonFields? Person);
 
+/// <summary>A parent account as the Students module sees it. <see cref="IsStaff"/>: the user also holds a staff role;
+/// then the ID number, occupation, gender and personal fields are left out and the account cannot be changed here
+/// (review fix C1).</summary>
 public sealed record ParentAccount(
     Guid Id,
     string FullName,
@@ -29,7 +32,8 @@ public sealed record ParentAccount(
     string? Occupation,
     PersonFields Person,
     uint Version,
-    string? PreferredLanguage = null);
+    string? PreferredLanguage = null,
+    bool IsStaff = false);
 
 /// <summary>
 /// Parent accounts for the Students module (students plan ST2/ST4). A parent is an ordinary user; the Parent role
@@ -55,6 +59,8 @@ public interface IParentAccounts
     /// sent at once (F3).</summary>
     Task<Result<ParentAccount>> CreateAsync(ParentAccountInput input, bool grantAccess, CancellationToken ct = default);
 
+    /// <summary>Changes a parent account's fields. Refused (<c>identity.parents.staff_account</c>) for a user who holds
+    /// any role other than Parent (review fix C1).</summary>
     Task<Result<ParentAccount>> UpdateAsync(Guid userId, ParentAccountInput input, uint? expectedVersion, CancellationToken ct = default);
 
     /// <summary>Gives the Parent role (and sends the invitation if the parent never set a password), or removes it;

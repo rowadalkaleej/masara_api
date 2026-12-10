@@ -88,6 +88,11 @@ internal static class IdentityErrors
     public static readonly Error ParentContactRequired =
         Error.BadRequest("identity.parents.contact_required", "A parent needs a valid email and a valid phone number.");
 
+    /// <summary>Review fix C1: the guardian screens change only parent accounts; a staff member's account is
+    /// changed on the Users page, under the staff scope rules.</summary>
+    public static readonly Error ParentIsStaff =
+        Error.Conflict("identity.parents.staff_account", "This account belongs to a staff member. Change it on the Users page.");
+
     public static readonly Error EmployeeCodeTaken =
         Error.Conflict("identity.users.employee_code_taken", "Another user already has this employee code.");
 
