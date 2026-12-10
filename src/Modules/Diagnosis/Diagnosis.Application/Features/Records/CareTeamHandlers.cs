@@ -1,0 +1,192 @@
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
+using Diagnosis.Contracts.Records;
+using Diagnosis.Domain;
+using Diagnosis.Domain.Records;
+using Diagnosis.Infrastructure.Persistence;
+using Education.Contracts;
+using Education.Contracts.Teaching;
+using Identity.Contracts.Users;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+using Students.Contracts;
+
+namespace Diagnosis.Application.Features.Records;
+
+/// <summary>The care team of a student per academic year (plan A4, R10).</summary>
+internal sealed class CareTeamReads(DiagnosisDbContext db, IUserDirectory users)
+{
+    public async Task<IReadOnlyList<CareTeamMemberItem>> ListAsync(Guid studentId, Guid yearId, CancellationToken ct)
+    {
+        List<CareTeamMember> members = await db.CareTeam.AsNoTracking().Where(m => m.StudentId == studentId && m.AcademicYearId == yearId)
+            .OrderBy(m => m.Discipline).ThenBy(m => m.CreatedAt).ToListAsync(ct);
+        return await MapAsync(members, ct);
+    }
+
+    public async Task<IReadOnlyList<CareTeamMemberItem>> MapAsync(IReadOnlyList<CareTeamMember> members, CancellationToken ct)
+    {
+        var people = (await users.GetManyAsync(members.Select(m => m.UserId).Distinct(), ct)).ToDictionary(u => u.Id);
+        return [.. members.Select(m => new CareTeamMemberItem(
+            m.Id, m.StudentId, m.AcademicYearId, m.UserId, people.GetValueOrDefault(m.UserId)?.FullName, people.GetValueOrDefault(m.UserId)?.Email,
+            m.Discipline.ToString(), m.SubjectId, m.Role, m.CreatedAt))];
+    }
+}
+
+internal sealed class ListCareTeamHandler(DiagnosisAccess access, CareTeamReads reads, IStudentDirectory students)
+    : IQueryHandler<ListCareTeamQuery, IReadOnlyList<CareTeamMemberItem>>
+{
+    public async Task<Result<IReadOnlyList<CareTeamMemberItem>>> HandleAsync(ListCareTeamQuery query, CancellationToken ct = default)
+    {
+        if (await access.StudentAsync(query.StudentId, ct) is null)
+        {
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        Guid? year = query.AcademicYearId ?? (await students.GetCurrentEnrolmentAsync(query.StudentId, ct))?.AcademicYearId;
+        return year is { } y ? Result.Success(await reads.ListAsync(query.StudentId, y, ct)) : Result.Success<IReadOnlyList<CareTeamMemberItem>>([]);
+    }
+}
+
+internal sealed class AddCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisAccess access, CareTeamReads reads, IStudentDirectory students,
+    IUserDirectory users, TimeProvider clock) : ICommandHandler<AddCareTeamMemberCommand, CareTeamMemberItem>
+{
+    public async Task<Result<CareTeamMemberItem>> HandleAsync(AddCareTeamMemberCommand command, CancellationToken ct = default)
+    {
+        if (await access.StudentAsync(command.StudentId, ct) is not { Rights.CanManageCareTeam: true } student)
+        {
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        CareTeamMemberInput input = command.Input;
+        if (!Enums.TryParse(input.Discipline, out Discipline discipline) || (input.Role?.Length ?? 0) > CareTeamMember.RoleMaxLength)
+        {
+            return DiagnosisErrors.MemberInvalid;
+        }
+
+        Guid? year = input.AcademicYearId ?? (await students.GetCurrentEnrolmentAsync(command.StudentId, ct))?.AcademicYearId;
+        if (year is not { } yearId)
+        {
+            return DiagnosisErrors.NoEnrolment;
+        }
+
+        if (!await IsStaffAsync(users, student.BranchId, input.UserId, ct))
+        {
+            return DiagnosisErrors.MemberInvalid;
+        }
+
+        Guid? subject = discipline == Discipline.SubjectTeacher ? input.SubjectId : null;
+        if (await db.CareTeam.AnyAsync(m => m.StudentId == command.StudentId && m.AcademicYearId == yearId && m.UserId == input.UserId
+            && m.Discipline == discipline && m.SubjectId == subject, ct))
+        {
+            return DiagnosisErrors.MemberDuplicate;
+        }
+
+        var member = CareTeamMember.Create(command.StudentId, yearId, input.UserId, discipline, subject, input.Role, clock.GetUtcNow());
+        db.CareTeam.Add(member);
+        await db.SaveChangesAsync(ct);
+        return (await reads.MapAsync([member], ct))[0];
+    }
+
+    /// <summary>Staff = an active user holding a role in the branch (parents hold a platform role only).</summary>
+    internal static async Task<bool> IsStaffAsync(IUserDirectory users, Guid branchId, Guid userId, CancellationToken ct)
+    {
+        if (await users.GetAsync(userId, ct) is not { IsActive: true } user)
+        {
+            return false;
+        }
+
+        PageResponse<BranchUser> found = await users.SearchUsersInBranchAsync(branchId, user.Email, 1, 20, ct);
+        return found.Items.Any(u => u.Id == userId);
+    }
+}
+
+internal sealed class RemoveCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisAccess access) : ICommandHandler<RemoveCareTeamMemberCommand>
+{
+    public async Task<Result> HandleAsync(RemoveCareTeamMemberCommand command, CancellationToken ct = default)
+    {
+        if (await access.StudentAsync(command.StudentId, ct) is not { Rights.CanManageCareTeam: true })
+        {
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        if (await db.CareTeam.SingleOrDefaultAsync(m => m.Id == command.MemberId && m.StudentId == command.StudentId, ct) is not { } member)
+        {
+            return DiagnosisErrors.MemberNotFound;
+        }
+
+        db.CareTeam.Remove(member);
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
+/// <summary>Adds the teachers of the student's group this term, one per subject, as subject teachers (R10).</summary>
+internal sealed class FillCareTeamFromTeachingHandler(
+    DiagnosisDbContext db, DiagnosisAccess access, CareTeamReads reads, IStudentDirectory students, IEducationDirectory education,
+    ITeacherDirectory teachers, TimeProvider clock) : ICommandHandler<FillCareTeamFromTeachingCommand, IReadOnlyList<CareTeamMemberItem>>
+{
+    public async Task<Result<IReadOnlyList<CareTeamMemberItem>>> HandleAsync(FillCareTeamFromTeachingCommand command, CancellationToken ct = default)
+    {
+        if (await access.StudentAsync(command.StudentId, ct) is not { Rights.CanManageCareTeam: true } student)
+        {
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        if (await students.GetCurrentEnrolmentAsync(command.StudentId, ct) is not { } enrolment)
+        {
+            return DiagnosisErrors.NoEnrolment;
+        }
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        IReadOnlyList<TermSummary> terms = await education.GetTermsAsync(enrolment.AcademicYearId, ct);
+        TermSummary? term = terms.OrderBy(t => t.StartDate).FirstOrDefault(t => t.EndDate >= today) ?? terms.OrderBy(t => t.StartDate).LastOrDefault();
+        if (term is null)
+        {
+            return Result.Success(await reads.ListAsync(command.StudentId, enrolment.AcademicYearId, ct));
+        }
+
+        Guid? program = (await education.GetGroupsAsync([enrolment.GroupId], ct)).SingleOrDefault()?.ProgramId;
+        DateOnly on = today < term.StartDate ? term.StartDate : today > term.EndDate ? term.EndDate : today;
+        IReadOnlyList<GradeSubjectSummary> subjects = await education.GetGradeSubjectsAsync(enrolment.GradeId, program, on, ct);
+        List<CareTeamMember> existing = await db.CareTeam.Where(m => m.StudentId == command.StudentId && m.AcademicYearId == enrolment.AcademicYearId).ToListAsync(ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        foreach (GradeSubjectSummary subject in subjects)
+        {
+            foreach (TeachingAssignmentRef teacher in await teachers.GetTeachersOfAsync(student.BranchId, subject.GradeSubjectId, enrolment.GroupId, term.Id, ct))
+            {
+                if (existing.Any(m => m.UserId == teacher.UserId && m.Discipline == Discipline.SubjectTeacher && m.SubjectId == subject.SubjectId))
+                {
+                    continue;
+                }
+
+                var member = CareTeamMember.Create(command.StudentId, enrolment.AcademicYearId, teacher.UserId, Discipline.SubjectTeacher, subject.SubjectId, null, now);
+                existing.Add(member);
+                db.CareTeam.Add(member);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return Result.Success(await reads.ListAsync(command.StudentId, enrolment.AcademicYearId, ct));
+    }
+}
+
+internal sealed class SearchCareTeamCandidatesHandler(DiagnosisAccess access, IUserDirectory users)
+    : IQueryHandler<SearchCareTeamCandidatesQuery, IReadOnlyList<CareTeamCandidate>>
+{
+    public async Task<Result<IReadOnlyList<CareTeamCandidate>>> HandleAsync(SearchCareTeamCandidatesQuery query, CancellationToken ct = default)
+    {
+        if (await access.StudentAsync(query.StudentId, ct) is not { Rights.CanManageCareTeam: true } student)
+        {
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        PageResponse<BranchUser> found = await users.SearchUsersInBranchAsync(student.BranchId, query.Search, 1, 30, ct);
+        return found.Items.Where(u => u.IsActive).Select(u => new CareTeamCandidate(u.Id, u.FullName, u.Email)).ToList();
+    }
+}
+
+internal sealed class GetStudentDiagnosisRightsHandler(DiagnosisAccess access) : IQueryHandler<GetStudentDiagnosisRightsQuery, StudentDiagnosisRights>
+{
+    public async Task<Result<StudentDiagnosisRights>> HandleAsync(GetStudentDiagnosisRightsQuery query, CancellationToken ct = default) =>
+        await access.StudentAsync(query.StudentId, ct) is { } student ? student.Rights : DiagnosisErrors.StudentNotFound;
+}
