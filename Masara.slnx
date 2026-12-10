@@ -36,6 +36,12 @@
     <Project Path="src/Modules/Catalog/Catalog.Domain/Catalog.Domain.csproj" />
     <Project Path="src/Modules/Catalog/Catalog.Infrastructure/Catalog.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Diagnosis/">
+    <Project Path="src/Modules/Diagnosis/Diagnosis.Application/Diagnosis.Application.csproj" />
+    <Project Path="src/Modules/Diagnosis/Diagnosis.Contracts/Diagnosis.Contracts.csproj" />
+    <Project Path="src/Modules/Diagnosis/Diagnosis.Domain/Diagnosis.Domain.csproj" />
+    <Project Path="src/Modules/Diagnosis/Diagnosis.Infrastructure/Diagnosis.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Education/">
     <Project Path="src/Modules/Education/Education.Application/Education.Application.csproj" />
     <Project Path="src/Modules/Education/Education.Contracts/Education.Contracts.csproj" />

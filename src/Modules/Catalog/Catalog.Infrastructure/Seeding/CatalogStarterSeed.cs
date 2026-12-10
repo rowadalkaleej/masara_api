@@ -17,22 +17,6 @@ internal static class CatalogStarterSeed
     {
         List<SeedDefinition> items = [];
 
-        // Diagnosis categories (no diagnoses are seeded).
-        foreach ((string code, string ar, string en) in new[]
-        {
-            ("NDD", "اضطرابات النمو العصبي", "Neurodevelopmental Disorders"),
-            ("LD", "صعوبات التعلم", "Learning Disabilities"),
-            ("ID", "الإعاقات الذهنية", "Intellectual Disabilities"),
-            ("COMM", "اضطرابات التواصل", "Communication Disorders"),
-            ("HI", "الإعاقات السمعية", "Hearing Impairments"),
-            ("VI", "الإعاقات البصرية", "Visual Impairments"),
-            ("PD", "الإعاقات الحركية", "Physical Disabilities"),
-            ("MD", "الإعاقات المتعددة", "Multiple Disabilities"),
-        })
-        {
-            items.Add(new(C.DiagnosisCategory, code, ar, en));
-        }
-
         // Support levels.
         foreach ((string code, string ar, string en, string dAr, string dEn) in new[]
         {
@@ -137,6 +121,9 @@ internal static class CatalogStarterSeed
         items.Add(Scale("RATE-5", "التقدير الرقمي من 1 إلى 5", "Rating 1 to 5", "Achievement",
             Level(1, "R1", "1", "1"), Level(2, "R2", "2", "2"), Level(3, "R3", "3", "3"),
             Level(4, "R4", "4", "4", mastery: true), Level(5, "R5", "5", "5", mastery: true)));
+        // The school's weak / medium / good scale (diagnosis plan E9): good is mastery.
+        items.Add(Scale("WMG-3", "مقياس ضعيف / متوسط / جيد", "Weak / medium / good", "Achievement",
+            Level(1, "WEAK", "ضعيف", "Weak"), Level(2, "MEDIUM", "متوسط", "Medium"), Level(3, "GOOD", "جيد", "Good", mastery: true)));
 
         // Measurement methods: level kinds use a scale, quantitative kinds a unit.
         foreach ((string code, string ar, string en, string kind, string? scale, string? unit) in new (string, string, string, string, string?, string?)[]

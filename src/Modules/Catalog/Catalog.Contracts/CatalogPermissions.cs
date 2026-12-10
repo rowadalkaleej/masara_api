@@ -9,7 +9,6 @@ public static class CatalogPermissions
     public const string Module = "catalog";
 
     public const string View = "catalog.view";
-    public const string DiagnosesManage = "catalog.diagnoses.manage";
     public const string DevelopmentManage = "catalog.development.manage";
     public const string MeasurementManage = "catalog.measurement.manage";
     public const string ServicesManage = "catalog.services.manage";
@@ -20,7 +19,6 @@ public static class CatalogPermissions
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(View, PermissionLevel.Branch),
-        new(DiagnosesManage, PermissionLevel.Platform),
         new(DevelopmentManage, PermissionLevel.Platform),
         new(MeasurementManage, PermissionLevel.Platform),
         new(ServicesManage, PermissionLevel.Platform),

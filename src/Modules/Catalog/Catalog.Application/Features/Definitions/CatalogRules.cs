@@ -10,39 +10,6 @@ using SharedKernel;
 
 namespace Catalog.Application.Features.Definitions;
 
-/// <summary>A diagnosis names its classification system; the code is required unless the system is None, the
-/// "other" name only when the system is Other (FR-SEC-020).</summary>
-internal sealed class DiagnosisRule : IDefinitionRule
-{
-    public string Type => CatalogDefinitions.Diagnosis;
-
-    public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
-    {
-        JsonObject a = context.Attributes;
-        string system = a["classificationSystem"]?.GetValue<string>() ?? "None";
-        List<SharedKernel.FieldError> errors = [];
-        if (system == "Other" && a["classificationSystemOther"] is null)
-        {
-            errors.Add(new("attributes.classificationSystemOther", "validation.required", "Name the classification system."));
-        }
-        else if (system != "Other")
-        {
-            a.Remove("classificationSystemOther");
-        }
-
-        if (system == "None")
-        {
-            a.Remove("classificationCode");
-        }
-        else if (a["classificationCode"] is null)
-        {
-            errors.Add(new("attributes.classificationCode", "validation.required", "The classification code is required."));
-        }
-
-        return Task.FromResult(new DefinitionRuleResult(errors));
-    }
-}
-
 /// <summary>
 /// Evaluation scale levels (FR-SEC-091…093): 2–10 levels <c>{ value, code, nameAr, nameEn, descriptionAr?,
 /// descriptionEn?, meetsMastery }</c>, values strictly increasing, codes unique and never a reserved result state,

@@ -12,8 +12,6 @@ public sealed class CatalogDefinitions
     {
     }
 
-    public const string DiagnosisCategory = "catalog.diagnosis_category";
-    public const string Diagnosis = "catalog.diagnosis";
     public const string SupportLevel = "catalog.support_level";
     public const string Specialization = "catalog.specialization";
     public const string Domain = "catalog.domain";
@@ -33,7 +31,6 @@ public sealed class CatalogDefinitions
     public const string EducationSubject = "education.subject";
     public const string EducationGrade = "education.grade";
 
-    public static IReadOnlyList<string> ClassificationSystems { get; } = ["None", "ICD10", "ICD11", "DSM5TR", "Other"];
     public static IReadOnlyList<string> Dimensions { get; } = ["Achievement", "Independence"];
 
     public static IReadOnlyList<string> MeasurementKinds { get; } =
@@ -54,21 +51,6 @@ public sealed class CatalogDefinitions
 
     public static DefinitionTypeRegistry Registry { get; } = new("catalog",
     [
-        Spec(DiagnosisCategory, "diagnosis-categories", CatalogPermissions.DiagnosesManage) with
-        {
-            Ordered = true, ParentTypes = [DiagnosisCategory], MaxDepth = 3,
-        },
-        Spec(Diagnosis, "diagnoses", CatalogPermissions.DiagnosesManage) with
-        {
-            ParentTypes = [DiagnosisCategory], ParentRequired = true,
-            Attributes =
-            [
-                AttributeSpec.OneOf("classificationSystem", ClassificationSystems, required: true),
-                AttributeSpec.Text("classificationSystemOther", 100),
-                AttributeSpec.Text("classificationCode", 20),
-            ],
-            FilterAttributes = ["classificationSystem"],
-        },
         Spec(SupportLevel, "support-levels", CatalogPermissions.MeasurementManage) with { Ordered = true },
         Spec(Specialization, "specializations", CatalogPermissions.ServicesManage),
         Spec(Domain, "domains", CatalogPermissions.DevelopmentManage) with

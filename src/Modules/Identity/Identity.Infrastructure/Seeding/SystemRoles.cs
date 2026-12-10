@@ -40,6 +40,20 @@ internal static class SystemRoles
     private const string IdNumberChange = "students.id_number.change";
     private const string MyChildrenView = "students.my_children.view";
 
+    // Diagnosis plan, implementation.md §6 (written out for the same reason).
+    private const string DxDefinitionsManage = "diagnosis.definitions.manage";
+    private const string DxRecordsView = "diagnosis.records.view";
+    private const string DxRecordsViewAssigned = "diagnosis.records.view_assigned";
+    private const string DxRecordsManage = "diagnosis.records.manage";
+    private const string DxRecordsVerify = "diagnosis.records.verify";
+    private const string DxRecordsSuggest = "diagnosis.records.suggest";
+    private const string DxAttachmentsView = "diagnosis.attachments.view";
+    private const string DxCareTeamManage = "diagnosis.care_team.manage";
+    private const string DxEvaluationsView = "diagnosis.evaluations.view";
+    private const string DxEvaluationsManage = "diagnosis.evaluations.manage";
+    private const string DxEvaluationsFill = "diagnosis.evaluations.fill";
+    private const string DxEvaluationsApprove = "diagnosis.evaluations.approve";
+
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
@@ -64,12 +78,14 @@ internal static class SystemRoles
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
             StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
             ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange,
+            DxRecordsView, DxAttachmentsView, DxEvaluationsView,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
-                StudentsViewAssigned, ScoresEnterAssigned]),
+                StudentsViewAssigned, ScoresEnterAssigned, DxRecordsViewAssigned, DxRecordsSuggest, DxEvaluationsView, DxEvaluationsFill]),
         new(SystemRoleKeys.Specialist, "أخصائي", "Specialist", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView,
+                DxRecordsViewAssigned, DxRecordsManage, DxAttachmentsView, DxEvaluationsView, DxEvaluationsFill]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
             [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView,
                 StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage]),
@@ -80,6 +96,7 @@ internal static class SystemRoles
             OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage,
             StudentsView, RelationsView, ScoresView, ScoresEnter, ResultsApprove,
+            DxRecordsView, DxEvaluationsView,
         ]),
 
         // Students plan: every parent is a user with this role; given and removed only by the Students module.
@@ -90,9 +107,13 @@ internal static class SystemRoles
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Platform,
         [
             OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
-            CatalogView, "catalog.diagnoses.manage", "catalog.development.manage", "catalog.measurement.manage",
+            CatalogView, "catalog.development.manage", "catalog.measurement.manage",
             "catalog.services.manage", "catalog.definitions.review", BranchServicesView,
             CalendarView, StructureView, GroupsView,
+            // Diagnosis plan E2: the supervisor runs diagnoses and evaluations in every branch; students are read
+            // for the student file the Diagnosis tab sits in.
+            StudentsView, DxDefinitionsManage, DxRecordsView, DxRecordsManage, DxRecordsVerify, DxAttachmentsView, DxCareTeamManage,
+            DxEvaluationsView, DxEvaluationsManage, DxEvaluationsFill, DxEvaluationsApprove,
         ]),
     ];
 }
