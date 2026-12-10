@@ -3,7 +3,7 @@ using SharedKernel;
 namespace Identity.Domain.Access;
 
 /// <summary>
-/// "This user holds this role in this scope" (BR-IAM-005). <see cref="ScopeId"/> is the company or branch
+/// "This user holds this role in this scope" (BR-IAM-005). <see cref="ScopeId"/> is the branch
 /// id, null at Platform scope. Deleted on revocation; the audit log and the <c>RoleUnassigned</c> security
 /// event keep the history. Branch ids are validated through Organization's directory, not a foreign key.
 /// </summary>

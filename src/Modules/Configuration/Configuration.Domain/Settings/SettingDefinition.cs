@@ -26,7 +26,7 @@ internal sealed class SettingDefinition
     /// <summary>JSON object of the validation rules.</summary>
     public string? Constraints { get; private set; }
 
-    /// <summary>Flags: 1 Company, 2 Branch.</summary>
+    /// <summary>Flags: 2 Branch.</summary>
     public short OverridableAt { get; private set; }
 
     public string EditableFrom { get; private set; } = string.Empty;

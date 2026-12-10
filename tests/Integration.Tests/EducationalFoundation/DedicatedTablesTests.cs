@@ -54,12 +54,6 @@ public sealed class DedicatedTablesTests(ApiFactory factory) : AcceptanceBase(fa
         // The audit names the entity by its own type now.
         Assert.Equal("Program", await Factory.ScalarAsync<string>(
             "select entity_name from shared.audit_logs where entity_id::text = @id limit 1", ("id", program.ToString())));
-
-        // An offering of a grade fills the grade column; DefinitionId is computed from it.
-        using HttpClient sara = await SaraAsync();
-        HttpResponseMessage offered = await sara.PutAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/offerings"), new { kind = "Grade", definitionId = grade });
-        Assert.Equal(HttpStatusCode.OK, offered.StatusCode);
-        Assert.Equal(grade, await Factory.ScalarAsync<Guid>("select \"GradeId\" from education.branch_offerings where \"DefinitionId\" = @id", ("id", grade)));
     }
 
     [Fact]
@@ -74,10 +68,6 @@ public sealed class DedicatedTablesTests(ApiFactory factory) : AcceptanceBase(fa
         HttpResponseMessage program = await ahmed.PostAsJsonAsync(TestApi.Url($"{Api}/programs"),
             new { code = "EIP", nameAr = "التدخل", nameEn = "Intervention", links = new { grades = new[] { subject } } });
         Assert.Equal(HttpStatusCode.BadRequest, program.StatusCode);
-
-        using HttpClient sara = await SaraAsync();
-        HttpResponseMessage offering = await sara.PutAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/offerings"), new { kind = "Grade", definitionId = subject });
-        Assert.True(offering.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound, $"{(int)offering.StatusCode}");
     }
 
     [Fact]
@@ -92,13 +82,12 @@ public sealed class DedicatedTablesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal(HttpStatusCode.BadRequest, duration.StatusCode);
 
         // The tables check the same ranges themselves.
-        Guid company = await Factory.ScalarAsync<Guid>("select \"CompanyId\" from organization.branches where \"Id\" = @id", ("id", Riyadh));
         await Assert.ThrowsAsync<PostgresException>(() => Factory.ExecuteAsync(
-            "insert into education.stages (\"Id\", \"CompanyId\", \"Code\", \"NameAr\", \"NameEn\", \"Sequence\", \"Status\", \"CreatedAt\", \"AgeMinMonths\", \"AgeMaxMonths\")"
-            + " values (gen_random_uuid(), @c, 'RAW', 'خام', 'Raw', 1, 0, now(), 72, 36)", ("c", company)));
+            "insert into education.stages (\"Id\", \"Code\", \"NameAr\", \"NameEn\", \"Sequence\", \"Status\", \"CreatedAt\", \"AgeMinMonths\", \"AgeMaxMonths\")"
+            + " values (gen_random_uuid(), 'RAW', 'خام', 'Raw', 1, 0, now(), 72, 36)"));
         await Assert.ThrowsAsync<PostgresException>(() => Factory.ExecuteAsync(
-            "insert into education.programs (\"Id\", \"CompanyId\", \"Code\", \"NameAr\", \"NameEn\", \"Sequence\", \"Status\", \"CreatedAt\", \"Links\", \"DurationValue\")"
-            + " values (gen_random_uuid(), @c, 'RAW', 'خام', 'Raw', 1, 0, now(), '{}', 6)", ("c", company)));
+            "insert into education.programs (\"Id\", \"Code\", \"NameAr\", \"NameEn\", \"Sequence\", \"Status\", \"CreatedAt\", \"Links\", \"DurationValue\")"
+            + " values (gen_random_uuid(), 'RAW', 'خام', 'Raw', 1, 0, now(), '{}', 6)"));
 
         // A grade a program uses cannot be deleted, and its stage cannot be deleted while it has grades.
         Guid stage = Id(await PostAsync(ahmed, $"{Api}/stages", new { code = "EARLY", nameAr = "مبكرة", nameEn = "Early" }));

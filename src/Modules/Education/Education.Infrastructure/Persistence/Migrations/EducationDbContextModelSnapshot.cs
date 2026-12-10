@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203230357_Teaching";
+    public override string LastMigrationId => "20261209180757_SubjectScale";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -122,9 +122,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionSeedMarker", b =>
             {
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("Type")
                     .HasMaxLength(60)
                     .HasColumnType("character varying(60)");
@@ -136,7 +133,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("SeededAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.HasKey("CompanyId", "Type", "Code");
+                b.HasKey("Type", "Code");
 
                 b.ToTable("seed_markers", "education");
             });
@@ -228,9 +225,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("AcademicYearId")
                     .HasColumnType("uuid");
 
-                b.Property<Guid?>("BranchId")
-                    .HasColumnType("uuid");
-
                 b.Property<DateOnly>("EndDate")
                     .HasColumnType("date");
 
@@ -265,11 +259,9 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                var index = b.HasIndex("AcademicYearId", "BranchId", "Sequence")
+                b.HasIndex("AcademicYearId", "Sequence")
                     .IsUnique()
                     .HasDatabaseName("ux_academic_terms_sequence");
-
-                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
                 b.ToTable("academic_terms", "education", t =>
                     {
@@ -280,9 +272,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Education.Domain.Calendar.AcademicYear", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("CompanyId")
                     .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("CreatedAt")
@@ -327,147 +316,16 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("CompanyId", "StartDate");
+                b.HasIndex("StartDate");
+
+                b.HasIndex("Status")
+                    .IsUnique()
+                    .HasDatabaseName("ux_academic_years_active")
+                    .HasFilter("\"Status\" = 1");
 
                 b.ToTable("academic_years", "education", t =>
                     {
                         t.HasCheckConstraint("ck_academic_years_dates", "\"EndDate\" > \"StartDate\"");
-                    });
-            });
-
-        modelBuilder.Entity("Education.Domain.Calendar.BranchAcademicYear", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("AcademicYearId")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("BranchId")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("ClosedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("ClosedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("StartedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("StartedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<short>("Status")
-                    .HasColumnType("smallint");
-
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin")
-                    .HasAnnotation("Masara:NotAudited", true);
-
-                b.HasKey("Id");
-
-                b.HasIndex("AcademicYearId");
-
-                b.HasIndex("BranchId")
-                    .IsUnique()
-                    .HasDatabaseName("ux_branch_current_year")
-                    .HasFilter("\"Status\" = 1");
-
-                b.HasIndex("BranchId", "AcademicYearId")
-                    .IsUnique();
-
-                b.ToTable("branch_academic_years", "education");
-            });
-
-        modelBuilder.Entity("Education.Domain.Operations.BranchOffering", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid?>("AcademicYearId")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("BranchId")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("DefinitionId")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("uuid")
-                    .HasComputedColumnSql("coalesce(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\")", true)
-                    .HasAnnotation("Masara:NotAudited", true);
-
-                b.Property<Guid?>("GradeId")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid?>("GradeSubjectId")
-                    .HasColumnType("uuid");
-
-                b.Property<short>("Kind")
-                    .HasColumnType("smallint");
-
-                b.Property<string>("NoteAr")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
-
-                b.Property<string>("NoteEn")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
-
-                b.Property<Guid?>("ProgramId")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid?>("StageId")
-                    .HasColumnType("uuid");
-
-                b.Property<short>("Status")
-                    .HasColumnType("smallint");
-
-                b.Property<Guid?>("SubjectId")
-                    .HasColumnType("uuid");
-
-                b.Property<DateOnly?>("UnavailableUntil")
-                    .HasColumnType("date");
-
-                b.Property<DateTimeOffset>("UpdatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("UpdatedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin")
-                    .HasAnnotation("Masara:NotAudited", true);
-
-                b.HasKey("Id");
-
-                b.HasIndex("GradeId");
-
-                b.HasIndex("GradeSubjectId");
-
-                b.HasIndex("ProgramId");
-
-                b.HasIndex("StageId");
-
-                b.HasIndex("SubjectId");
-
-                b.HasIndex("Kind", "DefinitionId");
-
-                var index = b.HasIndex("BranchId", "Kind", "DefinitionId", "AcademicYearId")
-                    .IsUnique()
-                    .HasDatabaseName("ux_branch_offerings");
-
-                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
-
-                b.ToTable("branch_offerings", "education", t =>
-                    {
-                        t.HasCheckConstraint("ck_branch_offerings_target", "(\"Kind\" = 0 AND \"StageId\" IS NOT NULL AND num_nonnulls(\"GradeId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 1 AND \"GradeId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"SubjectId\", \"ProgramId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 2 AND \"SubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"ProgramId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 3 AND \"ProgramId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"GradeSubjectId\") = 0) OR (\"Kind\" = 4 AND \"GradeSubjectId\" IS NOT NULL AND num_nonnulls(\"StageId\", \"GradeId\", \"SubjectId\", \"ProgramId\") = 0)");
                     });
             });
 
@@ -501,9 +359,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -589,8 +444,9 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
+                b.Property<decimal?>("CreditHours")
+                    .HasPrecision(4, 2)
+                    .HasColumnType("numeric(4,2)");
 
                 b.Property<Guid>("GradeId")
                     .HasColumnType("uuid");
@@ -598,10 +454,25 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean");
 
+                b.Property<decimal>("MaxMark")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)")
+                    .HasDefaultValue(100m);
+
+                b.Property<decimal>("PassMark")
+                    .ValueGeneratedOnAdd()
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)")
+                    .HasDefaultValue(60m);
+
                 b.Property<Guid?>("ProgramId")
                     .HasColumnType("uuid");
 
                 b.Property<short>("Requirement")
+                    .HasColumnType("smallint");
+
+                b.Property<short?>("ResultLayout")
                     .HasColumnType("smallint");
 
                 b.Property<Guid>("SubjectId")
@@ -613,6 +484,10 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("xid")
                     .HasColumnName("xmin")
                     .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<decimal?>("Weight")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
 
                 b.HasKey("Id");
 
@@ -627,6 +502,41 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
 
                 b.ToTable("grade_subjects", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubjectComponent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GradeSubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("MaxMark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<int>("Sequence")
+                    .HasColumnType("integer");
+
+                b.Property<int>("TermSequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GradeSubjectId", "Sequence");
+
+                b.ToTable("grade_subject_components", "education");
             });
 
         modelBuilder.Entity("Education.Domain.Operations.GradeSubjectPeriod", b =>
@@ -688,9 +598,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -776,9 +683,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -990,9 +894,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("BranchId")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
-
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -1066,10 +967,13 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasBaseType("Education.Domain.Structure.EducationDefinition");
 
+                b.Property<short?>("ResultLayout")
+                    .HasColumnType("smallint");
+
                 b.Property<Guid>("StageId")
                     .HasColumnType("uuid");
 
-                b.HasIndex("CompanyId", "Code")
+                b.HasIndex("Code")
                     .IsUnique()
                     .HasDatabaseName("ux_grades_code");
 
@@ -1114,7 +1018,10 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(4000)
                     .HasColumnType("character varying(4000)");
 
-                b.HasIndex("CompanyId", "Code")
+                b.Property<short?>("ResultLayout")
+                    .HasColumnType("smallint");
+
+                b.HasIndex("Code")
                     .IsUnique()
                     .HasDatabaseName("ux_programs_code");
 
@@ -1138,11 +1045,11 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("AgeMinMonths")
                     .HasColumnType("integer");
 
-                b.HasIndex("CompanyId", "Code")
+                b.HasIndex("Code")
                     .IsUnique()
                     .HasDatabaseName("ux_stages_code");
 
-                b.HasIndex("CompanyId", "Sequence")
+                b.HasIndex("Sequence")
                     .HasDatabaseName("ix_stages_sequence");
 
                 b.ToTable("stages", "education", t =>
@@ -1159,7 +1066,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
             {
                 b.HasBaseType("Education.Domain.Structure.EducationDefinition");
 
-                b.HasIndex("CompanyId", "Code")
+                b.HasIndex("Code")
                     .IsUnique()
                     .HasDatabaseName("ux_subjects_code");
 
@@ -1180,43 +1087,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
-        modelBuilder.Entity("Education.Domain.Calendar.BranchAcademicYear", b =>
-            {
-                b.HasOne("Education.Domain.Calendar.AcademicYear", null)
-                    .WithMany()
-                    .HasForeignKey("AcademicYearId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Education.Domain.Operations.BranchOffering", b =>
-            {
-                b.HasOne("Education.Domain.Structure.Grade", null)
-                    .WithMany()
-                    .HasForeignKey("GradeId")
-                    .OnDelete(DeleteBehavior.Restrict);
-
-                b.HasOne("Education.Domain.Operations.GradeSubject", null)
-                    .WithMany()
-                    .HasForeignKey("GradeSubjectId")
-                    .OnDelete(DeleteBehavior.Restrict);
-
-                b.HasOne("Education.Domain.Structure.Program", null)
-                    .WithMany()
-                    .HasForeignKey("ProgramId")
-                    .OnDelete(DeleteBehavior.Restrict);
-
-                b.HasOne("Education.Domain.Structure.Stage", null)
-                    .WithMany()
-                    .HasForeignKey("StageId")
-                    .OnDelete(DeleteBehavior.Restrict);
-
-                b.HasOne("Education.Domain.Structure.Subject", null)
-                    .WithMany()
-                    .HasForeignKey("SubjectId")
-                    .OnDelete(DeleteBehavior.Restrict);
-            });
-
         modelBuilder.Entity("Education.Domain.Operations.GradeSubject", b =>
             {
                 b.HasOne("Education.Domain.Structure.Grade", null)
@@ -1234,6 +1104,15 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("SubjectId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Operations.GradeSubjectComponent", b =>
+            {
+                b.HasOne("Education.Domain.Operations.GradeSubject", null)
+                    .WithMany()
+                    .HasForeignKey("GradeSubjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

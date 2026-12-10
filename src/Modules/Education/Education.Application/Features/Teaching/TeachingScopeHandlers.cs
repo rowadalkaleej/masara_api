@@ -5,6 +5,7 @@ using BuildingBlocks.Outbox;
 using Education.Contracts.Teaching;
 using Education.Domain.Calendar;
 using Education.Domain.Teaching;
+using Education.Infrastructure;
 using Education.Infrastructure.Persistence;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
@@ -109,8 +110,7 @@ internal sealed class GetMyTeachingHandler(EducationDbContext db, TeacherReads r
     public async Task<Result<MyTeaching>> HandleAsync(GetMyTeachingQuery query, CancellationToken ct = default)
     {
         Guid userId = currentUser.UserId!.Value;
-        Guid? yearId = query.AcademicYearId ?? await db.BranchYears.AsNoTracking()
-            .Where(b => b.BranchId == query.BranchId && b.Status == BranchYearStatus.Current).Select(b => (Guid?)b.AcademicYearId).FirstOrDefaultAsync(ct);
+        Guid? yearId = query.AcademicYearId ?? await CurrentYear.GetAsync(db, ct);
         Guid? termId = query.TermId;
         List<TeachingAssignment> rows = await db.TeachingAssignments.AsNoTracking()
             .Where(a => a.BranchId == query.BranchId && a.UserId == userId && (yearId == null || a.AcademicYearId == yearId))

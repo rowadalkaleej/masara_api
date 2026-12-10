@@ -3,20 +3,19 @@ using System.Text.Json;
 
 namespace Integration.Tests.Acceptance;
 
-/// <summary>AC-010: global settings are available as platform-wide defaults.</summary>
+/// <summary>AC-010: global settings are the organization-wide values every branch inherits.</summary>
 public sealed class AC010_GlobalSettingsTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     [Fact]
-    public async Task AGlobalValue_AppliesToEveryCompanyAndBranchThatDoesNotOverrideIt()
+    public async Task AGlobalValue_AppliesToEveryBranchThatDoesNotOverrideIt()
     {
-        using HttpClient admin = await AdminAsync();
         using HttpClient ahmed = await AhmedAsync();
 
-        Assert.Equal(HttpStatusCode.OK, (await SetAsync(admin, "localization.timeZone/global", "Asia/Dubai")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(ahmed, "localization.timeZone/global", "Asia/Dubai")).StatusCode);
 
-        JsonElement company = (await RowsAsync(ahmed, "company"))["localization.timeZone"];
-        Assert.Equal("Asia/Dubai", company.GetProperty("value").GetString());
-        Assert.Equal("global", company.GetProperty("source").GetString());
+        JsonElement global = (await RowsAsync(ahmed, "global"))["localization.timeZone"];
+        Assert.Equal("Asia/Dubai", global.GetProperty("value").GetString());
+        Assert.Equal("global", global.GetProperty("source").GetString());
         foreach (Guid branch in new[] { Riyadh, Jeddah, Dammam })
         {
             Assert.Equal("Asia/Dubai", await EffectiveAsync(ahmed, branch, "localization.timeZone"));
@@ -24,10 +23,12 @@ public sealed class AC010_GlobalSettingsTests(ApiFactory factory) : AcceptanceBa
     }
 
     [Fact]
-    public async Task OnlyThePlatformAdministrator_EditsGlobalValues()
+    public async Task OnlyOrganizationWideAdministrators_EditGlobalValues()
     {
-        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient admin = await AdminAsync();
+        using HttpClient sara = await SaraAsync();
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await SetAsync(ahmed, "localization.timeZone/global", "Asia/Dubai")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(admin, "localization.timeZone/global", "Asia/Dubai")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetAsync(sara, "localization.timeZone/global", "Asia/Dubai")).StatusCode);
     }
 }

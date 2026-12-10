@@ -26,7 +26,6 @@ internal sealed class OrganizationModule : IModule
 
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, OrganizationPermissions.All));
         services.AddScoped<IBranchDirectory, BranchDirectory>();
-        services.AddScoped<ICompanyDirectory, CompanyDirectory>();
         services.AddScoped<OrganizationSeeder>();
 
         services.AddModuleCqrs<OrganizationDbContext>(Assembly.Load("Organization.Application"));

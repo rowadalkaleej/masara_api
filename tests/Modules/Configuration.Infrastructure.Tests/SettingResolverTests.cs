@@ -14,34 +14,23 @@ public class SettingResolverTests
     private static readonly CatalogEntry Language = SettingCatalogTests.Catalog().Get(ConfigurationSettings.DefaultLanguage);
 
     [Fact]
-    public void Riyadh_InheritsTheCompanyArabic()
+    public void Riyadh_InheritsTheGlobalArabic()
     {
-        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Branch, new StoredValues(English, Arabic, null));
+        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Branch, new StoredValues(Arabic, null));
 
         Assert.Equal("ar", r.Value.GetString());
-        Assert.Equal(SettingSource.Company, r.Source);
-        Assert.Equal(SettingSource.Company, r.InheritedFrom);
+        Assert.Equal(SettingSource.Global, r.Source);
+        Assert.Equal(SettingSource.Global, r.InheritedFrom);
     }
 
     [Fact]
     public void Jeddah_UsesItsOwnEnglish_AndWouldInheritArabic()
     {
-        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Branch, new StoredValues(English, Arabic, English));
+        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Branch, new StoredValues(Arabic, English));
 
         Assert.Equal("en", r.Value.GetString());
         Assert.Equal(SettingSource.Branch, r.Source);
         Assert.Equal("ar", r.Inherited.GetString());
-        Assert.Equal(SettingSource.Company, r.InheritedFrom);
-    }
-
-    [Fact]
-    public void Company_ShowsItsArabic_AndWouldInheritTheGlobalEnglish()
-    {
-        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Company, new StoredValues(English, Arabic, English));
-
-        Assert.Equal("ar", r.Value.GetString());
-        Assert.Equal(SettingSource.Company, r.Source);
-        Assert.Equal("en", r.Inherited.GetString());
         Assert.Equal(SettingSource.Global, r.InheritedFrom);
     }
 
@@ -58,7 +47,7 @@ public class SettingResolverTests
     [Fact]
     public void Global_InheritsOnlyTheDefault()
     {
-        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Global, new StoredValues(English, Arabic, Arabic));
+        Resolution r = SettingResolver.Resolve(Language, SettingLevel.Global, new StoredValues(English, Arabic));
 
         Assert.Equal("en", r.Value.GetString());
         Assert.Equal(SettingSource.Global, r.Source);
@@ -68,10 +57,10 @@ public class SettingResolverTests
     [Fact]
     public void AnOverrideAtALevelNoLongerAllowed_IsIgnoredAndFlagged()
     {
-        CatalogEntry companyOnly = SettingCatalogTests.Catalog().Get(IdentitySettings.LockoutMaxFailedAttempts);
+        CatalogEntry globalOnly = SettingCatalogTests.Catalog().Get(IdentitySettings.LockoutMaxFailedAttempts);
         JsonElement seven = JsonSerializer.SerializeToElement(7);
 
-        Resolution r = SettingResolver.Resolve(companyOnly, SettingLevel.Branch, new StoredValues(null, null, seven));
+        Resolution r = SettingResolver.Resolve(globalOnly, SettingLevel.Branch, new StoredValues(null, seven));
 
         Assert.Equal(5, r.Value.GetInt32());
         Assert.Equal(SettingSource.Default, r.Source);

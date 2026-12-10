@@ -11,8 +11,7 @@ internal sealed class CreateRoleValidator : AbstractValidator<CreateRoleCommand>
         RuleFor(c => c.NameAr).NotEmpty().MaximumLength(Role.NameMaxLength);
         RuleFor(c => c.NameEn).NotEmpty().MaximumLength(Role.NameMaxLength);
         RuleFor(c => c.Description).MaximumLength(Role.DescriptionMaxLength);
-        RuleFor(c => c.Level).IsInEnum()
-            .Must(l => l != Contracts.Access.AccessLevel.Platform).WithErrorCode("identity.roles.level_not_allowed");
+        RuleFor(c => c.Level).IsInEnum();
         RuleFor(c => c.Permissions).NotNull();
     }
 }

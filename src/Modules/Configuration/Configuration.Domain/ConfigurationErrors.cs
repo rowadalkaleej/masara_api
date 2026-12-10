@@ -14,8 +14,8 @@ internal static class ConfigurationErrors
     public static readonly Error Restricted =
         Error.Forbidden("configuration.settings.restricted", "This setting can only be changed at a higher level.");
 
-    public static readonly Error CompanyWideOnly =
-        Error.Forbidden("configuration.settings.company_wide_only", "Company settings need company-wide access.");
+    public static readonly Error OrganizationWideOnly =
+        Error.Forbidden("configuration.settings.organization_wide_only", "Global settings need organization-wide access.");
 
     public static readonly Error InvalidType =
         Error.BadRequest("configuration.value.invalid_type", "The value has the wrong type.");

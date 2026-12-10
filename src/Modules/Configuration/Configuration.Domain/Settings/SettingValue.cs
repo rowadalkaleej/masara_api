@@ -1,16 +1,15 @@
 namespace Configuration.Domain.Settings;
 
-/// <summary>A level in Global → Company → Branch, as stored.</summary>
+/// <summary>A level in Global → Branch, as stored.</summary>
 internal enum ScopeLevel
 {
     Global = 0,
-    Company = 1,
     Branch = 2,
 }
 
 /// <summary>
-/// A stored value of one setting at one level (<c>configuration.setting_values</c>): Global (no scope id), a
-/// company, or a branch. A Company or Branch value is an override; removing it restores inheritance.
+/// A stored value of one setting at one level (<c>configuration.setting_values</c>): Global (no scope id) or a
+/// branch. A Branch value is an override; removing it restores inheritance.
 /// </summary>
 internal sealed class SettingValue
 {
@@ -38,7 +37,7 @@ internal sealed class SettingValue
         bool isGlobal = level == ScopeLevel.Global;
         if (isGlobal == scopeId.HasValue)
         {
-            throw new ArgumentException("A Global value has no scope id; a Company or Branch value has one.", nameof(scopeId));
+            throw new ArgumentException("A Global value has no scope id; a Branch value has one.", nameof(scopeId));
         }
 
         return new SettingValue

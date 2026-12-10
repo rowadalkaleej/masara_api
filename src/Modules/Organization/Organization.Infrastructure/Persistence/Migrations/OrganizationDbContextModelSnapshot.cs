@@ -16,7 +16,7 @@ partial class OrganizationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261120130826_BranchManagerIndex";
+    public override string LastMigrationId => "20261209130640_OneOrganization";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -216,9 +216,6 @@ partial class OrganizationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
-
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -265,87 +262,21 @@ partial class OrganizationDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("City")
+                    .HasDatabaseName("ix_branches_city");
+
                 b.HasIndex("Code")
                     .IsUnique();
 
+                b.HasIndex("IsActive");
+
                 b.HasIndex("ManagerUserId")
                     .HasDatabaseName("ix_branches_manager_user_id");
-
-                b.HasIndex("CompanyId", "City")
-                    .HasDatabaseName("ix_branches_city");
-
-                b.HasIndex("CompanyId", "IsActive");
 
                 b.ToTable("branches", "organization", t =>
                     {
                         t.HasCheckConstraint("ck_branches_code", "\"Code\" ~ '^[A-Z0-9-]{2,20}$'");
                     });
-            });
-
-        modelBuilder.Entity("Organization.Domain.Companies.Company", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Address")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
-
-                b.Property<string>("Code")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<string>("Email")
-                    .HasMaxLength(256)
-                    .HasColumnType("character varying(256)");
-
-                b.Property<bool>("IsActive")
-                    .HasColumnType("boolean");
-
-                b.Property<string>("LogoKey")
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("NameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("NameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("PhoneNumber")
-                    .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
-
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin")
-                    .HasAnnotation("Masara:NotAudited", true);
-
-                b.HasKey("Id");
-
-                b.HasIndex("Code")
-                    .IsUnique();
-
-                b.ToTable("companies", "organization");
-            });
-
-        modelBuilder.Entity("Organization.Domain.Branches.Branch", b =>
-            {
-                b.HasOne("Organization.Domain.Companies.Company", null)
-                    .WithMany()
-                    .HasForeignKey("CompanyId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

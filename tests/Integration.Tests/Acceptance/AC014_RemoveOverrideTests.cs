@@ -7,20 +7,16 @@ namespace Integration.Tests.Acceptance;
 public sealed class AC014_RemoveOverrideTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     [Fact]
-    public async Task RemovingJeddahsOverride_RestoresTheCompanyArabic_AndRemovingTheCompanysRestoresGlobal()
+    public async Task RemovingJeddahsOverride_RestoresTheGlobalArabic()
     {
-        using HttpClient admin = await AdminAsync();
         using HttpClient ahmed = await AhmedAsync();
-        await SetAsync(admin, "localization.defaultLanguage/global", "en");
-        await SetAsync(ahmed, "localization.defaultLanguage/company", "ar");
+        await SetAsync(ahmed, "localization.defaultLanguage/global", "ar");
         await SetAsync(ahmed, $"localization.defaultLanguage/branches/{Jeddah}", "en");
 
         HttpResponseMessage branch = await ahmed.DeleteAsync(TestApi.Url($"{Settings}/localization.defaultLanguage/branches/{Jeddah}"));
+        JsonElement row = await branch.ReadAsync<JsonElement>();
         Assert.Equal(HttpStatusCode.OK, branch.StatusCode);
+        Assert.Equal("global", row.GetProperty("source").GetString());
         Assert.Equal("ar", await EffectiveAsync(ahmed, Jeddah, "localization.defaultLanguage"));
-
-        JsonElement company = await (await ahmed.DeleteAsync(TestApi.Url($"{Settings}/localization.defaultLanguage/company"))).ReadAsync<JsonElement>();
-        Assert.Equal("global", company.GetProperty("source").GetString());
-        Assert.Equal("en", await EffectiveAsync(ahmed, Jeddah, "localization.defaultLanguage"));
     }
 }

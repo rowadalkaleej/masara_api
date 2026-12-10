@@ -23,14 +23,8 @@ internal enum TermStatus
     Completed = 2,
 }
 
-internal enum BranchYearStatus
-{
-    Planned = 0,
-    Current = 1,
-    Closed = 2,
-}
-
-/// <summary>A company academic year (BR-EDU-001, FR-EDU-001). Branches start it to make it their current year.</summary>
+/// <summary>An academic year of the organization (BR-EDU-001, FR-EDU-001), one calendar for every branch. At most
+/// one year is <c>Active</c>: the current year of every branch.</summary>
 internal sealed class AcademicYear : IAuditable
 {
     public const int NameMaxLength = 100;
@@ -40,7 +34,6 @@ internal sealed class AcademicYear : IAuditable
     }
 
     public Guid Id { get; private set; }
-    public Guid CompanyId { get; private set; }
     public string NameAr { get; private set; } = string.Empty;
     public string NameEn { get; private set; } = string.Empty;
     public string? DescriptionAr { get; private set; }
@@ -52,10 +45,9 @@ internal sealed class AcademicYear : IAuditable
     public Guid? CreatedBy { get; private set; }
     public uint Version { get; private set; }
 
-    internal static AcademicYear Create(Guid companyId, DateTimeOffset now, Guid? by) => new()
+    internal static AcademicYear Create(DateTimeOffset now, Guid? by) => new()
     {
         Id = Guid.CreateVersion7(),
-        CompanyId = companyId,
         Status = AcademicYearStatus.Planned,
         CreatedAt = now,
         CreatedBy = by,
@@ -74,7 +66,7 @@ internal sealed class AcademicYear : IAuditable
     internal void SetStatus(AcademicYearStatus status) => Status = status;
 }
 
-/// <summary>A term of a year: a company standard term (<see cref="BranchId"/> null) or a branch's own (D5).</summary>
+/// <summary>A term of a year. Every term belongs to the whole organization (one calendar for all branches).</summary>
 internal sealed class AcademicTerm : IAuditable
 {
     private AcademicTerm()
@@ -83,7 +75,6 @@ internal sealed class AcademicTerm : IAuditable
 
     public Guid Id { get; private set; }
     public Guid AcademicYearId { get; private set; }
-    public Guid? BranchId { get; private set; }
     public TermKind Kind { get; private set; }
     public string NameAr { get; private set; } = string.Empty;
     public string NameEn { get; private set; } = string.Empty;
@@ -93,11 +84,10 @@ internal sealed class AcademicTerm : IAuditable
     public TermStatus Status { get; private set; }
     public uint Version { get; private set; }
 
-    internal static AcademicTerm Create(Guid yearId, Guid? branchId) => new()
+    internal static AcademicTerm Create(Guid yearId) => new()
     {
         Id = Guid.CreateVersion7(),
         AcademicYearId = yearId,
-        BranchId = branchId,
         Status = TermStatus.Planned,
     };
 
@@ -110,55 +100,6 @@ internal sealed class AcademicTerm : IAuditable
         EndDate = end;
         Sequence = sequence;
         Status = status;
-    }
-}
-
-/// <summary>A branch's calendar for one company year (FR-EDU-002…004). At most one is <c>Current</c> per branch.</summary>
-internal sealed class BranchAcademicYear : IAuditable
-{
-    private BranchAcademicYear()
-    {
-    }
-
-    public Guid Id { get; private set; }
-    public Guid BranchId { get; private set; }
-    public Guid AcademicYearId { get; private set; }
-    public BranchYearStatus Status { get; private set; }
-    public DateTimeOffset? StartedAt { get; private set; }
-    public Guid? StartedBy { get; private set; }
-    public DateTimeOffset? ClosedAt { get; private set; }
-    public Guid? ClosedBy { get; private set; }
-    public uint Version { get; private set; }
-
-    internal static BranchAcademicYear Create(Guid branchId, Guid yearId) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        BranchId = branchId,
-        AcademicYearId = yearId,
-        Status = BranchYearStatus.Planned,
-    };
-
-    internal void Start(DateTimeOffset now, Guid? by)
-    {
-        Status = BranchYearStatus.Current;
-        StartedAt = now;
-        StartedBy = by;
-        ClosedAt = null;
-        ClosedBy = null;
-    }
-
-    internal void Close(DateTimeOffset now, Guid? by)
-    {
-        Status = BranchYearStatus.Closed;
-        ClosedAt = now;
-        ClosedBy = by;
-    }
-
-    internal void Reopen()
-    {
-        Status = BranchYearStatus.Current;
-        ClosedAt = null;
-        ClosedBy = null;
     }
 }
 

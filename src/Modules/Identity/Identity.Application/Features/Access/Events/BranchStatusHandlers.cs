@@ -12,7 +12,7 @@ namespace Identity.Application.Features.Access.Events;
 
 /// <summary>
 /// A branch was deactivated: users assigned there get their permissions rebuilt on their next request, so access
-/// to an inactive branch stops at once (BR-008). Users who can now work nowhere (no platform or company role,
+/// to an inactive branch stops at once (BR-008). Users who can now work nowhere (no platform role,
 /// and every branch role in an inactive branch) are signed out everywhere (decision D4); signing in again
 /// shows them the "no branch available" page. Nothing is deleted, so reactivation restores everything.
 /// </summary>
@@ -26,7 +26,7 @@ internal sealed class BranchDeactivatedHandler(
     {
         await stamps.BumpUsersInBranchAsync(@event.BranchId, ct);
 
-        Guid[] activeBranches = [.. (await branches.GetAllAsync(@event.CompanyId, ct)).Where(b => b.IsActive).Select(b => b.Id)];
+        Guid[] activeBranches = [.. (await branches.GetAllAsync(ct)).Where(b => b.IsActive).Select(b => b.Id)];
         List<Guid> stranded = await db.Users.AsNoTracking()
             .Where(u => db.Assignments.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == @event.BranchId))
             .Where(u => !db.Assignments.Any(a => a.UserId == u.Id

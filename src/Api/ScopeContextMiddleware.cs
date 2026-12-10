@@ -6,7 +6,7 @@ namespace Api;
 
 /// <summary>
 /// Runs after the session check, before authorization: validates <c>X-Branch-Id</c> (the branch exists in
-/// the company and the caller may work there, an inactive one only with <c>organization.branches.manage</c>)
+/// the organization and the caller may work there, an inactive one only with <c>organization.branches.manage</c>)
 /// and fixes the request's active branch. Anything else is a 403 <c>identity.scope.branch_not_accessible</c>.
 /// A user who must change a temporary password gets 403 <c>identity.auth.password_change_required</c> outside
 /// <c>auth/*</c> and <c>GET me</c>.

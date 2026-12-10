@@ -29,7 +29,7 @@ public interface IUserDirectory
     Task<UserSummary?> FindByEmailAsync(string email, CancellationToken ct = default);
 
     /// <summary>Active users who hold <paramref name="permission"/> through an active role assigned <b>in that
-    /// branch</b> (company and platform roles do not count), ordered by name. Used for capabilities such as
+    /// branch</b> (platform roles do not count), ordered by name. Used for capabilities such as
     /// <c>education.teaching.assignable</c>, which mark who a person is in a branch rather than what they may do.</summary>
     Task<PageResponse<UserSummary>> SearchBranchHoldersAsync(
         Guid branchId, string permission, string? search, int page, int pageSize, CancellationToken ct = default);

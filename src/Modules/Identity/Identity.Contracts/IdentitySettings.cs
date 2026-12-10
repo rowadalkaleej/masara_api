@@ -19,17 +19,12 @@ public sealed class IdentitySettings : ISettingDefinitionProvider
 
     public IEnumerable<SettingDefinitionSpec> GetDefinitions() =>
     [
-        SettingDefinitionSpec.Integer(PasswordMinLength, SettingCategory.Security, @default: 8, min: 8, max: 128,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
-        SettingDefinitionSpec.Integer(LockoutMaxFailedAttempts, SettingCategory.Security, @default: 5, min: 3, max: 20,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
-        SettingDefinitionSpec.Integer(LockoutDurationMinutes, SettingCategory.Security, @default: 15, min: 1, max: 1440,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
+        SettingDefinitionSpec.Integer(PasswordMinLength, SettingCategory.Security, @default: 8, min: 8, max: 128),
+        SettingDefinitionSpec.Integer(LockoutMaxFailedAttempts, SettingCategory.Security, @default: 5, min: 3, max: 20),
+        SettingDefinitionSpec.Integer(LockoutDurationMinutes, SettingCategory.Security, @default: 15, min: 1, max: 1440),
         SettingDefinitionSpec.Integer(AccessTokenMinutes, SettingCategory.Security, @default: 15, min: 5, max: 60),
-        SettingDefinitionSpec.Integer(IdleTimeoutMinutes, SettingCategory.Security, @default: 60, min: 5, max: 1440,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
-        SettingDefinitionSpec.Integer(AbsoluteTimeoutHours, SettingCategory.Security, @default: 12, min: 1, max: 720,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
+        SettingDefinitionSpec.Integer(IdleTimeoutMinutes, SettingCategory.Security, @default: 60, min: 5, max: 1440),
+        SettingDefinitionSpec.Integer(AbsoluteTimeoutHours, SettingCategory.Security, @default: 12, min: 1, max: 720),
         SettingDefinitionSpec.Integer(ActivityRetentionDays, SettingCategory.Security, @default: 365, min: 30, max: 3650),
     ];
 

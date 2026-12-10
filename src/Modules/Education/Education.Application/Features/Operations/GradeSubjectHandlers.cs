@@ -13,12 +13,12 @@ using SharedKernel;
 
 namespace Education.Application.Features.Operations;
 
-internal sealed class ListGradeSubjectsHandler(EducationDbContext db, IScopeContext scope)
+internal sealed class ListGradeSubjectsHandler(EducationDbContext db)
     : IQueryHandler<ListGradeSubjectsQuery, IReadOnlyList<GradeSubjectItem>>
 {
     public async Task<Result<IReadOnlyList<GradeSubjectItem>>> HandleAsync(ListGradeSubjectsQuery query, CancellationToken ct = default)
     {
-        IQueryable<GradeSubject> rows = db.GradeSubjects.AsNoTracking().Where(g => g.CompanyId == scope.CompanyId);
+        IQueryable<GradeSubject> rows = db.GradeSubjects.AsNoTracking();
         if (query.GradeId is { } grade)
         {
             rows = rows.Where(g => g.GradeId == grade);
@@ -34,7 +34,7 @@ internal sealed class ListGradeSubjectsHandler(EducationDbContext db, IScopeCont
             rows = rows.Where(g => g.ProgramId == query.ProgramId);
         }
 
-        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, scope.CompanyId, ct);
+        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
         TermRef? term = null;
         if (query.TermId is { } termId && (term = timeline.Find(termId)) is not { Regular: true })
         {
@@ -48,33 +48,33 @@ internal sealed class ListGradeSubjectsHandler(EducationDbContext db, IScopeCont
 }
 
 /// <summary>Sets one grade's row of the grade × subject matrix (FR-EDU-050…053) from a term onwards.</summary>
-internal sealed class SetGradeSubjectsHandler(EducationDbContext db, IScopeContext scope, IDefinitionDirectory directory, TimeProvider clock)
+internal sealed class SetGradeSubjectsHandler(EducationDbContext db, IDefinitionDirectory directory, TimeProvider clock)
     : ICommandHandler<SetGradeSubjectsCommand, IReadOnlyList<GradeSubjectItem>>
 {
     public Task<Result<IReadOnlyList<GradeSubjectItem>>> HandleAsync(SetGradeSubjectsCommand command, CancellationToken ct = default) =>
         GradeSubjectWrites.ApplyAsync(
-            db, scope.CompanyId, directory, clock, command.ProgramId, command.TermId,
+            db, directory, clock, command.ProgramId, command.TermId,
             [.. command.Cells.Select(c => (command.GradeId, c.SubjectId, c.Requirement))],
             g => g.GradeId == command.GradeId, ct);
 }
 
 /// <summary>The "by subject" edit: one subject's column of the matrix from a term onwards.</summary>
-internal sealed class SetSubjectGradesHandler(EducationDbContext db, IScopeContext scope, IDefinitionDirectory directory, TimeProvider clock)
+internal sealed class SetSubjectGradesHandler(EducationDbContext db, IDefinitionDirectory directory, TimeProvider clock)
     : ICommandHandler<SetSubjectGradesCommand, IReadOnlyList<GradeSubjectItem>>
 {
     public Task<Result<IReadOnlyList<GradeSubjectItem>>> HandleAsync(SetSubjectGradesCommand command, CancellationToken ct = default) =>
         GradeSubjectWrites.ApplyAsync(
-            db, scope.CompanyId, directory, clock, command.ProgramId, command.TermId,
+            db, directory, clock, command.ProgramId, command.TermId,
             [.. command.Cells.Select(c => (c.GradeId, command.SubjectId, c.Requirement))],
             g => g.SubjectId == command.SubjectId, ct);
 }
 
-internal sealed class ListGradeSubjectTermsHandler(EducationDbContext db, IScopeContext scope, TimeProvider clock)
+internal sealed class ListGradeSubjectTermsHandler(EducationDbContext db, TimeProvider clock)
     : IQueryHandler<ListGradeSubjectTermsQuery, IReadOnlyList<GradeSubjectTermItem>>
 {
     public async Task<Result<IReadOnlyList<GradeSubjectTermItem>>> HandleAsync(ListGradeSubjectTermsQuery query, CancellationToken ct = default)
     {
-        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, scope.CompanyId, ct);
+        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
         TermRef? current = timeline.Default(GradeSubjectWrites.Today(clock));
         return timeline.Terms.Where(t => t.Pickable)
             .Select(t => new GradeSubjectTermItem(t.Id, t.YearId, t.YearNameAr, t.YearNameEn, t.NameAr, t.NameEn, t.StartDate, t.EndDate, t.Id == current?.Id))
@@ -82,8 +82,8 @@ internal sealed class ListGradeSubjectTermsHandler(EducationDbContext db, IScope
     }
 }
 
-/// <summary>A company term as the timeline sees it. Changes start only in regular terms of years that are not archived
-/// (<c>Pickable</c>); every company term is kept so a period still resolves if its term later becomes supplementary.</summary>
+/// <summary>A term as the timeline sees it. Changes start only in regular terms of years that are not archived
+/// (<c>Pickable</c>); every term is kept so a period still resolves if its term later becomes supplementary.</summary>
 internal sealed record TermRef(
     Guid Id, Guid YearId, string YearNameAr, string YearNameEn, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, bool Regular, bool Open)
 {
@@ -91,7 +91,7 @@ internal sealed record TermRef(
 }
 
 /// <summary>
-/// The company terms grade-subject periods are measured in, and the rules that read and change periods. A period
+/// The organization's terms grade-subject periods are measured in, and the rules that read and change periods. A period
 /// covers term T when it started on or before T and ends (its end term starts) after T.
 /// </summary>
 internal sealed class GradeSubjectTimeline
@@ -106,12 +106,11 @@ internal sealed class GradeSubjectTimeline
 
     public IReadOnlyList<TermRef> Terms { get; }
 
-    public static async Task<GradeSubjectTimeline> LoadAsync(EducationDbContext db, Guid companyId, CancellationToken ct)
+    public static async Task<GradeSubjectTimeline> LoadAsync(EducationDbContext db, CancellationToken ct)
     {
         var rows = await (
             from t in db.AcademicTerms.AsNoTracking()
             join y in db.AcademicYears.AsNoTracking() on t.AcademicYearId equals y.Id
-            where y.CompanyId == companyId && t.BranchId == null
             select new { t.Id, YearId = y.Id, y.NameAr, y.NameEn, TermAr = t.NameAr, TermEn = t.NameEn, t.StartDate, t.EndDate, y.Status, t.Kind }).ToListAsync(ct);
         return new(
         [
@@ -124,7 +123,7 @@ internal sealed class GradeSubjectTimeline
     public TermRef? Find(Guid id) => byId.GetValueOrDefault(id);
 
     /// <summary>The term a change applies from when none is chosen: the latest term that has started, otherwise the
-    /// first upcoming one; null when the company has no terms (changes then apply since the beginning).</summary>
+    /// first upcoming one; null when there are no terms (changes then apply since the beginning).</summary>
     public TermRef? Default(DateOnly today) =>
         Terms.LastOrDefault(t => t.Regular && t.StartDate <= today) ?? Terms.FirstOrDefault(t => t.Regular);
 
@@ -146,7 +145,7 @@ internal sealed class GradeSubjectTimeline
     /// Applies a change from <paramref name="term"/> onwards: nothing when the link is already in that state in
     /// <paramref name="term"/>; otherwise periods starting in or after it are dropped, the period covering it ends there,
     /// and a wanted requirement opens a new period (or reopens the one that ended exactly there with the same
-    /// requirement). With no term (the company has none) the link restarts "since the beginning".
+    /// requirement). With no term (there are none) the link restarts "since the beginning".
     /// </summary>
     public bool Apply(EducationDbContext db, GradeSubject link, List<GradeSubjectPeriod> periods, TermRef? term, SubjectRequirement? wanted)
     {
@@ -211,7 +210,7 @@ internal static class GradeSubjectWrites
 {
     /// <summary>A grade subject removed from <paramref name="term"/> takes its teaching assignments with it (teachers
     /// plan T3): those starting in or after the term are removed, those running through it end there. Without a term
-    /// (the company has none) every assignment of the link is removed.</summary>
+    /// (there are none) every assignment of the link is removed.</summary>
     private static async Task EndAssignmentsAsync(EducationDbContext db, GradeSubjectTimeline timeline, Guid gradeSubjectId, TermRef? term, DateTimeOffset now, CancellationToken ct)
     {
         foreach (Domain.Teaching.TeachingAssignment a in await db.TeachingAssignments.Where(a => a.GradeSubjectId == gradeSubjectId).ToListAsync(ct))
@@ -234,7 +233,7 @@ internal static class GradeSubjectWrites
     public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     public static async Task<Result<IReadOnlyList<GradeSubjectItem>>> ApplyAsync(
-        EducationDbContext db, Guid companyId, IDefinitionDirectory directory, TimeProvider clock, Guid? programId, Guid? termId,
+        EducationDbContext db, IDefinitionDirectory directory, TimeProvider clock, Guid? programId, Guid? termId,
         IReadOnlyList<(Guid GradeId, Guid SubjectId, string? Requirement)> cells,
         System.Linq.Expressions.Expression<Func<GradeSubject, bool>> scopeFilter, CancellationToken ct)
     {
@@ -262,7 +261,7 @@ internal static class GradeSubjectWrites
             return new ValidationError(errors);
         }
 
-        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, companyId, ct);
+        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
         TermRef? term;
         if (termId is { } id)
         {
@@ -286,7 +285,7 @@ internal static class GradeSubjectWrites
         }
 
         List<GradeSubject> links = await db.GradeSubjects
-            .Where(g => g.CompanyId == companyId && g.ProgramId == programId).Where(scopeFilter).ToListAsync(ct);
+            .Where(g => g.ProgramId == programId).Where(scopeFilter).ToListAsync(ct);
         Guid[] linkIds = [.. links.Select(l => l.Id)];
         var periods = (await db.GradeSubjectPeriods.Where(x => linkIds.Contains(x.GradeSubjectId)).ToListAsync(ct))
             .GroupBy(x => x.GradeSubjectId).ToDictionary(g => g.Key, g => g.ToList());
@@ -309,7 +308,7 @@ internal static class GradeSubjectWrites
 
             if (link is null)
             {
-                link = GradeSubject.Create(companyId, gradeId, subjectId, programId, requirement!.Value);
+                link = GradeSubject.Create(gradeId, subjectId, programId, requirement!.Value);
                 db.GradeSubjects.Add(link);
                 links.Add(link);
             }

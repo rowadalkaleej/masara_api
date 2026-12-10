@@ -11,13 +11,7 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
 {
     public void Configure(EntityTypeBuilder<Role> builder)
     {
-        builder.ToTable("roles", t =>
-        {
-            t.HasCheckConstraint("ck_roles_level", "\"Level\" IN ('Platform', 'Company', 'Branch')");
-            t.HasCheckConstraint("ck_roles_owner_scope_type", "\"OwnerScopeType\" IN ('Platform', 'Company')");
-            t.HasCheckConstraint("ck_roles_owner_scope_id", "(\"OwnerScopeType\" = 'Platform') = (\"OwnerScopeId\" IS NULL)");
-            t.HasCheckConstraint("ck_roles_platform_level_owner", "\"Level\" <> 'Platform' OR \"OwnerScopeType\" = 'Platform'");
-        });
+        builder.ToTable("roles", t => t.HasCheckConstraint("ck_roles_level", "\"Level\" IN ('Platform', 'Branch')"));
 
         builder.HasKey(r => r.Id);
         builder.Property(r => r.Id).ValueGeneratedNever();
@@ -27,16 +21,12 @@ internal sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
         builder.Property(r => r.Description).HasMaxLength(Role.DescriptionMaxLength);
         builder.Property(r => r.SystemKey).HasMaxLength(50);
         builder.Property(r => r.Level).HasConversion<string>().HasMaxLength(16);
-        builder.Property(r => r.OwnerScopeType).HasConversion<string>().HasMaxLength(16);
         builder.Property(r => r.Version).IsRowVersion().IsNotAudited();
 
         builder.HasMany(r => r.Permissions).WithOne().HasForeignKey(p => p.RoleId).OnDelete(DeleteBehavior.Restrict);
         builder.Navigation(r => r.Permissions).HasField("permissions").UsePropertyAccessMode(PropertyAccessMode.Field);
 
-        builder.HasIndex(r => new { r.OwnerScopeType, r.OwnerScopeId, r.NormalizedName })
-            .IsUnique()
-            .AreNullsDistinct(false)
-            .HasDatabaseName("ux_roles_owner_name");
+        builder.HasIndex(r => r.NormalizedName).IsUnique().HasDatabaseName("ux_roles_name");
         builder.HasIndex(r => r.SystemKey).IsUnique().HasDatabaseName("ux_roles_system_key");
         builder.HasIndex(r => r.IsActive);
     }
@@ -70,7 +60,7 @@ internal sealed class UserRoleAssignmentConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("user_role_assignments", t =>
         {
-            t.HasCheckConstraint("ck_user_role_assignments_scope_type", "\"ScopeType\" IN ('Platform', 'Company', 'Branch')");
+            t.HasCheckConstraint("ck_user_role_assignments_scope_type", "\"ScopeType\" IN ('Platform', 'Branch')");
             t.HasCheckConstraint("ck_user_role_assignments_scope_id", "(\"ScopeType\" = 'Platform') = (\"ScopeId\" IS NULL)");
         });
 

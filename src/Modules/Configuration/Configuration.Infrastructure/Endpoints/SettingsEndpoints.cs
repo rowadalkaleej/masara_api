@@ -28,14 +28,9 @@ internal sealed class SettingsEndpoints : IEndpoint
             .WithName("Configuration.ListCategories");
 
         group.MapGet("/settings/global", async (IQueryHandler<ListSettingsQuery, IReadOnlyList<SettingRow>> h, CancellationToken ct) =>
-                Ok(await h.HandleAsync(new ListSettingsQuery(SettingLevel.Global), ct)))
-            .RequirePermission(ConfigurationPermissions.SettingsUpdateGlobal)
-            .WithName("Configuration.ListGlobalSettings");
-
-        group.MapGet("/settings/company", async (IQueryHandler<ListSettingsQuery, IReadOnlyList<SettingRow>> h, CancellationToken ct) =>
-                Ok(await h.HandleAsync(new ListSettingsQuery(SettingLevel.Company), ct)))
+                Ok(await h.HandleAsync(new ListSettingsQuery(), ct)))
             .RequirePermission(ConfigurationPermissions.SettingsView)
-            .WithName("Configuration.ListCompanySettings");
+            .WithName("Configuration.ListGlobalSettings");
 
         group.MapGet("/settings/branches/{branchId:guid}", async (Guid branchId, IQueryHandler<ListBranchSettingsQuery, IReadOnlyList<SettingRow>> h, CancellationToken ct) =>
                 Ok(await h.HandleAsync(new ListBranchSettingsQuery(branchId), ct)))
@@ -60,20 +55,9 @@ internal sealed class SettingsEndpoints : IEndpoint
 
         group.MapPut("/settings/{key}/global", async (string key, HttpContext http, [FromBody] SettingValueRequest body,
                 ICommandHandler<SetSettingCommand, SettingRow> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new SetSettingCommand(key, SettingLevel.Global, body.Value, IfMatch.Read(http.Request)), ct)))
+                WithETag(http, await h.HandleAsync(new SetSettingCommand(key, body.Value, IfMatch.Read(http.Request)), ct)))
             .RequirePermission(ConfigurationPermissions.SettingsUpdateGlobal)
             .WithName("Configuration.SetGlobalSetting");
-
-        group.MapPut("/settings/{key}/company", async (string key, HttpContext http, [FromBody] SettingValueRequest body,
-                ICommandHandler<SetSettingCommand, SettingRow> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new SetSettingCommand(key, SettingLevel.Company, body.Value, IfMatch.Read(http.Request)), ct)))
-            .RequirePermission(ConfigurationPermissions.SettingsUpdateCompany)
-            .WithName("Configuration.SetCompanySetting");
-
-        group.MapDelete("/settings/{key}/company", async (string key, HttpContext http, ICommandHandler<RemoveSettingCommand, SettingRow> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new RemoveSettingCommand(key, SettingLevel.Company), ct)))
-            .RequirePermission(ConfigurationPermissions.SettingsUpdateCompany)
-            .WithName("Configuration.RemoveCompanySetting");
 
         group.MapPut("/settings/{key}/branches/{branchId:guid}", async (string key, Guid branchId, HttpContext http, [FromBody] SettingValueRequest body,
                 ICommandHandler<SetBranchSettingCommand, SettingRow> h, CancellationToken ct) =>

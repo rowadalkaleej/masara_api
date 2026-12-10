@@ -10,10 +10,9 @@ using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Organization.Application.Features.Files;
 using Organization.Contracts.Branches;
-using Organization.Contracts.Companies;
+using Organization.Contracts.Files;
 using Organization.Domain;
 using Organization.Domain.Branches;
-using Organization.Domain.Companies;
 using Organization.Infrastructure.Persistence;
 using SharedKernel;
 
@@ -35,30 +34,25 @@ internal static class BranchMapping
             b.IsActive, b.DeactivatedAt, manager, b.CreatedAt, b.Version);
     }
 
-    /// <summary>The branch in the caller's company. The scope decorator has already checked access.</summary>
-    public static Task<Branch?> FindAsync(this OrganizationDbContext db, IScopeContext scope, Guid branchId, CancellationToken ct) =>
-        db.Branches.SingleOrDefaultAsync(b => b.Id == branchId && b.CompanyId == scope.CompanyId, ct);
+    /// <summary>The branch. The scope decorator has already checked access.</summary>
+    public static Task<Branch?> FindAsync(this OrganizationDbContext db, Guid branchId, CancellationToken ct) =>
+        db.Branches.SingleOrDefaultAsync(b => b.Id == branchId, ct);
 }
 
-internal sealed class GetBranchHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users)
+internal sealed class GetBranchHandler(OrganizationDbContext db, IUserDirectory users)
     : IQueryHandler<GetBranchQuery, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(GetBranchQuery query, CancellationToken ct = default) =>
-        await db.FindAsync(scope, query.BranchId, ct) is { } branch
+        await db.FindAsync(query.BranchId, ct) is { } branch
             ? await branch.ToDetailsAsync(users, ct)
             : OrganizationErrors.BranchNotFound;
 }
 
-internal sealed class CreateBranchHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users, TimeProvider clock)
+internal sealed class CreateBranchHandler(OrganizationDbContext db, IUserDirectory users, TimeProvider clock)
     : ICommandHandler<CreateBranchCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(CreateBranchCommand command, CancellationToken ct = default)
     {
-        if (!await db.Companies.AnyAsync(c => c.Id == scope.CompanyId, ct))
-        {
-            return OrganizationErrors.CompanyNotFound;
-        }
-
         string code = Branch.NormalizeCode(command.Code);
         if (await db.Branches.AnyAsync(b => b.Code == code, ct))
         {
@@ -66,21 +60,21 @@ internal sealed class CreateBranchHandler(OrganizationDbContext db, IScopeContex
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        var branch = Branch.Create(scope.CompanyId, code, command.NameAr, command.NameEn, command.City, now);
+        var branch = Branch.Create(code, command.NameAr, command.NameEn, command.City, now);
         branch.Update(command.NameAr, command.NameEn, command.City, command.Email, command.PhoneNumber, command.Address);
         db.Branches.Add(branch);
-        db.Outbox().Enqueue(new BranchCreated(Guid.CreateVersion7(), now, branch.Id, branch.CompanyId));
+        db.Outbox().Enqueue(new BranchCreated(Guid.CreateVersion7(), now, branch.Id));
         await db.SaveChangesAsync(ct);
         return await branch.ToDetailsAsync(users, ct);
     }
 }
 
-internal sealed class UpdateBranchHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users)
+internal sealed class UpdateBranchHandler(OrganizationDbContext db, IUserDirectory users)
     : ICommandHandler<UpdateBranchCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(UpdateBranchCommand command, CancellationToken ct = default)
     {
-        if (await db.FindAsync(scope, command.BranchId, ct) is not { } branch)
+        if (await db.FindAsync(command.BranchId, ct) is not { } branch)
         {
             return OrganizationErrors.BranchNotFound;
         }
@@ -123,9 +117,9 @@ internal sealed class UpdateBranchValidator : AbstractValidator<UpdateBranchComm
     }
 }
 
-/// <summary>As the company logo: the old file goes only after the new key has committed.</summary>
+/// <summary>The old file goes only after the new key has committed.</summary>
 internal sealed class SetBranchLogoHandler(
-    OrganizationDbContext db, IScopeContext scope, IUserDirectory users, IFileStorage files, AfterCommit afterCommit)
+    OrganizationDbContext db, IUserDirectory users, IFileStorage files, AfterCommit afterCommit)
     : ICommandHandler<SetBranchLogoCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(SetBranchLogoCommand command, CancellationToken ct = default)
@@ -136,7 +130,7 @@ internal sealed class SetBranchLogoHandler(
             return type.Error;
         }
 
-        if (await db.FindAsync(scope, command.BranchId, ct) is not { } branch)
+        if (await db.FindAsync(command.BranchId, ct) is not { } branch)
         {
             return OrganizationErrors.BranchNotFound;
         }
@@ -165,12 +159,12 @@ internal sealed class SetBranchLogoHandler(
 }
 
 internal sealed class RemoveBranchLogoHandler(
-    OrganizationDbContext db, IScopeContext scope, IUserDirectory users, IFileStorage files, AfterCommit afterCommit)
+    OrganizationDbContext db, IUserDirectory users, IFileStorage files, AfterCommit afterCommit)
     : ICommandHandler<RemoveBranchLogoCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(RemoveBranchLogoCommand command, CancellationToken ct = default)
     {
-        if (await db.FindAsync(scope, command.BranchId, ct) is not { } branch)
+        if (await db.FindAsync(command.BranchId, ct) is not { } branch)
         {
             return OrganizationErrors.BranchNotFound;
         }
@@ -186,13 +180,13 @@ internal sealed class RemoveBranchLogoHandler(
     }
 }
 
-internal sealed class GetBranchLogoHandler(OrganizationDbContext db, IScopeContext scope, IFileStorage files)
+internal sealed class GetBranchLogoHandler(OrganizationDbContext db, IFileStorage files)
     : IQueryHandler<GetBranchLogoQuery, LogoFile>
 {
     public async Task<Result<LogoFile>> HandleAsync(GetBranchLogoQuery query, CancellationToken ct = default)
     {
         string? key = await db.Branches.AsNoTracking()
-            .Where(b => b.Id == query.BranchId && b.CompanyId == scope.CompanyId)
+            .Where(b => b.Id == query.BranchId)
             .Select(b => b.LogoKey).SingleOrDefaultAsync(ct);
         if (key is null || await files.OpenReadAsync(key, ct) is not { } file)
         {
@@ -206,12 +200,12 @@ internal sealed class GetBranchLogoHandler(OrganizationDbContext db, IScopeConte
 /// <summary>Deactivation keeps everything (BR-008, BR-013); Identity reacts to the event by rebuilding access
 /// and ending the sessions of users left with no branch (decision D4).</summary>
 internal sealed class DeactivateBranchHandler(
-    OrganizationDbContext db, IScopeContext scope, IUserDirectory users, ICurrentUser currentUser, TimeProvider clock)
+    OrganizationDbContext db, IUserDirectory users, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<DeactivateBranchCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(DeactivateBranchCommand command, CancellationToken ct = default)
     {
-        if (await db.FindAsync(scope, command.BranchId, ct) is not { } branch)
+        if (await db.FindAsync(command.BranchId, ct) is not { } branch)
         {
             return OrganizationErrors.BranchNotFound;
         }
@@ -219,7 +213,7 @@ internal sealed class DeactivateBranchHandler(
         DateTimeOffset now = clock.GetUtcNow();
         if (branch.Deactivate(currentUser.UserId, now))
         {
-            db.Outbox().Enqueue(new BranchDeactivated(Guid.CreateVersion7(), now, branch.Id, branch.CompanyId));
+            db.Outbox().Enqueue(new BranchDeactivated(Guid.CreateVersion7(), now, branch.Id));
             await db.SaveChangesAsync(ct);
         }
 
@@ -227,19 +221,19 @@ internal sealed class DeactivateBranchHandler(
     }
 }
 
-internal sealed class ActivateBranchHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users, TimeProvider clock)
+internal sealed class ActivateBranchHandler(OrganizationDbContext db, IUserDirectory users, TimeProvider clock)
     : ICommandHandler<ActivateBranchCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(ActivateBranchCommand command, CancellationToken ct = default)
     {
-        if (await db.FindAsync(scope, command.BranchId, ct) is not { } branch)
+        if (await db.FindAsync(command.BranchId, ct) is not { } branch)
         {
             return OrganizationErrors.BranchNotFound;
         }
 
         if (branch.Activate())
         {
-            db.Outbox().Enqueue(new BranchActivated(Guid.CreateVersion7(), clock.GetUtcNow(), branch.Id, branch.CompanyId));
+            db.Outbox().Enqueue(new BranchActivated(Guid.CreateVersion7(), clock.GetUtcNow(), branch.Id));
             await db.SaveChangesAsync(ct);
         }
 

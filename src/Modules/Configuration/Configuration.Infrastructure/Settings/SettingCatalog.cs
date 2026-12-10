@@ -11,12 +11,7 @@ internal sealed record CatalogEntry(SettingDefinitionSpec Spec, string Module, i
 {
     public bool IsRequired => Spec.DefaultValue.ValueKind != JsonValueKind.Null;
 
-    public bool AllowsAt(SettingLevel level) => level switch
-    {
-        SettingLevel.Global => true,
-        SettingLevel.Company => Spec.OverridableAt.HasFlag(SettingLevels.Company),
-        _ => Spec.OverridableAt.HasFlag(SettingLevels.Branch),
-    };
+    public bool AllowsAt(SettingLevel level) => level == SettingLevel.Global || Spec.OverridableAt.HasFlag(SettingLevels.Branch);
 
     /// <summary>BR-CFG-006: a value is edited at <paramref name="level"/> only if that level is not below
     /// <see cref="SettingDefinitionSpec.EditableFrom"/> (Global is the highest).</summary>

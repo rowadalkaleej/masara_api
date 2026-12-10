@@ -6,7 +6,7 @@ namespace Identity.Contracts.SecurityEvents;
 
 /// <summary>
 /// Security activity (BR-IAM-006, BR-012), newest first, <c>identity.security_events.view</c>. A caller who
-/// holds it company-wide sees everything; otherwise events in their branches and the unscoped events (sign-in,
+/// holds it organization-wide sees everything; otherwise events in their branches and the unscoped events (sign-in,
 /// password) of users assigned there. <see cref="Type"/> is the camelCase event type.
 /// </summary>
 public sealed record ListSecurityEventsQuery(

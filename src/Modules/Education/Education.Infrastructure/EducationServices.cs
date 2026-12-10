@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Education.Infrastructure;
 
 /// <summary>References to definitions (Education's own and Catalog's) from Education's tables (FR-DEF-04/07): grades
-/// of a stage, program and group link rows, grade subjects, offerings and groups. Kinds keep the engine's names
+/// of a stage, program and group link rows, grade subjects and groups. Kinds keep the engine's names
 /// (<c>education.grade</c>, <c>education.program.domains</c>) so the screens translate them as before.</summary>
 internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitionUsageProvider
 {
@@ -25,7 +25,6 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
             new("education.program.specializations", await db.ProgramSpecializations.CountAsync(l => l.SpecializationId == id, ct)),
             new("education.group.domains", await db.GroupDomains.CountAsync(l => l.DomainId == id, ct)),
             new("education.grade_subjects", await db.GradeSubjects.CountAsync(g => g.IsActive && (g.GradeId == id || g.SubjectId == id || g.ProgramId == id), ct)),
-            new("education.offerings", await db.Offerings.CountAsync(o => o.DefinitionId == id && o.Status != SelectionStatus.Discontinued, ct)),
             new("education.groups", await db.Groups.CountAsync(g => g.ProgramId == id || g.StageId == id || g.GradeId == id, ct)),
             new("education.teachers", await db.TeacherSubjects.CountAsync(t => t.SubjectId == id, ct)
                 + await db.TeacherGrades.CountAsync(t => t.GradeId == id, ct)
@@ -37,19 +36,10 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
 
 internal sealed class EducationDirectory(EducationDbContext db) : IEducationDirectory
 {
-    public async Task<bool> IsOfferedAsync(Guid branchId, string kind, Guid definitionId, Guid? academicYearId, CancellationToken ct = default) =>
-        Enum.TryParse(kind, true, out OfferingKind k)
-        && await db.Offerings.AsNoTracking().AnyAsync(o => o.BranchId == branchId && o.Kind == k && o.DefinitionId == definitionId
-            && o.Status != SelectionStatus.Discontinued && (o.AcademicYearId == null || o.AcademicYearId == academicYearId), ct);
+    public Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default) =>
+        db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId && (y.Status == AcademicYearStatus.Planned || y.Status == AcademicYearStatus.Active), ct);
 
-    public async Task<bool> IsYearOpenAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default) =>
-        await db.BranchYears.AsNoTracking().Where(b => b.BranchId == branchId && b.AcademicYearId == academicYearId)
-            .Select(b => (BranchYearStatus?)b.Status).FirstOrDefaultAsync(ct) is not BranchYearStatus.Closed
-        && await db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId && (y.Status == AcademicYearStatus.Planned || y.Status == AcademicYearStatus.Active), ct);
-
-    public Task<Guid?> GetCurrentYearAsync(Guid branchId, CancellationToken ct = default) =>
-        db.BranchYears.AsNoTracking().Where(b => b.BranchId == branchId && b.Status == BranchYearStatus.Current)
-            .Select(b => (Guid?)b.AcademicYearId).FirstOrDefaultAsync(ct);
+    public Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default) => CurrentYear.GetAsync(db, ct);
 
     public async Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default)
     {
@@ -57,9 +47,44 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
         List<Group> rows = await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct);
         return
         [
-            .. rows.Select(g => new GroupSummary(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.Status.ToString(), g.Capacity)),
+            .. rows.Select(ToSummary),
         ];
     }
+
+    public async Task<IReadOnlyList<GroupSummary>> GetGroupsByBranchAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default) =>
+        [.. (await db.Groups.AsNoTracking().Where(g => g.BranchId == branchId && g.AcademicYearId == academicYearId).OrderBy(g => g.Code).ToListAsync(ct)).Select(ToSummary)];
+
+    public async Task<IReadOnlyList<TermSummary>> GetTermsAsync(Guid academicYearId, CancellationToken ct = default) =>
+        [.. (await db.AcademicTerms.AsNoTracking().Where(t => t.AcademicYearId == academicYearId && t.Kind == TermKind.Regular)
+            .OrderBy(t => t.Sequence).ToListAsync(ct)).Select(ToSummary)];
+
+    public async Task<IReadOnlyList<TermSummary>> GetTermsByIdAsync(IEnumerable<Guid> termIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. termIds.Distinct()];
+        return [.. (await db.AcademicTerms.AsNoTracking().Where(t => ids.Contains(t.Id)).ToListAsync(ct)).Select(ToSummary)];
+    }
+
+    public async Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. gradeIds.Distinct()];
+        return [.. (await db.Grades.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct))
+            .Select(g => new StructureSummary(g.Id, g.Code, g.NameAr, g.NameEn, g.IsActive))];
+    }
+
+    public async Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. programIds.Distinct()];
+        List<Domain.Structure.Program> programs = await db.Programs.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
+        List<Domain.Structure.ProgramGrade> grades = await db.ProgramGrades.AsNoTracking().Where(l => ids.Contains(l.ProgramId)).ToListAsync(ct);
+        return [.. programs.Select(p => new ProgramSummary(p.Id, p.Code, p.NameAr, p.NameEn, p.IsActive,
+            [.. grades.Where(l => l.ProgramId == p.Id).Select(l => l.GradeId)]))];
+    }
+
+    private static GroupSummary ToSummary(Group g) =>
+        new(g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.Status.ToString(), g.Capacity, g.GradeId, g.ProgramId);
+
+    private static TermSummary ToSummary(AcademicTerm t) =>
+        new(t.Id, t.AcademicYearId, t.Sequence, t.NameAr, t.NameEn, t.StartDate, t.EndDate, t.Status.ToString());
 
     public async Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default) =>
         await db.Facilities.AsNoTracking().Where(f => f.BranchId == branchId).OrderBy(f => f.Code)
@@ -80,4 +105,35 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
             select new { g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement }).ToListAsync(ct);
         return [.. rows.Select(r => new GradeSubjectSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString()))];
     }
+
+    public async Task<IReadOnlyList<GradeSubjectPeriodSummary>> GetGradeSubjectPeriodsAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. gradeIds.Distinct()];
+        var rows = await (
+            from g in db.GradeSubjects.AsNoTracking()
+            join p in db.GradeSubjectPeriods.AsNoTracking() on g.Id equals p.GradeSubjectId
+            join s in db.AcademicTerms.AsNoTracking() on p.StartTermId equals s.Id into starts
+            from s in starts.DefaultIfEmpty()
+            join e in db.AcademicTerms.AsNoTracking() on p.EndTermId equals e.Id into ends
+            from e in ends.DefaultIfEmpty()
+            where ids.Contains(g.GradeId)
+            select new
+            {
+                g.Id, g.GradeId, g.SubjectId, g.ProgramId, p.Requirement,
+                From = p.StartTermId == null ? (DateOnly?)null : s.StartDate,
+                Until = p.EndTermId == null ? (DateOnly?)null : e.StartDate,
+            }).ToListAsync(ct);
+        return [.. rows.Select(r => new GradeSubjectPeriodSummary(r.Id, r.GradeId, r.SubjectId, r.ProgramId, r.Requirement.ToString(), r.From, r.Until))];
+    }
+
+    public Task<IReadOnlyList<Contracts.Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default) =>
+        Structure.SubjectScales.LoadAsync(db, gradeSubjectIds, programId, ct);
+}
+
+/// <summary>The current academic year of every branch: the one active year (one calendar, A10).</summary>
+internal static class CurrentYear
+{
+    public static Task<Guid?> GetAsync(EducationDbContext db, CancellationToken ct) =>
+        db.AcademicYears.AsNoTracking().Where(y => y.Status == AcademicYearStatus.Active)
+            .Select(y => (Guid?)y.Id).FirstOrDefaultAsync(ct);
 }

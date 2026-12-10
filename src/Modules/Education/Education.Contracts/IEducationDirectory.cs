@@ -7,29 +7,69 @@ namespace Education.Contracts;
 /// </summary>
 public interface IEducationDirectory
 {
-    /// <summary>Whether the branch offers the definition (available or temporarily unavailable), for every year or
-    /// for <paramref name="academicYearId"/>.</summary>
-    Task<bool> IsOfferedAsync(Guid branchId, string kind, Guid definitionId, Guid? academicYearId, CancellationToken ct = default);
+    /// <summary>Whether routine activities may be recorded in the year: it is active or still planned, not completed
+    /// (one calendar for every branch).</summary>
+    Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default);
 
-    /// <summary>Whether routine activities may be recorded in the branch's year: the year is the branch's current
-    /// one or still planned, not closed.</summary>
-    Task<bool> IsYearOpenAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default);
-
-    /// <summary>The branch's current academic year, if any.</summary>
-    Task<Guid?> GetCurrentYearAsync(Guid branchId, CancellationToken ct = default);
+    /// <summary>The current academic year of every branch (the one active year), if any.</summary>
+    Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default);
 
     Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default);
 
+    /// <summary>The groups of a branch in a year, by code (the enrolment picker, students plan ST3).</summary>
+    Task<IReadOnlyList<GroupSummary>> GetGroupsByBranchAsync(Guid branchId, Guid academicYearId, CancellationToken ct = default);
+
+    /// <summary>The regular terms of a year, by sequence (students plan ST3).</summary>
+    Task<IReadOnlyList<TermSummary>> GetTermsAsync(Guid academicYearId, CancellationToken ct = default);
+
+    /// <summary>Terms by id, any year.</summary>
+    Task<IReadOnlyList<TermSummary>> GetTermsByIdAsync(IEnumerable<Guid> termIds, CancellationToken ct = default);
+
+    /// <summary>Grades by id, active or not, with their names.</summary>
+    Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
+
+    /// <summary>Programs by id, active or not, with the grades each one covers.</summary>
+    Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default);
+
     Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default);
 
-    /// <summary>The subjects a grade has on <paramref name="date"/> (company terms decide when an association starts and
-    /// ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
+    /// <summary>The subjects a grade has on <paramref name="date"/> (the organization's terms decide when an association
+    /// starts and ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
     /// subjects are the subjects of the student's grade on a date.</summary>
     Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default);
+
+    /// <summary>Every subject period of the given grades (defaults and programme variants), with the dates its start
+    /// and end terms begin, so a caller answers "the grade's subjects on date D" for many enrolments and terms with
+    /// one query (review fix: replaces one <see cref="GetGradeSubjectsAsync"/> call per enrolment and term).</summary>
+    Task<IReadOnlyList<GradeSubjectPeriodSummary>> GetGradeSubjectPeriodsAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
+
+    /// <summary>The scales of grade subjects (students plan S15), with the layout a student of
+    /// <paramref name="programId"/> uses (subject, then programme, then grade; G4).</summary>
+    Task<IReadOnlyList<Operations.GradeSubjectScale>> GetSubjectScalesAsync(IEnumerable<Guid> gradeSubjectIds, Guid? programId, CancellationToken ct = default);
 }
 
 public sealed record GradeSubjectSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement);
 
-public sealed record GroupSummary(Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, string Status, int Capacity);
+/// <summary>A grade subject applies from <see cref="From"/> (null: always) up to, not including, <see cref="Until"/>
+/// (null: still running): the start dates of its start and end terms.</summary>
+public sealed record GradeSubjectPeriodSummary(Guid GradeSubjectId, Guid GradeId, Guid SubjectId, Guid? ProgramId, string Requirement, DateOnly? From, DateOnly? Until)
+{
+    public bool AppliesOn(DateOnly date) => (From is not { } from || from <= date) && (Until is not { } until || until > date);
+
+    /// <summary>The defaults (<paramref name="programId"/> null) or one programme's variants of a grade on a date.</summary>
+    public static IEnumerable<GradeSubjectPeriodSummary> On(IEnumerable<GradeSubjectPeriodSummary> periods, Guid gradeId, Guid? programId, DateOnly date) =>
+        periods.Where(p => p.GradeId == gradeId && p.ProgramId == programId && p.AppliesOn(date));
+}
+
+public sealed record GroupSummary(
+    Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, string Status, int Capacity,
+    Guid? GradeId = null, Guid? ProgramId = null);
+
+/// <summary>A regular term of the organization calendar.</summary>
+public sealed record TermSummary(Guid Id, Guid AcademicYearId, int Sequence, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, string Status);
+
+public sealed record StructureSummary(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
+
+public sealed record ProgramSummary(Guid Id, string Code, string NameAr, string NameEn, bool IsActive, IReadOnlyList<Guid> GradeIds);
 
 public sealed record FacilitySummary(Guid Id, Guid BranchId, string Code, string NameAr, string NameEn, string Status, int Capacity);

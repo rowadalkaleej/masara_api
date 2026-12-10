@@ -36,19 +36,18 @@ internal sealed class CatalogModule : IModule
     public IEndpointRouteBuilder MapEndpoints(IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(CatalogModule).Assembly);
 
-    /// <summary>After Organization (the company) and Identity.</summary>
+    /// <summary>After Organization and Identity.</summary>
     public int SeedOrder => 20;
 
     /// <summary>The starter definitions (D9), once, when <c>Seed:CatalogStarter</c> is true.</summary>
     public async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
-        if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:CatalogStarter"], out bool enabled) || !enabled
-            || await services.GetRequiredService<ICompanyDirectory>().GetDefaultAsync(ct) is not { } company)
+        if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:CatalogStarter"], out bool enabled) || !enabled)
         {
             return;
         }
 
-        await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry, company.Id,
+        await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
             CatalogStarterSeed.Items, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
     }
 }

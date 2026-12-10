@@ -25,10 +25,10 @@ public sealed class ConfigurationHardeningTests(ApiFactory factory) : IAsyncLife
 
         foreach (string expected in new[]
         {
-            "/api/v1/configuration/categories", "/api/v1/configuration/settings/global", "/api/v1/configuration/settings/company",
+            "/api/v1/configuration/categories", "/api/v1/configuration/settings/global",
             "/api/v1/configuration/settings/branches/{branchId}", "/api/v1/configuration/settings/effective",
             "/api/v1/configuration/settings/public", "/api/v1/configuration/settings/{key}/global",
-            "/api/v1/configuration/settings/{key}/company", "/api/v1/configuration/settings/{key}/branches/{branchId}",
+            "/api/v1/configuration/settings/{key}/branches/{branchId}",
             "/api/v1/configuration/history",
         })
         {
@@ -55,11 +55,10 @@ public sealed class ConfigurationHardeningTests(ApiFactory factory) : IAsyncLife
             rules[$"{method} {route.RoutePattern.RawText}"] = rule;
         }
 
-        Assert.Equal(12, rules.Count);
+        Assert.Equal(9, rules.Count);
         Assert.Equal("anonymous", rules["GET /api/v1/configuration/settings/public"]);
         Assert.Equal("signed-in", rules["GET /api/v1/configuration/settings/effective"]);
         Assert.Equal("configuration.settings.update_global", rules["PUT /api/v1/configuration/settings/{key}/global"]);
-        Assert.Equal("configuration.settings.update_company", rules["DELETE /api/v1/configuration/settings/{key}/company"]);
         Assert.Equal("configuration.settings.manage_branch_overrides", rules["PUT /api/v1/configuration/settings/{key}/branches/{branchId:guid}"]);
         Assert.Equal("configuration.history.view", rules["GET /api/v1/configuration/history"]);
         Assert.DoesNotContain("none", rules.Values);
@@ -80,7 +79,7 @@ public sealed class ConfigurationHardeningTests(ApiFactory factory) : IAsyncLife
             ("localization.weekStartDay", "saturday"), ("localization.dateFormat", "yyyy-MM-dd"),
         })
         {
-            await ahmed.PutAsJsonAsync(TestApi.Url($"/api/v1/configuration/settings/{key}/company"), new { value });
+            await ahmed.PutAsJsonAsync(TestApi.Url($"/api/v1/configuration/settings/{key}/global"), new { value });
             await ahmed.PutAsJsonAsync(TestApi.Url($"/api/v1/configuration/settings/{key}/branches/{riyadh}"), new { value });
         }
 

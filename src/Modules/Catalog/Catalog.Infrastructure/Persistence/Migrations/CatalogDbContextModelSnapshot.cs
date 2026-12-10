@@ -16,7 +16,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261124101303_InitialCatalog";
+    public override string LastMigrationId => "20261209130648_OneOrganization";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -179,9 +179,6 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionSeedMarker", b =>
             {
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("Type")
                     .HasMaxLength(60)
                     .HasColumnType("character varying(60)");
@@ -193,7 +190,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("SeededAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.HasKey("CompanyId", "Type", "Code");
+                b.HasKey("Type", "Code");
 
                 b.ToTable("definition_seed_markers", "catalog");
             });
@@ -211,9 +208,6 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("CompanyId")
-                    .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
@@ -283,11 +277,11 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ParentId")
                     .HasDatabaseName("ix_definitions_parent_id");
 
-                b.HasIndex("CompanyId", "Type", "Code")
+                b.HasIndex("Type", "Code")
                     .IsUnique()
                     .HasDatabaseName("ux_definitions_code");
 
-                b.HasIndex("CompanyId", "Type", "ParentId", "Sequence")
+                b.HasIndex("Type", "ParentId", "Sequence")
                     .HasDatabaseName("ix_definitions_parent");
 
                 b.ToTable("definitions", "catalog", t =>

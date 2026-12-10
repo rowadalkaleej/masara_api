@@ -15,8 +15,7 @@ internal sealed class TestSettings : ISettingDefinitionProvider
     public IEnumerable<SettingDefinitionSpec> GetDefinitions() =>
     [
         SettingDefinitionSpec.Boolean(Restricted, SettingCategory.Documents, @default: false,
-            overridableAt: SettingLevels.CompanyAndBranch, editableFrom: SettingLevel.Company),
-        SettingDefinitionSpec.Text(Secret, SettingCategory.Documents, null, maxLength: 200,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company, isSensitive: true),
+            overridableAt: SettingLevels.Branch, editableFrom: SettingLevel.Global),
+        SettingDefinitionSpec.Text(Secret, SettingCategory.Documents, null, maxLength: 200, isSensitive: true),
     ];
 }

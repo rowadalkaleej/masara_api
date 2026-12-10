@@ -3,7 +3,7 @@ using BuildingBlocks.Definitions;
 namespace Education.Contracts;
 
 /// <summary>
-/// The Education module's company-level definition types (requirements §2.3–2.6), handled by the shared
+/// The Education module's global definition types (requirements §2.3–2.6), handled by the shared
 /// definition engine; also the module marker of the engine's messages.
 /// </summary>
 public sealed class EducationDefinitions
@@ -23,6 +23,9 @@ public sealed class EducationDefinitions
 
     public static IReadOnlyList<string> DurationUnits { get; } = ["Weeks", "Months", "Years"];
 
+    /// <summary>Students plan S14: A term averages, B weighted marks, C mastery levels.</summary>
+    public static IReadOnlyList<string> ResultLayouts { get; } = ["TermAverages", "WeightedMarks", "MasteryLevels"];
+
     public static DefinitionTypeRegistry Registry { get; } = new("education",
     [
         Spec(Stage, "stages") with
@@ -30,7 +33,10 @@ public sealed class EducationDefinitions
             Ordered = true,
             Attributes = [AttributeSpec.Whole("ageMinMonths", 0, 360), AttributeSpec.Whole("ageMaxMonths", 0, 360)],
         },
-        Spec(Grade, "grades") with { Ordered = true, ParentTypes = [Stage], ParentRequired = true },
+        Spec(Grade, "grades") with
+        {
+            Ordered = true, ParentTypes = [Stage], ParentRequired = true, Attributes = [AttributeSpec.OneOf("resultLayout", ResultLayouts)],
+        },
         Spec(Subject, "subjects"),
         Spec(Program, "programs") with
         {
@@ -39,6 +45,7 @@ public sealed class EducationDefinitions
                 AttributeSpec.Localized("objectives", maxLength: 4000),
                 AttributeSpec.Localized("eligibility", maxLength: 4000),
                 AttributeSpec.Duration("duration", DurationUnits, 1, 120),
+                AttributeSpec.OneOf("resultLayout", ResultLayouts),
             ],
             Links =
             [

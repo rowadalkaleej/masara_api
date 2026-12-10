@@ -27,7 +27,7 @@ internal sealed class ListFacilitiesHandler(EducationDbContext db, IScopeContext
     {
         IReadOnlySet<Guid> visible = await scope.GetAccessibleBranchIdsAsync(EducationPermissions.FacilitiesView, ct);
         Guid[] branches = [.. visible.Where(b => query.BranchId is null || b == query.BranchId)];
-        IQueryable<Facility> rows = db.Facilities.AsNoTracking().Where(f => f.CompanyId == scope.CompanyId && branches.Contains(f.BranchId));
+        IQueryable<Facility> rows = db.Facilities.AsNoTracking().Where(f => branches.Contains(f.BranchId));
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             string pattern = $"%{Like(query.Search)}%";
@@ -65,7 +65,7 @@ internal sealed class GetFacilityHandler(EducationDbContext db) : IQueryHandler<
             : EducationErrors.FacilityNotFound;
 }
 
-internal sealed class CreateFacilityHandler(EducationDbContext db, IScopeContext scope, ICurrentUser user, TimeProvider clock)
+internal sealed class CreateFacilityHandler(EducationDbContext db, ICurrentUser user, TimeProvider clock)
     : ICommandHandler<CreateFacilityCommand, FacilityDetails>
 {
     public async Task<Result<FacilityDetails>> HandleAsync(CreateFacilityCommand command, CancellationToken ct = default)
@@ -81,7 +81,7 @@ internal sealed class CreateFacilityHandler(EducationDbContext db, IScopeContext
             return EducationErrors.FacilityCodeTaken;
         }
 
-        var facility = Facility.Create(scope.CompanyId, command.BranchId, code, clock.GetUtcNow(), user.UserId);
+        var facility = Facility.Create(command.BranchId, code, clock.GetUtcNow(), user.UserId);
         return await FacilityWrites.ApplyAsync(db, facility, command.Input, isNew: true, ct);
     }
 }
@@ -260,7 +260,7 @@ internal sealed class ListGroupsHandler(EducationDbContext db, IScopeContext sco
     {
         IReadOnlySet<Guid> visible = await scope.GetAccessibleBranchIdsAsync(EducationPermissions.GroupsView, ct);
         Guid[] branches = [.. visible.Where(b => query.BranchId is null || b == query.BranchId)];
-        IQueryable<Group> rows = db.Groups.AsNoTracking().Where(g => g.CompanyId == scope.CompanyId && branches.Contains(g.BranchId));
+        IQueryable<Group> rows = db.Groups.AsNoTracking().Where(g => branches.Contains(g.BranchId));
         if (query.AcademicYearId is { } year)
         {
             rows = rows.Where(g => g.AcademicYearId == year);
@@ -301,7 +301,7 @@ internal sealed class GetGroupHandler(EducationDbContext db) : IQueryHandler<Get
 }
 
 internal sealed class CreateGroupHandler(
-    EducationDbContext db, IScopeContext scope, IDefinitionDirectory directory, ISettingsReader settings, ICurrentUser user, TimeProvider clock)
+    EducationDbContext db, IDefinitionDirectory directory, ISettingsReader settings, ICurrentUser user, TimeProvider clock)
     : ICommandHandler<CreateGroupCommand, GroupDetails>
 {
     public async Task<Result<GroupDetails>> HandleAsync(CreateGroupCommand command, CancellationToken ct = default)
@@ -318,7 +318,7 @@ internal sealed class CreateGroupHandler(
             return new ValidationError([new("academicYearId", "validation.required", "This field is required.")]);
         }
 
-        if (await GroupWrites.YearBlockedAsync(db, scope.CompanyId, command.BranchId, yearId, ct) is { } blocked)
+        if (await GroupWrites.YearBlockedAsync(db, yearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -329,8 +329,8 @@ internal sealed class CreateGroupHandler(
         }
 
         int capacity = input.Capacity
-            ?? await settings.GetEffectiveAsync<int>(EducationSettings.GroupDefaultCapacity, SettingScope.ForBranch(scope.CompanyId, command.BranchId), ct);
-        var group = Group.Create(scope.CompanyId, command.BranchId, yearId, code, clock.GetUtcNow(), user.UserId);
+            ?? await settings.GetEffectiveAsync<int>(EducationSettings.GroupDefaultCapacity, SettingScope.ForBranch(command.BranchId), ct);
+        var group = Group.Create(command.BranchId, yearId, code, clock.GetUtcNow(), user.UserId);
         return await GroupWrites.ApplyAsync(db, directory, group, input with { Capacity = capacity }, isNew: true, ct);
     }
 }
@@ -351,7 +351,7 @@ internal sealed class UpdateGroupHandler(EducationDbContext db, IDefinitionDirec
 }
 
 /// <summary>Planned → Active → Closed; a closed group reopens only while its branch year is open (FR-EDU-093).</summary>
-internal sealed class SetGroupStatusHandler(EducationDbContext db, IScopeContext scope) : ICommandHandler<SetGroupStatusCommand, GroupDetails>
+internal sealed class SetGroupStatusHandler(EducationDbContext db) : ICommandHandler<SetGroupStatusCommand, GroupDetails>
 {
     public async Task<Result<GroupDetails>> HandleAsync(SetGroupStatusCommand command, CancellationToken ct = default)
     {
@@ -366,7 +366,7 @@ internal sealed class SetGroupStatusHandler(EducationDbContext db, IScopeContext
         }
 
         if (group.Status == GroupStatus.Closed && status != GroupStatus.Closed
-            && await GroupWrites.YearBlockedAsync(db, scope.CompanyId, group.BranchId, group.AcademicYearId, ct) is { } blocked)
+            && await GroupWrites.YearBlockedAsync(db, group.AcademicYearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -378,15 +378,15 @@ internal sealed class SetGroupStatusHandler(EducationDbContext db, IScopeContext
 }
 
 /// <summary>Copies groups into another year of the same branch (FR-EDU-095). A group is skipped, by code, when the
-/// target year already has its code or name, or when its program, stage or grade is no longer offered for that year
-/// or is inactive (the rules a new group must meet). A default facility that is now inactive is not carried over.</summary>
-internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext scope, IDefinitionDirectory directory, ICurrentUser user, TimeProvider clock)
+/// target year already has its code or name, or when its program, stage or grade is inactive (the rules a new
+/// group must meet). A default facility that is now inactive is not carried over.</summary>
+internal sealed class CopyGroupsHandler(EducationDbContext db, IDefinitionDirectory directory, ICurrentUser user, TimeProvider clock)
     : ICommandHandler<CopyGroupsCommand, CopyGroupsResult>
 {
     public async Task<Result<CopyGroupsResult>> HandleAsync(CopyGroupsCommand command, CancellationToken ct = default)
     {
         Guid targetYear = command.TargetAcademicYearId;
-        if (await GroupWrites.YearBlockedAsync(db, scope.CompanyId, command.BranchId, targetYear, ct) is { } blocked)
+        if (await GroupWrites.YearBlockedAsync(db, targetYear, ct) is { } blocked)
         {
             return blocked;
         }
@@ -410,7 +410,7 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
         foreach (Group source in sources.OrderBy(s => s.Code))
         {
             if (codes.Contains(source.Code) || names.Contains(source.NameAr) || names.Contains(source.NameEn)
-                || !await CanCopyAsync(source, active, targetYear, ct))
+                || !CanCopy(source, active))
             {
                 skipped.Add(source.Code);
                 continue;
@@ -420,7 +420,7 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
             names.Add(source.NameAr);
             names.Add(source.NameEn);
             Guid? facility = source.DefaultFacilityId is { } f && usableFacilities.Contains(f) ? f : null;
-            var copy = Group.Create(scope.CompanyId, command.BranchId, targetYear, source.Code, clock.GetUtcNow(), user.UserId);
+            var copy = Group.Create(command.BranchId, targetYear, source.Code, clock.GetUtcNow(), user.UserId);
             copy.Set(new GroupContent(source.NameAr, source.NameEn, source.ProgramId, source.StageId, source.GradeId,
                 source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, facility, source.DescriptionAr, source.DescriptionEn), source.Domains);
             db.Groups.Add(copy);
@@ -436,37 +436,24 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IScopeContext sco
         return new CopyGroupsResult(created, skipped);
     }
 
-    private async Task<bool> CanCopyAsync(Group source, HashSet<Guid> active, Guid targetYear, CancellationToken ct)
-    {
-        foreach ((OfferingKind kind, Guid? id) in new[] { (OfferingKind.Program, source.ProgramId), (OfferingKind.Stage, source.StageId), (OfferingKind.Grade, source.GradeId) })
-        {
-            if (id is { } value && (!active.Contains(value) || !await Offerings.IsOfferedAsync(db, source.BranchId, kind, value, targetYear, ct)))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    /// <summary>The group's program, stage and grade are still active (global definitions: every branch uses them).</summary>
+    private static bool CanCopy(Group source, HashSet<Guid> active) =>
+        new[] { source.ProgramId, source.StageId, source.GradeId }.All(id => id is not { } value || active.Contains(value));
 }
 
 internal static class GroupWrites
 {
-    /// <summary>Groups are created or reopened only in a year the branch has not closed, of a company year that is
-    /// planned or active (FR-EDU-004, FR-EDU-006).</summary>
-    public static async Task<Error?> YearBlockedAsync(EducationDbContext db, Guid companyId, Guid branchId, Guid yearId, CancellationToken ct)
+    /// <summary>Groups are created or reopened only in a year that is planned or active (FR-EDU-004, FR-EDU-006); a
+    /// completed year is closed for every branch (one calendar).</summary>
+    public static async Task<Error?> YearBlockedAsync(EducationDbContext db, Guid yearId, CancellationToken ct)
     {
-        AcademicYear? year = await db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == yearId && y.CompanyId == companyId, ct);
+        AcademicYear? year = await db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == yearId, ct);
         if (year is null)
         {
             return EducationErrors.YearNotFound;
         }
 
-        BranchYearStatus? branchStatus = await db.BranchYears.AsNoTracking()
-            .Where(b => b.BranchId == branchId && b.AcademicYearId == yearId).Select(b => (BranchYearStatus?)b.Status).FirstOrDefaultAsync(ct);
-        return branchStatus == BranchYearStatus.Closed || year.Status is AcademicYearStatus.Completed or AcademicYearStatus.Archived
-            ? EducationErrors.GroupYearClosed
-            : null;
+        return year.Status is AcademicYearStatus.Completed or AcademicYearStatus.Archived ? EducationErrors.GroupYearClosed : null;
     }
 
     public static async Task<Result<GroupDetails>> ApplyAsync(
@@ -508,19 +495,6 @@ internal static class GroupWrites
         if (errors.Count > 0)
         {
             return new ValidationError(errors);
-        }
-
-        foreach ((OfferingKind kind, Guid? id, Guid? before) in new[]
-                 {
-                     (OfferingKind.Program, input.ProgramId, isNew ? null : group.ProgramId),
-                     (OfferingKind.Stage, input.StageId, isNew ? null : group.StageId),
-                     (OfferingKind.Grade, input.GradeId, isNew ? null : group.GradeId),
-                 })
-        {
-            if (id is { } value && value != before && !await Offerings.IsOfferedAsync(db, group.BranchId, kind, value, group.AcademicYearId, ct))
-            {
-                return EducationErrors.GroupNotOffered.WithExtension("kind", kind.ToString());
-            }
         }
 
         List<string> warnings = [];

@@ -4,7 +4,7 @@ using BuildingBlocks.Scope;
 using Identity.Contracts;
 using Identity.Contracts.Audit;
 using Identity.Contracts.Users;
-using Organization.Contracts.Companies;
+using Organization.Contracts.Files;
 
 namespace Organization.Contracts.Branches;
 
@@ -104,8 +104,8 @@ public sealed record ListBranchUsersQuery(Guid BranchId, string? Search, int Pag
 public sealed record ListBranchHistoryQuery(Guid BranchId, int Page = 1, int PageSize = 20)
     : IQuery<PageResponse<AuditEntry>>, IBranchScoped;
 
-/// <summary>Company-wide overview: totals and one row per branch. Callers who see branches only through a
-/// branch role get 403 <c>organization.overview.company_wide_only</c>.</summary>
+/// <summary>Organization-wide overview: totals and one row per branch. Callers who see branches only through a
+/// branch role get 403 <c>organization.overview.organization_wide_only</c>.</summary>
 public sealed record GetOrganizationOverviewQuery : IQuery<OrganizationOverview>;
 
 public sealed record OrganizationOverview(

@@ -16,7 +16,7 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261120161246_SettingChanges";
+    public override string LastMigrationId => "20261209130646_OneOrganization";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -264,7 +264,7 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_setting_changes_masked", "NOT \"Masked\" OR (\"OldValue\" IS NULL AND \"NewValue\" IS NULL)");
 
-                        t.HasCheckConstraint("ck_setting_changes_scope_level", "\"ScopeLevel\" in ('Global', 'Company', 'Branch')");
+                        t.HasCheckConstraint("ck_setting_changes_scope_level", "\"ScopeLevel\" in ('Global', 'Branch')");
                     });
             });
 
@@ -321,7 +321,7 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_setting_definitions_category", "\"Category\" in ('General', 'Localization', 'Branding', 'Security', 'Notifications', 'Academic', 'Attendance', 'StudentManagement', 'SpecialEducation', 'Documents')");
 
-                        t.HasCheckConstraint("ck_setting_definitions_editable_from", "\"EditableFrom\" in ('Global', 'Company', 'Branch')");
+                        t.HasCheckConstraint("ck_setting_definitions_editable_from", "\"EditableFrom\" in ('Global', 'Branch')");
 
                         t.HasCheckConstraint("ck_setting_definitions_key", "\"Key\" ~ '^[a-z]+(\\.[a-zA-Z0-9]+)+$'");
 
@@ -378,7 +378,7 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_setting_values_scope_id", "(\"ScopeLevel\" = 'Global') = (\"ScopeId\" IS NULL)");
 
-                        t.HasCheckConstraint("ck_setting_values_scope_level", "\"ScopeLevel\" in ('Global', 'Company', 'Branch')");
+                        t.HasCheckConstraint("ck_setting_values_scope_level", "\"ScopeLevel\" in ('Global', 'Branch')");
                     });
             });
 

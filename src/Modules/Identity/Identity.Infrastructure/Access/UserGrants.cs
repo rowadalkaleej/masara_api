@@ -12,13 +12,11 @@ internal sealed class UserGrants
     private static readonly HashSet<string> None = [];
 
     public HashSet<string> Platform { get; } = new(StringComparer.Ordinal);
-    public Dictionary<Guid, HashSet<string>> Company { get; } = [];
     public Dictionary<Guid, HashSet<string>> Branch { get; } = [];
 
-    /// <summary>Whether the user holds any active role at platform scope, in a company or in a branch (a role
+    /// <summary>Whether the user holds any active role at platform scope or in a branch (a role
     /// with no permissions still makes the branch the user's).</summary>
     public bool HasPlatformRole { get; private set; }
-    public HashSet<Guid> CompaniesWithRole { get; } = [];
     public HashSet<Guid> BranchesWithRole { get; } = [];
 
     public void Add(ScopeType scopeType, Guid? scopeId, string? code)
@@ -33,10 +31,6 @@ internal sealed class UserGrants
                 }
 
                 break;
-            case ScopeType.Company:
-                CompaniesWithRole.Add(scopeId!.Value);
-                AddTo(Company, scopeId.Value, code);
-                break;
             case ScopeType.Branch:
                 BranchesWithRole.Add(scopeId!.Value);
                 AddTo(Branch, scopeId.Value, code);
@@ -44,11 +38,10 @@ internal sealed class UserGrants
         }
     }
 
-    /// <summary>Platform ∪ Company(<paramref name="companyId"/>) ∪ Branch(<paramref name="branchId"/>).</summary>
-    public HashSet<string> EffectiveAt(Guid companyId, Guid? branchId)
+    /// <summary>Platform ∪ Branch(<paramref name="branchId"/>).</summary>
+    public HashSet<string> EffectiveAt(Guid? branchId)
     {
         HashSet<string> result = new(Platform, StringComparer.Ordinal);
-        result.UnionWith(Company.GetValueOrDefault(companyId) ?? None);
         if (branchId is { } branch)
         {
             result.UnionWith(Branch.GetValueOrDefault(branch) ?? None);
@@ -57,10 +50,8 @@ internal sealed class UserGrants
         return result;
     }
 
-    /// <summary>Whether the user has any role that covers the branch (platform, the branch's company, or the
-    /// branch itself).</summary>
-    public bool Covers(Guid companyId, Guid branchId) =>
-        HasPlatformRole || CompaniesWithRole.Contains(companyId) || BranchesWithRole.Contains(branchId);
+    /// <summary>Whether the user has any role that covers the branch (platform or the branch itself).</summary>
+    public bool Covers(Guid branchId) => HasPlatformRole || BranchesWithRole.Contains(branchId);
 
     private static void AddTo(Dictionary<Guid, HashSet<string>> map, Guid key, string? code)
     {

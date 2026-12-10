@@ -11,15 +11,15 @@ internal readonly record struct EditRights(bool HasPermission);
 /// <summary>
 /// Builds the rows of one settings screen: every visible definition with its value at the viewed level, where it
 /// comes from, what it would inherit, and whether the caller may edit it there. One query whatever the number
-/// of definitions: the stored values (with versions) at Global, the company and the branch.
+/// of definitions: the stored values (with versions) at Global and the branch.
 /// </summary>
 internal static class SettingRows
 {
     public static async Task<IReadOnlyList<SettingRow>> BuildAsync(
-        ConfigurationDbContext db, SettingCatalog catalog, SettingLevel viewed, Guid? companyId, Guid? branchId, EditRights rights, CancellationToken ct, string? onlyKey = null)
+        ConfigurationDbContext db, SettingCatalog catalog, SettingLevel viewed, Guid? branchId, EditRights rights, CancellationToken ct, string? onlyKey = null)
     {
         IReadOnlyCollection<string>? keys = onlyKey is null ? null : [onlyKey];
-        Dictionary<string, StoredValues> stored = await StoredValuesQuery.LoadAsync(db, keys, companyId, branchId, ct);
+        Dictionary<string, StoredValues> stored = await StoredValuesQuery.LoadAsync(db, keys, branchId, ct);
 
         return [.. catalog.Entries
             .Where(e => onlyKey is null || e.Spec.Key == onlyKey)

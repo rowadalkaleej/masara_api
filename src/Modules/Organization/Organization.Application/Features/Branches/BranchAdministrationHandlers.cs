@@ -20,12 +20,12 @@ namespace Organization.Application.Features.Branches;
 
 /// <summary>Sets or clears the branch manager (BR-ORG-003). The user must exist and be active; no role is
 /// granted, and the response says whether they hold one there so the screen can warn (decision D1).</summary>
-internal sealed class SetBranchManagerHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users, TimeProvider clock)
+internal sealed class SetBranchManagerHandler(OrganizationDbContext db, IUserDirectory users, TimeProvider clock)
     : ICommandHandler<SetBranchManagerCommand, BranchDetails>
 {
     public async Task<Result<BranchDetails>> HandleAsync(SetBranchManagerCommand command, CancellationToken ct = default)
     {
-        if (await db.FindAsync(scope, command.BranchId, ct) is not { } branch)
+        if (await db.FindAsync(command.BranchId, ct) is not { } branch)
         {
             return OrganizationErrors.BranchNotFound;
         }
@@ -87,12 +87,12 @@ internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, I
 {
     public async Task<Result<OrganizationOverview>> HandleAsync(GetOrganizationOverviewQuery query, CancellationToken ct = default)
     {
-        if (!await scope.HoldsCompanyWideAsync(OrganizationPermissions.BranchesView, ct))
+        if (!await scope.HoldsOrganizationWideAsync(OrganizationPermissions.BranchesView, ct))
         {
-            return OrganizationErrors.OverviewCompanyWideOnly;
+            return OrganizationErrors.OverviewOrganizationWideOnly;
         }
 
-        var branches = await db.Branches.AsNoTracking().Where(b => b.CompanyId == scope.CompanyId)
+        var branches = await db.Branches.AsNoTracking()
             .OrderBy(b => b.Code)
             .Select(b => new { b.Id, b.Code, b.NameAr, b.NameEn, b.City, b.IsActive, b.ManagerUserId })
             .ToListAsync(ct);

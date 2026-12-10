@@ -28,8 +28,8 @@ public static class DefinitionModelConfiguration
             b.Property(d => d.Attributes).HasColumnType("jsonb").IsRequired();
             b.Property(d => d.Links).HasColumnType("jsonb").IsRequired();
             b.Property(d => d.Version).IsRowVersion().IsNotAudited();
-            b.HasIndex(d => new { d.CompanyId, d.Type, d.Code }).IsUnique().HasDatabaseName("ux_definitions_code");
-            b.HasIndex(d => new { d.CompanyId, d.Type, d.ParentId, d.Sequence }).HasDatabaseName("ix_definitions_parent");
+            b.HasIndex(d => new { d.Type, d.Code }).IsUnique().HasDatabaseName("ux_definitions_code");
+            b.HasIndex(d => new { d.Type, d.ParentId, d.Sequence }).HasDatabaseName("ix_definitions_parent");
             b.HasIndex(d => d.ParentId).HasDatabaseName("ix_definitions_parent_id");
             b.HasIndex(d => d.Attributes).HasMethod("gin").HasDatabaseName("ix_definitions_attributes");
             b.HasOne<ReferenceDefinition>().WithMany().HasForeignKey(d => d.ParentId).OnDelete(DeleteBehavior.Restrict);
@@ -57,7 +57,7 @@ public static class DefinitionModelConfiguration
         modelBuilder.Entity<DefinitionSeedMarker>(b =>
         {
             b.ToTable("definition_seed_markers");
-            b.HasKey(m => new { m.CompanyId, m.Type, m.Code });
+            b.HasKey(m => new { m.Type, m.Code });
             b.Property(m => m.Type).HasMaxLength(60);
             b.Property(m => m.Code).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         });

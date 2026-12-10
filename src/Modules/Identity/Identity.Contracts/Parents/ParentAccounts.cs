@@ -1,0 +1,68 @@
+using Identity.Contracts.Users;
+using SharedKernel;
+
+namespace Identity.Contracts.Parents;
+
+/// <summary>A parent's account fields (students plan S2, F2): email and phone are both required; the phone is the
+/// sign-in name. <see cref="NationalId"/> is the ID or iqama number (unique), <see cref="Occupation"/> is stored as
+/// the job title.</summary>
+public sealed record ParentAccountInput(
+    string? Email,
+    string? Phone,
+    string? PreferredLanguage,
+    string? Gender,
+    string? NationalId,
+    string? Occupation,
+    PersonFields? Person);
+
+public sealed record ParentAccount(
+    Guid Id,
+    string FullName,
+    string? FullNameEn,
+    string Email,
+    string? Phone,
+    bool IsActive,
+    bool HasParentRole,
+    bool InvitationPending,
+    string? Gender,
+    string? NationalId,
+    string? Occupation,
+    PersonFields Person,
+    uint Version,
+    string? PreferredLanguage = null);
+
+/// <summary>
+/// Parent accounts for the Students module (students plan ST2/ST4). A parent is an ordinary user; the Parent role
+/// (system key <c>parent</c>, organization level) is system-managed: only this service gives or removes it, never the
+/// roles screen. Writes skip the staff delegation rules on purpose: registering a student's guardian is what
+/// <c>students.parents.manage</c> allows, and the Parent role grants nothing beyond the parent's own children.
+/// </summary>
+public interface IParentAccounts
+{
+    /// <summary>The user with this ID number, or this phone (any form), or this email, checked in that order.</summary>
+    Task<ParentAccount?> FindAsync(string? nationalId, string? phone, string? email, CancellationToken ct = default);
+
+    Task<IReadOnlyList<ParentAccount>> GetManyAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
+
+    /// <summary>Users among <paramref name="userIds"/> matching a name, phone, email or ID number.</summary>
+    Task<IReadOnlyList<Guid>> SearchAsync(IEnumerable<Guid> userIds, string search, CancellationToken ct = default);
+
+    /// <summary>One page of the users among <paramref name="userIds"/>, optionally matching <paramref name="search"/>
+    /// as <see cref="SearchAsync"/> does, ordered by name; filtered, counted and paged in the database (review fix).</summary>
+    Task<(IReadOnlyList<ParentAccount> Items, int Total)> PageAsync(IEnumerable<Guid> userIds, string? search, int skip, int take, CancellationToken ct = default);
+
+    /// <summary>Creates the user. With <paramref name="grantAccess"/> the Parent role is given and the invitation is
+    /// sent at once (F3).</summary>
+    Task<Result<ParentAccount>> CreateAsync(ParentAccountInput input, bool grantAccess, CancellationToken ct = default);
+
+    Task<Result<ParentAccount>> UpdateAsync(Guid userId, ParentAccountInput input, uint? expectedVersion, CancellationToken ct = default);
+
+    /// <summary>Gives the Parent role (and sends the invitation if the parent never set a password), or removes it;
+    /// a user left with no role at all is deactivated (students plan R1).</summary>
+    Task<Result> SetAccessAsync(Guid userId, bool hasAccess, CancellationToken ct = default);
+}
+
+public static class ParentRole
+{
+    public const string SystemKey = "parent";
+}

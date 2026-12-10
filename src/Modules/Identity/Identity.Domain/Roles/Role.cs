@@ -7,7 +7,7 @@ namespace Identity.Domain.Roles;
 /// A named set of permissions (BR-IAM-003, BR-IAM-004). Never deleted, only deactivated: a deactivated
 /// role keeps its assignments for history but grants nothing. <see cref="Level"/> is fixed at creation and
 /// limits which permissions the role may hold (checked against the catalog by the handlers, since the
-/// catalog is not domain data). System roles are seeded; release 1's custom roles belong to the company
+/// catalog is not domain data). System roles are seeded; release 1's custom roles belong to the organization
 /// (decision D5).
 /// </summary>
 internal sealed class Role : IAuditable
@@ -28,8 +28,6 @@ internal sealed class Role : IAuditable
     public string NormalizedName { get; private set; } = string.Empty;
     public string? Description { get; private set; }
     public ScopeType Level { get; private set; }
-    public ScopeType OwnerScopeType { get; private set; }
-    public Guid? OwnerScopeId { get; private set; }
     public bool IsSystem { get; private set; }
 
     /// <summary>The seeded role key (<c>platform_admin</c>, …) for system roles; null for custom ones.</summary>
@@ -52,7 +50,10 @@ internal sealed class Role : IAuditable
 
     public bool IsPlatformAdministrator => SystemKey == SystemRoleKeys.PlatformAdministrator;
 
-    public bool IsCompanyAdministrator => SystemKey == SystemRoleKeys.CompanyAdministrator;
+    public bool IsOrganizationAdministrator => SystemKey == SystemRoleKeys.OrganizationAdministrator;
+
+    /// <summary>Given and removed only by the Students module (students plan): never on the access screens.</summary>
+    public bool IsSystemManaged => SystemKey == SystemRoleKeys.Parent;
 
     public static string Normalize(string nameEn) => nameEn.Trim().ToUpperInvariant();
 
@@ -64,22 +65,14 @@ internal sealed class Role : IAuditable
         NameEn = nameEn,
         NormalizedName = Normalize(nameEn),
         Level = level,
-        OwnerScopeType = ScopeType.Platform,
-        OwnerScopeId = null,
         IsSystem = true,
         IsActive = true,
         CreatedAt = now,
     };
 
     public static Role CreateCustom(
-        Guid companyId, string nameAr, string nameEn, string? description, ScopeType level, Guid? createdBy, DateTimeOffset now)
-    {
-        if (level == ScopeType.Platform)
-        {
-            throw new ArgumentException("A company role cannot be a platform-level role.", nameof(level));
-        }
-
-        return new Role
+        string nameAr, string nameEn, string? description, ScopeType level, Guid? createdBy, DateTimeOffset now) =>
+        new()
         {
             Id = Guid.CreateVersion7(),
             NameAr = nameAr.Trim(),
@@ -87,14 +80,11 @@ internal sealed class Role : IAuditable
             NormalizedName = Normalize(nameEn),
             Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
             Level = level,
-            OwnerScopeType = ScopeType.Company,
-            OwnerScopeId = companyId,
             IsSystem = false,
             IsActive = true,
             CreatedAt = now,
             CreatedBy = createdBy,
         };
-    }
 
     /// <summary>Custom roles only: system role names are fixed (they are translated by key in the UI and
     /// referred to by the BRD).</summary>
@@ -167,13 +157,17 @@ internal sealed record PermissionDiff(IReadOnlyList<string> Added, IReadOnlyList
 internal static class SystemRoleKeys
 {
     public const string PlatformAdministrator = "platform_admin";
-    public const string CompanyAdministrator = "company_admin";
+    /// <summary>The organization administrator (مدير المدارس). The key keeps its first value: stored in data and used by the web app.</summary>
+    public const string OrganizationAdministrator = "company_admin";
     public const string BranchManager = "branch_manager";
     public const string Teacher = "teacher";
     public const string Specialist = "specialist";
     public const string AdministrativeStaff = "administrative_staff";
     public const string SpecialEducationSupervisor = "special_education_supervisor";
     public const string AcademicCoordinator = "academic_coordinator";
+
+    /// <summary>ولي أمر (students plan): organization level, system-managed by the Students module.</summary>
+    public const string Parent = "parent";
 }
 
 /// <summary>

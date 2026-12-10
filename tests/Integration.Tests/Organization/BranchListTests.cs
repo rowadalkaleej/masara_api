@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace Integration.Tests.Organization;
 
-/// <summary>O0: the seeded company and demo branches, the scope-filtered list, and X-Branch-Id validation.</summary>
+/// <summary>O0: the seeded demo branches, the scope-filtered list, and X-Branch-Id validation.</summary>
 [Collection(ApiCollection.Name)]
 public sealed class BranchListTests(ApiFactory factory) : IAsyncLifetime
 {
@@ -34,11 +34,12 @@ public sealed class BranchListTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SeedingTwice_KeepsOneCompanyAndThreeBranches()
+    public async Task SeedingTwice_KeepsThreeBranches_AndNoCompany()
     {
         await factory.SeedAsync();
 
-        Assert.Equal(1L, await factory.ScalarAsync<long>("select count(*) from organization.companies"));
+        Assert.Equal(0L, await factory.ScalarAsync<long>(
+            "select count(*) from information_schema.tables where table_schema = 'organization' and table_name = 'companies'"));
         Assert.Equal(3L, await factory.ScalarAsync<long>("select count(*) from organization.branches"));
     }
 }

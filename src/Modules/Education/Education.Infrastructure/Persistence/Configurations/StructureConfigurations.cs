@@ -34,7 +34,7 @@ internal sealed class EducationDefinitionConfiguration : IEntityTypeConfiguratio
             t.HasCheckConstraint($"ck_{table}_status", "\"Status\" IN (0, 1)");
             more?.Invoke(t);
         });
-        b.HasIndex(d => new { d.CompanyId, d.Code }).IsUnique().HasDatabaseName($"ux_{table}_code");
+        b.HasIndex(d => d.Code).IsUnique().HasDatabaseName($"ux_{table}_code");
     }
 }
 
@@ -45,7 +45,7 @@ internal sealed class StageConfiguration : IEntityTypeConfiguration<Stage>
         EducationDefinitionConfiguration.Common(b, "stages", t => t.HasCheckConstraint("ck_stages_age",
             "(\"AgeMinMonths\" IS NULL OR \"AgeMinMonths\" BETWEEN 0 AND 360) AND (\"AgeMaxMonths\" IS NULL OR \"AgeMaxMonths\" BETWEEN 0 AND 360)"
             + " AND (\"AgeMinMonths\" IS NULL OR \"AgeMaxMonths\" IS NULL OR \"AgeMinMonths\" <= \"AgeMaxMonths\")"));
-        b.HasIndex(s => new { s.CompanyId, s.Sequence }).HasDatabaseName("ix_stages_sequence");
+        b.HasIndex(s => s.Sequence).HasDatabaseName("ix_stages_sequence");
     }
 }
 
@@ -56,6 +56,7 @@ internal sealed class GradeConfiguration : IEntityTypeConfiguration<Grade>
         EducationDefinitionConfiguration.Common(b, "grades");
         b.HasOne<Stage>().WithMany().HasForeignKey(g => g.StageId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(g => new { g.StageId, g.Sequence }).HasDatabaseName("ix_grades_stage_sequence");
+        b.Property(g => g.ResultLayout).HasConversion<short?>();
     }
 }
 
@@ -75,6 +76,7 @@ internal sealed class ProgramConfiguration : IEntityTypeConfiguration<Program>
         b.Property(p => p.EligibilityAr).HasMaxLength(Program.TextMaxLength);
         b.Property(p => p.EligibilityEn).HasMaxLength(Program.TextMaxLength);
         b.Property(p => p.DurationUnit).HasConversion<short?>();
+        b.Property(p => p.ResultLayout).HasConversion<short?>();
         b.Property(p => p.Links).HasColumnType("jsonb").IsRequired();
     }
 }
@@ -154,7 +156,7 @@ internal sealed class SeedMarkerConfiguration : IEntityTypeConfiguration<Definit
     public void Configure(EntityTypeBuilder<DefinitionSeedMarker> b)
     {
         b.ToTable("seed_markers");
-        b.HasKey(m => new { m.CompanyId, m.Type, m.Code });
+        b.HasKey(m => new { m.Type, m.Code });
         b.Property(m => m.Type).HasMaxLength(60);
         b.Property(m => m.Code).HasMaxLength(EducationDefinition.CodeMaxLength);
     }

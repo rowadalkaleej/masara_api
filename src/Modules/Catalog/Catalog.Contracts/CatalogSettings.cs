@@ -9,7 +9,6 @@ public sealed class CatalogSettings : ISettingDefinitionProvider
 
     public IEnumerable<SettingDefinitionSpec> GetDefinitions() =>
     [
-        SettingDefinitionSpec.Boolean(ShowReviewBadges, SettingCategory.SpecialEducation, true,
-            overridableAt: SettingLevels.Company, editableFrom: SettingLevel.Company),
+        SettingDefinitionSpec.Boolean(ShowReviewBadges, SettingCategory.SpecialEducation, true),
     ];
 }

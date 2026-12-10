@@ -3,24 +3,13 @@ using Configuration.Contracts.Settings;
 
 namespace Configuration.Infrastructure.Settings;
 
-/// <summary>The stored values of one setting at the three levels that matter for one scope, with each row's
+/// <summary>The stored values of one setting at the two levels that matter for one scope, with each row's
 /// version (0 when there is no row).</summary>
-internal readonly record struct StoredValues(
-    JsonElement? Global, JsonElement? Company, JsonElement? Branch, uint GlobalVersion = 0, uint CompanyVersion = 0, uint BranchVersion = 0)
+internal readonly record struct StoredValues(JsonElement? Global, JsonElement? Branch, uint GlobalVersion = 0, uint BranchVersion = 0)
 {
-    public uint VersionAt(SettingLevel level) => level switch
-    {
-        SettingLevel.Global => GlobalVersion,
-        SettingLevel.Company => CompanyVersion,
-        _ => BranchVersion,
-    };
+    public uint VersionAt(SettingLevel level) => level == SettingLevel.Global ? GlobalVersion : BranchVersion;
 
-    public JsonElement? At(SettingLevel level) => level switch
-    {
-        SettingLevel.Global => Global,
-        SettingLevel.Company => Company,
-        _ => Branch,
-    };
+    public JsonElement? At(SettingLevel level) => level == SettingLevel.Global ? Global : Branch;
 }
 
 /// <summary><paramref name="Value"/> applies at the viewed level; <paramref name="Inherited"/> would apply without the
@@ -34,7 +23,7 @@ internal readonly record struct Resolution(
     bool IgnoredOverride);
 
 /// <summary>
-/// BR-CFG-005, a pure function: Branch → Company → Global → default. A value at a level the definition does not
+/// BR-CFG-005, a pure function: Branch → Global → default. A value at a level the definition does not
 /// allow (the definition changed after it was stored) is ignored, never applied.
 /// </summary>
 internal static class SettingResolver
@@ -47,7 +36,7 @@ internal static class SettingResolver
         SettingSource inheritedFrom = source;
         bool ignored = false;
 
-        foreach (SettingLevel level in (ReadOnlySpan<SettingLevel>)[SettingLevel.Global, SettingLevel.Company, SettingLevel.Branch])
+        foreach (SettingLevel level in (ReadOnlySpan<SettingLevel>)[SettingLevel.Global, SettingLevel.Branch])
         {
             if (level > viewed || stored.At(level) is not { } candidate)
             {
@@ -73,10 +62,5 @@ internal static class SettingResolver
         return new Resolution(value, source, inherited, inheritedFrom, ignored);
     }
 
-    public static SettingSource SourceOf(SettingLevel level) => level switch
-    {
-        SettingLevel.Global => SettingSource.Global,
-        SettingLevel.Company => SettingSource.Company,
-        _ => SettingSource.Branch,
-    };
+    public static SettingSource SourceOf(SettingLevel level) => level == SettingLevel.Global ? SettingSource.Global : SettingSource.Branch;
 }

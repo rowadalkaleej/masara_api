@@ -75,6 +75,19 @@ internal static class IdentityErrors
     public static readonly Error EmailTaken =
         Error.Conflict("identity.users.email_taken", "Another user already uses this email.");
 
+    public static readonly Error PhoneTaken =
+        Error.Conflict("identity.users.phone_taken", "Another user has this phone number.");
+
+    public static readonly Error NationalIdTaken =
+        Error.Conflict("identity.users.national_id_taken", "Another user has this ID number.");
+
+    public static readonly Error RoleSystemManaged = Error.Conflict("identity.roles.system_managed", "The Parent role is given and removed with the student's guardians.");
+    public static readonly Error CodeInvalid = Error.BadRequest("identity.me.code_invalid", "The code is wrong or has expired.");
+    public static readonly Error PhoneInvalid = Error.BadRequest("identity.me.phone_invalid", "Enter a valid phone number.");
+    public static readonly Error PhoneChangeNeedsCode = Error.Conflict("identity.me.phone_change_needs_code", "Your phone is your sign-in name: change it with the code sent to the new phone.");
+    public static readonly Error ParentContactRequired =
+        Error.BadRequest("identity.parents.contact_required", "A parent needs a valid email and a valid phone number.");
+
     public static readonly Error EmployeeCodeTaken =
         Error.Conflict("identity.users.employee_code_taken", "Another user already has this employee code.");
 
@@ -110,6 +123,6 @@ internal static class IdentityErrors
     public static readonly Error ImageNotFound =
         Error.NotFound("identity.me.image_not_found", "There is no profile image.");
 
-    public static readonly Error AuditCompanyWideOnly =
-        Error.Forbidden("identity.audit.company_wide_only", "The audit log needs audit access for the whole company.");
+    public static readonly Error AuditOrganizationWideOnly =
+        Error.Forbidden("identity.audit.organization_wide_only", "The audit log needs audit access for the whole organization.");
 }

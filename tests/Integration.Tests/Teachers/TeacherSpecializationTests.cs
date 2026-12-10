@@ -169,7 +169,7 @@ public sealed class TeacherSpecializationTests(ApiFactory factory) : AcceptanceB
         Guid sara = await Factory.UserIdAsync(ApiFactory.Sara);
         Guid ahmedId = await Factory.UserIdAsync(ApiFactory.Ahmed);
 
-        // Sara holds the Teacher role in Jeddah only; the company administrator holds every code but is no teacher.
+        // Sara holds the Teacher role in Jeddah only; the organization administrator holds every code but is no teacher.
         JsonElement jeddah = await (await ahmed.GetAsync(TestApi.Url($"{Api}/branches/{Jeddah}/teachers"))).ReadAsync<JsonElement>();
         Assert.Contains(sara, jeddah.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("userId").GetGuid()));
         JsonElement riyadh = await (await ahmed.GetAsync(TestApi.Url($"{Api}/branches/{Riyadh}/teachers"))).ReadAsync<JsonElement>();

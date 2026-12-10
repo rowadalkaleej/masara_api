@@ -37,6 +37,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Every email the host sent since the last <see cref="ResetDatabaseAsync"/>.</summary>
     public CapturingEmailSender Emails { get; } = new();
 
+    /// <summary>The console sender's output (SMS, WhatsApp and notification emails, one-time codes).</summary>
+    public ConsoleMessages Console { get; } = new();
+
     private readonly PostgreSqlContainer? container =
         Environment.GetEnvironmentVariable("MASARA_TEST_CONNECTION") is { Length: > 0 }
             ? null
@@ -65,12 +68,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         respawner ??= await Respawner.CreateAsync(connection, new RespawnerOptions
         {
             DbAdapter = DbAdapter.Postgres,
-            SchemasToInclude = ["shared", "identity", "organization", "configuration", "catalog", "education"],
+            SchemasToInclude = ["shared", "identity", "organization", "configuration", "catalog", "education", "students", "notifications"],
             TablesToIgnore = ["__EFMigrationsHistory"],
         });
         await respawner.ResetAsync(connection);
         Clock.Reset();
         Emails.Clear();
+        Console.Clear();
         await SeedAsync();
     }
 
@@ -85,6 +89,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             Assembly.Load("Configuration.Infrastructure"),
             Assembly.Load("Catalog.Infrastructure"),
             Assembly.Load("Education.Infrastructure"),
+            Assembly.Load("Students.Infrastructure"),
+            Assembly.Load("Notifications.Infrastructure"),
         ]);
         using IServiceScope scope = Services.CreateScope();
         foreach (IModule module in modules.OrderBy(m => m.SeedOrder))
@@ -124,6 +130,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<BuildingBlocks.Email.IEmailSender>(Emails);
+            services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Console);
             services.AddSingleton<global::Configuration.Contracts.Settings.ISettingDefinitionProvider, TestSettings>();
         });
     }

@@ -15,7 +15,7 @@ namespace Identity.Application.Features.Audit;
 
 /// <summary>
 /// The entity change audit across modules (<c>shared.audit_logs</c>), newest first. Audit rows carry no
-/// branch, so the list needs <c>audit.view</c> company-wide; branch history stays on each record's own
+/// branch, so the list needs <c>audit.view</c> organization-wide; branch history stays on each record's own
 /// history tab, which applies that record's scope.
 /// </summary>
 internal sealed class ListAuditHandler(IdentityModuleDbContext db, ScopeContext scope)
@@ -23,9 +23,9 @@ internal sealed class ListAuditHandler(IdentityModuleDbContext db, ScopeContext 
 {
     public async Task<Result<PageResponse<AuditEntry>>> HandleAsync(ListAuditQuery query, CancellationToken ct = default)
     {
-        if (!await scope.HoldsCompanyWideAsync(AuditPermissions.View, ct))
+        if (!await scope.HoldsOrganizationWideAsync(AuditPermissions.View, ct))
         {
-            return IdentityErrors.AuditCompanyWideOnly;
+            return IdentityErrors.AuditOrganizationWideOnly;
         }
 
         IQueryable<AuditLog> rows = db.AuditLogs.AsNoTracking();

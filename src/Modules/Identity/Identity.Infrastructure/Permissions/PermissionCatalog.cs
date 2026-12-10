@@ -54,7 +54,7 @@ internal sealed partial class PermissionCatalog
     public bool IsMarker(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && p.IsMarker;
 
     /// <summary>A role of <paramref name="level"/> may hold a permission whose minimum level is at or below
-    /// it: a Branch role only Branch permissions, a Company role Branch and Company ones, the platform all.</summary>
+    /// it: a Branch role only Branch permissions, a Platform role all.</summary>
     public static bool IsAllowedAt(PermissionDefinition permission, ScopeType level) =>
         (int)permission.MinimumLevel <= (int)ToPermissionLevel(level);
 
@@ -64,14 +64,12 @@ internal sealed partial class PermissionCatalog
     public static PermissionLevel ToPermissionLevel(ScopeType level) => level switch
     {
         ScopeType.Platform => PermissionLevel.Platform,
-        ScopeType.Company => PermissionLevel.Company,
         _ => PermissionLevel.Branch,
     };
 
     public static AccessLevel ToAccessLevel(PermissionLevel level) => level switch
     {
         PermissionLevel.Platform => AccessLevel.Platform,
-        PermissionLevel.Company => AccessLevel.Company,
         _ => AccessLevel.Branch,
     };
 

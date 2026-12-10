@@ -1,0 +1,164 @@
+using BuildingBlocks;
+using BuildingBlocks.Scope;
+using Education.Contracts;
+using Education.Contracts.Operations;
+using Education.Contracts.Teaching;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+using Students.Contracts;
+using Students.Contracts.Scores;
+using Students.Domain;
+using Students.Domain.Enrolments;
+using Students.Domain.Scores;
+using Students.Infrastructure.Persistence;
+
+namespace Students.Application.Features.Scores;
+
+/// <summary>A sheet's context: the group, the term, the grade subject's scale, the enrolments it covers and what the
+/// caller may do there.</summary>
+internal sealed record SheetContext(
+    GroupSummary Group,
+    TermSummary Term,
+    GradeSubjectScale Scale,
+    IReadOnlyList<ScaleComponent> Components,
+    IReadOnlyList<Enrolment> Enrolments,
+    bool CanView,
+    bool CanEnter,
+    bool CanApprove,
+    bool YearOpen)
+{
+    public bool IsLevels => Scale.EffectiveLayout == ResultCalculator.MasteryLevels;
+}
+
+/// <summary>
+/// Reads score sheets (students plan S16): which enrolments a group's sheet covers in a term, the grade subjects that
+/// apply to them, and who may view, enter and approve. Teachers with <c>scores.enter_assigned</c> enter only where
+/// they hold a teaching assignment for the grade subject (and group, when it names one) in that term.
+/// </summary>
+internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory education, ITeacherDirectory teachers, IScopeContext scope, ICurrentUser currentUser)
+{
+    public async Task<(GroupSummary Group, TermSummary Term, IReadOnlyList<Enrolment> Enrolments)?> GroupTermAsync(Guid groupId, Guid termId, CancellationToken ct)
+    {
+        if ((await education.GetGroupsAsync([groupId], ct)).SingleOrDefault() is not { } group)
+        {
+            return null;
+        }
+
+        IReadOnlyList<TermSummary> terms = await education.GetTermsAsync(group.AcademicYearId, ct);
+        if (terms.SingleOrDefault(t => t.Id == termId) is not { } term)
+        {
+            return null;
+        }
+
+        var sequence = terms.ToDictionary(t => t.Id, t => t.Sequence);
+        List<Enrolment> rows = await db.Enrolments.AsNoTracking().Where(e => e.GroupId == groupId && e.AcademicYearId == group.AcademicYearId).ToListAsync(ct);
+        return (group, term, [.. rows.Where(e => sequence.GetValueOrDefault(e.StartTermId) <= term.Sequence
+            && (e.EndTermId is not { } end || sequence.GetValueOrDefault(end) >= term.Sequence))]);
+    }
+
+    /// <summary>The grade subjects that apply to the group's grade in the term: the defaults and the variants of the
+    /// programmes its students follow.</summary>
+    public async Task<IReadOnlyList<GradeSubjectScale>> SubjectsAsync(GroupSummary group, TermSummary term, IReadOnlyList<Enrolment> rows, CancellationToken ct)
+    {
+        if (group.GradeId is not { } grade)
+        {
+            return [];
+        }
+
+        // One read of the grade's subject periods (review fix), then the defaults and each programme's variants.
+        IReadOnlyList<GradeSubjectPeriodSummary> periods = await education.GetGradeSubjectPeriodsAsync([grade], ct);
+        HashSet<Guid?> programs = [null, .. rows.Select(r => r.ProgramId).Append(group.ProgramId).OfType<Guid>().Select(p => (Guid?)p)];
+        HashSet<Guid> ids = [.. periods.Where(p => programs.Contains(p.ProgramId) && p.AppliesOn(term.StartDate)).Select(p => p.GradeSubjectId)];
+
+        return await education.GetSubjectScalesAsync(ids, group.ProgramId, ct);
+    }
+
+    public async Task<bool> CanEnterAsync(Guid branchId, Guid gradeSubjectId, Guid groupId, Guid termId, CancellationToken ct) =>
+        await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnter, ct)
+        || await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnterAssigned, ct)
+            && currentUser.UserId is { } me
+            && (await teachers.GetTeachersOfAsync(branchId, gradeSubjectId, groupId, termId, ct)).Any(a => a.UserId == me);
+
+    /// <summary>The grade subjects the caller may enter in the group and term: null means all (<c>scores.enter</c>);
+    /// otherwise those of the caller's own assignments (<c>scores.enter_assigned</c>), read once for every subject
+    /// (review fix: one query per subject before).</summary>
+    public async Task<HashSet<Guid>?> EnterableAsync(Guid branchId, Guid groupId, Guid termId, CancellationToken ct)
+    {
+        if (await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnter, ct))
+        {
+            return null;
+        }
+
+        if (!await scope.CanAccessBranchAsync(branchId, StudentsPermissions.ScoresEnterAssigned, ct) || currentUser.UserId is not { } me)
+        {
+            return [];
+        }
+
+        return [.. (await teachers.GetAssignmentsAsync(me, termId, ct))
+            .Where(a => a.BranchId == branchId && a.GradeSubjectId is not null && (a.GroupId == null || a.GroupId == groupId))
+            .Select(a => a.GradeSubjectId!.Value)];
+    }
+
+    public Task<bool> CanApproveAsync(Guid branchId, CancellationToken ct) =>
+        scope.CanAccessBranchAsync(branchId, StudentsPermissions.ResultsApprove, ct);
+
+    public async Task<Result<SheetContext>> LoadAsync(Guid groupId, Guid termId, Guid gradeSubjectId, CancellationToken ct)
+    {
+        if (await GroupTermAsync(groupId, termId, ct) is not var (group, term, enrolments))
+        {
+            return StudentsErrors.SheetNotFound;
+        }
+
+        if ((await SubjectsAsync(group, term, enrolments, ct)).SingleOrDefault(s => s.GradeSubjectId == gradeSubjectId) is not { } scale)
+        {
+            return StudentsErrors.SheetNotFound;
+        }
+
+        bool canEnter = await CanEnterAsync(group.BranchId, gradeSubjectId, groupId, termId, ct);
+        bool canApprove = await CanApproveAsync(group.BranchId, ct);
+        bool canView = canEnter || canApprove || await scope.CanAccessBranchAsync(group.BranchId, StudentsPermissions.ScoresView, ct);
+        if (!canView)
+        {
+            return StudentsErrors.SheetNotFound;
+        }
+
+        List<Enrolment> rows = [.. enrolments.Where(e => scale.ProgramId is null || e.ProgramId == scale.ProgramId)];
+        return new SheetContext(group, term, scale, [.. scale.Components.Where(c => c.TermSequence == term.Sequence)], rows,
+            canView, canEnter, canApprove, await education.IsYearOpenAsync(group.AcademicYearId, ct));
+    }
+
+    public static SheetComponent Component(ScaleComponent c) => new(c.Id, c.TermSequence, c.NameAr, c.NameEn, c.MaxMark);
+
+    public static SubjectScaleInfo Info(GradeSubjectScale s) => new(
+        s.GradeSubjectId, s.SubjectId, s.ProgramId, s.SubjectCode, s.SubjectNameAr, s.SubjectNameEn, s.MaxMark, s.PassMark, s.CreditHours, s.Weight,
+        s.EffectiveLayout, [.. s.Components.Select(Component)]);
+
+    public async Task<ScoreSheet> SheetAsync(SheetContext c, int? period, CancellationToken ct)
+    {
+        Guid[] enrolmentIds = [.. c.Enrolments.Select(e => e.Id)];
+        Guid[] studentIds = [.. c.Enrolments.Select(e => e.StudentId)];
+        var students = await db.Students.AsNoTracking().Where(s => studentIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn }).ToDictionaryAsync(s => s.Id, ct);
+        List<SubjectScore> marks = c.IsLevels ? [] : await db.Scores.AsNoTracking()
+            .Where(s => enrolmentIds.Contains(s.EnrolmentId) && s.GradeSubjectId == c.Scale.GradeSubjectId && s.TermId == c.Term.Id).ToListAsync(ct);
+        List<SubjectTermLevel> levels = !c.IsLevels ? [] : await db.TermLevels.AsNoTracking()
+            .Where(s => enrolmentIds.Contains(s.EnrolmentId) && s.GradeSubjectId == c.Scale.GradeSubjectId && s.TermId == c.Term.Id && s.Period == period)
+            .ToListAsync(ct);
+
+        List<ScoreSheetRow> rows = [.. c.Enrolments.Where(e => students.ContainsKey(e.StudentId)).Select(e =>
+        {
+            var student = students[e.StudentId];
+            List<ScoreCell> cells = [.. c.Components.Select(component =>
+                marks.SingleOrDefault(m => m.EnrolmentId == e.Id && m.ComponentId == component.Id) is { } m
+                    ? new ScoreCell(component.Id, m.Mark, m.IsAbsent, m.IsExempt, m.Status.ToString(), m.PublishedAt)
+                    : new ScoreCell(component.Id, null, false, false, null, null))];
+            LevelCell? level = !c.IsLevels ? null
+                : levels.SingleOrDefault(l => l.EnrolmentId == e.Id) is { } l ? new LevelCell(l.MasteryLevelId, l.Status.ToString(), l.PublishedAt)
+                : new LevelCell(null, null, null);
+            return new ScoreSheetRow(e.Id, e.StudentId, student.StudentNumber, student.FullNameAr, student.FullNameEn, cells, level);
+        }).OrderBy(r => r.FullNameAr, StringComparer.Ordinal)];
+
+        return new ScoreSheet(c.Group.Id, c.Term.Id, c.Term.Sequence, c.IsLevels ? period : null, Info(c.Scale), [.. c.Components.Select(Component)],
+            c.CanEnter && c.YearOpen, c.CanApprove, c.YearOpen, rows);
+    }
+}

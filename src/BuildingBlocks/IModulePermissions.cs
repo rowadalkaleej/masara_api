@@ -15,13 +15,13 @@ public interface IModulePermissions
 public sealed record ModulePermissionsSet(string Module, IReadOnlyList<PermissionDefinition> Permissions) : IModulePermissions;
 
 /// <summary>
-/// The lowest organizational level at which a role may hold a permission. A Branch-level role cannot
-/// contain a Company-level permission such as <c>organization.branches.create</c> (BR-IAM-004).
+/// The lowest level at which a role may hold a permission: one branch, or the whole organization (Platform). A
+/// Branch-level role cannot contain a Platform-level permission such as <c>organization.branches.create</c>
+/// (BR-IAM-004).
 /// </summary>
 public enum PermissionLevel
 {
     Branch = 0,
-    Company = 1,
     Platform = 2,
 }
 

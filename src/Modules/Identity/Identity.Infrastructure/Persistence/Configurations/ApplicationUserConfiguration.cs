@@ -1,8 +1,10 @@
 using BuildingBlocks.Auditing;
+using BuildingBlocks.Persistence;
 using Identity.Domain.Users;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using SharedKernel.People;
 
 namespace Identity.Infrastructure.Persistence.Configurations;
 
@@ -26,6 +28,19 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.Property(u => u.NationalId).HasMaxLength(ApplicationUser.NationalIdMaxLength);
         builder.Property(u => u.JobTitle).HasMaxLength(ApplicationUser.JobTitleMaxLength);
         builder.Property(u => u.Qualification).HasMaxLength(ApplicationUser.QualificationMaxLength);
+        foreach (string part in new[] { "FirstNameAr", "FatherNameAr", "GrandfatherNameAr", "FamilyNameAr", "FirstNameEn", "FatherNameEn", "GrandfatherNameEn", "FamilyNameEn" })
+        {
+            builder.Property<string?>(part).HasMaxLength(ApplicationUser.NamePartMaxLength);
+        }
+
+        builder.Property(u => u.IdType).HasConversion<short>();
+        builder.Property(u => u.Employer).HasMaxLength(ApplicationUser.EmployerMaxLength);
+        builder.Property(u => u.AlternatePhone).HasMaxLength(ApplicationUser.PhoneMaxLength);
+        builder.Property(u => u.HomePhone).HasMaxLength(ApplicationUser.PhoneMaxLength);
+        builder.Property(u => u.WorkPhone).HasMaxLength(ApplicationUser.PhoneMaxLength);
+        // Derived from PhoneNumber, which is audited.
+        builder.Property(u => u.NormalizedPhone).HasMaxLength(PhoneNumbers.MaxLength).IsNotAudited();
+        builder.ComplexProperty(u => u.Address, a => a.MapNationalAddress());
         builder.Property(u => u.SecurityStamp).IsRequired();
         builder.Property(u => u.ConcurrencyStamp).IsRequired();
 
@@ -40,9 +55,12 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         // Identity maps NormalizedEmail as a plain index; the sign-in identifier must be unique.
         builder.HasIndex(u => u.NormalizedEmail).IsUnique().HasDatabaseName("ux_users_normalized_email");
         builder.HasIndex(u => u.IsActive).HasDatabaseName("ix_users_is_active");
-        // Release 1 has one company, so the employee code is unique across the table.
+        // One organization, so the employee code is unique across the table.
         builder.HasIndex(u => u.EmployeeCode).IsUnique().HasFilter("\"EmployeeCode\" IS NOT NULL").HasDatabaseName("ux_users_employee_code");
         // Named indexes: a second unnamed HasIndex on NormalizedEmail would reconfigure the unique one.
+        // Students plan: a parent is found by ID number and signs in with the phone, so both are unique when set.
+        builder.HasIndex(u => u.NationalId).IsUnique().HasFilter("\"NationalId\" IS NOT NULL").HasDatabaseName("ux_users_national_id");
+        builder.HasIndex(u => u.NormalizedPhone).IsUnique().HasFilter("\"NormalizedPhone\" IS NOT NULL").HasDatabaseName("ux_users_normalized_phone");
         builder.HasIndex(u => u.FullName, "ix_users_full_name_trgm")
             .HasMethod("gin")
             .HasOperators("gin_trgm_ops");

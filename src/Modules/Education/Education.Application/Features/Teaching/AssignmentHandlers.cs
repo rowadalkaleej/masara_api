@@ -11,6 +11,7 @@ using Education.Domain;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
 using Education.Domain.Teaching;
+using Education.Infrastructure;
 using Education.Infrastructure.Persistence;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,7 @@ using SharedKernel;
 
 namespace Education.Application.Features.Teaching;
 
-/// <summary>The regular company terms of one academic year, in order: the unit of an assignment's window.</summary>
+/// <summary>The regular terms of one academic year, in order: the unit of an assignment's window.</summary>
 internal sealed class YearTerms
 {
     private YearTerms(Guid yearId, List<AcademicTerm> terms)
@@ -33,7 +34,7 @@ internal sealed class YearTerms
 
     public static async Task<YearTerms> LoadAsync(EducationDbContext db, Guid yearId, CancellationToken ct) =>
         new(yearId, await db.AcademicTerms.AsNoTracking()
-            .Where(t => t.AcademicYearId == yearId && t.BranchId == null && t.Kind == TermKind.Regular)
+            .Where(t => t.AcademicYearId == yearId && t.Kind == TermKind.Regular)
             .OrderBy(t => t.StartDate).ToListAsync(ct));
 
     public int IndexOf(Guid id) => Terms.FindIndex(t => t.Id == id);
@@ -55,7 +56,7 @@ internal sealed class YearTerms
 
 /// <summary>The checks every new assignment passes (teachers plan T3), in the order the plan lists them; the first
 /// failure answers. Also used by the copy to next year.</summary>
-internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope, TeacherReads reads, ISettingsReader settings, TimeProvider clock)
+internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads, ISettingsReader settings, TimeProvider clock)
 {
     internal sealed record Planned(
         Guid UserId, Guid YearId, AssignmentKind Kind, GradeSubject? GradeSubject, Group? Group, AssignmentRole Role,
@@ -84,7 +85,7 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
             return EducationErrors.NotTeacher;
         }
 
-        if (await YearBlockedAsync(branchId, yearId, ct) is { } blocked)
+        if (await YearBlockedAsync(yearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -105,7 +106,7 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
         Guid? gradeId;
         if (kind == AssignmentKind.Subject)
         {
-            gradeSubject = await db.GradeSubjects.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gradeSubjectId && g.CompanyId == scope.CompanyId, ct);
+            gradeSubject = await db.GradeSubjects.AsNoTracking().FirstOrDefaultAsync(g => g.Id == gradeSubjectId, ct);
             if (gradeSubject is null)
             {
                 return EducationErrors.AssignmentGradeSubjectInvalid;
@@ -114,11 +115,6 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
             if (!await AppliesAsync(gradeSubject, terms, startTermId, endTermId, ct))
             {
                 return EducationErrors.AssignmentNotInTerm;
-            }
-
-            if (!await IsOfferedAsync(branchId, gradeSubject, yearId, ct))
-            {
-                return EducationErrors.AssignmentNotOffered;
             }
 
             gradeId = gradeSubject.GradeId;
@@ -149,7 +145,7 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
         List<string> warnings = [];
         if (!await FitsSpecializationAsync(userId, gradeSubject?.SubjectId, gradeId, ct))
         {
-            if (await settings.GetEffectiveAsync<bool>(EducationSettings.TeachingRequireSpecialization, SettingScope.ForBranch(scope.CompanyId, branchId), ct))
+            if (await settings.GetEffectiveAsync<bool>(EducationSettings.TeachingRequireSpecialization, SettingScope.ForBranch(branchId), ct))
             {
                 return EducationErrors.OutsideSpecialization;
             }
@@ -194,18 +190,16 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
         return db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({key})", ct);
     }
 
-    public async Task<Error?> YearBlockedAsync(Guid branchId, Guid yearId, CancellationToken ct)
+    /// <summary>A completed or archived year is closed for every branch (one calendar).</summary>
+    public async Task<Error?> YearBlockedAsync(Guid yearId, CancellationToken ct)
     {
-        AcademicYear? year = await db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == yearId && y.CompanyId == scope.CompanyId, ct);
+        AcademicYear? year = await db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == yearId, ct);
         if (year is null)
         {
             return EducationErrors.YearNotFound;
         }
 
-        bool branchClosed = await db.BranchYears.AnyAsync(b => b.BranchId == branchId && b.AcademicYearId == yearId && b.Status == BranchYearStatus.Closed, ct);
-        return branchClosed || year.Status is AcademicYearStatus.Completed or AcademicYearStatus.Archived
-            ? EducationErrors.AssignmentYearClosed
-            : null;
+        return year.Status is AcademicYearStatus.Completed or AcademicYearStatus.Archived ? EducationErrors.AssignmentYearClosed : null;
     }
 
     private async Task<bool> AppliesAsync(GradeSubject gradeSubject, YearTerms terms, Guid? startTermId, Guid? endTermId, CancellationToken ct)
@@ -215,16 +209,11 @@ internal sealed class AssignmentRules(EducationDbContext db, IScopeContext scope
             return gradeSubject.IsActive;
         }
 
-        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, scope.CompanyId, ct);
+        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
         List<GradeSubjectPeriod> periods = await db.GradeSubjectPeriods.AsNoTracking().Where(p => p.GradeSubjectId == gradeSubject.Id).ToListAsync(ct);
         (int start, int end) = terms.Window(startTermId, endTermId);
         return terms.Terms.Skip(start).Take(end - start).All(t => periods.Any(p => timeline.Covers(p, t.StartDate)));
     }
-
-    /// <summary>Offered when the branch offers the grade subject itself or its grade, for every year or that year.</summary>
-    private async Task<bool> IsOfferedAsync(Guid branchId, GradeSubject gradeSubject, Guid yearId, CancellationToken ct) =>
-        await Offerings.IsOfferedAsync(db, branchId, OfferingKind.GradeSubject, gradeSubject.Id, yearId, ct)
-        || await Offerings.IsOfferedAsync(db, branchId, OfferingKind.Grade, gradeSubject.GradeId, yearId, ct);
 
     private async Task<bool> FitsSpecializationAsync(Guid userId, Guid? subjectId, Guid? gradeId, CancellationToken ct) =>
         (subjectId is null || await db.TeacherSubjects.AnyAsync(t => t.UserId == userId && t.SubjectId == subjectId, ct))
@@ -297,7 +286,7 @@ internal sealed class ListTeachingAssignmentsHandler(EducationDbContext db, IUse
 }
 
 internal sealed class CreateTeachingAssignmentHandler(
-    EducationDbContext db, IScopeContext scope, IUserDirectory users, AssignmentRules rules, ICurrentUser currentUser, TimeProvider clock)
+    EducationDbContext db, IUserDirectory users, AssignmentRules rules, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<CreateTeachingAssignmentCommand, TeachingAssignmentSaved>
 {
     public async Task<Result<TeachingAssignmentSaved>> HandleAsync(CreateTeachingAssignmentCommand command, CancellationToken ct = default)
@@ -326,7 +315,7 @@ internal sealed class CreateTeachingAssignmentHandler(
         }
 
         var assignment = TeachingAssignment.Create(
-            scope.CompanyId, userId, command.BranchId, yearId, kind, p.GradeSubject?.Id, p.GradeSubject?.GradeId ?? p.Group?.GradeId,
+            userId, command.BranchId, yearId, kind, p.GradeSubject?.Id, p.GradeSubject?.GradeId ?? p.Group?.GradeId,
             p.GradeSubject?.SubjectId, p.Group?.Id, role, p.StartTermId, p.EndTermId, input.Note, clock.GetUtcNow(), currentUser.UserId);
         db.TeachingAssignments.Add(assignment);
         AssignmentMapping.Started(db, assignment, clock.GetUtcNow());
@@ -356,7 +345,7 @@ internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUs
             return EducationErrors.AssignmentInvalid;
         }
 
-        if (await rules.YearBlockedAsync(command.BranchId, assignment.AcademicYearId, ct) is { } blocked)
+        if (await rules.YearBlockedAsync(assignment.AcademicYearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -397,7 +386,7 @@ internal sealed class EndTeachingAssignmentHandler(EducationDbContext db, IUserD
             return EducationErrors.AssignmentNotFound;
         }
 
-        if (await rules.YearBlockedAsync(command.BranchId, assignment.AcademicYearId, ct) is { } blocked)
+        if (await rules.YearBlockedAsync(assignment.AcademicYearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -449,7 +438,7 @@ internal sealed class DeleteTeachingAssignmentHandler(EducationDbContext db, Ass
 }
 
 internal sealed class CopyTeachingAssignmentsHandler(
-    EducationDbContext db, IScopeContext scope, AssignmentRules rules, ICurrentUser currentUser, TimeProvider clock)
+    EducationDbContext db, AssignmentRules rules, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<CopyTeachingAssignmentsCommand, CopyTeachingAssignmentsResult>
 {
     public async Task<Result<CopyTeachingAssignmentsResult>> HandleAsync(CopyTeachingAssignmentsCommand command, CancellationToken ct = default)
@@ -459,7 +448,7 @@ internal sealed class CopyTeachingAssignmentsHandler(
             return EducationErrors.AssignmentTermInvalid;
         }
 
-        if (await rules.YearBlockedAsync(command.BranchId, command.ToAcademicYearId, ct) is { } blocked)
+        if (await rules.YearBlockedAsync(command.ToAcademicYearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -508,7 +497,7 @@ internal sealed class CopyTeachingAssignmentsHandler(
             }
 
             var copy = TeachingAssignment.Create(
-                scope.CompanyId, a.UserId, command.BranchId, command.ToAcademicYearId, a.Kind, a.GradeSubjectId, a.GradeId, a.SubjectId, group,
+                a.UserId, command.BranchId, command.ToAcademicYearId, a.Kind, a.GradeSubjectId, a.GradeId, a.SubjectId, group,
                 a.Role, firstTerm, null, a.Note, clock.GetUtcNow(), currentUser.UserId);
             db.TeachingAssignments.Add(copy);
             AssignmentMapping.Started(db, copy, clock.GetUtcNow());
@@ -520,14 +509,13 @@ internal sealed class CopyTeachingAssignmentsHandler(
     }
 }
 
-internal sealed class GetTeachingCoverageHandler(EducationDbContext db, IScopeContext scope, IUserDirectory users, AssignmentRules rules)
+internal sealed class GetTeachingCoverageHandler(EducationDbContext db, IUserDirectory users, AssignmentRules rules)
     : IQueryHandler<GetTeachingCoverageQuery, TeachingCoverage>
 {
     public async Task<Result<TeachingCoverage>> HandleAsync(GetTeachingCoverageQuery query, CancellationToken ct = default)
     {
-        Guid? yearId = query.AcademicYearId ?? await db.BranchYears.AsNoTracking()
-            .Where(b => b.BranchId == query.BranchId && b.Status == BranchYearStatus.Current).Select(b => (Guid?)b.AcademicYearId).FirstOrDefaultAsync(ct);
-        if (yearId is not { } year || !await db.AcademicYears.AnyAsync(y => y.Id == year && y.CompanyId == scope.CompanyId, ct))
+        Guid? yearId = query.AcademicYearId ?? await CurrentYear.GetAsync(db, ct);
+        if (yearId is not { } year || !await db.AcademicYears.AnyAsync(y => y.Id == year, ct))
         {
             return EducationErrors.YearNotFound;
         }
@@ -541,30 +529,28 @@ internal sealed class GetTeachingCoverageHandler(EducationDbContext db, IScopeCo
 
         AcademicTerm? term = termId is { } id ? terms.Terms[terms.IndexOf(id)] : null;
 
-        // Grade subjects in force in the term (or active, without terms) and offered by the branch for the year.
-        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, scope.CompanyId, ct);
-        IQueryable<GradeSubject> gsQuery = db.GradeSubjects.AsNoTracking().Where(g => g.CompanyId == scope.CompanyId);
+        // Grade subjects in force in the term (or active, without terms) of the grades the branch teaches in the year:
+        // a grade with a group of the branch, or a grade subject already assigned there (definitions are global, A2).
+        GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
+        IQueryable<GradeSubject> gsQuery = db.GradeSubjects.AsNoTracking();
         gsQuery = query.ProgramId is { } program ? gsQuery.Where(g => g.ProgramId == program) : gsQuery;
         List<GradeSubject> gradeSubjects = await gsQuery.ToListAsync(ct);
         Guid[] gsIds = [.. gradeSubjects.Select(g => g.Id)];
         ILookup<Guid, GradeSubjectPeriod> periods = (await db.GradeSubjectPeriods.AsNoTracking().Where(p => gsIds.Contains(p.GradeSubjectId)).ToListAsync(ct))
             .ToLookup(p => p.GradeSubjectId);
-        List<BranchOffering> offerings = await db.Offerings.AsNoTracking()
-            .Where(o => o.BranchId == query.BranchId && (o.Kind == OfferingKind.GradeSubject || o.Kind == OfferingKind.Grade)
-                && o.Status != SelectionStatus.Discontinued && (o.AcademicYearId == null || o.AcademicYearId == year))
-            .ToListAsync(ct);
-        HashSet<Guid> offered = [.. offerings.Select(o => o.DefinitionId)];
-        List<GradeSubject> inForce =
-        [
-            .. gradeSubjects.Where(g => (offered.Contains(g.Id) || offered.Contains(g.GradeId))
-                && (term is null ? g.IsActive : periods[g.Id].Any(p => timeline.Covers(p, term.StartDate)))),
-        ];
-
         List<Group> groups = await db.Groups.AsNoTracking()
             .Where(g => g.BranchId == query.BranchId && g.AcademicYearId == year && g.Status != GroupStatus.Closed)
             .OrderBy(g => g.Code).ToListAsync(ct);
         List<TeachingAssignment> assignments = await db.TeachingAssignments.AsNoTracking()
             .Where(a => a.BranchId == query.BranchId && a.AcademicYearId == year).ToListAsync(ct);
+        HashSet<Guid> taughtGrades = [.. groups.Where(g => g.GradeId != null).Select(g => g.GradeId!.Value)];
+        HashSet<Guid> assigned = [.. assignments.Where(a => a.GradeSubjectId != null).Select(a => a.GradeSubjectId!.Value)];
+        List<GradeSubject> inForce =
+        [
+            .. gradeSubjects.Where(g => (taughtGrades.Contains(g.GradeId) || assigned.Contains(g.Id))
+                && (term is null ? g.IsActive : periods[g.Id].Any(p => timeline.Covers(p, term.StartDate)))),
+        ];
+
         if (termId is { } covering)
         {
             assignments = [.. assignments.Where(a => terms.Covers(a, covering))];

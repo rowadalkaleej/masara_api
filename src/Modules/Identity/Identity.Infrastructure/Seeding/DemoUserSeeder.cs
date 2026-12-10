@@ -11,7 +11,7 @@ namespace Identity.Infrastructure.Seeding;
 
 /// <summary>
 /// The BRD's example users (§4.5), Development and tests only, and only when
-/// <c>MASARA_SEED_DEMO_PASSWORD</c> is set (no password is committed): Ahmed, company administrator; Sara,
+/// <c>MASARA_SEED_DEMO_PASSWORD</c> is set (no password is committed): Ahmed, organization administrator; Sara,
 /// branch manager in Riyadh and teacher in Jeddah; Mohamed, specialist in Riyadh and Dammam. Idempotent by
 /// email.
 /// </summary>
@@ -19,7 +19,6 @@ internal sealed class DemoUserSeeder(
     IdentityModuleDbContext db,
     UserManager<ApplicationUser> users,
     IBranchDirectory branches,
-    ICompanyDirectory companies,
     IConfiguration cfg,
     TimeProvider clock)
 {
@@ -29,7 +28,7 @@ internal sealed class DemoUserSeeder(
 
     public static readonly DemoUser[] Users =
     [
-        new("ahmed@demo.masara.local", "Ahmed Al-Harbi", [(SystemRoleKeys.CompanyAdministrator, null)]),
+        new("ahmed@demo.masara.local", "Ahmed Al-Harbi", [(SystemRoleKeys.OrganizationAdministrator, null)]),
         new("sara@demo.masara.local", "Sara Al-Qahtani", [(SystemRoleKeys.BranchManager, "RUH"), (SystemRoleKeys.Teacher, "JED")]),
         new("mohamed@demo.masara.local", "Mohamed Al-Otaibi", [(SystemRoleKeys.Specialist, "RUH"), (SystemRoleKeys.Specialist, "DMM")]),
     ];
@@ -37,12 +36,12 @@ internal sealed class DemoUserSeeder(
     public async Task SeedAsync(CancellationToken ct)
     {
         string? password = cfg[PasswordKey];
-        if (string.IsNullOrWhiteSpace(password) || await companies.GetDefaultAsync(ct) is not { } company)
+        if (string.IsNullOrWhiteSpace(password))
         {
             return;
         }
 
-        var branchIds = (await branches.GetAllAsync(company.Id, ct)).ToDictionary(b => b.Code, b => b.Id);
+        var branchIds = (await branches.GetAllAsync(ct)).ToDictionary(b => b.Code, b => b.Id);
         Dictionary<string, Guid> roleIds = await db.Roles.Where(r => r.SystemKey != null).ToDictionaryAsync(r => r.SystemKey!, r => r.Id, ct);
         DateTimeOffset now = clock.GetUtcNow();
 
@@ -71,7 +70,7 @@ internal sealed class DemoUserSeeder(
                 }
 
                 (ScopeType scopeType, Guid? scopeId) = branchCode is null
-                    ? (ScopeType.Company, company.Id)
+                    ? (ScopeType.Platform, (Guid?)null)
                     : (ScopeType.Branch, branchIds[branchCode]);
                 db.Assignments.Add(UserRoleAssignment.Create(user.Id, roleIds[roleKey], scopeType, scopeId, null, now));
             }
