@@ -6,7 +6,7 @@ namespace Education.Infrastructure.Seeding;
 
 /// <summary>
 /// The BRD's stages, Saudi grades, subjects and programs
-/// (plans/educational-foundation/seed-data.md; facility and group types were removed on 2026-12-03), created once as unreviewed definitions when
+/// (plans/educational-foundation/seed-data.md; facility and group types were removed on 2026-12-03, facilities on 2026-12-10), created once as unreviewed definitions when
 /// <c>Seed:EducationStarter</c> is true (decision D9).
 /// </summary>
 internal static class EducationStarterSeed

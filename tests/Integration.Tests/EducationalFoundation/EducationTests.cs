@@ -9,7 +9,6 @@ namespace Integration.Tests.EducationalFoundation;
 public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Api = "/api/v1/education";
-    private static readonly string[] Wheelchair = ["WheelchairAccess"];
     private static readonly string[] StructureEditor = ["education.structure.view", "education.structure.manage"];
 
     private static async Task<JsonElement> PostAsync(HttpClient client, string url, object body, HttpStatusCode expected = HttpStatusCode.Created)
@@ -76,10 +75,12 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid program = Id(await PostAsync(ahmed, $"{Api}/programs", new { code = "EIP", nameAr = "التدخل المبكر", nameEn = "Early intervention" }));
         Assert.NotEqual(Guid.Empty, noGrades);
 
-        // Facility types and group types were removed from the application (2026-12-03); branch offerings too (2026-12-09).
+        // Facility types and group types were removed from the application (2026-12-03); branch offerings too (2026-12-09);
+        // facilities themselves too (2026-12-10).
         Assert.Equal(HttpStatusCode.NotFound, (await ahmed.GetAsync(TestApi.Url($"{Api}/facility-types"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ahmed.GetAsync(TestApi.Url($"{Api}/group-types"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await ahmed.GetAsync(TestApi.Url($"{Api}/offerings/matrix?kind=Program"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ahmed.GetAsync(TestApi.Url($"{Api}/facilities"))).StatusCode);
 
         HttpResponseMessage gs = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/grade-subjects/grades/{grade}"), new[] { new { subjectId = subject, requirement = "Mandatory" } });
         Assert.Equal(HttpStatusCode.OK, gs.StatusCode);
@@ -94,17 +95,17 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         }
 
         Guid year = await ActiveYearAsync(ahmed, "2026/2027", "2026-08-30", "2027-06-20");
-        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-101", nameAr = "قاعة ١٠١", nameEn = "Room 101", capacity = 6, accessibilityFeatures = Wheelchair }));
-        Assert.Equal(HttpStatusCode.NotFound, (await sara.PostAsJsonAsync(TestApi.Url($"{Api}/branches/{Jeddah}/facilities"),
-            new { code = "J-1", nameAr = "ج", nameEn = "J", capacity = 4 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await sara.PostAsJsonAsync(TestApi.Url($"{Api}/branches/{Riyadh}/facilities"),
+            new { code = "R-1", nameAr = "ق", nameEn = "R", capacity = 4 })).StatusCode);
 
         // A group with no grade, stage or program is valid (AC-007); any grade or program can be used in any branch.
         JsonElement group = await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new
         {
-            academicYearId = year, code = "SUN", nameAr = "مجموعة الشمس", nameEn = "Sun group", defaultFacilityId = room,
+            academicYearId = year, code = "SUN", nameAr = "مجموعة الشمس", nameEn = "Sun group",
         });
         Assert.Equal(8, group.GetProperty("capacity").GetInt32());
-        Assert.Contains("education.groups.facility_capacity_below", group.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
+        Assert.Empty(group.GetProperty("warnings").EnumerateArray());
+        Assert.False(group.TryGetProperty("defaultFacilityId", out _));
         await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "MOON", nameAr = "القمر", nameEn = "Moon", gradeId = grade });
         await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "STAR", nameAr = "النجوم", nameEn = "Stars", programId = program });
 
@@ -140,7 +141,7 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
     }
 
     [Fact]
-    public async Task CopyingGroups_SkipsWhatANewGroupCouldNotBe_AndDropsAnInactiveFacility()
+    public async Task CopyingGroups_SkipsWhatANewGroupCouldNotBe()
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid program = Id(await PostAsync(ahmed, $"{Api}/programs", new { code = "EIP", nameAr = "التدخل المبكر", nameEn = "Early intervention" }));
@@ -148,24 +149,20 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid next = Id(await PostAsync(ahmed, $"{Api}/academic-years", new { nameAr = "2027/2028", nameEn = "2027/2028", startDate = "2027-08-29", endDate = "2028-06-18" }));
 
         using HttpClient sara = await SaraAsync();
-        Guid room = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities", new { code = "R-1", nameAr = "قاعة", nameEn = "Room", capacity = 10 }));
-
         Guid withProgram = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "A1", nameAr = "أ", nameEn = "Alpha", programId = program }));
-        Guid withRoom = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "B1", nameAr = "ب", nameEn = "Beta", defaultFacilityId = room }));
+        Guid plain = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "B1", nameAr = "ب", nameEn = "Beta" }));
         Guid sameName = Id(await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = year, code = "C1", nameAr = "ج", nameEn = "Gamma" }));
         await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups", new { academicYearId = next, code = "X1", nameAr = "س", nameEn = "Gamma" });
-        await PostAsync(sara, $"{Api}/branches/{Riyadh}/facilities/{room}/status", new { status = "Inactive" }, HttpStatusCode.OK);
         // The program is retired before the copy.
         Assert.Equal(HttpStatusCode.OK, (await ahmed.PostAsync(TestApi.Url($"{Api}/programs/{program}/deactivate"), null)).StatusCode);
 
         JsonElement copied = await PostAsync(sara, $"{Api}/branches/{Riyadh}/groups/copy",
-            new { targetAcademicYearId = next, groupIds = new[] { withProgram, withRoom, sameName } }, HttpStatusCode.OK);
+            new { targetAcademicYearId = next, groupIds = new[] { withProgram, plain, sameName } }, HttpStatusCode.OK);
 
         Assert.Equal(["A1", "C1"], copied.GetProperty("skippedCodes").EnumerateArray().Select(c => c.GetString()));
         Guid copy = Assert.Single(copied.GetProperty("created").EnumerateArray().Select(c => c.GetGuid()));
         JsonElement beta = await (await sara.GetAsync(TestApi.Url($"{Api}/branches/{Riyadh}/groups/{copy}"))).ReadAsync<JsonElement>();
         Assert.Equal("B1", beta.GetProperty("code").GetString());
-        Assert.Equal(JsonValueKind.Null, beta.GetProperty("defaultFacilityId").ValueKind);
     }
 
     [Fact]

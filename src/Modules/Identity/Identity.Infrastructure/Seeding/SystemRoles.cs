@@ -13,8 +13,6 @@ internal static class SystemRoles
     // (specializations are never permissions, v2:BR-019), and the role catalog drops any code no module registers.
     private const string CalendarView = "education.calendar.view";
     private const string StructureView = "education.structure.view";
-    private const string FacilitiesView = "education.facilities.view";
-    private const string FacilitiesManage = "education.facilities.manage";
     private const string GroupsView = "education.groups.view";
     private const string GroupsManage = "education.groups.manage";
     private const string CatalogView = "catalog.view";
@@ -42,7 +40,7 @@ internal static class SystemRoles
     private const string IdNumberChange = "students.id_number.change";
     private const string MyChildrenView = "students.my_children.view";
 
-    private static readonly string[] EducationStaffReads = [CalendarView, StructureView, FacilitiesView, GroupsView];
+    private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);
@@ -61,7 +59,7 @@ internal static class SystemRoles
             OrganizationPermissions.BranchesView, OrganizationPermissions.BranchesUpdate,
             ConfigurationPermissions.SettingsView, ConfigurationPermissions.SettingsManageBranchOverrides,
             ConfigurationPermissions.HistoryView, AuditPermissions.View,
-            CalendarView, StructureView, FacilitiesView, FacilitiesManage,
+            CalendarView, StructureView,
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
             StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
@@ -94,7 +92,7 @@ internal static class SystemRoles
             OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
             CatalogView, "catalog.diagnoses.manage", "catalog.development.manage", "catalog.measurement.manage",
             "catalog.services.manage", "catalog.definitions.review", BranchServicesView,
-            CalendarView, StructureView, FacilitiesView, GroupsView,
+            CalendarView, StructureView, GroupsView,
         ]),
     ];
 }

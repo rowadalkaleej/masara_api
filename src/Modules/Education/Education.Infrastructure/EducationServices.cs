@@ -86,10 +86,6 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
     private static TermSummary ToSummary(AcademicTerm t) =>
         new(t.Id, t.AcademicYearId, t.Sequence, t.NameAr, t.NameEn, t.StartDate, t.EndDate, t.Status.ToString());
 
-    public async Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default) =>
-        await db.Facilities.AsNoTracking().Where(f => f.BranchId == branchId).OrderBy(f => f.Code)
-            .Select(f => new FacilitySummary(f.Id, f.BranchId, f.Code, f.NameAr, f.NameEn, f.Status.ToString(), f.Capacity)).ToListAsync(ct);
-
     public async Task<IReadOnlyList<GradeSubjectSummary>> GetGradeSubjectsAsync(Guid gradeId, Guid? programId, DateOnly date, CancellationToken ct = default)
     {
         var rows = await (

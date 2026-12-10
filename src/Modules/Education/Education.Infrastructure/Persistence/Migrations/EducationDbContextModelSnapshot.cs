@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209180757_SubjectScale";
+    public override string LastMigrationId => "20261210053625_RemoveFacilities";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -329,116 +329,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
-        modelBuilder.Entity("Education.Domain.Operations.Facility", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<int>("AccessibilityFeatures")
-                    .HasColumnType("integer");
-
-                b.Property<string>("AccessibilityNotesAr")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("AccessibilityNotesEn")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<Guid>("BranchId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Building")
-                    .HasMaxLength(50)
-                    .HasColumnType("character varying(50)");
-
-                b.Property<int>("Capacity")
-                    .HasColumnType("integer");
-
-                b.Property<string>("Code")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<DateTimeOffset>("CreatedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("CreatedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("DescriptionAr")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("DescriptionEn")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("EquipmentAr")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("EquipmentEn")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("Floor")
-                    .HasMaxLength(50)
-                    .HasColumnType("character varying(50)");
-
-                b.Property<string>("NameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("NameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("Room")
-                    .HasMaxLength(50)
-                    .HasColumnType("character varying(50)");
-
-                b.Property<short>("Status")
-                    .HasColumnType("smallint");
-
-                b.Property<DateOnly?>("UnavailableFrom")
-                    .HasColumnType("date");
-
-                b.Property<string>("UnavailableReasonAr")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
-
-                b.Property<string>("UnavailableReasonEn")
-                    .HasMaxLength(500)
-                    .HasColumnType("character varying(500)");
-
-                b.Property<DateOnly?>("UnavailableUntil")
-                    .HasColumnType("date");
-
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin")
-                    .HasAnnotation("Masara:NotAudited", true);
-
-                b.HasKey("Id");
-
-                b.HasIndex("BranchId", "Code")
-                    .IsUnique();
-
-                b.HasIndex("Status", "UnavailableUntil");
-
-                b.ToTable("facilities", "education", t =>
-                    {
-                        t.HasCheckConstraint("ck_facilities_capacity", "\"Capacity\" BETWEEN 1 AND 500");
-
-                        t.HasCheckConstraint("ck_facilities_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
-                    });
-            });
-
         modelBuilder.Entity("Education.Domain.Operations.GradeSubject", b =>
             {
                 b.Property<Guid>("Id")
@@ -605,9 +495,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid");
 
-                b.Property<Guid?>("DefaultFacilityId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("DescriptionAr")
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
@@ -652,8 +539,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.HasIndex("AcademicYearId");
-
-                b.HasIndex("DefaultFacilityId");
 
                 b.HasIndex("GradeId");
 
@@ -1142,11 +1027,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("AcademicYearId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-
-                b.HasOne("Education.Domain.Operations.Facility", null)
-                    .WithMany()
-                    .HasForeignKey("DefaultFacilityId")
-                    .OnDelete(DeleteBehavior.Restrict);
 
                 b.HasOne("Education.Domain.Structure.Grade", null)
                     .WithMany()

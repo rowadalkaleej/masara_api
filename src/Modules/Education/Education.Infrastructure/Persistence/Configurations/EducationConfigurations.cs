@@ -98,38 +98,6 @@ internal sealed class GradeSubjectPeriodConfiguration : IEntityTypeConfiguration
     }
 }
 
-internal sealed class FacilityConfiguration : IEntityTypeConfiguration<Facility>
-{
-    public void Configure(EntityTypeBuilder<Facility> b)
-    {
-        b.ToTable("facilities", t =>
-        {
-            t.HasCheckConstraint("ck_facilities_capacity", "\"Capacity\" BETWEEN 1 AND 500");
-            t.HasCheckConstraint("ck_facilities_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
-        });
-        b.HasKey(f => f.Id);
-        b.Property(f => f.Id).ValueGeneratedNever();
-        b.Property(f => f.Code).HasMaxLength(Facility.CodeMaxLength).IsRequired();
-        b.Property(f => f.NameAr).HasMaxLength(Facility.NameMaxLength).IsRequired();
-        b.Property(f => f.NameEn).HasMaxLength(Facility.NameMaxLength).IsRequired();
-        b.Property(f => f.Building).HasMaxLength(Facility.LocationMaxLength);
-        b.Property(f => f.Floor).HasMaxLength(Facility.LocationMaxLength);
-        b.Property(f => f.Room).HasMaxLength(Facility.LocationMaxLength);
-        b.Property(f => f.AccessibilityNotesAr).HasMaxLength(Facility.TextMaxLength);
-        b.Property(f => f.AccessibilityNotesEn).HasMaxLength(Facility.TextMaxLength);
-        b.Property(f => f.EquipmentAr).HasMaxLength(Facility.TextMaxLength);
-        b.Property(f => f.EquipmentEn).HasMaxLength(Facility.TextMaxLength);
-        b.Property(f => f.DescriptionAr).HasMaxLength(Facility.TextMaxLength);
-        b.Property(f => f.DescriptionEn).HasMaxLength(Facility.TextMaxLength);
-        b.Property(f => f.UnavailableReasonAr).HasMaxLength(500);
-        b.Property(f => f.UnavailableReasonEn).HasMaxLength(500);
-        b.Property(f => f.Status).HasConversion<short>();
-        b.Property(f => f.Version).IsRowVersion().IsNotAudited();
-        b.HasIndex(f => new { f.BranchId, f.Code }).IsUnique();
-        b.HasIndex(f => new { f.Status, f.UnavailableUntil });
-    }
-}
-
 internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
 {
     public void Configure(EntityTypeBuilder<Group> b)
@@ -150,7 +118,6 @@ internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
         b.Property(g => g.Status).HasConversion<short>();
         b.Property(g => g.Version).IsRowVersion().IsNotAudited();
         b.HasOne<AcademicYear>().WithMany().HasForeignKey(g => g.AcademicYearId).OnDelete(DeleteBehavior.Restrict);
-        b.HasOne<Facility>().WithMany().HasForeignKey(g => g.DefaultFacilityId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Program>().WithMany().HasForeignKey(g => g.ProgramId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Stage>().WithMany().HasForeignKey(g => g.StageId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Grade>().WithMany().HasForeignKey(g => g.GradeId).OnDelete(DeleteBehavior.Restrict);

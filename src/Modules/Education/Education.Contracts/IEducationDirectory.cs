@@ -31,8 +31,6 @@ public interface IEducationDirectory
     /// <summary>Programs by id, active or not, with the grades each one covers.</summary>
     Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default);
 
-    Task<IReadOnlyList<FacilitySummary>> GetFacilitiesAsync(Guid branchId, CancellationToken ct = default);
-
     /// <summary>The subjects a grade has on <paramref name="date"/> (the organization's terms decide when an association
     /// starts and ends), for the defaults (<paramref name="programId"/> null) or one program's variants. For example, a student's
     /// subjects are the subjects of the student's grade on a date.</summary>
@@ -71,5 +69,3 @@ public sealed record TermSummary(Guid Id, Guid AcademicYearId, int Sequence, str
 public sealed record StructureSummary(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
 
 public sealed record ProgramSummary(Guid Id, string Code, string NameAr, string NameEn, bool IsActive, IReadOnlyList<Guid> GradeIds);
-
-public sealed record FacilitySummary(Guid Id, Guid BranchId, string Code, string NameAr, string NameEn, string Status, int Capacity);

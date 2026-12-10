@@ -11,8 +11,6 @@ public static class EducationPermissions
     public const string CalendarManage = "education.calendar.manage";
     public const string StructureView = "education.structure.view";
     public const string StructureManage = "education.structure.manage";
-    public const string FacilitiesView = "education.facilities.view";
-    public const string FacilitiesManage = "education.facilities.manage";
     public const string GroupsView = "education.groups.view";
     public const string GroupsManage = "education.groups.manage";
 
@@ -32,8 +30,6 @@ public static class EducationPermissions
         new(CalendarManage, PermissionLevel.Platform),
         new(StructureView, PermissionLevel.Branch),
         new(StructureManage, PermissionLevel.Platform),
-        new(FacilitiesView, PermissionLevel.Branch),
-        new(FacilitiesManage, PermissionLevel.Branch),
         new(GroupsView, PermissionLevel.Branch),
         new(GroupsManage, PermissionLevel.Branch),
         new(TeachingAssignable, PermissionLevel.Branch, IsMarker: true),

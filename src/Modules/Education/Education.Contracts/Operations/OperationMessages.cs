@@ -79,73 +79,6 @@ public sealed record ListGradeSubjectTermsQuery : IQuery<IReadOnlyList<GradeSubj
 public sealed record GradeSubjectTermItem(
     Guid Id, Guid AcademicYearId, string YearNameAr, string YearNameEn, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, bool IsCurrent);
 
-// ------------------------------------------------------------------ facilities (BR-EDU-009)
-
-/// <summary>Facilities of every branch the caller may view (scope filtered), or one branch.</summary>
-public sealed record ListFacilitiesQuery(Guid? BranchId, string? Search, string? Status, int Page = 1, int PageSize = 50)
-    : IQuery<PageResponse<FacilityItem>>;
-
-public sealed record FacilityItem(
-    Guid Id, Guid BranchId, string Code, string NameAr, string NameEn, int Capacity, string? Building,
-    string? Floor, string? Room, string Status, DateOnly? UnavailableUntil);
-
-[RequiresPermission(EducationPermissions.FacilitiesView)]
-public sealed record GetFacilityQuery(Guid BranchId, Guid Id) : IQuery<FacilityDetails>, IBranchScoped;
-
-public sealed record FacilityInput(
-    string? Code,
-    string? NameAr,
-    string? NameEn,
-    int? Capacity,
-    string? Building,
-    string? Floor,
-    string? Room,
-    IReadOnlyList<string>? AccessibilityFeatures,
-    string? AccessibilityNotesAr,
-    string? AccessibilityNotesEn,
-    string? EquipmentAr,
-    string? EquipmentEn,
-    string? DescriptionAr,
-    string? DescriptionEn);
-
-[RequiresPermission(EducationPermissions.FacilitiesManage)]
-public sealed record CreateFacilityCommand(Guid BranchId, FacilityInput Input) : ICommand<FacilityDetails>, IRequiresActiveBranch;
-
-[RequiresPermission(EducationPermissions.FacilitiesManage)]
-public sealed record UpdateFacilityCommand(Guid BranchId, Guid Id, FacilityInput Input, uint? ExpectedVersion) : ICommand<FacilityDetails>, IBranchScoped;
-
-/// <summary><c>Active</c>, <c>Unavailable</c> (from, optional until, reason) or <c>Inactive</c>.</summary>
-[RequiresPermission(EducationPermissions.FacilitiesManage)]
-public sealed record SetFacilityStatusCommand(
-    Guid BranchId, Guid Id, string? Status, DateOnly? UnavailableFrom, DateOnly? UnavailableUntil, string? ReasonAr, string? ReasonEn)
-    : ICommand<FacilityDetails>, IBranchScoped;
-
-public sealed record FacilityDetails(
-    Guid Id,
-    Guid BranchId,
-    string Code,
-    string NameAr,
-    string NameEn,
-    int Capacity,
-    string? Building,
-    string? Floor,
-    string? Room,
-    IReadOnlyList<string> AccessibilityFeatures,
-    string? AccessibilityNotesAr,
-    string? AccessibilityNotesEn,
-    string? EquipmentAr,
-    string? EquipmentEn,
-    string? DescriptionAr,
-    string? DescriptionEn,
-    string Status,
-    DateOnly? UnavailableFrom,
-    DateOnly? UnavailableUntil,
-    string? UnavailableReasonAr,
-    string? UnavailableReasonEn,
-    int GroupsUsingAsDefault,
-    DateTimeOffset CreatedAt,
-    uint Version);
-
 // ------------------------------------------------------------------ groups (BR-EDU-010)
 
 public sealed record ListGroupsQuery(Guid? BranchId, Guid? AcademicYearId, string? Status, string? Search, int Page = 1, int PageSize = 50)
@@ -153,7 +86,7 @@ public sealed record ListGroupsQuery(Guid? BranchId, Guid? AcademicYearId, strin
 
 public sealed record GroupItem(
     Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, Guid? ProgramId,
-    Guid? StageId, Guid? GradeId, int Capacity, Guid? DefaultFacilityId, string Status);
+    Guid? StageId, Guid? GradeId, int Capacity, string Status);
 
 [RequiresPermission(EducationPermissions.GroupsView)]
 public sealed record GetGroupQuery(Guid BranchId, Guid Id) : IQuery<GroupDetails>, IBranchScoped;
@@ -170,7 +103,6 @@ public sealed record GroupInput(
     int? AgeMinMonths,
     int? AgeMaxMonths,
     int? Capacity,
-    Guid? DefaultFacilityId,
     string? DescriptionAr,
     string? DescriptionEn);
 
@@ -205,7 +137,6 @@ public sealed record GroupDetails(
     int? AgeMinMonths,
     int? AgeMaxMonths,
     int Capacity,
-    Guid? DefaultFacilityId,
     string? DescriptionAr,
     string? DescriptionEn,
     string Status,
