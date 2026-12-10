@@ -10,11 +10,11 @@ namespace Integration.Tests.Diagnosis;
 /// <summary>Diagnosis plan A2: categories and diagnoses in dedicated tables, and the move from the Catalog.</summary>
 public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBase(factory)
 {
-    internal const string Api = "/api/v1/diagnosis";
+    internal const string Dx = "/api/v1/diagnosis";
 
     internal static async Task<JsonElement> PostAsync(HttpClient client, string path, object body, HttpStatusCode expected = HttpStatusCode.Created)
     {
-        HttpResponseMessage response = await client.PostAsJsonAsync(TestApi.Url($"{Api}/{path}"), body);
+        HttpResponseMessage response = await client.PostAsJsonAsync(TestApi.Url($"{Dx}/{path}"), body);
         Assert.True(response.StatusCode == expected, $"{path}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         return response.StatusCode == HttpStatusCode.NoContent ? default : await response.ReadAsync<JsonElement>();
     }
@@ -55,12 +55,12 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
         Guid grandchild = Id(await PostAsync(ahmed, "categories", new { code = "ASD-SUB", nameAr = "فرعي", nameEn = "Sub", parentId = child }));
         await PostAsync(ahmed, "categories", new { code = "TOO-DEEP", nameAr = "عميق", nameEn = "Deep", parentId = grandchild }, HttpStatusCode.BadRequest);
 
-        HttpResponseMessage cycle = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/categories/{root}"), new { code = "NDD", nameAr = "النمائية", nameEn = "Neurodevelopmental", parentId = child });
+        HttpResponseMessage cycle = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/categories/{root}"), new { code = "NDD", nameAr = "النمائية", nameEn = "Neurodevelopmental", parentId = child });
         Assert.Equal(HttpStatusCode.BadRequest, cycle.StatusCode);
-        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/categories/{root}"), new { code = "OTHER", nameAr = "س", nameEn = "X" });
+        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/categories/{root}"), new { code = "OTHER", nameAr = "س", nameEn = "X" });
         Assert.Equal(HttpStatusCode.Conflict, recode.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await ahmed.DeleteAsync(TestApi.Url($"{Api}/categories/{root}"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"{Api}/categories/{grandchild}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await ahmed.DeleteAsync(TestApi.Url($"{Dx}/categories/{root}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"{Dx}/categories/{grandchild}"))).StatusCode);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
         Assert.Equal("6A02", created.GetProperty("codes")[0].GetProperty("code").GetString());
 
         // Sent back by code only: the ids stay.
-        HttpResponseMessage updated = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/diagnoses/{id}"), new
+        HttpResponseMessage updated = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/diagnoses/{id}"), new
         {
             code = "ASD", nameAr = "اضطراب طيف التوحد", nameEn = "Autism", categoryId = created.GetProperty("categoryId").GetGuid(),
             subtypes = new[] { new { code = "TYPE-A", nameAr = "نوع أ", nameEn = "Type A (renamed)" } },
@@ -89,7 +89,7 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
         Assert.Equal(level, after.GetProperty("scales")[0].GetProperty("levels")[0].GetProperty("id").GetGuid());
         Assert.Equal(JsonValueKind.Null, after.GetProperty("reviewedAt").ValueKind);
 
-        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/diagnoses/{id}"),
+        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/diagnoses/{id}"),
             new { code = "AUT", nameAr = "س", nameEn = "X", categoryId = created.GetProperty("categoryId").GetGuid() });
         Assert.Equal(HttpStatusCode.Conflict, recode.StatusCode);
 
@@ -102,7 +102,7 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
 
         JsonElement reviewed = await PostAsync(ahmed, $"diagnoses/{id}/review", new { }, HttpStatusCode.OK);
         Assert.NotEqual(JsonValueKind.Null, reviewed.GetProperty("reviewedAt").ValueKind);
-        JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Api}/diagnoses?search=autism"))).ReadAsync<JsonElement>();
+        JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Dx}/diagnoses?search=autism"))).ReadAsync<JsonElement>();
         Assert.Equal(1, list.GetProperty("totalCount").GetInt32());
     }
 
@@ -112,9 +112,9 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
         using HttpClient ahmed = await AhmedAsync();
         JsonElement created = await DiagnosisAsync(ahmed, "ADHD");
         using HttpClient sara = await SaraAsync();
-        Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Api}/diagnoses/{Id(created)}"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsJsonAsync(TestApi.Url($"{Api}/categories"), new { code = "X1", nameAr = "س", nameEn = "X" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsync(TestApi.Url($"{Api}/diagnoses/{Id(created)}/review"), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Dx}/diagnoses/{Id(created)}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsJsonAsync(TestApi.Url($"{Dx}/categories"), new { code = "X1", nameAr = "س", nameEn = "X" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsync(TestApi.Url($"{Dx}/diagnoses/{Id(created)}/review"), null)).StatusCode);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
         await ExecAsync(connection, sql);
 
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement moved = await (await ahmed.GetAsync(TestApi.Url($"{Api}/diagnoses/{diagnosis}"))).ReadAsync<JsonElement>();
+        JsonElement moved = await (await ahmed.GetAsync(TestApi.Url($"{Dx}/diagnoses/{diagnosis}"))).ReadAsync<JsonElement>();
         Assert.Equal("OLD-DX", moved.GetProperty("code").GetString());
         Assert.False(moved.GetProperty("isActive").GetBoolean());
         Assert.Equal(category, moved.GetProperty("categoryId").GetGuid());
