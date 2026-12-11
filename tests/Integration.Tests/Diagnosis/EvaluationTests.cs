@@ -238,6 +238,36 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
     }
 
     [Fact]
+    public async Task SavesOfTheSameAnswer_AtOnce_BothSucceed()
+    {
+        (DxWorld w, HttpClient ahmed, HttpClient mohamed, HttpClient noura) = await SetUpAsync();
+        using (ahmed)
+        using (mohamed)
+        using (noura)
+        {
+            // Review finding 2: the supervisor and the assignee save the first answer to one item at the same time.
+            JsonElement e = await StartAsync(ahmed, w.StudentA, "INITIAL");
+            Guid id = Id(e);
+            Guid psychology = Id(Section(e, "Psychology"));
+            JsonElement item = Item(e, w.Metrics.Skills[1]);
+            string url = $"{Evaluations}/{id}/sections/{psychology}";
+            for (int round = 0; round < 3; round++)
+            {
+                // Clear the answer, so both saves below insert it.
+                using HttpRequestMessage clear = new(HttpMethod.Put, TestApi.Url(url)) { Content = JsonContent.Create(new { answers = new[] { new { itemId = Id(item), resultState = (string?)null } } }) };
+                Assert.Equal(HttpStatusCode.OK, (await ahmed.SendAsync(clear)).StatusCode);
+                Task<JsonElement> first = SendAsync(ahmed, HttpMethod.Put, url, new { answers = new[] { Answer(item, 4) } });
+                Task<JsonElement> second = SendAsync(mohamed, HttpMethod.Put, url, new { answers = new[] { Answer(item, 6) } });
+                await Task.WhenAll(first, second);
+            }
+
+            JsonElement saved = await SendAsync(ahmed, HttpMethod.Get, $"{Evaluations}/{id}", null);
+            int score = Item(saved, w.Metrics.Skills[1]).GetProperty("staff").GetProperty("score").GetInt32();
+            Assert.True(score is 4 or 6, $"score {score}");
+        }
+    }
+
+    [Fact]
     public async Task SubmittedSections_StayClosed_AndLateChangesReopenOrConflict()
     {
         (DxWorld w, HttpClient ahmed, HttpClient mohamed, HttpClient noura) = await SetUpAsync();

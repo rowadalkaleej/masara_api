@@ -196,6 +196,16 @@ internal sealed class Evaluation : IAuditable
         ApprovedBy = by;
     }
 
+    /// <summary>The student moved to another branch: an evaluation still running continues there; a finished one keeps
+    /// the branch it ran in.</summary>
+    public void FollowStudent(Guid branchId)
+    {
+        if (Status is EvaluationStatus.InProgress or EvaluationStatus.Submitted)
+        {
+            BranchId = branchId;
+        }
+    }
+
     public void Cancel(string? reason, DateTimeOffset now)
     {
         Status = EvaluationStatus.Cancelled;

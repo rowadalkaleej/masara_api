@@ -467,12 +467,12 @@ internal sealed class SetDisabilityProfileHandler(DiagnosisDbContext db, Diagnos
     }
 }
 
-/// <summary>Students by diagnosis in a branch (A8): the branch where the diagnosis was recorded, paged in the database.</summary>
+/// <summary>Students by diagnosis in a branch (A8): the student's current branch (moved with the student), paged in the database.</summary>
 internal sealed class DiagnosedStudentsHandler(DiagnosisDbContext db, IStudentDirectory students) : IQueryHandler<DiagnosedStudentsQuery, PageResponse<DiagnosedStudentItem>>
 {
     public async Task<Result<PageResponse<DiagnosedStudentItem>>> HandleAsync(DiagnosedStudentsQuery query, CancellationToken ct = default)
     {
-        IQueryable<StudentDiagnosis> rows = db.StudentDiagnoses.AsNoTracking().Where(s => s.BranchId == query.BranchId);
+        IQueryable<StudentDiagnosis> rows = db.StudentDiagnoses.AsNoTracking().Where(s => s.CurrentBranchId == query.BranchId);
         if (query.DiagnosisId is { } diagnosis)
         {
             rows = rows.Where(s => s.DiagnosisId == diagnosis);
@@ -525,7 +525,7 @@ internal sealed class ReevaluationDueHandler(DiagnosisDbContext db, IStudentDire
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         DateOnly until = today.AddDays(Math.Clamp(query.WithinDays, 0, 365));
         List<StudentDiagnosis> items = await db.StudentDiagnoses.AsNoTracking()
-            .Where(s => s.BranchId == query.BranchId && s.Status == DiagnosisStatus.Confirmed
+            .Where(s => s.CurrentBranchId == query.BranchId && s.Status == DiagnosisStatus.Confirmed
                 && (s.ReevaluateOn != null && s.ReevaluateOn <= until || s.ReportValidUntil != null && s.ReportValidUntil <= until))
             .OrderBy(s => s.ReevaluateOn ?? s.ReportValidUntil).Take(500).ToListAsync(ct);
         return Result.Success(await ReportRows.MapAsync(db, students, items, ct));

@@ -37,10 +37,10 @@ internal sealed class ReevaluationReminderJob(DiagnosisDbContext db, ISettingsRe
         Dictionary<Guid, int> days = [];
         foreach (StudentDiagnosis record in due)
         {
-            if (!days.TryGetValue(record.BranchId, out int within))
+            if (!days.TryGetValue(record.CurrentBranchId, out int within))
             {
-                within = await settings.GetEffectiveAsync<int>(DiagnosisSettings.ReminderDays, SettingScope.ForBranch(record.BranchId), ct);
-                days[record.BranchId] = within;
+                within = await settings.GetEffectiveAsync<int>(DiagnosisSettings.ReminderDays, SettingScope.ForBranch(record.CurrentBranchId), ct);
+                days[record.CurrentBranchId] = within;
             }
 
             DateOnly dueOn = Earliest(record.ReevaluateOn, record.ReportValidUntil);
@@ -51,7 +51,7 @@ internal sealed class ReevaluationReminderJob(DiagnosisDbContext db, ISettingsRe
 
             record.Reminded(today);
             var name = names[record.DiagnosisId];
-            db.Outbox().Enqueue(new ReevaluationDue(Guid.CreateVersion7(), now, record.Id, record.StudentId, record.BranchId, name.NameAr, name.NameEn, dueOn));
+            db.Outbox().Enqueue(new ReevaluationDue(Guid.CreateVersion7(), now, record.Id, record.StudentId, record.CurrentBranchId, name.NameAr, name.NameEn, dueOn));
         }
 
         await db.SaveChangesAsync(ct);

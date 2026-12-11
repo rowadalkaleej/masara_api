@@ -24,6 +24,8 @@ internal static class DiagnosisErrors
     public static readonly Error DisciplineCodeTaken = Error.Conflict("diagnosis.disciplines.code_taken", "Another discipline has this code.");
     public static readonly Error DisciplineInvalid = Error.BadRequest("diagnosis.disciplines.invalid", "Give a code and the Arabic and English names.");
     public static readonly Error DisciplineInUse = Error.Conflict("diagnosis.disciplines.in_use", "The discipline is used; deactivate it instead.");
+    public static readonly Error SubjectInvalid = Error.BadRequest("diagnosis.subjects.invalid", "Choose a subject of the subject list.");
+    public static readonly Error YearInvalid = Error.BadRequest("diagnosis.years.invalid", "Choose an academic year of the calendar.");
     public static readonly Error DisciplineInactive = Error.BadRequest("diagnosis.disciplines.inactive", "Choose an active discipline.");
     public static readonly Error TypeNotFound = Error.NotFound("diagnosis.evaluation_types.not_found", "The evaluation type was not found.");
     public static readonly Error TypeCodeTaken = Error.Conflict("diagnosis.evaluation_types.code_taken", "Another evaluation type has this code.");

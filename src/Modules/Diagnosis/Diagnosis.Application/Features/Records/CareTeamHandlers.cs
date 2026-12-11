@@ -54,7 +54,7 @@ internal sealed class ListCareTeamHandler(DiagnosisAccess access, CareTeamReads 
 }
 
 internal sealed class AddCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisAccess access, CareTeamReads reads, IStudentDirectory students,
-    IUserDirectory users, TimeProvider clock) : ICommandHandler<AddCareTeamMemberCommand, CareTeamMemberItem>
+    IUserDirectory users, IEducationDirectory education, TimeProvider clock) : ICommandHandler<AddCareTeamMemberCommand, CareTeamMemberItem>
 {
     public async Task<Result<CareTeamMemberItem>> HandleAsync(AddCareTeamMemberCommand command, CancellationToken ct = default)
     {
@@ -74,6 +74,17 @@ internal sealed class AddCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisA
         if (year is not { } yearId)
         {
             return DiagnosisErrors.NoEnrolment;
+        }
+
+        // Review finding 9: the year and subject sent must exist.
+        if (input.AcademicYearId is { } given && !await education.YearExistsAsync(given, ct))
+        {
+            return DiagnosisErrors.YearInvalid;
+        }
+
+        if (discipline.NeedsSubject && input.SubjectId is { } subjectId && !await education.SubjectExistsAsync(subjectId, ct))
+        {
+            return DiagnosisErrors.SubjectInvalid;
         }
 
         if (!await IsStaffAsync(users, student.BranchId, input.UserId, ct))

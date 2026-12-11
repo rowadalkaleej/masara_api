@@ -168,7 +168,8 @@ internal sealed record DiagnosisReport(
 /// <summary>
 /// A diagnosis of a student (DX5–DX8): status machine Suspected → UnderAssessment → Confirmed | RuledOut, and
 /// Confirmed → NoLongerApplies; history rows for every move; at most one primary (confirmed) per student. The record
-/// follows the student across branches; <see cref="BranchId"/> is the branch at recording (DX19).
+/// follows the student across branches; <see cref="BranchId"/> is the branch at recording (DX19) and
+/// <see cref="CurrentBranchId"/> the student's branch now, which branch reports, reminders and home lists use.
 /// </summary>
 internal sealed class StudentDiagnosis : IAuditable
 {
@@ -187,6 +188,10 @@ internal sealed class StudentDiagnosis : IAuditable
     public Guid Id { get; private set; }
     public Guid StudentId { get; private set; }
     public Guid BranchId { get; private set; }
+
+    /// <summary>The student's current branch, moved with the student (review 2026-12-11, finding 1).</summary>
+    public Guid CurrentBranchId { get; private set; }
+
     public Guid DiagnosisId { get; private set; }
     public DiagnosisStatus Status { get; private set; }
     public bool IsPrimary { get; private set; }
@@ -245,12 +250,15 @@ internal sealed class StudentDiagnosis : IAuditable
 
         StudentDiagnosis record = new()
         {
-            Id = Guid.CreateVersion7(), StudentId = studentId, BranchId = branchId, DiagnosisId = diagnosisId, Status = status, CreatedAt = now, CreatedBy = by,
+            Id = Guid.CreateVersion7(), StudentId = studentId, BranchId = branchId, CurrentBranchId = branchId, DiagnosisId = diagnosisId, Status = status, CreatedAt = now, CreatedBy = by,
             ReplacesId = replacesId,
         };
         record._history.Add(DiagnosisStatusChange.Create(record.Id, null, status, null, by, now));
         return record;
     }
+
+    /// <summary>The student moved to another branch: the record follows it.</summary>
+    public void FollowStudent(Guid branchId) => CurrentBranchId = branchId;
 
     public void SetDetails(DiagnosisReport report, IReadOnlyList<Guid> subtypeIds, IReadOnlyList<SeverityValue> severities, IReadOnlyList<FieldValue> values,
         IReadOnlyList<TestResult> tests, IReadOnlyList<Guid> partOfIds, Guid? causedById)
