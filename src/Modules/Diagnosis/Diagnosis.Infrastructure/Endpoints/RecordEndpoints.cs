@@ -155,9 +155,14 @@ internal sealed class RecordEndpoints : IEndpoint
             return Result.Failure(DiagnosisErrors.FileTooLarge).ToProblem();
         }
 
-        using MemoryStream buffer = new((int)file.Length);
-        await file.CopyToAsync(buffer, ct);
-        return R.Created(await handler.HandleAsync(new UploadAttachmentCommand(studentId, id, kind ?? "Report", file.FileName, buffer.ToArray()), ct),
+        // One copy in memory (review finding 10): read straight into the array the command keeps.
+        byte[] content = new byte[file.Length];
+        await using (Stream stream = file.OpenReadStream())
+        {
+            await stream.ReadExactlyAsync(content, ct);
+        }
+
+        return R.Created(await handler.HandleAsync(new UploadAttachmentCommand(studentId, id, kind ?? "Report", file.FileName, content), ct),
             x => $"/api/v1/diagnosis/students/{studentId}/diagnoses/{id}/attachments/{x.Id}");
     }
 

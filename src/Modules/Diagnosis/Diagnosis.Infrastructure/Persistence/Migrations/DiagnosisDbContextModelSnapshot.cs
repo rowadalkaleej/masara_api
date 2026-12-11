@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210214601_DiagnosisRevision2";
+    public override string LastMigrationId => "20261211070518_DiagnosisFollowsStudent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1427,6 +1427,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid");
 
+                b.Property<Guid>("CurrentBranchId")
+                    .HasColumnType("uuid");
+
                 b.Property<DateOnly?>("DiagnosedOn")
                     .HasColumnType("date");
 
@@ -1521,6 +1524,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasDatabaseName("IX_student_diagnoses_one_primary")
                     .HasFilter("\"IsPrimary\"");
+
+                b.HasIndex("CurrentBranchId", "Status");
 
                 b.HasIndex("DiagnosisId", "Status");
 

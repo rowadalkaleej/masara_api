@@ -72,8 +72,13 @@ internal sealed class SaveQuestionnaireHandler(DiagnosisDbContext db, ParentAcce
 {
     public async Task<Result<Questionnaire>> HandleAsync(SaveQuestionnaireCommand command, CancellationToken ct = default)
     {
-        if (!await parents.IsGuardianAsync(command.StudentId, ct)
-            || await db.Evaluations.Include(e => e.Items).AsSplitQuery().SingleOrDefaultAsync(e => e.Id == command.EvaluationId && e.StudentId == command.StudentId, ct)
+        if (!await parents.IsGuardianAsync(command.StudentId, ct))
+        {
+            return DiagnosisErrors.EvaluationNotFound;
+        }
+
+        await EvaluationReads.LockAsync(db, command.EvaluationId, ct);
+        if (await db.Evaluations.Include(e => e.Items).AsSplitQuery().SingleOrDefaultAsync(e => e.Id == command.EvaluationId && e.StudentId == command.StudentId, ct)
                 is not { } e)
         {
             return DiagnosisErrors.EvaluationNotFound;
