@@ -9,6 +9,7 @@ using Diagnosis.Contracts.Evaluations;
 using Diagnosis.Domain;
 using Diagnosis.Domain.Evaluations;
 using Diagnosis.Infrastructure.Persistence;
+using Education.Contracts;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -67,7 +68,7 @@ internal sealed class StartEvaluationHandler(DiagnosisDbContext db, DiagnosisAcc
 }
 
 /// <summary>The supervisor adds a metric of the bank to a running evaluation (R6).</summary>
-internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, EvaluationReads reads, ICatalogReader catalog, LookupReads lookups)
+internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, EvaluationReads reads, ICatalogReader catalog, LookupReads lookups, IEducationDirectory education)
     : ICommandHandler<AddEvaluationItemCommand, EvaluationDetails>
 {
     public async Task<Result<EvaluationDetails>> HandleAsync(AddEvaluationItemCommand command, CancellationToken ct = default)
@@ -107,6 +108,12 @@ internal sealed class AddEvaluationItemHandler(DiagnosisDbContext db, Evaluation
         if (!(await lookups.DisciplinesAsync(ct)).TryGetValue(disciplineId.Value, out Discipline? discipline) || !discipline.IsActive)
         {
             return DiagnosisErrors.DisciplineInactive;
+        }
+
+        // Review finding 9: a subject sent for a subject discipline must exist.
+        if (discipline.NeedsSubject && command.SubjectId is { } subjectId && !await education.SubjectExistsAsync(subjectId, ct))
+        {
+            return DiagnosisErrors.SubjectInvalid;
         }
 
         int sectionsBefore = scope.Evaluation.Sections.Count;
@@ -228,6 +235,7 @@ internal sealed class SaveSectionHandler(DiagnosisDbContext db, EvaluationReads 
 {
     public async Task<Result<EvaluationDetails>> HandleAsync(SaveSectionCommand command, CancellationToken ct = default)
     {
+        await EvaluationReads.LockAsync(db, command.Id, ct);
         if (await reads.FindAsync(command.Id, ct) is not { } scope)
         {
             return DiagnosisErrors.EvaluationNotFound;
@@ -295,6 +303,7 @@ internal sealed class SubmitSectionHandler(DiagnosisDbContext db, EvaluationRead
 {
     public async Task<Result<EvaluationDetails>> HandleAsync(SubmitSectionCommand command, CancellationToken ct = default)
     {
+        await EvaluationReads.LockAsync(db, command.Id, ct);
         if (await reads.FindAsync(command.Id, ct) is not { } scope)
         {
             return DiagnosisErrors.EvaluationNotFound;

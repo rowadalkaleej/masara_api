@@ -133,21 +133,35 @@ internal sealed class GetStudentsHomeHandler(
                 assignments.Select(a => a.GradeSubjectId!.Value).Distinct(), null, ct))
             .GroupBy(s => s.GradeSubjectId).ToDictionary(g => g.Key, g => g.First());
 
+        // Two queries for every class taught (review finding 5): the enrolled students of all of them, then the
+        // marks entered for all of them, counted in memory.
+        Guid[] branchIds = [.. assignments.Select(a => a.BranchId).Distinct()];
+        Guid[] groupIds = [.. assignments.Where(a => a.GroupId is not null).Select(a => a.GroupId!.Value).Distinct()];
+        Guid[] gradeIds = [.. assignments.Where(a => a.GroupId is null).Select(a => a.GradeId!.Value).Distinct()];
+        Guid[] gradeSubjectIds = [.. assignments.Select(a => a.GradeSubjectId!.Value).Distinct()];
+        var enrolledRows = await db.Enrolments.AsNoTracking()
+            .Where(e => branchIds.Contains(e.BranchId) && e.AcademicYearId == term.AcademicYearId && e.Status == EnrolmentStatus.Enrolled
+                && (groupIds.Contains(e.GroupId) || gradeIds.Contains(e.GradeId)))
+            .Select(e => new { e.Id, e.BranchId, e.GroupId, e.GradeId })
+            .ToListAsync(ct);
+        Guid[] enrolmentIds = [.. enrolledRows.Select(e => e.Id)];
+        HashSet<(Guid EnrolmentId, Guid GradeSubjectId)> marked = enrolmentIds.Length == 0 ? [] : [.. (await db.Scores.AsNoTracking()
+                .Where(x => x.TermId == term.Id && gradeSubjectIds.Contains(x.GradeSubjectId) && enrolmentIds.Contains(x.EnrolmentId))
+                .Select(x => new { x.EnrolmentId, x.GradeSubjectId })
+                .Union(db.TermLevels.AsNoTracking()
+                    .Where(x => x.TermId == term.Id && gradeSubjectIds.Contains(x.GradeSubjectId) && enrolmentIds.Contains(x.EnrolmentId))
+                    .Select(x => new { x.EnrolmentId, x.GradeSubjectId }))
+                .ToListAsync(ct))
+            .Select(x => (x.EnrolmentId, x.GradeSubjectId))];
+
         List<HomeTeachingSheet> sheets = [];
         foreach (TeachingAssignmentRef a in assignments)
         {
             Guid gradeSubjectId = a.GradeSubjectId!.Value;
-            Guid[] enrolled = await db.Enrolments.AsNoTracking()
-                .Where(e => e.BranchId == a.BranchId && e.AcademicYearId == term.AcademicYearId && e.Status == EnrolmentStatus.Enrolled
-                    && (a.GroupId != null ? e.GroupId == a.GroupId : e.GradeId == a.GradeId))
-                .Select(e => e.Id).ToArrayAsync(ct);
-            int entered = enrolled.Length == 0 ? 0 : (await db.Scores.AsNoTracking()
-                    .Where(s => s.TermId == term.Id && s.GradeSubjectId == gradeSubjectId && enrolled.Contains(s.EnrolmentId))
-                    .Select(s => s.EnrolmentId)
-                    .Union(db.TermLevels.AsNoTracking()
-                        .Where(s => s.TermId == term.Id && s.GradeSubjectId == gradeSubjectId && enrolled.Contains(s.EnrolmentId))
-                        .Select(s => s.EnrolmentId))
-                    .ToListAsync(ct)).Count;
+            Guid[] enrolled = [.. enrolledRows
+                .Where(e => e.BranchId == a.BranchId && (a.GroupId != null ? e.GroupId == a.GroupId : e.GradeId == a.GradeId))
+                .Select(e => e.Id)];
+            int entered = enrolled.Count(id => marked.Contains((id, gradeSubjectId)));
             GroupSummary? group = a.GroupId is { } g ? groups.GetValueOrDefault(g) : null;
             GradeSubjectScale? subject = subjects.GetValueOrDefault(gradeSubjectId);
             sheets.Add(new HomeTeachingSheet(a.BranchId, a.GroupId, group?.NameAr, group?.NameEn, a.GradeId!.Value, gradeSubjectId,

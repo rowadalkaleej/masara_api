@@ -9,6 +9,7 @@ using Diagnosis.Domain;
 using Diagnosis.Domain.Evaluations;
 using Diagnosis.Domain.Records;
 using Diagnosis.Infrastructure.Persistence;
+using Education.Contracts;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using Students.Contracts;
@@ -22,10 +23,16 @@ namespace Diagnosis.Application.Features.Home;
 /// </summary>
 internal sealed class GetDiagnosisHomeHandler(
     DiagnosisDbContext db, DiagnosisAccess access, IScopeContext scope, IStudentDirectory students, LookupReads lookups,
-    ISettingsReader settings, TimeProvider clock)
+    ISettingsReader settings, IEducationDirectory education, TimeProvider clock)
     : IQueryHandler<GetDiagnosisHomeQuery, DiagnosisHome>
 {
     private const int Limit = 50;
+
+    /// <summary>Rows read per pass while filling a list; passes stop at <see cref="Limit"/> kept rows or
+    /// <see cref="MaxRows"/> read, so rows the caller may not open never push out rows they may (review finding 5).</summary>
+    private const int Batch = 200;
+
+    private const int MaxRows = 2000;
 
     public async Task<Result<DiagnosisHome>> HandleAsync(GetDiagnosisHomeQuery query, CancellationToken ct = default)
     {
@@ -37,10 +44,12 @@ internal sealed class GetDiagnosisHomeHandler(
                 .GroupBy(s => s.Status).Select(g => new { Status = g.Key, Count = g.Count() }).ToListAsync(ct)
             : [];
 
+        // Care teams are per academic year: count this year's only (review finding 4).
         int? careTeam = null;
-        if (me is { } u && await db.CareTeam.AnyAsync(m => m.UserId == u, ct))
+        if (me is { } u && await education.GetCurrentYearAsync(ct) is { } year
+            && await db.CareTeam.AnyAsync(m => m.UserId == u && m.AcademicYearId == year, ct))
         {
-            careTeam = await db.CareTeam.AsNoTracking().Where(m => m.UserId == u).Select(m => m.StudentId).Distinct().CountAsync(ct);
+            careTeam = await db.CareTeam.AsNoTracking().Where(m => m.UserId == u && m.AcademicYearId == year).Select(m => m.StudentId).Distinct().CountAsync(ct);
         }
 
         IReadOnlySet<Guid> approveBranches = await scope.GetAccessibleBranchIdsAsync(DiagnosisPermissions.EvaluationsApprove, ct);
@@ -81,23 +90,26 @@ internal sealed class GetDiagnosisHomeHandler(
             return [];
         }
 
-        var rows = await db.Evaluations.AsNoTracking()
-            .Where(e => e.Status == EvaluationStatus.Submitted && branchIds.Contains(e.BranchId))
-            .OrderBy(e => e.SubmittedAt).Take(200)
-            .Select(e => new { e.Id, e.StudentId, e.TypeId, e.SubmittedAt, e.StartedAt, Weak = db.Items.Count(i => i.EvaluationId == e.Id && i.IsActive && i.IsWeak) })
-            .ToListAsync(ct);
-        Dictionary<Guid, StudentSummary> people = await PeopleAsync(rows.Select(r => r.StudentId), ct);
         Dictionary<Guid, EvaluationType> types = await lookups.TypesAsync(ct);
         List<HomeEvaluationToDecide> list = [];
-        foreach (var r in rows.Where(r => people.ContainsKey(r.StudentId)))
+        for (int skip = 0; list.Count < Limit && skip < MaxRows; skip += Batch)
         {
-            StudentSummary s = people[r.StudentId];
-            if ((await access.RightsAsync(s.Id, s.BranchId, ct)).CanApprove)
+            var rows = await db.Evaluations.AsNoTracking()
+                .Where(e => e.Status == EvaluationStatus.Submitted && branchIds.Contains(e.BranchId))
+                .OrderBy(e => e.SubmittedAt).ThenBy(e => e.Id).Skip(skip).Take(Batch)
+                .Select(e => new { e.Id, e.StudentId, e.TypeId, e.SubmittedAt, e.StartedAt, Weak = db.Items.Count(i => i.EvaluationId == e.Id && i.IsActive && i.IsWeak) })
+                .ToListAsync(ct);
+            Dictionary<Guid, StudentSummary> people = await PeopleAsync(rows.Select(r => r.StudentId), ct);
+            foreach (var r in rows.Where(r => people.ContainsKey(r.StudentId)))
             {
-                list.Add(new HomeEvaluationToDecide(r.Id, Student(s), types[r.TypeId].NameAr, types[r.TypeId].NameEn, r.Weak, r.SubmittedAt ?? r.StartedAt));
+                StudentSummary s = people[r.StudentId];
+                if (list.Count < Limit && (await access.RightsAsync(s.Id, s.BranchId, ct)).CanApprove)
+                {
+                    list.Add(new HomeEvaluationToDecide(r.Id, Student(s), types[r.TypeId].NameAr, types[r.TypeId].NameEn, r.Weak, r.SubmittedAt ?? r.StartedAt));
+                }
             }
 
-            if (list.Count == Limit)
+            if (rows.Count < Batch)
             {
                 break;
             }
@@ -113,24 +125,27 @@ internal sealed class GetDiagnosisHomeHandler(
             return [];
         }
 
-        var rows = await (
-                from r in db.StudentDiagnoses.AsNoTracking()
-                join d in db.Diagnoses.AsNoTracking() on r.DiagnosisId equals d.Id
-                where r.Status == DiagnosisStatus.Suspected && branchIds.Contains(r.BranchId)
-                orderby r.CreatedAt
-                select new { r.Id, r.StudentId, d.NameAr, d.NameEn, r.CreatedAt })
-            .Take(200).ToListAsync(ct);
-        Dictionary<Guid, StudentSummary> people = await PeopleAsync(rows.Select(r => r.StudentId), ct);
         List<HomeSuspectedDiagnosis> list = [];
-        foreach (var r in rows.Where(r => people.ContainsKey(r.StudentId)))
+        for (int skip = 0; list.Count < Limit && skip < MaxRows; skip += Batch)
         {
-            StudentSummary s = people[r.StudentId];
-            if ((await access.RightsAsync(s.Id, s.BranchId, ct)).CanVerify)
+            var rows = await (
+                    from r in db.StudentDiagnoses.AsNoTracking()
+                    join d in db.Diagnoses.AsNoTracking() on r.DiagnosisId equals d.Id
+                    where r.Status == DiagnosisStatus.Suspected && branchIds.Contains(r.CurrentBranchId)
+                    orderby r.CreatedAt, r.Id
+                    select new { r.Id, r.StudentId, d.NameAr, d.NameEn, r.CreatedAt })
+                .Skip(skip).Take(Batch).ToListAsync(ct);
+            Dictionary<Guid, StudentSummary> people = await PeopleAsync(rows.Select(r => r.StudentId), ct);
+            foreach (var r in rows.Where(r => people.ContainsKey(r.StudentId)))
             {
-                list.Add(new HomeSuspectedDiagnosis(r.Id, Student(s), r.NameAr, r.NameEn, r.CreatedAt));
+                StudentSummary s = people[r.StudentId];
+                if (list.Count < Limit && (await access.RightsAsync(s.Id, s.BranchId, ct)).CanVerify)
+                {
+                    list.Add(new HomeSuspectedDiagnosis(r.Id, Student(s), r.NameAr, r.NameEn, r.CreatedAt));
+                }
             }
 
-            if (list.Count == Limit)
+            if (rows.Count < Batch)
             {
                 break;
             }
@@ -157,34 +172,46 @@ internal sealed class GetDiagnosisHomeHandler(
         }
 
         DateOnly furthest = today.AddDays(widest);
-        var rows = await (
-                from r in db.StudentDiagnoses.AsNoTracking()
-                join d in db.Diagnoses.AsNoTracking() on r.DiagnosisId equals d.Id
-                where r.Status == DiagnosisStatus.Confirmed && branchIds.Contains(r.BranchId)
-                    && (r.ReevaluateOn != null && r.ReevaluateOn <= furthest || r.ReportValidUntil != null && r.ReportValidUntil <= furthest)
-                select new { r.Id, r.StudentId, r.BranchId, d.NameAr, d.NameEn, r.ReevaluateOn, r.ReportValidUntil })
-            .Take(500).ToListAsync(ct);
-        Dictionary<Guid, StudentSummary> people = await PeopleAsync(rows.Select(r => r.StudentId), ct);
         List<HomeDueRecord> list = [];
-        foreach (var r in rows.Where(r => people.ContainsKey(r.StudentId)))
+        for (int skip = 0; list.Count < Limit && skip < MaxRows; skip += Batch)
         {
-            DateOnly limit = today.AddDays(days.GetValueOrDefault(r.BranchId, widest));
-            bool reevaluate = r.ReevaluateOn is { } on && on <= limit;
-            bool expires = r.ReportValidUntil is { } until && until <= limit;
-            if (!reevaluate && !expires)
+            // Soonest first (the earlier of the two dates), so the rows kept are the most urgent ones.
+            var rows = await (
+                    from r in db.StudentDiagnoses.AsNoTracking()
+                    join d in db.Diagnoses.AsNoTracking() on r.DiagnosisId equals d.Id
+                    where r.Status == DiagnosisStatus.Confirmed && branchIds.Contains(r.CurrentBranchId)
+                        && (r.ReevaluateOn != null && r.ReevaluateOn <= furthest || r.ReportValidUntil != null && r.ReportValidUntil <= furthest)
+                    orderby (r.ReevaluateOn == null ? r.ReportValidUntil
+                        : r.ReportValidUntil == null ? r.ReevaluateOn
+                        : r.ReevaluateOn < r.ReportValidUntil ? r.ReevaluateOn : r.ReportValidUntil), r.Id
+                    select new { r.Id, r.StudentId, BranchId = r.CurrentBranchId, d.NameAr, d.NameEn, r.ReevaluateOn, r.ReportValidUntil })
+                .Skip(skip).Take(Batch).ToListAsync(ct);
+            Dictionary<Guid, StudentSummary> people = await PeopleAsync(rows.Select(r => r.StudentId), ct);
+            foreach (var r in rows.Where(r => people.ContainsKey(r.StudentId)))
             {
-                continue;
+                DateOnly limit = today.AddDays(days.GetValueOrDefault(r.BranchId, widest));
+                bool reevaluate = r.ReevaluateOn is { } on && on <= limit;
+                bool expires = r.ReportValidUntil is { } until && until <= limit;
+                if (!reevaluate && !expires || list.Count >= Limit)
+                {
+                    continue;
+                }
+
+                StudentSummary s = people[r.StudentId];
+                if (!(await access.RightsAsync(s.Id, s.BranchId, ct)).CanView)
+                {
+                    continue;
+                }
+
+                DateOnly dueOn = reevaluate && expires ? (r.ReevaluateOn!.Value < r.ReportValidUntil!.Value ? r.ReevaluateOn.Value : r.ReportValidUntil.Value)
+                    : reevaluate ? r.ReevaluateOn!.Value : r.ReportValidUntil!.Value;
+                list.Add(new HomeDueRecord(r.Id, Student(s), r.NameAr, r.NameEn, dueOn, !reevaluate || expires && r.ReportValidUntil == dueOn));
             }
 
-            StudentSummary s = people[r.StudentId];
-            if (!(await access.RightsAsync(s.Id, s.BranchId, ct)).CanView)
+            if (rows.Count < Batch)
             {
-                continue;
+                break;
             }
-
-            DateOnly dueOn = reevaluate && expires ? (r.ReevaluateOn!.Value < r.ReportValidUntil!.Value ? r.ReevaluateOn.Value : r.ReportValidUntil.Value)
-                : reevaluate ? r.ReevaluateOn!.Value : r.ReportValidUntil!.Value;
-            list.Add(new HomeDueRecord(r.Id, Student(s), r.NameAr, r.NameEn, dueOn, !reevaluate || expires && r.ReportValidUntil == dueOn));
         }
 
         return [.. list.OrderBy(x => x.DueOn).Take(Limit)];

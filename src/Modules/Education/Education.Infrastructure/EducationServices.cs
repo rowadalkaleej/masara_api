@@ -39,6 +39,12 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
     public Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default) =>
         db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId && (y.Status == AcademicYearStatus.Planned || y.Status == AcademicYearStatus.Active), ct);
 
+    public Task<bool> YearExistsAsync(Guid academicYearId, CancellationToken ct = default) =>
+        db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId, ct);
+
+    public Task<bool> SubjectExistsAsync(Guid subjectId, CancellationToken ct = default) =>
+        db.Subjects.AsNoTracking().AnyAsync(s => s.Id == subjectId, ct);
+
     public Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default) => CurrentYear.GetAsync(db, ct);
 
     public async Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default)

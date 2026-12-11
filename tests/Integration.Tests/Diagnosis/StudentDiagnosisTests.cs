@@ -50,6 +50,33 @@ public sealed class StudentDiagnosisTests(ApiFactory factory) : AcceptanceBase(f
     }
 
     [Fact]
+    public async Task TransferredStudent_DiagnosesAndRunningEvaluationFollowToTheNewBranch()
+    {
+        // Review finding 1: after a transfer the old branch's reports stop listing the student and the new branch's list it.
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        DxWorld w = await DxWorld.CreateAsync(ahmed, sara, Riyadh, Jeddah);
+        await ConfirmedAsync(ahmed, w.StudentA, w.Asd);
+        JsonElement evaluation = await EvaluationTests.StartAsync(ahmed, w.StudentA, "INITIAL");
+
+        async Task<int> CountAsync(Guid branch) =>
+            (await (await ahmed.GetAsync(TestApi.Url($"{Dx}/branches/{branch}/reports/students"))).ReadAsync<JsonElement>()).GetProperty("totalCount").GetInt32();
+
+        Assert.Equal(1, await CountAsync(Riyadh));
+        Assert.Equal(0, await CountAsync(Jeddah));
+
+        HttpResponseMessage moved = await ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/students/{w.StudentA}/transfer"),
+            new { toBranchId = Jeddah, gradeId = w.School.G1, groupId = w.School.GroupJ });
+        Assert.True(moved.IsSuccessStatusCode, await moved.Content.ReadAsStringAsync());
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal(0, await CountAsync(Riyadh));
+        Assert.Equal(1, await CountAsync(Jeddah));
+        JsonElement again = await (await ahmed.GetAsync(TestApi.Url($"{Dx}/evaluations/{Id(evaluation)}"))).ReadAsync<JsonElement>();
+        Assert.Equal(Jeddah, again.GetProperty("branchId").GetGuid());
+    }
+
+    [Fact]
     public async Task CareTeam_AndTeaching_DecideWhoSeesTheStudent()
     {
         using HttpClient ahmed = await AhmedAsync();

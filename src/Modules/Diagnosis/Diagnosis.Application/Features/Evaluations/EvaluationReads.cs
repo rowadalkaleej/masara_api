@@ -33,6 +33,14 @@ internal sealed class EvaluationReads(DiagnosisDbContext db, DiagnosisAccess acc
         return CanSee(evaluation, student) ? new EvaluationScope(evaluation, student) : null;
     }
 
+    /// <summary>
+    /// Locks the evaluation row for the rest of the command's transaction (review 2026-12-11, finding 2), so two saves of
+    /// answers to the same evaluation run one after the other: the second sees the first's answer rows and updates them
+    /// instead of failing on the one-answer-per-respondent index. Call before loading the evaluation.
+    /// </summary>
+    public static Task LockAsync(DiagnosisDbContext db, Guid id, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM diagnosis.evaluations WHERE \"Id\" = {id} FOR UPDATE", ct);
+
     /// <summary>Evaluation viewers, and assignees of one of its sections.</summary>
     public bool CanSee(Evaluation e, StudentScope s) =>
         s.Rights.CanViewEvaluations || s.Rights.CanFill && e.Sections.Any(x => x.AssigneeId == access.UserId);

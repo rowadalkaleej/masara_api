@@ -285,6 +285,7 @@ internal sealed class StudentDiagnosisConfiguration : IEntityTypeConfiguration<S
     {
         b.ToTable("student_diagnoses");
         b.HasKey(e => e.Id);
+        b.HasIndex(e => new { e.CurrentBranchId, e.Status });
         b.Property(e => e.Id).ValueGeneratedNever();
         b.Property(e => e.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(e => e.ClassificationSystem).HasMaxLength(20);
