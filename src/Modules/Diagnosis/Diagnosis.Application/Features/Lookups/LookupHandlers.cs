@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using Catalog.Contracts;
+using Diagnosis.Application.Features;
+using Diagnosis.Contracts;
 using Diagnosis.Contracts.Lookups;
 using Diagnosis.Domain;
 using Diagnosis.Infrastructure.Persistence;
@@ -341,9 +343,10 @@ internal sealed class ReorderEvaluationTypesHandler(DiagnosisDbContext db) : ICo
 
 // ---------------------------------------------------------------- rating (0–10) and the weak-point line
 
-internal sealed class GetRatingHandler(LookupReads reads) : IQueryHandler<GetRatingQuery, Rating>
+internal sealed class GetRatingHandler(LookupReads reads, DiagnosisAccess access) : IQueryHandler<GetRatingQuery, Rating>
 {
-    public async Task<Result<Rating>> HandleAsync(GetRatingQuery query, CancellationToken ct = default) => await reads.RatingAsync(ct);
+    public async Task<Result<Rating>> HandleAsync(GetRatingQuery query, CancellationToken ct = default) =>
+        await reads.RatingAsync(ct) with { CanSetDefault = await access.HoldsOrganizationWideAsync(DiagnosisPermissions.EvaluationsApprove, ct) };
 }
 
 internal sealed class SetRatingLevelsHandler(DiagnosisDbContext db, LookupReads reads) : ICommandHandler<SetRatingLevelsCommand, Rating>
@@ -376,10 +379,18 @@ internal sealed class SetRatingLevelsHandler(DiagnosisDbContext db, LookupReads 
     }
 }
 
-internal sealed class SetWeakBelowHandler(DiagnosisDbContext db, LookupReads reads, ICurrentUser user, TimeProvider clock) : ICommandHandler<SetWeakBelowCommand, Rating>
+/// <summary>The default line is one for the whole school, so only a school-wide approver (a platform role such as the
+/// Special Education Supervisor) changes it; a branch approver moves the line of a single evaluation instead.</summary>
+internal sealed class SetWeakBelowHandler(DiagnosisDbContext db, LookupReads reads, DiagnosisAccess access, ICurrentUser user, TimeProvider clock)
+    : ICommandHandler<SetWeakBelowCommand, Rating>
 {
     public async Task<Result<Rating>> HandleAsync(SetWeakBelowCommand command, CancellationToken ct = default)
     {
+        if (!await access.HoldsOrganizationWideAsync(DiagnosisPermissions.EvaluationsApprove, ct))
+        {
+            return DiagnosisErrors.WeakBelowSchoolWideOnly;
+        }
+
         if (!RatingSettings.Valid(command.WeakBelow))
         {
             return DiagnosisErrors.WeakBelowInvalid;
@@ -397,7 +408,7 @@ internal sealed class SetWeakBelowHandler(DiagnosisDbContext db, LookupReads rea
         }
 
         await db.SaveChangesAsync(ct);
-        return await reads.RatingAsync(ct);
+        return await reads.RatingAsync(ct) with { CanSetDefault = true };
     }
 }
 
