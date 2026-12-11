@@ -17,22 +17,6 @@ internal static class CatalogStarterSeed
     {
         List<SeedDefinition> items = [];
 
-        // Diagnosis categories (no diagnoses are seeded).
-        foreach ((string code, string ar, string en) in new[]
-        {
-            ("NDD", "اضطرابات النمو العصبي", "Neurodevelopmental Disorders"),
-            ("LD", "صعوبات التعلم", "Learning Disabilities"),
-            ("ID", "الإعاقات الذهنية", "Intellectual Disabilities"),
-            ("COMM", "اضطرابات التواصل", "Communication Disorders"),
-            ("HI", "الإعاقات السمعية", "Hearing Impairments"),
-            ("VI", "الإعاقات البصرية", "Visual Impairments"),
-            ("PD", "الإعاقات الحركية", "Physical Disabilities"),
-            ("MD", "الإعاقات المتعددة", "Multiple Disabilities"),
-        })
-        {
-            items.Add(new(C.DiagnosisCategory, code, ar, en));
-        }
-
         // Support levels.
         foreach ((string code, string ar, string en, string dAr, string dEn) in new[]
         {
@@ -119,7 +103,10 @@ internal static class CatalogStarterSeed
         {
             items.Add(new(C.DevelopmentalLevel, $"FC-L{i + 1}", $"المستوى {ordinalsAr[i]}", $"Level {i + 1}")
             {
-                Parent = "FC", ParentType = C.Domain, DescriptionAr = levels[i].Ar, DescriptionEn = levels[i].En,
+                Parent = "FC",
+                ParentType = C.Domain,
+                DescriptionAr = levels[i].Ar,
+                DescriptionEn = levels[i].En,
                 Attributes = new JsonObject { ["expectedAbilities"] = Localized(levels[i].Ar, levels[i].En) },
             });
         }
@@ -137,7 +124,6 @@ internal static class CatalogStarterSeed
         items.Add(Scale("RATE-5", "التقدير الرقمي من 1 إلى 5", "Rating 1 to 5", "Achievement",
             Level(1, "R1", "1", "1"), Level(2, "R2", "2", "2"), Level(3, "R3", "3", "3"),
             Level(4, "R4", "4", "4", mastery: true), Level(5, "R5", "5", "5", mastery: true)));
-
         // Measurement methods: level kinds use a scale, quantitative kinds a unit.
         foreach ((string code, string ar, string en, string kind, string? scale, string? unit) in new (string, string, string, string, string?, string?)[]
         {
@@ -186,7 +172,8 @@ internal static class CatalogStarterSeed
         {
             items.Add(new(C.Skill, code, ar, en)
             {
-                Parent = category, ParentType = C.SkillCategory,
+                Parent = category,
+                ParentType = C.SkillCategory,
                 Attributes = new JsonObject
                 {
                     ["observableBehavior"] = Localized(ar, en),
@@ -303,6 +290,8 @@ internal static class CatalogStarterSeed
             items.Add(new(C.AssistiveTool, code, ar, en) { Parent = category, ParentType = C.AssistiveToolCategory });
         }
 
+        // The Diagnosis module's standard evaluation items, after the domains they sit under.
+        EvaluationMetricSeed.AddTo(items);
         return items;
     }
 

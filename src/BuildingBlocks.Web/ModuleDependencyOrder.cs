@@ -23,6 +23,7 @@ public static class ModuleDependencyOrder
         "catalog",
         "education",
         "students",
+        "diagnosis",
         "notifications",
     ];
 }

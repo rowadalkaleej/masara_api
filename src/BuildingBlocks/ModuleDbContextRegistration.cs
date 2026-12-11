@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure;
 
 namespace BuildingBlocks;
 
@@ -35,7 +36,8 @@ public static class ModuleDbContextRegistration
     /// </summary>
     public static IServiceCollection AddModuleDbContext<TContext>(
         this IServiceCollection services,
-        IConfiguration cfg)
+        IConfiguration cfg,
+        Action<NpgsqlDbContextOptionsBuilder>? npgsql = null)
         where TContext : DbContext
     {
         services.TryAddSingleton(TimeProvider.System);
@@ -51,7 +53,7 @@ public static class ModuleDbContextRegistration
         // Every module context in a scope shares the scope's connection, so one command's transaction can span
         // modules (review fix H1, see AmbientTransactions).
         services.AddDbContext<TContext>((sp, options) => options
-            .UseNpgsql(sp.GetRequiredService<ScopedDbConnection>().Connection)
+            .UseNpgsql(sp.GetRequiredService<ScopedDbConnection>().Connection, npgsql)
             .AddInterceptors(
                 sp.GetRequiredService<AuditSaveChangesInterceptor>(),
                 sp.GetRequiredService<AmbientTransactionInterceptor>()));

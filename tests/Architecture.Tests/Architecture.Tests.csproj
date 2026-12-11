@@ -51,6 +51,10 @@
     <ProjectReference Include="..\..\src\Modules\Students\Students.Domain\Students.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Students\Students.Application\Students.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Students\Students.Infrastructure\Students.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Diagnosis\Diagnosis.Contracts\Diagnosis.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Diagnosis\Diagnosis.Domain\Diagnosis.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Diagnosis\Diagnosis.Application\Diagnosis.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Diagnosis\Diagnosis.Infrastructure\Diagnosis.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Notifications.Contracts\Notifications.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Notifications.Domain\Notifications.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Notifications.Application\Notifications.Application.csproj" />

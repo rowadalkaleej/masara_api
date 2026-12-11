@@ -37,12 +37,13 @@ public class ModuleIsolationTests
     /// other: they refer to each other's definition types by key only.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Notifications" })]
-    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Notifications" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Notifications" })]
-    [InlineData("Catalog", new[] { "Education", "Students", "Notifications" })]
-    [InlineData("Education", new[] { "Catalog", "Students", "Notifications" })]
-    [InlineData("Students", new[] { "Notifications" })]
+    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Students", new[] { "Diagnosis", "Notifications" })]
+    [InlineData("Diagnosis", new[] { "Notifications" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];

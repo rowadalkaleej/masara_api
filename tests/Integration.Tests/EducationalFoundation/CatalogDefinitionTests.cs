@@ -174,25 +174,4 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
         Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsync(TestApi.Url($"{Api}/domains/{domain}/deactivate"), null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsync(TestApi.Url($"{Api}/domains/{domain}/review"), null)).StatusCode);
     }
-
-    [Fact]
-    public async Task Diagnoses_NeedACodeUnlessUnclassified_AndCategoriesRefuseCycles()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid root = Id(await CreateAsync(ahmed, "diagnosis-categories", new { code = "NDD", nameAr = "النمائية", nameEn = "Neurodevelopmental" }));
-        Guid child = Id(await CreateAsync(ahmed, "diagnosis-categories", new { code = "ASD-CAT", nameAr = "طيف", nameEn = "Autism spectrum", parentId = root }));
-        HttpResponseMessage cycle = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/diagnosis-categories/{root}"), new { nameAr = "النمائية", nameEn = "Neurodevelopmental", parentId = child });
-        Assert.Equal(HttpStatusCode.BadRequest, cycle.StatusCode);
-
-        HttpResponseMessage noCode = await ahmed.PostAsJsonAsync(TestApi.Url($"{Api}/diagnoses"),
-            new { code = "ASD", nameAr = "اضطراب طيف التوحد", nameEn = "Autism spectrum disorder", parentId = child, attributes = new { classificationSystem = "ICD11" } });
-        Assert.Equal(HttpStatusCode.BadRequest, noCode.StatusCode);
-        await CreateAsync(ahmed, "diagnoses", new
-        {
-            code = "ASD", nameAr = "اضطراب طيف التوحد", nameEn = "Autism spectrum disorder", parentId = child,
-            attributes = new { classificationSystem = "ICD11", classificationCode = "6A02" },
-        });
-        JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Api}/diagnoses?classificationSystem=icd11&ancestorId={root}"))).ReadAsync<JsonElement>();
-        Assert.Equal(1, list.GetProperty("totalCount").GetInt32());
-    }
 }

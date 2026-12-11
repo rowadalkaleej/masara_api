@@ -41,6 +41,7 @@ public static class ImageContentSniffer
         Png => "png",
         Jpeg => "jpg",
         WebP => "webp",
+        DocumentContentSniffer.Pdf => "pdf",
         _ => throw new ArgumentException($"Unsupported content type '{contentType}'.", nameof(contentType)),
     };
 
@@ -49,6 +50,7 @@ public static class ImageContentSniffer
         "png" => Png,
         "jpg" => Jpeg,
         "webp" => WebP,
+        "pdf" => DocumentContentSniffer.Pdf,
         _ => null,
     };
 }
