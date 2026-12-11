@@ -56,7 +56,9 @@ public sealed record ReorderEvaluationTypesCommand(IReadOnlyList<Guid> OrderedId
 public sealed record RatingLevelItem(int Value, string MeaningAr, string MeaningEn);
 
 /// <summary>The rating and the default weak-point line: a score below <see cref="WeakBelow"/> is a weak point.</summary>
-public sealed record Rating(IReadOnlyList<RatingLevelItem> Levels, int WeakBelow);
+/// <summary>The 0–10 meanings and the default weak-point line. <paramref name="CanSetDefault"/>: the caller may change the
+/// default line (school-wide approve rights; decided 2026-12-11).</summary>
+public sealed record Rating(IReadOnlyList<RatingLevelItem> Levels, int WeakBelow, bool CanSetDefault = false);
 
 public sealed record GetRatingQuery : IQuery<Rating>;
 

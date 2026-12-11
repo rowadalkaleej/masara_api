@@ -319,6 +319,25 @@ public sealed class EvaluationTests(ApiFactory factory) : AcceptanceBase(factory
         }
     }
 
+    [Fact]
+    public async Task OnlyConfirmedDiagnoses_AddItems()
+    {
+        HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        using (ahmed)
+        {
+            DxWorld w = await DxWorld.CreateAsync(ahmed, sara, Riyadh, Jeddah);
+            await StudentDiagnosisTests.ConfirmedAsync(ahmed, w.StudentA, w.Asd);
+            await PostAsync(ahmed, $"students/{w.StudentA}/diagnoses", new { status = "UnderAssessment", input = new { diagnosisId = w.AdhdId } });
+
+            // Core (skill 4) + autism (skills 1 and 2); ADHD's own skill 3 waits until ADHD is confirmed.
+            JsonElement e = await StartAsync(ahmed, w.StudentA, "INITIAL");
+            Assert.Equal(3, e.GetProperty("items").GetArrayLength());
+            Assert.DoesNotContain(e.GetProperty("items").EnumerateArray(), i => i.GetProperty("skillId").GetGuid() == w.Metrics.Skills[2]);
+            Assert.Single(Item(e, w.Metrics.Skills[1]).GetProperty("sourceDiagnosisIds").EnumerateArray());
+        }
+    }
+
     private async Task<HttpClient> FatherAsync(string idNumber)
     {
         string email = $"g{idNumber}@parents.test";

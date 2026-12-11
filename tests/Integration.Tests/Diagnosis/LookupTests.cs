@@ -64,6 +64,8 @@ public sealed class LookupTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         JsonElement rating = await (await SendAsync(ahmed, HttpMethod.Get, "rating")).ReadAsync<JsonElement>();
+        // The default line is school-wide: the Special Education Supervisor (a platform role) may change it.
+        Assert.True(rating.GetProperty("canSetDefault").GetBoolean());
         Assert.Equal(Enumerable.Range(0, 11), rating.GetProperty("levels").EnumerateArray().Select(l => l.GetProperty("value").GetInt32()));
         Assert.Equal(7, rating.GetProperty("weakBelow").GetInt32());
 

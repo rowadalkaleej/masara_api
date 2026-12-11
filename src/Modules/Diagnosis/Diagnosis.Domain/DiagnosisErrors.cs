@@ -34,6 +34,8 @@ internal static class DiagnosisErrors
     public static readonly Error PurposeImmutable = Error.Conflict("diagnosis.evaluation_types.purpose_immutable", "A type's purpose cannot change once saved.");
     public static readonly Error PurposeTaken = Error.Conflict("diagnosis.evaluation_types.purpose_taken", "Another active type already has the Initial or Review purpose; deactivate it first.");
     public static readonly Error RatingInvalid = Error.BadRequest("diagnosis.rating.invalid", "Give a meaning in Arabic and English for every number from 0 to 10.");
+    public static readonly Error WeakBelowSchoolWideOnly = Error.Forbidden("diagnosis.rating.school_wide_only",
+        "Only someone with school-wide approval rights can change the default weak-point line.");
     public static readonly Error WeakBelowInvalid = Error.BadRequest("diagnosis.rating.weak_below_invalid", "The weak-point line is a number from 1 to 10.");
     public static readonly Error DomainInvalid = Error.BadRequest("diagnosis.domains.invalid", "Choose an active Catalog domain and an active discipline.");
     public static readonly Error MetricInvalid = Error.BadRequest("diagnosis.metrics.invalid", "Check the discipline, respondent and heading of each metric.");

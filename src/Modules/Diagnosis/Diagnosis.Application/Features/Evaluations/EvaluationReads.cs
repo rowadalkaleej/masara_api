@@ -110,7 +110,7 @@ internal sealed class EvaluationReads(DiagnosisDbContext db, DiagnosisAccess acc
             e.Items.Count(i => i.IsActive), e.Items.Count(i => i.IsActive && i.IsWeak), e.Sections.Count, e.Sections.Count(s => s.Status == SectionStatus.Submitted));
 }
 
-/// <summary>Starting an evaluation (R6): the core metrics plus the metrics of every open diagnosis of the student, one
+/// <summary>Starting an evaluation (R6): the core metrics plus the metrics of every confirmed diagnosis of the student, one
 /// item per skill with the Catalog names, scale levels and revisions frozen, in sections per discipline assigned from
 /// the care team. Used by the start command and by the IEP module's re-evaluation (E5).</summary>
 internal sealed class EvaluationWrites(DiagnosisDbContext db, ICatalogReader catalog, IStudentDirectory students, LookupReads lookups, TimeProvider clock)
@@ -135,7 +135,8 @@ internal sealed class EvaluationWrites(DiagnosisDbContext db, ICatalogReader cat
         }
 
         List<Guid> diagnoses = await db.StudentDiagnoses
-            .Where(s => s.StudentId == studentId && s.Status != DiagnosisStatus.RuledOut && s.Status != DiagnosisStatus.NoLongerApplies)
+            // Confirmed diagnoses only (decided 2026-12-11): items of a suspected diagnosis would hint at it to parents.
+            .Where(s => s.StudentId == studentId && s.Status == DiagnosisStatus.Confirmed)
             .Select(s => s.DiagnosisId).Distinct().ToListAsync(ct);
         List<DiagnosisMetric> metrics = await db.Metrics.AsNoTracking()
             .Where(m => m.DiagnosisId == null || diagnoses.Contains(m.DiagnosisId.Value))
