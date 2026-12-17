@@ -1,9 +1,11 @@
 using System.Text.RegularExpressions;
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
+using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
+using Diagnosis.Contracts;
 using Diagnosis.Contracts.Definitions;
 using Diagnosis.Domain;
 using Diagnosis.Domain.Definitions;
@@ -64,6 +66,12 @@ internal sealed partial class CategoryReads(DiagnosisDbContext db)
         return found;
     }
 
+    /// <summary>A picker row of a diagnosis; <paramref name="byId"/> holds every category.</summary>
+    public static DiagnosisLookupItem LookupItem(DiagnosisDefinition d, IReadOnlyDictionary<Guid, DiagnosisCategory> byId) =>
+        new(d.Id, d.Code, d.NameAr, d.NameEn, d.Abbreviation, d.Status.ToString(), d.CategoryId, byId[d.CategoryId].NameAr, byId[d.CategoryId].NameEn,
+            DiagnosisDefinitions.Diagnosis, d.CategoryId, d.Sequence, d.Status == DiagnosisStatus.Active,
+            d.Status == DiagnosisStatus.Active && EffectivelyActive(d.CategoryId, byId));
+
     /// <summary>True when the category and every parent above it are active.</summary>
     public static bool EffectivelyActive(Guid? id, IReadOnlyDictionary<Guid, DiagnosisCategory> byId)
     {
@@ -95,8 +103,7 @@ internal sealed class GetCategoryTreeHandler(DiagnosisDbContext db) : IQueryHand
             diagnoses = (await db.Diagnoses.AsNoTracking().IgnoreAutoIncludes()
                     .Where(d => query.IncludeInactive || d.Status == DiagnosisStatus.Active)
                     .OrderBy(d => d.Sequence).ThenBy(d => d.Code).ToListAsync(ct))
-                .Select(d => new DiagnosisLookupItem(d.Id, d.Code, d.NameAr, d.NameEn, d.Abbreviation, d.Status.ToString(), d.CategoryId,
-                    byId[d.CategoryId].NameAr, byId[d.CategoryId].NameEn))
+                .Select(d => CategoryReads.LookupItem(d, byId))
                 .ToLookup(d => d.CategoryId);
         }
 
@@ -162,6 +169,52 @@ internal sealed class GetCategoryHandler(DiagnosisDbContext db, CategoryReads re
 {
     public async Task<Result<CategoryItem>> HandleAsync(GetCategoryQuery query, CancellationToken ct = default) =>
         await db.Categories.AnyAsync(c => c.Id == query.Id, ct) ? await reads.ItemAsync(query.Id, ct) : DiagnosisErrors.CategoryNotFound;
+}
+
+internal sealed class LookupCategoriesHandler(DiagnosisDbContext db) : IQueryHandler<LookupCategoriesQuery, IReadOnlyList<DefinitionSummary>>
+{
+    public const int MaxLimit = 200;
+
+    public async Task<Result<IReadOnlyList<DefinitionSummary>>> HandleAsync(LookupCategoriesQuery query, CancellationToken ct = default)
+    {
+        // The tree is small (tens of rows): filter in memory so "effectively active" follows the parents.
+        List<DiagnosisCategory> all = await db.Categories.AsNoTracking().ToListAsync(ct);
+        var byId = all.ToDictionary(c => c.Id);
+        IEnumerable<DiagnosisCategory> rows = all;
+        if (query.Ids is { Count: > 0 })
+        {
+            // Resolving chosen ids shows them whatever their status (a picker shows what is already saved).
+            HashSet<Guid> wanted = [.. query.Ids.Take(MaxLimit)];
+            rows = rows.Where(c => wanted.Contains(c.Id));
+        }
+        else if (!query.IncludeInactive)
+        {
+            rows = rows.Where(c => CategoryReads.EffectivelyActive(c.Id, byId));
+        }
+
+        if (query.ParentId is { } parentId)
+        {
+            rows = rows.Where(c => c.ParentId == parentId);
+        }
+
+        if (query.AncestorId is { } ancestorId)
+        {
+            Dictionary<Guid, int> scope = CategoryReads.Descendants(ancestorId, all);
+            rows = rows.Where(c => scope.ContainsKey(c.Id));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            string term = query.Search.Trim();
+            rows = rows.Where(c => c.Code.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || c.NameAr.Contains(term, StringComparison.OrdinalIgnoreCase) || c.NameEn.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return rows.OrderBy(c => c.Level).ThenBy(c => c.Sequence).Take(Math.Clamp(query.Limit, 1, MaxLimit))
+            .Select(c => new DefinitionSummary(c.Id, DiagnosisDefinitions.Category, c.Code, c.NameAr, c.NameEn, c.ParentId, c.Sequence, c.IsActive,
+                CategoryReads.EffectivelyActive(c.Id, byId)))
+            .ToList();
+    }
 }
 
 internal sealed class GetCategoryUsageHandler(DiagnosisDbContext db, DefinitionUsage usage) : IQueryHandler<GetCategoryUsageQuery, IReadOnlyList<UsageItem>>

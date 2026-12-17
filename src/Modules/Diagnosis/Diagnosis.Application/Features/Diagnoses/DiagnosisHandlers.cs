@@ -236,8 +236,8 @@ internal sealed class LookupDiagnosesHandler(DiagnosisDbContext db) : IQueryHand
         }
 
         List<DiagnosisDefinition> items = await rows.OrderBy(d => d.NameEn).Take(limit).ToListAsync(ct);
-        return items.Select(d => new DiagnosisLookupItem(
-            d.Id, d.Code, d.NameAr, d.NameEn, d.Abbreviation, d.Status.ToString(), d.CategoryId, byId[d.CategoryId].NameAr, byId[d.CategoryId].NameEn)).ToList();
+        bool onlyPickable = query.Ids is not { Count: > 0 } && !query.IncludeInactive;
+        return items.Select(d => CategoryReads.LookupItem(d, byId)).Where(d => !onlyPickable || d.IsEffectivelyActive).ToList();
     }
 }
 

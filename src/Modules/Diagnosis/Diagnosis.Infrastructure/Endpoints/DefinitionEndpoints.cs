@@ -1,3 +1,4 @@
+using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
@@ -37,6 +38,12 @@ internal sealed class DefinitionEndpoints : IEndpoint
                 [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListCategoriesQuery, PageResponse<CategoryItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListCategoriesQuery(search, parentId, level, active, page ?? 1, pageSize ?? 50), ct)))
             .RequireAnyPermission(Readers).WithName("Diagnosis.ListCategories");
+
+        g.MapGet("/categories/lookup", async ([FromQuery] string? search, [FromQuery] Guid? parentId, [FromQuery] Guid? ancestorId, [FromQuery] string? ids,
+                [FromQuery] int? limit, [FromQuery] bool? includeInactive, IQueryHandler<LookupCategoriesQuery, IReadOnlyList<DefinitionSummary>> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new LookupCategoriesQuery(search, parentId, ancestorId, ParseIds(ids), limit ?? 50, includeInactive ?? false), ct)))
+            .RequireAnyPermission(Readers).WithName("Diagnosis.LookupCategories");
 
         g.MapGet("/categories/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetCategoryQuery, CategoryItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new GetCategoryQuery(id), ct), x => x.Version))
@@ -88,9 +95,11 @@ internal sealed class DefinitionEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListDiagnosesQuery(search, categoryId, status, nature, page ?? 1, pageSize ?? 50, sort), ct)))
             .RequireAnyPermission(Readers).WithName("Diagnosis.ListDiagnoses");
 
-        g.MapGet("/diagnoses/lookup", async ([FromQuery] string? search, [FromQuery] Guid? categoryId, [FromQuery] Guid[]? ids, [FromQuery] int? limit,
-                [FromQuery] bool? includeInactive, IQueryHandler<LookupDiagnosesQuery, IReadOnlyList<DiagnosisLookupItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new LookupDiagnosesQuery(search, categoryId, ids, limit ?? 50, includeInactive ?? false), ct)))
+        // `ancestorId` and comma-separated `ids` are what the shared definition picker sends.
+        g.MapGet("/diagnoses/lookup", async ([FromQuery] string? search, [FromQuery] Guid? categoryId, [FromQuery] Guid? ancestorId, [FromQuery] string? ids,
+                [FromQuery] int? limit, [FromQuery] bool? includeInactive, IQueryHandler<LookupDiagnosesQuery, IReadOnlyList<DiagnosisLookupItem>> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new LookupDiagnosesQuery(search, categoryId ?? ancestorId, ParseIds(ids), limit ?? 50, includeInactive ?? false), ct)))
             .RequireAnyPermission(Readers).WithName("Diagnosis.LookupDiagnoses");
 
         g.MapGet("/diagnoses/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetDiagnosisQuery, DiagnosisDetails> h, CancellationToken ct) =>
@@ -136,6 +145,11 @@ internal sealed class DefinitionEndpoints : IEndpoint
                 R.NoContent(await h.HandleAsync(new DeleteDiagnosisCommand(id), ct)))
             .RequirePermission(P.DefinitionsManage).WithName("Diagnosis.DeleteDiagnosis");
     }
+
+    private static Guid[]? ParseIds(string? ids) =>
+        string.IsNullOrWhiteSpace(ids)
+            ? null
+            : [.. ids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => Guid.TryParse(s.Trim(), out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];
 
     internal sealed record CategoryBody(string? Code, string? NameAr, string? NameEn, string? DescriptionAr, string? DescriptionEn, Guid? ParentId);
 

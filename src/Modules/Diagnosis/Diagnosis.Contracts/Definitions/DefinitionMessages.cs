@@ -29,6 +29,12 @@ public sealed record ListCategoriesQuery(string? Search, Guid? ParentId, int? Le
 
 public sealed record GetCategoryQuery(Guid Id) : IQuery<CategoryItem>;
 
+/// <summary>For the shared definition picker (groups, programmes): active categories unless
+/// <see cref="IncludeInactive"/> or <see cref="Ids"/> are given; <see cref="AncestorId"/> keeps its sub-tree.</summary>
+public sealed record LookupCategoriesQuery(
+    string? Search, Guid? ParentId, Guid? AncestorId, IReadOnlyList<Guid>? Ids, int Limit = 50, bool IncludeInactive = false)
+    : IQuery<IReadOnlyList<BuildingBlocks.Definitions.DefinitionSummary>>;
+
 public sealed record GetCategoryUsageQuery(Guid Id) : IQuery<IReadOnlyList<UsageItem>>;
 
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
@@ -76,8 +82,11 @@ public sealed record DiagnosisDetails(
 /// <summary>A category on the way from the top to the diagnosis.</summary>
 public sealed record CategoryPathItem(Guid Id, string Code, string NameAr, string NameEn, int Level);
 
+/// <summary>A picker row. It carries the fields of the shared definition picker too (<see cref="Type"/>,
+/// <see cref="ParentId"/> = the category, <see cref="IsActive"/>, <see cref="IsEffectivelyActive"/>).</summary>
 public sealed record DiagnosisLookupItem(
-    Guid Id, string Code, string NameAr, string NameEn, string? Abbreviation, string Status, Guid CategoryId, string CategoryNameAr, string CategoryNameEn);
+    Guid Id, string Code, string NameAr, string NameEn, string? Abbreviation, string Status, Guid CategoryId, string CategoryNameAr, string CategoryNameEn,
+    string Type, Guid ParentId, int Sequence, bool IsActive, bool IsEffectivelyActive);
 
 /// <summary><see cref="CategoryId"/> includes its sub-categories. <see cref="Sort"/>: <c>sequence</c> (default),
 /// <c>name</c>, <c>code</c>, <c>updated</c>; a leading <c>-</c> sorts descending.</summary>

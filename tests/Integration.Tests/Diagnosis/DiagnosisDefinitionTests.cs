@@ -153,6 +153,12 @@ public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBas
 
         await Send(ahmed, HttpMethod.Post, $"{Api}/categories/{top}/status", new { active = false }, HttpStatusCode.OK);
 
+        // The pickers' lookups leave out the inactive branch but still resolve a chosen id.
+        Assert.Empty((await Send(ahmed, HttpMethod.Get, $"{Api}/categories/lookup", null, HttpStatusCode.OK)).EnumerateArray());
+        JsonElement byIds = await Send(ahmed, HttpMethod.Get, $"{Api}/categories/lookup?ids={top},{child}", null, HttpStatusCode.OK);
+        Assert.Equal(2, byIds.GetArrayLength());
+        Assert.All(byIds.EnumerateArray(), c => Assert.False(c.GetProperty("isEffectivelyActive").GetBoolean()));
+
         Assert.Equal("diagnosis.diagnoses.category_inactive", (await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses/{dx}/activate", null,
             HttpStatusCode.BadRequest)).GetProperty("code").GetString());
     }
