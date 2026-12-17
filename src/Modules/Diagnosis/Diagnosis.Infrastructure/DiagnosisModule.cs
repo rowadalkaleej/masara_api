@@ -1,10 +1,7 @@
-using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 using BuildingBlocks;
-using BuildingBlocks.Jobs;
-using BuildingBlocks.Outbox;
+using BuildingBlocks.Definitions;
 using BuildingBlocks.Web;
-using Configuration.Contracts.Settings;
 using Diagnosis.Contracts;
 using Diagnosis.Infrastructure.Persistence;
 using Diagnosis.Infrastructure.Seeding;
@@ -14,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Diagnosis.Infrastructure;
 
-/// <summary>The Diagnosis module's registration (diagnosis plan), discovered by the host through
+/// <summary>The Diagnosis module's registration (Diagnosis v2 step 1), discovered by the host through
 /// <see cref="ModuleDiscovery"/>.</summary>
 internal sealed class DiagnosisModule : IModule
 {
@@ -22,28 +19,21 @@ internal sealed class DiagnosisModule : IModule
 
     public IServiceCollection Register(IServiceCollection services, IConfiguration cfg)
     {
-        // Definitions and records auto-include several child tables: split them so one query does not multiply rows.
-        services.AddModuleDbContext<DiagnosisDbContext>(cfg, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
+        services.AddModuleDbContext<DiagnosisDbContext>(cfg);
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, DiagnosisPermissions.All));
-        services.AddSingleton<ISettingDefinitionProvider, DiagnosisSettings>();
 
         var application = Assembly.Load("Diagnosis.Application");
         services.AddModuleCqrs<DiagnosisDbContext>(application);
-        // Helpers shared by the handlers (they read other modules through their contracts).
+        // Helpers shared by the handlers.
         services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.Where(t => !t.IsAbstract && (t.Name.EndsWith("Access", StringComparison.Ordinal) || t.Name.EndsWith("Reads", StringComparison.Ordinal)
-                || t.Name.EndsWith("Writes", StringComparison.Ordinal))), publicOnly: false)
+            .AddClasses(classes => classes.Where(t => !t.IsAbstract && (t.Name.EndsWith("Reads", StringComparison.Ordinal)
+                || t.Name.EndsWith("Usage", StringComparison.Ordinal))), publicOnly: false)
             .AsSelf()
             .WithScopedLifetime());
-        services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.AssignableTo<IEvaluationReader>(), publicOnly: false)
-            .AsImplementedInterfaces()
-            .WithScopedLifetime());
-        services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
-            .As<IPeriodicJob>()
-            .WithScopedLifetime());
-        services.AddModuleIntegrationEvents<DiagnosisDbContext>(application);
+
+        // Categories and diagnoses answer the shared definition directory, so Education checks its links by id.
+        services.AddDefinitionDirectory();
+        services.AddScoped<IDefinitionSource, DiagnosisDefinitionSource>();
 
         return services;
     }
@@ -51,7 +41,7 @@ internal sealed class DiagnosisModule : IModule
     public IEndpointRouteBuilder MapEndpoints(IEndpointRouteBuilder app) =>
         app.MapModuleEndpoints(typeof(DiagnosisModule).Assembly);
 
-    /// <summary>After Catalog (the metrics are Catalog skills) and Students.</summary>
+    /// <summary>After Education and Students.</summary>
     public int SeedOrder => 35;
 
     public Task SeedAsync(IServiceProvider services, CancellationToken ct = default) =>

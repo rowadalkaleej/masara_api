@@ -29,7 +29,7 @@ public sealed class TeacherSpecializationTests(ApiFactory factory) : AcceptanceB
         Guid math = Id(await PostAsync(ahmed, $"{Api}/subjects", new { code = "MATH", nameAr = "الرياضيات", nameEn = "Mathematics" }));
         Guid science = Id(await PostAsync(ahmed, $"{Api}/subjects", new { code = "SCI", nameAr = "العلوم", nameEn = "Science" }));
         Guid arabic = Id(await PostAsync(ahmed, $"{Api}/subjects", new { code = "AR", nameAr = "اللغة العربية", nameEn = "Arabic" }));
-        Guid speech = Id(await PostAsync(ahmed, "/api/v1/catalog/specializations", new { code = "SLP", nameAr = "تخاطب", nameEn = "Speech therapy" }));
+        Guid speech = Id(await PostAsync(ahmed, $"{Api}/specializations", new { code = "SLP", nameAr = "تخاطب", nameEn = "Speech therapy" }));
         return new Defs(math, science, arabic, g1, g2, speech);
     }
 

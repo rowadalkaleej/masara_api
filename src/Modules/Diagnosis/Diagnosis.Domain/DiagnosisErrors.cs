@@ -2,78 +2,34 @@ using SharedKernel;
 
 namespace Diagnosis.Domain;
 
+/// <summary>Error codes of Diagnosis v2 step 1 (backend.md §5).</summary>
 internal static class DiagnosisErrors
 {
     public static readonly Error CategoryNotFound = Error.NotFound("diagnosis.categories.not_found", "The diagnosis category was not found.");
     public static readonly Error CategoryCodeTaken = Error.Conflict("diagnosis.categories.code_taken", "Another category has this code.");
+    public static readonly Error CategoryNameTaken = Error.Conflict("diagnosis.categories.name_taken", "Another category under the same parent has this name.");
+    public static readonly Error CategoryParentNotFound = Error.BadRequest("diagnosis.categories.parent_not_found", "The parent category was not found.");
     public static readonly Error CategoryTooDeep = Error.BadRequest("diagnosis.categories.too_deep", "Categories go at most three levels deep.");
-    public static readonly Error CategoryParentInvalid = Error.BadRequest("diagnosis.categories.parent_invalid", "Choose another parent category.");
-    public static readonly Error CategoryInUse = Error.Conflict("diagnosis.categories.in_use", "The category has sub-categories or diagnoses; deactivate it instead.");
-    public static readonly Error CodeImmutable = Error.Conflict("diagnosis.definitions.code_immutable", "A code cannot change once saved.");
+    public static readonly Error CategoryMoveCycle = Error.BadRequest("diagnosis.categories.move_cycle", "A category cannot move under itself or one of its sub-categories.");
+    public static readonly Error CategoryParentInactive = Error.BadRequest("diagnosis.categories.inactive_parent", "Choose an active parent category.");
+    public static readonly Error CategoryOrderInvalid = Error.BadRequest("diagnosis.categories.order_invalid", "Send every sub-category of the parent once.");
+
+    public static readonly Error CategoryInUse = Error.Conflict("diagnosis.categories.in_use",
+        "The category has sub-categories, diagnoses or other records. Delete or move them first, then delete the category.");
+
     public static readonly Error DiagnosisNotFound = Error.NotFound("diagnosis.diagnoses.not_found", "The diagnosis was not found.");
     public static readonly Error DiagnosisCodeTaken = Error.Conflict("diagnosis.diagnoses.code_taken", "Another diagnosis has this code.");
-    public static readonly Error DiagnosisInUse = Error.Conflict("diagnosis.diagnoses.in_use", "Students have this diagnosis; deactivate it instead.");
-    public static readonly Error ChildInUse = Error.Conflict("diagnosis.diagnoses.child_in_use", "A sub-type, level, field or option used by a student can only be deactivated.");
-    public static readonly Error DefinitionInvalid = Error.BadRequest("diagnosis.diagnoses.invalid", "Check the codes, sub-types, scales and report fields.");
-    public static readonly Error CategoryInactive = Error.BadRequest("diagnosis.diagnoses.category_inactive", "Choose an active category.");
-    public static readonly Error MetricDuplicate = Error.Conflict("diagnosis.metrics.duplicate", "A metric appears twice in the list.");
-    public static readonly Error MetricSkillInvalid = Error.BadRequest("diagnosis.metrics.skill_invalid", "Choose an active skill of the bank.");
-    public static readonly Error MetricScaleInvalid = Error.BadRequest("diagnosis.metrics.measure_invalid", "A rated metric (0–10) has no unit or target; a quantity needs both a unit and a target.");
-    public static readonly Error DisciplineMissing = Error.BadRequest("diagnosis.metrics.discipline_missing", "Choose a discipline: the metric's domain has no default discipline.");
-    public static readonly Error DisciplineNotFound = Error.NotFound("diagnosis.disciplines.not_found", "The discipline was not found.");
-    public static readonly Error DisciplineCodeTaken = Error.Conflict("diagnosis.disciplines.code_taken", "Another discipline has this code.");
-    public static readonly Error DisciplineInvalid = Error.BadRequest("diagnosis.disciplines.invalid", "Give a code and the Arabic and English names.");
-    public static readonly Error DisciplineInUse = Error.Conflict("diagnosis.disciplines.in_use", "The discipline is used; deactivate it instead.");
-    public static readonly Error SubjectInvalid = Error.BadRequest("diagnosis.subjects.invalid", "Choose a subject of the subject list.");
-    public static readonly Error YearInvalid = Error.BadRequest("diagnosis.years.invalid", "Choose an academic year of the calendar.");
-    public static readonly Error DisciplineInactive = Error.BadRequest("diagnosis.disciplines.inactive", "Choose an active discipline.");
-    public static readonly Error TypeNotFound = Error.NotFound("diagnosis.evaluation_types.not_found", "The evaluation type was not found.");
-    public static readonly Error TypeCodeTaken = Error.Conflict("diagnosis.evaluation_types.code_taken", "Another evaluation type has this code.");
-    public static readonly Error TypeInvalid = Error.BadRequest("diagnosis.evaluation_types.invalid", "Give a code, the Arabic and English names, and the purpose Initial, Review or Other.");
-    public static readonly Error TypeInUse = Error.Conflict("diagnosis.evaluation_types.in_use", "Evaluations use this type; deactivate it instead.");
-    public static readonly Error PurposeImmutable = Error.Conflict("diagnosis.evaluation_types.purpose_immutable", "A type's purpose cannot change once saved.");
-    public static readonly Error PurposeTaken = Error.Conflict("diagnosis.evaluation_types.purpose_taken", "Another active type already has the Initial or Review purpose; deactivate it first.");
-    public static readonly Error RatingInvalid = Error.BadRequest("diagnosis.rating.invalid", "Give a meaning in Arabic and English for every number from 0 to 10.");
-    public static readonly Error WeakBelowSchoolWideOnly = Error.Forbidden("diagnosis.rating.school_wide_only",
-        "Only someone with school-wide approval rights can change the default weak-point line.");
-    public static readonly Error WeakBelowInvalid = Error.BadRequest("diagnosis.rating.weak_below_invalid", "The weak-point line is a number from 1 to 10.");
-    public static readonly Error DomainInvalid = Error.BadRequest("diagnosis.domains.invalid", "Choose an active Catalog domain and an active discipline.");
-    public static readonly Error MetricInvalid = Error.BadRequest("diagnosis.metrics.invalid", "Check the discipline, respondent and heading of each metric.");
-    public static readonly Error StudentNotFound = Error.NotFound("diagnosis.students.not_found", "The student was not found.");
-    public static readonly Error MemberNotFound = Error.NotFound("diagnosis.care_team.not_found", "The care team member was not found.");
-    public static readonly Error MemberInvalid = Error.BadRequest("diagnosis.care_team.member_invalid", "Choose a staff member of the student's branch.");
-    public static readonly Error MemberDuplicate = Error.Conflict("diagnosis.care_team.duplicate", "This person already has this discipline on the care team.");
-    public static readonly Error NoEnrolment = Error.Conflict("diagnosis.care_team.no_enrolment", "The student has no current enrolment.");
-    public static readonly Error RecordNotFound = Error.NotFound("diagnosis.records.not_found", "The student's diagnosis was not found.");
-    public static readonly Error RecordDuplicate = Error.Conflict("diagnosis.records.duplicate", "The student already has this diagnosis open.");
-    public static readonly Error RecordInvalid = Error.BadRequest("diagnosis.records.invalid", "Check the diagnosis details: sub-types, severity, report fields or links.");
-    public static readonly Error StatusMove = Error.Conflict("diagnosis.records.status_move", "The diagnosis cannot move to this status.");
-    public static readonly Error ConfirmIncomplete = Error.Conflict("diagnosis.records.confirm_incomplete", "To confirm, give the diagnosis date, the required severity and report fields, and attach the report.");
-    public static readonly Error ReasonRequired = Error.BadRequest("diagnosis.records.reason_required", "Give a reason.");
-    public static readonly Error SuggestOnly = Error.Forbidden("diagnosis.records.suggest_only", "You may record a suspected diagnosis only.");
-    public static readonly Error PrimaryNotConfirmed = Error.Conflict("diagnosis.records.primary_not_confirmed", "Only a confirmed diagnosis can be primary.");
-    public static readonly Error RecordLocked = Error.Conflict("diagnosis.records.locked", "A diagnosis that was ruled out or no longer applies cannot change.");
-    public static readonly Error FileType = Error.BadRequest("diagnosis.attachments.file_type", "The file must be a PDF, JPEG or PNG.");
-    public static readonly Error FileTooLarge = Error.BadRequest("diagnosis.attachments.file_too_large", "The file is larger than allowed.");
-    public static readonly Error AttachmentNotFound = Error.NotFound("diagnosis.attachments.not_found", "The attachment was not found.");
-    public static readonly Error AttachmentKind = Error.BadRequest("diagnosis.attachments.kind", "Choose the kind of attachment.");
-    public static readonly Error NoorCategoryInvalid = Error.BadRequest("diagnosis.profile.noor_invalid", "Choose an active Noor category.");
-    public static readonly Error EvaluationNotFound = Error.NotFound("diagnosis.evaluations.not_found", "The evaluation was not found.");
-    public static readonly Error EvaluationOpen = Error.Conflict("diagnosis.evaluations.open", "The student already has an open evaluation.");
-    public static readonly Error EvaluationTypeInvalid = Error.BadRequest("diagnosis.evaluations.type_invalid", "Choose an active evaluation type; a type that is not Initial needs an approved evaluation before.");
-    public static readonly Error EvaluationLocked = Error.Conflict("diagnosis.evaluations.locked", "The evaluation is approved or cancelled and cannot change.");
-    public static readonly Error EvaluationEmpty = Error.Conflict("diagnosis.evaluations.empty", "There are no metrics to evaluate: add core metrics or metrics to the student's diagnoses.");
-    public static readonly Error SectionNotFound = Error.NotFound("diagnosis.evaluations.section_not_found", "The section was not found.");
-    public static readonly Error ItemNotFound = Error.NotFound("diagnosis.evaluations.item_not_found", "The item was not found.");
-    public static readonly Error ItemDuplicate = Error.Conflict("diagnosis.evaluations.item_duplicate", "The metric is already in the evaluation.");
-    public static readonly Error SectionSubmitted = Error.Conflict("diagnosis.evaluations.section_submitted", "The section is submitted; the supervisor can return it.");
-    public static readonly Error SectionNotSubmitted = Error.Conflict("diagnosis.evaluations.section_not_submitted", "Only a submitted section can be returned.");
-    public static readonly Error SectionIncomplete = Error.Conflict("diagnosis.evaluations.section_incomplete", "Answer every required item first.");
-    public static readonly Error AnswerInvalid = Error.BadRequest("diagnosis.evaluations.answer_invalid", "A score is a number from 0 to 10; a quantity needs a number.");
-    public static readonly Error NotAssignee = Error.Forbidden("diagnosis.evaluations.not_assignee", "Only the section's assignee or the supervisor may fill it.");
-    public static readonly Error NotSubmitted = Error.Conflict("diagnosis.evaluations.not_submitted", "Every section must be submitted first.");
-    public static readonly Error DecisionsMissing = Error.Conflict("diagnosis.evaluations.decisions_missing", "Decide every weak point first.");
-    public static readonly Error DecisionInvalid = Error.BadRequest("diagnosis.evaluations.decision_invalid", "Decisions are AddToIep, Monitor or NoAction, on weak points only.");
-    public static readonly Error VisibilityInvalid = Error.BadRequest("diagnosis.evaluations.visibility_invalid", "Choose None, Summary or SummaryAndPoints.");
-    public static readonly Error QuestionnaireClosed = Error.Conflict("diagnosis.evaluations.questionnaire_closed", "The questionnaire is closed.");
+    public static readonly Error DiagnosisNameTaken = Error.Conflict("diagnosis.diagnoses.name_taken", "Another diagnosis has this name.");
+    public static readonly Error DiagnosisCategoryNotFound = Error.BadRequest("diagnosis.diagnoses.category_not_found", "The category was not found.");
+    public static readonly Error DiagnosisCategoryInactive = Error.BadRequest("diagnosis.diagnoses.category_inactive", "Choose an active category.");
+    public static readonly Error DiagnosisStatusMove = Error.Conflict("diagnosis.diagnoses.status_move", "The diagnosis cannot move to this status.");
+    public static readonly Error DiagnosisOrderInvalid = Error.BadRequest("diagnosis.diagnoses.order_invalid", "Send every diagnosis of the category once.");
+
+    public static readonly Error DiagnosisInUse = Error.Conflict("diagnosis.diagnoses.in_use",
+        "The diagnosis is used by other records. Delete or change them first, then delete the diagnosis.");
+
+    public static readonly Error ClassificationDuplicate = Error.Conflict("diagnosis.classifications.duplicate",
+        "The same system and standard code appear twice.");
+
+    public static readonly Error ClassificationNotFound = Error.BadRequest("diagnosis.classifications.not_found", "A classification sent back with an id does not belong to this diagnosis.");
 }

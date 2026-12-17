@@ -2,156 +2,277 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
-using Npgsql;
+using Integration.Tests.Students;
 
 namespace Integration.Tests.Diagnosis;
 
-/// <summary>Diagnosis plan A2: categories and diagnoses in dedicated tables, and the move from the Catalog.</summary>
+/// <summary>Diagnosis v2 step 1: the category tree (C1–C4), diagnoses with their classifications (D2, D5, O6) and the
+/// links Education keeps to them (O2, O3).</summary>
 public sealed class DiagnosisDefinitionTests(ApiFactory factory) : AcceptanceBase(factory)
 {
-    internal const string Dx = "/api/v1/diagnosis";
+    private const string Api = "/api/v1/diagnosis";
+    private const string Edu = "/api/v1/education";
 
-    internal static async Task<JsonElement> PostAsync(HttpClient client, string path, object body, HttpStatusCode expected = HttpStatusCode.Created)
+    private static Task<JsonElement> Send(HttpClient client, HttpMethod method, string url, object? body, HttpStatusCode expected) =>
+        SchoolWorld.SendAsync(client, method, url, body, expected);
+
+    private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
+
+    private static async Task<Guid> CategoryAsync(HttpClient c, string code, Guid? parentId = null) =>
+        Id(await Send(c, HttpMethod.Post, $"{Api}/categories", new { code, nameAr = $"فئة {code}", nameEn = $"Category {code}", parentId }, HttpStatusCode.Created));
+
+    private static object Icd(string standardCode, Guid? id = null) =>
+        new { id, system = "ICD10", standardCode, version = "2019", officialName = $"Official {standardCode}", referenceUrl = "https://icd.who.int/browse10" };
+
+    private static object DiagnosisBody(string code, Guid categoryId, params object[] classifications) => new
     {
-        HttpResponseMessage response = await client.PostAsJsonAsync(TestApi.Url($"{Dx}/{path}"), body);
-        Assert.True(response.StatusCode == expected, $"{path}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return response.StatusCode == HttpStatusCode.NoContent ? default : await response.ReadAsync<JsonElement>();
+        code, categoryId, nameAr = $"تشخيص {code}", nameEn = $"Diagnosis {code}", abbreviation = code, nature = "Clinical", classifications,
+    };
+
+    private static async Task<Guid> ActiveDiagnosisAsync(HttpClient c, string code, Guid categoryId)
+    {
+        Guid id = Id(await Send(c, HttpMethod.Post, $"{Api}/diagnoses", DiagnosisBody(code, categoryId), HttpStatusCode.Created));
+        await Send(c, HttpMethod.Post, $"{Api}/diagnoses/{id}/activate", null, HttpStatusCode.OK);
+        return id;
     }
 
-    internal static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
+    private static string[] Kinds(JsonElement problem) =>
+        [.. problem.GetProperty("usage").EnumerateArray().Select(u => u.GetProperty("kind").GetString()!)];
 
-    /// <summary>A category and an active diagnosis with a severity scale, a sub-type and a number field (per ear).</summary>
-    internal static async Task<JsonElement> DiagnosisAsync(HttpClient client, string code, string? categoryCode = null)
+    [Fact]
+    public async Task Categories_FormATreeOfThreeLevels_AndAFourthIsRefused()
     {
-        JsonElement category = await PostAsync(client, "categories", new { code = categoryCode ?? code + "-CAT", nameAr = "فئة " + code, nameEn = "Category " + code });
-        return await PostAsync(client, "diagnoses", new
-        {
-            code, nameAr = "تشخيص " + code, nameEn = "Diagnosis " + code, categoryId = Id(category),
-            codes = new[] { new { system = "ICD11", code = "6A02" } },
-            subtypes = new[] { new { code = "TYPE-A", nameAr = "نوع أ", nameEn = "Type A" } },
-            scales = new[]
-            {
-                new
-                {
-                    code = "SEV", nameAr = "الشدة", nameEn = "Severity", required = true, minValue = 1, maxValue = 3,
-                    levels = new[] { new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", from = 1, to = 1 }, new { code = "SEVERE", nameAr = "شديد", nameEn = "Severe", from = 2, to = 3 } },
-                },
-            },
-            fields = new object[]
-            {
-                new { code = "IQ", nameAr = "معامل الذكاء", nameEn = "IQ", kind = "Number", min = 0, max = 200, required = true },
-                new { code = "DB", nameAr = "درجة الفقد", nameEn = "Hearing loss", kind = "Number", unit = "dB", perSide = "Ear" },
-            },
-        });
+        using HttpClient ahmed = await AhmedAsync();
+        Guid top = await CategoryAsync(ahmed, "DEV");
+        Guid mid = await CategoryAsync(ahmed, "NDD", top);
+        Guid leaf = await CategoryAsync(ahmed, "AUT", mid);
+
+        JsonElement problem = await Send(ahmed, HttpMethod.Post, $"{Api}/categories",
+            new { code = "DEEP", nameAr = "عميق", nameEn = "Deep", parentId = leaf }, HttpStatusCode.BadRequest);
+        Assert.Equal("diagnosis.categories.too_deep", problem.GetProperty("code").GetString());
+
+        // The same code again, or the same name under the same parent, is refused.
+        Assert.Equal("diagnosis.categories.code_taken", (await Send(ahmed, HttpMethod.Post, $"{Api}/categories",
+            new { code = "DEV", nameAr = "أخرى", nameEn = "Other" }, HttpStatusCode.Conflict)).GetProperty("code").GetString());
+        Assert.Equal("diagnosis.categories.name_taken", (await Send(ahmed, HttpMethod.Post, $"{Api}/categories",
+            new { code = "DEV2", nameAr = "فئة DEV", nameEn = "Another" }, HttpStatusCode.Conflict)).GetProperty("code").GetString());
+
+        JsonElement tree = await Send(ahmed, HttpMethod.Get, $"{Api}/categories/tree", null, HttpStatusCode.OK);
+        JsonElement root = tree.EnumerateArray().Single();
+        Assert.Equal("DEV", root.GetProperty("code").GetString());
+        Assert.Equal(3, root.GetProperty("children")[0].GetProperty("children")[0].GetProperty("level").GetInt32());
+
+        // A move under its own descendant is a cycle; a move that would make a fourth level is too deep.
+        Assert.Equal("diagnosis.categories.move_cycle", (await Send(ahmed, HttpMethod.Post, $"{Api}/categories/{top}/move",
+            new { parentId = leaf }, HttpStatusCode.BadRequest)).GetProperty("code").GetString());
+        Guid other = await CategoryAsync(ahmed, "SEN");
+        Guid otherChild = await CategoryAsync(ahmed, "VIS", other);
+        Assert.Equal("diagnosis.categories.too_deep", (await Send(ahmed, HttpMethod.Post, $"{Api}/categories/{mid}/move",
+            new { parentId = otherChild }, HttpStatusCode.BadRequest)).GetProperty("code").GetString());
+
+        // Moving the middle level to the top lifts its child to level 2.
+        JsonElement moved = await Send(ahmed, HttpMethod.Post, $"{Api}/categories/{mid}/move", new { parentId = (Guid?)null }, HttpStatusCode.OK);
+        Assert.Equal(1, moved.GetProperty("level").GetInt32());
+        Assert.Equal(2, (await Send(ahmed, HttpMethod.Get, $"{Api}/categories/{leaf}", null, HttpStatusCode.OK)).GetProperty("level").GetInt32());
     }
 
     [Fact]
-    public async Task Categories_FormATreeOfThreeLevels_AndRefuseCycles()
+    public async Task ACategory_IsDeletedOnlyWhenEmpty_AndTheRefusalListsWhatIsInIt()
     {
         using HttpClient ahmed = await AhmedAsync();
-        Guid root = Id(await PostAsync(ahmed, "categories", new { code = "NDD", nameAr = "النمائية", nameEn = "Neurodevelopmental" }));
-        Guid child = Id(await PostAsync(ahmed, "categories", new { code = "ASD-CAT", nameAr = "طيف", nameEn = "Autism spectrum", parentId = root }));
-        Guid grandchild = Id(await PostAsync(ahmed, "categories", new { code = "ASD-SUB", nameAr = "فرعي", nameEn = "Sub", parentId = child }));
-        await PostAsync(ahmed, "categories", new { code = "TOO-DEEP", nameAr = "عميق", nameEn = "Deep", parentId = grandchild }, HttpStatusCode.BadRequest);
+        Guid top = await CategoryAsync(ahmed, "DEV");
+        Guid child = await CategoryAsync(ahmed, "NDD", top);
+        Guid dx = Id(await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses", DiagnosisBody("AUT", child), HttpStatusCode.Created));
 
-        HttpResponseMessage cycle = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/categories/{root}"), new { code = "NDD", nameAr = "النمائية", nameEn = "Neurodevelopmental", parentId = child });
-        Assert.Equal(HttpStatusCode.BadRequest, cycle.StatusCode);
-        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/categories/{root}"), new { code = "OTHER", nameAr = "س", nameEn = "X" });
-        Assert.Equal(HttpStatusCode.Conflict, recode.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await ahmed.DeleteAsync(TestApi.Url($"{Dx}/categories/{root}"))).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"{Dx}/categories/{grandchild}"))).StatusCode);
+        JsonElement problem = await Send(ahmed, HttpMethod.Delete, $"{Api}/categories/{top}", null, HttpStatusCode.Conflict);
+        Assert.Equal("diagnosis.categories.in_use", problem.GetProperty("code").GetString());
+        Assert.Equal(["diagnosis.subcategories"], Kinds(problem));
+        Assert.Equal(["diagnosis.diagnoses"], Kinds(await Send(ahmed, HttpMethod.Delete, $"{Api}/categories/{child}", null, HttpStatusCode.Conflict)));
+
+        await Send(ahmed, HttpMethod.Delete, $"{Api}/diagnoses/{dx}", null, HttpStatusCode.NoContent);
+        await Send(ahmed, HttpMethod.Delete, $"{Api}/categories/{child}", null, HttpStatusCode.NoContent);
+        await Send(ahmed, HttpMethod.Delete, $"{Api}/categories/{top}", null, HttpStatusCode.NoContent);
+        Assert.Empty((await Send(ahmed, HttpMethod.Get, $"{Api}/categories/tree", null, HttpStatusCode.OK)).EnumerateArray());
     }
 
     [Fact]
-    public async Task Diagnoses_KeepChildIds_OnUpdate_AndCodesAreImmutable()
+    public async Task ADiagnosis_StartsAsDraft_GetsGeneratedClassificationCodes_AndIsActivatedByTheSupervisorRole()
     {
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement created = await DiagnosisAsync(ahmed, "ASD");
+        Guid cat = await CategoryAsync(ahmed, "NDD");
+
+        JsonElement created = await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses",
+            DiagnosisBody("AUT", cat, Icd("F84.0"), new { system = "DSM5TR", standardCode = "299.00", officialName = "Autism spectrum disorder" }),
+            HttpStatusCode.Created);
         Guid id = Id(created);
-        Guid subtype = created.GetProperty("subtypes")[0].GetProperty("id").GetGuid();
-        Guid level = created.GetProperty("scales")[0].GetProperty("levels")[0].GetProperty("id").GetGuid();
-        Assert.Equal("6A02", created.GetProperty("codes")[0].GetProperty("code").GetString());
+        Assert.Equal("Draft", created.GetProperty("status").GetString());
+        JsonElement[] cls = [.. created.GetProperty("classifications").EnumerateArray()];
+        Assert.Equal(2, cls.Length);
+        Assert.All(cls, c => Assert.Matches("^CLS-[0-9]{6}$", c.GetProperty("code").GetString()));
+        Assert.Equal("NDD", created.GetProperty("categoryPath")[0].GetProperty("code").GetString());
 
-        // Sent back by code only: the ids stay.
-        HttpResponseMessage updated = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/diagnoses/{id}"), new
-        {
-            code = "ASD", nameAr = "اضطراب طيف التوحد", nameEn = "Autism", categoryId = created.GetProperty("categoryId").GetGuid(),
-            subtypes = new[] { new { code = "TYPE-A", nameAr = "نوع أ", nameEn = "Type A (renamed)" } },
-            scales = new[]
-            {
-                new { code = "SEV", nameAr = "الشدة", nameEn = "Severity", minValue = 1, maxValue = 3, levels = new[] { new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", from = 1, to = 1 } } },
-            },
-        });
-        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        JsonElement after = await updated.ReadAsync<JsonElement>();
-        Assert.Equal(subtype, after.GetProperty("subtypes")[0].GetProperty("id").GetGuid());
-        Assert.Equal(level, after.GetProperty("scales")[0].GetProperty("levels")[0].GetProperty("id").GetGuid());
-        Assert.Equal(JsonValueKind.Null, after.GetProperty("reviewedAt").ValueKind);
+        // A Draft diagnosis is not offered in pickers.
+        Assert.Empty((await Send(ahmed, HttpMethod.Get, $"{Api}/diagnoses/lookup", null, HttpStatusCode.OK)).EnumerateArray());
 
-        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Dx}/diagnoses/{id}"),
-            new { code = "AUT", nameAr = "س", nameEn = "X", categoryId = created.GetProperty("categoryId").GetGuid() });
-        Assert.Equal(HttpStatusCode.Conflict, recode.StatusCode);
+        // Updating keeps a classification sent back with its id (and its code) and replaces the rest.
+        Guid keptId = Id(cls[0]);
+        string keptCode = cls[0].GetProperty("code").GetString()!;
+        JsonElement updated = await Send(ahmed, HttpMethod.Put, $"{Api}/diagnoses/{id}",
+            DiagnosisBody("AUT", cat, Icd("F84.0", keptId), Icd("F84.1")), HttpStatusCode.OK);
+        JsonElement[] after = [.. updated.GetProperty("classifications").EnumerateArray()];
+        Assert.Equal(2, after.Length);
+        Assert.Equal(keptCode, after.Single(c => Id(c) == keptId).GetProperty("code").GetString());
+        Assert.DoesNotContain(after, c => c.GetProperty("standardCode").GetString() == "299.00");
 
-        // A choice field needs options; a number field must not have them.
-        await PostAsync(ahmed, "diagnoses", new
-        {
-            code = "BAD", nameAr = "س", nameEn = "X", categoryId = created.GetProperty("categoryId").GetGuid(),
-            fields = new[] { new { code = "PICK", nameAr = "اختيار", nameEn = "Pick", kind = "Choice" } },
-        }, HttpStatusCode.BadRequest);
+        // The same system and standard code twice, and a reference that is not https, are refused.
+        await Send(ahmed, HttpMethod.Put, $"{Api}/diagnoses/{id}", DiagnosisBody("AUT", cat, Icd("F84.0"), Icd("F84.0")), HttpStatusCode.Conflict);
+        await Send(ahmed, HttpMethod.Put, $"{Api}/diagnoses/{id}", DiagnosisBody("AUT", cat,
+            new { system = "ICD10", standardCode = "F84.0", officialName = "x", referenceUrl = "http://insecure.example" }), HttpStatusCode.BadRequest);
+        await Send(ahmed, HttpMethod.Put, $"{Api}/diagnoses/{id}", DiagnosisBody("AUT", cat,
+            new { system = "Other", standardCode = "X1", officialName = "x" }), HttpStatusCode.BadRequest);
 
-        JsonElement reviewed = await PostAsync(ahmed, $"diagnoses/{id}/review", new { }, HttpStatusCode.OK);
-        Assert.NotEqual(JsonValueKind.Null, reviewed.GetProperty("reviewedAt").ValueKind);
-        JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Dx}/diagnoses?search=autism"))).ReadAsync<JsonElement>();
-        Assert.Equal(1, list.GetProperty("totalCount").GetInt32());
+        // Activated, it shows in the lookup; deactivated, it leaves it again.
+        JsonElement active = await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses/{id}/activate", null, HttpStatusCode.OK);
+        Assert.Equal("Active", active.GetProperty("status").GetString());
+        Assert.Single((await Send(ahmed, HttpMethod.Get, $"{Api}/diagnoses/lookup?search=aut", null, HttpStatusCode.OK)).EnumerateArray());
+        await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses/{id}/deactivate", null, HttpStatusCode.OK);
+        Assert.Empty((await Send(ahmed, HttpMethod.Get, $"{Api}/diagnoses/lookup", null, HttpStatusCode.OK)).EnumerateArray());
+
+        // The list filters by status and by a category including its sub-categories.
+        JsonElement page = await Send(ahmed, HttpMethod.Get, $"{Api}/diagnoses?status=Inactive&categoryId={cat}", null, HttpStatusCode.OK);
+        Assert.Equal("AUT", page.GetProperty("items").EnumerateArray().Single().GetProperty("code").GetString());
     }
 
     [Fact]
-    public async Task BranchManager_ReadsDiagnoses_ButCannotDefineThem()
+    public async Task ADiagnosis_InAnInactiveCategory_CannotBeActivated()
     {
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement created = await DiagnosisAsync(ahmed, "ADHD");
-        using HttpClient sara = await SaraAsync();
-        Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Dx}/diagnoses/{Id(created)}"))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsJsonAsync(TestApi.Url($"{Dx}/categories"), new { code = "X1", nameAr = "س", nameEn = "X" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsync(TestApi.Url($"{Dx}/diagnoses/{Id(created)}/review"), null)).StatusCode);
+        Guid top = await CategoryAsync(ahmed, "DEV");
+        Guid child = await CategoryAsync(ahmed, "NDD", top);
+        Guid dx = Id(await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses", DiagnosisBody("AUT", child), HttpStatusCode.Created));
+
+        await Send(ahmed, HttpMethod.Post, $"{Api}/categories/{top}/status", new { active = false }, HttpStatusCode.OK);
+
+        Assert.Equal("diagnosis.diagnoses.category_inactive", (await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses/{dx}/activate", null,
+            HttpStatusCode.BadRequest)).GetProperty("code").GetString());
     }
 
     [Fact]
-    public async Task SeverityScales_AreNumberRanges_WithBandsInside()
+    public async Task AStaleIfMatch_IsAConflict()
     {
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement created = await DiagnosisAsync(ahmed, "ASD");
-        JsonElement scale = created.GetProperty("scales")[0];
-        Assert.Equal(1, scale.GetProperty("minValue").GetInt32());
-        Assert.Equal(3, scale.GetProperty("maxValue").GetInt32());
-        Assert.Equal(2, scale.GetProperty("levels")[1].GetProperty("from").GetInt32());
-        Guid category = created.GetProperty("categoryId").GetGuid();
+        Guid cat = await CategoryAsync(ahmed, "NDD");
 
-        // A band outside the range, overlapping bands and an empty range are refused.
-        foreach (object bad in new object[]
+        HttpResponseMessage read = await ahmed.GetAsync(TestApi.Url($"{Api}/categories/{cat}"));
+        string etag = read.Headers.ETag!.Tag;
+        using HttpRequestMessage first = new(HttpMethod.Put, TestApi.Url($"{Api}/categories/{cat}"))
         {
-            new { code = "S", nameAr = "س", nameEn = "S", minValue = 1, maxValue = 3, levels = new[] { new { code = "A", nameAr = "أ", nameEn = "A", from = 2, to = 4 } } },
-            new
-            {
-                code = "S", nameAr = "س", nameEn = "S", minValue = 1, maxValue = 5,
-                levels = new[] { new { code = "A", nameAr = "أ", nameEn = "A", from = 1, to = 3 }, new { code = "B", nameAr = "ب", nameEn = "B", from = 3, to = 5 } },
-            },
-            new { code = "S", nameAr = "س", nameEn = "S", minValue = 4, maxValue = 4, levels = Array.Empty<object>() },
-        })
+            Content = JsonContent.Create(new { nameAr = "اسم", nameEn = "Name" }),
+        };
+        first.Headers.TryAddWithoutValidation("If-Match", etag);
+        Assert.Equal(HttpStatusCode.OK, (await ahmed.SendAsync(first)).StatusCode);
+
+        using HttpRequestMessage stale = new(HttpMethod.Put, TestApi.Url($"{Api}/categories/{cat}"))
         {
-            await PostAsync(ahmed, "diagnoses", new { code = "BAD", nameAr = "س", nameEn = "X", categoryId = category, scales = new[] { bad } }, HttpStatusCode.BadRequest);
-        }
+            Content = JsonContent.Create(new { nameAr = "اسم آخر", nameEn = "Other name" }),
+        };
+        stale.Headers.TryAddWithoutValidation("If-Match", etag);
+        HttpResponseMessage response = await ahmed.SendAsync(stale);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
-    private static async Task ExecAsync(NpgsqlConnection connection, string sql)
+    [Fact]
+    public async Task Staff_ReadTheDefinitions_ButOnlyTheSupervisorRoleEditsThem()
     {
-        await using NpgsqlCommand command = new(sql, connection);
-        await command.ExecuteNonQueryAsync();
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid cat = await CategoryAsync(ahmed, "NDD");
+        using HttpClient noura = await w.NouraAsync(Factory, Riyadh);
+
+        await Send(noura, HttpMethod.Get, $"{Api}/categories/tree", null, HttpStatusCode.OK);
+        await Send(noura, HttpMethod.Get, $"{Api}/diagnoses", null, HttpStatusCode.OK);
+        await Send(noura, HttpMethod.Post, $"{Api}/categories", new { code = "X", nameAr = "س", nameEn = "X" }, HttpStatusCode.Forbidden);
+        await Send(noura, HttpMethod.Post, $"{Api}/diagnoses", DiagnosisBody("AUT", cat), HttpStatusCode.Forbidden);
+        await Send(noura, HttpMethod.Delete, $"{Api}/categories/{cat}", null, HttpStatusCode.Forbidden);
+
+        using HttpClient anonymous = Factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(TestApi.Url($"{Api}/categories/tree"))).StatusCode);
     }
 
-    private static async Task<long> ScalarAsync(NpgsqlConnection connection, string sql)
+    [Fact]
+    public async Task Teachers_AreLinkedToActiveDiagnoses_AndTheLinkBlocksDeletingTheDiagnosis()
     {
-        await using NpgsqlCommand command = new(sql, connection);
-        return (long)(await command.ExecuteScalarAsync())!;
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid cat = await CategoryAsync(ahmed, "NDD");
+        Guid autism = await ActiveDiagnosisAsync(ahmed, "AUT", cat);
+        Guid draft = Id(await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses", DiagnosisBody("ADHD", cat), HttpStatusCode.Created));
+        string url = $"{Edu}/branches/{Riyadh}/teachers/{w.Noura}/specialization";
+        object Spec(params Guid[] diagnosisIds) => new { subjectIds = new[] { w.Math }, gradeIds = new[] { w.G1 }, diagnosisIds };
+
+        // A Draft diagnosis cannot be picked.
+        JsonElement problem = await Send(ahmed, HttpMethod.Put, url, Spec(draft), HttpStatusCode.Conflict);
+        Assert.Equal("education.teachers.diagnosis_invalid", problem.GetProperty("code").GetString());
+
+        JsonElement teacher = await Send(ahmed, HttpMethod.Put, url, Spec(autism), HttpStatusCode.OK);
+        Assert.Equal("AUT", teacher.GetProperty("diagnoses").EnumerateArray().Single().GetProperty("code").GetString());
+
+        // The list filters by diagnosis.
+        JsonElement list = await Send(ahmed, HttpMethod.Get, $"{Edu}/branches/{Riyadh}/teachers?diagnosisId={autism}", null, HttpStatusCode.OK);
+        Assert.Equal(w.Noura, list.GetProperty("items").EnumerateArray().Single().GetProperty("userId").GetGuid());
+        Assert.Empty((await Send(ahmed, HttpMethod.Get, $"{Edu}/branches/{Riyadh}/teachers?diagnosisId={draft}", null, HttpStatusCode.OK))
+            .GetProperty("items").EnumerateArray());
+
+        // Diagnosis asks Education for the usage and refuses the delete.
+        JsonElement usage = await Send(ahmed, HttpMethod.Get, $"{Api}/diagnoses/{autism}/usage", null, HttpStatusCode.OK);
+        Assert.Contains(usage.EnumerateArray(), u => u.GetProperty("count").GetInt32() == 1);
+        await Send(ahmed, HttpMethod.Delete, $"{Api}/diagnoses/{autism}", null, HttpStatusCode.Conflict);
+
+        // A kept link stays valid after the diagnosis is deactivated.
+        await Send(ahmed, HttpMethod.Post, $"{Api}/diagnoses/{autism}/deactivate", null, HttpStatusCode.OK);
+        await Send(ahmed, HttpMethod.Put, url, Spec(autism), HttpStatusCode.OK);
+
+        // Removing the link frees the diagnosis.
+        await Send(ahmed, HttpMethod.Put, url, Spec(), HttpStatusCode.OK);
+        await Send(ahmed, HttpMethod.Delete, $"{Api}/diagnoses/{autism}", null, HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task GroupsAndProgrammes_UseDiagnosisCategories_AndTheCategoryCannotBeDeletedWhileUsed()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid cat = await CategoryAsync(ahmed, "NDD");
+        Guid closed = await CategoryAsync(ahmed, "OLD");
+        await Send(ahmed, HttpMethod.Post, $"{Api}/categories/{closed}/status", new { active = false }, HttpStatusCode.OK);
+
+        // A group names the category; an unknown or inactive one is refused.
+        Guid group = Id(await Send(ahmed, HttpMethod.Post, $"{Edu}/branches/{Riyadh}/groups",
+            new { academicYearId = w.Year, code = "1C", nameAr = "الأول ج", nameEn = "1C", gradeId = w.G1, diagnosisCategoryIds = new[] { cat } },
+            HttpStatusCode.Created));
+        JsonElement details = await Send(ahmed, HttpMethod.Get, $"{Edu}/branches/{Riyadh}/groups/{group}", null, HttpStatusCode.OK);
+        Assert.Equal(cat, details.GetProperty("diagnosisCategoryIds").EnumerateArray().Single().GetGuid());
+        await Send(ahmed, HttpMethod.Post, $"{Edu}/branches/{Riyadh}/groups",
+            new { academicYearId = w.Year, code = "1D", nameAr = "الأول د", nameEn = "1D", gradeId = w.G1, diagnosisCategoryIds = new[] { closed } },
+            HttpStatusCode.BadRequest);
+        await Send(ahmed, HttpMethod.Post, $"{Edu}/branches/{Riyadh}/groups",
+            new { academicYearId = w.Year, code = "1E", nameAr = "الأول هـ", nameEn = "1E", gradeId = w.G1, diagnosisCategoryIds = new[] { Guid.NewGuid() } },
+            HttpStatusCode.BadRequest);
+
+        // A programme links to categories and specialisations.
+        Guid speech = Id(await Send(ahmed, HttpMethod.Post, $"{Edu}/specializations", new { code = "SLP", nameAr = "تخاطب", nameEn = "Speech" }, HttpStatusCode.Created));
+        Guid program = Id(await Send(ahmed, HttpMethod.Post, $"{Edu}/programs",
+            new { code = "AUTP", nameAr = "برنامج التوحد", nameEn = "Autism programme", links = new { diagnosisCategories = new[] { cat }, specializations = new[] { speech } } },
+            HttpStatusCode.Created));
+        JsonElement links = (await Send(ahmed, HttpMethod.Get, $"{Edu}/programs/{program}", null, HttpStatusCode.OK)).GetProperty("links");
+        Assert.Equal(cat, links.GetProperty("diagnosisCategories").EnumerateArray().Single().GetProperty("id").GetGuid());
+        Assert.Equal(speech, links.GetProperty("specializations").EnumerateArray().Single().GetProperty("id").GetGuid());
+
+        // The category is used by both, so it stays.
+        JsonElement problem = await Send(ahmed, HttpMethod.Delete, $"{Api}/categories/{cat}", null, HttpStatusCode.Conflict);
+        Assert.Equal(["education.group.diagnosis_categories", "education.program.diagnosis_categories"], Kinds(problem).Order());
+
+        // The specialisation is used by the programme, so it stays too.
+        await Send(ahmed, HttpMethod.Delete, $"{Edu}/specializations/{speech}", null, HttpStatusCode.Conflict);
     }
 }

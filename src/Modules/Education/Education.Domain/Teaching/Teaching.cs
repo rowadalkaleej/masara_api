@@ -27,11 +27,21 @@ internal sealed class TeacherGrade : IAuditable
     public Guid? AddedBy { get; init; }
 }
 
-/// <summary>A professional specialization from the Catalog (معلم تربية خاصة …); optional.</summary>
+/// <summary>A professional specialization (معلم تربية خاصة …, <c>education.specializations</c>); optional.</summary>
 internal sealed class TeacherSpecialization : IAuditable
 {
     public Guid UserId { get; init; }
     public Guid SpecializationId { get; init; }
+}
+
+/// <summary>A diagnosis a teacher is specialised in (Diagnosis v2 O2): the list the IEP team is picked from later.
+/// The diagnosis lives in the Diagnosis module (checked through the directory, Active only when added).</summary>
+internal sealed class TeacherDiagnosis : IAuditable
+{
+    public Guid UserId { get; init; }
+    public Guid DiagnosisId { get; init; }
+    public DateTimeOffset AddedAt { get; init; }
+    public Guid? AddedBy { get; init; }
 }
 
 internal enum AssignmentKind : short

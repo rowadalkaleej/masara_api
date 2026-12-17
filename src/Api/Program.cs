@@ -23,7 +23,6 @@ Assembly[] moduleAssemblies =
     Assembly.Load("Identity.Infrastructure"),
     Assembly.Load("Organization.Infrastructure"),
     Assembly.Load("Configuration.Infrastructure"),
-    Assembly.Load("Catalog.Infrastructure"),
     Assembly.Load("Education.Infrastructure"),
     Assembly.Load("Students.Infrastructure"),
     Assembly.Load("Diagnosis.Infrastructure"),

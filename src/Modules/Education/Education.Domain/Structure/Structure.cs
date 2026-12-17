@@ -162,9 +162,25 @@ internal sealed class Subject : EducationDefinition
     }
 }
 
+/// <summary>A professional specialization a teacher holds or a programme needs (معلم تربية خاصة …). Moved from the
+/// Catalog in Diagnosis v2 step 1 (O2).</summary>
+internal sealed class Specialization : EducationDefinition
+{
+    private Specialization()
+    {
+    }
+
+    internal static Specialization Create(Guid id, string code, int sequence, DateTimeOffset now, Guid? by)
+    {
+        var specialization = new Specialization();
+        specialization.Init(id, code, sequence, now, by);
+        return specialization;
+    }
+}
+
 /// <summary>
-/// A specialized program (FR-EDU-050). Its stages, grades and subjects are join rows with foreign keys; its Catalog
-/// domains and specializations are join rows checked through the directory (another schema). <see cref="Links"/>
+/// A specialized program (FR-EDU-050). Its stages, grades, subjects and specializations are join rows with foreign
+/// keys; its diagnosis categories are join rows checked through the directory (another schema). <see cref="Links"/>
 /// mirrors all five sets as JSON so the History tab shows link changes as old → new.
 /// </summary>
 internal sealed class Program : EducationDefinition
@@ -189,7 +205,7 @@ internal sealed class Program : EducationDefinition
 
     internal void SetResultLayout(ResultLayout? layout) => ResultLayout = layout;
 
-    /// <summary>Audited mirror of the link rows: <c>{ "domains": [ids…], … }</c>, sorted.</summary>
+    /// <summary>Audited mirror of the link rows: <c>{ "diagnosisCategories": [ids…], … }</c>, sorted.</summary>
     public string Links { get; private set; } = "{}";
 
     internal static Program Create(Guid id, string code, int sequence, DateTimeOffset now, Guid? by)
@@ -238,23 +254,23 @@ internal sealed class ProgramSubject
     public Guid SubjectId { get; init; }
 }
 
-/// <summary>A Catalog developmental domain a program targets (id checked through the directory).</summary>
-internal sealed class ProgramDomain
+/// <summary>A diagnosis category a program serves (O3; id checked through the directory, Diagnosis schema).</summary>
+internal sealed class ProgramDiagnosisCategory
 {
     public Guid ProgramId { get; init; }
-    public Guid DomainId { get; init; }
+    public Guid DiagnosisCategoryId { get; init; }
 }
 
-/// <summary>A Catalog specialization a program needs (id checked through the directory).</summary>
+/// <summary>A specialization a program needs.</summary>
 internal sealed class ProgramSpecialization
 {
     public Guid ProgramId { get; init; }
     public Guid SpecializationId { get; init; }
 }
 
-/// <summary>A Catalog developmental domain a group focuses on (id checked through the directory).</summary>
-internal sealed class GroupDomain
+/// <summary>A diagnosis category a group serves (O3; id checked through the directory, Diagnosis schema).</summary>
+internal sealed class GroupDiagnosisCategory
 {
     public Guid GroupId { get; init; }
-    public Guid DomainId { get; init; }
+    public Guid DiagnosisCategoryId { get; init; }
 }

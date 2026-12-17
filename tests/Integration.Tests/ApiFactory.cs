@@ -68,7 +68,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         respawner ??= await Respawner.CreateAsync(connection, new RespawnerOptions
         {
             DbAdapter = DbAdapter.Postgres,
-            SchemasToInclude = ["shared", "identity", "organization", "configuration", "catalog", "education", "students", "diagnosis", "notifications"],
+            SchemasToInclude = ["shared", "identity", "organization", "configuration", "education", "students", "diagnosis", "notifications"],
             TablesToIgnore = ["__EFMigrationsHistory"],
         });
         await respawner.ResetAsync(connection);
@@ -87,7 +87,6 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             Assembly.Load("Identity.Infrastructure"),
             Assembly.Load("Organization.Infrastructure"),
             Assembly.Load("Configuration.Infrastructure"),
-            Assembly.Load("Catalog.Infrastructure"),
             Assembly.Load("Education.Infrastructure"),
             Assembly.Load("Students.Infrastructure"),
             Assembly.Load("Diagnosis.Infrastructure"),
@@ -123,7 +122,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("MASARA_SEED_ADMIN_PASSWORD", AdminPassword);
         builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);
         // Tests build their own definitions; StarterSeedTests runs the starter seed explicitly.
-        builder.UseSetting("Seed:CatalogStarter", "false");
+        builder.UseSetting("Seed:DiagnosisStarter", "false");
         builder.UseSetting("Seed:EducationStarter", "false");
         // Every test signs in from the same address; the rate-limit test sets its own low limit.
         builder.UseSetting("RateLimiting:AuthLogin:PermitLimit", "100000");

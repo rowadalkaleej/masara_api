@@ -17,9 +17,13 @@ public sealed class EducationDefinitions
     public const string Subject = "education.subject";
     public const string Program = "education.program";
 
-    // Catalog types programs and groups link to. Literals: Education does not reference Catalog.
-    public const string CatalogDomain = "catalog.domain";
-    public const string CatalogSpecialization = "catalog.specialization";
+    /// <summary>Professional specializations (Diagnosis v2 step 1, O2: moved from the Catalog).</summary>
+    public const string Specialization = "education.specialization";
+
+    // Diagnosis types teachers, programs and groups link to (Diagnosis v2 O2, O3). Literals: Education does not
+    // reference Diagnosis; the shared definition directory answers them.
+    public const string DiagnosisCategory = "diagnosis.category";
+    public const string Diagnosis = "diagnosis.diagnosis";
 
     public static IReadOnlyList<string> DurationUnits { get; } = ["Weeks", "Months", "Years"];
 
@@ -38,6 +42,7 @@ public sealed class EducationDefinitions
             Ordered = true, ParentTypes = [Stage], ParentRequired = true, Attributes = [AttributeSpec.OneOf("resultLayout", ResultLayouts)],
         },
         Spec(Subject, "subjects"),
+        Spec(Specialization, "specializations") with { Ordered = true },
         Spec(Program, "programs") with
         {
             Attributes =
@@ -50,7 +55,7 @@ public sealed class EducationDefinitions
             Links =
             [
                 LinkSpec.To("stages", Stage), LinkSpec.To("grades", Grade), LinkSpec.To("subjects", Subject),
-                LinkSpec.To("domains", CatalogDomain), LinkSpec.To("specializations", CatalogSpecialization),
+                LinkSpec.To("diagnosisCategories", DiagnosisCategory), LinkSpec.To("specializations", Specialization),
             ],
         },
     ]);

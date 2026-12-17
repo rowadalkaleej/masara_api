@@ -33,17 +33,17 @@ public class ModuleIsolationTests
 
     /// <summary>
     /// Foundation modules never depend on the educational modules, even their Contracts (Identity's default role
-    /// permissions name Catalog and Education codes as literals), and Catalog and Education stay independent of each
-    /// other: they refer to each other's definition types by key only.
+    /// permissions name Education and Diagnosis codes as literals). Diagnosis and Education stay independent of each
+    /// other (Diagnosis v2 step 1, architecture.md §1): Education refers to diagnosis categories and diagnoses by
+    /// definition type key only, and Diagnosis learns their usage through the shared usage providers.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Identity", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Organization", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Configuration", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
+    [InlineData("Diagnosis", new[] { "Education", "Students", "Notifications" })]
+    [InlineData("Education", new[] { "Students", "Diagnosis", "Notifications" })]
     [InlineData("Students", new[] { "Diagnosis", "Notifications" })]
-    [InlineData("Diagnosis", new[] { "Notifications" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];

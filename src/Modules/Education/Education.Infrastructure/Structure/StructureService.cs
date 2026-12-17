@@ -17,9 +17,9 @@ using E = Education.Contracts.EducationDefinitions;
 namespace Education.Infrastructure.Structure;
 
 /// <summary>
-/// The common definition rules (requirements §1) for Education's stages, grades, subjects and programs, each in its own
+/// The common definition rules (requirements §1) for Education's stages, grades, subjects, specializations and programs, each in its own
 /// table. It answers the same messages and returns the same shapes as the shared definition engine, so the HTTP
-/// contract of <c>/api/v1/education/{stages|grades|subjects|programs}</c> is unchanged: typed columns are read into
+/// contract of <c>/api/v1/education/{stages|grades|subjects|specializations|programs}</c> is unchanged: typed columns are read into
 /// and written from the <c>attributes</c> object, and a program's join tables into and from <c>links</c>.
 /// </summary>
 internal sealed partial class StructureService(
@@ -216,6 +216,7 @@ internal sealed partial class StructureService(
             E.Stage => Stage.Create(id, code, sequence, now, currentUser.UserId),
             E.Grade => Grade.Create(id, input.ParentId!.Value, code, sequence, now, currentUser.UserId),
             E.Subject => Subject.Create(id, code, sequence, now, currentUser.UserId),
+            E.Specialization => Specialization.Create(id, code, sequence, now, currentUser.UserId),
             _ => Program.Create(id, code, sequence, now, currentUser.UserId),
         };
         definition.SetNames(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn);
@@ -381,6 +382,7 @@ internal sealed partial class StructureService(
         Stage => E.Stage,
         Grade => E.Grade,
         Subject => E.Subject,
+        Specialization => E.Specialization,
         _ => E.Program,
     };
 
@@ -451,6 +453,7 @@ internal sealed partial class StructureService(
         E.Stage => db.Stages,
         E.Grade => db.Grades,
         E.Subject => db.Subjects,
+        E.Specialization => db.Specializations,
         E.Program => db.Programs,
         _ => db.Structure.Where(_ => false),
     };
@@ -656,7 +659,8 @@ internal sealed partial class StructureService(
         ["stages"] = await db.ProgramStages.AsNoTracking().Where(l => l.ProgramId == programId).Select(l => l.StageId).OrderBy(x => x).ToListAsync(ct),
         ["grades"] = await db.ProgramGrades.AsNoTracking().Where(l => l.ProgramId == programId).Select(l => l.GradeId).OrderBy(x => x).ToListAsync(ct),
         ["subjects"] = await db.ProgramSubjects.AsNoTracking().Where(l => l.ProgramId == programId).Select(l => l.SubjectId).OrderBy(x => x).ToListAsync(ct),
-        ["domains"] = await db.ProgramDomains.AsNoTracking().Where(l => l.ProgramId == programId).Select(l => l.DomainId).OrderBy(x => x).ToListAsync(ct),
+        ["diagnosisCategories"] = await db.ProgramDiagnosisCategories.AsNoTracking().Where(l => l.ProgramId == programId).Select(l => l.DiagnosisCategoryId)
+            .OrderBy(x => x).ToListAsync(ct),
         ["specializations"] = await db.ProgramSpecializations.AsNoTracking().Where(l => l.ProgramId == programId).Select(l => l.SpecializationId).OrderBy(x => x).ToListAsync(ct),
     };
 
@@ -684,9 +688,9 @@ internal sealed partial class StructureService(
                     db.ProgramSubjects.RemoveRange(db.ProgramSubjects.Where(l => l.ProgramId == p && removed.Contains(l.SubjectId)));
                     db.ProgramSubjects.AddRange(added.Select(t => new ProgramSubject { ProgramId = p, SubjectId = t }));
                     break;
-                case "domains":
-                    db.ProgramDomains.RemoveRange(db.ProgramDomains.Where(l => l.ProgramId == p && removed.Contains(l.DomainId)));
-                    db.ProgramDomains.AddRange(added.Select(t => new ProgramDomain { ProgramId = p, DomainId = t }));
+                case "diagnosisCategories":
+                    db.ProgramDiagnosisCategories.RemoveRange(db.ProgramDiagnosisCategories.Where(l => l.ProgramId == p && removed.Contains(l.DiagnosisCategoryId)));
+                    db.ProgramDiagnosisCategories.AddRange(added.Select(t => new ProgramDiagnosisCategory { ProgramId = p, DiagnosisCategoryId = t }));
                     break;
                 case "specializations":
                     db.ProgramSpecializations.RemoveRange(db.ProgramSpecializations.Where(l => l.ProgramId == p && removed.Contains(l.SpecializationId)));
@@ -795,7 +799,7 @@ internal static class StructureReads
     }
 }
 
-/// <summary>Education's definitions for <see cref="IDefinitionDirectory"/> (Catalog skills, grade subjects, groups, Staff).</summary>
+/// <summary>Education's definitions for <see cref="IDefinitionDirectory"/> (stages, grades, subjects, specializations, programs).</summary>
 internal sealed class EducationDefinitionSource(EducationDbContext db) : IDefinitionSource
 {
     public string Module => "education";

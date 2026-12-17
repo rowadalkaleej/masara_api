@@ -4,99 +4,118 @@ using BuildingBlocks.Scope;
 
 namespace Diagnosis.Contracts.Definitions;
 
-// Diagnosis plan A2: diagnosis categories and diagnoses in dedicated tables (moved from the Catalog, DX2). Reads need
-// any diagnosis permission or catalog.view (checked on the route); writes need diagnosis.definitions.manage.
+// Diagnosis v2 step 1 (plans/diagnosis-v2/backend.md §3–4): a three-level category tree and the diagnoses in it, each
+// with any number of clinical classifications. Reads need diagnosis.definitions.view (or manage), checked on the
+// route; writes need diagnosis.definitions.manage.
 
-public sealed record CategoryInput(string Code, string NameAr, string NameEn, string? DescriptionAr = null, string? DescriptionEn = null, Guid? ParentId = null);
+/// <summary>What uses a category or diagnosis, for the "delete them first" message (C4).</summary>
+public sealed record UsageItem(string Kind, int Count);
+
+// ---------------------------------------------------------------- categories
 
 public sealed record CategoryItem(
-    Guid Id, string Code, string NameAr, string NameEn, string? DescriptionAr, string? DescriptionEn, Guid? ParentId, int Sequence, bool IsActive,
-    DateTimeOffset? ReviewedAt, int DiagnosisCount, uint Version);
+    Guid Id, Guid? ParentId, int Level, string Code, string NameAr, string NameEn, string? DescriptionAr, string? DescriptionEn, int Sequence,
+    bool IsActive, int ChildCount, int DiagnosisCount, DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt, uint Version);
 
-public sealed record ListCategoriesQuery(bool IncludeInactive = true) : IQuery<IReadOnlyList<CategoryItem>>;
+/// <summary>A node of the tree: its sub-categories and, when asked, its diagnoses.</summary>
+public sealed record CategoryNode(
+    Guid Id, Guid? ParentId, int Level, string Code, string NameAr, string NameEn, int Sequence, bool IsActive, int DiagnosisCount,
+    IReadOnlyList<CategoryNode> Children, IReadOnlyList<DiagnosisLookupItem> Diagnoses);
+
+public sealed record GetCategoryTreeQuery(bool IncludeInactive = true, bool IncludeDiagnoses = false) : IQuery<IReadOnlyList<CategoryNode>>;
+
+public sealed record ListCategoriesQuery(string? Search, Guid? ParentId, int? Level, bool? Active, int Page = 1, int PageSize = 50)
+    : IQuery<PageResponse<CategoryItem>>;
+
+public sealed record GetCategoryQuery(Guid Id) : IQuery<CategoryItem>;
+
+public sealed record GetCategoryUsageQuery(Guid Id) : IQuery<IReadOnlyList<UsageItem>>;
 
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
-public sealed record CreateCategoryCommand(CategoryInput Input) : ICommand<CategoryItem>;
+public sealed record CreateCategoryCommand(
+    string Code, string NameAr, string NameEn, string? DescriptionAr = null, string? DescriptionEn = null, Guid? ParentId = null) : ICommand<CategoryItem>;
 
+/// <summary>Names and descriptions only: the code never changes, the parent changes by <see cref="MoveCategoryCommand"/>.</summary>
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
-public sealed record UpdateCategoryCommand(Guid Id, CategoryInput Input, uint? ExpectedVersion) : ICommand<CategoryItem>;
+public sealed record UpdateCategoryCommand(
+    Guid Id, string NameAr, string NameEn, string? DescriptionAr, string? DescriptionEn, uint? ExpectedVersion) : ICommand<CategoryItem>;
+
+/// <summary>Moves a category (and its sub-tree) under another parent, or to the top when <see cref="ParentId"/> is null.</summary>
+[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
+public sealed record MoveCategoryCommand(Guid Id, Guid? ParentId, uint? ExpectedVersion) : ICommand<CategoryItem>;
 
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
 public sealed record SetCategoryStatusCommand(Guid Id, bool Active) : ICommand<CategoryItem>;
 
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
+public sealed record ReorderCategoriesCommand(Guid? ParentId, IReadOnlyList<Guid> Ids) : ICommand;
+
+/// <summary>Only an empty category can go; otherwise 409 <c>diagnosis.categories.in_use</c> with the usage (C4).</summary>
+[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
 public sealed record DeleteCategoryCommand(Guid Id) : ICommand;
 
-[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
-public sealed record ReorderCategoriesCommand(Guid? ParentId, IReadOnlyList<Guid> OrderedIds) : ICommand;
+// ---------------------------------------------------------------- diagnoses
 
-/// <summary>A classification code: <c>System</c> is ICD10, ICD11, DSM5TR or Other.</summary>
-public sealed record CodeDto(string System, string Code, string? SystemOther = null, string? LabelAr = null, string? LabelEn = null);
-
-/// <summary>A sub-type; sub-types with the same <see cref="Group"/> exclude each other unless <see cref="Multiple"/>.</summary>
-public sealed record SubtypeDto(Guid? Id, string Code, string NameAr, string NameEn, string? Group = null, bool Multiple = false, bool IsActive = true);
-
-/// <summary>A band of a severity scale: a hint for the numbers <see cref="From"/> to <see cref="To"/>.</summary>
-public sealed record LevelDto(Guid? Id, string Code, string NameAr, string NameEn, int From, int To);
-
-/// <summary>A severity scale of the diagnosis (revision 2, Q3): the severity is a number from <see cref="MinValue"/> to
-/// <see cref="MaxValue"/>; <see cref="Levels"/> are optional band hints. <see cref="PerSide"/> is <c>Ear</c>,
-/// <c>Eye</c> or null.</summary>
-public sealed record SeverityScaleDto(Guid? Id, string Code, string NameAr, string NameEn, int MinValue, int MaxValue, IReadOnlyList<LevelDto>? Levels = null,
-    string? PerSide = null, bool Required = false, bool IsActive = true);
-
-public sealed record OptionDto(Guid? Id, string Code, string NameAr, string NameEn, bool IsActive = true);
-
-/// <summary>A report field (R5). <see cref="Kind"/> is Number, Choice, MultiChoice, Text, Date or YesNo.</summary>
-public sealed record ReportFieldDto(Guid? Id, string Code, string NameAr, string NameEn, string Kind, string? Unit = null, decimal? Min = null, decimal? Max = null,
-    string? PerSide = null, bool Required = false, bool IsActive = true, IReadOnlyList<OptionDto>? Options = null);
-
-public sealed record DiagnosisInput(
-    string Code, string NameAr, string NameEn, Guid CategoryId, string? DescriptionAr = null, string? DescriptionEn = null,
-    bool IsFormal = true, bool IsComposite = false,
-    IReadOnlyList<CodeDto>? Codes = null, IReadOnlyList<SubtypeDto>? Subtypes = null, IReadOnlyList<SeverityScaleDto>? Scales = null,
-    IReadOnlyList<ReportFieldDto>? Fields = null);
+/// <summary>A clinical classification (D2, O6). <see cref="Code"/> is generated by the system and read-only;
+/// <see cref="StandardCode"/> is the code of the reference (ICD-10 F84.0 …). Send <see cref="Id"/> back for a row
+/// that stays.</summary>
+public sealed record ClassificationDto(
+    Guid? Id, string? Code, string System, string? SystemOther, string StandardCode, string? Version, string OfficialName, string? ReferenceUrl,
+    string? Notes);
 
 public sealed record DiagnosisListItem(
-    Guid Id, string Code, string NameAr, string NameEn, Guid CategoryId, string CategoryNameAr, string CategoryNameEn, IReadOnlyList<CodeDto> Codes,
-    bool IsActive, bool IsFormal, DateTimeOffset? ReviewedAt, int MetricCount);
+    Guid Id, string Code, string NameAr, string NameEn, string? Abbreviation, string Nature, string Status, Guid CategoryId, string CategoryNameAr,
+    string CategoryNameEn, IReadOnlyList<string> StandardCodes, int Sequence, DateTimeOffset? UpdatedAt);
 
 public sealed record DiagnosisDetails(
-    Guid Id, string Code, string NameAr, string NameEn, Guid CategoryId, string CategoryNameAr, string CategoryNameEn, string? DescriptionAr,
-    string? DescriptionEn, bool IsFormal, bool IsComposite, bool IsActive, DateTimeOffset? ReviewedAt,
-    IReadOnlyList<CodeDto> Codes, IReadOnlyList<SubtypeDto> Subtypes, IReadOnlyList<SeverityScaleDto> Scales, IReadOnlyList<ReportFieldDto> Fields,
-    int StudentCount, uint Version);
+    Guid Id, string Code, Guid CategoryId, IReadOnlyList<CategoryPathItem> CategoryPath, string NameAr, string NameEn, string? ShortNameAr,
+    string? ShortNameEn, string? Abbreviation, string Nature, string? DescriptionAr, string? DescriptionEn, int Sequence, string Status,
+    DateTimeOffset? ActivatedAt, Guid? ActivatedBy, IReadOnlyList<ClassificationDto> Classifications, DateTimeOffset CreatedAt, Guid? CreatedBy,
+    DateTimeOffset? UpdatedAt, Guid? UpdatedBy, uint Version);
 
-public sealed record ListDiagnosesQuery(string? Search, Guid? CategoryId, string? Status, string? Review, int Page = 1, int PageSize = 50)
+/// <summary>A category on the way from the top to the diagnosis.</summary>
+public sealed record CategoryPathItem(Guid Id, string Code, string NameAr, string NameEn, int Level);
+
+public sealed record DiagnosisLookupItem(
+    Guid Id, string Code, string NameAr, string NameEn, string? Abbreviation, string Status, Guid CategoryId, string CategoryNameAr, string CategoryNameEn);
+
+/// <summary><see cref="CategoryId"/> includes its sub-categories. <see cref="Sort"/>: <c>sequence</c> (default),
+/// <c>name</c>, <c>code</c>, <c>updated</c>; a leading <c>-</c> sorts descending.</summary>
+public sealed record ListDiagnosesQuery(
+    string? Search, Guid? CategoryId, string? Status, string? Nature, int Page = 1, int PageSize = 50, string? Sort = null)
     : IQuery<PageResponse<DiagnosisListItem>>;
 
-public sealed record DiagnosisLookupItem(Guid Id, string Code, string NameAr, string NameEn, Guid CategoryId, string CategoryNameAr, string CategoryNameEn, bool IsActive);
-
-public sealed record LookupDiagnosesQuery(string? Search, bool IncludeInactive = false) : IQuery<IReadOnlyList<DiagnosisLookupItem>>;
+/// <summary>For pickers: Active diagnoses only unless <see cref="IncludeInactive"/>; at most 200.</summary>
+public sealed record LookupDiagnosesQuery(string? Search, Guid? CategoryId, IReadOnlyList<Guid>? Ids, int Limit = 50, bool IncludeInactive = false)
+    : IQuery<IReadOnlyList<DiagnosisLookupItem>>;
 
 public sealed record GetDiagnosisQuery(Guid Id) : IQuery<DiagnosisDetails>;
 
+public sealed record GetDiagnosisUsageQuery(Guid Id) : IQuery<IReadOnlyList<UsageItem>>;
+
+/// <summary>A new diagnosis starts as Draft (D5).</summary>
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
-public sealed record CreateDiagnosisCommand(DiagnosisInput Input) : ICommand<DiagnosisDetails>;
+public sealed record CreateDiagnosisCommand(
+    string Code, Guid CategoryId, string NameAr, string NameEn, string? ShortNameAr, string? ShortNameEn, string? Abbreviation, string Nature,
+    string? DescriptionAr, string? DescriptionEn, IReadOnlyList<ClassificationDto>? Classifications) : ICommand<DiagnosisDetails>;
+
+/// <summary>Everything but the code and the status; the classifications are replaced as a set.</summary>
+[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
+public sealed record UpdateDiagnosisCommand(
+    Guid Id, Guid CategoryId, string NameAr, string NameEn, string? ShortNameAr, string? ShortNameEn, string? Abbreviation, string Nature,
+    string? DescriptionAr, string? DescriptionEn, IReadOnlyList<ClassificationDto>? Classifications, uint? ExpectedVersion) : ICommand<DiagnosisDetails>;
+
+/// <summary>Draft or Inactive → Active (D5, O5).</summary>
+[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
+public sealed record ActivateDiagnosisCommand(Guid Id, uint? ExpectedVersion) : ICommand<DiagnosisDetails>;
+
+/// <summary>Active → Inactive.</summary>
+[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
+public sealed record DeactivateDiagnosisCommand(Guid Id, uint? ExpectedVersion) : ICommand<DiagnosisDetails>;
 
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
-public sealed record UpdateDiagnosisCommand(Guid Id, DiagnosisInput Input, uint? ExpectedVersion) : ICommand<DiagnosisDetails>;
+public sealed record ReorderDiagnosesCommand(Guid CategoryId, IReadOnlyList<Guid> Ids) : ICommand;
 
-[RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
-public sealed record SetDiagnosisStatusCommand(Guid Id, bool Active) : ICommand<DiagnosisDetails>;
-
-/// <summary>The review stamp (needs <c>catalog.definitions.review</c>, as every catalogue definition).</summary>
-public sealed record ReviewDiagnosisCommand(Guid Id) : ICommand<DiagnosisDetails>;
-
-public sealed record ReviewCategoryCommand(Guid Id) : ICommand<CategoryItem>;
-
+/// <summary>Only an unused diagnosis can go; otherwise 409 <c>diagnosis.diagnoses.in_use</c> with the usage (C4).</summary>
 [RequiresPermission(DiagnosisPermissions.DefinitionsManage)]
 public sealed record DeleteDiagnosisCommand(Guid Id) : ICommand;
-
-// Reference lists (seeded, read-only in this build).
-
-public sealed record NamedItem(Guid Id, string Code, string NameAr, string NameEn);
-
-public sealed record ListNoorCategoriesQuery : IQuery<IReadOnlyList<NamedItem>>;
-
-public sealed record ListInstrumentsQuery : IQuery<IReadOnlyList<NamedItem>>;

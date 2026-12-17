@@ -4,8 +4,8 @@ using NetArchTest.Rules;
 namespace Architecture.Tests;
 
 /// <summary>
-/// Education keeps its stages, grades, subjects and programs in dedicated tables (plan dedicated-education-tables).
-/// Only Catalog stores its definitions as generic rows, so no Education type may use those row types again.
+/// Education keeps its stages, grades, subjects, specializations and programs in dedicated tables (plan
+/// dedicated-education-tables, Diagnosis v2 step 1), so no Education type may use the generic definition rows again.
 /// </summary>
 public class EducationStructureTests
 {

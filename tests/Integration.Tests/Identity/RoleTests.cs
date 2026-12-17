@@ -24,7 +24,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         JsonElement catalog = await (await admin.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
 
         string[] modules = [.. catalog.GetProperty("modules").EnumerateArray().Select(m => m.GetProperty("module").GetString()!)];
-        Assert.Equal(["audit", "catalog", "configuration", "diagnosis", "education", "identity", "notifications", "organization", "students"], modules.Order());
+        Assert.Equal(["audit", "configuration", "diagnosis", "education", "identity", "notifications", "organization", "students"], modules.Order());
         string[] codes = [.. catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
@@ -52,12 +52,12 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     public async Task ExistingSystemRole_GainsDefaultsAddedLater_ButNotOnesAnAdministratorRemoved()
     {
         Guid teacher = await factory.RoleIdAsync("teacher");
-        // A database from before a release that added "catalog.view" to the Teacher's defaults: the role
+        // A database from before a release that added "diagnosis.definitions.view" to the Teacher's defaults: the role
         // never held it and the seeder never granted it.
         await factory.ExecuteAsync(
-            "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'catalog.view'", ("r", teacher));
+            "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'diagnosis.definitions.view'", ("r", teacher));
         await factory.ExecuteAsync(
-            "delete from identity.system_role_default_grants where \"RoleId\" = @r and \"PermissionCode\" = 'catalog.view'", ("r", teacher));
+            "delete from identity.system_role_default_grants where \"RoleId\" = @r and \"PermissionCode\" = 'diagnosis.definitions.view'", ("r", teacher));
         // An administrator removed another default, which was granted before.
         await factory.ExecuteAsync(
             "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'education.groups.view'", ("r", teacher));
@@ -65,7 +65,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         await factory.SeedAsync();
 
         const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
-        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "catalog.view")));
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "diagnosis.definitions.view")));
         Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "education.groups.view")));
     }
 

@@ -8,7 +8,7 @@ using E = Education.Contracts.EducationDefinitions;
 namespace Education.Infrastructure.Seeding;
 
 /// <summary>
-/// Writes the starter stages, grades, subjects and programs once, in order (decision D9): an existing code is left as
+/// Writes the starter stages, grades, subjects, specializations and programs once, in order (decision D9): an existing code is left as
 /// the administrators keep it, and a code seeded before (<c>education.seed_markers</c>) is never created again.
 /// </summary>
 internal static class EducationSeeder
@@ -43,6 +43,7 @@ internal static class EducationSeeder
                 E.Stage => Stage.Create(id, item.Code, sequence, now, null),
                 E.Grade => Grade.Create(id, parentId!.Value, item.Code, sequence, now, null),
                 E.Subject => Subject.Create(id, item.Code, sequence, now, null),
+                E.Specialization => Specialization.Create(id, item.Code, sequence, now, null),
                 E.Program => Program.Create(id, item.Code, sequence, now, null),
                 _ => throw new InvalidOperationException($"Unknown Education definition type {item.Type}."),
             };
@@ -65,7 +66,7 @@ internal static class EducationSeeder
                             "stages" => new ProgramStage { ProgramId = id, StageId = t },
                             "grades" => new ProgramGrade { ProgramId = id, GradeId = t },
                             "subjects" => new ProgramSubject { ProgramId = id, SubjectId = t },
-                            "domains" => new ProgramDomain { ProgramId = id, DomainId = t },
+                            "diagnosisCategories" => new ProgramDiagnosisCategory { ProgramId = id, DiagnosisCategoryId = t },
                             _ => new ProgramSpecialization { ProgramId = id, SpecializationId = t },
                         });
                     }

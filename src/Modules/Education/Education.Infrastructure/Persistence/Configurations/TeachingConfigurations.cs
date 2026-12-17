@@ -31,14 +31,25 @@ internal sealed class TeacherGradeConfiguration : IEntityTypeConfiguration<Teach
     }
 }
 
-/// <summary>Catalog specializations live in another schema: referenced by id, checked in code.</summary>
 internal sealed class TeacherSpecializationConfiguration : IEntityTypeConfiguration<TeacherSpecialization>
 {
     public void Configure(EntityTypeBuilder<TeacherSpecialization> b)
     {
         b.ToTable("teacher_specializations");
         b.HasKey(t => new { t.UserId, t.SpecializationId });
+        b.HasOne<Specialization>().WithMany().HasForeignKey(t => t.SpecializationId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(t => t.SpecializationId);
+    }
+}
+
+/// <summary>Diagnoses live in another schema: referenced by id, checked through the directory.</summary>
+internal sealed class TeacherDiagnosisConfiguration : IEntityTypeConfiguration<TeacherDiagnosis>
+{
+    public void Configure(EntityTypeBuilder<TeacherDiagnosis> b)
+    {
+        b.ToTable("teacher_diagnoses");
+        b.HasKey(t => new { t.UserId, t.DiagnosisId });
+        b.HasIndex(t => t.DiagnosisId);
     }
 }
 

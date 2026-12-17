@@ -5,7 +5,7 @@ using E = Education.Contracts.EducationDefinitions;
 namespace Education.Infrastructure.Seeding;
 
 /// <summary>
-/// The BRD's stages, Saudi grades, subjects and programs
+/// The BRD's stages, Saudi grades, subjects, professional specializations and programs
 /// (plans/educational-foundation/seed-data.md; facility and group types were removed on 2026-12-03, facilities on 2026-12-10), created once as unreviewed definitions when
 /// <c>Seed:EducationStarter</c> is true (decision D9).
 /// </summary>
@@ -81,6 +81,26 @@ internal static class EducationStarterSeed
         })
         {
             items.Add(new(E.Subject, code, ar, en));
+        }
+
+        // Professional specializations (Diagnosis v2 step 1, O2: the Catalog's starter list, moved to Education).
+        foreach ((string code, string ar, string en) in new[]
+        {
+            ("SET", "معلم تربية خاصة", "Special Education Teacher"),
+            ("AUT", "أخصائي توحد", "Autism Specialist"),
+            ("LDS", "أخصائي صعوبات تعلم", "Learning Disabilities Specialist"),
+            ("IDS", "أخصائي إعاقة ذهنية", "Intellectual Disabilities Specialist"),
+            ("SLP", "أخصائي نطق وتخاطب", "Speech & Language Therapist"),
+            ("OT", "أخصائي علاج وظيفي", "Occupational Therapist"),
+            ("PT", "أخصائي علاج طبيعي", "Physical Therapist"),
+            ("BEH", "أخصائي تعديل سلوك", "Behavioral Specialist"),
+            ("PSY", "أخصائي نفسي", "Psychologist"),
+            ("SW", "أخصائي اجتماعي", "Social Worker"),
+            ("VOC", "أخصائي تأهيل مهني", "Vocational Specialist"),
+            ("EIS", "أخصائي تدخل مبكر", "Early Intervention Specialist"),
+        })
+        {
+            items.Add(new(E.Specialization, code, ar, en));
         }
 
         foreach ((string code, string ar, string en, string[] stages) in new (string, string, string, string[])[]

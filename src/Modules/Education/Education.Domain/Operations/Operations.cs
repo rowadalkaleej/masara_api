@@ -134,8 +134,8 @@ internal sealed class GradeSubjectPeriod : IAuditable
 }
 
 /// <summary>An educational group of a branch year (BR-EDU-010). Grade, stage and program are optional (v2:BR-008).
-/// Its developmental domains are link rows (<c>education.group → catalog.domain</c>), mirrored in
-/// <see cref="Domains"/> for the audit trail.</summary>
+/// The diagnosis categories it serves are link rows (<c>education.group → diagnosis.category</c>, Diagnosis v2 O3),
+/// mirrored in <see cref="DiagnosisCategories"/> for the audit trail.</summary>
 internal sealed class Group : IAuditable
 {
     public const int CodeMaxLength = 30;
@@ -160,8 +160,8 @@ internal sealed class Group : IAuditable
     public string? DescriptionAr { get; private set; }
     public string? DescriptionEn { get; private set; }
 
-    /// <summary>JSON array of the linked domain ids, sorted (audited mirror of the link rows).</summary>
-    public string Domains { get; private set; } = "[]";
+    /// <summary>JSON array of the linked diagnosis category ids, sorted (audited mirror of the link rows).</summary>
+    public string DiagnosisCategories { get; private set; } = "[]";
 
     public GroupStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -179,7 +179,7 @@ internal sealed class Group : IAuditable
         CreatedBy = by,
     };
 
-    internal void Set(GroupContent c, string domains)
+    internal void Set(GroupContent c, string diagnosisCategories)
     {
         NameAr = c.NameAr.Trim();
         NameEn = c.NameEn.Trim();
@@ -191,7 +191,7 @@ internal sealed class Group : IAuditable
         Capacity = c.Capacity;
         DescriptionAr = Text.Optional(c.DescriptionAr);
         DescriptionEn = Text.Optional(c.DescriptionEn);
-        Domains = domains;
+        DiagnosisCategories = diagnosisCategories;
     }
 
     internal void SetStatus(GroupStatus status) => Status = status;

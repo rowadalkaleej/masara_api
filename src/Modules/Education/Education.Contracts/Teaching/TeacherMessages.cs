@@ -5,9 +5,10 @@ using BuildingBlocks.Scope;
 namespace Education.Contracts.Teaching;
 
 // Teachers plan T2. A teacher is a user who holds education.teaching.assignable through a role assigned in the
-// branch; Education keeps only their subjects, grades and professional specializations, keyed by user id.
+// branch; Education keeps only their subjects, grades, professional specializations and the diagnoses they are
+// specialised in (Diagnosis v2 O2), keyed by user id.
 
-/// <summary>A subject, grade or specialization a teacher links to, with its current status.</summary>
+/// <summary>A subject, grade, specialization or diagnosis a teacher links to, with its current status.</summary>
 public sealed record TeacherRef(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
 
 public sealed record TeacherItem(
@@ -22,10 +23,10 @@ public sealed record TeacherItem(
     int RunningAssignments);
 
 /// <summary>Teachers of the branch: search name, English name, employee code or email; filter by a subject or
-/// grade in their specialization.</summary>
+/// grade in their specialization, or by a diagnosis they are specialised in (the IEP team list, Diagnosis v2 O2).</summary>
 [RequiresPermission(EducationPermissions.TeachersView)]
 public sealed record ListTeachersQuery(
-    Guid BranchId, string? Search, Guid? SubjectId, Guid? GradeId, int Page = 1, int PageSize = 20)
+    Guid BranchId, string? Search, Guid? SubjectId, Guid? GradeId, int Page = 1, int PageSize = 20, Guid? DiagnosisId = null)
     : IQuery<PageResponse<TeacherItem>>, IBranchScoped;
 
 public sealed record TeacherOption(Guid UserId, string FullName, string? FullNameEn, string? EmployeeCode, bool IsSpecialized);
@@ -47,6 +48,7 @@ public sealed record TeacherDetails(
     IReadOnlyList<TeacherRef> Subjects,
     IReadOnlyList<TeacherRef> Grades,
     IReadOnlyList<TeacherRef> Specializations,
+    IReadOnlyList<TeacherRef> Diagnoses,
     IReadOnlyList<Guid> BranchIds,
     string? TemporaryPassword = null)
 {
@@ -64,7 +66,8 @@ public sealed record TeacherSpecializationInput(
     IReadOnlyList<Guid>? SubjectIds,
     Guid? PrimarySubjectId,
     IReadOnlyList<Guid>? GradeIds,
-    IReadOnlyList<Guid>? SpecializationIds);
+    IReadOnlyList<Guid>? SpecializationIds,
+    IReadOnlyList<Guid>? DiagnosisIds = null);
 
 /// <summary>The person part of a new teacher: the user account's fields (Identity) and the shared profile fields.</summary>
 public sealed record TeacherPersonInput(

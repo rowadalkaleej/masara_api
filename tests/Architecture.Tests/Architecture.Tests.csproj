@@ -39,10 +39,6 @@
     <ProjectReference Include="..\..\src\Modules\Configuration\Configuration.Domain\Configuration.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Configuration\Configuration.Application\Configuration.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Configuration\Configuration.Infrastructure\Configuration.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Catalog\Catalog.Contracts\Catalog.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Catalog\Catalog.Domain\Catalog.Domain.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Catalog\Catalog.Application\Catalog.Application.csproj" />
-    <ProjectReference Include="..\..\src\Modules\Catalog\Catalog.Infrastructure\Catalog.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Education\Education.Contracts\Education.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Modules\Education\Education.Domain\Education.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Education\Education.Application\Education.Application.csproj" />

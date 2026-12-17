@@ -45,10 +45,15 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
         List<TeacherSubject> subjects = await db.TeacherSubjects.AsNoTracking().Where(t => userIds.Contains(t.UserId)).ToListAsync(ct);
         List<TeacherGrade> grades = await db.TeacherGrades.AsNoTracking().Where(t => userIds.Contains(t.UserId)).ToListAsync(ct);
         List<TeacherSpecialization> specializations = await db.TeacherSpecializations.AsNoTracking().Where(t => userIds.Contains(t.UserId)).ToListAsync(ct);
-        Guid[] ids = [.. subjects.Select(s => s.SubjectId), .. grades.Select(g => g.GradeId), .. specializations.Select(s => s.SpecializationId)];
+        List<TeacherDiagnosis> diagnoses = await db.TeacherDiagnoses.AsNoTracking().Where(t => userIds.Contains(t.UserId)).ToListAsync(ct);
+        Guid[] ids =
+        [
+            .. subjects.Select(s => s.SubjectId), .. grades.Select(g => g.GradeId), .. specializations.Select(s => s.SpecializationId),
+            .. diagnoses.Select(d => d.DiagnosisId),
+        ];
         var refs = (await definitions.GetManyAsync(ids.Distinct(), ct))
             .ToDictionary(d => d.Id, d => new TeacherRef(d.Id, d.Code, d.NameAr, d.NameEn, d.IsEffectivelyActive));
-        return new Links(subjects, grades, specializations, refs);
+        return new Links(subjects, grades, specializations, diagnoses, refs);
     }
 
     public async Task<TeacherDetails> DetailsAsync(UserSummary user, CancellationToken ct, string? temporaryPassword = null)
@@ -57,12 +62,13 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
         IReadOnlySet<Guid> branches = await users.GetBranchesHoldingAsync(user.Id, EducationPermissions.TeachingAssignable, ct);
         return new TeacherDetails(
             user.Id, user.FullName, user.FullNameEn, user.Email, user.EmployeeCode, user.IsActive,
-            links.PrimarySubject(user.Id), links.SubjectsOf(user.Id), links.GradesOf(user.Id), links.SpecializationsOf(user.Id),
+            links.PrimarySubject(user.Id), links.SubjectsOf(user.Id), links.GradesOf(user.Id), links.SpecializationsOf(user.Id), links.DiagnosesOf(user.Id),
             [.. branches], temporaryPassword);
     }
 
     internal sealed record Links(
-        List<TeacherSubject> Subjects, List<TeacherGrade> Grades, List<TeacherSpecialization> Specializations, Dictionary<Guid, TeacherRef> Refs)
+        List<TeacherSubject> Subjects, List<TeacherGrade> Grades, List<TeacherSpecialization> Specializations, List<TeacherDiagnosis> Diagnoses,
+        Dictionary<Guid, TeacherRef> Refs)
     {
         public Guid? PrimarySubject(Guid userId) => Subjects.FirstOrDefault(s => s.UserId == userId && s.IsPrimary)?.SubjectId;
 
@@ -74,21 +80,26 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
         public IReadOnlyList<TeacherRef> SpecializationsOf(Guid userId) =>
             Order(Specializations.Where(s => s.UserId == userId).Select(s => s.SpecializationId));
 
+        public IReadOnlyList<TeacherRef> DiagnosesOf(Guid userId) => Order(Diagnoses.Where(d => d.UserId == userId).Select(d => d.DiagnosisId));
+
         private List<TeacherRef> Order(IEnumerable<Guid> ids) => [.. ids.Where(Refs.ContainsKey).Select(id => Refs[id])];
     }
 }
 
-/// <summary>Checks a specialization input: subjects and grades active Education definitions, specializations active
-/// Catalog ones, the main subject among the subjects. Returns the cleaned sets.</summary>
+/// <summary>Checks a specialization input: subjects, grades and specializations active Education definitions,
+/// diagnoses Active ones of the Diagnosis module (a Draft cannot be chosen, D5), the main subject among the subjects.
+/// A link the teacher already has stays even when it became inactive. Returns the cleaned sets.</summary>
 internal static class SpecializationRules
 {
-    internal sealed record Clean(Guid[] Subjects, Guid? Primary, Guid[] Grades, Guid[] Specializations);
+    internal sealed record Clean(Guid[] Subjects, Guid? Primary, Guid[] Grades, Guid[] Specializations, Guid[] Diagnoses);
 
-    public static async Task<Result<Clean>> CheckAsync(IDefinitionDirectory definitions, TeacherSpecializationInput input, bool requireBoth, CancellationToken ct)
+    public static async Task<Result<Clean>> CheckAsync(
+        IDefinitionDirectory definitions, TeacherSpecializationInput input, bool requireBoth, IReadOnlyCollection<Guid> currentDiagnoses, CancellationToken ct)
     {
         Guid[] subjects = [.. (input.SubjectIds ?? []).Distinct()];
         Guid[] grades = [.. (input.GradeIds ?? []).Distinct()];
         Guid[] specializations = [.. (input.SpecializationIds ?? []).Distinct()];
+        Guid[] diagnoses = [.. (input.DiagnosisIds ?? []).Distinct()];
         if (requireBoth && (subjects.Length == 0 || grades.Length == 0))
         {
             return EducationErrors.SpecializationRequired;
@@ -100,7 +111,7 @@ internal static class SpecializationRules
             return EducationErrors.PrimarySubjectInvalid;
         }
 
-        var found = (await definitions.GetManyAsync([.. subjects, .. grades, .. specializations], ct))
+        var found = (await definitions.GetManyAsync([.. subjects, .. grades, .. specializations, .. diagnoses], ct))
             .ToDictionary(d => d.Id);
         bool Ok(Guid id, string type) => found.TryGetValue(id, out DefinitionSummary? d) && d.Type == type && d.IsEffectivelyActive;
         if (!subjects.All(id => Ok(id, EducationDefinitions.Subject)))
@@ -113,9 +124,15 @@ internal static class SpecializationRules
             return EducationErrors.GradeInvalid;
         }
 
-        return specializations.All(id => Ok(id, EducationDefinitions.CatalogSpecialization))
-            ? new Clean(subjects, primary, grades, specializations)
-            : EducationErrors.ProfessionalSpecializationInvalid;
+        if (!specializations.All(id => Ok(id, EducationDefinitions.Specialization)))
+        {
+            return EducationErrors.ProfessionalSpecializationInvalid;
+        }
+
+        bool Kept(Guid id) => currentDiagnoses.Contains(id) && found.TryGetValue(id, out DefinitionSummary? d) && d.Type == EducationDefinitions.Diagnosis;
+        return diagnoses.All(id => Ok(id, EducationDefinitions.Diagnosis) || Kept(id))
+            ? new Clean(subjects, primary, grades, specializations, diagnoses)
+            : EducationErrors.TeacherDiagnosisInvalid;
     }
 
     /// <summary>Replaces the teacher's links with <paramref name="clean"/>: removed rows are deleted and added rows
@@ -141,6 +158,11 @@ internal static class SpecializationRules
         db.TeacherSpecializations.RemoveRange(specializations.Where(s => !clean.Specializations.Contains(s.SpecializationId)));
         db.TeacherSpecializations.AddRange(clean.Specializations.Where(id => specializations.All(s => s.SpecializationId != id))
             .Select(id => new TeacherSpecialization { UserId = userId, SpecializationId = id }));
+
+        List<TeacherDiagnosis> diagnoses = await db.TeacherDiagnoses.Where(t => t.UserId == userId).ToListAsync(ct);
+        db.TeacherDiagnoses.RemoveRange(diagnoses.Where(d => !clean.Diagnoses.Contains(d.DiagnosisId)));
+        db.TeacherDiagnoses.AddRange(clean.Diagnoses.Where(id => diagnoses.All(d => d.DiagnosisId != id))
+            .Select(id => new TeacherDiagnosis { UserId = userId, DiagnosisId = id, AddedAt = now, AddedBy = by }));
     }
 }
 
@@ -159,6 +181,11 @@ internal sealed class ListTeachersHandler(TeacherReads reads, TeachingCounts cou
         if (query.GradeId is { } grade)
         {
             rows = rows.Where(t => links.Grades.Any(g => g.UserId == t.Id && g.GradeId == grade));
+        }
+
+        if (query.DiagnosisId is { } diagnosis)
+        {
+            rows = rows.Where(t => links.Diagnoses.Any(d => d.UserId == t.Id && d.DiagnosisId == diagnosis));
         }
 
         if (query.Search?.Trim() is { Length: > 0 } search)
@@ -239,7 +266,7 @@ internal sealed class CreateTeacherHandler(
 {
     public async Task<Result<TeacherDetails>> HandleAsync(CreateTeacherCommand command, CancellationToken ct = default)
     {
-        Result<SpecializationRules.Clean> clean = await SpecializationRules.CheckAsync(definitions, command.Specialization, requireBoth: true, ct);
+        Result<SpecializationRules.Clean> clean = await SpecializationRules.CheckAsync(definitions, command.Specialization, requireBoth: true, [], ct);
         if (clean.IsFailure)
         {
             return clean.Error;
@@ -315,7 +342,8 @@ internal sealed class SetTeacherSpecializationHandler(
             return EducationErrors.TeacherNotFound;
         }
 
-        Result<SpecializationRules.Clean> clean = await SpecializationRules.CheckAsync(definitions, command.Input, requireBoth: false, ct);
+        Guid[] currentDiagnoses = [.. await db.TeacherDiagnoses.AsNoTracking().Where(t => t.UserId == command.UserId).Select(t => t.DiagnosisId).ToListAsync(ct)];
+        Result<SpecializationRules.Clean> clean = await SpecializationRules.CheckAsync(definitions, command.Input, requireBoth: false, currentDiagnoses, ct);
         if (clean.IsFailure)
         {
             return clean.Error;

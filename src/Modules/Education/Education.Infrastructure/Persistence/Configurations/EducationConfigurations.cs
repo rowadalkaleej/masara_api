@@ -114,7 +114,7 @@ internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
         b.Property(g => g.NameEn).HasMaxLength(Group.NameMaxLength).IsRequired();
         b.Property(g => g.DescriptionAr).HasMaxLength(2000);
         b.Property(g => g.DescriptionEn).HasMaxLength(2000);
-        b.Property(g => g.Domains).HasColumnType("jsonb").IsRequired();
+        b.Property(g => g.DiagnosisCategories).HasColumnType("jsonb").IsRequired();
         b.Property(g => g.Status).HasConversion<short>();
         b.Property(g => g.Version).IsRowVersion().IsNotAudited();
         b.HasOne<AcademicYear>().WithMany().HasForeignKey(g => g.AcademicYearId).OnDelete(DeleteBehavior.Restrict);

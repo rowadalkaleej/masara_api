@@ -20,7 +20,6 @@ public static class ModuleDependencyOrder
         "identity",
         "organization",
         "configuration",
-        "catalog",
         "education",
         "students",
         "diagnosis",

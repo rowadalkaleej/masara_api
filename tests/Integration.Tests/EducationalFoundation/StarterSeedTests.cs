@@ -21,39 +21,41 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
         Assert.Equal(7, stages.GetProperty("totalCount").GetInt32());
         JsonElement grades = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/grades?pageSize=50"))).ReadAsync<JsonElement>();
         Assert.Equal(15, grades.GetProperty("totalCount").GetInt32());
+        JsonElement specializations = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/specializations?pageSize=50"))).ReadAsync<JsonElement>();
+        Assert.Equal(12, specializations.GetProperty("totalCount").GetInt32());
 
-        // 8 BRD examples + 87 standard evaluation items of the Diagnosis module (EVS-…, revision 2).
-        JsonElement skills = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?pageSize=50"))).ReadAsync<JsonElement>();
-        Assert.Equal(95, skills.GetProperty("totalCount").GetInt32());
-        JsonElement unreviewed = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?review=needed&pageSize=50"))).ReadAsync<JsonElement>();
-        Assert.Equal(95, unreviewed.GetProperty("totalCount").GetInt32());
-
-        JsonElement methods = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/measurement-methods/lookup?search=ACH"))).ReadAsync<JsonElement>();
-        Guid achievement = methods.EnumerateArray().Single(m => m.GetProperty("code").GetString() == "ACH").GetProperty("id").GetGuid();
-        JsonElement method = await (await ahmed.GetAsync(TestApi.Url($"/api/v1/catalog/measurement-methods/{achievement}"))).ReadAsync<JsonElement>();
-        Assert.True(Guid.TryParse(method.GetProperty("attributes").GetProperty("scale").GetString(), out _));
+        // Diagnosis v2 step 1 (D6): 14 top categories and 34 diagnoses, every diagnosis a Draft (D5).
+        JsonElement tree = await (await ahmed.GetAsync(TestApi.Url("/api/v1/diagnosis/categories/tree"))).ReadAsync<JsonElement>();
+        Assert.Equal(14, tree.GetArrayLength());
+        JsonElement diagnoses = await (await ahmed.GetAsync(TestApi.Url("/api/v1/diagnosis/diagnoses?pageSize=100"))).ReadAsync<JsonElement>();
+        Assert.Equal(34, diagnoses.GetProperty("totalCount").GetInt32());
+        Assert.All(diagnoses.GetProperty("items").EnumerateArray(), d => Assert.Equal("Draft", d.GetProperty("status").GetString()));
+        JsonElement slow = diagnoses.GetProperty("items").EnumerateArray().Single(d => d.GetProperty("code").GetString() == "SLOW");
+        Assert.Equal("SchoolConcern", slow.GetProperty("nature").GetString());
 
         // An unused seeded definition the administrators delete stays deleted when the seed runs again.
         JsonElement subjects = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/subjects/lookup?search=CMP"))).ReadAsync<JsonElement>();
         Guid computer = subjects.EnumerateArray().Single(s => s.GetProperty("code").GetString() == "CMP").GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"/api/v1/education/subjects/{computer}"))).StatusCode);
+        Guid voice = slow.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"/api/v1/diagnosis/diagnoses/{voice}"))).StatusCode);
 
         await SeedStarterAsync();
         JsonElement after = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/subjects?pageSize=50"))).ReadAsync<JsonElement>();
         Assert.Equal(8, after.GetProperty("totalCount").GetInt32());
-        JsonElement skillsAfter = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?pageSize=50"))).ReadAsync<JsonElement>();
-        Assert.Equal(95, skillsAfter.GetProperty("totalCount").GetInt32());
+        JsonElement diagnosesAfter = await (await ahmed.GetAsync(TestApi.Url("/api/v1/diagnosis/diagnoses?pageSize=100"))).ReadAsync<JsonElement>();
+        Assert.Equal(33, diagnosesAfter.GetProperty("totalCount").GetInt32());
     }
 
     private async Task SeedStarterAsync()
     {
         IConfiguration enabled = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Seed:CatalogStarter"] = "true",
+            ["Seed:DiagnosisStarter"] = "true",
             ["Seed:EducationStarter"] = "true",
         }).Build();
         IReadOnlyList<IModule> modules = ModuleDiscovery.DiscoverModules(
-            [Assembly.Load("Catalog.Infrastructure"), Assembly.Load("Education.Infrastructure")]);
+            [Assembly.Load("Diagnosis.Infrastructure"), Assembly.Load("Education.Infrastructure")]);
         using IServiceScope scope = Factory.Services.CreateScope();
         OverridingProvider services = new(scope.ServiceProvider, enabled);
         foreach (IModule module in modules.OrderBy(m => m.SeedOrder))

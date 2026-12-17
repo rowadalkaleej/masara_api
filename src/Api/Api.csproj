@@ -36,8 +36,6 @@
     <ProjectReference Include="..\Modules\Organization\Organization.Application\Organization.Application.csproj" />
     <ProjectReference Include="..\Modules\Configuration\Configuration.Infrastructure\Configuration.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Configuration\Configuration.Application\Configuration.Application.csproj" />
-    <ProjectReference Include="..\Modules\Catalog\Catalog.Infrastructure\Catalog.Infrastructure.csproj" />
-    <ProjectReference Include="..\Modules\Catalog\Catalog.Application\Catalog.Application.csproj" />
     <ProjectReference Include="..\Modules\Education\Education.Infrastructure\Education.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Education\Education.Application\Education.Application.csproj" />
     <ProjectReference Include="..\Modules\Students\Students.Infrastructure\Students.Infrastructure.csproj" />

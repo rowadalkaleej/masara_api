@@ -9,7 +9,6 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\Notifications.Contracts\Notifications.Contracts.csproj" />
     <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
-    <ProjectReference Include="..\..\Diagnosis\Diagnosis.Contracts\Diagnosis.Contracts.csproj" />
     <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\Configuration\Configuration.Contracts\Configuration.Contracts.csproj" />
     <ProjectReference Include="..\Notifications.Domain\Notifications.Domain.csproj" />

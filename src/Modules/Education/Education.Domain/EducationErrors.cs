@@ -34,6 +34,7 @@ internal static class EducationErrors
     public static readonly Error SpecializationRequired = Error.BadRequest("education.teachers.specialization_required", "Choose at least one subject and one grade.");
     public static readonly Error SubjectInvalid = Error.Conflict("education.teachers.subject_invalid", "A chosen subject does not exist or is inactive.");
     public static readonly Error GradeInvalid = Error.Conflict("education.teachers.grade_invalid", "A chosen grade does not exist or is inactive.");
+    public static readonly Error TeacherDiagnosisInvalid = Error.Conflict("education.teachers.diagnosis_invalid", "A chosen diagnosis does not exist or is not active.");
     public static readonly Error ProfessionalSpecializationInvalid = Error.Conflict("education.teachers.specialization_invalid", "A chosen professional specialization does not exist or is inactive.");
     public static readonly Error PrimarySubjectInvalid = Error.BadRequest("education.teachers.primary_subject_invalid", "The main subject must be one of the teacher's subjects.");
     public static readonly Error SpecializationInUse = Error.Conflict("education.teachers.specialization_in_use", "Running teaching assignments use a subject or grade you removed.");

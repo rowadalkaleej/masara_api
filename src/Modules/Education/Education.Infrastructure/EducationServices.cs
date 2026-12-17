@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Education.Infrastructure;
 
-/// <summary>References to definitions (Education's own and Catalog's) from Education's tables (FR-DEF-04/07): grades
-/// of a stage, program and group link rows, grade subjects and groups. Kinds keep the engine's names
-/// (<c>education.grade</c>, <c>education.program.domains</c>) so the screens translate them as before.</summary>
+/// <summary>References to definitions (Education's own and Diagnosis's) from Education's tables (FR-DEF-04/07): grades
+/// of a stage, program and group link rows, teacher links, grade subjects and groups. Kinds keep the engine's names
+/// (<c>education.grade</c>, <c>education.program.diagnosis_categories</c>) so the screens translate them.</summary>
 internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitionUsageProvider
 {
     public async Task<IReadOnlyList<UsageCount>> CountAsync(Guid definitionId, string type, CancellationToken ct = default)
@@ -21,14 +21,15 @@ internal sealed class EducationUsageProvider(EducationDbContext db) : IDefinitio
             new("education.program.stages", await db.ProgramStages.CountAsync(l => l.StageId == id, ct)),
             new("education.program.grades", await db.ProgramGrades.CountAsync(l => l.GradeId == id, ct)),
             new("education.program.subjects", await db.ProgramSubjects.CountAsync(l => l.SubjectId == id, ct)),
-            new("education.program.domains", await db.ProgramDomains.CountAsync(l => l.DomainId == id, ct)),
+            new("education.program.diagnosis_categories", await db.ProgramDiagnosisCategories.CountAsync(l => l.DiagnosisCategoryId == id, ct)),
             new("education.program.specializations", await db.ProgramSpecializations.CountAsync(l => l.SpecializationId == id, ct)),
-            new("education.group.domains", await db.GroupDomains.CountAsync(l => l.DomainId == id, ct)),
+            new("education.group.diagnosis_categories", await db.GroupDiagnosisCategories.CountAsync(l => l.DiagnosisCategoryId == id, ct)),
             new("education.grade_subjects", await db.GradeSubjects.CountAsync(g => g.IsActive && (g.GradeId == id || g.SubjectId == id || g.ProgramId == id), ct)),
             new("education.groups", await db.Groups.CountAsync(g => g.ProgramId == id || g.StageId == id || g.GradeId == id, ct)),
             new("education.teachers", await db.TeacherSubjects.CountAsync(t => t.SubjectId == id, ct)
                 + await db.TeacherGrades.CountAsync(t => t.GradeId == id, ct)
-                + await db.TeacherSpecializations.CountAsync(t => t.SpecializationId == id, ct)),
+                + await db.TeacherSpecializations.CountAsync(t => t.SpecializationId == id, ct)
+                + await db.TeacherDiagnoses.CountAsync(t => t.DiagnosisId == id, ct)),
             new("education.assignments", await db.TeachingAssignments.CountAsync(a => a.GradeId == id || a.SubjectId == id, ct)),
         ];
     }

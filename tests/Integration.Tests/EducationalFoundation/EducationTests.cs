@@ -164,20 +164,4 @@ public sealed class EducationTests(ApiFactory factory) : AcceptanceBase(factory)
         JsonElement beta = await (await sara.GetAsync(TestApi.Url($"{Api}/branches/{Riyadh}/groups/{copy}"))).ReadAsync<JsonElement>();
         Assert.Equal("B1", beta.GetProperty("code").GetString());
     }
-
-    [Fact]
-    public async Task BranchServices_AreSelectedPerBranch()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        JsonElement assessment = await CatalogDefinitionTests.CreateAsync(ahmed, "assessment-types",
-            new { code = "OBS", nameAr = "الملاحظة", nameEn = "Observation", attributes = new { nature = "Educational", purpose = new { en = "Baseline" } } });
-        using HttpClient sara = await SaraAsync();
-        HttpResponseMessage set = await sara.PutAsJsonAsync(TestApi.Url($"/api/v1/catalog/branches/{Riyadh}/services"),
-            new { kind = "AssessmentType", definitionId = CatalogDefinitionTests.Id(assessment), status = "TemporarilyUnavailable", unavailableUntil = "2027-01-01" });
-        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
-        JsonElement list = await (await sara.GetAsync(TestApi.Url($"/api/v1/catalog/branches/{Riyadh}/services"))).ReadAsync<JsonElement>();
-        Assert.Equal("TemporarilyUnavailable", list[0].GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.NotFound, (await sara.PutAsJsonAsync(TestApi.Url($"/api/v1/catalog/branches/{Dammam}/services"),
-            new { kind = "AssessmentType", definitionId = CatalogDefinitionTests.Id(assessment) })).StatusCode);
-    }
 }

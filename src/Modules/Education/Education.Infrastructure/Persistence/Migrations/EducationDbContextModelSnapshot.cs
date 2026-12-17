@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210053625_RemoveFacilities";
+    public override string LastMigrationId => "20261217091738_DiagnosisCategoriesAndSpecializations";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -503,7 +503,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(2000)
                     .HasColumnType("character varying(2000)");
 
-                b.Property<string>("Domains")
+                b.Property<string>("DiagnosisCategories")
                     .IsRequired()
                     .HasColumnType("jsonb");
 
@@ -613,34 +613,34 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.UseTpcMappingStrategy();
             });
 
-        modelBuilder.Entity("Education.Domain.Structure.GroupDomain", b =>
+        modelBuilder.Entity("Education.Domain.Structure.GroupDiagnosisCategory", b =>
             {
                 b.Property<Guid>("GroupId")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("DomainId")
+                b.Property<Guid>("DiagnosisCategoryId")
                     .HasColumnType("uuid");
 
-                b.HasKey("GroupId", "DomainId");
+                b.HasKey("GroupId", "DiagnosisCategoryId");
 
-                b.HasIndex("DomainId");
+                b.HasIndex("DiagnosisCategoryId");
 
-                b.ToTable("group_domains", "education");
+                b.ToTable("group_diagnosis_categories", "education");
             });
 
-        modelBuilder.Entity("Education.Domain.Structure.ProgramDomain", b =>
+        modelBuilder.Entity("Education.Domain.Structure.ProgramDiagnosisCategory", b =>
             {
                 b.Property<Guid>("ProgramId")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("DomainId")
+                b.Property<Guid>("DiagnosisCategoryId")
                     .HasColumnType("uuid");
 
-                b.HasKey("ProgramId", "DomainId");
+                b.HasKey("ProgramId", "DiagnosisCategoryId");
 
-                b.HasIndex("DomainId");
+                b.HasIndex("DiagnosisCategoryId");
 
-                b.ToTable("program_domains", "education");
+                b.ToTable("program_diagnosis_categories", "education");
             });
 
         modelBuilder.Entity("Education.Domain.Structure.ProgramGrade", b =>
@@ -701,6 +701,27 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("SubjectId");
 
                 b.ToTable("program_subjects", "education");
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherDiagnosis", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("UserId", "DiagnosisId");
+
+                b.HasIndex("DiagnosisId");
+
+                b.ToTable("teacher_diagnoses", "education");
             });
 
         modelBuilder.Entity("Education.Domain.Teaching.TeacherGrade", b =>
@@ -920,6 +941,22 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Education.Domain.Structure.Specialization", b =>
+            {
+                b.HasBaseType("Education.Domain.Structure.EducationDefinition");
+
+                b.HasIndex("Code")
+                    .IsUnique()
+                    .HasDatabaseName("ux_specializations_code");
+
+                b.ToTable("specializations", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_specializations_code", "\"Code\" ~ '^[A-Z0-9_-]{2,30}$'");
+
+                        t.HasCheckConstraint("ck_specializations_status", "\"Status\" IN (0, 1)");
+                    });
+            });
+
         modelBuilder.Entity("Education.Domain.Structure.Stage", b =>
             {
                 b.HasBaseType("Education.Domain.Structure.EducationDefinition");
@@ -1044,7 +1081,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-        modelBuilder.Entity("Education.Domain.Structure.GroupDomain", b =>
+        modelBuilder.Entity("Education.Domain.Structure.GroupDiagnosisCategory", b =>
             {
                 b.HasOne("Education.Domain.Operations.Group", null)
                     .WithMany()
@@ -1053,7 +1090,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
-        modelBuilder.Entity("Education.Domain.Structure.ProgramDomain", b =>
+        modelBuilder.Entity("Education.Domain.Structure.ProgramDiagnosisCategory", b =>
             {
                 b.HasOne("Education.Domain.Structure.Program", null)
                     .WithMany()
@@ -1083,6 +1120,12 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ProgramId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Education.Domain.Structure.Specialization", null)
+                    .WithMany()
+                    .HasForeignKey("SpecializationId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 
@@ -1121,6 +1164,15 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Education.Domain.Structure.Grade", null)
                     .WithMany()
                     .HasForeignKey("GradeId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Education.Domain.Teaching.TeacherSpecialization", b =>
+            {
+                b.HasOne("Education.Domain.Structure.Specialization", null)
+                    .WithMany()
+                    .HasForeignKey("SpecializationId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

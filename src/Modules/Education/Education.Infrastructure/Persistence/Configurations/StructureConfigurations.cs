@@ -65,6 +65,11 @@ internal sealed class SubjectConfiguration : IEntityTypeConfiguration<Subject>
     public void Configure(EntityTypeBuilder<Subject> b) => EducationDefinitionConfiguration.Common(b, "subjects");
 }
 
+internal sealed class SpecializationConfiguration : IEntityTypeConfiguration<Specialization>
+{
+    public void Configure(EntityTypeBuilder<Specialization> b) => EducationDefinitionConfiguration.Common(b, "specializations");
+}
+
 internal sealed class ProgramConfiguration : IEntityTypeConfiguration<Program>
 {
     public void Configure(EntityTypeBuilder<Program> b)
@@ -117,14 +122,15 @@ internal sealed class ProgramSubjectConfiguration : IEntityTypeConfiguration<Pro
     }
 }
 
-internal sealed class ProgramDomainConfiguration : IEntityTypeConfiguration<ProgramDomain>
+/// <summary>Diagnosis categories live in another schema: referenced by id, checked through the directory.</summary>
+internal sealed class ProgramDiagnosisCategoryConfiguration : IEntityTypeConfiguration<ProgramDiagnosisCategory>
 {
-    public void Configure(EntityTypeBuilder<ProgramDomain> b)
+    public void Configure(EntityTypeBuilder<ProgramDiagnosisCategory> b)
     {
-        b.ToTable("program_domains");
-        b.HasKey(l => new { l.ProgramId, l.DomainId });
+        b.ToTable("program_diagnosis_categories");
+        b.HasKey(l => new { l.ProgramId, l.DiagnosisCategoryId });
         b.HasOne<Program>().WithMany().HasForeignKey(l => l.ProgramId).OnDelete(DeleteBehavior.Cascade);
-        b.HasIndex(l => l.DomainId);
+        b.HasIndex(l => l.DiagnosisCategoryId);
     }
 }
 
@@ -135,18 +141,20 @@ internal sealed class ProgramSpecializationConfiguration : IEntityTypeConfigurat
         b.ToTable("program_specializations");
         b.HasKey(l => new { l.ProgramId, l.SpecializationId });
         b.HasOne<Program>().WithMany().HasForeignKey(l => l.ProgramId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Specialization>().WithMany().HasForeignKey(l => l.SpecializationId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(l => l.SpecializationId);
     }
 }
 
-internal sealed class GroupDomainConfiguration : IEntityTypeConfiguration<GroupDomain>
+/// <summary>Diagnosis categories live in another schema: referenced by id, checked through the directory.</summary>
+internal sealed class GroupDiagnosisCategoryConfiguration : IEntityTypeConfiguration<GroupDiagnosisCategory>
 {
-    public void Configure(EntityTypeBuilder<GroupDomain> b)
+    public void Configure(EntityTypeBuilder<GroupDiagnosisCategory> b)
     {
-        b.ToTable("group_domains");
-        b.HasKey(l => new { l.GroupId, l.DomainId });
+        b.ToTable("group_diagnosis_categories");
+        b.HasKey(l => new { l.GroupId, l.DiagnosisCategoryId });
         b.HasOne<Group>().WithMany().HasForeignKey(l => l.GroupId).OnDelete(DeleteBehavior.Cascade);
-        b.HasIndex(l => l.DomainId);
+        b.HasIndex(l => l.DiagnosisCategoryId);
     }
 }
 

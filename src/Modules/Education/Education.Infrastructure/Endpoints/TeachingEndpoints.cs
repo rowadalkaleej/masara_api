@@ -22,8 +22,9 @@ internal sealed class TeacherEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/education/branches/{branchId:guid}/teachers").WithTags("Education: teachers");
 
         g.MapGet("/", async (Guid branchId, [FromQuery] string? search, [FromQuery] Guid? subjectId, [FromQuery] Guid? gradeId,
-                [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListTeachersQuery, PageResponse<TeacherItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListTeachersQuery(branchId, search, subjectId, gradeId, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] Guid? diagnosisId, [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListTeachersQuery, PageResponse<TeacherItem>> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListTeachersQuery(branchId, search, subjectId, gradeId, page ?? 1, pageSize ?? 20, diagnosisId), ct)))
             .RequireBranchPermission(EducationPermissions.TeachersView).WithName("Education.ListTeachers");
 
         g.MapGet("/lookup", async (Guid branchId, [FromQuery] Guid? gradeSubjectId, [FromQuery] Guid? gradeId, [FromQuery] Guid? subjectId,

@@ -1,8 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
-using Integration.Tests.Diagnosis;
-using static Integration.Tests.Diagnosis.DiagnosisDefinitionTests;
+using Integration.Tests.Students;
 
 namespace Integration.Tests.Home;
 
@@ -28,7 +27,7 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
-        DxWorld w = await DxWorld.CreateAsync(ahmed, sara, Riyadh, Jeddah);
+        HomeWorld w = await HomeWorld.CreateAsync(ahmed, sara, Riyadh, Jeddah);
         using HttpClient noura = await w.School.NouraAsync(Factory, Riyadh);
 
         // Organization administrator: every branch, with approval counts.
@@ -64,38 +63,27 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(JsonValueKind.Null, Branch(teacherEducation, Riyadh).GetProperty("teachers").ValueKind);
     }
 
-    [Fact]
-    public async Task DiagnosisHome_ShowsTasksToTheRightPeople()
+    /// <summary>A school (Students' <see cref="SchoolWorld"/>), student A in group 1A (taught Math by Noura) and student
+    /// B in group 1B. Made-up data.</summary>
+    private sealed record HomeWorld(SchoolWorld School, Guid StudentA, Guid StudentB)
     {
-        using HttpClient ahmed = await AhmedAsync();
-        using HttpClient sara = await SaraAsync();
-        DxWorld w = await DxWorld.CreateAsync(ahmed, sara, Riyadh, Jeddah);
-        using HttpClient noura = await w.School.NouraAsync(Factory, Riyadh);
+        public static async Task<HomeWorld> CreateAsync(HttpClient ahmed, HttpClient sara, Guid riyadh, Guid jeddah)
+        {
+            SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, riyadh, jeddah);
+            Guid saudi = await StudentFileTests.SaudiAsync(sara);
+            Guid a = (await StudentFileTests.RegisterWithGuardianAsync(sara, riyadh, saudi, "1700000001")).GetProperty("id").GetGuid();
+            Guid b = (await StudentFileTests.RegisterWithGuardianAsync(sara, riyadh, saudi, "1700000002", "فهد")).GetProperty("id").GetGuid();
+            await EnrolAsync(sara, a, school, school.GroupA);
+            await EnrolAsync(sara, b, school, school.GroupB);
+            await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/education/branches/{riyadh}/assignments", new
+            {
+                userId = school.Noura, academicYearId = school.Year, kind = "Subject", gradeSubjectId = school.G1Math, groupId = school.GroupA, role = "Lead",
+            }, HttpStatusCode.Created);
+            return new HomeWorld(school, a, b);
+        }
 
-        // A teacher's suspected diagnosis waits for someone who can verify it, not for her.
-        await PostAsync(noura, $"students/{w.StudentA}/diagnoses", new { input = new { diagnosisId = w.AsdId } });
-        JsonElement admin = await GetAsync(ahmed, "/api/v1/diagnosis/home");
-        JsonElement suspected = Assert.Single(admin.GetProperty("suspected").EnumerateArray());
-        Assert.Equal(w.StudentA, suspected.GetProperty("student").GetProperty("id").GetGuid());
-        JsonElement before = await GetAsync(noura, "/api/v1/diagnosis/home");
-        Assert.Empty(before.GetProperty("suspected").EnumerateArray());
-        Assert.Equal(0, before.GetProperty("myOpenSections").GetInt32());
-
-        // On the care team and with an evaluation started, the teacher has one open section.
-        await StudentDiagnosisTests.ConfirmedAsync(ahmed, w.StudentA, w.Adhd);
-        await PostAsync(ahmed, $"students/{w.StudentA}/care-team", new { userId = w.School.Noura, disciplineId = w.Metrics.Discipline("SubjectTeacher") });
-        JsonElement types = await GetAsync(ahmed, $"{Dx}/evaluation-types");
-        Guid initial = types.EnumerateArray().Single(t => t.GetProperty("code").GetString() == "INITIAL").GetProperty("id").GetGuid();
-        await PostAsync(ahmed, $"students/{w.StudentA}/evaluations", new { typeId = initial });
-
-        JsonElement after = await GetAsync(noura, "/api/v1/diagnosis/home");
-        Assert.Equal(1, after.GetProperty("myOpenSections").GetInt32());
-        Assert.Equal(1, after.GetProperty("careTeamStudents").GetInt32());
-        Assert.Empty(after.GetProperty("toDecide").EnumerateArray());
-        Assert.Empty(after.GetProperty("branches").EnumerateArray());
-
-        JsonElement adminAfter = await GetAsync(ahmed, "/api/v1/diagnosis/home");
-        Assert.Equal(1, Branch(adminAfter, Riyadh).GetProperty("inProgress").GetInt32());
-        Assert.Equal(JsonValueKind.Null, adminAfter.GetProperty("careTeamStudents").ValueKind);
+        private static async Task EnrolAsync(HttpClient sara, Guid student, SchoolWorld w, Guid group) =>
+            await SchoolWorld.SendAsync(sara, HttpMethod.Post, $"/api/v1/students/{student}/enrolments",
+                new { academicYearId = w.Year, gradeId = w.G1, groupId = group, programId = w.Program }, HttpStatusCode.Created);
     }
 }

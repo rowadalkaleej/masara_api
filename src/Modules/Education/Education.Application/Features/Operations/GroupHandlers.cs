@@ -208,11 +208,11 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IDefinitionDirect
             names.Add(source.NameEn);
             var copy = Group.Create(command.BranchId, targetYear, source.Code, clock.GetUtcNow(), user.UserId);
             copy.Set(new GroupContent(source.NameAr, source.NameEn, source.ProgramId, source.StageId, source.GradeId,
-                source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, source.DescriptionAr, source.DescriptionEn), source.Domains);
+                source.AgeMinMonths, source.AgeMaxMonths, source.Capacity, source.DescriptionAr, source.DescriptionEn), source.DiagnosisCategories);
             db.Groups.Add(copy);
-            foreach (Guid domain in JsonSerializer.Deserialize<Guid[]>(source.Domains) ?? [])
+            foreach (Guid category in JsonSerializer.Deserialize<Guid[]>(source.DiagnosisCategories) ?? [])
             {
-                db.GroupDomains.Add(new GroupDomain { GroupId = copy.Id, DomainId = domain });
+                db.GroupDiagnosisCategories.Add(new GroupDiagnosisCategory { GroupId = copy.Id, DiagnosisCategoryId = category });
             }
 
             created.Add(copy.Id);
@@ -266,16 +266,16 @@ internal static class GroupWrites
             }
         }
 
-        Guid[] domainIds = [.. (input.DomainIds ?? []).Distinct().Order()];
-        Guid[] refs = [.. new[] { input.ProgramId, input.StageId, input.GradeId }.Where(i => i is not null).Select(i => i!.Value), .. domainIds];
+        Guid[] categoryIds = [.. (input.DiagnosisCategoryIds ?? []).Distinct().Order()];
+        Guid[] refs = [.. new[] { input.ProgramId, input.StageId, input.GradeId }.Where(i => i is not null).Select(i => i!.Value), .. categoryIds];
         IReadOnlyList<DefinitionSummary> found = await directory.GetManyAsync(refs, ct);
-        HashSet<Guid> currentDomains = isNew ? [] : [.. JsonSerializer.Deserialize<Guid[]>(group.Domains) ?? []];
+        HashSet<Guid> currentCategories = isNew ? [] : [.. JsonSerializer.Deserialize<Guid[]>(group.DiagnosisCategories) ?? []];
         Check(errors, found, "programId", input.ProgramId, EducationDefinitions.Program, isNew || group.ProgramId != input.ProgramId);
         Check(errors, found, "stageId", input.StageId, EducationDefinitions.Stage, isNew || group.StageId != input.StageId);
         Check(errors, found, "gradeId", input.GradeId, EducationDefinitions.Grade, isNew || group.GradeId != input.GradeId);
-        foreach (Guid domain in domainIds)
+        foreach (Guid category in categoryIds)
         {
-            Check(errors, found, "domainIds", domain, EducationDefinitions.CatalogDomain, !currentDomains.Contains(domain));
+            Check(errors, found, "diagnosisCategoryIds", category, EducationDefinitions.DiagnosisCategory, !currentCategories.Contains(category));
         }
 
         if (errors.Count > 0)
@@ -295,17 +295,17 @@ internal static class GroupWrites
 
         group.Set(new GroupContent(input.NameAr!, input.NameEn!, input.ProgramId, input.StageId, input.GradeId,
             input.AgeMinMonths, input.AgeMaxMonths, input.Capacity!.Value, input.DescriptionAr, input.DescriptionEn),
-            JsonSerializer.Serialize(domainIds));
+            JsonSerializer.Serialize(categoryIds));
         if (isNew)
         {
             db.Groups.Add(group);
         }
 
-        List<GroupDomain> links = isNew ? [] : await db.GroupDomains.Where(l => l.GroupId == group.Id).ToListAsync(ct);
-        db.GroupDomains.RemoveRange(links.Where(l => !domainIds.Contains(l.DomainId)));
-        foreach (Guid domain in domainIds.Where(d => links.All(l => l.DomainId != d)))
+        List<GroupDiagnosisCategory> links = isNew ? [] : await db.GroupDiagnosisCategories.Where(l => l.GroupId == group.Id).ToListAsync(ct);
+        db.GroupDiagnosisCategories.RemoveRange(links.Where(l => !categoryIds.Contains(l.DiagnosisCategoryId)));
+        foreach (Guid category in categoryIds.Where(d => links.All(l => l.DiagnosisCategoryId != d)))
         {
-            db.GroupDomains.Add(new GroupDomain { GroupId = group.Id, DomainId = domain });
+            db.GroupDiagnosisCategories.Add(new GroupDiagnosisCategory { GroupId = group.Id, DiagnosisCategoryId = category });
         }
 
         await db.SaveChangesAsync(ct);
@@ -333,6 +333,6 @@ internal static class GroupWrites
     public static GroupDetails Details(Group g, IReadOnlyList<string> warnings) =>
         new(
             g.Id, g.BranchId, g.AcademicYearId, g.Code, g.NameAr, g.NameEn, g.ProgramId, g.StageId, g.GradeId,
-            JsonSerializer.Deserialize<Guid[]>(g.Domains) ?? [], g.AgeMinMonths, g.AgeMaxMonths, g.Capacity,
+            JsonSerializer.Deserialize<Guid[]>(g.DiagnosisCategories) ?? [], g.AgeMinMonths, g.AgeMaxMonths, g.Capacity,
             g.DescriptionAr, g.DescriptionEn, g.Status.ToString(), warnings, g.CreatedAt, g.Version);
 }
