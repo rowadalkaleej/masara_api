@@ -23,6 +23,9 @@ internal sealed class AccessEndpoints : IEndpoint
         me.MapGet("/permissions", async (IQueryHandler<GetMyPermissionsQuery, MyPermissions> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new GetMyPermissionsQuery(), ct)))
             .RequireAuthorization().WithName("Identity.GetMyPermissions");
+        me.MapGet("/special-education-scope", async (IQueryHandler<GetMySpecialEducationScopeQuery, MySpecialEducationScope> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(new GetMySpecialEducationScopeQuery(), ct)))
+            .RequireAuthorization().WithName("Identity.GetMySpecialEducationScope");
 
         RouteGroupBuilder users = app.MapGroup("/api/v1/identity/users").WithTags("Identity: access");
         users.MapGet("/{id:guid}/access", async (Guid id, IQueryHandler<GetUserAccessQuery, UserAccess> h, CancellationToken ct) =>

@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using Identity.Application.Features.Users;
 using Identity.Contracts;
 using Identity.Contracts.Access;
+using Identity.Contracts.Users;
 using Identity.Domain;
 using Identity.Domain.Access;
 using Identity.Domain.Roles;
@@ -47,6 +48,20 @@ internal sealed class GetMyPermissionsHandler(ScopeContext scope) : IQueryHandle
     {
         IReadOnlySet<string> permissions = await scope.GetPermissionsAsync(ct);
         return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)]);
+    }
+}
+
+internal sealed class GetMySpecialEducationScopeHandler(IUserDirectory users, IBranchDirectory branches, ICurrentUser currentUser)
+    : IQueryHandler<GetMySpecialEducationScopeQuery, MySpecialEducationScope>
+{
+    public async Task<Result<MySpecialEducationScope>> HandleAsync(GetMySpecialEducationScopeQuery query, CancellationToken ct = default)
+    {
+        SpecialEducationScope held = await users.GetSpecialEducationScopeAsync(currentUser.UserId ?? Guid.Empty, ct);
+        return new MySpecialEducationScope(
+            held.IsHeadSupervisor,
+            [.. (await branches.GetManyAsync(held.SupervisorBranchIds, ct))
+                .OrderBy(b => b.Code, StringComparer.Ordinal)
+                .Select(b => new SupervisorBranch(b.Id, b.Code, b.NameAr, b.NameEn, b.IsActive))]);
     }
 }
 

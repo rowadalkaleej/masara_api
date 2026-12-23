@@ -43,6 +43,12 @@ internal static class SystemRoles
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
+    private static readonly string[] SupervisorDefaults =
+    [
+        OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
+        CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView,
+    ];
+
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);
 
     /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level", and those
@@ -86,13 +92,14 @@ internal static class SystemRoles
         new(SystemRoleKeys.Parent, "ولي أمر", "Parent", ScopeType.Platform,
             [MyChildrenView, IdentityPermissions.MyContactUpdate]),
 
-        // Decision D8: maintains and reviews the catalog organization-wide; reads the educational structure.
-        new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Platform,
+        // Two supervisor roles (masara_docs issue 56): the Head Supervisor in every branch, the Supervisor in their own.
+        // Only the Head Supervisor maintains and reviews the catalog (decision D8): the whole organization shares it.
+        new(SystemRoleKeys.HeadSpecialEducationSupervisor, "المشرف العام للتربية الخاصة", "Head Special Education Supervisor", ScopeType.Platform,
         [
-            OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
-            CatalogView, "catalog.development.manage", "catalog.measurement.manage",
-            "catalog.services.manage", "catalog.definitions.review", BranchServicesView,
-            CalendarView, StructureView, GroupsView, StudentsView,
+            .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
+            "catalog.services.manage", "catalog.definitions.review",
         ]),
+        new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
+            SupervisorDefaults),
     ];
 }

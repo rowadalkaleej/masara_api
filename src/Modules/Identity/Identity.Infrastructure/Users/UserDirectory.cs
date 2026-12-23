@@ -139,4 +139,20 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
     public Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default) =>
         db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
             && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager), ct);
+
+    public async Task<SpecialEducationScope> GetSpecialEducationScopeAsync(Guid userId, CancellationToken ct = default)
+    {
+        var held = await (
+            from a in db.Assignments.AsNoTracking()
+            join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+            where a.UserId == userId && r.IsActive && db.Users.Any(u => u.Id == userId && u.IsActive)
+                && (r.SystemKey == SystemRoleKeys.HeadSpecialEducationSupervisor || r.SystemKey == SystemRoleKeys.SpecialEducationSupervisor)
+            select new { r.SystemKey, a.ScopeId })
+            .ToListAsync(ct);
+
+        return new SpecialEducationScope(
+            held.Any(h => h.SystemKey == SystemRoleKeys.HeadSpecialEducationSupervisor),
+            held.Where(h => h.SystemKey == SystemRoleKeys.SpecialEducationSupervisor && h.ScopeId is not null)
+                .Select(h => h.ScopeId!.Value).ToHashSet());
+    }
 }

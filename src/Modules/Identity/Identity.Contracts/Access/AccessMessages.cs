@@ -15,6 +15,14 @@ public sealed record GetMyPermissionsQuery : IQuery<MyPermissions>;
 
 public sealed record MyPermissions(Guid? BranchId, IReadOnlyList<string> Permissions);
 
+/// <summary>Where the signed-in user acts as special education supervisor: everywhere (Head Supervisor), or in the
+/// branches where they are a Supervisor, ordered by code and active or not.</summary>
+public sealed record GetMySpecialEducationScopeQuery : IQuery<MySpecialEducationScope>;
+
+public sealed record MySpecialEducationScope(bool IsHeadSupervisor, IReadOnlyList<SupervisorBranch> SupervisorBranches);
+
+public sealed record SupervisorBranch(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
+
 /// <summary>A user's assignments grouped Platform (whole organization) / each branch (User Access screen).</summary>
 public sealed record GetUserAccessQuery(Guid UserId) : IQuery<UserAccess>;
 

@@ -34,14 +34,14 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task NineSystemRoles_AreSeeded_AndSeedingTwiceChangesNothing()
+    public async Task TenSystemRoles_AreSeeded_AndSeedingTwiceChangesNothing()
     {
         long roles = await factory.ScalarAsync<long>("select count(*) from identity.roles");
         long permissions = await factory.ScalarAsync<long>("select count(*) from identity.role_permissions");
 
         await factory.SeedAsync();
 
-        Assert.Equal(9L, roles);
+        Assert.Equal(10L, roles);
         Assert.Equal(roles, await factory.ScalarAsync<long>("select count(*) from identity.roles"));
         Assert.Equal(permissions, await factory.ScalarAsync<long>("select count(*) from identity.role_permissions"));
         // The administrator's platform assignment and the five demo assignments.
