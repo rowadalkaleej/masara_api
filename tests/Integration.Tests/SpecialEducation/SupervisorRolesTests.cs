@@ -29,6 +29,36 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] CatalogWide =
         ["catalog.definitions.review", "catalog.development.manage", "catalog.measurement.manage", "catalog.services.manage"];
 
+    private static readonly string[] SupervisorDefaults =
+    [
+        "audit.view", "catalog.branch_services.view", "catalog.view", "configuration.settings.view", "education.calendar.view",
+        "education.groups.view", "education.structure.view", "organization.branches.view", "students.students.view",
+    ];
+
+    // The higher roles as they were before the split. A ticket that changes one on purpose changes it here too.
+    private static readonly string[] BranchManagerDefaults =
+    [
+        "audit.view", "catalog.branch_services.manage", "catalog.branch_services.view", "catalog.view",
+        "configuration.history.view", "configuration.settings.manage_branch_overrides", "configuration.settings.view",
+        "education.assignments.manage", "education.assignments.view", "education.assignments.view_assigned",
+        "education.calendar.view", "education.groups.manage", "education.groups.view", "education.structure.view",
+        "education.teachers.manage", "education.teachers.view",
+        "identity.access.assign", "identity.roles.view", "identity.security_events.view", "identity.sessions.manage",
+        "identity.users.activate", "identity.users.create", "identity.users.reset_password", "identity.users.update", "identity.users.view",
+        "organization.branches.update", "organization.branches.view",
+        "students.enrolments.manage", "students.id_number.change", "students.parents.manage", "students.relations.manage",
+        "students.relations.view", "students.results.approve", "students.scores.enter", "students.scores.enter_assigned",
+        "students.scores.view", "students.students.manage", "students.students.view", "students.students.view_assigned",
+    ];
+
+    private static readonly string[] AcademicCoordinatorDefaults =
+    [
+        "catalog.branch_services.view", "catalog.view", "configuration.settings.view",
+        "education.assignments.manage", "education.assignments.view", "education.calendar.view", "education.groups.view",
+        "education.structure.view", "education.teachers.manage", "education.teachers.view", "organization.branches.view",
+        "students.relations.view", "students.results.approve", "students.scores.enter", "students.scores.view", "students.students.view",
+    ];
+
     [Fact]
     public async Task BothRoles_AreSeeded_WithArabicAndEnglishNames_AndDifferOnlyInTheSharedCatalog()
     {
@@ -254,6 +284,17 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
             Assert.Empty(BranchCodes(scope));
         }
 
+        Assert.Equal(Sorted(BranchManagerDefaults), Codes(await RoleAsync(ahmed, "branch_manager")));
+        Assert.Equal(Sorted(AcademicCoordinatorDefaults), Codes(await RoleAsync(ahmed, "academic_coordinator")));
+
+        // The administrators have no list of their own: they hold every permission there is.
+        JsonElement catalog = await (await ahmed.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
+        string[] every = Sorted(catalog.GetProperty("modules").EnumerateArray()
+            .SelectMany(m => m.GetProperty("groups").EnumerateArray())
+            .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
+            .Select(p => p.GetProperty("code").GetString()!));
+        Assert.Equal(every, Codes(await RoleAsync(ahmed, "platform_admin")));
+        Assert.Equal(every, Codes(await RoleAsync(ahmed, "company_admin")));
     }
 
     [Fact]
@@ -288,6 +329,8 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     {
         Guid oldRole = await Factory.RoleIdAsync(HeadSupervisor);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        string[] before = await PermissionsOfAsync(oldRole);
+        Assert.Equal(Sorted([.. SupervisorDefaults, .. CatalogWide]), before);
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
         DbContext identity = IdentityContext(services.ServiceProvider);
         try
@@ -319,7 +362,10 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
         Assert.Equal(oldRole, await Factory.RoleIdAsync(HeadSupervisor));
         Assert.Equal("Head Special Education Supervisor", await NameAsync(oldRole));
-        Assert.Equal("Special Education Supervisor", await NameAsync(await Factory.RoleIdAsync(Supervisor)));
+        Assert.Equal(before, await PermissionsOfAsync(oldRole));
+        Guid supervisor = await Factory.RoleIdAsync(Supervisor);
+        Assert.Equal("Special Education Supervisor", await NameAsync(supervisor));
+        Assert.Equal(Sorted(SupervisorDefaults), await PermissionsOfAsync(supervisor));
         Assert.Equal(1L, await Factory.ScalarAsync<long>(
             "select count(*) from identity.roles where \"NameEn\" = 'Head special education supervisor (custom)'"));
         using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword);
@@ -335,6 +381,13 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
     private Task<string> NameAsync(Guid roleId) =>
         Factory.ScalarAsync<string>("select \"NameEn\" from identity.roles where \"Id\" = @r", ("r", roleId));
+
+    private async Task<string[]> PermissionsOfAsync(Guid roleId) =>
+        Sorted(await Factory.ScalarAsync<string[]>(
+            "select array_agg(\"PermissionCode\"::text) from identity.role_permissions where \"RoleId\" = @r", ("r", roleId)));
+
+    /// <summary>In the order the API lists a role's permissions.</summary>
+    private static string[] Sorted(IEnumerable<string> codes) => [.. codes.Order(StringComparer.Ordinal)];
 
     private async Task<bool> CanActAsync(Guid userId, Guid studentId)
     {

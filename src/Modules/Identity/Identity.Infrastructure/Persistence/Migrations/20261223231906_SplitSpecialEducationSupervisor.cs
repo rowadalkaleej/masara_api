@@ -16,7 +16,7 @@ internal partial class _20261223231906_SplitSpecialEducationSupervisor : Migrati
         // unique, so a custom role that already has the new name gives way. On a new database there is no row yet.
         migrationBuilder.Sql("""
             UPDATE identity.roles
-            SET "NameEn" = "NameEn" || ' (custom)',"NormalizedName" = 'HEAD SPECIAL EDUCATION SUPERVISOR (CUSTOM)'
+            SET "NameEn" = "NameEn" || ' (custom)', "NormalizedName" = 'HEAD SPECIAL EDUCATION SUPERVISOR (CUSTOM)'
             WHERE "NormalizedName" = 'HEAD SPECIAL EDUCATION SUPERVISOR' AND "SystemKey" IS NULL;
 
             UPDATE identity.roles
