@@ -11,12 +11,6 @@ public interface IEducationDirectory
     /// (one calendar for every branch).</summary>
     Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default);
 
-    /// <summary>Whether the academic year exists (any status).</summary>
-    Task<bool> YearExistsAsync(Guid academicYearId, CancellationToken ct = default);
-
-    /// <summary>Whether the subject exists in the global catalogue of subjects (any status).</summary>
-    Task<bool> SubjectExistsAsync(Guid subjectId, CancellationToken ct = default);
-
     /// <summary>The current academic year of every branch (the one active year), if any.</summary>
     Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default);
 
