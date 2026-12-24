@@ -3,13 +3,14 @@ using BuildingBlocks.Scope;
 
 namespace Education.Contracts.Calendar;
 
-/// <summary>A branch's school days (<c>Sunday</c>…<c>Saturday</c>, from Sunday) and school day length in minutes; null while no
-/// Supervisor has set it.</summary>
-public sealed record BranchCalendarSettingsDetails(IReadOnlyList<string> SchoolDays, int? SchoolDayMinutes, uint Version);
+/// <summary>A branch's school days (<c>sunday</c>…<c>saturday</c> in the API, from Sunday) and school day length in minutes;
+/// null while no Supervisor has set it.</summary>
+public sealed record BranchCalendarSettingsDetails(IReadOnlyList<DayOfWeek> SchoolDays, int? SchoolDayMinutes, uint Version);
 
 [RequiresPermission(EducationPermissions.BranchCalendarManage)]
 public sealed record GetBranchCalendarSettingsQuery(Guid BranchId) : IQuery<BranchCalendarSettingsDetails>, IBranchScoped;
 
+/// <summary><paramref name="Days"/> are <c>sunday</c>…<c>saturday</c>, in any case and order; at least one.</summary>
 [RequiresPermission(EducationPermissions.BranchCalendarManage)]
 public sealed record SetSchoolDaysCommand(Guid BranchId, IReadOnlyList<string>? Days, uint? ExpectedVersion)
     : ICommand<BranchCalendarSettingsDetails>, IRequiresActiveBranch;

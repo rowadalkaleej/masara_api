@@ -30,8 +30,9 @@ internal sealed class RoomLookupHandler(IBranchResources resources) : IQueryHand
 internal sealed class GetRoomHandler(IepDbContext db) : IQueryHandler<GetRoomQuery, RoomItem>
 {
     public async Task<Result<RoomItem>> HandleAsync(GetRoomQuery query, CancellationToken ct = default) =>
-        await db.Rooms.AsNoTracking().FirstOrDefaultAsync(r => r.Id == query.Id && r.BranchId == query.BranchId, ct) is { } room
-            ? RoomWrites.Item(room)
+        await db.Rooms.AsNoTracking().Where(r => r.Id == query.Id && r.BranchId == query.BranchId)
+            .Select(r => new RoomItem(r.Id, r.Name, r.IsActive, r.Version)).FirstOrDefaultAsync(ct) is { } room
+            ? room
             : IepErrors.RoomNotFound;
 }
 
@@ -107,7 +108,7 @@ internal static class RoomWrites
     /// deactivated Room keeps its name and leaves it free.</summary>
     public static async Task<Result<RoomItem>> SaveAsync(IepDbContext db, Room room, CancellationToken ct)
     {
-        string name = Like.Exact(room.Name);
+        string name = Like.Escape(room.Name);
         if (room.IsActive && await db.Rooms.AnyAsync(
             r => r.BranchId == room.BranchId && r.Id != room.Id && r.IsActive && EF.Functions.ILike(r.Name, name, Like.EscapeCharacter), ct))
         {

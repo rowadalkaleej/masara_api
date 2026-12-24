@@ -35,7 +35,7 @@ internal sealed class SetSchoolDaysHandler(EducationDbContext db) : ICommandHand
 
         return days.All(d => d is not null && DaysByName.ContainsKey(d))
             ? await BranchCalendarWrites.SaveAsync(db, command.BranchId, command.ExpectedVersion, s => s.SetSchoolDays(days.Select(d => DaysByName[d])), ct)
-            : new ValidationError([new("days", "validation.invalid", "Sunday, Monday, Tuesday, Wednesday, Thursday, Friday or Saturday.")]);
+            : new ValidationError([new("days", "validation.invalid", "sunday, monday, tuesday, wednesday, thursday, friday or saturday.")]);
     }
 }
 
@@ -164,5 +164,5 @@ internal static class BranchCalendarWrites
     }
 
     public static BranchCalendarSettingsDetails Details(BranchCalendarSettings s) =>
-        new([.. s.SchoolDays.Select(d => d.ToString())], s.SchoolDayMinutes, s.Version);
+        new(s.SchoolDays, s.SchoolDayMinutes, s.Version);
 }

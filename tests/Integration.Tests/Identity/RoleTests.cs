@@ -69,6 +69,27 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "education.groups.view")));
     }
 
+    [Theory]
+    [InlineData("platform_admin")]
+    [InlineData("company_admin")]
+    public async Task AdministratorRole_GainsNewPermissions_AndLosesTheSupervisorsOwn(string key)
+    {
+        Guid role = await factory.RoleIdAsync(key);
+        // A database where the role was granted a supervisor-only permission, and that lacks one a release added.
+        await factory.ExecuteAsync(
+            "insert into identity.role_permissions (\"RoleId\", \"PermissionCode\") values (@r, 'iep.rooms.manage')", ("r", role));
+        await factory.ExecuteAsync(
+            "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'catalog.view'", ("r", role));
+
+        await factory.SeedAsync();
+
+        const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
+        Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", "iep.rooms.manage")));
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", "catalog.view")));
+        Guid supervisor = await factory.RoleIdAsync("branch_special_education_supervisor");
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", supervisor), ("c", "iep.rooms.manage")));
+    }
+
     [Fact]
     public async Task OrganizationAdministrator_IsAPlatformRole_ThatEditsGlobalSettings()
     {

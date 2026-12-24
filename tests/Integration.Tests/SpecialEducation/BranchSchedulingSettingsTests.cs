@@ -18,7 +18,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
     private const string Supervisor = "branch_special_education_supervisor";
     private const string HeadSupervisor = "special_education_supervisor";
 
-    private static readonly string[] SundayToThursday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"];
+    private static readonly string[] SundayToThursday = ["sunday", "monday", "tuesday", "wednesday", "thursday"];
     private static readonly string[] SupervisorOnly = ["education.branch_calendar.manage", "iep.absences.manage", "iep.rooms.manage"];
 
     // ---------------------------------------------------------------- school days
@@ -34,9 +34,9 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
 
         Assert.Equal(SundayToThursday, SchoolDays(await SettingsAsync(huda, branch)));
 
-        await SchoolWorld.SetSchoolDaysAsync(huda, branch, "Saturday", "Monday", "Sunday", "Monday");
+        await SchoolWorld.SetSchoolDaysAsync(huda, branch, "saturday", "Monday", "SUNDAY", "monday");
 
-        Assert.Equal(["Sunday", "Monday", "Saturday"], SchoolDays(await SettingsAsync(huda, branch)));
+        Assert.Equal(["sunday", "monday", "saturday"], SchoolDays(await SettingsAsync(huda, branch)));
         Assert.Equal(SundayToThursday, SchoolDays(await SettingsAsync(huda, Riyadh)));
     }
 
@@ -248,6 +248,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         {
             HttpResponseMessage refused = await huda.PostAsJsonAsync(TestApi.Url(url),
                 new { teacherId = await Factory.UserIdAsync(email), startDate = "2027-01-10" });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Equal("iep.absences.not_teacher", await refused.CodeAsync());
         }
 
@@ -276,6 +277,27 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         // Nobody chosen, or both.
         await RefusedFieldAsync(huda, HttpMethod.Post, url, new { name = "إجازة", startDate = "2027-02-01" }, "who");
         await RefusedFieldAsync(huda, HttpMethod.Post, url, new { teacherId = w.Noura, wholeBranch = true, name = "إجازة", startDate = "2027-02-01" }, "who");
+    }
+
+    [Theory]
+    [InlineData("iep.absences.manage", true)]
+    [InlineData("education.branch_calendar.manage", false)]
+    public async Task TheOneAction_NeedsOnlyThePermissionOfWhatIsAdded(string removed, bool mayAddDayOff)
+    {
+        (HttpClient huda, SchoolWorld w) = await HudaInTheSchoolAsync();
+        using HttpClient client = huda;
+        using HttpClient ahmed = await AhmedAsync();
+        string[] codes = await RolePermissionsAsync(ahmed, Supervisor);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"/api/v1/identity/roles/{await Factory.RoleIdAsync(Supervisor)}/permissions",
+            new { permissions = codes.Where(c => c != removed) }, HttpStatusCode.OK);
+
+        object dayOff = new { wholeBranch = true, name = "إجازة", startDate = "2027-01-10" };
+        object absence = new { teacherId = w.Noura, startDate = "2027-01-11" };
+        await SchoolWorld.SendAsync(huda, HttpMethod.Post, SchoolWorld.TimeOff(Riyadh), mayAddDayOff ? dayOff : absence, HttpStatusCode.Created);
+        await SchoolWorld.SendAsync(huda, HttpMethod.Post, SchoolWorld.TimeOff(Riyadh), mayAddDayOff ? absence : dayOff, HttpStatusCode.NotFound);
+
+        // The permission counts in the branch that holds it only.
+        await SchoolWorld.SendAsync(huda, HttpMethod.Post, SchoolWorld.TimeOff(Jeddah), mayAddDayOff ? dayOff : absence, HttpStatusCode.NotFound);
     }
 
     // ---------------------------------------------------------------- who may

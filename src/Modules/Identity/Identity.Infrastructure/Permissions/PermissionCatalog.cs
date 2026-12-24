@@ -50,6 +50,8 @@ internal sealed partial class PermissionCatalog
 
     public bool Contains(string code) => byCode.ContainsKey(code);
 
+    public bool IsSupervisorOnly(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && p.IsSupervisorOnly;
+
     /// <summary>Whether a caller who holds <paramref name="held"/> may give <paramref name="code"/> to or through a role:
     /// they hold it, it is a marker (<see cref="PermissionDefinition.IsMarker"/>), or it is supervisor-only and the role is
     /// one of the two supervisor roles (<see cref="PermissionDefinition.IsSupervisorOnly"/>).</summary>

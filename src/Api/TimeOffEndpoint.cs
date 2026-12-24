@@ -1,10 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
-using BuildingBlocks.Web.Authorization;
 using BuildingBlocks.Web.Results;
-using Education.Contracts;
 using Education.Contracts.Calendar;
-using Iep.Contracts;
 using Iep.Contracts.Absences;
 using Microsoft.AspNetCore.Mvc;
 using SharedKernel;
@@ -14,7 +11,9 @@ namespace Api;
 /// <summary>
 /// One action for a Day off and an absence: who (a teacher, or the whole branch), then which day or days. Days off belong
 /// to Education and absences to Iep, and a module neither writes to another nor sends another's commands, so the action sits
-/// in the composition root, which only passes the request to the module that owns it. That module checks it.
+/// in the composition root, which only passes the request to the module that owns it. That module checks it, permission
+/// included: the route asks for a signed-in caller only, and the command for its own permission in the branch (404 without
+/// it), so a Day off does not need the permission for absences, nor the other way round.
 /// </summary>
 internal sealed class TimeOffEndpoint : IEndpoint
 {
@@ -33,8 +32,7 @@ internal sealed class TimeOffEndpoint : IEndpoint
                     _ => Result.Failure(new ValidationError([new("who", "validation.invalid", "Choose a teacher or the whole branch.")])).ToProblem(),
                 })
             .WithTags("Branch time off")
-            .RequireBranchPermission(EducationPermissions.BranchCalendarManage)
-            .RequireBranchPermission(IepPermissions.AbsencesManage)
+            .RequireAuthorization()
             .WithName("Branches.AddTimeOff");
 
     private static IResult Created<T>(Result<T> result, Func<T, string> location, Func<T, TimeOffAdded> added) =>
