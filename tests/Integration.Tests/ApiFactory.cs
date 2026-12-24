@@ -63,6 +63,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         // Force the host to start now, so migrations run before the first test.
         _ = Services;
+
+        // Serilog's static logger belongs to the host built last and closes with it. A sender first made after a test
+        // stopped a host of its own would write nowhere, so this host's are made now.
+        using IServiceScope scope = Services.CreateScope();
+        _ = scope.ServiceProvider.GetRequiredService<global::Notifications.Contracts.INotificationSender>();
     }
 
     public async Task ResetDatabaseAsync()

@@ -60,6 +60,9 @@ public interface IUserDirectory
 
     /// <summary>The active users who hold the active Head Supervisor role.</summary>
     Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Organization Administrator role (not the Platform Administrator).</summary>
+    Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>

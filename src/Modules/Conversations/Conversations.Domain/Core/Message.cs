@@ -128,7 +128,7 @@ internal sealed class Message
     }
 
     private Error? RefusalFor(Participant caller, Guid user) =>
-        caller.Permission != ParticipantPermission.ReadAndWrite ? ConversationsErrors.ReadOnly
+        !caller.CanWrite ? ConversationsErrors.ReadOnly
         : user != AuthorId ? ConversationsErrors.NotAuthor
         : IsGone ? ConversationsErrors.MessageGone
         : null;

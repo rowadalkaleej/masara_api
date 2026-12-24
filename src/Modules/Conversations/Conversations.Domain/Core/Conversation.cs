@@ -43,7 +43,7 @@ internal sealed class Conversation
     /// <summary>A message by <paramref name="authorId"/>, who takes part as <paramref name="author"/>.</summary>
     public Result<Message> Write(Participant author, Guid authorId, string text, IEnumerable<AttachmentFile> files, DateTimeOffset now)
     {
-        if (author.Permission != ParticipantPermission.ReadAndWrite)
+        if (!author.CanWrite)
         {
             return ConversationsErrors.ReadOnly;
         }

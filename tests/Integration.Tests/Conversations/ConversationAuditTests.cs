@@ -85,7 +85,7 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
 
         foreach (HttpClient outsider in new[]
         {
-            await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.AhmedAsync(), await w.PlatformAdministratorAsync(),
+            await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(), await w.PlatformAdministratorAsync(),
         })
         {
             await AuditAsync(outsider, id, HttpStatusCode.NotFound);

@@ -80,6 +80,8 @@ internal sealed class Participant
     public ParticipantModeration Moderation { get; private set; }
     public ParticipantVisibility Visibility { get; private set; }
 
+    public bool CanWrite => Permission == ParticipantPermission.ReadAndWrite;
+
     public static Participant Create(Guid conversationId, short position, ParticipantRule rule) => new()
     {
         Id = Guid.CreateVersion7(),

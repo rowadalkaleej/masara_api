@@ -9,8 +9,8 @@ internal enum ConversationAuditAction : short
 
 /// <summary>
 /// What was done to a message: by whom, when, the text it had and the names of its files. Written once and never
-/// changed or removed. This is the conversations' own store, not the shared audit log: administrators read that one,
-/// and take no part in conversations.
+/// changed or removed. This is the conversations' own store, not the shared audit log: the Platform Administrator
+/// reads that one, and no conversation.
 /// </summary>
 internal sealed class ConversationAuditEntry
 {
