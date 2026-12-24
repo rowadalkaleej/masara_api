@@ -50,7 +50,8 @@ internal sealed class RoomEndpoints : IEndpoint
     internal sealed record RoomRequest(string? Name);
 }
 
-/// <summary>The absences of a branch's teachers. One is added with the time-off action of the host, which a Day off shares.</summary>
+/// <summary>The absences of a branch's teachers and specialists. One is added with the time-off action of the host, which a
+/// Day off shares.</summary>
 internal sealed class AbsenceEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)

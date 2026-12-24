@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using Education.Contracts;
 using Identity.Contracts.Users;
+using Iep.Contracts;
 using Iep.Contracts.Absences;
 using Iep.Domain;
 using Iep.Domain.Absences;
@@ -26,14 +27,12 @@ internal sealed class ListAbsencesHandler(IepDbContext db, IUserDirectory users)
     }
 }
 
-/// <summary>A teacher of the branch is who Education says one is: a holder of <c>education.teaching.assignable</c>
-/// there.</summary>
 internal sealed class ListAbsenceTeachersHandler(IUserDirectory users) : IQueryHandler<ListAbsenceTeachersQuery, PageResponse<AbsenceTeacher>>
 {
     public async Task<Result<PageResponse<AbsenceTeacher>>> HandleAsync(ListAbsenceTeachersQuery query, CancellationToken ct = default)
     {
         PageResponse<UserSummary> found = await users.SearchBranchHoldersAsync(
-            query.BranchId, EducationPermissions.TeachingAssignable, query.Search, query.Page, query.PageSize, ct);
+            query.BranchId, AbsenceRules.CanBeAbsent, query.Search, query.Page, query.PageSize, ct);
         return new PageResponse<AbsenceTeacher>(
             [.. found.Items.Select(u => new AbsenceTeacher(u.Id, u.FullName, u.FullNameEn))], found.Page, found.PageSize, found.TotalCount);
     }
@@ -55,7 +54,7 @@ internal sealed class MarkTeacherAbsentHandler(IepDbContext db, IUserDirectory u
             return new ValidationError([new("endDate", "validation.out_of_range", "The end date must not be before the start date.")]);
         }
 
-        if ((await users.FilterBranchHoldersAsync(command.BranchId, EducationPermissions.TeachingAssignable, [command.TeacherId], ct)).Count == 0)
+        if ((await users.FilterBranchHoldersAsync(command.BranchId, AbsenceRules.CanBeAbsent, [command.TeacherId], ct)).Count == 0)
         {
             return IepErrors.NotTeacher;
         }
@@ -80,6 +79,13 @@ internal sealed class RemoveAbsenceHandler(IepDbContext db) : ICommandHandler<Re
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
+}
+
+internal static class AbsenceRules
+{
+    /// <summary>Who can be marked absent in a branch: a teacher, as Education says who is one, or a specialist. A holder
+    /// there of either marker.</summary>
+    public static readonly string[] CanBeAbsent = [EducationPermissions.TeachingAssignable, IepPermissions.SpecialistsAssignable];
 }
 
 internal static class AbsenceMapping

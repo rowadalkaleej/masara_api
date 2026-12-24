@@ -48,6 +48,9 @@ internal static class SystemRoles
     private const string RoomsManage = "iep.rooms.manage";
     private const string AbsencesManage = "iep.absences.manage";
 
+    // Marks who is a specialist in a branch, as TeachingAssignable marks a teacher.
+    private const string SpecialistsAssignable = "iep.specialists.assignable";
+
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
@@ -84,7 +87,8 @@ internal static class SystemRoles
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
                 StudentsViewAssigned, ScoresEnterAssigned, ReferralsSend]),
         new(SystemRoleKeys.Specialist, "أخصائي", "Specialist", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView, ReferralsSend]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, SpecialistsAssignable, StudentsView, RelationsView,
+                ReferralsSend]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
             [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView,
                 StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage]),

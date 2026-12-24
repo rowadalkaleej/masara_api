@@ -313,7 +313,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     }
 
     [Fact]
-    public async Task ABranchManager_NeitherAppointsNorRemovesASupervisor_ButStillAppointsATeacher()
+    public async Task ABranchManager_NeitherAppointsNorRemovesASupervisor_ButStillAppointsATeacherAndASpecialist()
     {
         // Sara holds every permission of the Supervisor role in Riyadh; appointing one is for the Head Supervisor and the administrators.
         using HttpClient ahmed = await AhmedAsync();
@@ -341,6 +341,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
         Guid other = await CreateUserAsync(ahmed, "omar", "academic_coordinator", Riyadh);
         Assert.Equal(HttpStatusCode.Created, (await AssignAsync(sara, other, await Factory.RoleIdAsync("teacher"), Riyadh)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(sara, other, await Factory.RoleIdAsync("specialist"), Riyadh)).StatusCode);
     }
 
     [Fact]
@@ -441,23 +442,24 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal(HttpStatusCode.Forbidden, (await layla.PutAsJsonAsync(TestApi.Url($"{users}/{mohamedId}"), new { })).StatusCode);
     }
 
-    [Fact]
-    public async Task AnExistingHeadSupervisorRole_GainsAppointingOnce_AndAnAdministratorMayTakeItAway()
+    [Theory]
+    [InlineData(HeadSupervisor, "identity.supervisors.appoint")]
+    [InlineData("specialist", "iep.specialists.assignable")]
+    public async Task AnExistingRole_GainsANewDefaultOnce_AndAnAdministratorMayTakeItAway(string roleKey, string added)
     {
-        const string appoint = "identity.supervisors.appoint";
-        Guid head = await Factory.RoleIdAsync(HeadSupervisor);
+        Guid role = await Factory.RoleIdAsync(roleKey);
         const string dropPermission = "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @p";
 
         // A database from the release before: never granted.
-        await Factory.ExecuteAsync(dropPermission, ("r", head), ("p", appoint));
+        await Factory.ExecuteAsync(dropPermission, ("r", role), ("p", added));
         await Factory.ExecuteAsync(
-            "delete from identity.system_role_default_grants where \"RoleId\" = @r and \"PermissionCode\" = @p", ("r", head), ("p", appoint));
+            "delete from identity.system_role_default_grants where \"RoleId\" = @r and \"PermissionCode\" = @p", ("r", role), ("p", added));
         await Factory.SeedAsync();
-        Assert.Contains(appoint, await PermissionsOfAsync(head));
+        Assert.Contains(added, await PermissionsOfAsync(role));
 
-        await Factory.ExecuteAsync(dropPermission, ("r", head), ("p", appoint));
+        await Factory.ExecuteAsync(dropPermission, ("r", role), ("p", added));
         await Factory.SeedAsync();
-        Assert.DoesNotContain(appoint, await PermissionsOfAsync(head));
+        Assert.DoesNotContain(added, await PermissionsOfAsync(role));
     }
 
     [Fact]

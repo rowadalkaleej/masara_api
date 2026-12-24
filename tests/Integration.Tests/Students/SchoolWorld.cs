@@ -46,7 +46,7 @@ internal sealed record SchoolWorld(
 
     public static string Absences(Guid branch) => $"/api/v1/iep/branches/{branch}/absences";
 
-    /// <summary>The one action for a Day off (whole branch) and an absence (a teacher).</summary>
+    /// <summary>The one action for a Day off (whole branch) and an absence (a teacher or a specialist).</summary>
     public static string TimeOff(Guid branch) => $"/api/v1/branches/{branch}/time-off";
 
     public static Task<JsonElement> SetSchoolDaysAsync(HttpClient supervisor, Guid branch, params string[] days) =>
@@ -60,7 +60,7 @@ internal sealed record SchoolWorld(
         (await SendAsync(supervisor, HttpMethod.Post, TimeOff(branch), new { wholeBranch = true, name, startDate, endDate }, HttpStatusCode.Created))
             .GetProperty("dayOff").GetProperty("id").GetGuid();
 
-    /// <summary>Marks the teacher absent on one day or from <paramref name="startDate"/> to <paramref name="endDate"/>.</summary>
+    /// <summary>Marks the teacher or specialist absent on one day or from <paramref name="startDate"/> to <paramref name="endDate"/>.</summary>
     public static async Task<Guid> MarkAbsentAsync(HttpClient supervisor, Guid branch, Guid teacherId, string startDate, string? endDate = null) =>
         (await SendAsync(supervisor, HttpMethod.Post, TimeOff(branch), new { teacherId, startDate, endDate }, HttpStatusCode.Created))
             .GetProperty("absence").GetProperty("id").GetGuid();
