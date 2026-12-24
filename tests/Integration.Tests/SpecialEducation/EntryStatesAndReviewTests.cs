@@ -26,6 +26,9 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private const string SkillAreas = $"{Catalog}/skill-areas";
     private const string SkillItems = $"{Catalog}/skill-items";
     private const string RatingMeanings = $"{Catalog}/rating-meanings";
+    private const string Services = $"{Catalog}/services";
+    private const string Accommodations = $"{Catalog}/accommodations";
+    private const string Tools = $"{Catalog}/tools";
     private const string StandardSet = $"{Catalog}/standard-set";
 
     [Fact]
@@ -172,7 +175,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         DateTimeOffset start = Factory.Clock.GetUtcNow();
         World w = await CreateWorldAsync(layla);
 
-        foreach (Guid id in new[] { w.Discipline, w.SkillItem })
+        foreach (Guid id in new[] { w.Discipline, w.SkillItem, w.Service, w.Accommodation, w.Tool })
         {
             int before = (await HistoryAsync(layla, id)).Length;
 
@@ -472,7 +475,9 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     {
         Assert.True(JsonElement.DeepEquals(before.GetProperty("attributes"), after.GetProperty("attributes")));
         Assert.True(JsonElement.DeepEquals(before.GetProperty("links"), after.GetProperty("links")));
-        Assert.All(after.GetProperty("links").EnumerateObject(), l => Assert.NotEmpty(l.Value.EnumerateArray()));
+        // Every link set is filled here, but for the two a service shares with the plan types and the assistive tools.
+        Assert.All(after.GetProperty("links").EnumerateObject().Where(l => l.Name is not ("planTypes" or "assistiveTools")),
+            l => Assert.NotEmpty(l.Value.EnumerateArray()));
         Assert.Equal(before.GetProperty("parentId").ToString(), after.GetProperty("parentId").ToString());
     }
 
@@ -493,7 +498,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private static string Links(JsonElement row, string values) => row.GetProperty(values).GetProperty("Links").GetString()!;
 
     /// <summary>The list of every entry kind there is. A new kind is added here to get the shared tests.</summary>
-    private static readonly string[] Kinds = [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings];
+    private static readonly string[] Kinds =
+        [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, Services, Accommodations, Tools];
 
     /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part.</summary>
     private static bool HasState(string list) => list != RatingMeanings;
@@ -535,39 +541,48 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     }
 
     /// <summary>One saved entry of every kind that is made by hand: a category and a diagnosis under it, both requiring the
-    /// one specialization, and a skill item with its discipline, domain and skill area.</summary>
-    private sealed record World(Guid Specialization, Guid Category, Guid Diagnosis, Guid Discipline, Guid Domain, Guid SkillArea, Guid SkillItem)
+    /// one specialization and linked to the service, the accommodation and the tool, and a skill item with its discipline,
+    /// domain and skill area.</summary>
+    private sealed record World(
+        Guid Specialization, Guid Category, Guid Diagnosis, Guid Discipline, Guid Domain, Guid SkillArea, Guid SkillItem,
+        Guid Service, Guid Accommodation, Guid Tool)
     {
         public (string List, Guid Id)[] Entries =>
         [
             (Categories, Category), (Diagnoses, Diagnosis), (Disciplines, Discipline), (Domains, Domain), (SkillAreas, SkillArea), (SkillItems, SkillItem),
+            (Services, Service), (Accommodations, Accommodation), (Tools, Tool),
         ];
     }
 
     private static async Task<World> CreateWorldAsync(HttpClient layla)
     {
         Guid specialization = await CreateAsync(layla, Specializations, Entry("SPEECH"));
-        Guid category = await CreateAsync(layla, Categories, Entry("CAT", null, specialization));
-        Guid diagnosis = await CreateAsync(layla, Diagnoses, Diagnosis(category, "Diagnosis", specialization));
         Guid discipline = await CreateAsync(layla, Disciplines, Entry("DISC"));
+        Guid service = await CreateAsync(layla, Services,
+            new { code = "SERVICE", nameAr = "خدمة", nameEn = "Service", attributes = new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 } });
+        Guid accommodation = await CreateAsync(layla, Accommodations,
+            new { code = "ACCOM", nameAr = "تسهيل", nameEn = "Accommodation", attributes = new { type = "Tests" } });
+        Guid tool = await CreateAsync(layla, Tools, new { code = "TOOL", nameAr = "اختبار", nameEn = "Test", attributes = new { discipline } });
+        var links = new
+        {
+            requiredSpecializations = new[] { specialization }, services = new[] { service }, accommodations = new[] { accommodation }, tools = new[] { tool },
+        };
+        Guid category = await CreateAsync(layla, Categories, new { code = "CAT", nameAr = "فئة", nameEn = "Category", links });
+        Guid diagnosis = await CreateAsync(layla, Diagnoses, Diagnosis(category, "Diagnosis", links));
         Guid domain = await CreateAsync(layla, Domains, Entry("DOM"));
         Guid area = await CreateAsync(layla, SkillAreas, new { code = "AREA", nameAr = "مجال", nameEn = "Area", parentId = domain });
         Guid item = await CreateAsync(layla, SkillItems,
             new { code = "ITEM", nameAr = "مهارة", nameEn = "Skill", parentId = area, attributes = new { type = "Rating", discipline } });
-        return new(specialization, category, diagnosis, discipline, domain, area, item);
+        return new(specialization, category, diagnosis, discipline, domain, area, item, service, accommodation, tool);
     }
 
-    private static object Entry(string code, string? name = null, params Guid[] requiredSpecializations) => new
-    {
-        code, nameAr = $"مدخل {code}", nameEn = name ?? $"Entry {code}",
-        links = requiredSpecializations.Length == 0 ? null : new { requiredSpecializations },
-    };
+    private static object Entry(string code) => new { code, nameAr = $"مدخل {code}", nameEn = $"Entry {code}" };
 
-    private static object Diagnosis(Guid category, string name, params Guid[] requiredSpecializations) => new
+    private static object Diagnosis(Guid category, string name, object? links = null) => new
     {
         code = "DX", nameAr = "تشخيص", nameEn = name, parentId = category,
         attributes = new { icd10 = "F84.0", usesSeverity = true, subtypes = new[] { new { code = "ONE", nameAr = "أول", nameEn = "First" } } },
-        links = new { requiredSpecializations },
+        links,
     };
 
     private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();

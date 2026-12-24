@@ -147,24 +147,25 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
     }
 
     [Fact]
-    public async Task PlanTypeInterventionLinks_AreOneRelation_EditableFromBothSides()
+    public async Task PlanTypeServiceLinks_AreOneRelation_EditableFromBothSides()
     {
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement intervention = await CreateAsync(ahmed, "intervention-types",
-            new { code = "SPEECH", nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { deliveryMethod = "Both" } });
+        using HttpClient layla = await HeadSupervisorAsync();
+        JsonElement service = await CreateAsync(layla, "services",
+            new { code = "SPEECH", nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 } });
         JsonElement plan = await CreateAsync(ahmed, "plan-types", new
         {
             code = "IEP", nameAr = "الخطة الفردية", nameEn = "IEP", attributes = new { role = "Overarching" },
-            links = new { interventions = new[] { Id(intervention) } },
+            links = new { interventions = new[] { Id(service) } },
         });
 
-        JsonElement seen = await (await ahmed.GetAsync(TestApi.Url($"{Api}/intervention-types/{Id(intervention)}"))).ReadAsync<JsonElement>();
+        JsonElement seen = await (await ahmed.GetAsync(TestApi.Url($"{Api}/services/{Id(service)}"))).ReadAsync<JsonElement>();
         Assert.Equal(Id(plan), seen.GetProperty("links").GetProperty("planTypes")[0].GetProperty("id").GetGuid());
 
-        // Removing it from the intervention's side removes it from the plan type.
-        await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/intervention-types/{Id(intervention)}"), new
+        // Removing it from the service's side removes it from the plan type.
+        await layla.PutAsJsonAsync(TestApi.Url($"{Api}/services/{Id(service)}"), new
         {
-            nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { deliveryMethod = "Both" }, links = new { planTypes = Array.Empty<Guid>() },
+            nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 }, links = new { planTypes = Array.Empty<Guid>() },
         });
         JsonElement after = await (await ahmed.GetAsync(TestApi.Url($"{Api}/plan-types/{Id(plan)}"))).ReadAsync<JsonElement>();
         Assert.Equal(0, after.GetProperty("links").GetProperty("interventions").GetArrayLength());

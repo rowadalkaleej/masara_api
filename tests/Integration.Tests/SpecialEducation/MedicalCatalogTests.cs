@@ -137,9 +137,9 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         string[] segments =
         [
             "medical-categories", "medical-diagnoses", "support-levels", "specializations", "domains", "skill-categories", "developmental-levels",
-            "evaluation-scales", "measurement-methods", "skills", "assessment-types", "plan-types", "intervention-types", "teaching-strategies",
+            "evaluation-scales", "measurement-methods", "skills", "assessment-types", "plan-types", "services", "teaching-strategies",
             "assistive-tool-categories", "assistive-tools",
-            "disciplines", "skill-areas", "skill-items", "rating-meanings",
+            "disciplines", "skill-areas", "skill-items", "rating-meanings", "accommodations", "tools",
         ];
         string[] reads =
         [

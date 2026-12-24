@@ -22,7 +22,6 @@ public sealed class CatalogDefinitions
     public const string Skill = "catalog.skill";
     public const string AssessmentType = "catalog.assessment_type";
     public const string PlanType = "catalog.plan_type";
-    public const string InterventionType = "catalog.intervention_type";
     public const string TeachingStrategy = "catalog.teaching_strategy";
     public const string AssistiveToolCategory = "catalog.assistive_tool_category";
     public const string AssistiveTool = "catalog.assistive_tool";
@@ -34,6 +33,9 @@ public sealed class CatalogDefinitions
     public const string SkillArea = "catalog.skill_area";
     public const string SkillItem = "catalog.skill_item";
     public const string RatingMeaning = "catalog.rating_meaning";
+    public const string Service = "catalog.service";
+    public const string Accommodation = "catalog.accommodation";
+    public const string Tool = "catalog.tool";
 
     // Education types referenced by skills. Kept as literals: Catalog does not reference Education.
     public const string EducationSubject = "education.subject";
@@ -51,8 +53,12 @@ public sealed class CatalogDefinitions
     public static IReadOnlyList<string> ResponseModes { get; } = ["Verbal", "Sign", "AAC", "PictureExchange", "Gesture", "Pointing", "Written", "Typing", "Other"];
     public static IReadOnlyList<string> AssessmentNatures { get; } = ["FormalDiagnostic", "Educational"];
     public static IReadOnlyList<string> PlanRoles { get; } = ["Overarching", "Component"];
-    public static IReadOnlyList<string> DeliveryMethods { get; } = ["Individual", "Group", "Both"];
+    public static IReadOnlyList<string> ServiceModes { get; } = ["Individual", "Group", "Both"];
     public static IReadOnlyList<string> PeriodUnits { get; } = ["Weeks", "Months", "Years"];
+
+    /// <summary>What an accommodation changes.</summary>
+    public static IReadOnlyList<string> AccommodationTypes { get; } =
+        ["Curriculum", "TeachingMethod", "ClassroomEnvironment", "Homework", "Tests", "AssistiveTechnology"];
 
     /// <summary>How a skill item is measured: rated 0 to 10, a number with a unit, a target and a direction, or yes or no.</summary>
     public static IReadOnlyList<string> SkillItemTypes { get; } = ["Rating", QuantityType, "YesNo"];
@@ -65,10 +71,13 @@ public sealed class CatalogDefinitions
     public const int HighestRating = 10;
 
     /// <summary>The entry kinds that can be in the standard set, in the order of its page. A new kind is added here.</summary>
-    public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem];
+    public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem, Service, Accommodation, Tool];
 
     /// <summary>A sanity limit on a skill item's ages (100 years), not a rule about whom the school serves.</summary>
     private const int MaxAgeMonths = 1200;
+
+    /// <summary>A sanity limit on a service's default, not a rule about how much of it a student gets.</summary>
+    private const int MaxSessionsPerWeek = 50;
 
     /// <summary>Scale level codes reserved for result states, never levels (v2:BR-018, FR-SEC-091).</summary>
     public static IReadOnlyList<string> ReservedLevelCodes { get; } = ["NOT_ASSESSED", "NA"];
@@ -154,26 +163,10 @@ public sealed class CatalogDefinitions
             Links =
             [
                 LinkSpec.To("domains", Domain), LinkSpec.To("skillCategories", SkillCategory), LinkSpec.To("specializations", Specialization),
-                LinkSpec.To("methods", MeasurementMethod), LinkSpec.To("interventions", InterventionType), LinkSpec.To("strategies", TeachingStrategy),
+                LinkSpec.To("methods", MeasurementMethod), LinkSpec.To("interventions", Service), LinkSpec.To("strategies", TeachingStrategy),
                 LinkSpec.Inverse("assistiveTools", AssistiveTool, "planTypes"),
             ],
             FilterAttributes = ["role"],
-        },
-        Spec(InterventionType, "intervention-types", CatalogPermissions.ServicesManage) with
-        {
-            Attributes =
-            [
-                AttributeSpec.Localized("objectives", maxLength: 4000),
-                AttributeSpec.OneOf("deliveryMethod", DeliveryMethods, required: true),
-                AttributeSpec.Whole("sessionMinutes", 5, 240),
-            ],
-            Links =
-            [
-                LinkSpec.To("domains", Domain), LinkSpec.To("specializations", Specialization),
-                LinkSpec.Inverse("planTypes", PlanType, "interventions"),
-                LinkSpec.Inverse("assistiveTools", AssistiveTool, "interventionTypes"),
-            ],
-            FilterAttributes = ["deliveryMethod"],
         },
         Spec(TeachingStrategy, "teaching-strategies", CatalogPermissions.ServicesManage) with
         {
@@ -189,9 +182,9 @@ public sealed class CatalogDefinitions
         {
             ParentTypes = [AssistiveToolCategory], ParentRequired = true,
             Attributes = [AttributeSpec.Localized("purpose"), AttributeSpec.Localized("guidance", maxLength: 4000)],
-            Links = [LinkSpec.To("domains", Domain), LinkSpec.To("interventionTypes", InterventionType), LinkSpec.To("planTypes", PlanType)],
+            Links = [LinkSpec.To("domains", Domain), LinkSpec.To("interventionTypes", Service), LinkSpec.To("planTypes", PlanType)],
         },
-        SpecialEducation(MedicalCategory, "medical-categories") with { Links = [LinkSpec.To("requiredSpecializations", Specialization)] },
+        SpecialEducation(MedicalCategory, "medical-categories") with { Links = MedicalLinks },
         SpecialEducation(MedicalDiagnosis, "medical-diagnoses") with
         {
             ParentTypes = [MedicalCategory], ParentRequired = true,
@@ -203,7 +196,7 @@ public sealed class CatalogDefinitions
                 AttributeSpec.AnyJson("subtypes"),
                 AttributeSpec.Bool("usesSeverity"),
             ],
-            Links = [LinkSpec.To("requiredSpecializations", Specialization)],
+            Links = MedicalLinks,
         },
         SpecialEducation(Discipline, "disciplines"),
         SpecialEducation(SkillArea, "skill-areas") with { ParentTypes = [Domain], ParentRequired = true },
@@ -228,7 +221,45 @@ public sealed class CatalogDefinitions
             HasStatusRoutes = false,
             Attributes = [AttributeSpec.Whole("from", LowestRating, HighestRating), AttributeSpec.Whole("to", LowestRating, HighestRating)],
         },
+        // The defaults pre-fill the service in an IEP. "Group" only says that it can be given to a group.
+        SpecialEducation(Service, "services") with
+        {
+            Attributes =
+            [
+                AttributeSpec.OneOf("mode", ServiceModes, required: true),
+                AttributeSpec.Whole("sessionMinutes", 5, 240, required: true),
+                AttributeSpec.Whole("sessionsPerWeek", 1, MaxSessionsPerWeek, required: true),
+            ],
+            // The same rows as the "interventions" of a plan type and the "interventionTypes" of an assistive tool.
+            Links =
+            [
+                LinkSpec.Inverse("planTypes", PlanType, "interventions"),
+                LinkSpec.Inverse("assistiveTools", AssistiveTool, "interventionTypes"),
+            ],
+            FilterAttributes = ["mode"],
+        },
+        SpecialEducation(Accommodation, "accommodations") with
+        {
+            Attributes = [AttributeSpec.OneOf("type", AccommodationTypes, required: true)],
+            FilterAttributes = ["type"],
+        },
+        // A standardised test, used in the section of its discipline. Its score is evidence, so it has no skill items.
+        SpecialEducation(Tool, "tools") with
+        {
+            Attributes = [AttributeSpec.Ref("discipline", Discipline, required: true)],
+            FilterAttributes = ["discipline"],
+        },
     ]);
+
+    /// <summary>What a medical category or diagnosis is linked to: the specializations its care team needs, and the entries
+    /// offered to its students. A link adds nothing to a student's record.</summary>
+    private static IReadOnlyList<LinkSpec> MedicalLinks =>
+    [
+        LinkSpec.To("requiredSpecializations", Specialization),
+        LinkSpec.To("services", Service),
+        LinkSpec.To("accommodations", Accommodation),
+        LinkSpec.To("tools", Tool),
+    ];
 
     /// <summary>A diagnosis may match several codes of one system, written in one text ("F84.0, F84.1").</summary>
     private const int ReferenceCodesMaxLength = 200;

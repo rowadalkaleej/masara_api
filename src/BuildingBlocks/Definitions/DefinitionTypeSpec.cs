@@ -132,7 +132,7 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     public IReadOnlyList<AttributeSpec> Attributes { get; init; } = [];
     public IReadOnlyList<LinkSpec> Links { get; init; } = [];
 
-    /// <summary>Attributes that answer equality filters on the list (<c>?deliveryMethod=Group</c>).</summary>
+    /// <summary>Attributes that answer equality filters on the list (<c>?mode=Group</c>).</summary>
     public IReadOnlyList<string> FilterAttributes { get; init; } = [];
 
     public bool Reviewable => ReviewPermission is not null;
