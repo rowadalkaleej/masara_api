@@ -78,7 +78,7 @@ public sealed class CatalogDefinitions
         Spec(SupportLevel, "support-levels", CatalogPermissions.MeasurementManage) with { Ordered = true },
         Spec(Specialization, "specializations", CatalogPermissions.ServicesManage),
         // Skill areas and goals sit under the domains, so only the special education catalog's maintainer edits them.
-        Spec(Domain, "domains", CatalogPermissions.SpecialEducationManage) with
+        SpecialEducation(Domain, "domains") with
         {
             Ordered = true,
             Attributes = [AttributeSpec.Localized("scope")],
@@ -222,8 +222,10 @@ public sealed class CatalogDefinitions
             ],
             FilterAttributes = ["type", "discipline"],
         },
+        // Always active: the 0 to 10 scale has no missing part.
         SpecialEducation(RatingMeaning, "rating-meanings") with
         {
+            HasStatusRoutes = false,
             Attributes = [AttributeSpec.Whole("from", LowestRating, HighestRating), AttributeSpec.Whole("to", LowestRating, HighestRating)],
         },
     ]);

@@ -21,6 +21,12 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private const string Specializations = $"{Catalog}/specializations";
     private const string Categories = $"{Catalog}/medical-categories";
     private const string Diagnoses = $"{Catalog}/medical-diagnoses";
+    private const string Disciplines = $"{Catalog}/disciplines";
+    private const string Domains = $"{Catalog}/domains";
+    private const string SkillAreas = $"{Catalog}/skill-areas";
+    private const string SkillItems = $"{Catalog}/skill-items";
+    private const string RatingMeanings = $"{Catalog}/rating-meanings";
+    private const string StandardSet = $"{Catalog}/standard-set";
 
     [Fact]
     public async Task AHeadSupervisor_DeactivatesAnEntry_AndReactivatesIt()
@@ -77,20 +83,24 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             Assert.All(seeded, e => Assert.False(e.GetProperty("isReviewed").GetBoolean()));
             JsonElement entry = seeded.First(e => e.GetProperty("isActive").GetBoolean());
             string url = $"{list}/{Id(entry)}";
+            bool hasState = HasState(list);
 
             // The state moves and the mark stays.
-            Assert.False(IsReviewed(await PostAsync(layla, $"{url}/deactivate")));
+            if (hasState)
+            {
+                Assert.False(IsReviewed(await PostAsync(layla, $"{url}/deactivate")));
+            }
 
             // The mark moves and the state stays.
             JsonElement reviewed = await PostAsync(layla, $"{url}/review");
             Assert.True(IsReviewed(reviewed));
             Assert.Equal("layla", reviewed.GetProperty("reviewedByName").GetString());
-            Assert.False(reviewed.GetProperty("isActive").GetBoolean());
+            Assert.Equal(!hasState, reviewed.GetProperty("isActive").GetBoolean());
             Assert.True((await ItemAsync(layla, list, Id(entry))).GetProperty("isReviewed").GetBoolean());
             Assert.True(IsReviewed(await GetAsync(layla, url)));
             Assert.Equal(seeded.Length - 1, (await IdsAsync(layla, $"{list}?review=needed")).Length);
 
-            JsonElement on = await PostAsync(layla, $"{url}/activate");
+            JsonElement on = hasState ? await PostAsync(layla, $"{url}/activate") : await GetAsync(layla, url);
             Assert.True(IsReviewed(on));
 
             // Marking it again changes nothing, and neither does an edit: only a seed or a load gives the badge.
@@ -140,19 +150,70 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
             JsonElement[] rows = await HistoryAsync(layla, id);
             JsonElement[] changes = [.. rows.Take(rows.Length - before.Length).Reverse()];
-            Assert.Equal(["NameEn", "Links", "Links", "Status", "Status"], changes.Select(Changed));
+            Assert.Equal(HasLinks(list) ? ["NameEn", "Links", "Links", "Status", "Status"] : ["NameEn", "Status", "Status"], changes.Select(Changed));
             Assert.Equal("Renamed", changes[0].GetProperty("newValues").GetProperty("NameEn").GetString());
-            Assert.DoesNotContain(motor.ToString(), Links(changes[1], "oldValues"), StringComparison.Ordinal);
-            Assert.Contains(motor.ToString(), Links(changes[1], "newValues"), StringComparison.Ordinal);
-            Assert.Contains(w.Specialization.ToString(), Links(changes[2], "oldValues"), StringComparison.Ordinal);
-            Assert.DoesNotContain(w.Specialization.ToString(), Links(changes[2], "newValues"), StringComparison.Ordinal);
-            Assert.All(rows, r =>
+            if (HasLinks(list))
             {
-                Assert.Equal("layla@masara.test", r.GetProperty("userEmail").GetString());
-                Assert.Equal(laylaId.ToString(), r.GetProperty("userId").GetString());
-                Assert.InRange(r.GetProperty("timestamp").GetDateTimeOffset(), start, Factory.Clock.GetUtcNow());
-            });
+                Assert.DoesNotContain(motor.ToString(), Links(changes[1], "oldValues"), StringComparison.Ordinal);
+                Assert.Contains(motor.ToString(), Links(changes[1], "newValues"), StringComparison.Ordinal);
+                Assert.Contains(w.Specialization.ToString(), Links(changes[2], "oldValues"), StringComparison.Ordinal);
+                Assert.DoesNotContain(w.Specialization.ToString(), Links(changes[2], "newValues"), StringComparison.Ordinal);
+            }
+
+            AssertMadeByLayla(rows, laylaId, start);
         }
+    }
+
+    [Fact]
+    public async Task AChangeToTheStandardSet_IsAudited_WithWhoWhatAndWhen()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Guid laylaId = await Factory.UserIdAsync("layla@masara.test");
+        DateTimeOffset start = Factory.Clock.GetUtcNow();
+        World w = await CreateWorldAsync(layla);
+
+        foreach (Guid id in new[] { w.Discipline, w.SkillItem })
+        {
+            int before = (await HistoryAsync(layla, id)).Length;
+
+            // Asking twice for the same is one change.
+            foreach (HttpMethod method in new[] { HttpMethod.Put, HttpMethod.Put, HttpMethod.Delete, HttpMethod.Delete })
+            {
+                await SchoolWorld.SendAsync(layla, method, $"{StandardSet}/{id}", null, HttpStatusCode.NoContent);
+            }
+
+            JsonElement[] rows = await ItemsAsync(layla, $"/api/v1/audit?entity=StandardSetEntry&entityId={id}");
+            Assert.Equal(["Delete", "Create"], rows.Select(r => r.GetProperty("action").GetString()));
+            Assert.Equal(id, rows[0].GetProperty("oldValues").GetProperty("DefinitionId").GetGuid());
+            Assert.Equal(id, rows[1].GetProperty("newValues").GetProperty("DefinitionId").GetGuid());
+            AssertMadeByLayla(rows, laylaId, start);
+
+            // The entry itself did not change, and one read by its id gives both histories.
+            Assert.Equal(before, (await HistoryAsync(layla, id)).Length);
+            Assert.Equal(before + 2, (await ItemsAsync(layla, $"/api/v1/audit?module=catalog&entityId={id}")).Length);
+        }
+    }
+
+    [Fact]
+    public async Task ANewTextOfARatingMeaning_IsAudited_WithWhoWhatAndWhen()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Guid laylaId = await Factory.UserIdAsync("layla@masara.test");
+        DateTimeOffset start = Factory.Clock.GetUtcNow();
+        JsonElement meaning = (await ItemsAsync(layla, RatingMeanings))[0];
+        int before = (await HistoryAsync(layla, Id(meaning))).Length;
+
+        // As the screen sends it, without the numbers; the second time nothing changes.
+        object text = new { nameAr = "نص جديد", nameEn = "New text" };
+        await SchoolWorld.SendAsync(layla, HttpMethod.Put, $"{RatingMeanings}/{Id(meaning)}", text, HttpStatusCode.OK);
+        await SchoolWorld.SendAsync(layla, HttpMethod.Put, $"{RatingMeanings}/{Id(meaning)}", text, HttpStatusCode.OK);
+
+        JsonElement[] rows = await HistoryAsync(layla, Id(meaning));
+        Assert.Equal(before + 1, rows.Length);
+        Assert.Equal("NameAr,NameEn", Changed(rows[0]));
+        Assert.Equal(meaning.GetProperty("nameEn").GetString(), rows[0].GetProperty("oldValues").GetProperty("NameEn").GetString());
+        Assert.Equal("New text", rows[0].GetProperty("newValues").GetProperty("NameEn").GetString());
+        AssertMadeByLayla(rows[..1], laylaId, start);
     }
 
     [Fact]
@@ -223,7 +284,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             Guid id = Id((await ItemsAsync(layla, list))[0]);
             foreach (HttpClient client in new[] { admin, ahmed, sara, coordinator, huda, mohamed, guardian })
             {
-                foreach (string action in new[] { "deactivate", "activate", "review" })
+                foreach (string action in ActionsOf(list))
                 {
                     await PostAsync(client, $"{list}/{id}/{action}", HttpStatusCode.Forbidden);
                 }
@@ -252,7 +313,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         foreach (DefinitionTypeSpec kind in kinds)
         {
             string url = $"{Catalog}/{kind.Segment}/{Guid.CreateVersion7()}";
-            foreach (string action in new[] { "deactivate", "activate", "review" })
+            foreach (string action in ActionsOf($"{Catalog}/{kind.Segment}"))
             {
                 await PostAsync(layla, $"{url}/{action}", HttpStatusCode.NotFound);
                 await PostAsync(ahmed, $"{url}/{action}", HttpStatusCode.Forbidden);
@@ -392,8 +453,11 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             string url = $"{list}/{Id((await ItemsAsync(layla, list))[0])}";
             await PostAsync(layla, $"{url}/review");
             await EditAsync(layla, url, "Renamed");
-            await PostAsync(layla, $"{url}/deactivate");
-            await PostAsync(layla, $"{url}/activate");
+            if (HasState(list))
+            {
+                await PostAsync(layla, $"{url}/deactivate");
+                await PostAsync(layla, $"{url}/activate");
+            }
         }
 
         Assert.Equal(queued, await Factory.ScalarAsync<long>(messages));
@@ -408,9 +472,16 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     {
         Assert.True(JsonElement.DeepEquals(before.GetProperty("attributes"), after.GetProperty("attributes")));
         Assert.True(JsonElement.DeepEquals(before.GetProperty("links"), after.GetProperty("links")));
-        Assert.NotEmpty(after.GetProperty("links").GetProperty("requiredSpecializations").EnumerateArray());
+        Assert.All(after.GetProperty("links").EnumerateObject(), l => Assert.NotEmpty(l.Value.EnumerateArray()));
         Assert.Equal(before.GetProperty("parentId").ToString(), after.GetProperty("parentId").ToString());
     }
+
+    private void AssertMadeByLayla(JsonElement[] rows, Guid laylaId, DateTimeOffset start) => Assert.All(rows, r =>
+    {
+        Assert.Equal("layla@masara.test", r.GetProperty("userEmail").GetString());
+        Assert.Equal(laylaId.ToString(), r.GetProperty("userId").GetString());
+        Assert.InRange(r.GetProperty("timestamp").GetDateTimeOffset(), start, Factory.Clock.GetUtcNow());
+    });
 
     /// <summary>The entry's rows of the platform's audit trail, newest first.</summary>
     private static Task<JsonElement[]> HistoryAsync(HttpClient client, Guid id) =>
@@ -422,7 +493,14 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private static string Links(JsonElement row, string values) => row.GetProperty(values).GetProperty("Links").GetString()!;
 
     /// <summary>The list of every entry kind there is. A new kind is added here to get the shared tests.</summary>
-    private static readonly string[] Kinds = [Categories, Diagnoses];
+    private static readonly string[] Kinds = [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings];
+
+    /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part.</summary>
+    private static bool HasState(string list) => list != RatingMeanings;
+
+    private static string[] ActionsOf(string list) => HasState(list) ? ["deactivate", "activate", "review"] : ["review"];
+
+    private static bool HasLinks(string list) => list is Categories or Diagnoses;
 
     private static bool IsReviewed(JsonElement details) => details.GetProperty("reviewedAt").ValueKind != JsonValueKind.Null;
 
@@ -456,17 +534,27 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         }
     }
 
-    /// <summary>A saved category and a diagnosis under it, both requiring the one specialization.</summary>
-    private sealed record World(Guid Specialization, Guid Category, Guid Diagnosis)
+    /// <summary>One saved entry of every kind that is made by hand: a category and a diagnosis under it, both requiring the
+    /// one specialization, and a skill item with its discipline, domain and skill area.</summary>
+    private sealed record World(Guid Specialization, Guid Category, Guid Diagnosis, Guid Discipline, Guid Domain, Guid SkillArea, Guid SkillItem)
     {
-        public (string List, Guid Id)[] Entries => [(Categories, Category), (Diagnoses, Diagnosis)];
+        public (string List, Guid Id)[] Entries =>
+        [
+            (Categories, Category), (Diagnoses, Diagnosis), (Disciplines, Discipline), (Domains, Domain), (SkillAreas, SkillArea), (SkillItems, SkillItem),
+        ];
     }
 
     private static async Task<World> CreateWorldAsync(HttpClient layla)
     {
         Guid specialization = await CreateAsync(layla, Specializations, Entry("SPEECH"));
         Guid category = await CreateAsync(layla, Categories, Entry("CAT", null, specialization));
-        return new(specialization, category, await CreateAsync(layla, Diagnoses, Diagnosis(category, "Diagnosis", specialization)));
+        Guid diagnosis = await CreateAsync(layla, Diagnoses, Diagnosis(category, "Diagnosis", specialization));
+        Guid discipline = await CreateAsync(layla, Disciplines, Entry("DISC"));
+        Guid domain = await CreateAsync(layla, Domains, Entry("DOM"));
+        Guid area = await CreateAsync(layla, SkillAreas, new { code = "AREA", nameAr = "مجال", nameEn = "Area", parentId = domain });
+        Guid item = await CreateAsync(layla, SkillItems,
+            new { code = "ITEM", nameAr = "مهارة", nameEn = "Skill", parentId = area, attributes = new { type = "Rating", discipline } });
+        return new(specialization, category, diagnosis, discipline, domain, area, item);
     }
 
     private static object Entry(string code, string? name = null, params Guid[] requiredSpecializations) => new

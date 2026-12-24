@@ -37,7 +37,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
 
         JsonElement found = Assert.Single(await ItemsAsync(layla, $"{Disciplines}?search=renamed"));
         Assert.Equal("Renamed MUSIC", found.GetProperty("nameEn").GetString());
-        Assert.False(found.GetProperty("isReviewed").GetBoolean());
+        Assert.True(found.GetProperty("isReviewed").GetBoolean());
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
         JsonElement kind = await StandardKindAsync(layla, "disciplines");
         JsonElement entry = Assert.Single(kind.GetProperty("entries").EnumerateArray());
         Assert.Equal("Renamed DISC", entry.GetProperty("nameEn").GetString());
-        Assert.False(entry.GetProperty("isReviewed").GetBoolean());
+        Assert.True(entry.GetProperty("isReviewed").GetBoolean());
     }
 
     [Fact]
@@ -391,6 +391,25 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.Equal(HttpStatusCode.Conflict, moved.StatusCode);
 
         Assert.Equal(0, (await MeaningAsync(layla, 0)).GetProperty("to").GetInt32());
+        Assert.Equal(5, (await SendAsync(layla, HttpMethod.Get, RatingScale, null, HttpStatusCode.OK)).GetProperty("meanings").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task ARatingMeaning_IsNeverDeactivatedOrDeleted_SoTheScaleHasAllFive()
+    {
+        using HttpClient layla = await LaylaAsync();
+        JsonElement[] meanings = await ItemsAsync(layla, RatingMeanings);
+        Assert.Equal(5, meanings.Length);
+
+        foreach (JsonElement meaning in meanings)
+        {
+            string url = $"{RatingMeanings}/{Id(meaning)}";
+            await SendAsync(layla, HttpMethod.Post, $"{url}/deactivate", null, HttpStatusCode.NotFound);
+            await SendAsync(layla, HttpMethod.Post, $"{url}/activate", null, HttpStatusCode.NotFound);
+            await SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.MethodNotAllowed);
+        }
+
+        Assert.All(await ItemsAsync(layla, RatingMeanings), m => Assert.True(m.GetProperty("isActive").GetBoolean()));
         Assert.Equal(5, (await SendAsync(layla, HttpMethod.Get, RatingScale, null, HttpStatusCode.OK)).GetProperty("meanings").GetArrayLength());
     }
 
