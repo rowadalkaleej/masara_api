@@ -1,0 +1,11 @@
+namespace Conversations.Domain.BranchInbox;
+
+/// <summary>The participant sources of the conversations in a branch inbox.</summary>
+internal static class ParticipantSources
+{
+    /// <summary>The guardians with access to the student.</summary>
+    public const string Guardians = "guardians";
+
+    /// <summary>The Supervisors of the student's branch, and the Head Supervisor.</summary>
+    public const string Supervisors = "supervisors";
+}

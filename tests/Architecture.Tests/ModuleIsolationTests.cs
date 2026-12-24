@@ -37,14 +37,15 @@ public class ModuleIsolationTests
     /// other: they refer to each other's definition types by key only.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
-    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
-    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
-    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications", "Iep" })]
-    [InlineData("Students", new[] { "Diagnosis", "Notifications", "Iep" })]
-    [InlineData("Diagnosis", new[] { "Notifications", "Iep" })]
-    [InlineData("Notifications", new[] { "Iep" })]
+    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Students", new[] { "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Diagnosis", new[] { "Notifications", "Iep", "Conversations" })]
+    [InlineData("Notifications", new[] { "Iep", "Conversations" })]
+    [InlineData("Iep", new[] { "Conversations" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];
@@ -52,6 +53,20 @@ public class ModuleIsolationTests
         {
             ArchAssert.Passes(assembly, Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult());
         }
+    }
+
+    /// <summary>The conversation core (participants, messages, notifications) knows nothing of the kinds, the branch
+    /// inbox and the status rule built on it.</summary>
+    [Theory]
+    [InlineData("Conversations.Domain")]
+    [InlineData("Conversations.Application")]
+    public void TheConversationCore_DoesNotDependOnWhatIsBuiltOnIt(string layer)
+    {
+        Assembly assembly = ModuleAssemblies.All.Single(a => a.GetName().Name == layer);
+        PredicateList core = Types.InAssembly(assembly).That().ResideInNamespace($"{layer}.Core");
+        Assert.NotEmpty(core.GetTypes());
+
+        ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox").GetResult());
     }
 
     [Fact]

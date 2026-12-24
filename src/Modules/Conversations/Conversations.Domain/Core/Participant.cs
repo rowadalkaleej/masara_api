@@ -1,0 +1,52 @@
+namespace Conversations.Domain.Core;
+
+internal enum ParticipantPermission : short
+{
+    Read = 1,
+    ReadAndWrite = 2,
+}
+
+/// <summary>How a participant is told about a message that another participant wrote.</summary>
+internal enum ParticipantNotification : short
+{
+    InApp = 1,
+
+    /// <summary>In-app, and one message on the recipient's main channel.</summary>
+    InAppAndMainChannel = 2,
+}
+
+/// <summary>A participant asked for when a conversation is opened (see <see cref="Participant"/>).</summary>
+internal sealed record ParticipantRule(string Source, ParticipantPermission Permission, ParticipantNotification Notification);
+
+/// <summary>
+/// A group of people who take part in a conversation. The row names the <see cref="Source"/> that knows who they are,
+/// not the people: the source is asked on every call, so nothing here has to follow a change of access, role or branch.
+/// </summary>
+internal sealed class Participant
+{
+    public const int SourceMaxLength = 50;
+
+    private Participant()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid ConversationId { get; private set; }
+
+    /// <summary>The order the participants were given in: a user found in two of them takes part as the first.</summary>
+    public short Position { get; private set; }
+
+    public string Source { get; private set; } = string.Empty;
+    public ParticipantPermission Permission { get; private set; }
+    public ParticipantNotification Notification { get; private set; }
+
+    public static Participant Create(Guid conversationId, short position, ParticipantRule rule) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        ConversationId = conversationId,
+        Position = position,
+        Source = rule.Source,
+        Permission = rule.Permission,
+        Notification = rule.Notification,
+    };
+}

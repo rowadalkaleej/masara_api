@@ -48,6 +48,8 @@
     <ProjectReference Include="..\Modules\Notifications\Notifications.Application\Notifications.Application.csproj" />
     <ProjectReference Include="..\Modules\Iep\Iep.Infrastructure\Iep.Infrastructure.csproj" />
     <ProjectReference Include="..\Modules\Iep\Iep.Application\Iep.Application.csproj" />
+    <ProjectReference Include="..\Modules\Conversations\Conversations.Infrastructure\Conversations.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Conversations\Conversations.Application\Conversations.Application.csproj" />
   </ItemGroup>
 
 </Project>

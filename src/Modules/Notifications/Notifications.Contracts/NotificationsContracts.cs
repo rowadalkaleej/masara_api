@@ -58,6 +58,9 @@ public static class NotificationTemplateKeys
     /// <summary>The welcome to a new parent (F3): how to sign in with the phone.</summary>
     public const string ParentInvited = "parents.invited";
 
+    /// <summary>A message in a conversation, for the people in it other than its author.</summary>
+    public const string ConversationMessagePosted = "conversations.message_posted";
+
     // To staff, in the app only.
     public const string ReferralSubmitted = "diagnosis.referral_submitted";
     public const string ReferralAccepted = "diagnosis.referral_accepted";
@@ -69,18 +72,23 @@ public static class NotificationTemplateKeys
     public static IReadOnlyList<string> All { get; } =
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
-        TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited,
+        TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted,
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, EducationalDiagnosisStarted,
     ];
 }
 
-/// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3)
-/// when the event has a template for it. Values
+/// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
+/// caller asks for in-app only or the event has no template outside the app. Values
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
-/// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language.</summary>
+/// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
+/// as a full web address.</summary>
 public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
+        CancellationToken ct = default);
+
+    /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
+    Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
         CancellationToken ct = default);
 }
 

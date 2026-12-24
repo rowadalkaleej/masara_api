@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {link}.</summary>
+/// {minutes}, {title}, {link}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -44,6 +44,13 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ParentInvited, "حسابكم في مسارة", "Your Masara account",
             "تم إنشاء حساب ولي أمر لكم. ادخلوا برقم هذا الجوال برمز يصلكم برسالة، أو بكلمة المرور بعد تعيينها من الرابط المرسل إلى بريدكم.",
             "A guardian account was created for you. Sign in with this phone number using a code sent by SMS, or with a password after setting it from the link sent to your email."),
+        new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
+            "رسالة جديدة بخصوص الطالب {student} في محادثة: {title}.", "There is a new message about {student} in: {title}.")
+        {
+            // Outside the app: only that there is a message, and where to read it.
+            Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
+                "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
+        },
         new(NotificationTemplateKeys.ReferralSubmitted, "إحالة جديدة", "New referral",
             "أُرسلت إحالة للطالب {student} وهي بانتظار قراركم.", "A referral was sent for {student} and waits for your decision.") { InAppOnly = true },
         new(NotificationTemplateKeys.ReferralAccepted, "قبول الإحالة", "Referral accepted",

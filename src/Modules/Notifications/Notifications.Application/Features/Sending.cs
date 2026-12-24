@@ -4,6 +4,7 @@ using BuildingBlocks.OneTimeCodes;
 using Configuration.Contracts.Settings;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Notifications.Contracts;
 using Notifications.Domain;
@@ -21,14 +22,28 @@ namespace Notifications.Application.Features;
 /// </summary>
 internal sealed partial class NotificationSender(
     NotificationsDbContext db, IParentAccounts accounts, ISettingsReader settings, IEnumerable<IChannelSender> senders, TimeProvider clock,
-    ILogger<NotificationSender> logger) : INotificationSender
+    IConfiguration cfg, ILogger<NotificationSender> logger) : INotificationSender
 {
-    public async Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default)
+    public Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
+        CancellationToken ct = default) =>
+        SendAsync(userIds, templateKey, data, studentId, link, inAppOnly: false, ct);
+
+    public Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
+        CancellationToken ct = default) =>
+        SendAsync(userIds, templateKey, data, studentId, link, inAppOnly: true, ct);
+
+    private async Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
+        bool inAppOnly, CancellationToken ct)
     {
         if (userIds.Count == 0)
         {
             return;
+        }
+
+        if (link is not null)
+        {
+            // Outside the app a path is not enough to open the page.
+            data = new Dictionary<string, string>(data) { ["link"] = (cfg["App:WebBaseUrl"] ?? "http://localhost:4200").TrimEnd('/') + link };
         }
 
         Channel? primary = Enum.TryParse(await settings.GetEffectiveAsync<string>(NotificationsSettings.PrimaryChannel, SettingScope.Global, ct), out Channel c) ? c : null;
@@ -38,7 +53,7 @@ internal sealed partial class NotificationSender(
             return;
         }
 
-        Template? outside = primary is { } p ? templates.SingleOrDefault(t => t.Channel == p) : null;
+        Template? outside = !inAppOnly && primary is { } p ? templates.SingleOrDefault(t => t.Channel == p) : null;
         DateTimeOffset now = clock.GetUtcNow();
         List<(Delivery Delivery, Channel Channel)> toSend = [];
         foreach (ParentAccount user in await accounts.GetManyAsync(userIds, ct))

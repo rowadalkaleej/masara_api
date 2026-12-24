@@ -1,0 +1,26 @@
+using BuildingBlocks.Auditing;
+using BuildingBlocks.Outbox;
+using Conversations.Domain.BranchInbox;
+using Conversations.Domain.Core;
+using Microsoft.EntityFrameworkCore;
+
+namespace Conversations.Infrastructure.Persistence;
+
+/// <summary>The Conversations module's DbContext, owning the <c>conversations</c> schema. The shared outbox and audit
+/// tables are mapped but owned by <c>SharedDbContext</c>.</summary>
+internal sealed class ConversationsDbContext(DbContextOptions<ConversationsDbContext> options) : DbContext(options)
+{
+    public const string Schema = "conversations";
+
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<InboxEntry> InboxEntries => Set<InboxEntry>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ConversationsDbContext).Assembly);
+        modelBuilder.ConfigureOutbox(ownsMigration: false);
+        modelBuilder.ConfigureAudit(ownsMigration: false);
+    }
+}
