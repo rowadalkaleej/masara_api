@@ -422,7 +422,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private static string Links(JsonElement row, string values) => row.GetProperty(values).GetProperty("Links").GetString()!;
 
     /// <summary>The list of every entry kind there is. A new kind is added here to get the shared tests.</summary>
-    private static readonly string[] Kinds = [Categories, Diagnoses];
+    private static readonly string[] Kinds = [Categories, Diagnoses, $"{Catalog}/goals", $"{Catalog}/objectives"];
 
     private static bool IsReviewed(JsonElement details) => details.GetProperty("reviewedAt").ValueKind != JsonValueKind.Null;
 

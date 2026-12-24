@@ -144,6 +144,12 @@ public sealed class ModuleDefinitionSource<TContext>(TContext db, string module)
         IReadOnlyDictionary<Guid, bool> effective = await EffectiveStatus.ComputeAsync(all, rows, ct);
         return [.. rows.Select(r => r.ToSummary(effective[r.Id]))];
     }
+
+    public async Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default)
+    {
+        Guid[] ids = await db.Set<ReferenceDefinition>().Where(d => d.Type == type && d.Code == code).Select(d => d.Id).ToArrayAsync(ct);
+        return (await GetManyAsync(ids, ct)).SingleOrDefault();
+    }
 }
 
 /// <summary>

@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Outbox;
+using Catalog.Domain.OwnText;
 using Catalog.Domain.Services;
 using Catalog.Domain.StandardSet;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
     public DbSet<DefinitionLink> DefinitionLinks => Set<DefinitionLink>();
     public DbSet<BranchService> BranchServices => Set<BranchService>();
     public DbSet<StandardSetEntry> StandardSetEntries => Set<StandardSetEntry>();
+    public DbSet<OwnTextObjective> OwnTextObjectives => Set<OwnTextObjective>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

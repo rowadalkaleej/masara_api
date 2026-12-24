@@ -34,6 +34,20 @@ public sealed class CatalogDefinitions
     public const string SkillArea = "catalog.skill_area";
     public const string SkillItem = "catalog.skill_item";
     public const string RatingMeaning = "catalog.rating_meaning";
+    public const string Goal = "catalog.goal";
+    public const string Objective = "catalog.objective";
+
+    /// <summary>The code of the Academic domain, the only one whose goals name a subject. Codes never change.</summary>
+    public const string AcademicDomainCode = "ACD";
+
+    public const string RatingType = "Rating";
+    public const string PercentCorrectType = "PercentCorrect";
+
+    /// <summary>How progress on an objective is measured: rated 0 to 10, a quantity, or the percent answered correctly.</summary>
+    public static IReadOnlyList<string> MeasurementTypes { get; } = [RatingType, QuantityType, PercentCorrectType];
+
+    /// <summary>The link set of an objective: what a weak point finds its objectives by.</summary>
+    public const string SkillItemLinks = "skillItems";
 
     // Education types referenced by skills. Kept as literals: Catalog does not reference Education.
     public const string EducationSubject = "education.subject";
@@ -78,7 +92,7 @@ public sealed class CatalogDefinitions
         Spec(SupportLevel, "support-levels", CatalogPermissions.MeasurementManage) with { Ordered = true },
         Spec(Specialization, "specializations", CatalogPermissions.ServicesManage),
         // Skill areas and goals sit under the domains, so only the special education catalog's maintainer edits them.
-        Spec(Domain, "domains", CatalogPermissions.SpecialEducationManage) with
+        SpecialEducation(Domain, "domains") with
         {
             Ordered = true,
             Attributes = [AttributeSpec.Localized("scope")],
@@ -225,6 +239,29 @@ public sealed class CatalogDefinitions
         SpecialEducation(RatingMeaning, "rating-meanings") with
         {
             Attributes = [AttributeSpec.Whole("from", LowestRating, HighestRating), AttributeSpec.Whole("to", LowestRating, HighestRating)],
+        },
+        SpecialEducation(Goal, "goals") with
+        {
+            ParentTypes = [Domain], ParentRequired = true, HasUniqueNames = false,
+            Attributes = [AttributeSpec.Ref("subject", EducationSubject)],
+            FilterAttributes = ["subject"],
+        },
+        // The name of an objective is its performance: what the student does.
+        SpecialEducation(Objective, "objectives") with
+        {
+            ParentTypes = [Goal], ParentRequired = true, HasUniqueNames = false,
+            Attributes =
+            [
+                AttributeSpec.Localized("condition", required: true),
+                AttributeSpec.Localized("criterion", required: true),
+                AttributeSpec.OneOf("measurementType", MeasurementTypes),
+                new AttributeSpec("target", AttributeKind.DecimalNumber) { Min = 0 },
+                AttributeSpec.AnyJson("masteryRule"),
+                AttributeSpec.Ref("suggestedStrategy", TeachingStrategy),
+                AttributeSpec.Localized("suggestedFamilyActivity"),
+            ],
+            Links = [LinkSpec.To(SkillItemLinks, SkillItem)],
+            FilterAttributes = ["measurementType"],
         },
     ]);
 

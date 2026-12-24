@@ -647,6 +647,11 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
 
     private async Task<Error?> NameTakenAsync(DefinitionTypeSpec spec, Guid? id, Guid? parentId, string nameAr, string nameEn, CancellationToken ct)
     {
+        if (!spec.HasUniqueNames)
+        {
+            return null;
+        }
+
         string ar = EscapeLike(nameAr);
         string en = EscapeLike(nameEn);
         bool taken = await All.AnyAsync(d => d.Type == spec.Key && d.ParentId == parentId && d.Id != id

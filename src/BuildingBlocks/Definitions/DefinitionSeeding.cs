@@ -37,7 +37,7 @@ public sealed record SeedDefinition(string Type, string Code, string NameAr, str
 /// <summary>
 /// Writes the starter definitions once, in order, as unreviewed definitions (D9): an existing code is left exactly
 /// as the administrators keep it, and a code seeded before is never created again. Reference attributes may name
-/// another seeded definition as <c>@type:code</c>.
+/// another seeded definition as <c>@type:code</c>, or give the id of a definition of another module.
 /// </summary>
 public static class DefinitionSeeder
 {
@@ -92,6 +92,10 @@ public static class DefinitionSeeder
                     {
                         attributes.Remove(reference.Name);
                     }
+                }
+                else if (Guid.TryParse(attributes[reference.Name]?.GetValue<string>(), out Guid other))
+                {
+                    db.Add(DefinitionLink.Create(id, item.Type, DefinitionLinks.AttributePrefix + reference.Name, other, reference.TargetType!));
                 }
             }
 
