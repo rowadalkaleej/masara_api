@@ -24,6 +24,7 @@ internal sealed class LiveClient : IAsyncDisposable
 
     private readonly Channel<LiveItem> received = Channel.CreateUnbounded<LiveItem>();
     private readonly Task reading;
+    private volatile bool closing;
 
     private LiveClient(HttpResponseMessage response)
     {
@@ -97,6 +98,7 @@ internal sealed class LiveClient : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        closing = true;
         Response.Dispose();
         await reading.WaitAsync(Timeout);
     }
@@ -111,9 +113,11 @@ internal sealed class LiveClient : IAsyncDisposable
                 received.Writer.TryWrite(new LiveItem(item.EventType, item.Data));
             }
         }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException
+            || closing && ex is InvalidOperationException)
         {
-            // Closed by this side, or cut by the server.
+            // Closed by this side, or cut by the server. When this side closes between two reads, the next one is refused
+            // as an invalid operation.
             WasCut = true;
         }
         finally
