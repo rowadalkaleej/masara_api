@@ -75,9 +75,10 @@ public sealed record LiveConversationOpened(Guid ConversationId, Guid MessageId,
 /// the conversation gives.</summary>
 public sealed record LiveStatusChanged(Guid ConversationId, string Status, DateTimeOffset LastMessageAt);
 
-/// <summary>The conversation became overdue: for the Supervisors only, once for each time it waits for them. The mark ends when
-/// the status changes. A change of the response time or of the branch's calendar is not told: the truth is what reading the
-/// inbox gives.</summary>
+/// <summary>The conversation is overdue: for the Supervisors and the Organization Administrator, once for each time it waits
+/// for a Supervisor. It is told together with the reminder, on a working day of the branch from 08:00 and before 20:00, so
+/// the inbox may show the mark hours or days before. The mark ends when the status changes. A change of the response time or
+/// of the branch's calendar is not told: the truth is what reading the inbox gives.</summary>
 public sealed record LiveConversationOverdue(Guid ConversationId);
 
 /// <summary>Somebody on the other side is writing, for <see cref="ForSeconds"/> unless it is said again; 0 when they stopped.

@@ -52,7 +52,7 @@ internal static class TemplateSeeder
                 "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
         },
         new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
-            "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مدة الرد: {title}.",
+            "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مهلة الرد: {title}.",
             "A conversation about {student} has waited for your answer longer than the response time: {title}.")
         {
             // Outside the app: only that a conversation waits, and where to answer it.

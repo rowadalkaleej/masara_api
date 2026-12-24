@@ -160,10 +160,16 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
                 .Select(h => h.ScopeId!.Value).ToHashSet());
     }
 
-    public async Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
+    public Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
+        GetHoldersInBranchAsync(branchId, [SystemRoleKeys.SpecialEducationSupervisor], ct);
+
+    public Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
+        GetHoldersInBranchAsync(branchId, [SystemRoleKeys.BranchManager, SystemRoleKeys.AcademicCoordinator], ct);
+
+    private async Task<IReadOnlyList<Guid>> GetHoldersInBranchAsync(Guid branchId, string[] systemRoleKeys, CancellationToken ct) =>
         await db.Assignments.AsNoTracking()
             .Where(a => a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
-                && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.SpecialEducationSupervisor)
+                && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey != null && systemRoleKeys.Contains(r.SystemKey))
                 && db.Users.Any(u => u.Id == a.UserId && u.IsActive))
             .Select(a => a.UserId).Distinct().ToListAsync(ct);
 

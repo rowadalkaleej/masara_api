@@ -69,7 +69,7 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
     }
 
     [Fact]
-    public async Task Guardians_AndThoseWhoTakeNoPart_DoNotReadTheAudit_AndOnlyGetTheCurrentVersion()
+    public async Task Guardians_BranchReaders_AndThoseWhoTakeNoPart_DoNotReadTheAudit_AndOnlyGetTheCurrentVersion()
     {
         using ConversationWorld w = await WorldAsync();
         HttpClient khaled = await w.KhaledAsync();
@@ -77,15 +77,15 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
         Guid id = Id(question);
         await EditAsync(khaled, id, Id(Messages(question)[0]), "نص جديد");
 
-        foreach (HttpClient guardian in new[] { khaled, await w.HindAsync() })
+        foreach (HttpClient reader in new[] { khaled, await w.HindAsync(), await w.SaraAsync(), await w.NoraAsync() })
         {
-            Assert.Equal("conversations.audit.not_allowed", Text(await AuditAsync(guardian, id, HttpStatusCode.Forbidden), "code"));
-            Assert.Equal(["نص جديد"], Messages(await ReadConversationAsync(guardian, id)).Select(m => Text(m, "text")));
+            Assert.Equal("conversations.audit.not_allowed", Text(await AuditAsync(reader, id, HttpStatusCode.Forbidden), "code"));
+            Assert.Equal(["نص جديد"], Messages(await ReadConversationAsync(reader, id)).Select(m => Text(m, "text")));
         }
 
         foreach (HttpClient outsider in new[]
         {
-            await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(), await w.PlatformAdministratorAsync(),
+            await w.MaryamAsync(), await w.ManalAsync(), await w.CareTeamMemberAsync(), await w.YaraAsync(), await w.PlatformAdministratorAsync(),
         })
         {
             await AuditAsync(outsider, id, HttpStatusCode.NotFound);

@@ -130,6 +130,23 @@ public sealed class OrganizationAdministratorTests(ApiFactory factory) : LiveTes
     }
 
     [Fact]
+    public async Task TheOrganizationAdministrator_SeesWhatIsOverdue_AndNeitherClosesItNorReadsTheResponseTime()
+    {
+        using ConversationWorld w = await WorldAsync();
+        w.MoveTo(DayOfWeek.Sunday, 10);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
+        HttpClient ahmed = await w.AhmedAsync();
+
+        Assert.True(Assert.Single(await BranchInboxAsync(ahmed, Riyadh)).GetProperty("isOverdue").GetBoolean());
+
+        Assert.False((await ReadConversationAsync(ahmed, id)).TryGetProperty("canClose", out _));
+        await CloseAsync(ahmed, id, HttpStatusCode.Forbidden);
+        await ReadResponseTimeAsync(ahmed, HttpStatusCode.Forbidden);
+        await SetResponseTimeAsync(ahmed, 5, HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task AnOrganizationAdministratorWhoIsAlsoASupervisorOfTheBranch_Writes()
     {
         using ConversationWorld w = await WorldAsync();

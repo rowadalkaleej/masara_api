@@ -64,6 +64,9 @@ public interface IUserDirectory
 
     /// <summary>The active users who hold the active Organization Administrator role (not the Platform Administrator).</summary>
     Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Branch Manager or Academic Coordinator role in that branch.</summary>
+    Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
 }
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>

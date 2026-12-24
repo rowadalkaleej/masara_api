@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Conversations.Contracts;
 using Integration.Tests.Students;
@@ -6,8 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Conversations;
 
-/// <summary>A conversation that waits for a Supervisor longer than the response time is overdue: marked for the Supervisors,
-/// and nothing a guardian sees. School is from Sunday to Thursday, unless a test says otherwise.</summary>
+/// <summary>A conversation that waits for a Supervisor longer than the response time is overdue: marked for the Supervisors
+/// and the Organization Administrator, and nothing a guardian sees. School is from Sunday to Thursday, unless a test says otherwise.</summary>
 public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
 {
     [Fact]
@@ -23,9 +22,6 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         w.MoveTo(DayOfWeek.Tuesday, 11);
         await MarkIsAsync(w, true);
         Assert.Equal("WaitingForSupervisor", Text(Assert.Single(await BranchInboxAsync(await w.HudaAsync(), Riyadh)), "status"));
-
-        // For the Supervisors only: the Organization Administrator reads the same inbox without it.
-        Assert.False(Assert.Single(await BranchInboxAsync(await w.AhmedAsync(), Riyadh)).TryGetProperty("isOverdue", out _));
     }
 
     [Fact]
@@ -45,6 +41,7 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         Assert.False(await IsMarkedAsync(await w.ReemAsync(), Jeddah));
         w.MoveTo(DayOfWeek.Friday, 11);
         Assert.True(await IsMarkedAsync(await w.ReemAsync(), Jeddah));
+        Assert.True(await IsMarkedAsync(await w.AhmedAsync(), Jeddah));
         await MarkIsAsync(w, false);
 
         // In Riyadh, Thursday is the first day, and Monday the second: Sunday is the day off.
@@ -175,16 +172,12 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         await MarkIsAsync(w, true);
     }
 
-    /// <summary>The date in Riyadh that many days from now.</summary>
-    private string InDays(int days) =>
-        Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    /// <summary>What each Supervisor of Riyadh and the Head Supervisor see on the one conversation in its inbox.</summary>
+    /// <summary>What each Supervisor of Riyadh, the Head Supervisor and the Organization Administrator see on the one conversation in its inbox.</summary>
     private async Task MarkIsAsync(ConversationWorld w, bool expected)
     {
-        foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.LaylaAsync() })
+        foreach (HttpClient reader in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.LaylaAsync(), await w.AhmedAsync() })
         {
-            Assert.Equal(expected, await IsMarkedAsync(supervisor, Riyadh));
+            Assert.Equal(expected, await IsMarkedAsync(reader, Riyadh));
         }
     }
 

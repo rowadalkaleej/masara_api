@@ -82,8 +82,9 @@ public sealed record ConversationDetails(
     IReadOnlyList<ConversationMessageItem> Messages,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationPresence>? Presence);
 
-/// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors, in the branch inbox: whether it has
-/// waited for one of them longer than the response time. It is a mark and not a status, and absent from what anyone else gets.</summary>
+/// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors and the Organization
+/// Administrator, in the branch inbox: whether it has waited for a Supervisor longer than the response time, at any hour. It
+/// is a mark and not a status, and absent from what a guardian gets.</summary>
 public sealed record ConversationItem(
     Guid Id,
     string Kind,
@@ -100,7 +101,8 @@ public sealed record ListMyConversationsQuery(int Page = 1, int PageSize = 20) :
 
 /// <summary>
 /// The branch inbox: the conversations about the students who are in the branch now, the one written in last first. For
-/// the Supervisors of the branch and the Head Supervisor; the permission is the one they see the branch's students with,
+/// the Supervisors of the branch and the Head Supervisor, and for those who only read: the Organization Administrators and
+/// the branch's Branch Managers and Academic Coordinators. The permission is the one they see the branch's students with,
 /// and holding it without being one of them is not enough (404).
 /// </summary>
 [RequiresPermission(StudentsPermissions.StudentsView)]
