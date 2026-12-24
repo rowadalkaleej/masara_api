@@ -19,6 +19,11 @@ public static class IdentityPermissions
     public const string RolesView = "identity.roles.view";
     public const string RolesManage = "identity.roles.manage";
     public const string AccessAssign = "identity.access.assign";
+
+    /// <summary>Give and remove the special education Supervisor role, and no other, in any branch (masara_docs
+    /// issue 56). It opens the reads that flow needs (staff list, a user's access, roles), not a user's profile.</summary>
+    public const string SupervisorsAppoint = "identity.supervisors.appoint";
+
     public const string SessionsManage = "identity.sessions.manage";
     public const string SecurityEventsView = "identity.security_events.view";
 
@@ -35,6 +40,7 @@ public static class IdentityPermissions
         new(RolesView, PermissionLevel.Branch),
         new(RolesManage, PermissionLevel.Platform),
         new(AccessAssign, PermissionLevel.Branch),
+        new(SupervisorsAppoint, PermissionLevel.Platform),
         new(SessionsManage, PermissionLevel.Branch),
         new(SecurityEventsView, PermissionLevel.Branch),
         new(MyContactUpdate, PermissionLevel.Platform),

@@ -40,22 +40,14 @@ internal static class SystemRoles
     private const string IdNumberChange = "students.id_number.change";
     private const string MyChildrenView = "students.my_children.view";
 
-    // Diagnosis plan, implementation.md §6 (written out for the same reason).
-    private const string DxDefinitionsManage = "diagnosis.definitions.manage";
-    private const string DxRecordsView = "diagnosis.records.view";
-    private const string DxRecordsViewAssigned = "diagnosis.records.view_assigned";
-    private const string DxRecordsManage = "diagnosis.records.manage";
-    private const string DxRecordsVerify = "diagnosis.records.verify";
-    private const string DxRecordsSuggest = "diagnosis.records.suggest";
-    private const string DxAttachmentsView = "diagnosis.attachments.view";
-    private const string DxCareTeamManage = "diagnosis.care_team.manage";
-    private const string DxEvaluationsView = "diagnosis.evaluations.view";
-    private const string DxEvaluationsManage = "diagnosis.evaluations.manage";
-    private const string DxEvaluationsFill = "diagnosis.evaluations.fill";
-    private const string DxEvaluationsApprove = "diagnosis.evaluations.approve";
-
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
+
+    private static readonly string[] SupervisorDefaults =
+    [
+        OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
+        CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView,
+    ];
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);
 
@@ -78,16 +70,12 @@ internal static class SystemRoles
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
             StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
             ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange,
-            // §6 plus what the Teacher and Specialist roles carry, so the branch manager can still assign those roles
-            // (delegation stays within the assigner's own permissions, BR014).
-            DxRecordsView, DxAttachmentsView, DxEvaluationsView, DxRecordsViewAssigned, DxRecordsSuggest, DxRecordsManage, DxEvaluationsFill,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
-                StudentsViewAssigned, ScoresEnterAssigned, DxRecordsViewAssigned, DxRecordsSuggest, DxEvaluationsView, DxEvaluationsFill]),
+                StudentsViewAssigned, ScoresEnterAssigned]),
         new(SystemRoleKeys.Specialist, "أخصائي", "Specialist", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView,
-                DxRecordsViewAssigned, DxRecordsManage, DxAttachmentsView, DxEvaluationsView, DxEvaluationsFill]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
             [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView,
                 StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage]),
@@ -98,24 +86,21 @@ internal static class SystemRoles
             OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage,
             StudentsView, RelationsView, ScoresView, ScoresEnter, ResultsApprove,
-            DxRecordsView, DxEvaluationsView,
         ]),
 
         // Students plan: every parent is a user with this role; given and removed only by the Students module.
         new(SystemRoleKeys.Parent, "ولي أمر", "Parent", ScopeType.Platform,
             [MyChildrenView, IdentityPermissions.MyContactUpdate]),
 
-        // Decision D8: maintains and reviews the catalog organization-wide; reads the educational structure.
-        new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Platform,
+        // Two supervisor roles (masara_docs issue 56): the Head Supervisor in every branch, the Supervisor in their own.
+        // Only the Head Supervisor maintains and reviews the catalog (decision D8): the whole organization shares it.
+        // The Head Supervisor also appoints the Supervisors, in any branch.
+        new(SystemRoleKeys.HeadSpecialEducationSupervisor, "المشرف العام للتربية الخاصة", "Head Special Education Supervisor", ScopeType.Platform,
         [
-            OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
-            CatalogView, "catalog.development.manage", "catalog.measurement.manage",
-            "catalog.services.manage", "catalog.definitions.review", BranchServicesView,
-            CalendarView, StructureView, GroupsView,
-            // Diagnosis plan E2: the supervisor runs diagnoses and evaluations in every branch; students are read
-            // for the student file the Diagnosis tab sits in.
-            StudentsView, DxDefinitionsManage, DxRecordsView, DxRecordsManage, DxRecordsVerify, DxAttachmentsView, DxCareTeamManage,
-            DxEvaluationsView, DxEvaluationsManage, DxEvaluationsFill, DxEvaluationsApprove,
+            .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
+            "catalog.services.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
         ]),
+        new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
+            SupervisorDefaults),
     ];
 }

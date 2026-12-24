@@ -9,12 +9,6 @@
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\Diagnosis.Contracts\Diagnosis.Contracts.csproj" />
     <ProjectReference Include="..\Diagnosis.Domain\Diagnosis.Domain.csproj" />
-    <ProjectReference Include="..\..\Catalog\Catalog.Contracts\Catalog.Contracts.csproj" />
-    <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
-    <ProjectReference Include="..\..\Education\Education.Contracts\Education.Contracts.csproj" />
-    <ProjectReference Include="..\..\Organization\Organization.Contracts\Organization.Contracts.csproj" />
-    <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
-    <ProjectReference Include="..\..\Configuration\Configuration.Contracts\Configuration.Contracts.csproj" />
     <!-- Application references its own module's Infrastructure (handlers use the DbContext directly). -->
     <ProjectReference Include="..\Diagnosis.Infrastructure\Diagnosis.Infrastructure.csproj" />
   </ItemGroup>

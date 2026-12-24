@@ -25,19 +25,7 @@ public interface IStudentDirectory
 
     /// <summary>The grade, group and branch names of an enrolment (for messages about it).</summary>
     Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default);
-
-    /// <summary>The students <paramref name="userId"/> teaches in the branch this term (the <c>view_assigned</c> rule,
-    /// S16), for the Diagnosis module's access check.</summary>
-    Task<IReadOnlySet<Guid>> GetTaughtStudentIdsAsync(Guid userId, Guid branchId, CancellationToken ct = default);
-
-    /// <summary>Whether the user is a guardian with access of the student (the parent area).</summary>
-    Task<bool> IsGuardianWithAccessAsync(Guid userId, Guid studentId, CancellationToken ct = default);
-
-    /// <summary>The student's running enrolment (year, grade, group), or null.</summary>
-    Task<CurrentEnrolment?> GetCurrentEnrolmentAsync(Guid studentId, CancellationToken ct = default);
 }
-
-public sealed record CurrentEnrolment(Guid StudentId, Guid BranchId, Guid AcademicYearId, Guid GradeId, Guid GroupId);
 
 public sealed record EnrolmentSummary(
     Guid Id, Guid StudentId, string? GradeNameAr, string? GradeNameEn, string? GroupNameAr, string? GroupNameEn, string? BranchNameAr, string? BranchNameEn);

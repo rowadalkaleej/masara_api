@@ -55,6 +55,11 @@ internal sealed class Role : IAuditable
     /// <summary>Given and removed only by the Students module (students plan): never on the access screens.</summary>
     public bool IsSystemManaged => SystemKey == SystemRoleKeys.Parent;
 
+    /// <summary>The branch Supervisor, given and removed with <c>identity.supervisors.appoint</c> instead of
+    /// <c>identity.access.assign</c> (owner's decision, masara_docs issue 56): the Head Supervisor and the
+    /// administrators appoint supervisors, a Branch Manager does not.</summary>
+    public bool IsSpecialEducationSupervisor => SystemKey == SystemRoleKeys.SpecialEducationSupervisor;
+
     public static string Normalize(string nameEn) => nameEn.Trim().ToUpperInvariant();
 
     public static Role CreateSystem(string key, string nameAr, string nameEn, ScopeType level, DateTimeOffset now) => new()
@@ -153,7 +158,7 @@ internal sealed record PermissionDiff(IReadOnlyList<string> Added, IReadOnlyList
     public bool IsEmpty => Added.Count == 0 && Removed.Count == 0;
 }
 
-/// <summary>The six seeded roles.</summary>
+/// <summary>The seeded roles.</summary>
 internal static class SystemRoleKeys
 {
     public const string PlatformAdministrator = "platform_admin";
@@ -163,7 +168,14 @@ internal static class SystemRoleKeys
     public const string Teacher = "teacher";
     public const string Specialist = "specialist";
     public const string AdministrativeStaff = "administrative_staff";
-    public const string SpecialEducationSupervisor = "special_education_supervisor";
+
+    /// <summary>المشرف العام للتربية الخاصة: every branch. The key keeps its first value, from when this was the only
+    /// supervisor role: whoever held it acted in every branch and still does (masara_docs issue 56).</summary>
+    public const string HeadSpecialEducationSupervisor = "special_education_supervisor";
+
+    /// <summary>مشرف التربية الخاصة: the branches where the user holds it.</summary>
+    public const string SpecialEducationSupervisor = "branch_special_education_supervisor";
+
     public const string AcademicCoordinator = "academic_coordinator";
 
     /// <summary>ولي أمر (students plan): organization level, system-managed by the Students module.</summary>

@@ -21,7 +21,7 @@ internal sealed class UserEndpoints : IEndpoint
     {
         RouteGroupBuilder users = app.MapGroup("/api/v1/identity/users").WithTags("Identity: users");
 
-        users.MapGet("/", ListAsync).RequirePermission(IdentityPermissions.UsersView).WithName("Identity.ListUsers");
+        users.MapGet("/", ListAsync).RequireAnyPermission(IdentityPermissions.UsersView, IdentityPermissions.SupervisorsAppoint).WithName("Identity.ListUsers");
 
         users.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetUserQuery, UserDetails> h, CancellationToken ct) =>
                 WithETag(http, await h.HandleAsync(new GetUserQuery(id), ct)))

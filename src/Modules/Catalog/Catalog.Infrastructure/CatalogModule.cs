@@ -29,7 +29,6 @@ internal sealed class CatalogModule : IModule
         services.AddModuleCqrs<CatalogDbContext>(application);
         services.AddScoped<IDefinitionUsageProvider, CatalogUsageProvider>();
         services.AddScoped<Contracts.Services.IBranchServiceDirectory, BranchServiceDirectory>();
-        services.AddScoped<ICatalogReader, CatalogReader>();
 
         return services;
     }

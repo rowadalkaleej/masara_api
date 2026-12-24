@@ -15,6 +15,14 @@ public sealed record GetMyPermissionsQuery : IQuery<MyPermissions>;
 
 public sealed record MyPermissions(Guid? BranchId, IReadOnlyList<string> Permissions);
 
+/// <summary>Where the signed-in user acts as special education supervisor: everywhere (Head Supervisor), or in the
+/// branches where they are a Supervisor, ordered by code and active or not.</summary>
+public sealed record GetMySpecialEducationScopeQuery : IQuery<MySpecialEducationScope>;
+
+public sealed record MySpecialEducationScope(bool IsHeadSupervisor, IReadOnlyList<SupervisorBranch> SupervisorBranches);
+
+public sealed record SupervisorBranch(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
+
 /// <summary>A user's assignments grouped Platform (whole organization) / each branch (User Access screen).</summary>
 public sealed record GetUserAccessQuery(Guid UserId) : IQuery<UserAccess>;
 
@@ -38,7 +46,8 @@ public sealed record AssignmentItem(
 
 /// <summary>Give <see cref="UserId"/> a role at a scope (BR-IAM-005). <see cref="BranchId"/> is required for a
 /// branch-level role and ignored otherwise. The caller must hold <c>identity.access.assign</c> there and every
-/// permission of the role (BR-014).</summary>
+/// permission of the role (BR-014); for the special education Supervisor role <c>identity.supervisors.appoint</c>
+/// replaces the first.</summary>
 public sealed record AssignRoleCommand(Guid UserId, Guid RoleId, Guid? BranchId) : ICommand<AssignmentItem>;
 
 public sealed record UnassignRoleCommand(Guid UserId, Guid AssignmentId) : ICommand;

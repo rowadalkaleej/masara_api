@@ -290,8 +290,6 @@ internal static class CatalogStarterSeed
             items.Add(new(C.AssistiveTool, code, ar, en) { Parent = category, ParentType = C.AssistiveToolCategory });
         }
 
-        // The Diagnosis module's standard evaluation items, after the domains they sit under.
-        EvaluationMetricSeed.AddTo(items);
         return items;
     }
 
