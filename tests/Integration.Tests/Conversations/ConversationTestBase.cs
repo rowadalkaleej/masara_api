@@ -22,6 +22,50 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     protected static Task<JsonElement> WriteAsync(HttpClient client, Guid id, string text, HttpStatusCode expected = HttpStatusCode.Created) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/messages", new { text }, expected);
 
+    /// <summary>Writes a message with files, as a form.</summary>
+    internal static Task<JsonElement> WriteWithFilesAsync(HttpClient client, Guid id, string? text, TestFile[] files, HttpStatusCode expected = HttpStatusCode.Created) =>
+        PostFormAsync(client, $"{Conversations}/{id}/messages", [("text", text)], files, expected);
+
+    internal static async Task<JsonElement> PostFormAsync(HttpClient client, string url, (string Name, string? Value)[] fields, TestFile[] files, HttpStatusCode expected)
+    {
+        using MultipartFormDataContent form = [];
+        foreach ((string name, string? value) in fields.Where(f => f.Value is not null))
+        {
+            form.Add(new StringContent(value!), name);
+        }
+
+        foreach (TestFile file in files)
+        {
+            form.Add(new ByteArrayContent(file.Content), "files", file.Name);
+        }
+
+        HttpResponseMessage response = await client.PostAsync(TestApi.Url(url), form);
+        string body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expected, $"{url}: {(int)response.StatusCode} {body}");
+        return body.Length == 0 ? default : JsonElement.Parse(body);
+    }
+
+    protected static Task<HttpResponseMessage> OpenFileAsync(HttpClient client, Guid id, Guid attachmentId) =>
+        client.GetAsync(TestApi.Url($"{Conversations}/{id}/attachments/{attachmentId}"));
+
+    protected static Task<JsonElement> EditAsync(HttpClient client, Guid id, Guid messageId, string? text, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Conversations}/{id}/messages/{messageId}", new { text }, expected);
+
+    protected static Task<JsonElement> DeleteAsync(HttpClient client, Guid id, Guid messageId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/messages/{messageId}/delete", null, expected);
+
+    protected static Task<JsonElement> HideAsync(HttpClient client, Guid id, Guid messageId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/messages/{messageId}/hide", null, expected);
+
+    protected static Task<JsonElement> AuditAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/{id}/audit", null, expected);
+
+    /// <summary>The message as the person reads it in the conversation.</summary>
+    protected static async Task<JsonElement> ReadMessageAsync(HttpClient client, Guid id, Guid messageId) =>
+        Messages(await ReadConversationAsync(client, id)).Single(m => Id(m) == messageId);
+
+    protected static JsonElement[] Attachments(JsonElement message) => [.. message.GetProperty("attachments").EnumerateArray()];
+
     protected static async Task<JsonElement[]> MyConversationsAsync(HttpClient client) =>
         Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/mine", null, HttpStatusCode.OK));
 

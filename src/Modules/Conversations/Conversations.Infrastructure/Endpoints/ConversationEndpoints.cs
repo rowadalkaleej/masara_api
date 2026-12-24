@@ -25,9 +25,17 @@ internal sealed class ConversationEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/conversations").WithTags("Conversations").RequireAuthorization();
 
         g.MapPost("/questions", async ([FromBody] OpenQuestionRequest body, ICommandHandler<OpenQuestionCommand, ConversationDetails> h, CancellationToken ct) =>
-                R.Created(await h.HandleAsync(new OpenQuestionCommand(body.StudentId ?? Guid.Empty, body.Title ?? string.Empty, body.Message ?? string.Empty), ct),
+                R.Created(await h.HandleAsync(new OpenQuestionCommand(body.StudentId ?? Guid.Empty, body.Title ?? string.Empty, body.Message ?? string.Empty, []), ct),
                     c => $"/api/v1/conversations/{c.Id}"))
             .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.OpenQuestion");
+
+        // The same routes take a form when there are files: the content type of the request picks between the two.
+        g.MapPost("/questions", async ([FromForm] Guid? studentId, [FromForm] string? title, [FromForm] string? message, IFormFileCollection files,
+                ICommandHandler<OpenQuestionCommand, ConversationDetails> h, CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new OpenQuestionCommand(studentId ?? Guid.Empty, title ?? string.Empty, message ?? string.Empty, Uploads(files)), ct),
+                    c => $"/api/v1/conversations/{c.Id}"))
+            .AcceptsFiles()
+            .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.OpenQuestionWithFiles");
 
         g.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetConversationQuery, ConversationDetails> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetConversationQuery(id), ct)))
@@ -35,8 +43,43 @@ internal sealed class ConversationEndpoints : IEndpoint
 
         g.MapPost("/{id:guid}/messages", async (Guid id, [FromBody] WriteMessageRequest body, ICommandHandler<WriteMessageCommand, ConversationMessageItem> h,
                 CancellationToken ct) =>
-                R.Created(await h.HandleAsync(new WriteMessageCommand(id, body.Text ?? string.Empty), ct), _ => $"/api/v1/conversations/{id}"))
+                R.Created(await h.HandleAsync(new WriteMessageCommand(id, body.Text ?? string.Empty, []), ct), _ => $"/api/v1/conversations/{id}"))
             .WithName("Conversations.WriteMessage");
+
+        g.MapPost("/{id:guid}/messages", async (Guid id, [FromForm] string? text, IFormFileCollection files,
+                ICommandHandler<WriteMessageCommand, ConversationMessageItem> h, CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new WriteMessageCommand(id, text ?? string.Empty, Uploads(files)), ct), _ => $"/api/v1/conversations/{id}"))
+            .AcceptsFiles()
+            .WithName("Conversations.WriteMessageWithFiles");
+
+        g.MapPut("/{id:guid}/messages/{messageId:guid}", async (Guid id, Guid messageId, [FromBody] WriteMessageRequest body,
+                ICommandHandler<EditMessageCommand, ConversationMessageItem> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new EditMessageCommand(id, messageId, body.Text ?? string.Empty), ct)))
+            .WithName("Conversations.EditMessage");
+
+        // Actions, not the DELETE method: nothing in a conversation is erased.
+        g.MapPost("/{id:guid}/messages/{messageId:guid}/delete", async (Guid id, Guid messageId, ICommandHandler<DeleteMessageCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new DeleteMessageCommand(id, messageId), ct)))
+            .WithName("Conversations.DeleteMessage");
+
+        g.MapPost("/{id:guid}/messages/{messageId:guid}/hide", async (Guid id, Guid messageId, ICommandHandler<HideMessageCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new HideMessageCommand(id, messageId), ct)))
+            .WithName("Conversations.HideMessage");
+
+        // Never cached (the default for the API): a file is out of reach as soon as its message is deleted or hidden.
+        g.MapGet("/{id:guid}/attachments/{attachmentId:guid}", async (Guid id, Guid attachmentId, IQueryHandler<GetAttachmentQuery, AttachmentContent> h,
+                CancellationToken ct) =>
+            {
+                Result<AttachmentContent> result = await h.HandleAsync(new GetAttachmentQuery(id, attachmentId), ct);
+                return result.IsSuccess
+                    ? TypedResults.Stream(result.Value!.Content, result.Value.ContentType, result.Value.FileName, enableRangeProcessing: true)
+                    : result.ToProblem();
+            })
+            .WithName("Conversations.GetAttachment");
+
+        g.MapGet("/{id:guid}/audit", async (Guid id, IQueryHandler<GetConversationAuditQuery, IReadOnlyList<ConversationAuditItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetConversationAuditQuery(id), ct)))
+            .WithName("Conversations.GetAudit");
 
         g.MapGet("/mine", async ([FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListMyConversationsQuery, PageResponse<ConversationItem>> h,
                 CancellationToken ct) =>
@@ -49,6 +92,10 @@ internal sealed class ConversationEndpoints : IEndpoint
             .WithName("Conversations.BranchInbox");
     }
 
+    /// <summary>The files of a form, whatever their field is called; the form disposes them.</summary>
+    private static AttachmentUpload[] Uploads(IFormFileCollection files) =>
+        [.. files.Select(f => new AttachmentUpload(f.FileName, f.Length, f.OpenReadStream()))];
+
     internal sealed record OpenQuestionRequest(Guid? StudentId, string? Title, string? Message);
 
     internal sealed record WriteMessageRequest(string? Text);
@@ -56,6 +103,13 @@ internal sealed class ConversationEndpoints : IEndpoint
 
 internal static class R
 {
+    public static RouteHandlerBuilder AcceptsFiles(this RouteHandlerBuilder route) => route
+        .DisableAntiforgery()
+        .WithMetadata(new RequestSizeLimitAttribute(AttachmentLimits.MaxRequestBytes))
+        .WithFormOptions(multipartBodyLengthLimit: AttachmentLimits.MaxRequestBytes);
+
+    public static IResult NoContent(Result result) => result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
+
     public static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
 
     public static IResult Created<T>(Result<T> result, Func<T, string> location) =>

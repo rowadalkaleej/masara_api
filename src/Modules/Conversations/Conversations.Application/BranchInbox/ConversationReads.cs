@@ -1,16 +1,16 @@
 using BuildingBlocks.Pagination;
+using Conversations.Application.Core;
 using Conversations.Contracts;
 using Conversations.Domain.BranchInbox;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
-using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
 
 /// <summary>Conversations as they are returned, with the names of the student and of the authors.</summary>
-internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, IUserDirectory users)
+internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, PeopleReads users)
 {
     public async Task<ConversationDetails> DetailsAsync(Guid id, CancellationToken ct)
     {
@@ -23,20 +23,22 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
                 e.Status,
                 c.OpenedBy,
                 c.OpenedAt,
-                Messages = db.Messages.Where(m => m.ConversationId == c.Id).OrderBy(m => m.SentAt).ThenBy(m => m.Id)
-                    .Select(m => new { m.Id, m.AuthorId, c.Participants.Single(p => p.Id == m.ParticipantId).Source, m.Text, m.SentAt }).ToList(),
             })
             .SingleAsync(ct);
+        List<MessageRow> messages = await RowsAsync(db.Messages.Where(m => m.ConversationId == id), ct);
         StudentSummary student = (await students.GetAsync([row.StudentId], ct)).Single();
-        Dictionary<Guid, ConversationPerson> people = await PeopleAsync([row.OpenedBy, .. row.Messages.Select(m => m.AuthorId)], ct);
+        Dictionary<Guid, ConversationPerson> people = await users.GetAsync([row.OpenedBy, .. messages.Select(m => m.AuthorId)], ct);
         return new ConversationDetails(
             id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             row.Title, row.Status.ToString(), people[row.OpenedBy], row.OpenedAt,
-            [.. row.Messages.Select(m => new ConversationMessageItem(m.Id, people[m.AuthorId], RoleOf(m.Source), m.Text, m.SentAt))]);
+            [.. messages.Select(m => Item(m, people))]);
     }
 
-    public async Task<ConversationMessageItem> MessageAsync(Message message, Participant author, CancellationToken ct) =>
-        new(message.Id, (await PeopleAsync([message.AuthorId], ct))[message.AuthorId], RoleOf(author.Source), message.Text, message.SentAt);
+    public async Task<ConversationMessageItem> MessageAsync(Guid id, CancellationToken ct)
+    {
+        MessageRow row = (await RowsAsync(db.Messages.Where(m => m.Id == id), ct)).Single();
+        return Item(row, await users.GetAsync([row.AuthorId], ct));
+    }
 
     /// <summary>The conversations about these students that the people of <paramref name="source"/> take part in, the one
     /// written in last first.</summary>
@@ -65,6 +67,29 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
 
     private static string RoleOf(string source) => source == ParticipantSources.Supervisors ? "Supervisor" : "Guardian";
 
-    private async Task<Dictionary<Guid, ConversationPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
-        (await users.GetManyAsync(ids, ct)).ToDictionary(u => u.Id, u => new ConversationPerson(u.Id, u.FullName, u.FullNameEn));
+    private static ConversationMessageItem Item(MessageRow row, Dictionary<Guid, ConversationPerson> people) => new(
+        row.Id, people[row.AuthorId], RoleOf(row.Source), row.Text, row.SentAt, row.State.ToString(), row.EditedAt,
+        [.. row.Files.Select(f => new ConversationAttachment(f.Id, f.FileName, f.ContentType, f.Kind.ToString(), f.Size))]);
+
+    /// <summary>The messages, oldest first. The text and the files of a deleted or hidden one stay in the database.</summary>
+    private Task<List<MessageRow>> RowsAsync(IQueryable<Message> messages, CancellationToken ct) =>
+        messages.AsNoTracking()
+            .Select(m => new { Message = m, IsGone = m.State == MessageState.Deleted || m.State == MessageState.Hidden })
+            .OrderBy(x => x.Message.SentAt).ThenBy(x => x.Message.Id)
+            .Select(x => new MessageRow(
+                x.Message.Id,
+                x.Message.AuthorId,
+                db.Set<Participant>().Single(p => p.Id == x.Message.ParticipantId).Source,
+                x.IsGone ? null : x.Message.Text,
+                x.Message.SentAt,
+                x.Message.State,
+                x.IsGone ? null : x.Message.EditedAt,
+                x.Message.Attachments.Where(a => !x.IsGone).OrderBy(a => a.Position)
+                    .Select(a => new FileRow(a.Id, a.FileName, a.ContentType, a.Kind, a.Size)).ToList()))
+            .ToListAsync(ct);
+
+    private sealed record MessageRow(
+        Guid Id, Guid AuthorId, string Source, string? Text, DateTimeOffset SentAt, MessageState State, DateTimeOffset? EditedAt, List<FileRow> Files);
+
+    private sealed record FileRow(Guid Id, string FileName, string ContentType, AttachmentKind Kind, long Size);
 }

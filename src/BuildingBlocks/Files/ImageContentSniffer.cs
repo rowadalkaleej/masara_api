@@ -42,6 +42,14 @@ public static class ImageContentSniffer
         Jpeg => "jpg",
         WebP => "webp",
         DocumentContentSniffer.Pdf => "pdf",
+        MediaContentSniffer.Mp3 => "mp3",
+        MediaContentSniffer.M4a => "m4a",
+        MediaContentSniffer.Wav => "wav",
+        MediaContentSniffer.Ogg => "ogg",
+        MediaContentSniffer.WebMAudio => "weba",
+        MediaContentSniffer.Mp4 => "mp4",
+        MediaContentSniffer.QuickTime => "mov",
+        MediaContentSniffer.WebM => "webm",
         _ => throw new ArgumentException($"Unsupported content type '{contentType}'.", nameof(contentType)),
     };
 
@@ -51,6 +59,14 @@ public static class ImageContentSniffer
         "jpg" => Jpeg,
         "webp" => WebP,
         "pdf" => DocumentContentSniffer.Pdf,
+        "mp3" => MediaContentSniffer.Mp3,
+        "m4a" => MediaContentSniffer.M4a,
+        "wav" => MediaContentSniffer.Wav,
+        "ogg" => MediaContentSniffer.Ogg,
+        "weba" => MediaContentSniffer.WebMAudio,
+        "mp4" => MediaContentSniffer.Mp4,
+        "mov" => MediaContentSniffer.QuickTime,
+        "webm" => MediaContentSniffer.WebM,
         _ => null,
     };
 }

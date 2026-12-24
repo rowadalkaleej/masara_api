@@ -45,7 +45,12 @@ internal sealed class GetBranchInboxHandler(IUserDirectory users, IStudentDirect
 
 internal sealed class WriteMessageValidator : AbstractValidator<WriteMessageCommand>
 {
-    public WriteMessageValidator() => RuleFor(c => c.Text).NotEmpty().MaximumLength(Message.TextMaxLength);
+    public WriteMessageValidator()
+    {
+        RuleFor(c => c.Text).NotEmpty().When(c => c.Files.Count == 0);
+        RuleFor(c => c.Text).MaximumLength(Message.TextMaxLength);
+        RuleFor(c => c.Files).WithinFileCount();
+    }
 }
 
 internal sealed class WriteMessageHandler(ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads)
@@ -58,7 +63,7 @@ internal sealed class WriteMessageHandler(ConversationsDbContext db, Conversatio
             return ConversationsErrors.ConversationNotFound;
         }
 
-        Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, ct);
+        Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, command.Files, ct);
         if (written.IsFailure)
         {
             return written.Error;
@@ -67,7 +72,96 @@ internal sealed class WriteMessageHandler(ConversationsDbContext db, Conversatio
         // Read after the lock: another message may just have changed it.
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
         entry.MessageWritten(caller);
-        await db.SaveChangesAsync(ct);
-        return await reads.MessageAsync(written.Value!, caller, ct);
+        await writes.SaveAsync(ct);
+        return await reads.MessageAsync(written.Value!.Id, ct);
+    }
+}
+
+internal sealed class EditMessageValidator : AbstractValidator<EditMessageCommand>
+{
+    // Whether it needs text depends on its files: the message decides.
+    public EditMessageValidator() => RuleFor(c => c.Text).MaximumLength(Message.TextMaxLength);
+}
+
+internal sealed class EditMessageHandler(ConversationAccess access, ConversationWrites writes, ConversationReads reads)
+    : ICommandHandler<EditMessageCommand, ConversationMessageItem>
+{
+    public async Task<Result<ConversationMessageItem>> HandleAsync(EditMessageCommand command, CancellationToken ct = default)
+    {
+        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, _))
+        {
+            return ConversationsErrors.ConversationNotFound;
+        }
+
+        Result edited = await writes.EditAsync(conversation, command.MessageId, command.Text, ct);
+        if (edited.IsFailure)
+        {
+            return edited.Error;
+        }
+
+        await writes.SaveAsync(ct);
+        return await reads.MessageAsync(command.MessageId, ct);
+    }
+}
+
+internal sealed class DeleteMessageHandler(ConversationAccess access, ConversationWrites writes) : ICommandHandler<DeleteMessageCommand>
+{
+    public async Task<Result> HandleAsync(DeleteMessageCommand command, CancellationToken ct = default)
+    {
+        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, _))
+        {
+            return ConversationsErrors.ConversationNotFound;
+        }
+
+        Result deleted = await writes.DeleteAsync(conversation, command.MessageId, ct);
+        if (deleted.IsSuccess)
+        {
+            await writes.SaveAsync(ct);
+        }
+
+        return deleted;
+    }
+}
+
+internal sealed class HideMessageHandler(ConversationAccess access, ConversationWrites writes) : ICommandHandler<HideMessageCommand>
+{
+    public async Task<Result> HandleAsync(HideMessageCommand command, CancellationToken ct = default)
+    {
+        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
+        {
+            return ConversationsErrors.ConversationNotFound;
+        }
+
+        Result hidden = await writes.HideAsync(conversation, caller, command.MessageId, ct);
+        if (hidden.IsSuccess)
+        {
+            await writes.SaveAsync(ct);
+        }
+
+        return hidden;
+    }
+}
+
+internal sealed class GetAttachmentHandler(ConversationAccess access, AttachmentReads attachments) : IQueryHandler<GetAttachmentQuery, AttachmentContent>
+{
+    public async Task<Result<AttachmentContent>> HandleAsync(GetAttachmentQuery query, CancellationToken ct = default) =>
+        await access.FindAsync(query.ConversationId, ct) is null ? ConversationsErrors.ConversationNotFound
+        : await attachments.OpenAsync(query.ConversationId, query.AttachmentId, ct) is { } file ? file
+        : ConversationsErrors.AttachmentNotFound;
+}
+
+internal sealed class GetConversationAuditHandler(ConversationAccess access, AuditReads audit)
+    : IQueryHandler<GetConversationAuditQuery, IReadOnlyList<ConversationAuditItem>>
+{
+    public async Task<Result<IReadOnlyList<ConversationAuditItem>>> HandleAsync(GetConversationAuditQuery query, CancellationToken ct = default)
+    {
+        if (await access.FindAsync(query.ConversationId, ct) is not var (conversation, caller))
+        {
+            return ConversationsErrors.ConversationNotFound;
+        }
+
+        return caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit)
+            ? await audit.EntriesAsync(conversation.Id, ct)
+            : ConversationsErrors.AuditNotAllowed;
     }
 }

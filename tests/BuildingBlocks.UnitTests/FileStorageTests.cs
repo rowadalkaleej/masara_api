@@ -29,6 +29,53 @@ public sealed class FileStorageTests : IDisposable
     }
 
     [Fact]
+    public void MediaSniffer_RecognizesSoundAndFilmByContent_AndRefusesTheRest()
+    {
+        Assert.Equal("audio/mpeg", MediaContentSniffer.Detect("ID3\u0004"u8, null));
+        Assert.Equal("audio/mpeg", MediaContentSniffer.Detect([0xFF, 0xFB, 0x90, 0x00], null));
+        Assert.Equal("audio/wav", MediaContentSniffer.Detect("RIFF\0\0\0\0WAVE"u8, null));
+        Assert.Equal("audio/ogg", MediaContentSniffer.Detect([.. "OggS"u8, .. new byte[24], .. "OpusHead"u8], null));
+        Assert.Equal("audio/mp4", MediaContentSniffer.Detect("\0\0\0\u0018ftypM4A "u8, ".mp4"));
+        Assert.Equal("video/mp4", MediaContentSniffer.Detect("\0\0\0\u0018ftypisom"u8, ".mp4"));
+        Assert.Equal("video/quicktime", MediaContentSniffer.Detect("\0\0\0\u0014ftypqt  "u8, ".mov"));
+        byte[] webm = [0x1A, 0x45, 0xDF, 0xA3, 0x42, 0x82, 0x84, .. "webm"u8];
+        Assert.Equal("video/webm", MediaContentSniffer.Detect(webm, ".webm"));
+
+        // Only a container that holds either is settled by the extension.
+        Assert.Equal("audio/mp4", MediaContentSniffer.Detect("\0\0\0\u0018ftypisom"u8, ".M4A"));
+        Assert.Equal("audio/webm", MediaContentSniffer.Detect(webm, ".weba"));
+
+        Assert.Null(MediaContentSniffer.Detect("\0\0\0\u0018ftypheic"u8, ".mp4")); // a HEIC image
+        Assert.Null(MediaContentSniffer.Detect([.. "OggS"u8, .. new byte[24], .. "\u0000theora"u8], ".ogg"));
+        Assert.Null(MediaContentSniffer.Detect([0x1A, 0x45, 0xDF, 0xA3, .. "matroska"u8], ".webm"));
+        Assert.Null(MediaContentSniffer.Detect([0xFF, 0xFE, 0x41, 0x00], ".mp3")); // UTF-16 text
+        Assert.Null(MediaContentSniffer.Detect(PngHeader, ".mp3"));
+        Assert.Null(MediaContentSniffer.Detect("MZ"u8, ".mp3"));
+        Assert.Null(MediaContentSniffer.Detect([], ".mp3"));
+    }
+
+    [Theory]
+    [InlineData(MediaContentSniffer.Mp3)]
+    [InlineData(MediaContentSniffer.M4a)]
+    [InlineData(MediaContentSniffer.Wav)]
+    [InlineData(MediaContentSniffer.Ogg)]
+    [InlineData(MediaContentSniffer.WebMAudio)]
+    [InlineData(MediaContentSniffer.Mp4)]
+    [InlineData(MediaContentSniffer.QuickTime)]
+    [InlineData(MediaContentSniffer.WebM)]
+    public async Task SavedMedia_IsReadBackWithItsContentType(string contentType)
+    {
+        LocalDiskFileStorage storage = new(root, TimeProvider.System);
+        using MemoryStream upload = new([1, 2, 3]);
+
+        StoredFile? stored = await storage.OpenReadAsync(await storage.SaveAsync(upload, contentType));
+
+        Assert.NotNull(stored);
+        await using Stream content = stored.Content;
+        Assert.Equal(contentType, stored.ContentType);
+    }
+
+    [Fact]
     public async Task SavedFile_CanBeReadBackAndDeleted()
     {
         LocalDiskFileStorage storage = new(root, TimeProvider.System);

@@ -17,7 +17,9 @@ internal sealed class OpenQuestionValidator : AbstractValidator<OpenQuestionComm
     {
         RuleFor(c => c.StudentId).NotEmpty();
         RuleFor(c => c.Title).NotEmpty().MaximumLength(Conversation.TitleMaxLength);
-        RuleFor(c => c.Message).NotEmpty().MaximumLength(Message.TextMaxLength);
+        RuleFor(c => c.Message).NotEmpty().When(c => c.Files.Count == 0);
+        RuleFor(c => c.Message).MaximumLength(Message.TextMaxLength);
+        RuleFor(c => c.Files).WithinFileCount();
     }
 }
 
@@ -36,14 +38,14 @@ internal sealed class OpenQuestionHandler(
         }
 
         db.Conversations.Add(question);
-        Result<Message> written = writes.Write(question, guardian, command.Message);
+        Result<Message> written = await writes.WriteFirstAsync(question, guardian, command.Message, command.Files, ct);
         if (written.IsFailure)
         {
             return written.Error;
         }
 
         db.InboxEntries.Add(InboxEntry.Create(question, ConversationKind.Question, guardian));
-        await db.SaveChangesAsync(ct);
+        await writes.SaveAsync(ct);
         return await reads.DetailsAsync(question.Id, ct);
     }
 }

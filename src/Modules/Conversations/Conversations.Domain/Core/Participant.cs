@@ -15,8 +15,24 @@ internal enum ParticipantNotification : short
     InAppAndMainChannel = 2,
 }
 
+/// <summary>What a participant may do about other people's messages, and what may be done about theirs.</summary>
+[Flags]
+internal enum ParticipantModeration : short
+{
+    None = 0,
+
+    /// <summary>Hides messages written as a participant with <see cref="MessagesCanBeHidden"/>.</summary>
+    HidesMessages = 1,
+
+    /// <summary>Reads the audit of the conversation: every edit, delete and hide, with the texts.</summary>
+    ReadsAudit = 2,
+
+    MessagesCanBeHidden = 4,
+}
+
 /// <summary>A participant asked for when a conversation is opened (see <see cref="Participant"/>).</summary>
-internal sealed record ParticipantRule(string Source, ParticipantPermission Permission, ParticipantNotification Notification);
+internal sealed record ParticipantRule(
+    string Source, ParticipantPermission Permission, ParticipantNotification Notification, ParticipantModeration Moderation);
 
 /// <summary>
 /// A group of people who take part in a conversation. The row names the <see cref="Source"/> that knows who they are,
@@ -39,6 +55,7 @@ internal sealed class Participant
     public string Source { get; private set; } = string.Empty;
     public ParticipantPermission Permission { get; private set; }
     public ParticipantNotification Notification { get; private set; }
+    public ParticipantModeration Moderation { get; private set; }
 
     public static Participant Create(Guid conversationId, short position, ParticipantRule rule) => new()
     {
@@ -48,5 +65,6 @@ internal sealed class Participant
         Source = rule.Source,
         Permission = rule.Permission,
         Notification = rule.Notification,
+        Moderation = rule.Moderation,
     };
 }

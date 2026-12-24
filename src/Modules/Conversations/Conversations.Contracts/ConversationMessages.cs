@@ -9,9 +9,42 @@ public sealed record ConversationStudent(Guid Id, string FullNameAr, string? Ful
 
 public sealed record ConversationPerson(Guid UserId, string FullName, string? FullNameEn);
 
-/// <summary><see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c> or <c>Supervisor</c> (also for the
-/// Head Supervisor).</summary>
-public sealed record ConversationMessageItem(Guid Id, ConversationPerson Author, string AuthorRole, string Text, DateTimeOffset SentAt);
+/// <summary>A file on a message. <see cref="Kind"/> is <c>Image</c>, <c>Pdf</c>, <c>Audio</c> or <c>Video</c>.</summary>
+public sealed record ConversationAttachment(Guid Id, string FileName, string ContentType, string Kind, long Size);
+
+/// <summary>
+/// <see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c> or <c>Supervisor</c> (also for the Head
+/// Supervisor). <see cref="State"/> is <c>Normal</c>, <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>. A deleted or
+/// hidden message is a line in the conversation: no text (null) and no files. The text of a message that is only files
+/// is empty.
+/// </summary>
+public sealed record ConversationMessageItem(
+    Guid Id,
+    ConversationPerson Author,
+    string AuthorRole,
+    string? Text,
+    DateTimeOffset SentAt,
+    string State,
+    DateTimeOffset? EditedAt,
+    IReadOnlyList<ConversationAttachment> Attachments);
+
+/// <summary>One edit, delete or hide of a message. <see cref="Action"/> is <c>Edited</c>, <c>Deleted</c> or
+/// <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text after an edit.</summary>
+public sealed record ConversationAuditItem(
+    Guid Id,
+    Guid MessageId,
+    string Action,
+    ConversationPerson By,
+    DateTimeOffset At,
+    string OldText,
+    string? NewText,
+    string? Reason);
+
+/// <summary>A file sent with a message. The name is the sender's; what the file is follows from its content.</summary>
+public sealed record AttachmentUpload(string FileName, long Size, Stream Content);
+
+/// <summary>A file opened for reading. The caller disposes <see cref="Content"/>.</summary>
+public sealed record AttachmentContent(Stream Content, string ContentType, string FileName);
 
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
 /// branch inbox it is in.</summary>
@@ -48,12 +81,30 @@ public sealed record ListMyConversationsQuery(int Page = 1, int PageSize = 20) :
 [RequiresPermission(StudentsPermissions.StudentsView)]
 public sealed record GetBranchInboxQuery(Guid BranchId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<ConversationItem>>, IBranchScoped;
 
-/// <summary>Writes a message as the participant the caller is. The status follows from who wrote; nobody sets it.</summary>
-public sealed record WriteMessageCommand(Guid ConversationId, string Text) : ICommand<ConversationMessageItem>;
+/// <summary>Writes a message (text, files or both) as the participant the caller is. The status follows from who wrote;
+/// nobody sets it.</summary>
+public sealed record WriteMessageCommand(Guid ConversationId, string Text, IReadOnlyList<AttachmentUpload> Files) : ICommand<ConversationMessageItem>;
+
+/// <summary>Changes the text of the caller's own message, at any time. Its files stay as they are.</summary>
+public sealed record EditMessageCommand(Guid ConversationId, Guid MessageId, string Text) : ICommand<ConversationMessageItem>;
+
+/// <summary>Deletes the caller's own message, at any time: readers get a line in its place. Nothing is erased.</summary>
+public sealed record DeleteMessageCommand(Guid ConversationId, Guid MessageId) : ICommand;
+
+/// <summary>A Supervisor of the branch or the Head Supervisor hides a guardian's message: readers get a line in its
+/// place. Nothing is erased.</summary>
+public sealed record HideMessageCommand(Guid ConversationId, Guid MessageId) : ICommand;
+
+/// <summary>Opens a file of a message, for the people who take part in the conversation; 404 for anyone else.</summary>
+public sealed record GetAttachmentQuery(Guid ConversationId, Guid AttachmentId) : IQuery<AttachmentContent>;
+
+/// <summary>What was edited, deleted and hidden in the conversation, oldest first. For the Supervisors of the branch and
+/// the Head Supervisor; 403 for a guardian, 404 for anyone who takes no part.</summary>
+public sealed record GetConversationAuditQuery(Guid ConversationId) : IQuery<IReadOnlyList<ConversationAuditItem>>;
 
 /// <summary>For the people who take part in it; 404 for anyone else.</summary>
 public sealed record GetConversationQuery(Guid Id) : IQuery<ConversationDetails>;
 
 /// <summary>A guardian with access opens a Question about their child, with its first message.</summary>
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
-public sealed record OpenQuestionCommand(Guid StudentId, string Title, string Message) : ICommand<ConversationDetails>;
+public sealed record OpenQuestionCommand(Guid StudentId, string Title, string Message, IReadOnlyList<AttachmentUpload> Files) : ICommand<ConversationDetails>;
