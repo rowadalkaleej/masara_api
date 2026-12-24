@@ -1,0 +1,55 @@
+using BuildingBlocks.Pagination;
+using Diagnosis.Contracts;
+using Diagnosis.Contracts.Referrals;
+using Diagnosis.Domain.Referrals;
+using Diagnosis.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Diagnosis.Application.Features.Referrals;
+
+/// <summary>Referrals as the API shows them.</summary>
+internal sealed class ReferralReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+{
+    public async Task<ReferralItem> ItemAsync(Referral referral, CancellationToken ct) => (await ItemsAsync([referral], ct))[0];
+
+    public async Task<PageResponse<ReferralItem>> PageAsync(IQueryable<Referral> rows, int page, int pageSize, CancellationToken ct)
+    {
+        (int p, int size) = PageResponse<ReferralItem>.Normalize(page, pageSize);
+        int total = await rows.CountAsync(ct);
+        if (!PageWindow.TrySkip(p, size, out int skip))
+        {
+            return PageResponse<ReferralItem>.Empty(p, size, total);
+        }
+
+        List<Referral> items = await rows.OrderByDescending(r => r.SentAt).ThenByDescending(r => r.Id).Skip(skip).Take(size).ToListAsync(ct);
+        return new PageResponse<ReferralItem>(await ItemsAsync(items, ct), p, size, total);
+    }
+
+    /// <summary>The state was checked by the query's validator.</summary>
+    public static IQueryable<Referral> Filter(IQueryable<Referral> rows, string? state, Guid? studentId)
+    {
+        if (state is not null)
+        {
+            ReferralState wanted = Enum.Parse<ReferralState>(state, ignoreCase: true);
+            rows = rows.Where(r => r.State == wanted);
+        }
+
+        return studentId is { } student ? rows.Where(r => r.StudentId == student) : rows;
+    }
+
+    private async Task<IReadOnlyList<ReferralItem>> ItemsAsync(IReadOnlyList<Referral> referrals, CancellationToken ct)
+    {
+        Guid[] ids = [.. referrals.Select(r => r.Id)];
+        Guid[] studentIds = [.. referrals.Select(r => r.StudentId).Distinct()];
+        HashSet<Guid> supervised = [.. await access.SupervisedAsync(studentIds, null, ct)];
+        IReadOnlyDictionary<Guid, DiagnosisStudent> students = await people.StudentsAsync(studentIds, ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(referrals.SelectMany(r => new[] { r.SentBy, r.DecidedBy }), ct);
+        Dictionary<Guid, Guid> started = await db.EducationalDiagnoses.AsNoTracking().Where(d => ids.Contains(d.ReferralId))
+            .ToDictionaryAsync(d => d.ReferralId, d => d.Id, ct);
+        return [.. referrals.Select(r => new ReferralItem(
+            r.Id, students[r.StudentId], r.Report, r.State.ToString(), actors[r.SentBy], r.SentAt,
+            r.DecidedBy is { } by ? actors[by] : null, r.DecidedAt, r.DeclineReason,
+            supervised.Contains(r.StudentId) && started.TryGetValue(r.Id, out Guid diagnosis) ? diagnosis : null,
+            supervised.Contains(r.StudentId) && r.State == ReferralState.Submitted))];
+    }
+}

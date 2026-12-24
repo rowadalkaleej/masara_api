@@ -27,6 +27,10 @@ public sealed class CatalogDefinitions
     public const string AssistiveToolCategory = "catalog.assistive_tool_category";
     public const string AssistiveTool = "catalog.assistive_tool";
 
+    // The special education catalog (masara_docs issue 48).
+    public const string MedicalCategory = "catalog.medical_category";
+    public const string MedicalDiagnosis = "catalog.medical_diagnosis";
+
     // Education types referenced by skills. Kept as literals: Catalog does not reference Education.
     public const string EducationSubject = "education.subject";
     public const string EducationGrade = "education.grade";
@@ -166,7 +170,29 @@ public sealed class CatalogDefinitions
             Attributes = [AttributeSpec.Localized("purpose"), AttributeSpec.Localized("guidance", maxLength: 4000)],
             Links = [LinkSpec.To("domains", Domain), LinkSpec.To("interventionTypes", InterventionType), LinkSpec.To("planTypes", PlanType)],
         },
+        SpecialEducation(MedicalCategory, "medical-categories") with { Links = [LinkSpec.To("requiredSpecializations", Specialization)] },
+        SpecialEducation(MedicalDiagnosis, "medical-diagnoses") with
+        {
+            ParentTypes = [MedicalCategory], ParentRequired = true,
+            Attributes =
+            [
+                AttributeSpec.Text("icd10", ReferenceCodesMaxLength),
+                AttributeSpec.Text("icd11", ReferenceCodesMaxLength),
+                AttributeSpec.Text("dsm5Tr", ReferenceCodesMaxLength),
+                AttributeSpec.AnyJson("subtypes"),
+                AttributeSpec.Bool("usesSeverity"),
+            ],
+            Links = [LinkSpec.To("requiredSpecializations", Specialization)],
+        },
     ]);
+
+    /// <summary>A diagnosis may match several codes of one system, written in one text ("F84.0, F84.1").</summary>
+    private const int ReferenceCodesMaxLength = 200;
+
+    /// <summary>Activating, deactivating, deleting and reviewing these entries belong to the ticket "Entry states and
+    /// review"; until then the engine maps none of those routes for them.</summary>
+    private static DefinitionTypeSpec SpecialEducation(string key, string segment) =>
+        new(key, segment, CatalogPermissions.View, CatalogPermissions.SpecialEducationManage) { HasStatusAndDeleteRoutes = false };
 
     private static DefinitionTypeSpec Spec(string key, string segment, string manage) =>
         new(key, segment, CatalogPermissions.View, manage) { ReviewPermission = CatalogPermissions.DefinitionsReview };

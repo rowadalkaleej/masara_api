@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223230138_RetireOldDiagnosis";
+    public override string LastMigrationId => "20261224060355_ReferralsAndEducationalDiagnoses";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -195,6 +195,173 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     {
                         t.ExcludeFromMigrations();
                     });
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", b =>
+            {
+                b.Property<Guid>("EducationalDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("ConsentDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset>("RecordedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("RecordedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("EducationalDiagnosisId");
+
+                b.ToTable("consents_on_file", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("ReferralId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("StartedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool?>("TellGuardian")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTimeOffset?>("TellGuardianAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("TellGuardianBy")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReferralId")
+                    .IsUnique();
+
+                b.HasIndex("StudentId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_educational_diagnoses_one_open")
+                    .HasFilter("\"State\" = 'InProgress'");
+
+                b.ToTable("educational_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Referrals.Referral", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DeclineReason")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<string>("Report")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<DateTimeOffset>("SentAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("SentBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SentBy", "SentAt");
+
+                b.HasIndex("State", "SentAt");
+
+                b.HasIndex("StudentId", "SentAt");
+
+                b.ToTable("referrals", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", b =>
+            {
+                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
+                    .WithOne()
+                    .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", "EducationalDiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Referrals.Referral", null)
+                    .WithOne()
+                    .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", "ReferralId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

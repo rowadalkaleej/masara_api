@@ -70,6 +70,9 @@ public sealed class RetiredFilesTests(ApiFactory factory) : AcceptanceBase(facto
         await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "diagnosis.retired-files").RunAsync(CancellationToken.None);
     }
 
-    private Task<string[]> TablesAsync() => Factory.ScalarAsync<string[]>(
-        "select coalesce(array_agg(table_name::text), '{}') from information_schema.tables where table_schema = 'diagnosis'");
+    /// <summary>The tables of the old design's files; the new design's tables are beside them.</summary>
+    private Task<string[]> TablesAsync() => Factory.ScalarAsync<string[]>("""
+        select coalesce(array_agg(table_name::text), '{}') from information_schema.tables
+        where table_schema = 'diagnosis' and table_name in ('retired_files', 'student_diagnosis_attachments')
+        """);
 }

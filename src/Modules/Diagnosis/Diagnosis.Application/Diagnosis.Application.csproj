@@ -8,6 +8,8 @@
     <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\Diagnosis.Contracts\Diagnosis.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
     <ProjectReference Include="..\Diagnosis.Domain\Diagnosis.Domain.csproj" />
     <!-- Application references its own module's Infrastructure (handlers use the DbContext directly). -->
     <ProjectReference Include="..\Diagnosis.Infrastructure\Diagnosis.Infrastructure.csproj" />
