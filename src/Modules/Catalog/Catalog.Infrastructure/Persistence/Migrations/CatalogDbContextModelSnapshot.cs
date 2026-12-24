@@ -371,6 +371,70 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ConditionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("ConditionEn")
+                    .HasColumnType("text");
+
+                b.Property<string>("CriterionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("CriterionEn")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<short?>("Decision")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("PerformanceAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("PerformanceEn")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SkillItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("Id");
+
+                b.HasIndex("ApprovedAt")
+                    .HasDatabaseName("ix_own_text_objectives_waiting")
+                    .HasFilter("\"Decision\" IS NULL");
+
+                b.HasIndex("ObjectiveId");
+
+                b.HasIndex("SkillItemId");
+
+                b.ToTable("own_text_objectives", "catalog");
+            });
+
         modelBuilder.Entity("Catalog.Domain.Services.BranchService", b =>
             {
                 b.Property<Guid>("Id")
@@ -453,6 +517,20 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("SkillItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Catalog.Domain.StandardSet.StandardSetEntry", b =>

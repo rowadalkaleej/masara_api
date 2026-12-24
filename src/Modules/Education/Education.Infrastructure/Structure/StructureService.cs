@@ -802,4 +802,10 @@ internal sealed class EducationDefinitionSource(EducationDbContext db) : IDefini
 
     public Task<IReadOnlyList<DefinitionSummary>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
         StructureReads.SummariesAsync(db, ids, ct);
+
+    public async Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default)
+    {
+        Guid[] ids = await db.Structure.Where(d => d.Code == code).Select(d => d.Id).ToArrayAsync(ct);
+        return (await GetManyAsync(ids, ct)).SingleOrDefault(d => d.Type == type);
+    }
 }

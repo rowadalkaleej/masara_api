@@ -132,6 +132,10 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     public IReadOnlyList<AttributeSpec> Attributes { get; init; } = [];
     public IReadOnlyList<LinkSpec> Links { get; init; } = [];
 
+    /// <summary>Whether two siblings may not share a name. False where the name is a sentence, not a label: the same goal
+    /// is written for two subjects.</summary>
+    public bool HasUniqueNames { get; init; } = true;
+
     /// <summary>Attributes that answer equality filters on the list (<c>?mode=Group</c>).</summary>
     public IReadOnlyList<string> FilterAttributes { get; init; } = [];
 

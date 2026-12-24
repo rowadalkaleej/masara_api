@@ -13,6 +13,9 @@ public interface IDefinitionDirectory
 
     async Task<DefinitionSummary?> GetAsync(Guid id, CancellationToken ct = default) =>
         await GetManyAsync([id], ct) is [var first, ..] ? first : null;
+
+    /// <summary>The definition of <paramref name="type"/> with this code, for a seed that names one of another module.</summary>
+    Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default);
 }
 
 /// <summary>One module's definitions, for <see cref="IDefinitionDirectory"/>.</summary>
@@ -22,6 +25,8 @@ public interface IDefinitionSource
     string Module { get; }
 
     Task<IReadOnlyList<DefinitionSummary>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default);
 }
 
 internal sealed class CompositeDefinitionDirectory(IEnumerable<IDefinitionSource> sources) : IDefinitionDirectory
@@ -48,6 +53,11 @@ internal sealed class CompositeDefinitionDirectory(IEnumerable<IDefinitionSource
 
         return found;
     }
+
+    public async Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default) =>
+        sources.FirstOrDefault(s => type.StartsWith($"{s.Module}.", StringComparison.Ordinal)) is { } source
+            ? await source.FindAsync(type, code, ct)
+            : null;
 }
 
 /// <summary>

@@ -36,6 +36,20 @@ public sealed class CatalogDefinitions
     public const string Service = "catalog.service";
     public const string Accommodation = "catalog.accommodation";
     public const string Tool = "catalog.tool";
+    public const string Goal = "catalog.goal";
+    public const string Objective = "catalog.objective";
+
+    /// <summary>The code of the Academic domain, the only one whose goals name a subject. Codes never change.</summary>
+    public const string AcademicDomainCode = "ACD";
+
+    public const string RatingType = "Rating";
+    public const string PercentCorrectType = "PercentCorrect";
+
+    /// <summary>How progress on an objective is measured: rated 0 to 10, a quantity, or the percent answered correctly.</summary>
+    public static IReadOnlyList<string> MeasurementTypes { get; } = [RatingType, QuantityType, PercentCorrectType];
+
+    /// <summary>The link set of an objective: what a weak point finds its objectives by.</summary>
+    public const string SkillItemLinks = "skillItems";
 
     // Education types referenced by skills. Kept as literals: Catalog does not reference Education.
     public const string EducationSubject = "education.subject";
@@ -248,6 +262,29 @@ public sealed class CatalogDefinitions
         {
             Attributes = [AttributeSpec.Ref("discipline", Discipline, required: true)],
             FilterAttributes = ["discipline"],
+        },
+        SpecialEducation(Goal, "goals") with
+        {
+            ParentTypes = [Domain], ParentRequired = true, HasUniqueNames = false,
+            Attributes = [AttributeSpec.Ref("subject", EducationSubject)],
+            FilterAttributes = ["subject"],
+        },
+        // The name of an objective is its performance: what the student does.
+        SpecialEducation(Objective, "objectives") with
+        {
+            ParentTypes = [Goal], ParentRequired = true, HasUniqueNames = false,
+            Attributes =
+            [
+                AttributeSpec.Localized("condition", required: true),
+                AttributeSpec.Localized("criterion", required: true),
+                AttributeSpec.OneOf("measurementType", MeasurementTypes),
+                new AttributeSpec("target", AttributeKind.DecimalNumber) { Min = 0 },
+                AttributeSpec.AnyJson("masteryRule"),
+                AttributeSpec.Ref("suggestedStrategy", TeachingStrategy),
+                AttributeSpec.Localized("suggestedFamilyActivity"),
+            ],
+            Links = [LinkSpec.To(SkillItemLinks, SkillItem)],
+            FilterAttributes = ["measurementType"],
         },
     ]);
 

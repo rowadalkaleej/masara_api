@@ -499,7 +499,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
     /// <summary>The list of every entry kind there is. A new kind is added here to get the shared tests.</summary>
     private static readonly string[] Kinds =
-        [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, Services, Accommodations, Tools];
+        [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, Services, Accommodations, Tools,
+         $"{Catalog}/goals", $"{Catalog}/objectives"];
 
     /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part.</summary>
     private static bool HasState(string list) => list != RatingMeanings;
