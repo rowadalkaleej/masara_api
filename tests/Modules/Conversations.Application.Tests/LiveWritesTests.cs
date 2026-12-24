@@ -17,34 +17,35 @@ public sealed class LiveWritesTests
 
     /// <summary>They would each ask the database who they are, to be told nothing.</summary>
     [Fact]
-    public async Task WhatIsForTheOthers_IsNotEvenHandedToOnesOwnSide()
+    public async Task WhatIsForTheOtherWriters_IsNotEvenHandedToOnesOwnSide_NorToWhoOnlyReads()
     {
-        (Guid khaled, Guid huda, Guid both) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        (Guid khaled, Guid huda, Guid both, Guid ahmed) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         StudentSummary student = new(Guid.CreateVersion7(), "1", "سالم", null, Guid.CreateVersion7(), StudentSummary.Active);
         IStudentDirectory students = Substitute.For<IStudentDirectory>();
         students.GetAsync([], default).ReturnsForAnyArgs([student]);
         LiveConnections connections = new(Substitute.For<IHostApplicationLifetime>(), TimeProvider.System);
-        LiveConnection[] open = [.. new[] { khaled, huda, both }.Select(u => new LiveConnection(u, Guid.CreateVersion7(), DateTimeOffset.MaxValue, () => { }))];
+        LiveConnection[] open = [.. new[] { khaled, huda, both, ahmed }.Select(u => new LiveConnection(u, Guid.CreateVersion7(), DateTimeOffset.MaxValue, () => { }))];
         foreach (LiveConnection connection in open)
         {
             connections.Open(connection);
         }
 
-        var conversation = Conversation.Open(student.Id, "الواجبات", [Rule("guardians"), Rule("supervisors")], khaled, DateTimeOffset.UtcNow);
-        LiveWrites live = new(connections, students, [new Source("guardians", [khaled, both]), new Source("supervisors", [huda, both])],
+        var conversation = Conversation.Open(student.Id, "الواجبات", [Rule("guardians"), Rule("supervisors"), Rule("readers", ParticipantPermission.Read)], khaled, DateTimeOffset.UtcNow);
+        LiveWrites live = new(connections, students, [new Source("guardians", [khaled, both]), new Source("supervisors", [huda, both]), new Source("readers", [ahmed])],
             new AfterCommit(NullLogger<AfterCommit>.Instance), NullLogger<LiveWrites>.Instance);
 
-        await live.TellOthersAsync(conversation, conversation.Participants[0], new LiveEvent("typing", new object()), CancellationToken.None);
-        connections.Send([khaled, huda, both], NoChange.Instance);
+        await live.TellOtherWritersAsync(conversation, conversation.Participants[0], new LiveEvent("typing", new object()), CancellationToken.None);
+        connections.Send([khaled, huda, both, ahmed], NoChange.Instance);
 
-        // The mark sent last is the first thing Khaled is handed.
+        // The mark sent last is the first thing Khaled and Ahmed are handed.
         Assert.IsType<NoChange>(await open[0].NextAsync(Timeout, CancellationToken.None));
         Assert.IsType<ConversationChange>(await open[1].NextAsync(Timeout, CancellationToken.None));
         Assert.IsType<ConversationChange>(await open[2].NextAsync(Timeout, CancellationToken.None));
+        Assert.IsType<NoChange>(await open[3].NextAsync(Timeout, CancellationToken.None));
     }
 
-    private static ParticipantRule Rule(string source) =>
-        new(source, ParticipantPermission.ReadAndWrite, ParticipantNotification.InApp, ParticipantModeration.None);
+    private static ParticipantRule Rule(string source, ParticipantPermission permission = ParticipantPermission.ReadAndWrite) =>
+        new(source, permission, ParticipantNotification.InApp, ParticipantModeration.None);
 
     private sealed class Source(string key, Guid[] users) : IParticipantSource
     {

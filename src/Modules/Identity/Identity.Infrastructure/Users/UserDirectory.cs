@@ -163,8 +163,14 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
                 && db.Users.Any(u => u.Id == a.UserId && u.IsActive))
             .Select(a => a.UserId).Distinct().ToListAsync(ct);
 
-    public async Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default) =>
+    public Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default) =>
+        GetHoldersAsync(SystemRoleKeys.HeadSpecialEducationSupervisor, ct);
+
+    public Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default) =>
+        GetHoldersAsync(SystemRoleKeys.OrganizationAdministrator, ct);
+
+    private async Task<IReadOnlyList<Guid>> GetHoldersAsync(string systemRoleKey, CancellationToken ct) =>
         await db.Users.AsNoTracking().Where(u => u.IsActive && db.Assignments.Any(a => a.UserId == u.Id
-            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.HeadSpecialEducationSupervisor)))
+            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == systemRoleKey)))
             .Select(u => u.Id).ToListAsync(ct);
 }

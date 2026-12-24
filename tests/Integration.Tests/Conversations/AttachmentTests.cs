@@ -195,7 +195,7 @@ public sealed class AttachmentTests(ApiFactory factory) : ConversationTestBase(f
 
         foreach (HttpClient outsider in new[]
         {
-            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.AhmedAsync(),
+            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(),
             await w.PlatformAdministratorAsync(),
         })
         {

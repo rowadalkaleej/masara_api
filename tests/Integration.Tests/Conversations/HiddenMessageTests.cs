@@ -65,7 +65,7 @@ public sealed class HiddenMessageTests(ApiFactory factory) : ConversationTestBas
 
         foreach (HttpClient outsider in new[]
         {
-            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.AhmedAsync(),
+            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(),
         })
         {
             await HideAsync(outsider, id, khaleds, HttpStatusCode.NotFound);

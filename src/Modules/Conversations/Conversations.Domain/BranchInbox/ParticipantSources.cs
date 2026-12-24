@@ -8,4 +8,7 @@ internal static class ParticipantSources
 
     /// <summary>The Supervisors of the student's branch, and the Head Supervisor.</summary>
     public const string Supervisors = "supervisors";
+
+    /// <summary>The Organization Administrators, who read the conversations of every branch.</summary>
+    public const string OrganizationAdministrators = "organization_administrators";
 }

@@ -193,7 +193,7 @@ public sealed class ReadMarkTests(ApiFactory factory) : LiveTestBase(factory)
         JsonElement view = await ReadConversationAsync(await w.KhaledAsync(), id);
         foreach (JsonElement conversation in new[] { view, opened })
         {
-            Assert.Equal(["id", "kind", "student", "branchId", "title", "status", "openedBy", "openedAt", "canHideMessages", "canReadAudit", "messages"],
+            Assert.Equal(["id", "kind", "student", "branchId", "title", "status", "openedBy", "openedAt", "canWrite", "canHideMessages", "canReadAudit", "messages"],
                 Properties(conversation));
         }
 
@@ -249,7 +249,7 @@ public sealed class ReadMarkTests(ApiFactory factory) : LiveTestBase(factory)
 
         foreach (HttpClient outsider in new[]
         {
-            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.AhmedAsync(),
+            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(),
         })
         {
             await ReadUpToAsync(outsider, id, message, HttpStatusCode.NotFound);

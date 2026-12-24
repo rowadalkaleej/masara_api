@@ -9,8 +9,9 @@ namespace Integration.Tests.Conversations;
 /// <summary>
 /// The people the conversation tests need, around one student (Salem) in Riyadh. Guardians: Khaled (father) and Hind
 /// (aunt) with access, and Maryam (mother) without; Maryam has access to another child, so she can sign in. Huda and
-/// Omar are Supervisors in Riyadh, Reem in Jeddah, Layla is the Head Supervisor and Sara manages Riyadh. Each person
-/// signs in the first time a test asks for them. All values are made up.
+/// Omar are Supervisors in Riyadh, Reem in Jeddah, Layla is the Head Supervisor and Sara manages Riyadh,
+/// where Nora is the Academic Coordinator. Ahmed is the Organization Administrator. Each person signs in the first time
+/// a test asks for them. All values are made up.
 /// </summary>
 internal sealed class ConversationWorld : IDisposable
 {
@@ -71,6 +72,7 @@ internal sealed class ConversationWorld : IDisposable
         w.OmarId = await w.AddStaffAsync("omar", Supervisor, riyadh);
         await w.AddStaffAsync("reem", Supervisor, jeddah);
         await w.AddStaffAsync("layla", HeadSupervisor);
+        await w.AddStaffAsync("nora", "academic_coordinator", riyadh);
         // Care teams are not built yet: a teacher of the student's branch stands in for the care team member.
         await w.AddStaffAsync("care-team-member", "teacher", riyadh);
         return w;
@@ -92,6 +94,9 @@ internal sealed class ConversationWorld : IDisposable
 
     /// <summary>The Head Supervisor.</summary>
     public Task<HttpClient> LaylaAsync() => StaffAsync("layla");
+
+    /// <summary>The Academic Coordinator of Riyadh.</summary>
+    public Task<HttpClient> NoraAsync() => StaffAsync("nora");
 
     public Task<HttpClient> CareTeamMemberAsync() => StaffAsync("care-team-member");
 

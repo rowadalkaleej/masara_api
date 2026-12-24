@@ -61,8 +61,9 @@ public sealed record AttachmentUpload(string FileName, long Size, Stream Content
 public sealed record AttachmentContent(Stream Content, string ContentType, string FileName);
 
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
-/// branch inbox it is in. <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about the caller, as the
-/// participant they take part as. <see cref="Presence"/> is there for the Supervisors: every guardian with access. It is
+/// branch inbox it is in. <see cref="CanWrite"/>, <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about
+/// the caller, as the participant they take part as. One who can write may still be refused, while the student's branch is
+/// deactivated. <see cref="Presence"/> is there for the Supervisors: every guardian with access. It is
 /// absent from what a guardian gets.</summary>
 public sealed record ConversationDetails(
     Guid Id,
@@ -73,6 +74,7 @@ public sealed record ConversationDetails(
     string Status,
     ConversationPerson OpenedBy,
     DateTimeOffset OpenedAt,
+    bool CanWrite,
     bool CanHideMessages,
     bool CanReadAudit,
     IReadOnlyList<ConversationMessageItem> Messages,

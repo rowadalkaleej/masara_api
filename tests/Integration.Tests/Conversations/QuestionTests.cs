@@ -200,7 +200,7 @@ public sealed class QuestionTests(ApiFactory factory) : ConversationTestBase(fac
         }
 
         // Only who takes part learns about the branch: not a guardian without access, nor staff.
-        foreach (HttpClient outsider in new[] { await w.MaryamAsync(), reem, ahmed })
+        foreach (HttpClient outsider in new[] { await w.MaryamAsync(), reem, await w.PlatformAdministratorAsync() })
         {
             JsonElement notFound = await WriteAsync(outsider, question, "رد", HttpStatusCode.NotFound);
             Assert.Equal("conversations.conversations.not_found", Text(notFound, "code"));

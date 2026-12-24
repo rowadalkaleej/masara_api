@@ -37,9 +37,13 @@ internal sealed class GetBranchInboxHandler(IUserDirectory users, IStudentDirect
 {
     public async Task<Result<PageResponse<ConversationItem>>> HandleAsync(GetBranchInboxQuery query, CancellationToken ct = default)
     {
-        SpecialEducationScope held = await users.GetSpecialEducationScopeAsync(currentUser.UserId ?? Guid.Empty, ct);
-        return held.IsHeadSupervisor || held.SupervisorBranchIds.Contains(query.BranchId)
-            ? await reads.PageAsync(ParticipantSources.Supervisors, await students.GetIdsInBranchAsync(query.BranchId, ct), query.Page, query.PageSize, ct)
+        Guid me = currentUser.UserId ?? Guid.Empty;
+        SpecialEducationScope held = await users.GetSpecialEducationScopeAsync(me, ct);
+        string? source = held.IsHeadSupervisor || held.SupervisorBranchIds.Contains(query.BranchId) ? ParticipantSources.Supervisors
+            : (await users.GetOrganizationAdministratorsAsync(ct)).Contains(me) ? ParticipantSources.OrganizationAdministrators
+            : null;
+        return source is not null
+            ? await reads.PageAsync(source, await students.GetIdsInBranchAsync(query.BranchId, ct), query.Page, query.PageSize, ct)
             : ScopeErrors.NotFound;
     }
 }

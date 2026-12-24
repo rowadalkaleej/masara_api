@@ -37,11 +37,14 @@ internal sealed partial class LiveWrites(
             }
         });
 
-    /// <summary>Tells everyone but the people of <paramref name="self"/>. They are not even handed it, unless they are among
-    /// the people of another participant too.</summary>
-    public Task TellOthersAsync(Conversation conversation, Participant self, LiveEvent told, CancellationToken ct) =>
-        TellAsync(conversation.StudentId, conversation.Participants.Where(p => p.Id != self.Id).Select(p => p.Source),
-            new ConversationChange(conversation.Id, reader => reader.Id == self.Id ? null : told), ct);
+    /// <summary>Tells the others who write in the conversation: not the people of <paramref name="self"/>, nor of a participant
+    /// who only reads. They are not even handed it, unless they are among the people of another participant too.</summary>
+    public Task TellOtherWritersAsync(Conversation conversation, Participant self, LiveEvent told, CancellationToken ct)
+    {
+        bool IsTold(Participant p) => p.Id != self.Id && p.CanWrite;
+        return TellAsync(conversation.StudentId, conversation.Participants.Where(IsTold).Select(p => p.Source),
+            new ConversationChange(conversation.Id, reader => IsTold(reader) ? told : null), ct);
+    }
 
     /// <summary>Hands the change to the people of these sources, in conversations about the student.</summary>
     public async Task TellAsync(Guid studentId, IEnumerable<string> sourceKeys, LiveChange change, CancellationToken ct)

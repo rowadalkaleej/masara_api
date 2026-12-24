@@ -28,7 +28,7 @@ internal sealed class TypeInConversationHandler(ConversationAccess access, Typin
             return ConversationsErrors.ConversationNotFound;
         }
 
-        if (caller.Permission != ParticipantPermission.ReadAndWrite)
+        if (!caller.CanWrite)
         {
             return ConversationsErrors.ReadOnly;
         }
