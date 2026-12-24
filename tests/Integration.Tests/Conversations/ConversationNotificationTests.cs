@@ -8,15 +8,6 @@ namespace Integration.Tests.Conversations;
 /// provider), Supervisors in-app only, the author never. The main channel carries a link, not the message.</summary>
 public sealed class ConversationNotificationTests(ApiFactory factory) : ConversationTestBase(factory)
 {
-    private const string MessagePosted = "conversations.message_posted";
-
-    /// <summary>The conversation notifications in the person's own in-app list, newest first.</summary>
-    private static async Task<JsonElement[]> ToldAsync(HttpClient client)
-    {
-        JsonElement mine = await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?pageSize=100", null, HttpStatusCode.OK);
-        return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == MessagePosted)];
-    }
-
     /// <summary>The channels outside the app that the user's conversation notifications were sent to, also when it failed (a
     /// Supervisor without a phone, for example, leaves no line on the console).</summary>
     private static async Task<string[]> OutsideChannelsAsync(ConversationWorld w, Guid userId)
