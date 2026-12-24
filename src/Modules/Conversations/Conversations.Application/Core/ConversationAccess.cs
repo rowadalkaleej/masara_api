@@ -8,7 +8,8 @@ namespace Conversations.Application.Core;
 
 /// <summary>Who takes part in a conversation, and as which participant. For someone who does not, the conversation does
 /// not exist (404).</summary>
-internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<IParticipantSource> sources, ICurrentUser currentUser)
+internal sealed class ConversationAccess(
+    ConversationsDbContext db, IEnumerable<IParticipantSource> sources, IEnumerable<IAuditReaderSource> auditReaders, ICurrentUser currentUser)
 {
     /// <summary>The conversation, tracked, and the participant the caller takes part as.</summary>
     public async Task<(Conversation Conversation, Participant Caller)?> FindAsync(Guid id, CancellationToken ct) =>
@@ -30,6 +31,20 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
         }
 
         return null;
+    }
+
+    /// <summary>Whether the conversation exists and the caller, who takes no part in it, still reads its audit.</summary>
+    public async Task<bool> ReadsAuditFromOutsideAsync(Guid id, CancellationToken ct)
+    {
+        foreach (IAuditReaderSource source in auditReaders)
+        {
+            if (await source.IncludesCallerAsync(ct))
+            {
+                return await db.Conversations.AnyAsync(c => c.Id == id, ct);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Whether this participant can write in the conversation now, and edit and delete what they wrote.</summary>

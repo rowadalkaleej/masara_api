@@ -140,6 +140,11 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
             && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager), ct);
 
+    public Task<bool> HoldsOrganizationAdministratorRoleAsync(Guid userId, CancellationToken ct = default) =>
+        db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId
+            && db.Users.Any(u => u.Id == userId && u.IsActive)
+            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.OrganizationAdministrator), ct);
+
     public async Task<SpecialEducationScope> GetSpecialEducationScopeAsync(Guid userId, CancellationToken ct = default)
     {
         var held = await (

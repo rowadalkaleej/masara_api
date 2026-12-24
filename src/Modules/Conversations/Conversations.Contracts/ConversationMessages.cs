@@ -118,8 +118,9 @@ public sealed record HideMessageCommand(Guid ConversationId, Guid MessageId) : I
 /// <summary>Opens a file of a message, for the people who take part in the conversation; 404 for anyone else.</summary>
 public sealed record GetAttachmentQuery(Guid ConversationId, Guid AttachmentId) : IQuery<AttachmentContent>;
 
-/// <summary>What was edited, deleted and hidden in the conversation, oldest first. For the Supervisors of the branch and
-/// the Head Supervisor; 403 for a guardian, 404 for anyone who takes no part.</summary>
+/// <summary>What was edited, deleted and hidden in the conversation, oldest first. For the Supervisors of the branch,
+/// the Head Supervisor and the Organization Administrator, who gets nothing else of a conversation; 403 for a guardian, 404
+/// for anyone else.</summary>
 public sealed record GetConversationAuditQuery(Guid ConversationId) : IQuery<IReadOnlyList<ConversationAuditItem>>;
 
 /// <summary>For the people who take part in it; 404 for anyone else.</summary>

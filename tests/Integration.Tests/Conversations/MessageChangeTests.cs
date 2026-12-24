@@ -273,6 +273,32 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
                 .GetProperty("totalCount").GetInt64();
     }
 
+    [Fact]
+    public async Task WhatASupervisorChanges_LeavesTheConversationWaitingForASupervisor()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        HttpClient huda = await w.HudaAsync();
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid hudas = Id(await WriteAsync(huda, question, "رد"));
+        Guid hidden = Id(await WriteAsync(khaled, question, "سؤال آخر"));
+        string before = Assert.Single(await BranchInboxAsync(huda, Riyadh)).GetRawText();
+
+        // Each would leave it waiting for a guardian, if it counted as a message.
+        await EditAsync(huda, question, hudas, "تعديل");
+        await StatusIsUnchangedAsync();
+        await DeleteAsync(huda, question, hudas);
+        await StatusIsUnchangedAsync();
+        await HideAsync(huda, question, hidden);
+        await StatusIsUnchangedAsync();
+
+        async Task StatusIsUnchangedAsync()
+        {
+            Assert.Equal("WaitingForSupervisor", Text(await ReadConversationAsync(khaled, question), "status"));
+            Assert.Equal(before, Assert.Single(await BranchInboxAsync(huda, Riyadh)).GetRawText());
+        }
+    }
+
     /// <summary>Who and when stay; the text and the files are gone.</summary>
     internal static void AssertEmptyLine(JsonElement message)
     {

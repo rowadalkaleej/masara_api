@@ -100,9 +100,12 @@ internal sealed class GetConversationAuditHandler(ConversationAccess access, Aud
 {
     public async Task<Result<IReadOnlyList<ConversationAuditItem>>> HandleAsync(GetConversationAuditQuery query, CancellationToken ct = default)
     {
+        // Whoever takes part goes by what their participant may do, also when they could read it from outside.
         if (await access.FindAsync(query.ConversationId, ct) is not var (conversation, caller))
         {
-            return ConversationsErrors.ConversationNotFound;
+            return await access.ReadsAuditFromOutsideAsync(query.ConversationId, ct)
+                ? await audit.EntriesAsync(query.ConversationId, ct)
+                : ConversationsErrors.ConversationNotFound;
         }
 
         return caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit)
