@@ -128,18 +128,14 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetBranchInboxQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
             .WithName("Conversations.BranchInbox");
 
-        g.MapGet("/branches/{branchId:guid}/overdue", async (Guid branchId,
-                IQueryHandler<GetOverdueConversationsQuery, IReadOnlyList<OverdueConversation>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new GetOverdueConversationsQuery(branchId), ct)))
-            .WithName("Conversations.Overdue");
-
         // No route permission here either: it goes by who the caller is, and the Platform Administrator holds every code.
-        g.MapGet("/response-time", async (IQueryHandler<GetResponseTimeQuery, ResponseTime> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new GetResponseTimeQuery(), ct)))
+        g.MapGet("/response-time", async (HttpContext http, IQueryHandler<GetResponseTimeQuery, ResponseTime> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetResponseTimeQuery(), ct), t => t.Version))
             .WithName("Conversations.GetResponseTime");
 
-        g.MapPut("/response-time", async ([FromBody] ResponseTimeRequest body, ICommandHandler<SetResponseTimeCommand, ResponseTime> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new SetResponseTimeCommand(body.WorkingDays), ct)))
+        g.MapPut("/response-time", async (HttpContext http, [FromBody] ResponseTimeRequest body, ICommandHandler<SetResponseTimeCommand, ResponseTime> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetResponseTimeCommand(body.WorkingDays, IfMatch.Read(http.Request)), ct), t => t.Version))
             .WithName("Conversations.SetResponseTime");
     }
 
@@ -175,6 +171,16 @@ internal static class R
     public static IResult NoContent(Result result) => result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
 
     public static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
+
+    public static IResult OkWithETag<T>(HttpContext http, Result<T> result, Func<T, uint> version)
+    {
+        if (result.IsSuccess)
+        {
+            IfMatch.WriteETag(http.Response, version(result.Value!));
+        }
+
+        return Ok(result);
+    }
 
     public static IResult Created<T>(Result<T> result, Func<T, string> location) =>
         result.IsSuccess ? TypedResults.Created(location(result.Value!), result.Value) : result.ToProblem();

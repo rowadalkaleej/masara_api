@@ -35,7 +35,7 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
             id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             row.Title, row.Status.ToString(), openedBy, row.OpenedAt,
             caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
-            caller.Source == ParticipantSources.Supervisors ? row.Status != ConversationStatus.Closed : null,
+            InboxEntry.MayBeClosedBy(caller) ? row.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct));
     }
 

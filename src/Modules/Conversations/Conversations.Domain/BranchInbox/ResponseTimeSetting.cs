@@ -19,6 +19,9 @@ internal sealed class ResponseTimeSetting : IAuditable
     /// <summary>Null when it was left empty: no conversation becomes overdue.</summary>
     public int? WorkingDays { get; private set; }
 
+    /// <summary>PostgreSQL <c>xmin</c>; 0 before the first save.</summary>
+    public uint Version { get; private set; }
+
     public static ResponseTimeSetting Default() => new() { Id = OnlyId, WorkingDays = SuggestedWorkingDays };
 
     public void Set(int? workingDays) => WorkingDays = workingDays;

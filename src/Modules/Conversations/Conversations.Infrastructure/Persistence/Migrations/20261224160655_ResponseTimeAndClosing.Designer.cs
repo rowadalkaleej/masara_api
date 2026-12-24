@@ -224,6 +224,13 @@ partial class _20261224160655_ResponseTimeAndClosing
                 b.Property<short>("Id")
                     .HasColumnType("smallint");
 
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.Property<int?>("WorkingDays")
                     .HasColumnType("integer");
 

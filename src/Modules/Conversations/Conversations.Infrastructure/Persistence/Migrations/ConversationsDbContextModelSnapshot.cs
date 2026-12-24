@@ -226,6 +226,13 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<short>("Id")
                     .HasColumnType("smallint");
 
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.Property<int?>("WorkingDays")
                     .HasColumnType("integer");
 

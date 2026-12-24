@@ -1,6 +1,4 @@
 using BuildingBlocks.Messaging;
-using BuildingBlocks.Scope;
-using Students.Contracts;
 
 namespace Conversations.Contracts;
 
@@ -19,17 +17,14 @@ public interface IOverdueConversations
     Task<IReadOnlyList<OverdueConversation>> GetAsync(Guid branchId, CancellationToken ct = default);
 }
 
-/// <summary><see cref="IOverdueConversations"/> for the Supervisors of the branch and the Head Supervisor; 404 for anyone else.</summary>
-[RequiresPermission(StudentsPermissions.StudentsView)]
-public sealed record GetOverdueConversationsQuery(Guid BranchId) : IQuery<IReadOnlyList<OverdueConversation>>, IBranchScoped;
-
 /// <summary>How many working days a conversation may wait for a Supervisor before it is overdue, in the whole school. Null
-/// when it was left empty: nothing becomes overdue.</summary>
-public sealed record ResponseTime(int? WorkingDays);
+/// when it was left empty: nothing becomes overdue. <paramref name="Version"/> is the <c>If-Match</c> token of a change, 0
+/// while nobody has set it.</summary>
+public sealed record ResponseTime(int? WorkingDays, uint Version);
 
 /// <summary>For any Supervisor and the Head Supervisor; 403 for everyone else.</summary>
 public sealed record GetResponseTimeQuery : IQuery<ResponseTime>;
 
 /// <summary>Sets the response time of the whole school: a whole number above zero, or null to leave it empty. For any
 /// Supervisor and the Head Supervisor; 403 for everyone else.</summary>
-public sealed record SetResponseTimeCommand(int? WorkingDays) : ICommand<ResponseTime>;
+public sealed record SetResponseTimeCommand(int? WorkingDays, uint? ExpectedVersion) : ICommand<ResponseTime>;

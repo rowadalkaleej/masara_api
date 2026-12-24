@@ -15,6 +15,9 @@ internal sealed class OverdueReads(
     ConversationsDbContext db, IStudentDirectory students, ResponseTimeReads responseTime, IBranchCalendar calendar, ISettingsReader settings,
     TimeProvider clock) : IOverdueConversations
 {
+    private static readonly string DefaultTimeZone =
+        new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
+
     public async Task<IReadOnlyList<OverdueConversation>> GetAsync(Guid branchId, CancellationToken ct = default)
     {
         Guid[] inBranch = [.. await students.GetIdsInBranchAsync(branchId, ct)];
@@ -28,6 +31,7 @@ internal sealed class OverdueReads(
             .ToDictionary(s => s.Id, s => new ConversationStudent(s.Id, s.FullNameAr, s.FullNameEn));
         return [.. waiting.Select(c => new OverdueConversation(c.Id, about[c.StudentId], c.Title, c.WaitingSince))];
     }
+
     /// <summary>Which of these conversations in the inbox of the branch are overdue now. They wait for a Supervisor, each
     /// since the moment given with it.</summary>
     public async Task<IReadOnlySet<Guid>> AmongAsync(Guid branchId, IReadOnlyDictionary<Guid, DateTimeOffset> waiting, CancellationToken ct)
@@ -37,8 +41,7 @@ internal sealed class OverdueReads(
             return new HashSet<Guid>();
         }
 
-        var zone = TimeZoneInfo.FindSystemTimeZoneById(
-            await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct));
+        TimeZoneInfo zone = await ZoneAsync(branchId, ct);
         DateTimeOffset now = clock.GetUtcNow();
         DateOnly[] workingDates =
         [
@@ -49,4 +52,12 @@ internal sealed class OverdueReads(
 
         DateOnly DateOf(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
     }
+
+    /// <summary>The time zone set for the branch. One that was stored and that this host does not know gives the default of the
+    /// setting: the inbox is still read, with a mark that may be some hours off.</summary>
+    private async Task<TimeZoneInfo> ZoneAsync(Guid branchId, CancellationToken ct) =>
+        TimeZoneInfo.TryFindSystemTimeZoneById(
+            await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct), out TimeZoneInfo? zone)
+                ? zone
+                : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
 }

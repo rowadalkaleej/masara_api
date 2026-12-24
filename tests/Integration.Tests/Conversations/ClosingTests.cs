@@ -193,6 +193,23 @@ public sealed class ClosingTests(ApiFactory factory) : LiveTestBase(factory)
         await StatusIsAsync(w, id, "WaitingForSupervisor");
     }
 
+    [Fact]
+    public async Task InADeactivatedBranch_WhatWaitsForAGuardian_StillClosesByItself()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        await SchoolWorld.SendAsync(await w.AhmedAsync(), HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+
+        w.MoveOn(TimeSpan.FromDays(13));
+        await RunInboxJobAsync();
+        Assert.Equal("WaitingForGuardian", Text(await ReadConversationAsync(await w.KhaledAsync(), id), "status"));
+
+        w.MoveOn(TimeSpan.FromDays(1));
+        await RunInboxJobAsync();
+        Assert.Equal("Closed", Text(await ReadConversationAsync(await w.KhaledAsync(), id), "status"));
+    }
+
     /// <summary>As a guardian and a Supervisor read it, in the conversation and in their lists.</summary>
     private async Task StatusIsAsync(ConversationWorld w, Guid id, string expected)
     {

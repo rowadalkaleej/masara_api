@@ -44,13 +44,18 @@ internal partial class _20261224160655_ResponseTimeAndClosing : Migration
             WHERE c."Id" = e."ConversationId";
             """);
 
+        // Those that wait for a Supervisor (1) waited before there was a response time, so nobody is reminded of them. The mark
+        // in the inbox still shows, and the next time they wait they are reminded as usual.
+        migrationBuilder.Sql("""UPDATE conversations.inbox_entries SET "IsOverdueTold" = true WHERE "Status" = 1;""");
+
         migrationBuilder.CreateTable(
             name: "response_time",
             schema: "conversations",
             columns: table => new
             {
                 Id = table.Column<short>(type: "smallint", nullable: false),
-                WorkingDays = table.Column<int>(type: "integer", nullable: true)
+                WorkingDays = table.Column<int>(type: "integer", nullable: true),
+                xmin = table.Column<uint>(type: "xid", rowVersion: true, nullable: false)
             },
             constraints: table =>
             {

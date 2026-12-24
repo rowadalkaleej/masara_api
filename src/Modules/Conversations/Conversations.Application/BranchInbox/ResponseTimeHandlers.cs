@@ -14,8 +14,8 @@ namespace Conversations.Application.BranchInbox;
 internal sealed class GetResponseTimeHandler(ResponseTimeReads responseTime) : IQueryHandler<GetResponseTimeQuery, ResponseTime>
 {
     public async Task<Result<ResponseTime>> HandleAsync(GetResponseTimeQuery query, CancellationToken ct = default) =>
-        await responseTime.IsForCallerAsync(ct)
-            ? new ResponseTime(await responseTime.WorkingDaysAsync(ct))
+        await responseTime.IsCallerASupervisorAsync(ct)
+            ? await responseTime.GetAsync(ct)
             : ConversationsErrors.ResponseTimeNotAllowed;
 }
 
@@ -28,7 +28,7 @@ internal sealed class SetResponseTimeHandler(ConversationsDbContext db, Response
 {
     public async Task<Result<ResponseTime>> HandleAsync(SetResponseTimeCommand command, CancellationToken ct = default)
     {
-        if (!await responseTime.IsForCallerAsync(ct))
+        if (!await responseTime.IsCallerASupervisorAsync(ct))
         {
             return ConversationsErrors.ResponseTimeNotAllowed;
         }
@@ -38,6 +38,11 @@ internal sealed class SetResponseTimeHandler(ConversationsDbContext db, Response
         {
             setting = ResponseTimeSetting.Default();
             db.ResponseTime.Add(setting);
+        }
+
+        if (command.ExpectedVersion is { } expected && expected != setting.Version)
+        {
+            return ConcurrencyErrors.Conflict;
         }
 
         setting.Set(command.WorkingDays);
@@ -51,6 +56,6 @@ internal sealed class SetResponseTimeHandler(ConversationsDbContext db, Response
             return ConcurrencyErrors.Conflict;
         }
 
-        return new ResponseTime(setting.WorkingDays);
+        return ResponseTimeReads.Details(setting);
     }
 }

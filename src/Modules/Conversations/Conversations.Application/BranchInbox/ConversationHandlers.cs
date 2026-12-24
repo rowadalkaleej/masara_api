@@ -31,14 +31,14 @@ internal sealed class ListMyConversationsHandler(IStudentDirectory students, Con
             ParticipantSources.Guardians, await students.GetChildrenAsync(currentUser.UserId ?? Guid.Empty, ct), overdueInBranch: null, query.Page, query.PageSize, ct);
 }
 
-internal sealed class GetBranchInboxHandler(IUserDirectory users, IStudentDirectory students, ConversationReads reads, ICurrentUser currentUser)
+internal sealed class GetBranchInboxHandler(
+    SupervisorAccess supervisors, IUserDirectory users, IStudentDirectory students, ConversationReads reads, ICurrentUser currentUser)
     : IQueryHandler<GetBranchInboxQuery, PageResponse<ConversationItem>>
 {
     public async Task<Result<PageResponse<ConversationItem>>> HandleAsync(GetBranchInboxQuery query, CancellationToken ct = default)
     {
         Guid me = currentUser.UserId ?? Guid.Empty;
-        SpecialEducationScope held = await users.GetSpecialEducationScopeAsync(me, ct);
-        string? source = held.IsHeadSupervisor || held.SupervisorBranchIds.Contains(query.BranchId) ? ParticipantSources.Supervisors
+        string? source = await supervisors.IsSupervisorOfAsync(query.BranchId, ct) ? ParticipantSources.Supervisors
             : (await users.GetOrganizationAdministratorsAsync(ct)).Contains(me) ? ParticipantSources.OrganizationAdministrators
             : null;
         return source is not null
@@ -59,7 +59,7 @@ internal sealed class WriteMessageValidator : AbstractValidator<WriteMessageComm
 }
 
 internal sealed class WriteMessageHandler(
-    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, MessageReads reads, InboxWrites inbox)
+    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, MessageReads reads, BranchInboxWrites inbox)
     : ICommandHandler<WriteMessageCommand, ConversationMessageItem>
 {
     public async Task<Result<ConversationMessageItem>> HandleAsync(WriteMessageCommand command, CancellationToken ct = default)

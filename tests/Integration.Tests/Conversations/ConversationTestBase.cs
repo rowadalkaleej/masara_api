@@ -96,9 +96,11 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/close", null, expected);
 
     /// <summary>What the host does for the branch inboxes every few minutes: background loops are off in tests.</summary>
-    protected async Task RunInboxJobAsync()
+    protected Task RunInboxJobAsync() => RunInboxJobAsync(Factory.Services);
+
+    protected static async Task RunInboxJobAsync(IServiceProvider host)
     {
-        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        await using AsyncServiceScope scope = host.CreateAsyncScope();
         await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "conversations.branch-inbox").RunAsync(CancellationToken.None);
     }
 

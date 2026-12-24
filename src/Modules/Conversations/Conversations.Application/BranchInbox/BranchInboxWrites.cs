@@ -10,7 +10,7 @@ namespace Conversations.Application.BranchInbox;
 
 /// <summary>Changes what the branch inbox knows of a conversation, and tells the live connections when that changes its
 /// status. The handler saves.</summary>
-internal sealed class InboxWrites(ConversationsDbContext db, ConversationWrites writes, LiveWrites live)
+internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationWrites writes, LiveWrites live)
 {
     /// <summary>A change without a message. It comes after a message that is being written now.</summary>
     public async Task ChangeAsync(Conversation conversation, Action<InboxEntry> change, CancellationToken ct)

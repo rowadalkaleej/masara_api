@@ -8,7 +8,7 @@ using SharedKernel;
 
 namespace Conversations.Application.BranchInbox;
 
-internal sealed class CloseConversationHandler(ConversationsDbContext db, ConversationAccess access, InboxWrites inbox) : ICommandHandler<CloseConversationCommand>
+internal sealed class CloseConversationHandler(ConversationsDbContext db, ConversationAccess access, BranchInboxWrites inbox) : ICommandHandler<CloseConversationCommand>
 {
     public async Task<Result> HandleAsync(CloseConversationCommand command, CancellationToken ct = default)
     {
@@ -17,7 +17,7 @@ internal sealed class CloseConversationHandler(ConversationsDbContext db, Conver
             return ConversationsErrors.ConversationNotFound;
         }
 
-        if (caller.Source != ParticipantSources.Supervisors)
+        if (!InboxEntry.MayBeClosedBy(caller))
         {
             return ConversationsErrors.ClosingNotAllowed;
         }

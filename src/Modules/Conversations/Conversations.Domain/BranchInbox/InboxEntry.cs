@@ -50,20 +50,22 @@ internal sealed class InboxEntry
         return entry;
     }
 
-    /// <summary>The status rule: a message by one side leaves the conversation waiting for the other. A closed conversation
-    /// is opened again by a guardian only: what a Supervisor adds to it leaves it closed.</summary>
+    /// <summary>Whether someone who takes part as <paramref name="caller"/> may close a conversation: the Supervisors may.</summary>
+    public static bool MayBeClosedBy(Participant caller) => caller.Source == ParticipantSources.Supervisors;
+
+    /// <summary>The status rule: a message by a guardian or a Supervisor leaves the conversation waiting for the other. A closed
+    /// conversation is opened again by a guardian only: what a Supervisor adds to it leaves it closed. A message by anyone else
+    /// is no question and no answer, and changes nothing.</summary>
     public void MessageWritten(Participant author, DateTimeOffset at)
     {
-        ConversationStatus next = author.Source != ParticipantSources.Supervisors ? ConversationStatus.WaitingForSupervisor
-            : Status != ConversationStatus.Closed ? ConversationStatus.WaitingForGuardian
-            : ConversationStatus.Closed;
-        IsOverdueTold &= next == Status;
-        if (next != Status || next == ConversationStatus.WaitingForGuardian)
+        if (author.Source == ParticipantSources.Guardians && Status != ConversationStatus.WaitingForSupervisor)
         {
-            WaitingSince = at;
+            Wait(ConversationStatus.WaitingForSupervisor, at);
         }
-
-        Status = next;
+        else if (author.Source == ParticipantSources.Supervisors && Status != ConversationStatus.Closed)
+        {
+            Wait(ConversationStatus.WaitingForGuardian, at);
+        }
     }
 
     public void Close()
@@ -74,7 +76,7 @@ internal sealed class InboxEntry
 
     /// <summary>Notes that the Supervisors are told that it is overdue, having waited since <paramref name="waitingSince"/>.
     /// False when they were told before, or when it no longer waits for them since then.</summary>
-    public bool TellOverdue(DateTimeOffset waitingSince)
+    public bool TryMarkOverdueTold(DateTimeOffset waitingSince)
     {
         if (Status != ConversationStatus.WaitingForSupervisor || WaitingSince != waitingSince || IsOverdueTold)
         {
@@ -92,5 +94,12 @@ internal sealed class InboxEntry
         {
             Close();
         }
+    }
+
+    private void Wait(ConversationStatus status, DateTimeOffset since)
+    {
+        Status = status;
+        WaitingSince = since;
+        IsOverdueTold = false;
     }
 }

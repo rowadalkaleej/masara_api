@@ -1,11 +1,15 @@
 using System.Net;
 using System.Text.Json;
+using Education.Contracts;
 using Integration.Tests.Students;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Conversations;
 
 /// <summary>The one reminder each Supervisor of the branch gets when a conversation becomes overdue. It goes to the main
-/// channel, which is email here because staff have no phone, with a link and none of the text.</summary>
+/// channel, which is email here because staff have no phone unless they add one, with a link and none of the text.</summary>
 public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(factory)
 {
     private const string Overdue = "conversations.overdue";
@@ -127,6 +131,67 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         }
     });
 
+    [Fact]
+    public async Task WithTheMainChannelOfTheStart_ItGoesBySms_ToASupervisorWhoHasAPhone()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await SchoolWorld.SendAsync(await w.HudaAsync(), HttpMethod.Put, "/api/v1/identity/me", new { fullName = "huda", phoneNumber = "0505550607" }, HttpStatusCode.OK);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        w.MoveOn(TimeSpan.FromDays(7));
+        await RunAsync();
+
+        string sent = Assert.Single(MainChannel(id));
+        Assert.Contains("Sms to +9665******07 ", sent, StringComparison.Ordinal);
+        Assert.Matches($"https?://[^ ]+/conversations/{id}", sent);
+
+        // Omar has no phone: he is told in the app only.
+        Assert.Single(await ToldAsync(await w.HudaAsync(), Overdue));
+        Assert.Single(await ToldAsync(await w.OmarAsync(), Overdue));
+    }
+
+    [Fact]
+    public async Task ABranchWhoseCalendarCannotBeRead_DoesNotKeepAnotherFromBeingReminded()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        await OpenQuestionAsync(khaled, await w.AddKhaledsNephewInJeddahAsync());
+        await OpenQuestionAsync(khaled, w.Student);
+        w.MoveOn(TimeSpan.FromDays(7));
+
+        using (WebApplicationFactory<Program> host = Factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        {
+            ServiceDescriptor real = services.Last(d => d.ServiceType == typeof(IBranchCalendar));
+            services.AddScoped<IBranchCalendar>(sp => new CalendarFailingFor(
+                Jeddah, (IBranchCalendar)ActivatorUtilities.CreateInstance(sp, real.ImplementationType!)));
+        })))
+        {
+            await RunInboxJobAsync(host.Services);
+        }
+
+        await Factory.ProcessOutboxAsync();
+        Assert.Single(await ToldAsync(await w.HudaAsync(), Overdue));
+        Assert.Empty(await ToldAsync(await w.ReemAsync(), Overdue));
+
+        // It is tried again on the next run.
+        await RunAsync();
+        Assert.Single(await ToldAsync(await w.HudaAsync(), Overdue));
+        Assert.Single(await ToldAsync(await w.ReemAsync(), Overdue));
+    }
+
+    [Fact]
+    public async Task AResponseTimeLongerThanThereAreDates_RemindsNobody()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await SetResponseTimeAsync(await w.HudaAsync(), int.MaxValue);
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+
+        w.MoveOn(TimeSpan.FromDays(60));
+        await RunAsync();
+
+        Assert.Empty(await ToldAsync(await w.HudaAsync(), Overdue));
+    }
+
     /// <summary>Runs the test with email as the main channel, and puts that back: the host keeps settings in memory.</summary>
     private async Task WithEmailAsync(Func<ConversationWorld, Task> test)
     {
@@ -157,4 +222,13 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     private string[] MainChannel(Guid conversation) =>
         [.. Factory.Console.Lines.Where(l => l.Contains(conversation.ToString(), StringComparison.Ordinal)
             && l.Contains("[notifications:console]", StringComparison.Ordinal))];
+
+    /// <summary>The real calendar, except for one branch.</summary>
+    private sealed class CalendarFailingFor(Guid failing, IBranchCalendar real) : IBranchCalendar
+    {
+        public Task<BranchCalendarDay> GetDayAsync(Guid branchId, DateOnly date, CancellationToken ct = default) => real.GetDayAsync(branchId, date, ct);
+
+        public Task<IReadOnlyList<BranchCalendarDay>> GetDaysAsync(Guid branchId, DateOnly from, DateOnly to, CancellationToken ct = default) =>
+            branchId == failing ? throw new InvalidOperationException("The calendar cannot be read.") : real.GetDaysAsync(branchId, from, to, ct);
+    }
 }

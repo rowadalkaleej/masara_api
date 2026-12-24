@@ -9,10 +9,60 @@ using Npgsql;
 
 namespace Integration.Tests.Conversations;
 
-/// <summary>Since when the conversations wait that were there before that was written down. The migrations run on a database of
-/// the test's own, so the schema of the shared one is never touched.</summary>
+/// <summary>What the upgrade makes of the conversations that were there before anyone wrote down since when they wait.</summary>
 public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase(factory)
 {
+    private const string Before = "20261224133000_OrganizationAdministratorsRead";
+    private const string Overdue = "conversations.overdue";
+
+    [Fact]
+    public async Task WhatWasOverdueBefore_IsMarked_AndNobodyIsRemindedOfIt_UntilItWaitsAgain()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        w.MoveOn(TimeSpan.FromDays(7));
+
+        // On the shared database, where the people are. Whatever happens, it ends with the schema of now.
+        await using (AsyncServiceScope services = Factory.Services.CreateAsyncScope())
+        {
+            DbContext conversations = ConversationsOf(services.ServiceProvider);
+            try
+            {
+                await conversations.GetService<IMigrator>().MigrateAsync(Before);
+            }
+            finally
+            {
+                await conversations.Database.MigrateAsync();
+            }
+        }
+
+        await RunJobAsync();
+        Assert.True(Assert.Single(await BranchInboxAsync(await w.HudaAsync(), Riyadh)).GetProperty("isOverdue").GetBoolean());
+        await RemindedAsync(0);
+
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
+        w.MoveOn(TimeSpan.FromDays(7));
+        await RunJobAsync();
+        await RunJobAsync();
+        await RemindedAsync(1);
+
+        async Task RunJobAsync()
+        {
+            await RunInboxJobAsync();
+            await Factory.ProcessOutboxAsync();
+        }
+
+        async Task RemindedAsync(int times)
+        {
+            foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync() })
+            {
+                Assert.Equal(times, (await ToldAsync(supervisor, Overdue)).Length);
+            }
+        }
+    }
+
+    /// <summary>On a database of the test's own, with rows no one could write now.</summary>
     [Fact]
     public async Task WhatWasThereBefore_WaitsSinceTheMessageThatCounts()
     {
@@ -24,10 +74,8 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
             using (WebApplicationFactory<Program> host = Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:DefaultConnection", connection)))
             {
                 await using AsyncServiceScope services = host.Services.CreateAsyncScope();
-                DbContext conversations = services.ServiceProvider.GetServices<ModuleDbContextType>()
-                    .Select(t => (DbContext)services.ServiceProvider.GetRequiredService(t.ContextType))
-                    .Single(c => c.Model.GetDefaultSchema() == "conversations");
-                await conversations.GetService<IMigrator>().MigrateAsync("20261224133000_OrganizationAdministratorsRead");
+                DbContext conversations = ConversationsOf(services.ServiceProvider);
+                await conversations.GetService<IMigrator>().MigrateAsync(Before);
 
                 // Who wrote each message (g: a guardian, s: a Supervisor), one a day from the first of January.
                 await RunAsync("""
@@ -72,4 +120,8 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
             return (T)(await command.ExecuteScalarAsync())!;
         }
     }
+
+    private static DbContext ConversationsOf(IServiceProvider services) => services.GetServices<ModuleDbContextType>()
+        .Select(t => (DbContext)services.GetRequiredService(t.ContextType))
+        .Single(c => c.Model.GetDefaultSchema() == "conversations");
 }

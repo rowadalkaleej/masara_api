@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net;
 using System.Text.Json;
 using Conversations.Contracts;
 using Integration.Tests.Students;
@@ -87,20 +86,22 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         await WriteAsync(await w.HudaAsync(), id, "رد");
         await MarkIsAsync(w, false);
 
-        // The next question waits from its own message.
+        // The next question waits from its own message, Tuesday 15:00, and not from the answer at 11:00.
+        w.MoveTo(DayOfWeek.Tuesday, 15);
         await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
-        w.MoveTo(DayOfWeek.Thursday, 10);
+        w.MoveTo(DayOfWeek.Thursday, 14);
         await MarkIsAsync(w, false);
-        w.MoveTo(DayOfWeek.Thursday, 12);
+        w.MoveTo(DayOfWeek.Thursday, 16);
         await MarkIsAsync(w, true);
         await CloseAsync(await w.HudaAsync(), id);
         await MarkIsAsync(w, false);
 
-        // And so does the one that opens it again: Thursday 12:00 to Monday 12:00.
+        // And so does the one that opens it again: from Sunday 12:00, and not from the closing on Thursday.
+        w.MoveTo(DayOfWeek.Sunday, 12);
         await WriteAsync(await w.KhaledAsync(), id, "سؤال ثالث");
-        w.MoveTo(DayOfWeek.Monday, 11);
+        w.MoveTo(DayOfWeek.Tuesday, 11);
         await MarkIsAsync(w, false);
-        w.MoveTo(DayOfWeek.Monday, 13);
+        w.MoveTo(DayOfWeek.Tuesday, 13);
         await MarkIsAsync(w, true);
     }
 
@@ -140,34 +141,38 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         // Written in last, and still the one that waits longest.
         await WriteAsync(await w.KhaledAsync(), first, "إضافة");
 
-        foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.LaylaAsync() })
-        {
-            JsonElement[] overdue = await OverdueAsync(supervisor);
-            Assert.Equal([(first, "الأول", w.Student), (second, "الثاني", w.OtherStudent)],
-                overdue.Select(c => (Id(c), Text(c, "title")!, Id(c.GetProperty("student")))));
-            Assert.All(overdue, c => Assert.Equal(["id", "student", "title", "waitingSince"], Properties(c)));
-        }
-
-        foreach (HttpClient outsider in new[]
-        {
-            await w.KhaledAsync(), await w.CareTeamMemberAsync(), await w.SaraAsync(), await w.ReemAsync(), await w.AhmedAsync(),
-            await w.PlatformAdministratorAsync(),
-        })
-        {
-            await SchoolWorld.SendAsync(outsider, HttpMethod.Get, $"{Conversations}/branches/{Riyadh}/overdue", null, HttpStatusCode.NotFound);
-        }
-
-        // What builds the overview asks in code.
-        await using (AsyncServiceScope services = Factory.Services.CreateAsyncScope())
-        {
-            Assert.Equal([first, second], (await services.ServiceProvider.GetRequiredService<IOverdueConversations>().GetAsync(Riyadh)).Select(c => c.Id));
-        }
+        IReadOnlyList<OverdueConversation> overdue = await OverdueAsync();
+        Assert.Equal([(first, "الأول", w.Student), (second, "الثاني", w.OtherStudent)], overdue.Select(c => (c.Id, c.Title, c.Student.Id)));
+        Assert.True(overdue[0].WaitingSince < overdue[1].WaitingSince);
 
         await SetResponseTimeAsync(await w.HudaAsync(), null);
-        Assert.Empty(await OverdueAsync(await w.HudaAsync()));
+        Assert.Empty(await OverdueAsync());
 
-        async Task<JsonElement[]> OverdueAsync(HttpClient client) =>
-            [.. (await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/branches/{Riyadh}/overdue", null, HttpStatusCode.OK)).EnumerateArray()];
+        // What builds the list asks in code: there is no route for it.
+        async Task<IReadOnlyList<OverdueConversation>> OverdueAsync()
+        {
+            await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
+            return await services.ServiceProvider.GetRequiredService<IOverdueConversations>().GetAsync(Riyadh);
+        }
+    }
+
+    /// <summary>A stored id may be unknown on the host that reads it, which has a list of time zones of its own.</summary>
+    [Fact]
+    public async Task ATimeZoneTheHostDoesNotKnow_CountsAsTheOneInRiyadh()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await Factory.ExecuteAsync("""
+            insert into configuration.setting_values ("Id", "DefinitionKey", "ScopeLevel", "ScopeId", "Value", "UpdatedAt")
+            values (gen_random_uuid(), 'localization.timeZone', 'Branch', @branch, '"Nowhere/Unknown"', now())
+            """, ("branch", Riyadh));
+
+        // The Friday does not count, so it waits from midnight in Riyadh: 21:00 on Saturday in UTC.
+        w.MoveTo(DayOfWeek.Friday, 10);
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        w.MoveTo(DayOfWeek.Monday, 23);
+        await MarkIsAsync(w, false);
+        w.MoveTo(DayOfWeek.Tuesday, 1);
+        await MarkIsAsync(w, true);
     }
 
     /// <summary>The date in Riyadh that many days from now.</summary>

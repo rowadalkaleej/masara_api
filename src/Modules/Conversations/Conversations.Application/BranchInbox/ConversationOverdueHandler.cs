@@ -1,16 +1,18 @@
 using BuildingBlocks.Events;
+using Conversations.Application.Core;
 using Conversations.Contracts;
+using Conversations.Domain.BranchInbox;
 using Conversations.Infrastructure.Persistence;
-using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
 using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
 
-/// <summary>Reminds each Supervisor of the branch the student is in now, also on the main channel, unless the conversation was
-/// answered or closed by then. The Head Supervisor is not reminded.</summary>
-internal sealed class ConversationOverdueHandler(ConversationsDbContext db, IStudentDirectory students, IUserDirectory users, INotificationSender sender)
+/// <summary>Reminds the Supervisors who are told about a message too (see <see cref="SupervisorsSource"/>), also on the main
+/// channel, unless the conversation was answered or closed by then.</summary>
+internal sealed class ConversationOverdueHandler(
+    ConversationsDbContext db, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
     : IIntegrationEventHandler<ConversationOverdue>
 {
     public async Task HandleAsync(ConversationOverdue e, CancellationToken ct)
@@ -30,7 +32,8 @@ internal sealed class ConversationOverdueHandler(ConversationsDbContext db, IStu
             ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
             ["title"] = overdue.Title,
         };
-        await sender.SendAsync(await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), NotificationTemplateKeys.ConversationOverdue, data,
+        IParticipantSource supervisors = sources.Single(s => s.Key == ParticipantSources.Supervisors);
+        await sender.SendAsync(await supervisors.GetUsersToTellAsync(student, ct), NotificationTemplateKeys.ConversationOverdue, data,
             student.Id, $"/conversations/{e.ConversationId}", ct);
     }
 }
