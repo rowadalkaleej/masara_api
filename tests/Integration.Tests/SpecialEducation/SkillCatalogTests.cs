@@ -395,6 +395,25 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     }
 
     [Fact]
+    public async Task ARatingMeaning_IsNeverDeactivatedOrDeleted_SoTheScaleHasAllFive()
+    {
+        using HttpClient layla = await LaylaAsync();
+        JsonElement[] meanings = await ItemsAsync(layla, RatingMeanings);
+        Assert.Equal(5, meanings.Length);
+
+        foreach (JsonElement meaning in meanings)
+        {
+            string url = $"{RatingMeanings}/{Id(meaning)}";
+            await SendAsync(layla, HttpMethod.Post, $"{url}/deactivate", null, HttpStatusCode.NotFound);
+            await SendAsync(layla, HttpMethod.Post, $"{url}/activate", null, HttpStatusCode.NotFound);
+            await SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.MethodNotAllowed);
+        }
+
+        Assert.All(await ItemsAsync(layla, RatingMeanings), m => Assert.True(m.GetProperty("isActive").GetBoolean()));
+        Assert.Equal(5, (await SendAsync(layla, HttpMethod.Get, RatingScale, null, HttpStatusCode.OK)).GetProperty("meanings").GetArrayLength());
+    }
+
+    [Fact]
     public async Task TheSeed_HasTheExistingSkillItems_WithTheirDomainsAndSkillAreas_AllNotReviewed()
     {
         await StarterSeedTests.SeedStarterAsync(Factory);

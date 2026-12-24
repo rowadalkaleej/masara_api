@@ -69,7 +69,10 @@ public static class DefinitionEndpoints
             .RequirePermission(spec.ManagePermission)
             .WithName($"{name}.Update");
 
-        MapStatus<TModule>(group, spec, name);
+        if (spec.HasStatusRoutes)
+        {
+            MapStatus<TModule>(group, spec, name);
+        }
 
         if (spec.HasDeleteRoute)
         {

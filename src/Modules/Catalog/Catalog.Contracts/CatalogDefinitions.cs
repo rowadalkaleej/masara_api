@@ -236,8 +236,10 @@ public sealed class CatalogDefinitions
             ],
             FilterAttributes = ["type", "discipline"],
         },
+        // Always active: the 0 to 10 scale has no missing part.
         SpecialEducation(RatingMeaning, "rating-meanings") with
         {
+            HasStatusRoutes = false,
             Attributes = [AttributeSpec.Whole("from", LowestRating, HighestRating), AttributeSpec.Whole("to", LowestRating, HighestRating)],
         },
         SpecialEducation(Goal, "goals") with
