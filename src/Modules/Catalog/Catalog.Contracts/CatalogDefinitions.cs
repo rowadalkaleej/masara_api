@@ -36,6 +36,7 @@ public sealed class CatalogDefinitions
     public const string RatingMeaning = "catalog.rating_meaning";
     public const string Goal = "catalog.goal";
     public const string Objective = "catalog.objective";
+    public const string SessionForm = "catalog.session_form";
 
     /// <summary>The code of the Academic domain, the only one whose goals name a subject. Codes never change.</summary>
     public const string AcademicDomainCode = "ACD";
@@ -74,12 +75,18 @@ public sealed class CatalogDefinitions
     public const string QuantityType = "Quantity";
     public static IReadOnlyList<string> Directions { get; } = ["HigherIsBetter", "LowerIsBetter"];
 
+    /// <summary>When a question of a session form is shown.</summary>
+    public static IReadOnlyList<string> QuestionTimings { get; } = ["BeforeSession", "DuringOrAfterSession"];
+
+    /// <summary>The kind of file a required attachment of a session form asks for.</summary>
+    public static IReadOnlyList<string> FileKinds { get; } = ["Audio", "Video", "Photo", "ReportFile"];
+
     /// <summary>The scale of a rated skill item. The rating meanings cover it without a gap.</summary>
     public const int LowestRating = 0;
     public const int HighestRating = 10;
 
     /// <summary>The entry kinds that can be in the standard set, in the order of its page. A new kind is added here.</summary>
-    public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem];
+    public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem, SessionForm];
 
     /// <summary>A sanity limit on a skill item's ages (100 years), not a rule about whom the school serves.</summary>
     private const int MaxAgeMonths = 1200;
@@ -264,6 +271,19 @@ public sealed class CatalogDefinitions
             ],
             Links = [LinkSpec.To(SkillItemLinks, SkillItem)],
             FilterAttributes = ["measurementType"],
+        },
+        // The one form without a discipline is the shared default form.
+        SpecialEducation(SessionForm, "session-forms") with
+        {
+            Attributes =
+            [
+                AttributeSpec.Ref("discipline", Discipline),
+                AttributeSpec.Ref("category", MedicalCategory),
+                AttributeSpec.Ref("diagnosis", MedicalDiagnosis),
+                AttributeSpec.AnyJson("questions"),
+                AttributeSpec.AnyJson("requiredAttachments"),
+            ],
+            FilterAttributes = ["discipline", "category", "diagnosis"],
         },
     ]);
 

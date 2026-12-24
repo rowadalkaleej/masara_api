@@ -41,12 +41,12 @@ internal sealed class CatalogModule : IModule
     /// <summary>After Organization, Identity and Education, whose subjects the Academic goals name.</summary>
     public int SeedOrder => 21;
 
-    /// <summary>The rating meanings, once, always: nobody can add them by hand. The starter definitions (D9), once, when
-    /// <c>Seed:CatalogStarter</c> is true.</summary>
+    /// <summary>The rating meanings and the shared default session form, once, always: nobody can add them by hand. The
+    /// starter definitions (D9), once, when <c>Seed:CatalogStarter</c> is true.</summary>
     public async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
         await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
-            SkillCatalogSeed.RatingMeanings, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+            [.. SkillCatalogSeed.RatingMeanings, SessionFormSeed.SharedDefault], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
 
         if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:CatalogStarter"], out bool enabled) || !enabled)
         {

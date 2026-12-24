@@ -493,7 +493,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private static string Links(JsonElement row, string values) => row.GetProperty(values).GetProperty("Links").GetString()!;
 
     /// <summary>The list of every entry kind there is. A new kind is added here to get the shared tests.</summary>
-    private static readonly string[] Kinds = [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, $"{Catalog}/goals", $"{Catalog}/objectives"];
+    private static readonly string[] Kinds = [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, $"{Catalog}/goals", $"{Catalog}/objectives", $"{Catalog}/session-forms"];
 
     /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part.</summary>
     private static bool HasState(string list) => list != RatingMeanings;
