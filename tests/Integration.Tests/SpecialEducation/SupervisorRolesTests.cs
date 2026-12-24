@@ -33,8 +33,13 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] CatalogViewOnly = ["catalog.view"];
     private static readonly string[] HeadOnly = [.. CatalogWide, "identity.supervisors.appoint"];
 
+    /// <summary>The branch scheduling settings belong to the supervisors: no other role holds them, administrators included.</summary>
+    private static readonly string[] SupervisorsOnly =
+        ["education.branch_calendar.manage", "iep.absences.manage", "iep.rooms.manage"];
+
     private static readonly string[] SupervisorDefaults =
     [
+        .. SupervisorsOnly,
         "audit.view", "catalog.branch_services.view", "catalog.view", "configuration.settings.view", "education.calendar.view",
         "education.groups.view", "education.structure.view", "organization.branches.view", "students.students.view",
     ];
@@ -291,12 +296,13 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal(Sorted(BranchManagerDefaults), Codes(await RoleAsync(ahmed, "branch_manager")));
         Assert.Equal(Sorted(AcademicCoordinatorDefaults), Codes(await RoleAsync(ahmed, "academic_coordinator")));
 
-        // The administrators have no list of their own: they hold every permission there is.
+        // The administrators have no list of their own: they hold every permission there is but the supervisors' own.
         JsonElement catalog = await (await ahmed.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
         string[] every = Sorted(catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
-            .Select(p => p.GetProperty("code").GetString()!));
+            .Select(p => p.GetProperty("code").GetString()!)
+            .Except(SupervisorsOnly));
         Assert.Equal(every, Codes(await RoleAsync(ahmed, "platform_admin")));
         Assert.Equal(every, Codes(await RoleAsync(ahmed, "company_admin")));
     }
@@ -565,35 +571,4 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
     private static async Task<Guid> RegisterAsync(HttpClient client, Guid branch, Guid nationality, string idNumber) =>
         (await StudentFileTests.RegisterWithGuardianAsync(client, branch, nationality, idNumber)).GetProperty("id").GetGuid();
-
-    /// <summary>Creates the user with the role, in each of the branches (none: organization-wide).</summary>
-    private async Task<Guid> CreateUserAsync(HttpClient client, string name, string roleKey, params Guid[] branches)
-    {
-        Guid roleId = await Factory.RoleIdAsync(roleKey);
-        Guid?[] scopes = branches.Length == 0 ? [null] : [.. branches.Select(b => (Guid?)b)];
-        JsonElement created = await SchoolWorld.SendAsync(client, HttpMethod.Post, "/api/v1/identity/users", new
-        {
-            fullName = name,
-            email = $"{name}@masara.test",
-            assignments = scopes.Select(branchId => new { roleId, branchId }).ToArray(),
-            sendInvitation = false,
-        }, HttpStatusCode.Created);
-        temporaryPasswords[name] = created.GetProperty("temporaryPassword").GetString()!;
-        return created.GetProperty("user").GetProperty("id").GetGuid();
-    }
-
-    private readonly Dictionary<string, string> temporaryPasswords = [];
-
-    /// <summary>Signs in a user made by <see cref="CreateUserAsync"/>, changing the temporary password first.</summary>
-    private async Task<HttpClient> SignInNewUserAsync(string name, Guid? branchId = null)
-    {
-        using (HttpClient first = await Factory.SignInAsync($"{name}@masara.test", temporaryPasswords[name]))
-        {
-            HttpResponseMessage changed = await first.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/change-password"),
-                new { currentPassword = temporaryPasswords[name], newPassword = NewPassword });
-            Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
-        }
-
-        return await Factory.SignInAsync($"{name}@masara.test", NewPassword, branchId);
-    }
 }

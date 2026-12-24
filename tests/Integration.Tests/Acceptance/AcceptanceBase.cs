@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -65,4 +66,35 @@ public abstract class AcceptanceBase(ApiFactory factory) : IAsyncLifetime
 
     protected static Task<HttpResponseMessage> AssignAsync(HttpClient client, Guid userId, Guid roleId, Guid? branchId) =>
         client.PostAsJsonAsync(TestApi.Url($"/api/v1/identity/users/{userId}/access"), new { roleId, branchId });
+
+    /// <summary>Creates the user with the role, in each of the branches (none: organization-wide).</summary>
+    protected async Task<Guid> CreateUserAsync(HttpClient client, string name, string roleKey, params Guid[] branches)
+    {
+        Guid roleId = await Factory.RoleIdAsync(roleKey);
+        Guid?[] scopes = branches.Length == 0 ? [null] : [.. branches.Select(b => (Guid?)b)];
+        JsonElement created = await Students.SchoolWorld.SendAsync(client, HttpMethod.Post, "/api/v1/identity/users", new
+        {
+            fullName = name,
+            email = $"{name}@masara.test",
+            assignments = scopes.Select(branchId => new { roleId, branchId }).ToArray(),
+            sendInvitation = false,
+        }, HttpStatusCode.Created);
+        temporaryPasswords[name] = created.GetProperty("temporaryPassword").GetString()!;
+        return created.GetProperty("user").GetProperty("id").GetGuid();
+    }
+
+    private readonly Dictionary<string, string> temporaryPasswords = [];
+
+    /// <summary>Signs in a user made by <see cref="CreateUserAsync"/>, changing the temporary password first.</summary>
+    protected async Task<HttpClient> SignInNewUserAsync(string name, Guid? branchId = null)
+    {
+        using (HttpClient first = await Factory.SignInAsync($"{name}@masara.test", temporaryPasswords[name]))
+        {
+            HttpResponseMessage changed = await first.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/change-password"),
+                new { currentPassword = temporaryPasswords[name], newPassword = NewPassword });
+            Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+        }
+
+        return await Factory.SignInAsync($"{name}@masara.test", NewPassword, branchId);
+    }
 }

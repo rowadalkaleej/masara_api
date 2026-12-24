@@ -60,6 +60,9 @@ internal sealed class Role : IAuditable
     /// administrators appoint supervisors, a Branch Manager does not.</summary>
     public bool IsSpecialEducationSupervisor => SystemKey == SystemRoleKeys.SpecialEducationSupervisor;
 
+    /// <summary>The Supervisor or the Head Supervisor: the only roles an administrator gives supervisor-only permissions.</summary>
+    public bool IsSupervisorRole => IsSpecialEducationSupervisor || SystemKey == SystemRoleKeys.HeadSpecialEducationSupervisor;
+
     public static string Normalize(string nameEn) => nameEn.Trim().ToUpperInvariant();
 
     public static Role CreateSystem(string key, string nameAr, string nameEn, ScopeType level, DateTimeOffset now) => new()

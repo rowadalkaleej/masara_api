@@ -15,5 +15,9 @@ public static class Like
     public static string? Contains(string? input) =>
         string.IsNullOrWhiteSpace(input)
             ? null
-            : $"%{input.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            : $"%{Exact(input)}%";
+
+    /// <summary>A pattern matching the whole of <paramref name="input"/> literally, whatever its case.</summary>
+    public static string Exact(string input) =>
+        input.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

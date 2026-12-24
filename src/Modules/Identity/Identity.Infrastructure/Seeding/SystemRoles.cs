@@ -40,6 +40,11 @@ internal static class SystemRoles
     private const string IdNumberChange = "students.id_number.change";
     private const string MyChildrenView = "students.my_children.view";
 
+    // What a branch's schedule needs: the two supervisor roles only.
+    private const string BranchCalendarManage = "education.branch_calendar.manage";
+    private const string RoomsManage = "iep.rooms.manage";
+    private const string AbsencesManage = "iep.absences.manage";
+
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
@@ -47,11 +52,12 @@ internal static class SystemRoles
     [
         OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
         CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView,
+        BranchCalendarManage, RoomsManage, AbsencesManage,
     ];
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);
 
-    /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level", and those
+    /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level that is not supervisor-only", and those
     /// roles are re-synced when the catalog grows.</summary>
     public static readonly IReadOnlyList<Definition> All =
     [

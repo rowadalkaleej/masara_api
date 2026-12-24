@@ -33,7 +33,10 @@ public enum PermissionLevel
 /// <para><see cref="IsMarker"/>: the code says who the holder is in a branch (for example a teacher,
 /// <c>education.teaching.assignable</c>) and lets them do nothing by itself. An administrator may give a role that
 /// carries a marker without holding the marker, so a branch manager can appoint teachers without being one.</para>
-public sealed record PermissionDefinition(string Code, PermissionLevel MinimumLevel, bool IsMarker = false)
+/// <para><see cref="IsSupervisorOnly"/>: only the two special education supervisor roles hold it. The administrator roles,
+/// which otherwise hold every permission, do not, yet an administrator may still appoint a supervisor and edit those two
+/// roles' permissions.</para>
+public sealed record PermissionDefinition(string Code, PermissionLevel MinimumLevel, bool IsMarker = false, bool IsSupervisorOnly = false)
 {
     public string Module => Code.Split('.')[0];
 

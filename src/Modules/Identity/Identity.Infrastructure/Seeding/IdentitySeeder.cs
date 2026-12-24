@@ -18,7 +18,7 @@ namespace Identity.Infrastructure.Seeding;
 /// without both values; other environments log a warning and skip.
 ///
 /// <para>Before that, the system roles: created when missing; roles whose defaults are "everything at
-/// their level" (Platform and Organization Administrator) gain new catalog codes; every other system role gains
+/// their level" (Platform and Organization Administrator) gain new catalog codes, supervisor-only ones aside; every other system role gains
 /// each of its listed defaults once (<see cref="SystemRoleDefaultGrant"/>), so a default added by a later
 /// release reaches existing databases while a default an administrator removed stays removed; every system
 /// role loses codes no longer in the catalog. The administrator holds Platform Administrator at Platform
@@ -67,7 +67,7 @@ internal sealed partial class IdentitySeeder(
             IEnumerable<string> kept = role.PermissionCodes.Where(catalog.Contains);
             if (definition.Defaults is null)
             {
-                role.ReplacePermissions(kept.Union(catalog.CodesAllowedAt(definition.Level)));
+                role.ReplacePermissions(kept.Union(catalog.AdministratorCodesAt(definition.Level)));
                 continue;
             }
 

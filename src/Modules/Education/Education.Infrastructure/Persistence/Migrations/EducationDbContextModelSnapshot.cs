@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210053625_RemoveFacilities";
+    public override string LastMigrationId => "20261224061709_BranchCalendarSettings";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -326,6 +326,70 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("academic_years", "education", t =>
                     {
                         t.HasCheckConstraint("ck_academic_years_dates", "\"EndDate\" > \"StartDate\"");
+                    });
+            });
+
+        modelBuilder.Entity("Education.Domain.Calendar.BranchCalendarSettings", b =>
+            {
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("SchoolDayMinutes")
+                    .HasColumnType("integer");
+
+                b.PrimitiveCollection<int[]>("SchoolDays")
+                    .IsRequired()
+                    .HasColumnType("integer[]");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("BranchId");
+
+                b.ToTable("branch_calendar_settings", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_branch_calendar_settings_days", "cardinality(\"SchoolDays\") > 0");
+
+                        t.HasCheckConstraint("ck_branch_calendar_settings_minutes", "\"SchoolDayMinutes\" BETWEEN 1 AND 1440");
+                    });
+            });
+
+        modelBuilder.Entity("Education.Domain.Calendar.DayOff", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("EndDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateOnly>("StartDate")
+                    .HasColumnType("date");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BranchId", "StartDate");
+
+                b.ToTable("days_off", "education", t =>
+                    {
+                        t.HasCheckConstraint("ck_days_off_dates", "\"EndDate\" >= \"StartDate\"");
                     });
             });
 
