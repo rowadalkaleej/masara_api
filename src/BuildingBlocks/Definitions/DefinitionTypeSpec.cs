@@ -115,6 +115,9 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// <summary>The permission that may stamp a definition as reviewed (decision D8); null: not reviewable.</summary>
     public string? ReviewPermission { get; init; }
 
+    /// <summary>Whether the activate, deactivate and delete routes are mapped for this type.</summary>
+    public bool HasStatusAndDeleteRoutes { get; init; } = true;
+
     /// <summary>Content changes create immutable revisions (decision D3).</summary>
     public bool Revisioned { get; init; }
 

@@ -1,17 +1,25 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
+using Diagnosis.Domain.EducationalDiagnoses;
+using Diagnosis.Domain.Referrals;
 using Microsoft.EntityFrameworkCore;
 
 namespace Diagnosis.Infrastructure.Persistence;
 
 /// <summary>
-/// The Diagnosis module's only DbContext, owning the <c>diagnosis</c> schema, which has no tables yet. The shared
+/// The Diagnosis module's only DbContext, owning the <c>diagnosis</c> schema. The shared
 /// outbox and audit tables are mapped so writes and their audit rows commit together, but are excluded from these
 /// migrations (<c>SharedDbContext</c> owns them).
 /// </summary>
 internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> options) : DbContext(options)
 {
     public const string Schema = "diagnosis";
+
+    public DbSet<Referral> Referrals => Set<Referral>();
+
+    public DbSet<EducationalDiagnosis> EducationalDiagnoses => Set<EducationalDiagnosis>();
+
+    public DbSet<ConsentOnFile> Consents => Set<ConsentOnFile>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

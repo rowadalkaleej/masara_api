@@ -14,7 +14,7 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
     [Fact]
     public async Task StarterSeed_CreatesTheBrdExamplesOnce_AndNeverRecreatesADeletedOne()
     {
-        await SeedStarterAsync();
+        await SeedStarterAsync(Factory);
         using HttpClient ahmed = await AhmedAsync();
 
         JsonElement stages = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/stages?pageSize=50"))).ReadAsync<JsonElement>();
@@ -37,14 +37,14 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
         Guid computer = subjects.EnumerateArray().Single(s => s.GetProperty("code").GetString() == "CMP").GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"/api/v1/education/subjects/{computer}"))).StatusCode);
 
-        await SeedStarterAsync();
+        await SeedStarterAsync(Factory);
         JsonElement after = await (await ahmed.GetAsync(TestApi.Url("/api/v1/education/subjects?pageSize=50"))).ReadAsync<JsonElement>();
         Assert.Equal(8, after.GetProperty("totalCount").GetInt32());
         JsonElement skillsAfter = await (await ahmed.GetAsync(TestApi.Url("/api/v1/catalog/skills?pageSize=50"))).ReadAsync<JsonElement>();
         Assert.Equal(8, skillsAfter.GetProperty("totalCount").GetInt32());
     }
 
-    private async Task SeedStarterAsync()
+    internal static async Task SeedStarterAsync(ApiFactory factory)
     {
         IConfiguration enabled = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -53,7 +53,7 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
         }).Build();
         IReadOnlyList<IModule> modules = ModuleDiscovery.DiscoverModules(
             [Assembly.Load("Catalog.Infrastructure"), Assembly.Load("Education.Infrastructure")]);
-        using IServiceScope scope = Factory.Services.CreateScope();
+        using IServiceScope scope = factory.Services.CreateScope();
         OverridingProvider services = new(scope.ServiceProvider, enabled);
         foreach (IModule module in modules.OrderBy(m => m.SeedOrder))
         {

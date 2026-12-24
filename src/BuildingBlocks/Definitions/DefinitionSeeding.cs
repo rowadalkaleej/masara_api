@@ -29,6 +29,9 @@ public sealed record SeedDefinition(string Type, string Code, string NameAr, str
     public string? ParentType { get; init; }
     public JsonObject? Attributes { get; init; }
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Links { get; init; }
+
+    /// <summary>False creates it inactive. Read by <see cref="DefinitionSeeder"/> only.</summary>
+    public bool IsActive { get; init; } = true;
 }
 
 /// <summary>
@@ -107,6 +110,7 @@ public static class DefinitionSeeder
 
             definition.SetContent(item.NameAr, item.NameEn, item.DescriptionAr, item.DescriptionEn, DefinitionAttributes.Serialize(attributes));
             definition.SetLinks(mirror.ToJsonString());
+            definition.SetStatus(item.IsActive ? DefinitionStatus.Active : DefinitionStatus.Inactive);
             definitions.Add(definition);
             if (spec.Revisioned)
             {

@@ -11,4 +11,8 @@ public interface ISpecialEducationSupervision
     /// branch. False for an unknown student. Says nothing about the higher roles, whose access stays with their
     /// permissions, nor about the status of the branch (<c>IScopeContext</c> does).</summary>
     Task<bool> CanActAsSupervisorAsync(Guid userId, Guid studentId, CancellationToken ct = default);
+
+    /// <summary>Those of <paramref name="studentIds"/> the user may act on as Supervisor, by the same rule, for a list:
+    /// the number of students does not change the number of queries.</summary>
+    Task<IReadOnlyList<Guid>> WhereCanActAsSupervisorAsync(Guid userId, IReadOnlyCollection<Guid> studentIds, CancellationToken ct = default);
 }

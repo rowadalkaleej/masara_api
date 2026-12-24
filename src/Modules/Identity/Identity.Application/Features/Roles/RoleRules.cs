@@ -24,6 +24,7 @@ internal static class RoleRules
         ScopeType level,
         IEnumerable<string> requested,
         IEnumerable<string> added,
+        bool isSupervisorRole,
         CancellationToken ct)
     {
         string[] codes = [.. requested.Distinct(StringComparer.Ordinal)];
@@ -40,7 +41,7 @@ internal static class RoleRules
         }
 
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(ScopeType.Platform, null, ct);
-        return added.All(c => held.Contains(c) || catalog.IsMarker(c)) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
+        return added.All(c => catalog.MayGive(held, c, isSupervisorRole)) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
     }
 
     /// <summary>Every role: system roles and the organization's custom roles.</summary>
