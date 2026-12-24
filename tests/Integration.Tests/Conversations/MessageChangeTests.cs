@@ -198,7 +198,7 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
 
         foreach (HttpClient outsider in new[]
         {
-            await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.ReemAsync(), await w.MaryamAsync(), await w.NoraAsync(),
+            await w.ManalAsync(), await w.CareTeamMemberAsync(), await w.ReemAsync(), await w.MaryamAsync(), await w.YaraAsync(),
         })
         {
             foreach (Guid message in new[] { khaleds, hudas })

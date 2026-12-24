@@ -89,7 +89,8 @@ public sealed class ConversationNotificationTests(ApiFactory factory) : Conversa
 
         foreach (HttpClient other in new[]
         {
-            await w.KhaledAsync(), await w.HindAsync(), await w.ReemAsync(), await w.LaylaAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(),
+            await w.KhaledAsync(), await w.HindAsync(), await w.ReemAsync(), await w.LaylaAsync(), await w.SaraAsync(),
+            await w.NoraAsync(), await w.CareTeamMemberAsync(),
         })
         {
             Assert.Empty(await ToldAsync(other));

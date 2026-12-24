@@ -187,13 +187,13 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
         HttpClient ahmed = await w.AhmedAsync();
         Guid nephew = await w.AddKhaledsNephewInJeddahAsync();
         LiveClient huda = await ConnectAsync(await w.HudaAsync());
-        LiveClient reem = await ConnectAsync(await w.ReemAsync());
-        LiveClient maryam = await ConnectAsync(await w.MaryamAsync());
-        LiveClient[] staff =
+        // A Supervisor, the Branch Manager and the Academic Coordinator of the other branch.
+        LiveClient[] jeddah =
         [
-            await ConnectAsync(await w.CareTeamMemberAsync()), await ConnectAsync(await w.SaraAsync()),
-            await ConnectAsync(await w.NoraAsync()), await ConnectAsync(await w.PlatformAdministratorAsync()),
+            await ConnectAsync(await w.ReemAsync()), await ConnectAsync(await w.ManalAsync()), await ConnectAsync(await w.YaraAsync()),
         ];
+        LiveClient maryam = await ConnectAsync(await w.MaryamAsync());
+        LiveClient[] staff = [await ConnectAsync(await w.CareTeamMemberAsync()), await ConnectAsync(await w.PlatformAdministratorAsync())];
 
         // Everything there is to tell happens in a conversation they take no part in.
         Guid salems = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
@@ -206,9 +206,12 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
 
         // Then each of them does take part in one, and that is the first they hear.
         Guid jeddahs = Id(await OpenQuestionAsync(await w.KhaledAsync(), nephew));
-        Assert.Equal(jeddahs, (await reem.NextAsync("conversationOpened")).Guid("conversationId"));
+        foreach (LiveClient live in jeddah)
+        {
+            Assert.Equal(jeddahs, (await live.NextAsync("conversationOpened")).Guid("conversationId"));
+        }
 
-        foreach (string email in new[] { "care-team-member@masara.test", ApiFactory.Sara, "nora@masara.test", ApiFactory.AdminEmail })
+        foreach (string email in new[] { "care-team-member@masara.test", ApiFactory.AdminEmail })
         {
             await FamilyTests.AddGuardianAsync(ahmed, w.OtherStudent,
                 new { userId = await Factory.UserIdAsync(email), link = new { relation = "Uncle", hasAccess = true } });

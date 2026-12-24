@@ -40,7 +40,7 @@ public sealed class ClosingTests(ApiFactory factory) : LiveTestBase(factory)
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
 
         // They take part in it, or read it.
-        foreach (HttpClient reader in new[] { await w.KhaledAsync(), await w.HindAsync(), await w.AhmedAsync() })
+        foreach (HttpClient reader in new[] { await w.KhaledAsync(), await w.HindAsync(), await w.AhmedAsync(), await w.SaraAsync(), await w.NoraAsync() })
         {
             Assert.Equal("conversations.conversations.closing_not_allowed", Text(await CloseAsync(reader, id, HttpStatusCode.Forbidden), "code"));
             Assert.False((await ReadConversationAsync(reader, id)).TryGetProperty("canClose", out _));
@@ -49,7 +49,7 @@ public sealed class ClosingTests(ApiFactory factory) : LiveTestBase(factory)
         // For these it does not exist. Reem is a Supervisor of another branch.
         foreach (HttpClient outsider in new[]
         {
-            await w.CareTeamMemberAsync(), await w.SaraAsync(), await w.ReemAsync(), await w.NoraAsync(), await w.MaryamAsync(),
+            await w.CareTeamMemberAsync(), await w.ManalAsync(), await w.ReemAsync(), await w.YaraAsync(), await w.MaryamAsync(),
             await w.PlatformAdministratorAsync(),
         })
         {

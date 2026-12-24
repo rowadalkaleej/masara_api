@@ -11,4 +11,7 @@ internal static class ParticipantSources
 
     /// <summary>The Organization Administrators, who read the conversations of every branch.</summary>
     public const string OrganizationAdministrators = "organization_administrators";
+
+    /// <summary>The Branch Managers and Academic Coordinators of the student's branch, who read its conversations.</summary>
+    public const string BranchReaders = "branch_readers";
 }

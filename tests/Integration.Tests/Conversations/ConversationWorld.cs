@@ -17,6 +17,8 @@ internal sealed class ConversationWorld : IDisposable
 {
     public const string Supervisor = "branch_special_education_supervisor";
     public const string HeadSupervisor = "special_education_supervisor";
+    public const string BranchManager = "branch_manager";
+    public const string AcademicCoordinator = "academic_coordinator";
     public const string KhaledPhoneEnd = "01";
     public const string HindPhoneEnd = "02";
     public const string MaryamPhoneEnd = "03";
@@ -72,7 +74,7 @@ internal sealed class ConversationWorld : IDisposable
         w.OmarId = await w.AddStaffAsync("omar", Supervisor, riyadh);
         await w.AddStaffAsync("reem", Supervisor, jeddah);
         await w.AddStaffAsync("layla", HeadSupervisor);
-        await w.AddStaffAsync("nora", "academic_coordinator", riyadh);
+        await w.AddStaffAsync("nora", AcademicCoordinator, riyadh);
         // Care teams are not built yet: a teacher of the student's branch stands in for the care team member.
         await w.AddStaffAsync("care-team-member", "teacher", riyadh);
         return w;
@@ -103,6 +105,19 @@ internal sealed class ConversationWorld : IDisposable
     /// <summary>The Branch Manager of Riyadh.</summary>
     public Task<HttpClient> SaraAsync() =>
         OnceAsync("sara", () => factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, Riyadh));
+
+    /// <summary>The Branch Manager of Jeddah, not the student's branch.</summary>
+    public Task<HttpClient> ManalAsync() => AddedStaffAsync("manal", BranchManager);
+
+    /// <summary>The Academic Coordinator of Jeddah, not the student's branch.</summary>
+    public Task<HttpClient> YaraAsync() => AddedStaffAsync("yara", AcademicCoordinator);
+
+    // Made only for the tests that ask for them.
+    private Task<HttpClient> AddedStaffAsync(string name, string roleKey) => OnceAsync($"{name} added", async () =>
+    {
+        await AddStaffAsync(name, roleKey, Jeddah);
+        return await StaffAsync(name);
+    });
 
     /// <summary>The Organization Administrator.</summary>
     public Task<HttpClient> AhmedAsync() =>

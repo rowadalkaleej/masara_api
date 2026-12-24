@@ -93,6 +93,9 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     protected static async Task<JsonElement[]> BranchInboxAsync(HttpClient client, Guid branchId) =>
         Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/branches/{branchId}/inbox", null, HttpStatusCode.OK));
 
+    protected static Task<JsonElement> InboxRefusedAsync(HttpClient client, Guid branchId) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/branches/{branchId}/inbox", null, HttpStatusCode.NotFound);
+
     protected static Task<JsonElement> CloseAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.NoContent) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/close", null, expected);
 
