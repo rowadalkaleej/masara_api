@@ -47,13 +47,117 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         {
             JsonElement reminder = Assert.Single(await ToldAsync(supervisor, Overdue));
             Assert.Equal($"/conversations/{id}", Text(reminder, "link"));
+            Assert.Contains("مهلة الرد", Text(reminder, "bodyAr"), StringComparison.Ordinal);
             Assert.DoesNotContain("نص سري", reminder.GetRawText(), StringComparison.Ordinal);
         }
 
-        foreach (HttpClient other in new[] { await w.KhaledAsync(), await w.HindAsync(), await w.ReemAsync(), await w.LaylaAsync(), await w.SaraAsync() })
+        foreach (HttpClient other in new[] { await w.KhaledAsync(), await w.HindAsync(), await w.ReemAsync(), await w.LaylaAsync(), await w.SaraAsync(), await w.AhmedAsync() })
         {
             Assert.Empty(await ToldAsync(other, Overdue));
         }
+    });
+
+    [Fact]
+    public Task WhatComesDueAtNight_IsMarkedAtOnce_AndRemindedOnceInTheMorning() => WithEmailAsync(async w =>
+    {
+        w.MoveTo(DayOfWeek.Sunday, 22);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        foreach ((DayOfWeek day, int hour) in new[] { (DayOfWeek.Tuesday, 23), (DayOfWeek.Wednesday, 7) })
+        {
+            w.MoveTo(day, hour);
+            await RunAsync();
+            await NobodyIsRemindedAsync(w, id);
+            foreach (HttpClient reader in new[] { await w.HudaAsync(), await w.LaylaAsync(), await w.AhmedAsync() })
+            {
+                Assert.True(Assert.Single(await BranchInboxAsync(reader, Riyadh)).GetProperty("isOverdue").GetBoolean());
+            }
+        }
+
+        w.MoveTo(DayOfWeek.Wednesday, 8);
+        await RunAsync();
+        await RunAsync();
+        await EachIsRemindedOnceAsync(w, id);
+    });
+
+    [Fact]
+    public Task WhatComesDueInTheEvening_IsNotRemindedFrom20() => WithEmailAsync(async w =>
+    {
+        w.MoveTo(DayOfWeek.Sunday, 19);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        w.MoveTo(DayOfWeek.Tuesday, 20);
+        await RunAsync();
+        await NobodyIsRemindedAsync(w, id);
+
+        w.MoveTo(DayOfWeek.Wednesday, 8);
+        await RunAsync();
+        await EachIsRemindedOnceAsync(w, id);
+    });
+
+    [Fact]
+    public Task WhatComesDueBeforeAWeekendAndADayOff_WaitsForTheNextWorkingDay() => WithEmailAsync(async w =>
+    {
+        // The Sunday after the weekend is the day off.
+        w.MoveTo(DayOfWeek.Tuesday, 21);
+        await SchoolWorld.AddDayOffAsync(await w.LaylaAsync(), Riyadh, "إجازة", InDays(5));
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        foreach ((DayOfWeek day, int hour) in new[]
+        {
+            (DayOfWeek.Thursday, 22), (DayOfWeek.Friday, 11), (DayOfWeek.Saturday, 11), (DayOfWeek.Sunday, 11), (DayOfWeek.Monday, 7),
+        })
+        {
+            w.MoveTo(day, hour);
+            await RunAsync();
+            await NobodyIsRemindedAsync(w, id);
+        }
+
+        w.MoveTo(DayOfWeek.Monday, 8);
+        await RunAsync();
+        await EachIsRemindedOnceAsync(w, id);
+    });
+
+    [Fact]
+    public Task WhatIsAnsweredOrClosedBeforeTheMorning_IsNotReminded() => WithEmailAsync(async w =>
+    {
+        w.MoveTo(DayOfWeek.Sunday, 22);
+        Guid answered = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid closed = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        w.MoveTo(DayOfWeek.Tuesday, 23);
+        await RunAsync();
+        await WriteAsync(await w.HudaAsync(), answered, "رد");
+        await CloseAsync(await w.HudaAsync(), closed);
+
+        // The guardians are told of the answer now, so that nothing of it is left for the morning.
+        await Factory.ProcessOutboxAsync();
+
+        w.MoveTo(DayOfWeek.Wednesday, 9);
+        await RunAsync();
+        await NobodyIsRemindedAsync(w, answered);
+        await NobodyIsRemindedAsync(w, closed);
+    });
+
+    [Fact]
+    public Task TheHours_AreOnTheClockOfTheBranch() => WithEmailAsync(async w =>
+    {
+        // Six hours ahead of Riyadh, whose clock the test moves.
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(await w.AhmedAsync(), $"localization.timeZone/branches/{Riyadh}", "Asia/Tokyo")).StatusCode);
+        w.MoveTo(DayOfWeek.Sunday, 9);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        // 21:00 in the branch, and then 07:00 and 08:00 of the next day.
+        foreach ((DayOfWeek day, int hour) in new[] { (DayOfWeek.Tuesday, 15), (DayOfWeek.Wednesday, 1) })
+        {
+            w.MoveTo(day, hour);
+            await RunAsync();
+            await NobodyIsRemindedAsync(w, id);
+        }
+
+        w.MoveTo(DayOfWeek.Wednesday, 2);
+        await RunAsync();
+        await EachIsRemindedOnceAsync(w, id);
     });
 
     [Fact]
@@ -63,6 +167,7 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
 
         w.MoveOn(TimeSpan.FromDays(60));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
         await RunAsync();
 
         Assert.Empty(MainChannel(id));
@@ -72,8 +177,9 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     [Fact]
     public Task AnAnswerBeforeTheReminderGoesOut_StopsIt_AndTheNextQuestionHasItsOwn() => WithEmailAsync(async w =>
     {
+        w.MoveTo(DayOfWeek.Sunday, 10);
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
-        w.MoveOn(TimeSpan.FromDays(7));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
         await RunInboxJobAsync();
         await WriteAsync(await w.HudaAsync(), id, "رد");
         await Factory.ProcessOutboxAsync();
@@ -82,7 +188,9 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         for (int reminders = 1; reminders <= 2; reminders++)
         {
             await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
-            w.MoveOn(TimeSpan.FromDays(7));
+
+            // A week later.
+            w.MoveTo(DayOfWeek.Wednesday, 11);
             await RunAsync();
             Assert.Equal(reminders, (await ToldAsync(await w.OmarAsync(), Overdue)).Length);
             await CloseAsync(await w.HudaAsync(), id);
@@ -92,10 +200,11 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     [Fact]
     public Task WhileTheBranchIsDeactivated_NobodyIsRemindedOfWhatTheyCannotOpen() => WithEmailAsync(async w =>
     {
+        w.MoveTo(DayOfWeek.Sunday, 10);
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
         string branch = $"/api/v1/organization/branches/{Riyadh}";
         await SchoolWorld.SendAsync(await w.AhmedAsync(), HttpMethod.Post, $"{branch}/deactivate", null, HttpStatusCode.OK);
-        w.MoveOn(TimeSpan.FromDays(7));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
         await RunAsync();
         Assert.Empty(MainChannel(id));
 
@@ -105,18 +214,19 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     });
 
     [Fact]
-    public Task BecomingOverdue_IsToldLive_ToTheSupervisorsOnly() => WithEmailAsync(async w =>
+    public Task BecomingOverdue_IsToldLive_ToTheSupervisorsAndTheOrganizationAdministrator_NotToAGuardian() => WithEmailAsync(async w =>
     {
+        w.MoveTo(DayOfWeek.Sunday, 10);
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
-        w.MoveOn(TimeSpan.FromDays(7));
-        LiveClient[] supervisors = [await ConnectAsync(await w.HudaAsync()), await ConnectAsync(await w.LaylaAsync())];
-        LiveClient[] others = [await ConnectAsync(await w.AhmedAsync()), await ConnectAsync(await w.HindAsync())];
+        w.MoveTo(DayOfWeek.Wednesday, 11);
+        LiveClient[] told = [await ConnectAsync(await w.HudaAsync()), await ConnectAsync(await w.LaylaAsync()), await ConnectAsync(await w.AhmedAsync())];
+        LiveClient guardian = await ConnectAsync(await w.HindAsync());
 
         await RunInboxJobAsync();
         await RunInboxJobAsync();
         await WriteAsync(await w.OmarAsync(), id, "رد");
 
-        foreach (LiveClient live in supervisors)
+        foreach (LiveClient live in told)
         {
             LiveItem overdue = await live.SkipToAsync("conversationOverdue");
             Assert.Equal(["conversationId"], Properties(overdue.Data));
@@ -125,10 +235,7 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         }
 
         // The first they hear is the answer.
-        foreach (LiveClient live in others)
-        {
-            await live.NextAsync("messagePosted");
-        }
+        await guardian.NextAsync("messagePosted");
     });
 
     [Fact]
@@ -136,9 +243,10 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     {
         using ConversationWorld w = await WorldAsync();
         await SchoolWorld.SendAsync(await w.HudaAsync(), HttpMethod.Put, "/api/v1/identity/me", new { fullName = "huda", phoneNumber = "0505550607" }, HttpStatusCode.OK);
+        w.MoveTo(DayOfWeek.Sunday, 10);
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
 
-        w.MoveOn(TimeSpan.FromDays(7));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
         await RunAsync();
 
         string sent = Assert.Single(MainChannel(id));
@@ -154,10 +262,11 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     public async Task ABranchWhoseCalendarCannotBeRead_DoesNotKeepAnotherFromBeingReminded()
     {
         using ConversationWorld w = await WorldAsync();
+        w.MoveTo(DayOfWeek.Sunday, 10);
         HttpClient khaled = await w.KhaledAsync();
         await OpenQuestionAsync(khaled, await w.AddKhaledsNephewInJeddahAsync());
         await OpenQuestionAsync(khaled, w.Student);
-        w.MoveOn(TimeSpan.FromDays(7));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
 
         using (WebApplicationFactory<Program> host = Factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
         {
@@ -187,6 +296,7 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
 
         w.MoveOn(TimeSpan.FromDays(60));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
         await RunAsync();
 
         Assert.Empty(await ToldAsync(await w.HudaAsync(), Overdue));
@@ -215,6 +325,25 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     {
         await RunInboxJobAsync();
         await Factory.ProcessOutboxAsync();
+    }
+
+    /// <summary>Neither in the app, ever, nor on the main channel since the clock was last moved.</summary>
+    private async Task NobodyIsRemindedAsync(ConversationWorld w, Guid conversation)
+    {
+        Assert.Empty(MainChannel(conversation));
+        foreach (HttpClient person in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.AhmedAsync() })
+        {
+            Assert.Empty(await ToldAsync(person, Overdue));
+        }
+    }
+
+    /// <summary>Both Supervisors of the branch, in the app and by email, and not the Organization Administrator.</summary>
+    private async Task EachIsRemindedOnceAsync(ConversationWorld w, Guid conversation)
+    {
+        Assert.Equal(2, MainChannel(conversation).Length);
+        Assert.Single(await ToldAsync(await w.HudaAsync(), Overdue));
+        Assert.Single(await ToldAsync(await w.OmarAsync(), Overdue));
+        Assert.Empty(await ToldAsync(await w.AhmedAsync(), Overdue));
     }
 
     /// <summary>What went out about the conversation since the clock was last moved. A guardian's message goes to the

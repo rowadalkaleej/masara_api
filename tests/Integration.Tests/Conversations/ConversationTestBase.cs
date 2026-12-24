@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Files;
@@ -117,6 +118,10 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
         JsonElement mine = await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?pageSize=100", null, HttpStatusCode.OK);
         return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == templateKey)];
     }
+
+    /// <summary>The date in Riyadh that many days from now.</summary>
+    protected string InDays(int days) =>
+        Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     protected static Guid Id(JsonElement element) => element.GetProperty("id").GetGuid();
 

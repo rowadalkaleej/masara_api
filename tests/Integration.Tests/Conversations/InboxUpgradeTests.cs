@@ -19,8 +19,9 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
     public async Task WhatWasOverdueBefore_IsMarked_AndNobodyIsRemindedOfIt_UntilItWaitsAgain()
     {
         using ConversationWorld w = await WorldAsync();
+        w.MoveTo(DayOfWeek.Sunday, 10);
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
-        w.MoveOn(TimeSpan.FromDays(7));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
 
         // On the shared database, where the people are. Whatever happens, it ends with the schema of now.
         await using (AsyncServiceScope services = Factory.Services.CreateAsyncScope())
@@ -42,7 +43,9 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
 
         await WriteAsync(await w.HudaAsync(), id, "رد");
         await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
-        w.MoveOn(TimeSpan.FromDays(7));
+
+        // A week later.
+        w.MoveTo(DayOfWeek.Wednesday, 11);
         await RunJobAsync();
         await RunJobAsync();
         await RemindedAsync(1);

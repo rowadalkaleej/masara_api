@@ -37,8 +37,9 @@ internal sealed partial class BranchInboxJob(
         }
     }
 
-    /// <summary>Not in a deactivated branch, whose Supervisors cannot open the conversation: they are told once it is active
-    /// again.</summary>
+    /// <summary>Only within the <see cref="ReminderHours"/> of the branch: what becomes overdue outside them is told by the first
+    /// run within them, if it still waits then. Not in a deactivated branch, whose Supervisors cannot open the conversation:
+    /// they are told once it is active again.</summary>
     private async Task TellOverdueAsync(CancellationToken ct)
     {
         // Working days take at least as many days, less the hour or so by which a change of the clock can shorten one. Nothing
@@ -59,19 +60,20 @@ internal sealed partial class BranchInboxJob(
         foreach (var inBranch in waiting.Join(about, w => w.StudentId, s => s.Id, (w, s) => new { w.Id, w.WaitingSince, s.BranchId }).GroupBy(w => w.BranchId))
         {
             var since = inBranch.ToDictionary(w => w.Id, w => w.WaitingSince);
-            foreach (Guid id in await OverdueInAsync(inBranch.Key, since, ct))
+            foreach (Guid id in await ToTellInAsync(inBranch.Key, since, ct))
             {
                 await TryAsync(id, new TellOverdueCommand(id, since[id]), ct);
             }
         }
     }
 
-    /// <summary>None when it cannot be worked out, so that the other branches are still looked at.</summary>
-    private async Task<IReadOnlySet<Guid>> OverdueInAsync(Guid branchId, IReadOnlyDictionary<Guid, DateTimeOffset> waiting, CancellationToken ct)
+    /// <summary>The overdue ones, while the branch may be reminded. None when it cannot be worked out, so that the other
+    /// branches are still looked at.</summary>
+    private async Task<IReadOnlySet<Guid>> ToTellInAsync(Guid branchId, IReadOnlyDictionary<Guid, DateTimeOffset> waiting, CancellationToken ct)
     {
         try
         {
-            return await overdue.AmongAsync(branchId, waiting, ct);
+            return await overdue.MayRemindNowAsync(branchId, ct) ? await overdue.AmongAsync(branchId, waiting, ct) : new HashSet<Guid>();
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
