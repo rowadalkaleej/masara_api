@@ -25,7 +25,7 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
     public async Task<Result<PageResponse<UserListItem>>> HandleAsync(ListUsersQuery query, CancellationToken ct = default)
     {
         (int page, int pageSize) = PageResponse<UserListItem>.Normalize(query.Page, query.PageSize);
-        IQueryable<ApplicationUser> users = (await UserVisibility.VisibleAsync(db, scope, IdentityPermissions.UsersView, ct)).AsNoTracking();
+        IQueryable<ApplicationUser> users = (await UserVisibility.ForAccessAsync(db, scope, ct)).AsNoTracking();
 
         if (Like.Contains(query.Search) is { } pattern)
         {

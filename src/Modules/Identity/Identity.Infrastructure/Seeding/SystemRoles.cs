@@ -94,10 +94,11 @@ internal static class SystemRoles
 
         // Two supervisor roles (masara_docs issue 56): the Head Supervisor in every branch, the Supervisor in their own.
         // Only the Head Supervisor maintains and reviews the catalog (decision D8): the whole organization shares it.
+        // The Head Supervisor also appoints the Supervisors, in any branch.
         new(SystemRoleKeys.HeadSpecialEducationSupervisor, "المشرف العام للتربية الخاصة", "Head Special Education Supervisor", ScopeType.Platform,
         [
             .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
-            "catalog.services.manage", "catalog.definitions.review",
+            "catalog.services.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
         ]),
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
             SupervisorDefaults),

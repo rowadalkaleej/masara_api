@@ -70,7 +70,7 @@ internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeCont
 {
     public async Task<Result<UserAccess>> HandleAsync(GetUserAccessQuery query, CancellationToken ct = default)
     {
-        if (!await UserVisibility.IsVisibleAsync(db, scope, query.UserId, IdentityPermissions.UsersView, ct))
+        if (!await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == query.UserId, ct))
         {
             return IdentityErrors.UserNotFound;
         }
@@ -104,18 +104,14 @@ internal static class AccessQueries
             a.ScopeId, a.AssignedAt);
 
     /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there,
-    /// markers aside (a branch manager appoints teachers without being one). The special education supervisor roles
-    /// also need the assign permission organization-wide.</summary>
+    /// markers aside (a branch manager appoints teachers without being one). The special education Supervisor role
+    /// asks for <c>identity.supervisors.appoint</c> instead, which only platform roles can hold.</summary>
     public static async Task<bool> MayDelegateAsync(
         ScopeContext scope, PermissionCatalog catalog, Role role, ScopeType scopeType, Guid? scopeId, CancellationToken ct)
     {
-        if (role.IsSpecialEducationSupervisor && !await scope.HoldsOrganizationWideAsync(IdentityPermissions.AccessAssign, ct))
-        {
-            return false;
-        }
-
+        string assign = role.IsSpecialEducationSupervisor ? IdentityPermissions.SupervisorsAppoint : IdentityPermissions.AccessAssign;
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(scopeType, scopeType == ScopeType.Branch ? scopeId : null, ct);
-        return held.Contains(IdentityPermissions.AccessAssign) && role.PermissionCodes.All(c => held.Contains(c) || catalog.IsMarker(c));
+        return held.Contains(assign) && role.PermissionCodes.All(c => held.Contains(c) || catalog.IsMarker(c));
     }
 }
 
@@ -131,7 +127,7 @@ internal sealed class AssignRoleHandler(
 {
     public async Task<Result<AssignmentItem>> HandleAsync(AssignRoleCommand command, CancellationToken ct = default)
     {
-        if (!await UserVisibility.IsVisibleAsync(db, scope, command.UserId, IdentityPermissions.UsersView, ct))
+        if (!await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
             return IdentityErrors.UserNotFound;
         }
@@ -204,7 +200,7 @@ internal sealed class UnassignRoleHandler(
     {
         UserRoleAssignment? assignment = await db.Assignments
             .SingleOrDefaultAsync(a => a.Id == command.AssignmentId && a.UserId == command.UserId, ct);
-        if (assignment is null || !await UserVisibility.IsVisibleAsync(db, scope, command.UserId, IdentityPermissions.UsersView, ct))
+        if (assignment is null || !await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
             return IdentityErrors.AssignmentNotFound;
         }

@@ -11,6 +11,7 @@ namespace Integration.Tests.Conversations;
 public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(factory)
 {
     protected const string Conversations = "/api/v1/conversations";
+    protected const string MessagePosted = "conversations.message_posted";
 
     internal Task<ConversationWorld> WorldAsync() => ConversationWorld.CreateAsync(Factory, Riyadh, Jeddah);
 
@@ -89,6 +90,13 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
 
     protected static async Task<JsonElement[]> BranchInboxAsync(HttpClient client, Guid branchId) =>
         Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/branches/{branchId}/inbox", null, HttpStatusCode.OK));
+
+    /// <summary>The conversation notifications in the person's own in-app list, newest first.</summary>
+    protected static async Task<JsonElement[]> ToldAsync(HttpClient client)
+    {
+        JsonElement mine = await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?pageSize=100", null, HttpStatusCode.OK);
+        return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == MessagePosted)];
+    }
 
     protected static Guid Id(JsonElement element) => element.GetProperty("id").GetGuid();
 

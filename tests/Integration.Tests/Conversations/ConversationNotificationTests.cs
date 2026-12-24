@@ -8,15 +8,6 @@ namespace Integration.Tests.Conversations;
 /// provider), Supervisors in-app only, the author never. The main channel carries a link, not the message.</summary>
 public sealed class ConversationNotificationTests(ApiFactory factory) : ConversationTestBase(factory)
 {
-    private const string MessagePosted = "conversations.message_posted";
-
-    /// <summary>The conversation notifications in the person's own in-app list, newest first.</summary>
-    private static async Task<JsonElement[]> ToldAsync(HttpClient client)
-    {
-        JsonElement mine = await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?pageSize=100", null, HttpStatusCode.OK);
-        return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == MessagePosted)];
-    }
-
     /// <summary>The channels outside the app that the user's conversation notifications were sent to, also when it failed (a
     /// Supervisor without a phone, for example, leaves no line on the console).</summary>
     private static async Task<string[]> OutsideChannelsAsync(ConversationWorld w, Guid userId)
@@ -137,4 +128,108 @@ public sealed class ConversationNotificationTests(ApiFactory factory) : Conversa
         Assert.Single(await ToldAsync(await w.HudaAsync()));
         Assert.Single(await ToldAsync(await w.OmarAsync()));
     }
+
+    [Fact]
+    public async Task ASupervisorWhoIsAlsoAGuardian_IsToldAboutAnotherGuardiansMessage_OnceAndInAppOnly()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await MakeHudaAGuardianAsync(w);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Single(await ToldAsync(await w.HudaAsync()));
+        Assert.Single(await ToldAsync(await w.OmarAsync()));
+        Assert.Empty(await ToldAsync(await w.HindAsync()));
+
+        // She still writes as a guardian, so Omar is told; she is not, on either side.
+        Assert.Equal("Guardian", Text(await WriteAsync(await w.HudaAsync(), id, "إضافة هدى"), "authorRole"));
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Single(await ToldAsync(await w.HudaAsync()));
+        Assert.Equal(2, (await ToldAsync(await w.OmarAsync())).Length);
+        Assert.Empty(await ToldAsync(await w.KhaledAsync()));
+        Assert.Empty(await ToldAsync(await w.HindAsync()));
+        Assert.Empty(await OutsideChannelsAsync(w, w.HudaId));
+        Assert.Empty(await OutsideChannelsAsync(w, w.OmarId));
+        Assert.Empty(MainChannel(id));
+    }
+
+    [Fact]
+    public async Task ASupervisorWhoIsAlsoAGuardian_IsToldAboutASupervisorsMessage_OnceAsAGuardian()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await MakeHudaAGuardianAsync(w);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await Factory.ProcessOutboxAsync();
+        int before = (await ToldAsync(await w.HudaAsync())).Length;
+
+        await WriteAsync(await w.OmarAsync(), id, "رد عمر");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal(before + 1, (await ToldAsync(await w.HudaAsync())).Length);
+        Assert.Equal(["Sms"], await OutsideChannelsAsync(w, w.HudaId));
+        Assert.Single(await ToldAsync(await w.KhaledAsync()));
+        Assert.Single(await ToldAsync(await w.HindAsync()));
+        Assert.Single(await ToldAsync(await w.OmarAsync()));
+    }
+
+    [Fact]
+    public async Task AGuardianWhoseAccountIsDeactivated_IsToldNowhere()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient ahmed = await w.AhmedAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/identity/users/{w.HindId}/deactivate", null, HttpStatusCode.NoContent);
+
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Empty(await OutsideChannelsAsync(w, w.HindId));
+        Assert.Contains($"******{ConversationWorld.KhaledPhoneEnd} ", Assert.Single(MainChannel(id)), StringComparison.Ordinal);
+        Assert.Single(await ToldAsync(await w.KhaledAsync()));
+
+        // Her in-app list can be read again once the account is active: nothing was put in it meanwhile.
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/identity/users/{w.HindId}/activate", null, HttpStatusCode.NoContent);
+        Assert.Empty(await ToldAsync(await w.HindAsync()));
+    }
+
+    [Theory]
+    [InlineData("WhatsApp", "+9665******" + ConversationWorld.KhaledPhoneEnd, "+9665******" + ConversationWorld.HindPhoneEnd)]
+    [InlineData("Email", "k***@parents.test", "h***@parents.test")]
+    public async Task OnEveryOtherMainChannelToo_TheMessageCarriesTheLink_AndNoneOfTheText(string channel, string khaled, string hind)
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient ahmed = await w.AhmedAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student, "عنوان السؤال", "نص الأب السري"));
+        await SetMainChannelAsync(ahmed, channel);
+        try
+        {
+            await WriteAsync(await w.HudaAsync(), id, "نص المشرفة السري");
+            await Factory.ProcessOutboxAsync();
+        }
+        finally
+        {
+            await SetMainChannelAsync(ahmed, "Sms");
+        }
+
+        Assert.Equal([channel], await OutsideChannelsAsync(w, w.KhaledId));
+        Assert.Equal([channel], await OutsideChannelsAsync(w, w.HindId));
+        string[] sent = MainChannel(id);
+        Assert.Equal(2, sent.Length);
+        Assert.Single(sent, l => l.Contains($"{channel} to {khaled} ", StringComparison.Ordinal));
+        Assert.Single(sent, l => l.Contains($"{channel} to {hind} ", StringComparison.Ordinal));
+        Assert.All(sent, l => Assert.Matches($"https?://[^ ]+/conversations/{id}", l));
+        Assert.All(Factory.Console.Lines, l =>
+        {
+            Assert.DoesNotContain("السري", l, StringComparison.Ordinal);
+            Assert.DoesNotContain("عنوان السؤال", l, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>Huda, a Supervisor of the branch, becomes a guardian of the student too, with access.</summary>
+    private static async Task MakeHudaAGuardianAsync(ConversationWorld w) =>
+        await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.Student, new { userId = w.HudaId, link = new { relation = "Aunt", hasAccess = true } });
+
+    private static Task<JsonElement> SetMainChannelAsync(HttpClient client, string channel) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, "/api/v1/configuration/settings/notifications.primaryChannel/global", new { value = channel }, HttpStatusCode.OK);
 }

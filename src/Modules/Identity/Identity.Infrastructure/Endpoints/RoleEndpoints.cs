@@ -25,11 +25,11 @@ internal sealed class RoleEndpoints : IEndpoint
                 Run(h.HandleAsync(new GetPermissionCatalogQuery(), ct)))
             .RequirePermission(IdentityPermissions.RolesView).WithName("Identity.GetPermissionCatalog");
 
-        group.MapGet("/roles", ListAsync).RequirePermission(IdentityPermissions.RolesView).WithName("Identity.ListRoles");
+        group.MapGet("/roles", ListAsync).RequireAnyPermission(IdentityPermissions.RolesView, IdentityPermissions.SupervisorsAppoint).WithName("Identity.ListRoles");
 
         group.MapGet("/roles/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetRoleQuery, RoleDetails> h, CancellationToken ct) =>
                 WithETag(http, await h.HandleAsync(new GetRoleQuery(id), ct)))
-            .RequirePermission(IdentityPermissions.RolesView).WithName("Identity.GetRole");
+            .RequireAnyPermission(IdentityPermissions.RolesView, IdentityPermissions.SupervisorsAppoint).WithName("Identity.GetRole");
 
         group.MapPost("/roles", async ([FromBody] RoleRequest body, HttpContext http, ICommandHandler<CreateRoleCommand, RoleDetails> h, CancellationToken ct) =>
             {

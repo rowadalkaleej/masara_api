@@ -125,6 +125,55 @@ public sealed class QuestionTests(ApiFactory factory) : ConversationTestBase(fac
     }
 
     [Fact]
+    public async Task WhileTheBranchIsDeactivated_AGuardianCannotAsk_UntilTheStudentIsMoved()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient ahmed = await w.AhmedAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        HttpClient maryam = await w.MaryamAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+
+        JsonElement refused = await OpenQuestionAsync(khaled, w.Student, expected: HttpStatusCode.Conflict);
+        Assert.Equal("conversations.questions.branch_inactive", Text(refused, "code"));
+
+        // Only a guardian with access learns about the branch: not another child's guardian, one without access, or staff.
+        foreach ((HttpClient outsider, Guid student) in new[] { (khaled, w.OtherStudent), (maryam, w.Student), (ahmed, w.Student) })
+        {
+            JsonElement notFound = await OpenQuestionAsync(outsider, student, expected: HttpStatusCode.NotFound);
+            Assert.Equal("conversations.questions.student_not_found", Text(notFound, "code"));
+        }
+
+        await Factory.ProcessOutboxAsync();
+        foreach (HttpClient guardian in new[] { khaled, await w.HindAsync() })
+        {
+            Assert.Empty(await MyConversationsAsync(guardian));
+            Assert.Empty(await ToldAsync(guardian));
+        }
+
+        Assert.Empty(await ToldAsync(await w.LaylaAsync()));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{w.Student}/transfer",
+            new { toBranchId = Jeddah, gradeId = school.G1, groupId = school.GroupJ }, HttpStatusCode.OK);
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        await Factory.ProcessOutboxAsync();
+
+        HttpClient reem = await w.ReemAsync();
+        Assert.Equal([question], (await MyConversationsAsync(khaled)).Select(Id));
+        Assert.Equal([question], (await BranchInboxAsync(reem, Jeddah)).Select(Id));
+        Assert.Single(await ToldAsync(reem));
+
+        // Riyadh's Supervisors can sign in once it is active again: nothing was put in their lists meanwhile.
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/activate", null, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+        foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync() })
+        {
+            Assert.Empty(await ToldAsync(supervisor));
+        }
+    }
+
+    [Fact]
     public async Task AGuardianWhoLosesAccess_LosesTheConversationAtOnce_AndGetsItBackWithTheAccess()
     {
         using ConversationWorld w = await WorldAsync();

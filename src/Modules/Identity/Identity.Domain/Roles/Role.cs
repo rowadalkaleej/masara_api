@@ -55,10 +55,10 @@ internal sealed class Role : IAuditable
     /// <summary>Given and removed only by the Students module (students plan): never on the access screens.</summary>
     public bool IsSystemManaged => SystemKey == SystemRoleKeys.Parent;
 
-    /// <summary>Given and removed only by whoever may assign roles organization-wide (owner's decision, masara_docs
-    /// issue 56): a Branch Manager does not appoint supervisors, not even in their own branch.</summary>
-    public bool IsSpecialEducationSupervisor =>
-        SystemKey is SystemRoleKeys.HeadSpecialEducationSupervisor or SystemRoleKeys.SpecialEducationSupervisor;
+    /// <summary>The branch Supervisor, given and removed with <c>identity.supervisors.appoint</c> instead of
+    /// <c>identity.access.assign</c> (owner's decision, masara_docs issue 56): the Head Supervisor and the
+    /// administrators appoint supervisors, a Branch Manager does not.</summary>
+    public bool IsSpecialEducationSupervisor => SystemKey == SystemRoleKeys.SpecialEducationSupervisor;
 
     public static string Normalize(string nameEn) => nameEn.Trim().ToUpperInvariant();
 
