@@ -1,3 +1,4 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
@@ -29,7 +30,7 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
             d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, actors[d.StartedBy], d.StartedAt,
             consent is null ? null : new ConsentOnFileItem(
                 consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
-            d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt);
+            d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt, d.Version);
     }
 }
 
@@ -61,6 +62,11 @@ internal sealed class SaveConsentHandler(
             return DiagnosisErrors.DiagnosisNotFound;
         }
 
+        if (command.ExpectedVersion is { } expected && expected != diagnosis.Version)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
         if (command.Content.Length > SaveConsentCommand.MaxBytes)
         {
             return DiagnosisErrors.ConsentFileTooLarge;
@@ -72,6 +78,15 @@ internal sealed class SaveConsentHandler(
             return DiagnosisErrors.ConsentFileType;
         }
 
+        // The consent is a row of its own, but the client holds the version of the diagnosis: writing that row, with
+        // nothing changed in it, gives it a new version, and makes a second Supervisor saving at the same moment lose here.
+        if (await db.EducationalDiagnoses.Where(d => d.Id == diagnosis.Id && d.Version == diagnosis.Version)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.StudentId, d => d.StudentId), ct) == 0)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
+        await db.Entry(diagnosis).ReloadAsync(ct);
         ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == diagnosis.Id, ct);
         if (consent is null)
         {
@@ -129,6 +144,11 @@ internal sealed class ChooseTellGuardianHandler(DiagnosisDbContext db, Education
         if (await reads.FindAsync(command.Id, ct) is not { } diagnosis)
         {
             return DiagnosisErrors.DiagnosisNotFound;
+        }
+
+        if (command.ExpectedVersion is { } expected && expected != diagnosis.Version)
+        {
+            return ConcurrencyErrors.Conflict;
         }
 
         bool tell = command.TellGuardian!.Value;

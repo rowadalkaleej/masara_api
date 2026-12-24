@@ -67,8 +67,7 @@ internal sealed class EducationalDiagnosis : IAuditable
 
 /// <summary>
 /// The guardian's paper consent, filed with its date and a scan so it can be found later. Optional, and nothing checks
-/// it. Saving again replaces it; the earlier file stays in storage under the key in the audit log, because nothing in
-/// this module is deleted.
+/// it. Saving again replaces it. The audit log says who and when, without the file name and the storage key.
 /// </summary>
 internal sealed class ConsentOnFile : IAuditable
 {
@@ -80,9 +79,13 @@ internal sealed class ConsentOnFile : IAuditable
 
     public Guid EducationalDiagnosisId { get; private set; }
     public DateOnly ConsentDate { get; private set; }
+
+    [AuditIgnore]
     public string FileName { get; private set; } = string.Empty;
     public string ContentType { get; private set; } = string.Empty;
     public long SizeBytes { get; private set; }
+
+    [AuditIgnore]
     public string StorageKey { get; private set; } = string.Empty;
     public Guid RecordedBy { get; private set; }
     public DateTimeOffset RecordedAt { get; private set; }

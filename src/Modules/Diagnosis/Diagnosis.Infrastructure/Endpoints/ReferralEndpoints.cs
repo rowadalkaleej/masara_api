@@ -57,4 +57,14 @@ internal static class R
 
     public static IResult Created<T>(Result<T> result, Func<T, string> location) =>
         result.IsSuccess ? TypedResults.Created(location(result.Value!), result.Value) : result.ToProblem();
+
+    public static IResult OkWithETag<T>(HttpContext http, Result<T> result, Func<T, uint> version)
+    {
+        if (result.IsSuccess)
+        {
+            IfMatch.WriteETag(http.Response, version(result.Value!));
+        }
+
+        return Ok(result);
+    }
 }

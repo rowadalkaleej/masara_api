@@ -25,13 +25,19 @@ internal sealed class Referral : IAuditable
 
     public Guid Id { get; private set; }
     public Guid StudentId { get; private set; }
+
+    /// <summary>What was observed about the child: for the sender and the Supervisors, not for readers of the audit log.</summary>
+    [AuditIgnore]
     public string Report { get; private set; } = string.Empty;
     public ReferralState State { get; private set; }
     public Guid SentBy { get; private set; }
     public DateTimeOffset SentAt { get; private set; }
     public Guid? DecidedBy { get; private set; }
     public DateTimeOffset? DecidedAt { get; private set; }
+
+    [AuditIgnore]
     public string? DeclineReason { get; private set; }
+
     public uint Version { get; private set; }
 
     public static Referral Send(Guid studentId, string report, Guid by, DateTimeOffset now) => new()

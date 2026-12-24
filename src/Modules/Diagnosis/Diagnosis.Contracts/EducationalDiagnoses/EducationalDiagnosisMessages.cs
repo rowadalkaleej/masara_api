@@ -7,7 +7,8 @@ public sealed record ConsentOnFileItem(
     DateOnly ConsentDate, string FileName, string ContentType, long SizeBytes, DiagnosisActor RecordedBy, DateTimeOffset RecordedAt);
 
 /// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>. <see cref="State"/>: <c>InProgress</c>. Later tickets add the
-/// other values. <see cref="TellGuardian"/> is null until the Supervisor has chosen.</summary>
+/// other values. <see cref="TellGuardian"/> is null until the Supervisor has chosen. <see cref="Version"/> is the
+/// <c>If-Match</c> token; saving the consent changes it too.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
     DiagnosisStudent Student,
@@ -19,7 +20,8 @@ public sealed record EducationalDiagnosisItem(
     ConsentOnFileItem? Consent,
     bool? TellGuardian,
     DiagnosisActor? TellGuardianBy,
-    DateTimeOffset? TellGuardianAt);
+    DateTimeOffset? TellGuardianAt,
+    uint Version);
 
 /// <summary>A file opened for reading; the endpoint disposes the stream.</summary>
 public sealed record ConsentFile(Stream Content, string ContentType, string FileName);
@@ -27,11 +29,11 @@ public sealed record ConsentFile(Stream Content, string ContentType, string File
 public sealed record GetEducationalDiagnosisQuery(Guid Id) : IQuery<EducationalDiagnosisItem>;
 
 /// <summary>Saves the consent on file, replacing an earlier one.</summary>
-public sealed record SaveConsentCommand(Guid Id, DateOnly? ConsentDate, string? FileName, byte[] Content) : ICommand<EducationalDiagnosisItem>
+public sealed record SaveConsentCommand(Guid Id, DateOnly? ConsentDate, string? FileName, byte[] Content, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>
 {
     public const int MaxBytes = 10 * 1024 * 1024;
 }
 
 public sealed record GetConsentFileQuery(Guid Id) : IQuery<ConsentFile>;
 
-public sealed record ChooseTellGuardianCommand(Guid Id, bool? TellGuardian) : ICommand<EducationalDiagnosisItem>;
+public sealed record ChooseTellGuardianCommand(Guid Id, bool? TellGuardian, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;

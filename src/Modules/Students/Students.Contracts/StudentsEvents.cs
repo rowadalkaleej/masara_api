@@ -19,6 +19,8 @@ public sealed record StudentSummary(Guid Id, string StudentNumber, string FullNa
 {
     public const string Applicant = "Applicant";
     public const string Active = "Active";
+
+    public bool IsApplicantOrEnrolled => Status is Applicant or Active;
 }
 
 /// <summary>What other modules read about students (Notifications: whom to tell, and the child's name).</summary>

@@ -8,6 +8,7 @@ using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.Referrals;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SharedKernel;
 using Students.Contracts;
 
@@ -23,7 +24,7 @@ internal sealed class SendReferralHandler(DiagnosisDbContext db, DiagnosisAccess
             return DiagnosisErrors.StudentNotFound;
         }
 
-        if (student.Status is not (StudentSummary.Applicant or StudentSummary.Active))
+        if (!student.IsApplicantOrEnrolled)
         {
             return DiagnosisErrors.ReferralStudentLeft;
         }
@@ -59,7 +60,7 @@ internal sealed class ReferralDecisionAccess(DiagnosisDbContext db, DiagnosisAcc
 
 /// <summary>Accepts the referral and starts the student's first educational diagnosis with it.</summary>
 internal sealed class AcceptReferralHandler(
-    DiagnosisDbContext db, ReferralDecisionAccess decisions, DiagnosisAccess access, ReferralReads reads, TimeProvider clock)
+    DiagnosisDbContext db, ReferralDecisionAccess decisions, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads, TimeProvider clock)
     : ICommandHandler<AcceptReferralCommand, ReferralItem>
 {
     public async Task<Result<ReferralItem>> HandleAsync(AcceptReferralCommand command, CancellationToken ct = default)
@@ -78,6 +79,12 @@ internal sealed class AcceptReferralHandler(
             return accepted.Error;
         }
 
+        // The student may have left since the referral was sent; it stays Submitted and can still be declined.
+        if ((await students.GetAsync([referral.StudentId], ct)).SingleOrDefault() is not { IsApplicantOrEnrolled: true })
+        {
+            return DiagnosisErrors.ReferralStudentLeft;
+        }
+
         if (await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId && d.State == EducationalDiagnosisState.InProgress, ct))
         {
             return DiagnosisErrors.DiagnosisAlreadyOpen;
@@ -85,7 +92,16 @@ internal sealed class AcceptReferralHandler(
 
         db.EducationalDiagnoses.Add(EducationalDiagnosis.StartFirst(referral.StudentId, referral.Id, access.UserId, now));
         db.Outbox().Enqueue(new ReferralAccepted(Guid.CreateVersion7(), now, referral.Id, referral.StudentId, referral.SentBy));
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Another referral of the student was accepted at the same moment.
+            return DiagnosisErrors.DiagnosisAlreadyOpen;
+        }
+
         return await reads.ItemAsync(referral, ct);
     }
 }

@@ -1,7 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Scope;
 using Diagnosis.Contracts;
-using Identity.Contracts.Users;
 using Students.Contracts;
 
 namespace Diagnosis.Application.Features;
@@ -11,7 +10,7 @@ namespace Diagnosis.Application.Features;
 /// on every student; both by the student's branch now. Outside that a record does not exist for the caller (404).
 /// </summary>
 internal sealed class DiagnosisAccess(
-    IStudentDirectory students, ISpecialEducationSupervision supervision, IUserDirectory users, IScopeContext scope, ICurrentUser currentUser)
+    IStudentDirectory students, ISpecialEducationSupervision supervision, IScopeContext scope, ICurrentUser currentUser)
 {
     public Guid UserId => currentUser.UserId ?? Guid.Empty;
 
@@ -30,18 +29,16 @@ internal sealed class DiagnosisAccess(
     /// <summary>Those of <paramref name="studentIds"/> the caller supervises, optionally in one branch only.</summary>
     public async Task<IReadOnlyList<Guid>> SupervisedAsync(IReadOnlyCollection<Guid> studentIds, Guid? branchId, CancellationToken ct)
     {
-        SpecialEducationScope held = await users.GetSpecialEducationScopeAsync(UserId, ct);
-        if (studentIds.Count == 0 || !held.IsHeadSupervisor && held.SupervisorBranchIds.Count == 0)
+        IReadOnlyList<Guid> actsOn = await supervision.WhereCanActAsSupervisorAsync(UserId, studentIds, ct);
+        if (actsOn.Count == 0)
         {
             return [];
         }
 
         List<Guid> supervised = [];
-        foreach (IGrouping<Guid, StudentSummary> branch in (await students.GetAsync(studentIds, ct)).GroupBy(s => s.BranchId))
+        foreach (IGrouping<Guid, StudentSummary> branch in (await students.GetAsync(actsOn, ct)).GroupBy(s => s.BranchId))
         {
-            if ((branchId is null || branchId == branch.Key)
-                && (held.IsHeadSupervisor || held.SupervisorBranchIds.Contains(branch.Key))
-                && await scope.CanAccessBranchAsync(branch.Key, null, ct))
+            if ((branchId is null || branchId == branch.Key) && await scope.CanAccessBranchAsync(branch.Key, null, ct))
             {
                 supervised.AddRange(branch.Select(s => s.Id));
             }

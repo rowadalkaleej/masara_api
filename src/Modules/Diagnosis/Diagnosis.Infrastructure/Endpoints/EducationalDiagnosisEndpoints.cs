@@ -21,13 +21,13 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/diagnosis/educational-diagnoses/{id:guid}")
             .WithTags("Diagnosis: educational diagnoses").RequireAuthorization();
 
-        g.MapGet("/", async (Guid id, IQueryHandler<GetEducationalDiagnosisQuery, EducationalDiagnosisItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new GetEducationalDiagnosisQuery(id), ct)))
+        g.MapGet("/", async (Guid id, HttpContext http, IQueryHandler<GetEducationalDiagnosisQuery, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetEducationalDiagnosisQuery(id), ct), d => d.Version))
             .WithName("Diagnosis.GetEducationalDiagnosis");
 
-        g.MapPut("/tell-guardian", async (Guid id, [FromBody] TellGuardianRequest body, ICommandHandler<ChooseTellGuardianCommand, EducationalDiagnosisItem> h,
-                CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian), ct)))
+        g.MapPut("/tell-guardian", async (Guid id, [FromBody] TellGuardianRequest body, HttpContext http,
+                ICommandHandler<ChooseTellGuardianCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.ChooseTellGuardian");
 
         g.MapPut("/consent", SaveConsentAsync)
@@ -52,7 +52,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
 
     /// <summary>Multipart form: a file field <c>file</c> and a <c>consentDate</c> field (<c>yyyy-MM-dd</c>).</summary>
     private static async Task<IResult> SaveConsentAsync(
-        Guid id, IFormFile? file, [FromForm] string? consentDate, [FromServices] ICommandHandler<SaveConsentCommand, EducationalDiagnosisItem> handler,
+        Guid id, HttpContext http, IFormFile? file, [FromForm] string? consentDate, [FromServices] ICommandHandler<SaveConsentCommand, EducationalDiagnosisItem> handler,
         CancellationToken ct)
     {
         if (file?.Length > SaveConsentCommand.MaxBytes)
@@ -68,7 +68,8 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
         }
 
         DateOnly? date = DateOnly.TryParseExact(consentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed) ? parsed : null;
-        return R.Ok(await handler.HandleAsync(new SaveConsentCommand(id, date, file?.FileName, content), ct));
+        return R.OkWithETag(http,
+            await handler.HandleAsync(new SaveConsentCommand(id, date, file?.FileName, content, IfMatch.Read(http.Request)), ct), d => d.Version);
     }
 
     internal sealed record TellGuardianRequest(bool? TellGuardian);

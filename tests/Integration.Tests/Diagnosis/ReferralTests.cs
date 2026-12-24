@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
+using Npgsql;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -370,6 +371,160 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal([("Create", "huda@masara.test")], await HistoryAsync(ahmed, "EducationalDiagnosis", diagnosis));
     }
 
+    [Fact]
+    public async Task TheAuditLog_NamesWhoAndWhat_WithoutTheReportTheReasonOrTheConsentFile()
+    {
+        const string report = "Cannot follow the lesson";
+        const string reason = "Follow up in class first";
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient mohamed = await MohamedAsync();
+        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        Guid student = await RegisterAsync(ahmed, Riyadh, "1800000020");
+        Guid referral = Id(await SchoolWorld.SendAsync(mohamed, HttpMethod.Post, Referrals, new { studentId = student, report }, HttpStatusCode.Created));
+        await PostAsync(huda, $"{Referrals}/{referral}/decline", new { reason });
+        string url = await StartDiagnosisAsync(ahmed, huda, "1800000021");
+        Assert.Equal(HttpStatusCode.OK, (await SaveConsentAsync(huda, url, "2026-10-01", Pdf)).StatusCode);
+        string key = await Factory.ScalarAsync<string>("select \"StorageKey\" from diagnosis.consents_on_file");
+
+        JsonElement[] entries = await ItemsAsync(ahmed, $"/api/v1/audit?entity=Referral&entityId={referral}");
+        JsonElement created = entries.Single(e => Text(e, "action") == "Create");
+        JsonElement decided = entries.Single(e => Text(e, "action") == "Update");
+        Assert.Equal(ApiFactory.Mohamed, Text(created, "userEmail"));
+        Assert.Equal("huda@masara.test", Text(decided, "userEmail"));
+        Assert.Equal("***", Text(created.GetProperty("newValues"), "Report"));
+        Assert.Equal("***", Text(decided.GetProperty("newValues"), "DeclineReason"));
+        Assert.NotEqual(decided.GetProperty("oldValues").GetProperty("State").GetRawText(), decided.GetProperty("newValues").GetProperty("State").GetRawText());
+
+        JsonElement consent = Assert.Single(await ItemsAsync(ahmed, $"/api/v1/audit?entity=ConsentOnFile&entityId={url[(url.LastIndexOf('/') + 1)..]}"));
+        Assert.Equal("huda@masara.test", Text(consent, "userEmail"));
+        Assert.Equal("***", Text(consent.GetProperty("newValues"), "FileName"));
+        Assert.Equal("***", Text(consent.GetProperty("newValues"), "StorageKey"));
+
+        string everything = string.Concat([.. entries.Select(e => e.GetRawText()), consent.GetRawText()]);
+        Assert.All(new[] { report, reason, "consent.pdf", key }, secret => Assert.DoesNotContain(secret, everything, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AStudentWhoLeftAfterTheReferral_IsNotAccepted_AndTheReferralCanStillBeDeclined()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient mohamed = await MohamedAsync();
+        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        Guid student = await RegisterAsync(ahmed, Riyadh, "1800000022");
+        Guid referral = Id(await SendReferralAsync(mohamed, student));
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/{student}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
+
+        HttpResponseMessage refused = await huda.PostAsync(TestApi.Url($"{Referrals}/{referral}/accept"), null);
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("diagnosis.referrals.student_left", await refused.CodeAsync());
+        Assert.Equal("Submitted", Text(await GetAsync(huda, $"{Referrals}/{referral}"), "state"));
+        Assert.Equal("Declined", Text(await PostAsync(huda, $"{Referrals}/{referral}/decline", new { reason = Reason }), "state"));
+    }
+
+    [Fact]
+    public async Task TwoReferralsOfOneStudent_AcceptedAtOnce_TheSecondIsToldThatADiagnosisIsOpen()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient mohamed = await MohamedAsync();
+        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        Guid student = await RegisterAsync(ahmed, Riyadh, "1800000023");
+        Guid first = Id(await SendReferralAsync(mohamed, student));
+        Guid second = Id(await SendReferralAsync(mohamed, student));
+
+        // The first acceptance is held just before its commit, so the second passes the check and waits on the index.
+        await using NpgsqlConnection connection = new(Factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlTransaction rival = await connection.BeginTransactionAsync();
+        await using (NpgsqlCommand insert = new("""
+            insert into diagnosis.educational_diagnoses ("Id", "StudentId", "ReferralId", "Purpose", "State", "StartedBy", "StartedAt")
+            values (gen_random_uuid(), @student, @referral, 'FirstDiagnosis', 'InProgress', gen_random_uuid(), now())
+            """, connection, rival))
+        {
+            insert.Parameters.AddWithValue("student", student);
+            insert.Parameters.AddWithValue("referral", first);
+            await insert.ExecuteNonQueryAsync();
+        }
+
+        Task<HttpResponseMessage> accepting = huda.PostAsync(TestApi.Url($"{Referrals}/{second}/accept"), null);
+        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
+        {
+            Assert.True(i < 200 && !accepting.IsCompleted, "The second acceptance did not wait for the first.");
+            await Task.Delay(50);
+        }
+
+        await rival.CommitAsync();
+        HttpResponseMessage refused = await accepting;
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("diagnosis.educational_diagnoses.already_open", await refused.CodeAsync());
+        Assert.Equal("Submitted", Text(await GetAsync(huda, $"{Referrals}/{second}"), "state"));
+    }
+
+    [Fact]
+    public async Task ASupervisorWithAStaleVersion_NeitherReplacesTheConsentNorChoosesForTheGuardian()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
+        string url = await StartDiagnosisAsync(ahmed, huda, "1800000024");
+        HttpResponseMessage opened = await layla.GetAsync(TestApi.Url(url));
+        string stale = opened.Headers.ETag!.Tag;
+        Assert.Equal($"\"{(await opened.ReadAsync<JsonElement>()).GetProperty("version").GetUInt32()}\"", stale);
+
+        // Each save, the first and the replacement, gives the diagnosis a new version, and the answer carries it.
+        HttpResponseMessage first = await SaveConsentAsync(huda, url, "2026-10-01", Pdf, stale);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        string afterFirst = first.Headers.ETag!.Tag;
+        Assert.NotEqual(stale, afterFirst);
+        HttpResponseMessage replaced = await SaveConsentAsync(huda, url, "2026-10-02", Pdf, afterFirst);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        string current = replaced.Headers.ETag!.Tag;
+        Assert.NotEqual(afterFirst, current);
+        Assert.Equal(current, (await layla.GetAsync(TestApi.Url(url))).Headers.ETag!.Tag);
+
+        foreach (string old in new[] { stale, afterFirst })
+        {
+            HttpResponseMessage consent = await SaveConsentAsync(layla, url, "2026-11-11", Pdf, old);
+            Assert.Equal(HttpStatusCode.Conflict, consent.StatusCode);
+            Assert.Equal("common.concurrency_conflict", await consent.CodeAsync());
+            HttpResponseMessage choice = await ChooseAsync(layla, url, old);
+            Assert.Equal(HttpStatusCode.Conflict, choice.StatusCode);
+            Assert.Equal("common.concurrency_conflict", await choice.CodeAsync());
+        }
+
+        JsonElement now = await GetAsync(layla, url);
+        Assert.Equal("2026-10-02", Text(now.GetProperty("consent"), "consentDate"));
+        Assert.Equal(JsonValueKind.Null, now.GetProperty("tellGuardian").ValueKind);
+        HttpResponseMessage chosen = await ChooseAsync(layla, url, current);
+        Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        Assert.NotEqual(current, chosen.Headers.ETag!.Tag);
+    }
+
+    [Fact]
+    public async Task ASupervisorOfTwoBranches_ListsTheReferralsOfBoth_AndOfNoOther()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh, Dammam);
+        using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
+        Guid riyadh = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Riyadh, "1800000025")));
+        Guid riyadhToo = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Riyadh, "1800000026")));
+        Guid dammam = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Dammam, "1800000027")));
+        Guid jeddah = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Jeddah, "1800000028")));
+
+        Assert.Equal(new[] { riyadh, riyadhToo, dammam }.Order(), (await ItemsAsync(huda, Referrals)).Select(Id).Order());
+        Assert.Equal(dammam, Id(Assert.Single(await ItemsAsync(huda, $"{Referrals}?branchId={Dammam}"))));
+        Assert.Empty(await ItemsAsync(huda, $"{Referrals}?branchId={Jeddah}"));
+        await AssertHiddenAsync(huda, jeddah);
+    }
+
+    private static async Task<HttpResponseMessage> ChooseAsync(HttpClient client, string url, string version)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url($"{url}/tell-guardian")) { Content = JsonContent.Create(new { tellGuardian = false }) };
+        request.Headers.TryAddWithoutValidation("If-Match", version);
+        return await client.SendAsync(request);
+    }
+
     private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
 
     private async Task<HttpClient> UserAsync(HttpClient ahmed, string name, string role, Guid? branch = null)
@@ -406,7 +561,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         return $"{Diagnoses}/{(await PostAsync(huda, $"{Referrals}/{referral}/accept")).GetProperty("educationalDiagnosisId").GetGuid()}";
     }
 
-    private static async Task<HttpResponseMessage> SaveConsentAsync(HttpClient client, string url, string? date, byte[]? file)
+    private static async Task<HttpResponseMessage> SaveConsentAsync(HttpClient client, string url, string? date, byte[]? file, string? version = null)
     {
         using MultipartFormDataContent form = [];
         if (date is not null)
@@ -419,7 +574,13 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
             form.Add(new ByteArrayContent(file), "file", "consent.pdf");
         }
 
-        return await client.PutAsync(TestApi.Url($"{url}/consent"), form);
+        using HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url($"{url}/consent")) { Content = form };
+        if (version is not null)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", version);
+        }
+
+        return await client.SendAsync(request);
     }
 
     private static async Task AssertHiddenAsync(HttpClient client, Guid referral)
