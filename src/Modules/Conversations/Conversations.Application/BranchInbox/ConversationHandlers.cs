@@ -48,7 +48,8 @@ internal sealed class WriteMessageValidator : AbstractValidator<WriteMessageComm
     public WriteMessageValidator() => RuleFor(c => c.Text).NotEmpty().MaximumLength(Message.TextMaxLength);
 }
 
-internal sealed class WriteMessageHandler(ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads)
+internal sealed class WriteMessageHandler(
+    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, StudentBranchReads studentBranch)
     : ICommandHandler<WriteMessageCommand, ConversationMessageItem>
 {
     public async Task<Result<ConversationMessageItem>> HandleAsync(WriteMessageCommand command, CancellationToken ct = default)
@@ -56,6 +57,12 @@ internal sealed class WriteMessageHandler(ConversationsDbContext db, Conversatio
         if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
         {
             return ConversationsErrors.ConversationNotFound;
+        }
+
+        // A Supervisor who takes part has reached the branch, so it is active.
+        if (caller.Source == ParticipantSources.Guardians && !await studentBranch.IsActiveAsync(conversation.StudentId, ct))
+        {
+            return ConversationsErrors.BranchInactive;
         }
 
         Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, ct);
