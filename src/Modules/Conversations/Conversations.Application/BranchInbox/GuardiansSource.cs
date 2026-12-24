@@ -10,6 +10,8 @@ internal sealed class GuardiansSource(IStudentDirectory students, ICurrentUser c
 {
     public string Key => ParticipantSources.Guardians;
 
+    public string AuthorRole => "Guardian";
+
     public async Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) =>
         currentUser.UserId is { } me && (await students.GetChildrenAsync(me, ct)).Contains(studentId);
 

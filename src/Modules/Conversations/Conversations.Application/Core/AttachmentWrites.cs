@@ -1,15 +1,20 @@
+using BuildingBlocks.Behaviors;
 using BuildingBlocks.Files;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.Core;
+using Microsoft.Extensions.Logging;
 using SharedKernel;
 
 namespace Conversations.Application.Core;
 
-/// <summary>Checks and stores the files of a message about to be written.</summary>
-internal sealed class AttachmentWrites(IFileStorage storage)
+/// <summary>
+/// Checks and stores the files of a message about to be written. The files are the request's until its command commits:
+/// when the request ends without that, whatever the reason, they are deleted here. Nobody has to ask for it.
+/// </summary>
+internal sealed partial class AttachmentWrites(IFileStorage storage, AfterCommit afterCommit, ILogger<AttachmentWrites> logger) : IAsyncDisposable
 {
-    private readonly List<string> stored = [];
+    private readonly List<string> uncommitted = [];
 
     /// <summary>Stores all the files, or none when one of them is refused.</summary>
     public async Task<Result<AttachmentFile[]>> StoreAsync(IReadOnlyList<AttachmentUpload> uploads, CancellationToken ct)
@@ -33,33 +38,36 @@ internal sealed class AttachmentWrites(IFileStorage storage)
             accepted.Add((upload, contentType, kind));
         }
 
+        afterCommit.Add(uncommitted.Clear);
         List<AttachmentFile> files = [];
-        try
+        foreach ((AttachmentUpload upload, string contentType, AttachmentKind kind) in accepted)
         {
-            foreach ((AttachmentUpload upload, string contentType, AttachmentKind kind) in accepted)
-            {
-                string key = await storage.SaveAsync(upload.Content, contentType, ct);
-                stored.Add(key);
-                files.Add(new AttachmentFile(AttachmentRules.NameFor(upload.FileName, contentType), contentType, kind, upload.Size, key));
-            }
-        }
-        catch
-        {
-            await DiscardAsync();
-            throw;
+            string key = await storage.SaveAsync(upload.Content, contentType, ct);
+            uncommitted.Add(key);
+            files.Add(new AttachmentFile(AttachmentRules.NameFor(upload.FileName, contentType), contentType, kind, upload.Size, key));
         }
 
         return files.ToArray();
     }
 
-    /// <summary>Deletes the files stored for a message that was not written after all.</summary>
-    public async Task DiscardAsync()
+    /// <summary>The end of the request.</summary>
+    public async ValueTask DisposeAsync()
     {
-        foreach (string key in stored)
+        foreach (string key in uncommitted)
         {
-            await storage.DeleteAsync(key, CancellationToken.None);
+            try
+            {
+                await storage.DeleteAsync(key, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                LogNotDeleted(logger, ex, key);
+            }
         }
 
-        stored.Clear();
+        uncommitted.Clear();
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The file {Key} of a message that was not committed could not be deleted.")]
+    private static partial void LogNotDeleted(ILogger logger, Exception ex, string key);
 }

@@ -29,7 +29,8 @@ public sealed record ConversationMessageItem(
     IReadOnlyList<ConversationAttachment> Attachments);
 
 /// <summary>One edit, delete or hide of a message. <see cref="Action"/> is <c>Edited</c>, <c>Deleted</c> or
-/// <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text after an edit.</summary>
+/// <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text after an edit.
+/// <see cref="FileNames"/> are the names of the files it had.</summary>
 public sealed record ConversationAuditItem(
     Guid Id,
     Guid MessageId,
@@ -38,6 +39,7 @@ public sealed record ConversationAuditItem(
     DateTimeOffset At,
     string OldText,
     string? NewText,
+    IReadOnlyList<string> FileNames,
     string? Reason);
 
 /// <summary>A file sent with a message. The name is the sender's; what the file is follows from its content.</summary>
@@ -47,7 +49,8 @@ public sealed record AttachmentUpload(string FileName, long Size, Stream Content
 public sealed record AttachmentContent(Stream Content, string ContentType, string FileName);
 
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
-/// branch inbox it is in.</summary>
+/// branch inbox it is in. <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about the caller, as the
+/// participant they take part as.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -57,6 +60,8 @@ public sealed record ConversationDetails(
     string Status,
     ConversationPerson OpenedBy,
     DateTimeOffset OpenedAt,
+    bool CanHideMessages,
+    bool CanReadAudit,
     IReadOnlyList<ConversationMessageItem> Messages);
 
 /// <summary>A conversation in a list.</summary>
@@ -85,7 +90,8 @@ public sealed record GetBranchInboxQuery(Guid BranchId, int Page = 1, int PageSi
 /// nobody sets it.</summary>
 public sealed record WriteMessageCommand(Guid ConversationId, string Text, IReadOnlyList<AttachmentUpload> Files) : ICommand<ConversationMessageItem>;
 
-/// <summary>Changes the text of the caller's own message, at any time. Its files stay as they are.</summary>
+/// <summary>Changes the text of the caller's own message, at any time. Its files stay as they are. The same text changes
+/// nothing.</summary>
 public sealed record EditMessageCommand(Guid ConversationId, Guid MessageId, string Text) : ICommand<ConversationMessageItem>;
 
 /// <summary>Deletes the caller's own message, at any time: readers get a line in its place. Nothing is erased.</summary>

@@ -1,10 +1,10 @@
+using Conversations.Contracts;
+
 namespace Integration.Tests.Conversations;
 
 /// <summary>A made-up file: the first bytes of a real one of its type, padded with zeros to a size.</summary>
 internal sealed record TestFile(string Name, byte[] Content)
 {
-    private const int MB = 1024 * 1024;
-
     public static TestFile Image(int size = 64) => Of("واجب.png", TestApi.Png, size);
 
     public static TestFile Pdf(int size = 64) => Of("تقرير.pdf", "%PDF-1.7\n"u8, size);
@@ -23,7 +23,13 @@ internal sealed record TestFile(string Name, byte[] Content)
     ];
 
     /// <summary>One file of each kind, one byte over the limit of its kind.</summary>
-    public static TestFile[] OneByteTooLarge() => [Image(5 * MB + 1), Pdf(10 * MB + 1), Audio(20 * MB + 1), Video(50 * MB + 1)];
+    public static TestFile[] OneByteTooLarge() =>
+    [
+        Image((int)AttachmentLimits.ImageMaxBytes + 1),
+        Pdf((int)AttachmentLimits.PdfMaxBytes + 1),
+        Audio((int)AttachmentLimits.AudioMaxBytes + 1),
+        Video((int)AttachmentLimits.VideoMaxBytes + 1),
+    ];
 
     public static TestFile Of(string name, ReadOnlySpan<byte> start, int size = 64)
     {

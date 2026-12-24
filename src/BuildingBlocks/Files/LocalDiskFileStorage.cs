@@ -19,8 +19,18 @@ public sealed partial class LocalDiskFileStorage(string rootPath, TimeProvider t
         string path = PathFor(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        await using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await content.CopyToAsync(file, ct);
+        try
+        {
+            await using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            await content.CopyToAsync(file, ct);
+        }
+        catch
+        {
+            // Nobody gets the key of a half-written file, so nobody could delete it later.
+            File.Delete(path);
+            throw;
+        }
+
         return key;
     }
 

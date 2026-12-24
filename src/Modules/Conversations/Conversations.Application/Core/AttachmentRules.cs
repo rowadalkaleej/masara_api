@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using BuildingBlocks.Files;
 using Conversations.Contracts;
 using Conversations.Domain.Core;
@@ -37,11 +39,11 @@ internal static class AttachmentRules
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
-    /// <summary>The sender's name for the file, without a path, and ending in an extension of what the file is: a PDF
-    /// called <c>report.html</c> is saved by its readers as <c>report.html.pdf</c>.</summary>
+    /// <summary>The sender's name for the file, without a path or characters nobody sees, and ending in an extension of
+    /// what the file is: a PDF called <c>report.html</c> is saved by its readers as <c>report.html.pdf</c>.</summary>
     public static string NameFor(string fileName, string contentType)
     {
-        string name = new([.. fileName[(fileName.LastIndexOfAny(['/', '\\']) + 1)..].Where(c => !char.IsControl(c))]);
+        string name = string.Concat(fileName[(fileName.LastIndexOfAny(['/', '\\']) + 1)..].EnumerateRunes().Where(IsSeen));
         string extension = Path.GetExtension(name);
         string expected = "." + ImageContentSniffer.ExtensionFor(contentType);
         bool fits = extension.Equals(expected, StringComparison.OrdinalIgnoreCase)
@@ -58,6 +60,9 @@ internal static class AttachmentRules
 
         return (stem.Length == 0 ? "file" : stem) + extension;
     }
+
+    /// <summary>Not a control character, nor a format character: those can make a name read as another one.</summary>
+    private static bool IsSeen(Rune c) => Rune.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format);
 
     public static IRuleBuilderOptions<T, IReadOnlyList<AttachmentUpload>> WithinFileCount<T>(this IRuleBuilder<T, IReadOnlyList<AttachmentUpload>> files) =>
         files.Must(f => f.Count <= AttachmentLimits.MaxFilesPerMessage)

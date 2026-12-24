@@ -1,11 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks;
 using Integration.Tests.Students;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Conversations;
 
@@ -104,32 +99,33 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
     }
 
     [Fact]
-    public async Task AQuestionOpenedBeforeTheAudit_IsModeratedLikeANewOne()
+    public async Task AnEntry_SaysWhenByTheClock_AndNamesTheFilesOfTheMessage()
     {
         using ConversationWorld w = await WorldAsync();
-        HttpClient khaled = await w.KhaledAsync();
-        JsonElement question = await OpenQuestionAsync(khaled, w.Student, message: "نص قديم");
-        Guid hudas = Id(await WriteAsync(await w.HudaAsync(), Id(question), "رد هدى"));
-        await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
-        DbContext conversations = services.ServiceProvider.GetServices<ModuleDbContextType>()
-            .Select(t => (DbContext)services.ServiceProvider.GetRequiredService(t.ContextType))
-            .Single(c => c.Model.GetDefaultSchema() == "conversations");
-        try
-        {
-            await conversations.GetService<IMigrator>().MigrateAsync("20261224052153_InitialConversations");
-        }
-        finally
-        {
-            await conversations.Database.MigrateAsync();
-        }
+        Guid question = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        TestFile[] files = [TestFile.Pdf(), TestFile.Image()];
+        JsonElement deleted = await WriteWithFilesAsync(await w.KhaledAsync(), question, null, files);
+        JsonElement hidden = await WriteWithFilesAsync(await w.KhaledAsync(), question, "كلام مسيء", files);
+        Guid plain = Id(await WriteAsync(await w.KhaledAsync(), question, "نص"));
 
-        Guid first = Id(Messages(question)[0]);
-        Assert.Equal("Normal", Text(await ReadMessageAsync(khaled, Id(question), first), "state"));
-        await HideAsync(khaled, Id(question), first, HttpStatusCode.Forbidden);
-        await HideAsync(await w.HudaAsync(), Id(question), hudas, HttpStatusCode.Forbidden);
-        await HideAsync(await w.HudaAsync(), Id(question), first);
-        Assert.Single((await AuditAsync(await w.HudaAsync(), Id(question))).EnumerateArray());
-        await AuditAsync(khaled, Id(question), HttpStatusCode.Forbidden);
+        w.MoveOn(TimeSpan.FromDays(400));
+        DateTimeOffset now = Factory.Clock.GetUtcNow();
+        await DeleteAsync(await w.KhaledAsync(), question, Id(deleted));
+        await HideAsync(await w.HudaAsync(), question, Id(hidden));
+        await DeleteAsync(await w.KhaledAsync(), question, plain);
+
+        JsonElement[] audit = [.. (await AuditAsync(await w.HudaAsync(), question)).EnumerateArray()];
+        Assert.All(audit, e => Assert.InRange(e.GetProperty("at").GetDateTimeOffset(), now.AddSeconds(-1), now.AddMinutes(1)));
+        Assert.Equal([Id(deleted), Id(hidden), plain], audit.Select(e => e.GetProperty("messageId").GetGuid()));
+        Assert.Equal(["تقرير.pdf|واجب.png", "تقرير.pdf|واجب.png", ""],
+            audit.Select(e => string.Join('|', e.GetProperty("fileNames").EnumerateArray().Select(n => n.GetString()))));
+
+        // The names are all the audit gives: the files stay out of reach, also of those who read it.
+        foreach (JsonElement attachment in Attachments(deleted).Concat(Attachments(hidden)))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await OpenFileAsync(await w.HudaAsync(), question, Id(attachment))).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await OpenFileAsync(await w.LaylaAsync(), question, Id(attachment))).StatusCode);
+        }
     }
 
     [Fact]

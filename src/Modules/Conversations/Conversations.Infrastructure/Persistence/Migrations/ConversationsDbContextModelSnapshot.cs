@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224063430_AttachmentsChangesAndAudit";
+    public override string LastMigrationId => "20261224070108_AuditFileNames";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -297,6 +297,10 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("ConversationId")
                     .HasColumnType("uuid");
+
+                b.PrimitiveCollection<string[]>("FileNames")
+                    .IsRequired()
+                    .HasColumnType("text[]");
 
                 b.Property<Guid>("MessageId")
                     .HasColumnType("uuid");

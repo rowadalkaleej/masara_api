@@ -57,8 +57,10 @@ public sealed class HiddenMessageTests(ApiFactory factory) : ConversationTestBas
 
         foreach (HttpClient guardian in new[] { await w.KhaledAsync(), await w.HindAsync() })
         {
-            await HideAsync(guardian, id, khaleds, HttpStatusCode.Forbidden);
-            await HideAsync(guardian, id, hudas, HttpStatusCode.Forbidden);
+            foreach (Guid message in new[] { khaleds, hudas })
+            {
+                Assert.Equal("conversations.messages.hiding_not_allowed", Text(await HideAsync(guardian, id, message, HttpStatusCode.Forbidden), "code"));
+            }
         }
 
         foreach (HttpClient outsider in new[]
@@ -79,8 +81,26 @@ public sealed class HiddenMessageTests(ApiFactory factory) : ConversationTestBas
         await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.Student, new { userId = w.HudaId, link = new { relation = "Aunt", hasAccess = true } });
         JsonElement question = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
 
-        await HideAsync(await w.HudaAsync(), Id(question), Id(Messages(question)[0]), HttpStatusCode.Forbidden);
+        JsonElement refused = await HideAsync(await w.HudaAsync(), Id(question), Id(Messages(question)[0]), HttpStatusCode.Forbidden);
+        Assert.Equal("conversations.messages.hiding_not_allowed", Text(refused, "code"));
+        AssertMayModerate(await ReadConversationAsync(await w.HudaAsync(), Id(question)), false);
         await AuditAsync(await w.HudaAsync(), Id(question), HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task AConversation_SaysWhetherItsReaderHidesMessagesAndReadsTheAudit()
+    {
+        using ConversationWorld w = await WorldAsync();
+        JsonElement question = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+
+        AssertMayModerate(question, false);
+        foreach ((HttpClient reader, bool may) in new[]
+        {
+            (await w.KhaledAsync(), false), (await w.HindAsync(), false), (await w.HudaAsync(), true), (await w.LaylaAsync(), true),
+        })
+        {
+            AssertMayModerate(await ReadConversationAsync(reader, Id(question)), may);
+        }
     }
 
     [Fact]
@@ -97,7 +117,12 @@ public sealed class HiddenMessageTests(ApiFactory factory) : ConversationTestBas
         await HideAsync(await w.LaylaAsync(), question, message, HttpStatusCode.Conflict);
 
         Assert.Equal("Hidden", Text(await ReadMessageAsync(khaled, question, message), "state"));
-        Assert.Equal("كلام مسيء", await Factory.ScalarAsync<string>("select \"Text\" from conversations.messages where \"Id\" = @id", ("id", message)));
-        Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from conversations.attachments where \"MessageId\" = @id", ("id", message)));
+        await AssertStillStoredAsync(message, "كلام مسيء", TestFile.Pdf());
+    }
+
+    private static void AssertMayModerate(JsonElement conversation, bool expected)
+    {
+        Assert.Equal(expected, conversation.GetProperty("canHideMessages").GetBoolean());
+        Assert.Equal(expected, conversation.GetProperty("canReadAudit").GetBoolean());
     }
 }

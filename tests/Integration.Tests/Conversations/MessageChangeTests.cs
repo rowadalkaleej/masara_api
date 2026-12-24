@@ -92,6 +92,50 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
     }
 
     [Fact]
+    public async Task ADeletedMessage_IsKept_WithItsFiles()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid message = Id(await WriteWithFilesAsync(khaled, question, "نص خالد", [TestFile.Pdf()]));
+
+        await DeleteAsync(khaled, question, message);
+
+        await AssertStillStoredAsync(message, "نص خالد", TestFile.Pdf());
+    }
+
+    [Fact]
+    public async Task TheHeadSupervisor_EditsAndDeletesAMessageOfTheirOwn()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient layla = await w.LaylaAsync();
+        Guid question = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid message = Id(await WriteAsync(layla, question, "نص ليلى"));
+
+        await EditAsync(layla, question, message, "نص ليلى الجديد");
+        Assert.Equal("نص ليلى الجديد", Text(await ReadMessageAsync(await w.KhaledAsync(), question, message), "text"));
+
+        await DeleteAsync(layla, question, message);
+        Assert.Equal("Deleted", Text(await ReadMessageAsync(await w.KhaledAsync(), question, message), "state"));
+    }
+
+    [Fact]
+    public async Task AnEditThatChangesNothing_LeavesTheMessageAsItIs_AndNoEntry()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid message = Id(await WriteAsync(khaled, question, "نص"));
+        JsonElement before = await ReadMessageAsync(khaled, question, message);
+
+        Assert.Equal(before.GetRawText(), (await EditAsync(khaled, question, message, "  نص ")).GetRawText());
+
+        Assert.Equal(before.GetRawText(), (await ReadMessageAsync(khaled, question, message)).GetRawText());
+        Assert.Empty((await AuditAsync(await w.HudaAsync(), question)).EnumerateArray());
+        await EditAsync(await w.HindAsync(), question, message, "نص", HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
     public async Task NobodyEditsOrDeletes_AnotherPersonsMessage()
     {
         using ConversationWorld w = await WorldAsync();
@@ -115,8 +159,11 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
             await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.ReemAsync(), await w.MaryamAsync(), await w.AhmedAsync(),
         })
         {
-            await EditAsync(outsider, id, khaleds, "تغيير", HttpStatusCode.NotFound);
-            await DeleteAsync(outsider, id, khaleds, HttpStatusCode.NotFound);
+            foreach (Guid message in new[] { khaleds, hudas })
+            {
+                await EditAsync(outsider, id, message, "تغيير", HttpStatusCode.NotFound);
+                await DeleteAsync(outsider, id, message, HttpStatusCode.NotFound);
+            }
         }
 
         JsonElement[] messages = Messages(await ReadConversationAsync(await w.KhaledAsync(), id));

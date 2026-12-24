@@ -48,7 +48,12 @@ internal sealed class Conversation
             return ConversationsErrors.ReadOnly;
         }
 
-        LastMessageAt = now;
-        return Message.Create(Id, author.Id, authorId, text, files, now);
+        Result<Message> written = Message.Create(Id, author.Id, authorId, text, files, now);
+        if (written.IsSuccess)
+        {
+            LastMessageAt = now;
+        }
+
+        return written;
     }
 }

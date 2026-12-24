@@ -14,6 +14,8 @@ internal sealed class SupervisorsSource(
 {
     public string Key => ParticipantSources.Supervisors;
 
+    public string AuthorRole => "Supervisor";
+
     // The scope check keeps this in step with the branch inbox and the student's file: a closed branch, for example,
     // is out of reach of its Supervisors.
     public async Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) =>

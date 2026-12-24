@@ -8,6 +8,9 @@ internal interface IParticipantSource
 {
     string Key { get; }
 
+    /// <summary>What a message written as one of them says its author is.</summary>
+    string AuthorRole { get; }
+
     /// <summary>Whether the signed-in user is one of them, in a conversation about this student.</summary>
     Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct);
 

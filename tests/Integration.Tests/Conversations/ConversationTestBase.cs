@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using BuildingBlocks.Files;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Conversations;
 
@@ -63,6 +65,22 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     /// <summary>The message as the person reads it in the conversation.</summary>
     protected static async Task<JsonElement> ReadMessageAsync(HttpClient client, Guid id, Guid messageId) =>
         Messages(await ReadConversationAsync(client, id)).Single(m => Id(m) == messageId);
+
+    /// <summary>Asserts that the text, the file and its bytes are all still stored, although nobody can read them.</summary>
+    internal async Task AssertStillStoredAsync(Guid messageId, string text, TestFile file)
+    {
+        Assert.Equal(text, await Factory.ScalarAsync<string>("select \"Text\" from conversations.messages where \"Id\" = @id", ("id", messageId)));
+        string key = await Factory.ScalarAsync<string>("select \"StorageKey\" from conversations.attachments where \"MessageId\" = @id", ("id", messageId));
+        StoredFile? stored = await Factory.Services.GetRequiredService<IFileStorage>().OpenReadAsync(key);
+        Assert.NotNull(stored);
+        using MemoryStream bytes = new();
+        await using (stored.Content)
+        {
+            await stored.Content.CopyToAsync(bytes);
+        }
+
+        Assert.Equal(file.Content, bytes.ToArray());
+    }
 
     protected static JsonElement[] Attachments(JsonElement message) => [.. message.GetProperty("attachments").EnumerateArray()];
 

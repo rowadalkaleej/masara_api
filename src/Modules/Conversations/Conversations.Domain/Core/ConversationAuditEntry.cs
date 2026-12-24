@@ -8,9 +8,9 @@ internal enum ConversationAuditAction : short
 }
 
 /// <summary>
-/// What was done to a message: by whom, when, and the text it had. Written once and never changed or removed. This is
-/// the conversations' own store, not the shared audit log: administrators read that one, and take no part in
-/// conversations.
+/// What was done to a message: by whom, when, the text it had and the names of its files. Written once and never
+/// changed or removed. This is the conversations' own store, not the shared audit log: administrators read that one,
+/// and take no part in conversations.
 /// </summary>
 internal sealed class ConversationAuditEntry
 {
@@ -33,6 +33,10 @@ internal sealed class ConversationAuditEntry
     /// <summary>The text after an edit.</summary>
     public string? NewText { get; private set; }
 
+    /// <summary>The names of the files the message had, in their order. The names only: a file of a deleted or hidden
+    /// message is out of reach of everyone.</summary>
+    public string[] FileNames { get; private set; } = [];
+
     /// <summary>No action asks for one yet.</summary>
     public string? Reason { get; private set; }
 
@@ -47,5 +51,6 @@ internal sealed class ConversationAuditEntry
         At = now,
         OldText = message.Text,
         NewText = newText,
+        FileNames = [.. message.Attachments.OrderBy(a => a.Position).Select(a => a.FileName)],
     };
 }

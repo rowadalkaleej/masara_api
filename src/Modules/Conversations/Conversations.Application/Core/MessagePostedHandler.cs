@@ -9,7 +9,7 @@ using Students.Contracts;
 namespace Conversations.Application.Core;
 
 /// <summary>Tells the other participants about a message, each the way its row says. The people of the participant the
-/// author wrote as are not told, the author included.</summary>
+/// author wrote as are not told, the author included. Nobody is told about a message deleted or hidden by then.</summary>
 internal sealed class MessagePostedHandler(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, INotificationSender sender)
     : IIntegrationEventHandler<MessagePosted>
@@ -17,6 +17,11 @@ internal sealed class MessagePostedHandler(
     public async Task HandleAsync(MessagePosted e, CancellationToken ct)
     {
         Message message = await db.Messages.AsNoTracking().SingleAsync(m => m.Id == e.MessageId, ct);
+        if (message.IsGone)
+        {
+            return;
+        }
+
         Conversation conversation = await db.Conversations.AsNoTracking().Include(c => c.Participants).SingleAsync(c => c.Id == e.ConversationId, ct);
         if ((await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is not { } student)
         {

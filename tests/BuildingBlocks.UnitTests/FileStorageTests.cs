@@ -107,11 +107,62 @@ public sealed class FileStorageTests : IDisposable
         Assert.Null(await storage.OpenReadAsync(key));
     }
 
+    [Fact]
+    public async Task AFileThatStopsHalfway_IsNotLeftBehind()
+    {
+        LocalDiskFileStorage storage = new(root, TimeProvider.System);
+        using HalfAFile upload = new();
+
+        await Assert.ThrowsAsync<IOException>(() => storage.SaveAsync(upload, MediaContentSniffer.Mp4));
+
+        Assert.True(upload.SomeWasRead);
+        Assert.Empty(Directory.GetFiles(root, "*", SearchOption.AllDirectories));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(root))
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    /// <summary>Gives some bytes and then fails, like the upload of a sender who goes away.</summary>
+    private sealed class HalfAFile : Stream
+    {
+        public bool SomeWasRead { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (SomeWasRead)
+            {
+                throw new IOException("The sender went away.");
+            }
+
+            SomeWasRead = true;
+            return count;
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

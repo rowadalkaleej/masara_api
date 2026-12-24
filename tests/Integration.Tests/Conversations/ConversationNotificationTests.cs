@@ -106,6 +106,24 @@ public sealed class ConversationNotificationTests(ApiFactory factory) : Conversa
     }
 
     [Fact]
+    public async Task AMessageDeletedOrHiddenBeforeAnyoneIsTold_IsToldToNobody()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await Factory.ProcessOutboxAsync();
+        Assert.Single(await ToldAsync(await w.HudaAsync()));
+
+        await DeleteAsync(await w.HudaAsync(), id, Id(await WriteAsync(await w.HudaAsync(), id, "رد خاطئ")));
+        await HideAsync(await w.HudaAsync(), id, Id(await WriteAsync(await w.HindAsync(), id, "كلام مسيء")));
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Empty(await ToldAsync(await w.KhaledAsync()));
+        Assert.Empty(await ToldAsync(await w.HindAsync()));
+        Assert.Empty(MainChannel(id));
+        Assert.Single(await ToldAsync(await w.HudaAsync()));
+    }
+
+    [Fact]
     public async Task TheAuthor_IsNeverToldAboutTheirOwnMessage()
     {
         using ConversationWorld w = await WorldAsync();

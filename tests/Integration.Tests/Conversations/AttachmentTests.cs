@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Conversations.Contracts;
 using Integration.Tests.Students;
 
 namespace Integration.Tests.Conversations;
@@ -141,19 +142,20 @@ public sealed class AttachmentTests(ApiFactory factory) : ConversationTestBase(f
     }
 
     [Fact]
-    public async Task AMessage_HasAtMostFiveFiles()
+    public async Task AMessage_HasAtMostTheAllowedNumberOfFiles()
     {
         using ConversationWorld w = await WorldAsync();
         Guid question = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
 
         foreach (HttpClient author in new[] { await w.KhaledAsync(), await w.HudaAsync() })
         {
-            JsonElement refused = await WriteWithFilesAsync(author, question, "مرفقات", [.. Enumerable.Repeat(TestFile.Pdf(), 6)], HttpStatusCode.BadRequest);
+            JsonElement refused = await WriteWithFilesAsync(author, question, "مرفقات", [.. Enumerable.Repeat(TestFile.Pdf(), AttachmentLimits.MaxFilesPerMessage + 1)], HttpStatusCode.BadRequest);
             JsonElement error = Assert.Single(refused.GetProperty("errors").EnumerateArray());
             Assert.Equal("files", Text(error, "field"));
             Assert.Equal("conversations.attachments.too_many", Text(error, "code"));
 
-            Assert.Equal(5, Attachments(await WriteWithFilesAsync(author, question, "مرفقات", [.. Enumerable.Repeat(TestFile.Pdf(), 5)])).Length);
+            Assert.Equal(AttachmentLimits.MaxFilesPerMessage, Attachments(await WriteWithFilesAsync(author, question, "مرفقات",
+                [.. Enumerable.Repeat(TestFile.Pdf(), AttachmentLimits.MaxFilesPerMessage)])).Length);
         }
     }
 
@@ -170,9 +172,11 @@ public sealed class AttachmentTests(ApiFactory factory) : ConversationTestBase(f
             TestFile.Of("photo.JPEG", [0xFF, 0xD8, 0xFF, 0xE0]),
             // The same container holds sound or a film; the name settles which.
             TestFile.Video() with { Name = "voice.m4a" },
+            // Characters nobody sees, one of which turns the rest of the name around.
+            TestFile.Pdf() with { Name = "re\u202Eport\u200B\u2066.pdf\u200F" },
         ]);
 
-        Assert.Equal([("report.html.pdf", "Pdf"), ("photo.JPEG", "Image"), ("voice.m4a", "Audio")],
+        Assert.Equal([("report.html.pdf", "Pdf"), ("photo.JPEG", "Image"), ("voice.m4a", "Audio"), ("report.pdf", "Pdf")],
             Attachments(written).Select(a => (Text(a, "fileName")!, Text(a, "kind")!)));
     }
 
