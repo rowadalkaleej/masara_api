@@ -46,7 +46,8 @@ public sealed record AssignmentItem(
 
 /// <summary>Give <see cref="UserId"/> a role at a scope (BR-IAM-005). <see cref="BranchId"/> is required for a
 /// branch-level role and ignored otherwise. The caller must hold <c>identity.access.assign</c> there and every
-/// permission of the role (BR-014).</summary>
+/// permission of the role (BR-014); for the special education Supervisor role <c>identity.supervisors.appoint</c>
+/// replaces the first.</summary>
 public sealed record AssignRoleCommand(Guid UserId, Guid RoleId, Guid? BranchId) : ICommand<AssignmentItem>;
 
 public sealed record UnassignRoleCommand(Guid UserId, Guid AssignmentId) : ICommand;

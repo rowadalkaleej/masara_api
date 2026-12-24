@@ -30,6 +30,9 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] CatalogWide =
         ["catalog.definitions.review", "catalog.development.manage", "catalog.measurement.manage", "catalog.services.manage"];
 
+    private static readonly string[] CatalogViewOnly = ["catalog.view"];
+    private static readonly string[] HeadOnly = [.. CatalogWide, "identity.supervisors.appoint"];
+
     private static readonly string[] SupervisorDefaults =
     [
         "audit.view", "catalog.branch_services.view", "catalog.view", "configuration.settings.view", "education.calendar.view",
@@ -61,7 +64,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     ];
 
     [Fact]
-    public async Task BothRoles_AreSeeded_WithArabicAndEnglishNames_AndDifferOnlyInTheSharedCatalog()
+    public async Task BothRoles_AreSeeded_WithArabicAndEnglishNames_AndTheHeadAddsTheSharedCatalogAndAppointing()
     {
         using HttpClient ahmed = await AhmedAsync();
 
@@ -76,7 +79,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal("platform", head.GetProperty("level").GetString());
 
         Assert.Contains("students.students.view", Codes(supervisor));
-        Assert.Equal(CatalogWide, Codes(head).Except(Codes(supervisor)));
+        Assert.Equal(HeadOnly, Codes(head).Except(Codes(supervisor)));
         Assert.Empty(Codes(supervisor).Except(Codes(head)));
     }
 
@@ -301,7 +304,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     [Fact]
     public async Task ABranchManager_NeitherAppointsNorRemovesASupervisor_ButStillAppointsATeacher()
     {
-        // Sara holds every permission of the Supervisor role in Riyadh; appointing one is still the administrators' decision.
+        // Sara holds every permission of the Supervisor role in Riyadh; appointing one is for the Head Supervisor and the administrators.
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
@@ -327,6 +330,123 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
         Guid other = await CreateUserAsync(ahmed, "omar", "academic_coordinator", Riyadh);
         Assert.Equal(HttpStatusCode.Created, (await AssignAsync(sara, other, await Factory.RoleIdAsync("teacher"), Riyadh)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AHeadSupervisor_AppointsAndRemovesASupervisor_InAnyBranch()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        Guid student = await RegisterAsync(ahmed, Jeddah, await StudentFileTests.SaudiAsync(ahmed), "1700000061");
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+
+        // The reads of the access screen: the role, the user, the user's access.
+        JsonElement roles = await SchoolWorld.SendAsync(layla, HttpMethod.Get, "/api/v1/identity/roles?pageSize=100&status=active", null, HttpStatusCode.OK);
+        Guid supervisor = roles.GetProperty("items").EnumerateArray()
+            .Single(r => r.GetProperty("systemKey").GetString() == Supervisor).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await layla.GetAsync(TestApi.Url($"/api/v1/identity/roles/{supervisor}"))).StatusCode);
+        Assert.Equal([mohamedId], await FoundAsync(layla, ApiFactory.Mohamed));
+        await SchoolWorld.SendAsync(layla, HttpMethod.Get, $"/api/v1/identity/users/{mohamedId}/access", null, HttpStatusCode.OK);
+
+        foreach (Guid branch in new[] { Riyadh, Jeddah })
+        {
+            HttpResponseMessage given = await AssignAsync(layla, mohamedId, supervisor, branch);
+            Assert.Equal(HttpStatusCode.Created, given.StatusCode);
+            Guid assignment = (await given.ReadAsync<JsonElement>()).GetProperty("id").GetGuid();
+            Assert.Equal(branch == Jeddah, await CanActAsync(mohamedId, student));
+
+            HttpResponseMessage removed = await layla.DeleteAsync(TestApi.Url($"/api/v1/identity/users/{mohamedId}/access/{assignment}"));
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+            Assert.False(await CanActAsync(mohamedId, student));
+        }
+    }
+
+    [Theory]
+    [InlineData(HeadSupervisor, false)]
+    [InlineData("company_admin", false)]
+    [InlineData("teacher", true)]
+    [InlineData("specialist", true)]
+    public async Task AHeadSupervisor_NeitherGivesNorRemovesAnyOtherRole(string roleKey, bool inBranch)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        Guid omar = await CreateUserAsync(ahmed, "omar", "academic_coordinator", Riyadh);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        Guid role = await Factory.RoleIdAsync(roleKey);
+
+        Assert.Equal(ExceedsScope, await (await AssignAsync(layla, omar, role, inBranch ? Riyadh : null)).CodeAsync());
+
+        HttpResponseMessage given = await AssignAsync(ahmed, omar, role, inBranch ? Riyadh : null);
+        Assert.Equal(HttpStatusCode.Created, given.StatusCode);
+        Guid assignment = (await given.ReadAsync<JsonElement>()).GetProperty("id").GetGuid();
+        Assert.Equal(ExceedsScope, await (await layla.DeleteAsync(TestApi.Url($"/api/v1/identity/users/{omar}/access/{assignment}"))).CodeAsync());
+    }
+
+    [Fact]
+    public async Task AHeadSupervisor_GivesNoRoleWhosePermissionsTheyHappenToHold()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        Guid viewer = (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
+            new { nameAr = "مطلع", nameEn = "Viewer", level = "branch", permissions = CatalogViewOnly }, HttpStatusCode.Created))
+            .GetProperty("id").GetGuid();
+
+        HttpResponseMessage refused = await AssignAsync(layla, await Factory.UserIdAsync(ApiFactory.Mohamed), viewer, Riyadh);
+
+        Assert.Equal(ExceedsScope, await refused.CodeAsync());
+    }
+
+    [Fact]
+    public async Task AHeadSupervisor_FindsTheStaff_AndNeitherParentsNorProfiles_AndAdministersNoAccount()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        await RegisterAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1700000071");
+        Guid parent = await Factory.ScalarAsync<Guid>("""
+            select a."UserId" from identity.user_role_assignments a join identity.roles r on r."Id" = a."RoleId" where r."SystemKey" = 'parent' limit 1
+            """);
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        const string users = "/api/v1/identity/users";
+
+        Guid[] found = await FoundAsync(layla, "");
+        Assert.Contains(mohamedId, found);
+        Assert.DoesNotContain(parent, found);
+        Assert.Contains(parent, await FoundAsync(ahmed, ""));
+        Assert.Equal(HttpStatusCode.NotFound, (await layla.GetAsync(TestApi.Url($"{users}/{parent}/access"))).StatusCode);
+
+        foreach (string closed in new[] { $"{users}/{mohamedId}", $"{users}/{mohamedId}/history", $"{users}/{mohamedId}/sessions", "/api/v1/identity/permissions" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await layla.GetAsync(TestApi.Url(closed))).StatusCode);
+        }
+
+        foreach (string action in new[] { "", $"/{mohamedId}/reset-password", $"/{mohamedId}/deactivate", $"/{mohamedId}/revoke-access" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await layla.PostAsJsonAsync(TestApi.Url(users + action), new { })).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await layla.PutAsJsonAsync(TestApi.Url($"{users}/{mohamedId}"), new { })).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnExistingHeadSupervisorRole_GainsAppointingOnce_AndAnAdministratorMayTakeItAway()
+    {
+        const string appoint = "identity.supervisors.appoint";
+        Guid head = await Factory.RoleIdAsync(HeadSupervisor);
+        const string dropPermission = "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @p";
+
+        // A database from the release before: never granted.
+        await Factory.ExecuteAsync(dropPermission, ("r", head), ("p", appoint));
+        await Factory.ExecuteAsync(
+            "delete from identity.system_role_default_grants where \"RoleId\" = @r and \"PermissionCode\" = @p", ("r", head), ("p", appoint));
+        await Factory.SeedAsync();
+        Assert.Contains(appoint, await PermissionsOfAsync(head));
+
+        await Factory.ExecuteAsync(dropPermission, ("r", head), ("p", appoint));
+        await Factory.SeedAsync();
+        Assert.DoesNotContain(appoint, await PermissionsOfAsync(head));
     }
 
     [Fact]
@@ -360,7 +480,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Guid oldRole = await Factory.RoleIdAsync(HeadSupervisor);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
         string[] before = await PermissionsOfAsync(oldRole);
-        Assert.Equal(Sorted([.. SupervisorDefaults, .. CatalogWide]), before);
+        Assert.Equal(Sorted([.. SupervisorDefaults, .. HeadOnly]), before);
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
         DbContext identity = IdentityContext(services.ServiceProvider);
         try
@@ -402,6 +522,12 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         JsonElement scope = await ScopeAsync(mohamed);
         Assert.Equal(someoneHoldsIt, scope.GetProperty("isHeadSupervisor").GetBoolean());
         Assert.Empty(BranchCodes(scope));
+    }
+
+    private static async Task<Guid[]> FoundAsync(HttpClient client, string search)
+    {
+        JsonElement page = await SchoolWorld.SendAsync(client, HttpMethod.Get, $"/api/v1/identity/users?pageSize=100&search={search}", null, HttpStatusCode.OK);
+        return [.. page.GetProperty("items").EnumerateArray().Select(u => u.GetProperty("id").GetGuid())];
     }
 
     private static DbContext IdentityContext(IServiceProvider services) =>
