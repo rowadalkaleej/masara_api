@@ -61,6 +61,9 @@ public static class NotificationTemplateKeys
     /// <summary>A message in a conversation, for the people in it other than its author.</summary>
     public const string ConversationMessagePosted = "conversations.message_posted";
 
+    /// <summary>To the Supervisors of a branch, also on the main channel: a conversation waits for them too long.</summary>
+    public const string ConversationOverdue = "conversations.overdue";
+
     // To staff, in the app only.
     public const string ReferralSubmitted = "diagnosis.referral_submitted";
     public const string ReferralAccepted = "diagnosis.referral_accepted";
@@ -72,7 +75,7 @@ public static class NotificationTemplateKeys
     public static IReadOnlyList<string> All { get; } =
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
-        TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted,
+        TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue,
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, EducationalDiagnosisStarted,
     ];
 }

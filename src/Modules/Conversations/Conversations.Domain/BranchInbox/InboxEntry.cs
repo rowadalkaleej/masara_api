@@ -12,6 +12,9 @@ internal enum ConversationStatus : short
 {
     WaitingForSupervisor = 1,
     WaitingForGuardian = 2,
+
+    /// <summary>The topic is finished. Everyone who takes part still reads it.</summary>
+    Closed = 3,
 }
 
 /// <summary>
@@ -20,6 +23,9 @@ internal enum ConversationStatus : short
 /// </summary>
 internal sealed class InboxEntry
 {
+    /// <summary>How long a conversation waits for a guardian before it closes by itself. Fixed: no setting changes it.</summary>
+    public static readonly TimeSpan ClosesAfter = TimeSpan.FromDays(14);
+
     private InboxEntry()
     {
     }
@@ -28,15 +34,72 @@ internal sealed class InboxEntry
     public ConversationKind Kind { get; private set; }
     public ConversationStatus Status { get; private set; }
 
+    /// <summary>For a Supervisor it waits since the first message of a guardian that is not answered yet: what guardians add
+    /// does not start the time again. For a guardian it waits since the last message of a Supervisor. Says nothing once it
+    /// is closed.</summary>
+    public DateTimeOffset WaitingSince { get; private set; }
+
+    /// <summary>Whether the Supervisors have been told that it is overdue, which they are once for each time it waits for them.
+    /// It does not say whether it is overdue now: that follows from the response time and the calendar of the branch.</summary>
+    public bool IsOverdueTold { get; private set; }
+
     public static InboxEntry Create(Conversation conversation, ConversationKind kind, Participant firstAuthor)
     {
         InboxEntry entry = new() { ConversationId = conversation.Id, Kind = kind };
-        entry.MessageWritten(firstAuthor);
+        entry.MessageWritten(firstAuthor, conversation.LastMessageAt);
         return entry;
     }
 
-    /// <summary>The status rule: a message by one side leaves the conversation waiting for the other.</summary>
-    public void MessageWritten(Participant author) => Status = author.Source == ParticipantSources.Supervisors
-        ? ConversationStatus.WaitingForGuardian
-        : ConversationStatus.WaitingForSupervisor;
+    /// <summary>Whether someone who takes part as <paramref name="caller"/> may close a conversation: the Supervisors may.</summary>
+    public static bool MayBeClosedBy(Participant caller) => caller.Source == ParticipantSources.Supervisors;
+
+    /// <summary>The status rule: a message by a guardian or a Supervisor leaves the conversation waiting for the other. A closed
+    /// conversation is opened again by a guardian only: what a Supervisor adds to it leaves it closed. A message by anyone else
+    /// is no question and no answer, and changes nothing.</summary>
+    public void MessageWritten(Participant author, DateTimeOffset at)
+    {
+        if (author.Source == ParticipantSources.Guardians && Status != ConversationStatus.WaitingForSupervisor)
+        {
+            Wait(ConversationStatus.WaitingForSupervisor, at);
+        }
+        else if (author.Source == ParticipantSources.Supervisors && Status != ConversationStatus.Closed)
+        {
+            Wait(ConversationStatus.WaitingForGuardian, at);
+        }
+    }
+
+    public void Close()
+    {
+        Status = ConversationStatus.Closed;
+        IsOverdueTold = false;
+    }
+
+    /// <summary>Notes that the Supervisors are told that it is overdue, having waited since <paramref name="waitingSince"/>.
+    /// False when they were told before, or when it no longer waits for them since then.</summary>
+    public bool TryMarkOverdueTold(DateTimeOffset waitingSince)
+    {
+        if (Status != ConversationStatus.WaitingForSupervisor || WaitingSince != waitingSince || IsOverdueTold)
+        {
+            return false;
+        }
+
+        IsOverdueTold = true;
+        return true;
+    }
+
+    /// <summary>Closes it when no guardian has answered for <see cref="ClosesAfter"/>. What waits for a Supervisor stays open.</summary>
+    public void CloseIfUnanswered(DateTimeOffset now)
+    {
+        if (Status == ConversationStatus.WaitingForGuardian && now - WaitingSince >= ClosesAfter)
+        {
+            Close();
+        }
+    }
+
+    private void Wait(ConversationStatus status, DateTimeOffset since)
+    {
+        Status = status;
+        WaitingSince = since;
+        IsOverdueTold = false;
+    }
 }

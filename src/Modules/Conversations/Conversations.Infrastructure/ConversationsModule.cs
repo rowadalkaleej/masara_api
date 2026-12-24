@@ -1,5 +1,6 @@
 using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Conversations.Contracts;
@@ -43,6 +44,13 @@ internal sealed class ConversationsModule : IModule
             .AddClasses(classes => classes.AssignableTo<IHostedService>(), publicOnly: false)
             .As<IHostedService>()
             .WithSingletonLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
+            .As<IPeriodicJob>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<IOverdueConversations>(), publicOnly: false)
+            .As<IOverdueConversations>()
+            .WithScopedLifetime());
         services.AddModuleIntegrationEvents<ConversationsDbContext>(application);
 
         return services;

@@ -4,6 +4,10 @@ namespace Education.Contracts;
 public interface IBranchCalendar
 {
     Task<BranchCalendarDay> GetDayAsync(Guid branchId, DateOnly date, CancellationToken ct = default);
+
+    /// <summary>Every date from <paramref name="from"/> to <paramref name="to"/>, both included, in order. The number of dates
+    /// does not change the number of queries.</summary>
+    Task<IReadOnlyList<BranchCalendarDay>> GetDaysAsync(Guid branchId, DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
 /// <summary>One date in a branch.</summary>

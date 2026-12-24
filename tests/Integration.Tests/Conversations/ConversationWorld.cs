@@ -161,6 +161,14 @@ internal sealed class ConversationWorld : IDisposable
         factory.Clock.Advance(by);
     }
 
+    /// <summary>Moves the clock on to the next time it is this hour of this day in Riyadh (see <see cref="MoveOn"/>).</summary>
+    public void MoveTo(DayOfWeek day, int hour)
+    {
+        DateTimeOffset now = factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3));
+        DateTimeOffset then = new(now.Date.AddDays(day - now.DayOfWeek).AddHours(hour), now.Offset);
+        MoveOn((then > now ? then : then.AddDays(7)) - now);
+    }
+
     public void Dispose()
     {
         foreach (HttpClient client in signedIn.Values)

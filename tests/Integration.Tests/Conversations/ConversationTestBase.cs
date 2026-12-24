@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Files;
+using BuildingBlocks.Jobs;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
 using Microsoft.Extensions.DependencyInjection;
@@ -91,11 +92,30 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     protected static async Task<JsonElement[]> BranchInboxAsync(HttpClient client, Guid branchId) =>
         Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/branches/{branchId}/inbox", null, HttpStatusCode.OK));
 
+    protected static Task<JsonElement> CloseAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/close", null, expected);
+
+    /// <summary>What the host does for the branch inboxes every few minutes: background loops are off in tests.</summary>
+    protected Task RunInboxJobAsync() => RunInboxJobAsync(Factory.Services);
+
+    protected static async Task RunInboxJobAsync(IServiceProvider host)
+    {
+        await using AsyncServiceScope scope = host.CreateAsyncScope();
+        await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "conversations.branch-inbox").RunAsync(CancellationToken.None);
+    }
+
+    protected static Task<JsonElement> ReadResponseTimeAsync(HttpClient client, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/response-time", null, expected);
+
+    /// <summary>Sets the response time of the school; null leaves it empty.</summary>
+    protected static Task<JsonElement> SetResponseTimeAsync(HttpClient client, object? workingDays, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Conversations}/response-time", new { workingDays }, expected);
+
     /// <summary>The conversation notifications in the person's own in-app list, newest first.</summary>
-    protected static async Task<JsonElement[]> ToldAsync(HttpClient client)
+    protected static async Task<JsonElement[]> ToldAsync(HttpClient client, string templateKey = MessagePosted)
     {
         JsonElement mine = await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?pageSize=100", null, HttpStatusCode.OK);
-        return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == MessagePosted)];
+        return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == templateKey)];
     }
 
     protected static Guid Id(JsonElement element) => element.GetProperty("id").GetGuid();

@@ -29,6 +29,9 @@ public static class LiveEventNames
     /// <summary><see cref="LiveStatusChanged"/></summary>
     public const string StatusChanged = "statusChanged";
 
+    /// <summary><see cref="LiveConversationOverdue"/></summary>
+    public const string ConversationOverdue = "conversationOverdue";
+
     /// <summary><see cref="LiveTyping"/></summary>
     public const string Typing = "typing";
 
@@ -68,8 +71,14 @@ public sealed record LiveMessageChanged(Guid ConversationId, Guid MessageId, str
 public sealed record LiveConversationOpened(Guid ConversationId, Guid MessageId, string Status, DateTimeOffset LastMessageAt);
 
 /// <summary>Two changes made close together may arrive in the wrong order. Clients compare <see cref="LastMessageAt"/> and
-/// leave out an event that is older than what they show; the truth is what reading the conversation gives.</summary>
+/// leave out an event that is older than what they show; closing keeps the time of the last message. The truth is what reading
+/// the conversation gives.</summary>
 public sealed record LiveStatusChanged(Guid ConversationId, string Status, DateTimeOffset LastMessageAt);
+
+/// <summary>The conversation became overdue: for the Supervisors only, once for each time it waits for them. The mark ends when
+/// the status changes. A change of the response time or of the branch's calendar is not told: the truth is what reading the
+/// inbox gives.</summary>
+public sealed record LiveConversationOverdue(Guid ConversationId);
 
 /// <summary>Somebody on the other side is writing, for <see cref="ForSeconds"/> unless it is said again; 0 when they stopped.
 /// <see cref="Role"/> is <c>Guardian</c> or <c>Supervisor</c>. Who it is, is there only when the reader may know: a guardian

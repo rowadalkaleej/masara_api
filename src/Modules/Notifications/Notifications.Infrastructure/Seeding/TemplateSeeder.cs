@@ -51,6 +51,14 @@ internal static class TemplateSeeder
             Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
                 "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
         },
+        new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
+            "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مدة الرد: {title}.",
+            "A conversation about {student} has waited for your answer longer than the response time: {title}.")
+        {
+            // Outside the app: only that a conversation waits, and where to answer it.
+            Outside = new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
+                "محادثة بخصوص الطالب {student} تنتظر ردكم. للرد عليها: {link}", "A conversation about {student} waits for your answer. Answer it here: {link}"),
+        },
         new(NotificationTemplateKeys.ReferralSubmitted, "إحالة جديدة", "New referral",
             "أُرسلت إحالة للطالب {student} وهي بانتظار قراركم.", "A referral was sent for {student} and waits for your decision.") { InAppOnly = true },
         new(NotificationTemplateKeys.ReferralAccepted, "قبول الإحالة", "Referral accepted",
