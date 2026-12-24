@@ -104,10 +104,16 @@ internal static class AccessQueries
             a.ScopeId, a.AssignedAt);
 
     /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there,
-    /// markers aside (a branch manager appoints teachers without being one).</summary>
+    /// markers aside (a branch manager appoints teachers without being one). The special education supervisor roles
+    /// also need the assign permission organization-wide.</summary>
     public static async Task<bool> MayDelegateAsync(
         ScopeContext scope, PermissionCatalog catalog, Role role, ScopeType scopeType, Guid? scopeId, CancellationToken ct)
     {
+        if (role.IsSpecialEducationSupervisor && !await scope.HoldsOrganizationWideAsync(IdentityPermissions.AccessAssign, ct))
+        {
+            return false;
+        }
+
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(scopeType, scopeType == ScopeType.Branch ? scopeId : null, ct);
         return held.Contains(IdentityPermissions.AccessAssign) && role.PermissionCodes.All(c => held.Contains(c) || catalog.IsMarker(c));
     }

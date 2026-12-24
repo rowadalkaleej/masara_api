@@ -24,6 +24,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private const string HeadSupervisor = "special_education_supervisor";
     private const string Students = "/api/v1/students";
     private const string Scope = "/api/v1/identity/me/special-education-scope";
+    private const string ExceedsScope = "identity.delegation.exceeds_scope";
 
     /// <summary>The catalog is shared by the whole organization, so a branch role may not change it.</summary>
     private static readonly string[] CatalogWide =
@@ -298,22 +299,51 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     }
 
     [Fact]
-    public async Task ABranchManager_AppointsSupervisorsInTheirOwnBranchOnly_AndNoHeadSupervisor()
+    public async Task ABranchManager_NeitherAppointsNorRemovesASupervisor_ButStillAppointsATeacher()
     {
-        // The usual delegation rule (BR-014): Sara holds every permission of the Supervisor role in Riyadh.
+        // Sara holds every permission of the Supervisor role in Riyadh; appointing one is still the administrators' decision.
+        using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
         Guid supervisor = await Factory.RoleIdAsync(Supervisor);
+        Guid headSupervisor = await Factory.RoleIdAsync(HeadSupervisor);
 
-        HttpResponseMessage elsewhere = await AssignAsync(sara, mohamedId, supervisor, Jeddah);
-        HttpResponseMessage head = await AssignAsync(sara, mohamedId, await Factory.RoleIdAsync(HeadSupervisor), null);
-        HttpResponseMessage own = await AssignAsync(sara, mohamedId, supervisor, Riyadh);
+        Assert.Equal(ExceedsScope, await (await AssignAsync(sara, mohamedId, supervisor, Riyadh)).CodeAsync());
+        Assert.Equal(ExceedsScope, await (await AssignAsync(sara, mohamedId, supervisor, Jeddah)).CodeAsync());
+        Assert.Equal(ExceedsScope, await (await AssignAsync(sara, mohamedId, headSupervisor, null)).CodeAsync());
 
-        Assert.Equal("identity.delegation.exceeds_scope", await elsewhere.CodeAsync());
-        Assert.Equal("identity.delegation.exceeds_scope", await head.CodeAsync());
-        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        foreach ((Guid role, Guid? branch) in new[] { (supervisor, (Guid?)Riyadh), (headSupervisor, null) })
+        {
+            HttpResponseMessage given = await AssignAsync(ahmed, mohamedId, role, branch);
+            Assert.Equal(HttpStatusCode.Created, given.StatusCode);
+            Guid assignment = (await given.ReadAsync<JsonElement>()).GetProperty("id").GetGuid();
+            HttpResponseMessage removed = await sara.DeleteAsync(TestApi.Url($"/api/v1/identity/users/{mohamedId}/access/{assignment}"));
+            Assert.Equal(ExceedsScope, await removed.CodeAsync());
+        }
+
+        JsonElement scope = await ScopeAsync(await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword));
+        Assert.True(scope.GetProperty("isHeadSupervisor").GetBoolean());
+        Assert.Equal(["RUH"], BranchCodes(scope));
+
+        Guid other = await CreateUserAsync(ahmed, "omar", "academic_coordinator", Riyadh);
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(sara, other, await Factory.RoleIdAsync("teacher"), Riyadh)).StatusCode);
     }
 
+    [Fact]
+    public async Task ABranchManager_DoesNotCreateAUserWhoIsASupervisor()
+    {
+        using HttpClient sara = await SaraAsync();
+
+        HttpResponseMessage refused = await sara.PostAsJsonAsync(TestApi.Url("/api/v1/identity/users"), new
+        {
+            fullName = "huda",
+            email = "huda@masara.test",
+            assignments = new[] { new { roleId = await Factory.RoleIdAsync(Supervisor), branchId = Riyadh } },
+            sendInvitation = false,
+        });
+
+        Assert.Equal(ExceedsScope, await refused.CodeAsync());
+    }
     [Fact]
     public async Task TheScope_NeedsASignedInUser()
     {

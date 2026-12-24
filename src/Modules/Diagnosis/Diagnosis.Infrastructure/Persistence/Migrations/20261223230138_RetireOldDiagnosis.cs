@@ -7,7 +7,9 @@ namespace Diagnosis.Infrastructure.Persistence.Migrations;
 /// <summary>
 /// The first Diagnosis design is replaced, not migrated (masara_docs issue 57): its migrations are gone from the
 /// module, and this one drops every table they created. A database that ran them loses the tables; a new one never
-/// had them, so each drop is <c>IF EXISTS</c>. Both end with an empty <c>diagnosis</c> schema.
+/// had them, so each drop is <c>IF EXISTS</c>. Both end with an empty <c>diagnosis</c> schema, except that a database
+/// that had the attachments table keeps their storage keys in <c>retired_files</c> until <c>RetiredFilesJob</c> has
+/// deleted the files. That table is not in the model: the job drops it, and a new database never has it.
 /// </summary>
 internal partial class _20261223230138_RetireOldDiagnosis : Migration
 {
@@ -15,6 +17,16 @@ internal partial class _20261223230138_RetireOldDiagnosis : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.EnsureSchema(name: "diagnosis");
+
+        migrationBuilder.Sql("""
+            DO $$
+            BEGIN
+                IF to_regclass('diagnosis.student_diagnosis_attachments') IS NOT NULL THEN
+                    CREATE TABLE diagnosis.retired_files AS
+                        SELECT DISTINCT "StorageKey" FROM diagnosis.student_diagnosis_attachments;
+                END IF;
+            END $$;
+            """);
 
         // One statement, so the foreign keys between these tables do not dictate an order. No CASCADE: nothing
         // outside the list refers to them, and the migration should fail rather than drop something unexpected.

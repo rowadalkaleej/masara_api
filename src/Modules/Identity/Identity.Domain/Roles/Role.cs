@@ -55,6 +55,11 @@ internal sealed class Role : IAuditable
     /// <summary>Given and removed only by the Students module (students plan): never on the access screens.</summary>
     public bool IsSystemManaged => SystemKey == SystemRoleKeys.Parent;
 
+    /// <summary>Given and removed only by whoever may assign roles organization-wide (owner's decision, masara_docs
+    /// issue 56): a Branch Manager does not appoint supervisors, not even in their own branch.</summary>
+    public bool IsSpecialEducationSupervisor =>
+        SystemKey is SystemRoleKeys.HeadSpecialEducationSupervisor or SystemRoleKeys.SpecialEducationSupervisor;
+
     public static string Normalize(string nameEn) => nameEn.Trim().ToUpperInvariant();
 
     public static Role CreateSystem(string key, string nameAr, string nameEn, ScopeType level, DateTimeOffset now) => new()
