@@ -39,15 +39,19 @@ internal sealed class CatalogModule : IModule
     /// <summary>After Organization and Identity.</summary>
     public int SeedOrder => 20;
 
-    /// <summary>The starter definitions (D9), once, when <c>Seed:CatalogStarter</c> is true.</summary>
+    /// <summary>The rating meanings, once, always: nobody can add them by hand. The starter definitions (D9), once, when
+    /// <c>Seed:CatalogStarter</c> is true.</summary>
     public async Task SeedAsync(IServiceProvider services, CancellationToken ct = default)
     {
+        await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
+            SkillCatalogSeed.RatingMeanings, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+
         if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:CatalogStarter"], out bool enabled) || !enabled)
         {
             return;
         }
 
         await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
-            [.. CatalogStarterSeed.Items, .. MedicalCatalogSeed.Items], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+            [.. CatalogStarterSeed.Items, .. MedicalCatalogSeed.Items, .. SkillCatalogSeed.Items], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
     }
 }

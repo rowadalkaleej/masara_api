@@ -16,7 +16,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224043537_RemoveEvaluationMetricSeed";
+    public override string LastMigrationId => "20261224215254_StandardSet";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -422,6 +422,22 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("branch_services", "catalog");
             });
 
+        modelBuilder.Entity("Catalog.Domain.StandardSet.StandardSetEntry", b =>
+            {
+                b.Property<Guid>("DefinitionId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("DefinitionId");
+
+                b.ToTable("standard_set_entries", "catalog");
+            });
+
         modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionRevision", b =>
             {
                 b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
@@ -437,6 +453,15 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Catalog.Domain.StandardSet.StandardSetEntry", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithOne()
+                    .HasForeignKey("Catalog.Domain.StandardSet.StandardSetEntry", "DefinitionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

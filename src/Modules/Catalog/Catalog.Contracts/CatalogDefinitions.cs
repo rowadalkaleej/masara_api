@@ -30,6 +30,10 @@ public sealed class CatalogDefinitions
     // The special education catalog (masara_docs issue 48).
     public const string MedicalCategory = "catalog.medical_category";
     public const string MedicalDiagnosis = "catalog.medical_diagnosis";
+    public const string Discipline = "catalog.discipline";
+    public const string SkillArea = "catalog.skill_area";
+    public const string SkillItem = "catalog.skill_item";
+    public const string RatingMeaning = "catalog.rating_meaning";
 
     // Education types referenced by skills. Kept as literals: Catalog does not reference Education.
     public const string EducationSubject = "education.subject";
@@ -50,6 +54,22 @@ public sealed class CatalogDefinitions
     public static IReadOnlyList<string> DeliveryMethods { get; } = ["Individual", "Group", "Both"];
     public static IReadOnlyList<string> PeriodUnits { get; } = ["Weeks", "Months", "Years"];
 
+    /// <summary>How a skill item is measured: rated 0 to 10, a number with a unit, a target and a direction, or yes or no.</summary>
+    public static IReadOnlyList<string> SkillItemTypes { get; } = ["Rating", QuantityType, "YesNo"];
+
+    public const string QuantityType = "Quantity";
+    public static IReadOnlyList<string> Directions { get; } = ["HigherIsBetter", "LowerIsBetter"];
+
+    /// <summary>The scale of a rated skill item. The rating meanings cover it without a gap.</summary>
+    public const int LowestRating = 0;
+    public const int HighestRating = 10;
+
+    /// <summary>The entry kinds that can be in the standard set, in the order of its page. A new kind is added here.</summary>
+    public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem];
+
+    /// <summary>A sanity limit on a skill item's ages (100 years), not a rule about whom the school serves.</summary>
+    private const int MaxAgeMonths = 1200;
+
     /// <summary>Scale level codes reserved for result states, never levels (v2:BR-018, FR-SEC-091).</summary>
     public static IReadOnlyList<string> ReservedLevelCodes { get; } = ["NOT_ASSESSED", "NA"];
 
@@ -57,7 +77,8 @@ public sealed class CatalogDefinitions
     [
         Spec(SupportLevel, "support-levels", CatalogPermissions.MeasurementManage) with { Ordered = true },
         Spec(Specialization, "specializations", CatalogPermissions.ServicesManage),
-        Spec(Domain, "domains", CatalogPermissions.DevelopmentManage) with
+        // Skill areas and goals sit under the domains, so only the special education catalog's maintainer edits them.
+        Spec(Domain, "domains", CatalogPermissions.SpecialEducationManage) with
         {
             Ordered = true,
             Attributes = [AttributeSpec.Localized("scope")],
@@ -183,6 +204,27 @@ public sealed class CatalogDefinitions
                 AttributeSpec.Bool("usesSeverity"),
             ],
             Links = [LinkSpec.To("requiredSpecializations", Specialization)],
+        },
+        SpecialEducation(Discipline, "disciplines"),
+        SpecialEducation(SkillArea, "skill-areas") with { ParentTypes = [Domain], ParentRequired = true },
+        SpecialEducation(SkillItem, "skill-items") with
+        {
+            ParentTypes = [SkillArea], ParentRequired = true,
+            Attributes =
+            [
+                AttributeSpec.OneOf("type", SkillItemTypes, required: true),
+                AttributeSpec.Ref("discipline", Discipline, required: true),
+                AttributeSpec.Localized("unit", maxLength: 50),
+                new AttributeSpec("target", AttributeKind.DecimalNumber) { Min = 0 },
+                AttributeSpec.OneOf("direction", Directions),
+                AttributeSpec.Whole("ageFromMonths", 0, MaxAgeMonths),
+                AttributeSpec.Whole("ageToMonths", 0, MaxAgeMonths),
+            ],
+            FilterAttributes = ["type", "discipline"],
+        },
+        SpecialEducation(RatingMeaning, "rating-meanings") with
+        {
+            Attributes = [AttributeSpec.Whole("from", LowestRating, HighestRating), AttributeSpec.Whole("to", LowestRating, HighestRating)],
         },
     ]);
 
