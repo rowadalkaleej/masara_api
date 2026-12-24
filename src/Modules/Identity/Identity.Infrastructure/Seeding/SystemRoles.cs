@@ -40,6 +40,9 @@ internal static class SystemRoles
     private const string IdNumberChange = "students.id_number.change";
     private const string MyChildrenView = "students.my_children.view";
 
+    // Diagnosis (masara_docs issue 70). The Branch Manager sends them too; administrators do not (issue 112).
+    private const string ReferralsSend = "diagnosis.referrals.send";
+
     // What a branch's schedule needs: the two supervisor roles only.
     private const string BranchCalendarManage = "education.branch_calendar.manage";
     private const string RoomsManage = "iep.rooms.manage";
@@ -51,13 +54,13 @@ internal static class SystemRoles
     private static readonly string[] SupervisorDefaults =
     [
         OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
-        CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView,
+        CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView, ReferralsSend,
         BranchCalendarManage, RoomsManage, AbsencesManage,
     ];
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);
 
-    /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level that is not supervisor-only", and those
+    /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level that is not withheld from administrators", and those
     /// roles are re-synced when the catalog grows.</summary>
     public static readonly IReadOnlyList<Definition> All =
     [
@@ -75,13 +78,13 @@ internal static class SystemRoles
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
             StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
-            ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange,
+            ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange, ReferralsSend,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
-                StudentsViewAssigned, ScoresEnterAssigned]),
+                StudentsViewAssigned, ScoresEnterAssigned, ReferralsSend]),
         new(SystemRoleKeys.Specialist, "أخصائي", "Specialist", ScopeType.Branch,
-            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView]),
+            [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, StudentsView, RelationsView, ReferralsSend]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
             [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView,
                 StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage]),
@@ -104,7 +107,7 @@ internal static class SystemRoles
         new(SystemRoleKeys.HeadSpecialEducationSupervisor, "المشرف العام للتربية الخاصة", "Head Special Education Supervisor", ScopeType.Platform,
         [
             .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
-            "catalog.services.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
+            "catalog.services.manage", "catalog.special_education.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
         ]),
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
             SupervisorDefaults),
