@@ -33,11 +33,17 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] CatalogViewOnly = ["catalog.view"];
     private static readonly string[] HeadOnly = [.. CatalogWide, "identity.supervisors.appoint"];
 
-    /// <summary>The Head Supervisor's catalog, and the referrals that the school's staff send.</summary>
-    private static readonly string[] NotForAdministrators = ["catalog.special_education.manage", "diagnosis.referrals.send"];
+    /// <summary>The branch scheduling settings belong to the supervisors: no other role holds them, administrators included.</summary>
+    private static readonly string[] SupervisorsOnly =
+        ["education.branch_calendar.manage", "iep.absences.manage", "iep.rooms.manage"];
+
+    /// <summary>What the supervisors hold alone, the Head Supervisor's catalog, and the referrals that the school's staff send.</summary>
+    private static readonly string[] NotForAdministrators =
+        [.. SupervisorsOnly, "catalog.special_education.manage", "diagnosis.referrals.send"];
 
     private static readonly string[] SupervisorDefaults =
     [
+        .. SupervisorsOnly,
         "audit.view", "catalog.branch_services.view", "catalog.view", "configuration.settings.view", "diagnosis.referrals.send", "education.calendar.view",
         "education.groups.view", "education.structure.view", "organization.branches.view", "students.students.view",
     ];

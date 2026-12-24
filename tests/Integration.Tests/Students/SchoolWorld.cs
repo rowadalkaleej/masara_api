@@ -36,6 +36,40 @@ internal sealed record SchoolWorld(
         return await factory.SignInAsync("noura@demo.masara.local", fresh, branchId);
     }
 
+    // ---------------------------------------------------------------- branch calendar settings and Rooms
+
+    public static string CalendarSettings(Guid branch) => $"{Api}/branches/{branch}/calendar-settings";
+
+    public static string DaysOff(Guid branch) => $"{Api}/branches/{branch}/days-off";
+
+    public static string Rooms(Guid branch) => $"/api/v1/iep/branches/{branch}/rooms";
+
+    public static string Absences(Guid branch) => $"/api/v1/iep/branches/{branch}/absences";
+
+    /// <summary>The one action for a Day off (whole branch) and an absence (a teacher).</summary>
+    public static string TimeOff(Guid branch) => $"/api/v1/branches/{branch}/time-off";
+
+    public static Task<JsonElement> SetSchoolDaysAsync(HttpClient supervisor, Guid branch, params string[] days) =>
+        SendAsync(supervisor, HttpMethod.Put, $"{CalendarSettings(branch)}/school-days", new { days }, HttpStatusCode.OK);
+
+    public static Task<JsonElement> SetSchoolDayLengthAsync(HttpClient supervisor, Guid branch, int minutes) =>
+        SendAsync(supervisor, HttpMethod.Put, $"{CalendarSettings(branch)}/school-day-length", new { minutes }, HttpStatusCode.OK);
+
+    /// <summary>A Day off of the whole branch, on one day or from <paramref name="startDate"/> to <paramref name="endDate"/>.</summary>
+    public static async Task<Guid> AddDayOffAsync(HttpClient supervisor, Guid branch, string name, string startDate, string? endDate = null) =>
+        (await SendAsync(supervisor, HttpMethod.Post, TimeOff(branch), new { wholeBranch = true, name, startDate, endDate }, HttpStatusCode.Created))
+            .GetProperty("dayOff").GetProperty("id").GetGuid();
+
+    /// <summary>Marks the teacher absent on one day or from <paramref name="startDate"/> to <paramref name="endDate"/>.</summary>
+    public static async Task<Guid> MarkAbsentAsync(HttpClient supervisor, Guid branch, Guid teacherId, string startDate, string? endDate = null) =>
+        (await SendAsync(supervisor, HttpMethod.Post, TimeOff(branch), new { teacherId, startDate, endDate }, HttpStatusCode.Created))
+            .GetProperty("absence").GetProperty("id").GetGuid();
+
+    public static Task<Guid> AddRoomAsync(HttpClient supervisor, Guid branch, string name) => CreateAsync(supervisor, Rooms(branch), new { name });
+
+    public static Task DeactivateRoomAsync(HttpClient supervisor, Guid branch, Guid room) =>
+        SendAsync(supervisor, HttpMethod.Post, $"{Rooms(branch)}/{room}/deactivate", null, HttpStatusCode.NoContent);
+
     private static async Task<Guid> CreateAsync(HttpClient client, string url, object body) =>
         (await SendAsync(client, HttpMethod.Post, url, body, HttpStatusCode.Created)).GetProperty("id").GetGuid();
 

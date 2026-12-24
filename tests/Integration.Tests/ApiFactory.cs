@@ -68,7 +68,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         respawner ??= await Respawner.CreateAsync(connection, new RespawnerOptions
         {
             DbAdapter = DbAdapter.Postgres,
-            SchemasToInclude = ["shared", "identity", "organization", "configuration", "catalog", "education", "students", "diagnosis", "notifications", "conversations"],
+            SchemasToInclude = ["shared", "identity", "organization", "configuration", "catalog", "education", "students", "diagnosis", "notifications", "iep", "conversations"],
             TablesToIgnore = ["__EFMigrationsHistory"],
         });
         await respawner.ResetAsync(connection);
@@ -92,6 +92,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             Assembly.Load("Students.Infrastructure"),
             Assembly.Load("Diagnosis.Infrastructure"),
             Assembly.Load("Notifications.Infrastructure"),
+            Assembly.Load("Iep.Infrastructure"),
             Assembly.Load("Conversations.Infrastructure"),
         ]);
         using IServiceScope scope = Services.CreateScope();

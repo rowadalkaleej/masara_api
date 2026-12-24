@@ -28,6 +28,7 @@ Assembly[] moduleAssemblies =
     Assembly.Load("Students.Infrastructure"),
     Assembly.Load("Diagnosis.Infrastructure"),
     Assembly.Load("Notifications.Infrastructure"),
+    Assembly.Load("Iep.Infrastructure"),
     Assembly.Load("Conversations.Infrastructure"),
 ];
 IReadOnlyList<IModule> modules = ModuleDiscovery.DiscoverModules(moduleAssemblies);
@@ -75,6 +76,9 @@ foreach (IModule module in modules)
 {
     module.MapEndpoints(app);
 }
+
+// The one action that spans two modules.
+new TimeOffEndpoint().MapEndpoint(app);
 
 if (app.Configuration.GetValue<bool>(DatabaseMigrator.EnabledKey))
 {

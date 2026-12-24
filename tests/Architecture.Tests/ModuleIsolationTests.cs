@@ -37,14 +37,15 @@ public class ModuleIsolationTests
     /// other: they refer to each other's definition types by key only.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
-    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
-    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
-    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications", "Conversations" })]
-    [InlineData("Students", new[] { "Diagnosis", "Notifications", "Conversations" })]
-    [InlineData("Diagnosis", new[] { "Notifications", "Conversations" })]
-    [InlineData("Notifications", new[] { "Conversations" })]
+    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Students", new[] { "Diagnosis", "Notifications", "Iep", "Conversations" })]
+    [InlineData("Diagnosis", new[] { "Notifications", "Iep", "Conversations" })]
+    [InlineData("Notifications", new[] { "Iep", "Conversations" })]
+    [InlineData("Iep", new[] { "Conversations" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];

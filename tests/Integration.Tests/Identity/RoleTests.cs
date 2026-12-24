@@ -24,7 +24,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         JsonElement catalog = await (await admin.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
 
         string[] modules = [.. catalog.GetProperty("modules").EnumerateArray().Select(m => m.GetProperty("module").GetString()!)];
-        Assert.Equal(["audit", "catalog", "configuration", "diagnosis", "education", "identity", "notifications", "organization", "students"], modules.Order());
+        Assert.Equal(["audit", "catalog", "configuration", "diagnosis", "education", "identity", "iep", "notifications", "organization", "students"], modules.Order());
         string[] codes = [.. catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
@@ -74,17 +74,22 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     [InlineData("company_admin", "catalog.special_education.manage")]
     [InlineData("platform_admin", "diagnosis.referrals.send")]
     [InlineData("company_admin", "diagnosis.referrals.send")]
-    public async Task AdministratorRole_LosesWhatIsWithheldFromAdministrators_AndTheHeadSupervisorKeepsIt(string key, string code)
+    [InlineData("platform_admin", "iep.rooms.manage")]
+    [InlineData("company_admin", "iep.rooms.manage")]
+    public async Task AdministratorRole_GainsNewPermissions_LosesWhatIsWithheldFromAdministrators_AndTheHeadSupervisorKeepsIt(string key, string code)
     {
         Guid role = await factory.RoleIdAsync(key);
-        // A database seeded while the administrators still held it.
+        // A database seeded while the administrators still held it, and that lacks a permission a release added.
         await factory.ExecuteAsync(
             "insert into identity.role_permissions (\"RoleId\", \"PermissionCode\") values (@r, @c)", ("r", role), ("c", code));
+        await factory.ExecuteAsync(
+            "delete from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = 'catalog.view'", ("r", role));
 
         await factory.SeedAsync();
 
         const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
         Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", code)));
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", "catalog.view")));
         Guid head = await factory.RoleIdAsync("special_education_supervisor");
         Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", head), ("c", code)));
     }

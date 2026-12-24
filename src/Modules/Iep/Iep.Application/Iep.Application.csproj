@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
+    <ProjectReference Include="..\Iep.Contracts\Iep.Contracts.csproj" />
+    <ProjectReference Include="..\..\Education\Education.Contracts\Education.Contracts.csproj" />
+    <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
+    <ProjectReference Include="..\Iep.Domain\Iep.Domain.csproj" />
+    <!-- Application references its own module's Infrastructure (handlers use the DbContext directly). -->
+    <ProjectReference Include="..\Iep.Infrastructure\Iep.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
