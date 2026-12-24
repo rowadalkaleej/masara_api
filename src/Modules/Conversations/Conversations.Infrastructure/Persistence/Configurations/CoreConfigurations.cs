@@ -29,6 +29,7 @@ internal sealed class ParticipantConfiguration : IEntityTypeConfiguration<Partic
         b.Property(p => p.Permission).HasConversion<short>();
         b.Property(p => p.Notification).HasConversion<short>();
         b.Property(p => p.Moderation).HasConversion<short>();
+        b.Property(p => p.Visibility).HasConversion<short>();
         b.HasIndex(p => new { p.ConversationId, p.Position }).IsUnique();
     }
 }
@@ -61,6 +62,37 @@ internal sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachm
         b.Property(a => a.Kind).HasConversion<short>();
         b.Property(a => a.StorageKey).HasMaxLength(Attachment.StorageKeyMaxLength);
         b.HasIndex(a => new { a.MessageId, a.Position }).IsUnique();
+    }
+}
+
+internal sealed class ReadMarkConfiguration : IEntityTypeConfiguration<ReadMark>
+{
+    public void Configure(EntityTypeBuilder<ReadMark> b)
+    {
+        b.ToTable("read_marks");
+        b.HasKey(m => new { m.ConversationId, m.UserId });
+        b.HasOne<Conversation>().WithMany().HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne<Message>().WithMany().HasForeignKey(m => m.MessageId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class MessageReadConfiguration : IEntityTypeConfiguration<MessageRead>
+{
+    public void Configure(EntityTypeBuilder<MessageRead> b)
+    {
+        b.ToTable("message_reads");
+        b.HasKey(r => new { r.MessageId, r.UserId });
+        b.HasOne<Message>().WithMany().HasForeignKey(r => r.MessageId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class LastSeenConfiguration : IEntityTypeConfiguration<LastSeen>
+{
+    public void Configure(EntityTypeBuilder<LastSeen> b)
+    {
+        b.ToTable("last_seen");
+        b.HasKey(s => s.UserId);
+        b.Property(s => s.UserId).ValueGeneratedNever();
     }
 }
 

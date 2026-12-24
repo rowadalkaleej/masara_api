@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Modules\Conversations\Conversations.Application\Conversations.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Conversations\Conversations.Domain\Conversations.Domain.csproj" />
   </ItemGroup>
 

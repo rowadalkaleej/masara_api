@@ -1,0 +1,70 @@
+using System.Net;
+using System.Reflection;
+using System.Text.Json;
+using Integration.Tests.Students;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Integration.Tests.Conversations;
+
+/// <summary>What the tests of the live connection share. Every connection opened with <see cref="ConnectAsync"/> is
+/// closed at the end of the test.</summary>
+public abstract class LiveTestBase(ApiFactory factory) : ConversationTestBase(factory), IAsyncLifetime
+{
+    private readonly List<LiveClient> open = [];
+
+    internal async Task<LiveClient> ConnectAsync(HttpClient client)
+    {
+        LiveClient live = await LiveClient.ConnectAsync(client);
+        open.Add(live);
+        return live;
+    }
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        foreach (LiveClient live in open)
+        {
+            await live.DisposeAsync();
+        }
+    }
+
+    /// <summary>What the host does every few seconds: background loops are off in tests, and only Contracts are public.</summary>
+    internal static async Task SweepAsync(IServiceProvider host)
+    {
+        IHostedService sweeper = host.GetServices<IHostedService>().Single(s => s.GetType().Name == "LiveSweeper");
+        MethodInfo sweep = sweeper.GetType().GetMethod("SweepAsync", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+        await (Task)sweep.Invoke(sweeper, [CancellationToken.None])!;
+    }
+
+    internal Task SweepAsync() => SweepAsync(Factory.Services);
+
+    /// <summary>Takes Khaled's access to Salem away. Hind becomes the primary guardian, and Khaled keeps his sign-in
+    /// through another child.</summary>
+    internal static async Task TakeKhaledsAccessAsync(ConversationWorld w)
+    {
+        HttpClient ahmed = await w.AhmedAsync();
+        await SetLinkAsync(ahmed, w.Student, w.HindId, new { relation = "Aunt", hasAccess = true, isPrimary = true });
+        await FamilyTests.AddGuardianAsync(ahmed, w.OtherStudent, new { userId = w.KhaledId, link = new { relation = "Uncle", hasAccess = true } });
+        await SetLinkAsync(ahmed, w.Student, w.KhaledId, new { relation = "Father", hasAccess = false });
+    }
+
+    internal static Task TypeAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/typing", null, expected);
+
+    internal static Task ReadUpToAsync(HttpClient client, Guid id, Guid? messageId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/read", new { messageId }, expected);
+
+    /// <summary>The person, signed in on another host over the same database.</summary>
+    internal static HttpClient On(WebApplicationFactory<Program> host, HttpClient person)
+    {
+        HttpClient client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = person.DefaultRequestHeaders.Authorization;
+        return client;
+    }
+
+    internal static string[] Properties(JsonElement element) => [.. element.EnumerateObject().Select(p => p.Name)];
+
+    private static Task SetLinkAsync(HttpClient client, Guid student, Guid user, object link) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, $"/api/v1/students/{student}/parents/{user}", new { link }, HttpStatusCode.OK);
+}

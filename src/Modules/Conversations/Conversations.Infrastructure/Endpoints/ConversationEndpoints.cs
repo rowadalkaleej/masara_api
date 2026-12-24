@@ -1,9 +1,12 @@
+using System.Net.ServerSentEvents;
+using System.Runtime.CompilerServices;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
 using BuildingBlocks.Web.Results;
 using Conversations.Contracts;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -81,6 +84,31 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetConversationAuditQuery(id), ct)))
             .WithName("Conversations.GetAudit");
 
+        g.MapPost("/{id:guid}/typing", async (Guid id, ICommandHandler<TypeInConversationCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new TypeInConversationCommand(id), ct)))
+            .WithName("Conversations.Type");
+
+        g.MapPost("/{id:guid}/read", async (Guid id, [FromBody] ReadRequest body, ICommandHandler<ReadConversationCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new ReadConversationCommand(id, body.MessageId ?? Guid.Empty), ct)))
+            .WithName("Conversations.Read");
+
+        // Read by the browser with fetch, so the token stays in its header.
+        g.MapGet("/live", async (HttpContext http, IQueryHandler<OpenLiveConnectionQuery, IAsyncEnumerable<LiveEvent>> h, CancellationToken ct) =>
+            {
+                // No known end is an end now: a connection never outlives its sign-in.
+                DateTimeOffset signInEnds = http.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties?.ExpiresUtc ?? DateTimeOffset.MinValue;
+                Result<IAsyncEnumerable<LiveEvent>> opened = await h.HandleAsync(new OpenLiveConnectionQuery(signInEnds, http.Abort), ct);
+                if (opened.IsFailure)
+                {
+                    return opened.ToProblem();
+                }
+
+                // A proxy that collects a response before passing it on would hold the events back.
+                http.Response.Headers["X-Accel-Buffering"] = "no";
+                return TypedResults.ServerSentEvents(Sent(opened.Value!, ct));
+            })
+            .WithName("Conversations.Live");
+
         g.MapGet("/mine", async ([FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListMyConversationsQuery, PageResponse<ConversationItem>> h,
                 CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListMyConversationsQuery(page ?? 1, pageSize ?? 20), ct)))
@@ -96,9 +124,19 @@ internal sealed class ConversationEndpoints : IEndpoint
     private static AttachmentUpload[] Uploads(IFormFileCollection files) =>
         [.. files.Select(f => new AttachmentUpload(f.FileName, f.Length, f.OpenReadStream()))];
 
+    private static async IAsyncEnumerable<SseItem<object>> Sent(IAsyncEnumerable<LiveEvent> events, [EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach (LiveEvent e in events.WithCancellation(ct))
+        {
+            yield return new SseItem<object>(e.Data, e.Name);
+        }
+    }
+
     internal sealed record OpenQuestionRequest(Guid? StudentId, string? Title, string? Message);
 
     internal sealed record WriteMessageRequest(string? Text);
+
+    internal sealed record ReadRequest(Guid? MessageId);
 }
 
 internal static class R

@@ -5,18 +5,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Conversations.Application.Core;
 
-/// <summary>Messages as they are returned, with the names of their authors.</summary>
+/// <summary>Messages as they are returned to someone who takes part as the given participant, with the names of their authors
+/// and, for a participant that sees it, of those who read them.</summary>
 internal sealed class MessageReads(ConversationsDbContext db, PeopleReads people, IEnumerable<IParticipantSource> sources)
 {
     /// <summary>The messages of the conversation, oldest first.</summary>
-    public Task<ConversationMessageItem[]> InConversationAsync(Guid conversationId, CancellationToken ct) =>
-        ItemsAsync(db.Messages.Where(m => m.ConversationId == conversationId), ct);
+    public Task<ConversationMessageItem[]> InConversationAsync(Guid conversationId, Participant caller, CancellationToken ct) =>
+        ItemsAsync(db.Messages.Where(m => m.ConversationId == conversationId), caller, ct);
 
-    public async Task<ConversationMessageItem> OneAsync(Guid id, CancellationToken ct) =>
-        (await ItemsAsync(db.Messages.Where(m => m.Id == id), ct)).Single();
+    public async Task<ConversationMessageItem> OneAsync(Guid id, Participant caller, CancellationToken ct) =>
+        (await ItemsAsync(db.Messages.Where(m => m.Id == id), caller, ct)).Single();
 
     /// <summary>The text and the files of a deleted or hidden message stay in the database.</summary>
-    private async Task<ConversationMessageItem[]> ItemsAsync(IQueryable<Message> messages, CancellationToken ct)
+    private async Task<ConversationMessageItem[]> ItemsAsync(IQueryable<Message> messages, Participant caller, CancellationToken ct)
     {
         var rows = await messages.AsNoTracking()
             .Select(m => new { Message = m, IsGone = m.State == MessageState.Deleted || m.State == MessageState.Hidden })
@@ -25,6 +26,7 @@ internal sealed class MessageReads(ConversationsDbContext db, PeopleReads people
             {
                 x.Message.Id,
                 x.Message.AuthorId,
+                x.Message.ParticipantId,
                 db.Set<Participant>().Single(p => p.Id == x.Message.ParticipantId).Source,
                 Text = x.IsGone ? null : x.Message.Text,
                 x.Message.SentAt,
@@ -34,10 +36,17 @@ internal sealed class MessageReads(ConversationsDbContext db, PeopleReads people
                     .Select(a => new { a.Id, a.FileName, a.ContentType, a.Kind, a.Size }).ToList(),
             })
             .ToListAsync(ct);
-        Dictionary<Guid, ConversationPerson> authors = await people.GetAsync(rows.Select(r => r.AuthorId).Distinct(), ct);
+        List<MessageRead> reads = caller.Visibility.HasFlag(ParticipantVisibility.SeesReading)
+            ? await messages.Where(m => m.ParticipantId == caller.Id).Join(db.MessageReads.AsNoTracking(), m => m.Id, r => r.MessageId, (_, r) => r)
+                .OrderBy(r => r.ReadAt).ThenBy(r => r.UserId).ToListAsync(ct)
+            : [];
+        Dictionary<Guid, ConversationPerson> named = await people.GetAsync(rows.Select(r => r.AuthorId).Concat(reads.Select(r => r.UserId)).Distinct(), ct);
+        ILookup<Guid, ConversationReader> readers = reads.ToLookup(r => r.MessageId,
+            r => new ConversationReader(r.UserId, named[r.UserId].FullName, named[r.UserId].FullNameEn, r.ReadAt));
         var roles = sources.ToDictionary(s => s.Key, s => s.AuthorRole);
         return [.. rows.Select(r => new ConversationMessageItem(
-            r.Id, authors[r.AuthorId], roles[r.Source], r.Text, r.SentAt, r.State.ToString(), r.EditedAt,
-            [.. r.Files.Select(f => new ConversationAttachment(f.Id, f.FileName, f.ContentType, f.Kind.ToString(), f.Size))]))];
+            r.Id, named[r.AuthorId], roles[r.Source], r.Text, r.SentAt, r.State.ToString(), r.EditedAt,
+            [.. r.Files.Select(f => new ConversationAttachment(f.Id, f.FileName, f.ContentType, f.Kind.ToString(), f.Size))],
+            caller.Visibility.HasFlag(ParticipantVisibility.SeesReading) && r.ParticipantId == caller.Id ? [.. readers[r.Id]] : null))];
     }
 }

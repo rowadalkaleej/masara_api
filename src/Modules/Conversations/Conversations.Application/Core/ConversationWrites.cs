@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Outbox;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.Core;
@@ -9,10 +10,11 @@ using SharedKernel;
 
 namespace Conversations.Application.Core;
 
-/// <summary>What the signed-in user does to conversations: adds messages, which the other participants are told about once
-/// saved, and edits, deletes and hides them, which nobody is told about and which leaves an audit entry each. The
-/// handler saves.</summary>
-internal sealed class ConversationWrites(ConversationsDbContext db, AttachmentWrites attachments, ICurrentUser currentUser, TimeProvider clock)
+/// <summary>What the signed-in user does to conversations: adds messages, which the other participants are notified of once
+/// saved, and edits, deletes and hides them, which nobody is notified of and which leaves an audit entry each. Open live
+/// connections are told about all of it. The handler saves.</summary>
+internal sealed class ConversationWrites(
+    ConversationsDbContext db, AttachmentWrites attachments, LiveWrites live, TypingWrites typing, ICurrentUser currentUser, TimeProvider clock)
 {
     private Guid Me => currentUser.UserId ?? Guid.Empty;
 
@@ -22,7 +24,8 @@ internal sealed class ConversationWrites(ConversationsDbContext db, AttachmentWr
         Conversation conversation, Participant author, string text, IReadOnlyList<AttachmentUpload> files, CancellationToken ct) =>
         WriteAsync(conversation, author, text, files, isOpen: true, ct);
 
-    /// <summary>The first message of a conversation that is not saved yet.</summary>
+    /// <summary>The first message of a conversation that is not saved yet. The handler tells the live connections that the
+    /// conversation is new.</summary>
     public Task<Result<Message>> WriteFirstAsync(
         Conversation conversation, Participant author, string text, IReadOnlyList<AttachmentUpload> files, CancellationToken ct) =>
         WriteAsync(conversation, author, text, files, isOpen: false, ct);
@@ -58,6 +61,11 @@ internal sealed class ConversationWrites(ConversationsDbContext db, AttachmentWr
             Message message = written.Value!;
             db.Messages.Add(message);
             db.Outbox().Enqueue(new MessagePosted(Guid.CreateVersion7(), message.SentAt, conversation.Id, message.Id));
+            if (isOpen)
+            {
+                typing.EndAfterCommit(conversation, author);
+                live.TellAfterCommit(conversation, LiveEventNames.MessagePosted, new LiveMessagePosted(conversation.Id, message.Id, message.SentAt));
+            }
         }
 
         return written;
@@ -77,12 +85,13 @@ internal sealed class ConversationWrites(ConversationsDbContext db, AttachmentWr
         if (changed.Value is { } entry)
         {
             db.AuditEntries.Add(entry);
+            live.TellAfterCommit(conversation, LiveEventNames.MessageChanged, new LiveMessageChanged(conversation.Id, message.Id, entry.Action.ToString()));
         }
 
         return changed;
     }
 
     /// <summary>A row lock, held by the command's transaction.</summary>
-    private async Task LockAsync(Conversation conversation, CancellationToken ct) =>
+    public async Task LockAsync(Conversation conversation, CancellationToken ct) =>
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM conversations.conversations WHERE \"Id\" = {conversation.Id} FOR UPDATE", ct);
 }

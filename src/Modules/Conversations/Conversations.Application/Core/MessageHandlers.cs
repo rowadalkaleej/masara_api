@@ -33,7 +33,7 @@ internal sealed class EditMessageHandler(ConversationsDbContext db, Conversation
         }
 
         await db.SaveChangesAsync(ct);
-        return await reads.OneAsync(command.MessageId, ct);
+        return await reads.OneAsync(command.MessageId, caller, ct);
     }
 }
 

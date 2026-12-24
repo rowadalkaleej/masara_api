@@ -53,11 +53,13 @@ public sealed class ConversationUpgradeTests(ApiFactory factory) : ConversationT
             }
 
             const string moderation = """select string_agg("Source" || ':' || "Moderation", ',' order by "Position") from conversations.participants""";
+            const string visibility = """select string_agg("Source" || ':' || "Visibility", ',' order by "Position") from conversations.participants""";
             const string state = """select "State"::int from conversations.messages""";
             using ConversationWorld w = await WorldAsync();
             JsonElement now = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
             Assert.Equal("Normal", Text(Messages(now)[0], "state"));
             Assert.Equal(await Factory.ScalarAsync<string>(moderation), await ReadAsync<string>(moderation));
+            Assert.Equal(await Factory.ScalarAsync<string>(visibility), await ReadAsync<string>(visibility));
             Assert.Equal(await Factory.ScalarAsync<int>(state), await ReadAsync<int>(state));
             Assert.Equal(["a.pdf", "b.png"], await ReadAsync<string[]>("""select "FileNames" from conversations.audit_entries"""));
         }

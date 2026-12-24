@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
@@ -12,11 +13,19 @@ public sealed record ConversationPerson(Guid UserId, string FullName, string? Fu
 /// <summary>A file on a message. <see cref="Kind"/> is <c>Image</c>, <c>Pdf</c>, <c>Audio</c> or <c>Video</c>.</summary>
 public sealed record ConversationAttachment(Guid Id, string FileName, string ContentType, string Kind, long Size);
 
+/// <summary>A guardian who read a message, and when they first did.</summary>
+public sealed record ConversationReader(Guid UserId, string Name, string? NameEn, DateTimeOffset ReadAt);
+
+/// <summary>Whether a guardian with access is online now, and when they last were: <see cref="LastSeenAt"/> is null while
+/// they are online, and for someone who never was.</summary>
+public sealed record ConversationPresence(Guid UserId, string Name, string? NameEn, bool IsOnline, DateTimeOffset? LastSeenAt);
+
 /// <summary>
 /// <see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c> or <c>Supervisor</c> (also for the Head
 /// Supervisor). <see cref="State"/> is <c>Normal</c>, <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>. A deleted or
 /// hidden message is a line in the conversation: no text (null) and no files. The text of a message that is only files
-/// is empty.
+/// is empty. <see cref="ReadBy"/> is there for the Supervisors, on the messages their side wrote: the guardians who read
+/// it, the first one first, or none. It is absent from every other message, and from everything a guardian gets.
 /// </summary>
 public sealed record ConversationMessageItem(
     Guid Id,
@@ -26,7 +35,8 @@ public sealed record ConversationMessageItem(
     DateTimeOffset SentAt,
     string State,
     DateTimeOffset? EditedAt,
-    IReadOnlyList<ConversationAttachment> Attachments);
+    IReadOnlyList<ConversationAttachment> Attachments,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationReader>? ReadBy);
 
 /// <summary>One edit, delete or hide of a message. <see cref="Action"/> is <c>Edited</c>, <c>Deleted</c> or
 /// <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text after an edit.
@@ -50,7 +60,8 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
 /// branch inbox it is in. <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about the caller, as the
-/// participant they take part as.</summary>
+/// participant they take part as. <see cref="Presence"/> is there for the Supervisors: every guardian with access. It is
+/// absent from what a guardian gets.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -62,7 +73,8 @@ public sealed record ConversationDetails(
     DateTimeOffset OpenedAt,
     bool CanHideMessages,
     bool CanReadAudit,
-    IReadOnlyList<ConversationMessageItem> Messages);
+    IReadOnlyList<ConversationMessageItem> Messages,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationPresence>? Presence);
 
 /// <summary>A conversation in a list.</summary>
 public sealed record ConversationItem(

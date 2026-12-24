@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.BranchInbox;
@@ -24,7 +25,8 @@ internal sealed class OpenQuestionValidator : AbstractValidator<OpenQuestionComm
 }
 
 internal sealed class OpenQuestionHandler(
-    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, ICurrentUser currentUser, TimeProvider clock)
+    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, LiveWrites live, ICurrentUser currentUser,
+    TimeProvider clock)
     : ICommandHandler<OpenQuestionCommand, ConversationDetails>
 {
     public async Task<Result<ConversationDetails>> HandleAsync(OpenQuestionCommand command, CancellationToken ct = default)
@@ -44,8 +46,11 @@ internal sealed class OpenQuestionHandler(
             return written.Error;
         }
 
-        db.InboxEntries.Add(InboxEntry.Create(question, ConversationKind.Question, guardian));
+        var entry = InboxEntry.Create(question, ConversationKind.Question, guardian);
+        db.InboxEntries.Add(entry);
+        live.TellAfterCommit(question, LiveEventNames.ConversationOpened,
+            new LiveConversationOpened(question.Id, written.Value!.Id, entry.Status.ToString(), question.LastMessageAt));
         await db.SaveChangesAsync(ct);
-        return await reads.DetailsAsync(question.Id, guardian, ct);
+        return await reads.DetailsAsync(question, guardian, ct);
     }
 }

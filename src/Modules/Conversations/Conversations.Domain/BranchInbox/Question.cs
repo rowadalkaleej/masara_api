@@ -9,8 +9,10 @@ internal static class Question
     public static IReadOnlyList<ParticipantRule> Participants { get; } =
     [
         new(ParticipantSources.Guardians, ParticipantPermission.ReadAndWrite, ParticipantNotification.InAppAndMainChannel,
-            ParticipantModeration.MessagesCanBeHidden),
+            ParticipantModeration.MessagesCanBeHidden,
+            ParticipantVisibility.PresenceIsSeen | ParticipantVisibility.ReadingIsRecorded | ParticipantVisibility.NamedWhenTyping),
         new(ParticipantSources.Supervisors, ParticipantPermission.ReadAndWrite, ParticipantNotification.InApp,
-            ParticipantModeration.HidesMessages | ParticipantModeration.ReadsAudit),
+            ParticipantModeration.HidesMessages | ParticipantModeration.ReadsAudit,
+            ParticipantVisibility.SeesPresence | ParticipantVisibility.SeesReading),
     ];
 }

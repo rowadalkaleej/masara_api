@@ -15,6 +15,9 @@ internal sealed class ConversationsDbContext(DbContextOptions<ConversationsDbCon
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<ConversationAuditEntry> AuditEntries => Set<ConversationAuditEntry>();
+    public DbSet<ReadMark> ReadMarks => Set<ReadMark>();
+    public DbSet<MessageRead> MessageReads => Set<MessageRead>();
+    public DbSet<LastSeen> LastSeen => Set<LastSeen>();
     public DbSet<InboxEntry> InboxEntries => Set<InboxEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

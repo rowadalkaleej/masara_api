@@ -56,6 +56,9 @@ public interface IUserDirectory
 
     /// <summary>The active users who hold the active Supervisor role in the branch (not the Head Supervisor).</summary>
     Task<IReadOnlyList<Guid>> GetBranchSupervisorsAsync(Guid branchId, CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Head Supervisor role.</summary>
+    Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>

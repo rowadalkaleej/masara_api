@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.BranchInbox;
@@ -20,7 +21,7 @@ internal sealed class GetConversationHandler(ConversationAccess access, Conversa
 {
     public async Task<Result<ConversationDetails>> HandleAsync(GetConversationQuery query, CancellationToken ct = default) =>
         await access.FindAsync(query.Id, ct) is { } found
-            ? await reads.DetailsAsync(found.Conversation.Id, found.Caller, ct)
+            ? await reads.DetailsAsync(found.Conversation, found.Caller, ct)
             : ConversationsErrors.ConversationNotFound;
 }
 
@@ -53,7 +54,8 @@ internal sealed class WriteMessageValidator : AbstractValidator<WriteMessageComm
     }
 }
 
-internal sealed class WriteMessageHandler(ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, MessageReads reads)
+internal sealed class WriteMessageHandler(
+    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, MessageReads reads, LiveWrites live)
     : ICommandHandler<WriteMessageCommand, ConversationMessageItem>
 {
     public async Task<Result<ConversationMessageItem>> HandleAsync(WriteMessageCommand command, CancellationToken ct = default)
@@ -71,8 +73,15 @@ internal sealed class WriteMessageHandler(ConversationsDbContext db, Conversatio
 
         // Read after the lock: another message may just have changed it.
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
+        ConversationStatus before = entry.Status;
         entry.MessageWritten(caller);
+        if (entry.Status != before)
+        {
+            live.TellAfterCommit(conversation, LiveEventNames.StatusChanged,
+                new LiveStatusChanged(conversation.Id, entry.Status.ToString(), conversation.LastMessageAt));
+        }
+
         await db.SaveChangesAsync(ct);
-        return await reads.OneAsync(written.Value!.Id, ct);
+        return await reads.OneAsync(written.Value!.Id, caller, ct);
     }
 }

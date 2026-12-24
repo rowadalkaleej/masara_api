@@ -1,5 +1,6 @@
 using BuildingBlocks.Pagination;
 using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain.BranchInbox;
 using Conversations.Domain.Core;
@@ -10,11 +11,13 @@ using Students.Contracts;
 namespace Conversations.Application.BranchInbox;
 
 /// <summary>Conversations as they are returned, with the names of the student and of the people in them.</summary>
-internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, PeopleReads people, MessageReads messages)
+internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, PeopleReads people, MessageReads messages,
+    PresenceReads presence)
 {
     /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>.</summary>
-    public async Task<ConversationDetails> DetailsAsync(Guid id, Participant caller, CancellationToken ct)
+    public async Task<ConversationDetails> DetailsAsync(Conversation conversation, Participant caller, CancellationToken ct)
     {
+        Guid id = conversation.Id;
         var row = await db.Conversations.AsNoTracking().Where(c => c.Id == id)
             .Join(db.InboxEntries, c => c.Id, e => e.ConversationId, (c, e) => new
             {
@@ -32,7 +35,7 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
             id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             row.Title, row.Status.ToString(), openedBy, row.OpenedAt,
             caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
-            await messages.InConversationAsync(id, ct));
+            await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct));
     }
 
     /// <summary>The conversations about these students that the people of <paramref name="source"/> take part in, the one
