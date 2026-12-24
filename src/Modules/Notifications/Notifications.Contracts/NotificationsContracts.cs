@@ -41,7 +41,7 @@ public sealed class NotificationsSettings : ISettingDefinitionProvider
     ];
 }
 
-/// <summary>Template keys, one per event that tells a parent something (F3, G1).</summary>
+/// <summary>Template keys, one per event that tells a parent (F3, G1) or a staff member something.</summary>
 public static class NotificationTemplateKeys
 {
     public const string ParentLinked = "students.parent_linked";
@@ -58,14 +58,24 @@ public static class NotificationTemplateKeys
     /// <summary>The welcome to a new parent (F3): how to sign in with the phone.</summary>
     public const string ParentInvited = "parents.invited";
 
+    // To staff, in the app only.
+    public const string ReferralSubmitted = "diagnosis.referral_submitted";
+    public const string ReferralAccepted = "diagnosis.referral_accepted";
+    public const string ReferralDeclined = "diagnosis.referral_declined";
+
+    /// <summary>To the guardians when the Supervisor chose so; outside the app it carries the link only.</summary>
+    public const string EducationalDiagnosisStarted = "diagnosis.educational_diagnosis_started";
+
     public static IReadOnlyList<string> All { get; } =
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited,
+        ReferralSubmitted, ReferralAccepted, ReferralDeclined, EducationalDiagnosisStarted,
     ];
 }
 
-/// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3). Values
+/// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3)
+/// when the event has a template for it. Values
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language.</summary>
 public interface INotificationSender

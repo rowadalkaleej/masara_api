@@ -14,9 +14,9 @@ namespace Integration.Tests.SpecialEducation;
 
 /// <summary>
 /// masara_docs issue 56: the special education supervisor role is split into Supervisor (one or more branches) and
-/// Head Supervisor (every branch). Huda and Omar are Supervisors, Layla is the Head Supervisor. No endpoint uses the
-/// student check yet, so it is asked through its contract, from the host's services; the roles are always given,
-/// removed and read over HTTP.
+/// Head Supervisor (every branch). Huda and Omar are Supervisors, Layla is the Head Supervisor. The student check
+/// is asked through its contract, from the host's services (<c>ReferralTests</c> shows it over HTTP); the roles are
+/// always given, removed and read over HTTP.
 /// </summary>
 public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(factory)
 {
@@ -35,7 +35,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
     private static readonly string[] SupervisorDefaults =
     [
-        "audit.view", "catalog.branch_services.view", "catalog.view", "configuration.settings.view", "education.calendar.view",
+        "audit.view", "catalog.branch_services.view", "catalog.view", "configuration.settings.view", "diagnosis.referrals.send", "education.calendar.view",
         "education.groups.view", "education.structure.view", "organization.branches.view", "students.students.view",
     ];
 
@@ -44,6 +44,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     [
         "audit.view", "catalog.branch_services.manage", "catalog.branch_services.view", "catalog.view",
         "configuration.history.view", "configuration.settings.manage_branch_overrides", "configuration.settings.view",
+        "diagnosis.referrals.send",
         "education.assignments.manage", "education.assignments.view", "education.assignments.view_assigned",
         "education.calendar.view", "education.groups.manage", "education.groups.view", "education.structure.view",
         "education.teachers.manage", "education.teachers.view",

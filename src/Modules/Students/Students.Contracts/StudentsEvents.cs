@@ -13,7 +13,13 @@ public sealed record StudentFileChanged(Guid EventId, DateTimeOffset OccurredAtU
 /// <summary>The ID number (and so the student number) changed after an SMS code check (G3).</summary>
 public sealed record StudentIdChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;
 
-public sealed record StudentSummary(Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId);
+/// <param name="Status">The student's status by name; <see cref="Applicant"/> and <see cref="Active"/> are the students
+/// the school is working with.</param>
+public sealed record StudentSummary(Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId, string Status)
+{
+    public const string Applicant = "Applicant";
+    public const string Active = "Active";
+}
 
 /// <summary>What other modules read about students (Notifications: whom to tell, and the child's name).</summary>
 public interface IStudentDirectory

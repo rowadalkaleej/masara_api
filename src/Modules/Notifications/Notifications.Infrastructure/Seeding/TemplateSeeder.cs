@@ -5,11 +5,19 @@ using Notifications.Infrastructure.Persistence;
 
 namespace Notifications.Infrastructure.Seeding;
 
-/// <summary>The default text of every event (F3, G1), the same on each channel; edited later on the templates
-/// screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code}, {minutes}.</summary>
+/// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
+/// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
+/// {minutes}, {link}.</summary>
 internal static class TemplateSeeder
 {
-    private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn);
+    private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
+    {
+        /// <summary>No template outside the app, so nothing is sent there.</summary>
+        public bool InAppOnly { get; init; }
+
+        /// <summary>A different text for the channels outside the app.</summary>
+        public Text? Outside { get; init; }
+    }
 
     private static readonly Text[] Defaults =
     [
@@ -36,6 +44,18 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ParentInvited, "حسابكم في مسارة", "Your Masara account",
             "تم إنشاء حساب ولي أمر لكم. ادخلوا برقم هذا الجوال برمز يصلكم برسالة، أو بكلمة المرور بعد تعيينها من الرابط المرسل إلى بريدكم.",
             "A guardian account was created for you. Sign in with this phone number using a code sent by SMS, or with a password after setting it from the link sent to your email."),
+        new(NotificationTemplateKeys.ReferralSubmitted, "إحالة جديدة", "New referral",
+            "أُرسلت إحالة للطالب {student} وهي بانتظار قراركم.", "A referral was sent for {student} and waits for your decision.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReferralAccepted, "قبول الإحالة", "Referral accepted",
+            "قُبلت إحالتكم للطالب {student}.", "Your referral for {student} was accepted.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReferralDeclined, "رفض الإحالة", "Referral declined",
+            "رُفضت إحالتكم للطالب {student}. افتحوا الإحالة لقراءة السبب.", "Your referral for {student} was declined. Open it to read the reason.") { InAppOnly = true },
+        new(NotificationTemplateKeys.EducationalDiagnosisStarted, "بدء التشخيص التربوي", "Educational diagnosis started",
+            "بدأ التشخيص التربوي للطالب {student}.", "An educational diagnosis has started for {student}.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.EducationalDiagnosisStarted, "مسارة", "Masara", "{link}", "{link}"),
+        },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)
@@ -45,9 +65,11 @@ internal static class TemplateSeeder
         {
             foreach (Channel channel in Enum.GetValues<Channel>())
             {
-                if (!existing.Contains((t.Key, channel)))
+                bool outside = channel != Channel.InApp;
+                if (!existing.Contains((t.Key, channel)) && !(outside && t.InAppOnly))
                 {
-                    db.Templates.Add(Template.Create(t.Key, channel, t.TitleAr, t.TitleEn, t.BodyAr, t.BodyEn));
+                    Text text = outside ? t.Outside ?? t : t;
+                    db.Templates.Add(Template.Create(t.Key, channel, text.TitleAr, text.TitleEn, text.BodyAr, text.BodyEn));
                 }
             }
         }

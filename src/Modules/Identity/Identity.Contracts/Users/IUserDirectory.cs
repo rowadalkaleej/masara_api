@@ -53,6 +53,10 @@ public interface IUserDirectory
     /// <summary>Where the active user holds the active special education supervisor roles. To ask about one student,
     /// use the Students module's <c>ISpecialEducationSupervision</c>, which knows the student's branch.</summary>
     Task<SpecialEducationScope> GetSpecialEducationScopeAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Special Education Supervisor role in that branch (whom to tell);
+    /// the Head Supervisors are not among them.</summary>
+    Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
 }
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>

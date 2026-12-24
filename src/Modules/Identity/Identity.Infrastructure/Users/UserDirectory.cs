@@ -155,4 +155,11 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             held.Where(h => h.SystemKey == SystemRoleKeys.SpecialEducationSupervisor && h.ScopeId is not null)
                 .Select(h => h.ScopeId!.Value).ToHashSet());
     }
+
+    public async Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
+        await db.Assignments.AsNoTracking()
+            .Where(a => a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
+                && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.SpecialEducationSupervisor)
+                && db.Users.Any(u => u.Id == a.UserId && u.IsActive))
+            .Select(a => a.UserId).Distinct().ToListAsync(ct);
 }
