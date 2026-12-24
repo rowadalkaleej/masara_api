@@ -220,7 +220,7 @@ public sealed class LiveTypingTests(ApiFactory factory) : LiveTestBase(factory)
 
         foreach (HttpClient outsider in new[]
         {
-            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(), await w.PlatformAdministratorAsync(),
+            await w.ReemAsync(), await w.MaryamAsync(), await w.ManalAsync(), await w.CareTeamMemberAsync(), await w.YaraAsync(), await w.PlatformAdministratorAsync(),
         })
         {
             await TypeAsync(outsider, id, HttpStatusCode.NotFound);

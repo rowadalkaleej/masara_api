@@ -188,14 +188,17 @@ public sealed class AttachmentTests(ApiFactory factory) : ConversationTestBase(f
         Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
         Guid file = Id(Attachments(await WriteWithFilesAsync(khaled, question, null, [TestFile.Pdf()]))[0]);
 
-        foreach (HttpClient reader in new[] { khaled, await w.HindAsync(), await w.HudaAsync(), await w.OmarAsync(), await w.LaylaAsync() })
+        foreach (HttpClient reader in new[]
+        {
+            khaled, await w.HindAsync(), await w.HudaAsync(), await w.OmarAsync(), await w.LaylaAsync(), await w.SaraAsync(), await w.NoraAsync(),
+        })
         {
             Assert.Equal(HttpStatusCode.OK, (await OpenFileAsync(reader, question, file)).StatusCode);
         }
 
         foreach (HttpClient outsider in new[]
         {
-            await w.ReemAsync(), await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(),
+            await w.ReemAsync(), await w.MaryamAsync(), await w.ManalAsync(), await w.CareTeamMemberAsync(), await w.YaraAsync(),
             await w.PlatformAdministratorAsync(),
         })
         {

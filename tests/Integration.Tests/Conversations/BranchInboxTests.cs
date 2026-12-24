@@ -115,7 +115,7 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
 
         foreach (HttpClient outsider in new[]
         {
-            await w.CareTeamMemberAsync(), await w.SaraAsync(), await w.NoraAsync(), await w.PlatformAdministratorAsync(),
+            await w.CareTeamMemberAsync(), await w.ManalAsync(), await w.YaraAsync(), await w.PlatformAdministratorAsync(),
         })
         {
             await InboxRefusedAsync(outsider, Riyadh);
@@ -191,7 +191,4 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
         await WriteAsync(supervisor, question, answer);
         Assert.Equal(answer, Text(Messages(await ReadConversationAsync(guardian, question))[1], "text"));
     }
-
-    private static Task<JsonElement> InboxRefusedAsync(HttpClient client, Guid branchId) =>
-        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/branches/{branchId}/inbox", null, HttpStatusCode.NotFound);
 }

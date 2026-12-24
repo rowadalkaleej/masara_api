@@ -100,7 +100,8 @@ public sealed record ListMyConversationsQuery(int Page = 1, int PageSize = 20) :
 
 /// <summary>
 /// The branch inbox: the conversations about the students who are in the branch now, the one written in last first. For
-/// the Supervisors of the branch and the Head Supervisor; the permission is the one they see the branch's students with,
+/// the Supervisors of the branch and the Head Supervisor, and for those who only read: the Organization Administrators and
+/// the branch's Branch Managers and Academic Coordinators. The permission is the one they see the branch's students with,
 /// and holding it without being one of them is not enough (404).
 /// </summary>
 [RequiresPermission(StudentsPermissions.StudentsView)]
