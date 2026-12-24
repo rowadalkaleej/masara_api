@@ -9,11 +9,18 @@ namespace Catalog.Infrastructure.Seeding;
 /// as unreviewed definitions. Names, reference codes and sub-types come from the retired Diagnosis module's seed; a
 /// reference code it did not have is left empty. Only autism, ADHD, specific learning disability and intellectual
 /// disability are active. The required specializations are a proposal for a specialist to confirm: a category lists only
-/// what every diagnosis under it needs, and each diagnosis repeats that list in full.
+/// what every diagnosis under it needs, and each diagnosis below names its full list. Seeded as its own are only those its
+/// category does not have: it inherits the rest, so one removed from the category is gone from the diagnosis too.
 /// </summary>
 internal static class MedicalCatalogSeed
 {
-    public static IReadOnlyList<SeedDefinition> Items { get; } = [.. Categories(), .. Diagnoses()];
+    public static IReadOnlyList<SeedDefinition> Items { get; } = Build();
+
+    private static IReadOnlyList<SeedDefinition> Build()
+    {
+        SeedDefinition[] categories = [.. Categories()];
+        return [.. categories, .. Diagnoses().Select(d => d with { Links = Requires([.. Required(d).Except(Required(categories.Single(c => c.Code == d.Parent)))]) })];
+    }
 
     private static IEnumerable<SeedDefinition> Categories() =>
     [
@@ -141,5 +148,9 @@ internal static class MedicalCatalogSeed
         };
     }
 
-    private static Dictionary<string, IReadOnlyList<string>> Requires(string[] specializations) => new() { ["requiredSpecializations"] = specializations };
+    private const string RequiredSpecializations = "requiredSpecializations";
+
+    private static Dictionary<string, IReadOnlyList<string>> Requires(string[] specializations) => new() { [RequiredSpecializations] = specializations };
+
+    private static IReadOnlyList<string> Required(SeedDefinition medical) => medical.Links![RequiredSpecializations];
 }

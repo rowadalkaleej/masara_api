@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
+using Catalog.Application.Features.MedicalLinks;
 using Catalog.Contracts;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.SessionForms;
@@ -17,11 +18,13 @@ internal sealed class ListFittingSessionFormsHandler(CatalogDbContext db) : IQue
 
     public async Task<Result<IReadOnlyList<SessionForm>>> HandleAsync(ListFittingSessionFormsQuery query, CancellationToken ct = default)
     {
-        // A form's only links are its discipline and its category or diagnosis.
-        Guid[] asked = [.. query.DiagnosisIds, .. query.DisciplineIds, .. query.CategoryId is { } category ? [category] : Array.Empty<Guid>()];
+        // The forms of the offer, by the same rule, then those of the disciplines and the shared default form.
+        Guid[] offered = [.. await MedicalLinkReader.LinkedToAsync(db, query.DiagnosisIds, query.CategoryId, ct)];
+        Guid[] disciplines = [.. query.DisciplineIds];
         List<ReferenceDefinition> forms = await db.Definitions.AsNoTracking()
             .Where(d => d.Type == CatalogDefinitions.SessionForm && d.Status == DefinitionStatus.Active
-                && (db.DefinitionLinks.Any(l => l.SourceId == d.Id && asked.Contains(l.TargetId))
+                && (offered.Contains(d.Id) || db.StandardSetEntries.Any(e => e.DefinitionId == d.Id)
+                    || db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink && disciplines.Contains(l.TargetId))
                     || !db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink)))
             .OrderBy(d => d.Code).ToListAsync(ct);
 

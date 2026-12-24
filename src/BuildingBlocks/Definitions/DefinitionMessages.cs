@@ -125,7 +125,11 @@ public sealed record DefinitionDetails(
     int Revision,
     DateTimeOffset CreatedAt,
     Guid? CreatedBy,
-    uint Version);
+    uint Version)
+{
+    /// <summary>What <see cref="IDefinitionWarnings"/> finds missing. Never a reason to refuse the definition.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 public sealed record DefinitionRevisionItem(
     int Revision, JsonElement Content, string? ChangeNote, DateTimeOffset CreatedAt, Guid? CreatedBy, string? CreatedByName);

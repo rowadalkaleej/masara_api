@@ -542,8 +542,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     }
 
     /// <summary>One saved entry of every kind that is made by hand: a category and a diagnosis under it, both requiring the
-    /// one specialization and linked to the service, the accommodation and the tool, and a skill item with its discipline,
-    /// domain and skill area.</summary>
+    /// one specialization and linked to an entry of every other kind, and a skill item with its discipline, domain and skill
+    /// area.</summary>
     private sealed record World(
         Guid Specialization, Guid Category, Guid Diagnosis, Guid Discipline, Guid Domain, Guid SkillArea, Guid SkillItem,
         Guid Service, Guid Accommodation, Guid Tool)
@@ -564,16 +564,17 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         Guid accommodation = await CreateAsync(layla, Accommodations,
             new { code = "ACCOM", nameAr = "تسهيل", nameEn = "Accommodation", attributes = new { type = "Tests" } });
         Guid tool = await CreateAsync(layla, Tools, new { code = "TOOL", nameAr = "اختبار", nameEn = "Test", attributes = new { discipline } });
-        var links = new
-        {
-            requiredSpecializations = new[] { specialization }, services = new[] { service }, accommodations = new[] { accommodation }, tools = new[] { tool },
-        };
-        Guid category = await CreateAsync(layla, Categories, new { code = "CAT", nameAr = "فئة", nameEn = "Category", links });
-        Guid diagnosis = await CreateAsync(layla, Diagnoses, Diagnosis(category, "Diagnosis", links));
         Guid domain = await CreateAsync(layla, Domains, Entry("DOM"));
         Guid area = await CreateAsync(layla, SkillAreas, new { code = "AREA", nameAr = "مجال", nameEn = "Area", parentId = domain });
         Guid item = await CreateAsync(layla, SkillItems,
             new { code = "ITEM", nameAr = "مهارة", nameEn = "Skill", parentId = area, attributes = new { type = "Rating", discipline } });
+        var links = new
+        {
+            requiredSpecializations = new[] { specialization }, disciplines = new[] { discipline }, skillItems = new[] { item },
+            services = new[] { service }, accommodations = new[] { accommodation }, tools = new[] { tool },
+        };
+        Guid category = await CreateAsync(layla, Categories, new { code = "CAT", nameAr = "فئة", nameEn = "Category", links });
+        Guid diagnosis = await CreateAsync(layla, Diagnoses, Diagnosis(category, "Diagnosis", links));
         return new(specialization, category, diagnosis, discipline, domain, area, item, service, accommodation, tool);
     }
 

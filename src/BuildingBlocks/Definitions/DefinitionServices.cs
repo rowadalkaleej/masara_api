@@ -81,6 +81,14 @@ public interface IDefinitionRule
     Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default);
 }
 
+/// <summary>What is missing on a saved definition without stopping it from being used: a link it should have. Returned with
+/// the definition, after every save and on every read.</summary>
+public interface IDefinitionWarnings
+{
+    /// <summary>The names of the gaps the screens translate. Empty for a type the module has no warning for.</summary>
+    Task<IReadOnlyList<string>> FindAsync(Guid definitionId, string type, CancellationToken ct = default);
+}
+
 /// <summary>What a rule sees. <see cref="Existing"/> is null on create. <see cref="Links"/> holds the link sets after
 /// the change (target ids).</summary>
 public sealed record DefinitionRuleContext(

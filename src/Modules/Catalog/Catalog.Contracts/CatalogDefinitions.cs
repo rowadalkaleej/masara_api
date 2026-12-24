@@ -299,8 +299,9 @@ public sealed class CatalogDefinitions
             Attributes =
             [
                 AttributeSpec.Ref("discipline", Discipline),
-                AttributeSpec.Ref("category", MedicalCategory),
-                AttributeSpec.Ref("diagnosis", MedicalDiagnosis),
+                // The one place this link is stored: the page of the category or diagnosis reads it and edits it here.
+                AttributeSpec.Ref("category", MedicalCategory) with { MayBeInactive = true },
+                AttributeSpec.Ref("diagnosis", MedicalDiagnosis) with { MayBeInactive = true },
                 AttributeSpec.AnyJson("questions"),
                 AttributeSpec.AnyJson("requiredAttachments"),
             ],
@@ -313,10 +314,16 @@ public sealed class CatalogDefinitions
     private static IReadOnlyList<LinkSpec> MedicalLinks =>
     [
         LinkSpec.To("requiredSpecializations", Specialization),
+        LinkSpec.To("disciplines", Discipline),
+        LinkSpec.To("skillItems", SkillItem),
+        LinkSpec.To("tools", Tool),
         LinkSpec.To("services", Service),
         LinkSpec.To("accommodations", Accommodation),
-        LinkSpec.To("tools", Tool),
     ];
+
+    /// <summary>The entry kinds a category or diagnosis is linked to, in the order of its page. A session form names its
+    /// category or diagnosis itself, so it is a kind here and not a link set above.</summary>
+    public static IReadOnlyList<string> MedicalLinkKinds { get; } = [.. MedicalLinks.Select(l => l.TargetType), SessionForm];
 
     /// <summary>A diagnosis may match several codes of one system, written in one text ("F84.0, F84.1").</summary>
     private const int ReferenceCodesMaxLength = 200;

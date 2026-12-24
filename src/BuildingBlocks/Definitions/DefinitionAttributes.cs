@@ -77,7 +77,7 @@ public static class DefinitionAttributes
                 {
                     errors.Add(new FieldError(field, "validation.reference_not_found", "The referenced definition does not exist."));
                 }
-                else if (!target.IsEffectivelyActive && previous?[name]?.GetValue<string>() != id.ToString())
+                else if (!target.IsEffectivelyActive && !attribute.MayBeInactive && previous?[name]?.GetValue<string>() != id.ToString())
                 {
                     errors.Add(new FieldError(field, "validation.reference_inactive", "The referenced definition is inactive."));
                 }

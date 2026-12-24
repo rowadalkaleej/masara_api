@@ -233,7 +233,8 @@ public sealed class SessionFormTests(ApiFactory factory) : ObjectiveTestBase(fac
         using HttpClient mohamed = await MohamedAsync();
         Assert.Equal(["DEFAULT"], await FittingAsync(""));
         Assert.Equal(["DEFAULT", "SPEECH-CAT"], await FittingAsync($"category={category}"));
-        Assert.Equal(["DEFAULT", "MOTOR-2", "SPEECH-1"], await FittingAsync($"diagnoses={first}&diagnoses={second}"));
+        // The diagnoses bring the form of their category too.
+        Assert.Equal(["DEFAULT", "MOTOR-2", "SPEECH-1", "SPEECH-CAT"], await FittingAsync($"diagnoses={first}&diagnoses={second}"));
         Assert.Equal(["DEFAULT", "MOTOR-2", "SOCIAL-OTH"], await FittingAsync($"disciplines={motor}&disciplines={social}"));
 
         // Reached through its discipline and its diagnosis, a form is there once.

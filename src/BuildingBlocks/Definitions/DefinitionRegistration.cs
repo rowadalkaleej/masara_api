@@ -9,7 +9,7 @@ public static class DefinitionRegistration
 {
     /// <summary>
     /// Registers one module's definition engine: its type registry, its source for the shared directory, its usage
-    /// provider and the <see cref="IDefinitionRule"/>s found in <paramref name="rulesAssembly"/>. The module still
+    /// provider and the <see cref="IDefinitionRule"/>s and <see cref="IDefinitionWarnings"/> found in <paramref name="rulesAssembly"/>. The module still
     /// declares its handler subclasses and calls <c>AddModuleCqrs</c>.
     /// </summary>
     public static IServiceCollection AddModuleDefinitions<TModule, TContext>(
@@ -25,6 +25,11 @@ public static class DefinitionRegistration
         foreach (Type rule in rulesAssembly.GetTypes().Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IDefinitionRule).IsAssignableFrom(t)))
         {
             services.AddScoped(typeof(IDefinitionRule), rule);
+        }
+
+        foreach (Type source in rulesAssembly.GetTypes().Where(t => t is { IsAbstract: false, IsInterface: false } && typeof(IDefinitionWarnings).IsAssignableFrom(t)))
+        {
+            services.AddScoped(typeof(IDefinitionWarnings), source);
         }
 
         return services;
