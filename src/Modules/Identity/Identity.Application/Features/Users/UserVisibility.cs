@@ -1,4 +1,6 @@
+using Identity.Contracts;
 using Identity.Domain.Access;
+using Identity.Domain.Roles;
 using Identity.Domain.Users;
 using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Persistence;
@@ -25,6 +27,22 @@ internal static class UserVisibility
         Guid[] branches = [.. await scope.GetAccessibleBranchIdsAsync(permission, ct)];
         return db.Users.Where(u => db.Assignments.Any(a =>
             a.UserId == u.Id && a.ScopeType == ScopeType.Branch && branches.Contains(a.ScopeId!.Value)));
+    }
+
+    /// <summary>The users in the list and on the access screen. Besides those the caller may view, whoever appoints
+    /// supervisors finds the staff: everyone but the users who are only parents. Their profiles stay closed.</summary>
+    public static async Task<IQueryable<ApplicationUser>> ForAccessAsync(IdentityModuleDbContext db, ScopeContext scope, CancellationToken ct)
+    {
+        IQueryable<ApplicationUser> visible = await VisibleAsync(db, scope, IdentityPermissions.UsersView, ct);
+        if (await scope.HoldsOrganizationWideAsync(IdentityPermissions.UsersView, ct)
+            || !await scope.HoldsOrganizationWideAsync(IdentityPermissions.SupervisorsAppoint, ct))
+        {
+            return visible;
+        }
+
+        return db.Users.Where(u => visible.Any(v => v.Id == u.Id)
+            || !db.Assignments.Any(a => a.UserId == u.Id)
+            || db.Assignments.Any(a => a.UserId == u.Id && !db.Roles.Any(r => r.Id == a.RoleId && r.SystemKey == SystemRoleKeys.Parent)));
     }
 
     public static async Task<bool> IsVisibleAsync(

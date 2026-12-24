@@ -30,10 +30,10 @@ internal sealed class AccessEndpoints : IEndpoint
         RouteGroupBuilder users = app.MapGroup("/api/v1/identity/users").WithTags("Identity: access");
         users.MapGet("/{id:guid}/access", async (Guid id, IQueryHandler<GetUserAccessQuery, UserAccess> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new GetUserAccessQuery(id), ct)))
-            .RequirePermission(IdentityPermissions.UsersView).WithName("Identity.GetUserAccess");
+            .RequireAnyPermission(IdentityPermissions.UsersView, IdentityPermissions.SupervisorsAppoint).WithName("Identity.GetUserAccess");
 
-        // Route check: the caller holds identity.access.assign somewhere in the active scope; the handler then
-        // checks it at the exact scope of the assignment.
+        // Route check: the caller holds identity.access.assign somewhere in the active scope, or appoints supervisors;
+        // the handler then checks the one the role asks for at the exact scope of the assignment.
         users.MapPost("/{id:guid}/access", async (Guid id, [FromBody] AssignRequest body, ICommandHandler<AssignRoleCommand, AssignmentItem> h, CancellationToken ct) =>
             {
                 Result<AssignmentItem> result = await h.HandleAsync(new AssignRoleCommand(id, body.RoleId, body.BranchId), ct);
@@ -41,11 +41,11 @@ internal sealed class AccessEndpoints : IEndpoint
                     ? TypedResults.Created($"/api/v1/identity/users/{id}/access/{result.Value!.Id}", result.Value)
                     : EndpointResults.Ok(result);
             })
-            .RequirePermission(IdentityPermissions.AccessAssign).WithName("Identity.AssignRole");
+            .RequireAnyPermission(IdentityPermissions.AccessAssign, IdentityPermissions.SupervisorsAppoint).WithName("Identity.AssignRole");
 
         users.MapDelete("/{id:guid}/access/{assignmentId:guid}", async (Guid id, Guid assignmentId, ICommandHandler<UnassignRoleCommand> h, CancellationToken ct) =>
                 EndpointResults.NoContent(await h.HandleAsync(new UnassignRoleCommand(id, assignmentId), ct)))
-            .RequirePermission(IdentityPermissions.AccessAssign).WithName("Identity.UnassignRole");
+            .RequireAnyPermission(IdentityPermissions.AccessAssign, IdentityPermissions.SupervisorsAppoint).WithName("Identity.UnassignRole");
     }
 
     internal sealed record AssignRequest(Guid RoleId, Guid? BranchId);
