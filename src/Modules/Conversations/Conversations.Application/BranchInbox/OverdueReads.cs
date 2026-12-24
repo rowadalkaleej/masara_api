@@ -1,0 +1,52 @@
+using Configuration.Contracts;
+using Configuration.Contracts.Settings;
+using Conversations.Contracts;
+using Conversations.Domain.BranchInbox;
+using Conversations.Infrastructure.Persistence;
+using Education.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Students.Contracts;
+
+namespace Conversations.Application.BranchInbox;
+
+/// <summary>Which conversations have waited for a Supervisor longer than the response time. Worked out each time it is
+/// asked, so that a change of the response time or of a branch's calendar counts at once.</summary>
+internal sealed class OverdueReads(
+    ConversationsDbContext db, IStudentDirectory students, ResponseTimeReads responseTime, IBranchCalendar calendar, ISettingsReader settings,
+    TimeProvider clock) : IOverdueConversations
+{
+    public async Task<IReadOnlyList<OverdueConversation>> GetAsync(Guid branchId, CancellationToken ct = default)
+    {
+        Guid[] inBranch = [.. await students.GetIdsInBranchAsync(branchId, ct)];
+        var waiting = await db.Conversations.AsNoTracking().Where(c => inBranch.Contains(c.StudentId))
+            .Join(db.InboxEntries.Where(e => e.Status == ConversationStatus.WaitingForSupervisor), c => c.Id, e => e.ConversationId,
+                (c, e) => new { c.Id, c.StudentId, c.Title, e.WaitingSince })
+            .OrderBy(c => c.WaitingSince).ThenBy(c => c.Id).ToListAsync(ct);
+        IReadOnlySet<Guid> overdue = await AmongAsync(branchId, waiting.ToDictionary(c => c.Id, c => c.WaitingSince), ct);
+        waiting.RemoveAll(c => !overdue.Contains(c.Id));
+        var about = (await students.GetAsync(waiting.Select(c => c.StudentId), ct))
+            .ToDictionary(s => s.Id, s => new ConversationStudent(s.Id, s.FullNameAr, s.FullNameEn));
+        return [.. waiting.Select(c => new OverdueConversation(c.Id, about[c.StudentId], c.Title, c.WaitingSince))];
+    }
+    /// <summary>Which of these conversations in the inbox of the branch are overdue now. They wait for a Supervisor, each
+    /// since the moment given with it.</summary>
+    public async Task<IReadOnlySet<Guid>> AmongAsync(Guid branchId, IReadOnlyDictionary<Guid, DateTimeOffset> waiting, CancellationToken ct)
+    {
+        if (waiting.Count == 0 || await responseTime.WorkingDaysAsync(ct) is not { } allowed)
+        {
+            return new HashSet<Guid>();
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(
+            await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct));
+        DateTimeOffset now = clock.GetUtcNow();
+        DateOnly[] workingDates =
+        [
+            .. (await calendar.GetDaysAsync(branchId, DateOf(waiting.Values.Min()), DateOf(now), ct))
+                .Where(d => d.IsSchoolDay && d.DayOffName is null).Select(d => d.Date),
+        ];
+        return waiting.Where(w => WorkingDays.Between(w.Value, now, zone, workingDates) >= allowed).Select(w => w.Key).ToHashSet();
+
+        DateOnly DateOf(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+    }
+}

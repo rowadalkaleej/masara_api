@@ -63,8 +63,9 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
 /// branch inbox it is in. <see cref="CanWrite"/>, <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about
 /// the caller, as the participant they take part as. One who can write may still be refused, while the student's branch is
-/// deactivated. <see cref="Presence"/> is there for the Supervisors: every guardian with access. It is
-/// absent from what a guardian gets.</summary>
+/// deactivated. <see cref="Status"/> is <c>WaitingForSupervisor</c>, <c>WaitingForGuardian</c> or <c>Closed</c>.
+/// <see cref="CanClose"/> and <see cref="Presence"/> are there for the Supervisors: whether there is something to close, and
+/// every guardian with access. They are absent from what a guardian gets.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -77,10 +78,12 @@ public sealed record ConversationDetails(
     bool CanWrite,
     bool CanHideMessages,
     bool CanReadAudit,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanClose,
     IReadOnlyList<ConversationMessageItem> Messages,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationPresence>? Presence);
 
-/// <summary>A conversation in a list.</summary>
+/// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors, in the branch inbox: whether it has
+/// waited for one of them longer than the response time. It is a mark and not a status, and absent from what anyone else gets.</summary>
 public sealed record ConversationItem(
     Guid Id,
     string Kind,
@@ -88,7 +91,8 @@ public sealed record ConversationItem(
     string Title,
     string Status,
     DateTimeOffset OpenedAt,
-    DateTimeOffset LastMessageAt);
+    DateTimeOffset LastMessageAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsOverdue);
 
 /// <summary>The conversations about the signed-in guardian's own children, the one written in last first.</summary>
 [RequiresPermission(StudentsPermissions.MyChildrenView)]

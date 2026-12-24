@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224072851_LivePresenceAndReads";
+    public override string LastMigrationId => "20261224160655_ResponseTimeAndClosing";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -202,15 +202,36 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ConversationId")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("IsOverdueTold")
+                    .HasColumnType("boolean");
+
                 b.Property<short>("Kind")
                     .HasColumnType("smallint");
 
                 b.Property<short>("Status")
                     .HasColumnType("smallint");
 
+                b.Property<DateTimeOffset>("WaitingSince")
+                    .HasColumnType("timestamp with time zone");
+
                 b.HasKey("ConversationId");
 
+                b.HasIndex("Status", "WaitingSince");
+
                 b.ToTable("inbox_entries", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ResponseTimeSetting", b =>
+            {
+                b.Property<short>("Id")
+                    .HasColumnType("smallint");
+
+                b.Property<int?>("WorkingDays")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.ToTable("response_time", "conversations");
             });
 
         modelBuilder.Entity("Conversations.Domain.Core.Attachment", b =>

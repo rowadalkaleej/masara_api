@@ -1,5 +1,6 @@
 using System.Net.ServerSentEvents;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
@@ -92,6 +93,10 @@ internal sealed class ConversationEndpoints : IEndpoint
                     : R.NoContent(await h.HandleAsync(new TypeInConversationCommand(id), ct)))
             .WithName("Conversations.Type");
 
+        g.MapPost("/{id:guid}/close", async (Guid id, ICommandHandler<CloseConversationCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new CloseConversationCommand(id), ct)))
+            .WithName("Conversations.Close");
+
         g.MapPost("/{id:guid}/read", async (Guid id, [FromBody] ReadRequest body, ICommandHandler<ReadConversationCommand> h, CancellationToken ct) =>
                 R.NoContent(await h.HandleAsync(new ReadConversationCommand(id, body.MessageId ?? Guid.Empty), ct)))
             .WithName("Conversations.Read");
@@ -122,6 +127,20 @@ internal sealed class ConversationEndpoints : IEndpoint
                 IQueryHandler<GetBranchInboxQuery, PageResponse<ConversationItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetBranchInboxQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
             .WithName("Conversations.BranchInbox");
+
+        g.MapGet("/branches/{branchId:guid}/overdue", async (Guid branchId,
+                IQueryHandler<GetOverdueConversationsQuery, IReadOnlyList<OverdueConversation>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetOverdueConversationsQuery(branchId), ct)))
+            .WithName("Conversations.Overdue");
+
+        // No route permission here either: it goes by who the caller is, and the Platform Administrator holds every code.
+        g.MapGet("/response-time", async (IQueryHandler<GetResponseTimeQuery, ResponseTime> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetResponseTimeQuery(), ct)))
+            .WithName("Conversations.GetResponseTime");
+
+        g.MapPut("/response-time", async ([FromBody] ResponseTimeRequest body, ICommandHandler<SetResponseTimeCommand, ResponseTime> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SetResponseTimeCommand(body.WorkingDays), ct)))
+            .WithName("Conversations.SetResponseTime");
     }
 
     /// <summary>The files of a form, whatever their field is called; the form disposes them.</summary>
@@ -141,6 +160,9 @@ internal sealed class ConversationEndpoints : IEndpoint
     internal sealed record WriteMessageRequest(string? Text);
 
     internal sealed record ReadRequest(Guid? MessageId);
+
+    /// <summary>Null leaves the response time empty; leaving the field out is a mistake, and refused.</summary>
+    internal sealed record ResponseTimeRequest([property: JsonRequired] int? WorkingDays);
 }
 
 internal static class R

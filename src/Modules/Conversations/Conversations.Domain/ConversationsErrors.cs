@@ -9,6 +9,8 @@ internal static class ConversationsErrors
 
     public static readonly Error ReadOnly = Error.Forbidden("conversations.conversations.read_only", "You may read this conversation but not write in it.");
 
+    public static readonly Error ClosingNotAllowed = Error.Forbidden("conversations.conversations.closing_not_allowed", "Only a Supervisor may close this conversation.");
+
     public static readonly Error MessageNotFound = Error.NotFound("conversations.messages.not_found", "The message was not found.");
 
     public static readonly Error NotAuthor = Error.Forbidden("conversations.messages.not_author", "Only the person who wrote a message may edit or delete it.");
@@ -30,6 +32,9 @@ internal static class ConversationsErrors
     public static readonly Error AttachmentTooLarge = Error.BadRequest("conversations.attachments.too_large", "The file is larger than a file of its kind may be.");
 
     public static readonly Error AuditNotAllowed = Error.Forbidden("conversations.audit.not_allowed", "You may not read the audit of this conversation.");
+
+    public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
+        "Only a Supervisor may read or set the response time.");
 
     /// <summary>Also the answer for a student who is not the caller's child.</summary>
     public static readonly Error StudentNotFound = Error.NotFound("conversations.questions.student_not_found", "The student was not found.");

@@ -12,7 +12,7 @@ namespace Conversations.Application.BranchInbox;
 
 /// <summary>Conversations as they are returned, with the names of the student and of the people in them.</summary>
 internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, PeopleReads people, MessageReads messages,
-    PresenceReads presence)
+    PresenceReads presence, OverdueReads overdue)
 {
     /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>.</summary>
     public async Task<ConversationDetails> DetailsAsync(Conversation conversation, Participant caller, CancellationToken ct)
@@ -35,12 +35,15 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
             id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             row.Title, row.Status.ToString(), openedBy, row.OpenedAt,
             caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
+            caller.Source == ParticipantSources.Supervisors ? row.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct));
     }
 
     /// <summary>The conversations about these students that the people of <paramref name="source"/> take part in, the one
-    /// written in last first.</summary>
-    public async Task<PageResponse<ConversationItem>> PageAsync(string source, IReadOnlySet<Guid> studentIds, int page, int pageSize, CancellationToken ct)
+    /// written in last first. Whether they are overdue is told only with <paramref name="overdueInBranch"/>, the branch whose
+    /// inbox it is.</summary>
+    public async Task<PageResponse<ConversationItem>> PageAsync(
+        string source, IReadOnlySet<Guid> studentIds, Guid? overdueInBranch, int page, int pageSize, CancellationToken ct)
     {
         (int p, int size) = PageResponse<ConversationItem>.Normalize(page, pageSize);
         Guid[] ids = [.. studentIds];
@@ -54,12 +57,18 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
 
         var rows = await conversations
             .Join(db.InboxEntries, c => c.Id, e => e.ConversationId,
-                (c, e) => new { c.Id, e.Kind, c.StudentId, c.Title, e.Status, c.OpenedAt, c.LastMessageAt })
+                (c, e) => new { c.Id, e.Kind, c.StudentId, c.Title, e.Status, c.OpenedAt, c.LastMessageAt, e.WaitingSince })
             .OrderByDescending(r => r.LastMessageAt).ThenByDescending(r => r.Id).Skip(skip).Take(size).ToListAsync(ct);
         var about = (await students.GetAsync(rows.Select(r => r.StudentId), ct))
             .ToDictionary(s => s.Id, s => new ConversationStudent(s.Id, s.FullNameAr, s.FullNameEn));
+        IReadOnlySet<Guid>? late = overdueInBranch is { } branchId
+            ? await overdue.AmongAsync(branchId, rows.Where(r => r.Status == ConversationStatus.WaitingForSupervisor).ToDictionary(r => r.Id, r => r.WaitingSince), ct)
+            : null;
         return new PageResponse<ConversationItem>(
-            [.. rows.Select(r => new ConversationItem(r.Id, r.Kind.ToString(), about[r.StudentId], r.Title, r.Status.ToString(), r.OpenedAt, r.LastMessageAt))],
+            [
+                .. rows.Select(r => new ConversationItem(
+                    r.Id, r.Kind.ToString(), about[r.StudentId], r.Title, r.Status.ToString(), r.OpenedAt, r.LastMessageAt, late?.Contains(r.Id))),
+            ],
             p, size, total);
     }
 }

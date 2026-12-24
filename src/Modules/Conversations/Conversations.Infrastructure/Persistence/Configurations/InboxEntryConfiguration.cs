@@ -13,6 +13,7 @@ internal sealed class InboxEntryConfiguration : IEntityTypeConfiguration<InboxEn
         b.HasKey(e => e.ConversationId);
         b.Property(e => e.Kind).HasConversion<short>();
         b.Property(e => e.Status).HasConversion<short>();
+        b.HasIndex(e => new { e.Status, e.WaitingSince });
         b.HasOne<Conversation>().WithOne().HasForeignKey<InboxEntry>(e => e.ConversationId).OnDelete(DeleteBehavior.Cascade);
     }
 }

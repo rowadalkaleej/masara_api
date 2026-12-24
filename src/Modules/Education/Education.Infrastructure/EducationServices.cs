@@ -128,14 +128,21 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
 
 internal sealed class BranchCalendar(EducationDbContext db) : IBranchCalendar
 {
-    public async Task<BranchCalendarDay> GetDayAsync(Guid branchId, DateOnly date, CancellationToken ct = default)
+    public async Task<BranchCalendarDay> GetDayAsync(Guid branchId, DateOnly date, CancellationToken ct = default) =>
+        (await GetDaysAsync(branchId, date, date, ct)).Single();
+
+    public async Task<IReadOnlyList<BranchCalendarDay>> GetDaysAsync(Guid branchId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
         BranchCalendarSettings settings = await db.BranchCalendarSettings.AsNoTracking().FirstOrDefaultAsync(s => s.BranchId == branchId, ct)
             ?? BranchCalendarSettings.Default(branchId);
-        string? dayOff = await db.DaysOff.AsNoTracking()
-            .Where(d => d.BranchId == branchId && d.StartDate <= date && d.EndDate >= date)
-            .Select(d => d.Name).FirstOrDefaultAsync(ct);
-        return new BranchCalendarDay(date, settings.SchoolDays.Contains(date.DayOfWeek), dayOff, settings.SchoolDayMinutes);
+        List<DayOff> daysOff = await db.DaysOff.AsNoTracking()
+            .Where(d => d.BranchId == branchId && d.StartDate <= to && d.EndDate >= from).ToListAsync(ct);
+        return
+        [
+            .. Enumerable.Range(0, Math.Max(0, to.DayNumber - from.DayNumber + 1)).Select(from.AddDays)
+                .Select(date => new BranchCalendarDay(date, settings.SchoolDays.Contains(date.DayOfWeek),
+                    daysOff.FirstOrDefault(d => d.StartDate <= date && d.EndDate >= date)?.Name, settings.SchoolDayMinutes)),
+        ];
     }
 }
 
