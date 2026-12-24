@@ -59,6 +59,10 @@
     <ProjectReference Include="..\..\src\Modules\Notifications\Notifications.Domain\Notifications.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Notifications.Application\Notifications.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Notifications.Infrastructure\Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Iep\Iep.Contracts\Iep.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Iep\Iep.Domain\Iep.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Iep\Iep.Application\Iep.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Iep\Iep.Infrastructure\Iep.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

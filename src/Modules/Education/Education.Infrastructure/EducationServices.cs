@@ -126,6 +126,19 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
         Structure.SubjectScales.LoadAsync(db, gradeSubjectIds, programId, ct);
 }
 
+internal sealed class BranchCalendar(EducationDbContext db) : IBranchCalendar
+{
+    public async Task<BranchCalendarDay> GetDayAsync(Guid branchId, DateOnly date, CancellationToken ct = default)
+    {
+        BranchCalendarSettings settings = await db.BranchCalendarSettings.AsNoTracking().FirstOrDefaultAsync(s => s.BranchId == branchId, ct)
+            ?? BranchCalendarSettings.Default(branchId);
+        string? dayOff = await db.DaysOff.AsNoTracking()
+            .Where(d => d.BranchId == branchId && d.StartDate <= date && d.EndDate >= date)
+            .Select(d => d.Name).FirstOrDefaultAsync(ct);
+        return new BranchCalendarDay(date, settings.SchoolDays.Contains(date.DayOfWeek), dayOff, settings.SchoolDayMinutes);
+    }
+}
+
 /// <summary>The current academic year of every branch: the one active year (one calendar, A10).</summary>
 internal static class CurrentYear
 {

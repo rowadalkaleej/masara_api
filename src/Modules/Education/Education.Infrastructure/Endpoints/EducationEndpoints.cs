@@ -57,6 +57,44 @@ internal sealed class CalendarEndpoints : IEndpoint
     }
 }
 
+/// <summary>A branch's school days, school day length and days off. A Day off is added with the time-off action of the host,
+/// which an absence shares.</summary>
+internal sealed class BranchCalendarEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder g = app.MapGroup("/api/v1/education/branches/{branchId:guid}").WithTags("Education: branch calendar");
+
+        g.MapGet("/calendar-settings", async (Guid branchId, HttpContext http,
+                IQueryHandler<GetBranchCalendarSettingsQuery, BranchCalendarSettingsDetails> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetBranchCalendarSettingsQuery(branchId), ct), s => s.Version))
+            .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.GetBranchCalendarSettings");
+
+        g.MapPut("/calendar-settings/school-days", async (Guid branchId, HttpContext http, [FromBody] SchoolDaysRequest body,
+                ICommandHandler<SetSchoolDaysCommand, BranchCalendarSettingsDetails> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetSchoolDaysCommand(branchId, body.Days, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.SetSchoolDays");
+
+        g.MapPut("/calendar-settings/school-day-length", async (Guid branchId, HttpContext http, [FromBody] SchoolDayLengthRequest body,
+                ICommandHandler<SetSchoolDayLengthCommand, BranchCalendarSettingsDetails> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetSchoolDayLengthCommand(branchId, body.Minutes, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.SetSchoolDayLength");
+
+        g.MapGet("/days-off", async (Guid branchId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to,
+                IQueryHandler<ListDaysOffQuery, IReadOnlyList<DayOffItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListDaysOffQuery(branchId, from, to), ct)))
+            .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.ListDaysOff");
+
+        g.MapDelete("/days-off/{id:guid}", async (Guid branchId, Guid id, ICommandHandler<RemoveDayOffCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new RemoveDayOffCommand(branchId, id), ct)))
+            .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.RemoveDayOff");
+    }
+
+    internal sealed record SchoolDaysRequest(IReadOnlyList<string>? Days);
+
+    internal sealed record SchoolDayLengthRequest(int? Minutes);
+}
+
 /// <summary>Grade subjects (BR-EDU-006).</summary>
 internal sealed class StructureEndpoints : IEndpoint
 {

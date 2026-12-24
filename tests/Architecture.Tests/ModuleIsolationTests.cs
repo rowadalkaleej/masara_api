@@ -37,13 +37,14 @@ public class ModuleIsolationTests
     /// other: they refer to each other's definition types by key only.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Students", new[] { "Diagnosis", "Notifications" })]
-    [InlineData("Diagnosis", new[] { "Notifications" })]
+    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
+    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
+    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications", "Iep" })]
+    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications", "Iep" })]
+    [InlineData("Students", new[] { "Diagnosis", "Notifications", "Iep" })]
+    [InlineData("Diagnosis", new[] { "Notifications", "Iep" })]
+    [InlineData("Notifications", new[] { "Iep" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];
