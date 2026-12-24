@@ -54,7 +54,7 @@ internal static class SystemRoles
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);
 
-    /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level", and those
+    /// <summary><see cref="Definition.Defaults"/> null means "everything allowed at the role's level that is not supervisor-only", and those
     /// roles are re-synced when the catalog grows.</summary>
     public static readonly IReadOnlyList<Definition> All =
     [

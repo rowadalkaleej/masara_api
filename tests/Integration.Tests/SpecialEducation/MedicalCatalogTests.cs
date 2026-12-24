@@ -10,7 +10,7 @@ using Integration.Tests.Students;
 namespace Integration.Tests.SpecialEducation;
 
 /// <summary>
-/// masara_docs issue 58: medical categories and diagnoses, and who maintains them. Layla is the Head Supervisor, Huda
+/// masara_docs issue 58: medical categories and diagnoses, and who maintains them (issue 112: only the Head Supervisor). Layla is the Head Supervisor, Huda
 /// and Omar are Supervisors in Riyadh and Jeddah, Mohamed is a specialist (a care team member).
 /// </summary>
 public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(factory)
@@ -22,27 +22,42 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     private const string Categories = $"{Catalog}/medical-categories";
     private const string Diagnoses = $"{Catalog}/medical-diagnoses";
 
-    private static readonly string[] HolderPermissions = ["catalog.view", Manage];
+    private static readonly string[] ViewOnly = ["catalog.view"];
+    private static readonly string[] WithManage = ["catalog.view", Manage];
 
     [Fact]
-    public async Task AnAdministrator_AHeadSupervisor_AndAPermissionHolder_CreateAndEdit()
+    public async Task AHeadSupervisor_CreatesAndEdits()
+    {
+        using HttpClient layla = await LaylaAsync();
+        (Guid category, Guid diagnosis) = await CreatePairAsync(layla);
+
+        JsonElement renamed = await SendAsync(layla, HttpMethod.Put, $"{Categories}/{category}", Named("CAT", "Renamed"), HttpStatusCode.OK);
+        Assert.Equal("Renamed CAT", renamed.GetProperty("nameEn").GetString());
+        renamed = await SendAsync(layla, HttpMethod.Put, $"{Diagnoses}/{diagnosis}", Diagnosis("DX", category, name: "Renamed"), HttpStatusCode.OK);
+        Assert.Equal("Renamed DX", renamed.GetProperty("nameEn").GetString());
+    }
+
+    [Fact]
+    public async Task AnAdministrator_GivesThePermissionToNoOtherRole_ButMayRestoreItToTheHeadSupervisor()
     {
         using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
-        await GivePermissionAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Mohamed));
-        using HttpClient layla = await SignInNewUserAsync("layla");
-        using HttpClient mohamed = await MohamedAsync();
+        HttpResponseMessage created = await ahmed.PostAsJsonAsync(TestApi.Url("/api/v1/identity/roles"),
+            new { nameAr = "محرر الدليل", nameEn = "Catalog maintainer", level = "platform", permissions = WithManage });
+        Assert.Equal("identity.delegation.exceeds_scope", await created.CodeAsync());
 
-        foreach ((HttpClient client, string code) in new[] { (ahmed, "ADM"), (layla, "HEAD"), (mohamed, "HOLDER") })
-        {
-            Guid category = Id(await SendAsync(client, HttpMethod.Post, Categories, Named(code), HttpStatusCode.Created));
-            JsonElement renamed = await SendAsync(client, HttpMethod.Put, $"{Categories}/{category}", Named(code, "Renamed"), HttpStatusCode.OK);
-            Assert.Equal($"Renamed {code}", renamed.GetProperty("nameEn").GetString());
+        string custom = $"/api/v1/identity/roles/{Id(await SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
+            new { nameAr = "قارئ الدليل", nameEn = "Catalog reader", level = "platform", permissions = ViewOnly }, HttpStatusCode.Created))}/permissions";
+        HttpResponseMessage extended = await ahmed.PutAsJsonAsync(TestApi.Url(custom), new { permissions = WithManage });
+        Assert.Equal("identity.delegation.exceeds_scope", await extended.CodeAsync());
 
-            Guid diagnosis = Id(await SendAsync(client, HttpMethod.Post, Diagnoses, Diagnosis(code, category), HttpStatusCode.Created));
-            renamed = await SendAsync(client, HttpMethod.Put, $"{Diagnoses}/{diagnosis}", Diagnosis(code, category, name: "Renamed"), HttpStatusCode.OK);
-            Assert.Equal($"Renamed {code}", renamed.GetProperty("nameEn").GetString());
-        }
+        // The Supervisor role belongs to one branch, and the catalog to the whole organization.
+        string supervisor = $"/api/v1/identity/roles/{await Factory.RoleIdAsync(Supervisor)}/permissions";
+        HttpResponseMessage branch = await ahmed.PutAsJsonAsync(TestApi.Url(supervisor), new { permissions = WithManage });
+        Assert.False(branch.IsSuccessStatusCode);
+
+        string head = $"/api/v1/identity/roles/{await Factory.RoleIdAsync(HeadSupervisor)}/permissions";
+        await SendAsync(ahmed, HttpMethod.Put, head, new { permissions = ViewOnly }, HttpStatusCode.OK);
+        await SendAsync(ahmed, HttpMethod.Put, head, new { permissions = WithManage }, HttpStatusCode.OK);
     }
 
     [Fact]
@@ -72,13 +87,16 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     public async Task TheHigherRoles_AndTheCareTeam_ReadAsToday_AndChangeNothing()
     {
         using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
         await CreateUserAsync(ahmed, "coordinator", "academic_coordinator", Riyadh);
-        (Guid category, Guid diagnosis) = await CreatePairAsync(ahmed);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        (Guid category, Guid diagnosis) = await CreatePairAsync(layla);
+        using HttpClient admin = await AdminAsync();
         using HttpClient sara = await SaraAsync();
         using HttpClient coordinator = await SignInNewUserAsync("coordinator", Riyadh);
         using HttpClient mohamed = await MohamedAsync();
 
-        foreach (HttpClient client in new[] { sara, coordinator, mohamed })
+        foreach (HttpClient client in new[] { admin, ahmed, sara, coordinator, mohamed })
         {
             await SendAsync(client, HttpMethod.Get, $"{Categories}/{category}", null, HttpStatusCode.OK);
             await SendAsync(client, HttpMethod.Get, $"{Diagnoses}/{diagnosis}", null, HttpStatusCode.OK);
@@ -87,16 +105,20 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     }
 
     [Fact]
-    public async Task AUserWhoLosesThePermission_IsRefusedOnTheNextChange()
+    public async Task AUserWhoStopsBeingHeadSupervisor_IsRefusedOnTheNextChange()
     {
         using HttpClient ahmed = await AhmedAsync();
-        (Guid category, Guid diagnosis) = await CreatePairAsync(ahmed);
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        (Guid category, Guid diagnosis) = await CreatePairAsync(layla);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
         using HttpClient mohamed = await MohamedAsync();
         await AssertCannotChangeAsync(mohamed, category, diagnosis);
 
-        Guid assignment = await GivePermissionAsync(ahmed, mohamedId);
-        await SendAsync(mohamed, HttpMethod.Put, $"{Diagnoses}/{diagnosis}", Diagnosis("DX", category, name: "By the holder"), HttpStatusCode.OK);
+        HttpResponseMessage given = await AssignAsync(ahmed, mohamedId, await Factory.RoleIdAsync(HeadSupervisor), null);
+        Assert.Equal(HttpStatusCode.Created, given.StatusCode);
+        Guid assignment = Id(await given.ReadAsync<JsonElement>());
+        await SendAsync(mohamed, HttpMethod.Put, $"{Diagnoses}/{diagnosis}", Diagnosis("DX", category, name: "By Mohamed"), HttpStatusCode.OK);
 
         await SendAsync(ahmed, HttpMethod.Delete, $"/api/v1/identity/users/{mohamedId}/access/{assignment}", null, HttpStatusCode.NoContent);
         await AssertCannotChangeAsync(mohamed, category, diagnosis);
@@ -106,7 +128,9 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     public async Task AGuardian_IsRefusedOnEveryCatalogRequest()
     {
         using HttpClient ahmed = await AhmedAsync();
-        (Guid category, Guid diagnosis) = await CreatePairAsync(ahmed);
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        (Guid category, Guid diagnosis) = await CreatePairAsync(layla);
         await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1700000081");
         using HttpClient guardian = await GuardianAsync("g1700000081@parents.test", "0580000081");
 
@@ -152,38 +176,38 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     [Fact]
     public async Task ADiagnosis_NeedsOneCategory_AndBothNames()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        (Guid category, Guid diagnosis) = await CreatePairAsync(ahmed);
+        using HttpClient layla = await LaylaAsync();
+        (Guid category, Guid diagnosis) = await CreatePairAsync(layla);
 
-        await AssertInvalidAsync(ahmed, new { code = "D2", nameAr = "تشخيص", nameEn = "Diagnosis" }, "parentId");
-        await AssertInvalidAsync(ahmed, new { code = "D2", nameAr = "تشخيص", nameEn = "Diagnosis", parentId = diagnosis }, "parentId");
-        await AssertInvalidAsync(ahmed, new { code = "D2", nameEn = "Diagnosis", parentId = category }, "nameAr");
-        await AssertInvalidAsync(ahmed, new { code = "D2", nameAr = "تشخيص", parentId = category }, "nameEn");
-        Assert.Equal([diagnosis], await IdsAsync(ahmed, Diagnoses));
+        await AssertInvalidAsync(layla, new { code = "D2", nameAr = "تشخيص", nameEn = "Diagnosis" }, "parentId");
+        await AssertInvalidAsync(layla, new { code = "D2", nameAr = "تشخيص", nameEn = "Diagnosis", parentId = diagnosis }, "parentId");
+        await AssertInvalidAsync(layla, new { code = "D2", nameEn = "Diagnosis", parentId = category }, "nameAr");
+        await AssertInvalidAsync(layla, new { code = "D2", nameAr = "تشخيص", parentId = category }, "nameEn");
+        Assert.Equal([diagnosis], await IdsAsync(layla, Diagnoses));
     }
 
     [Fact]
     public async Task ReferenceCodesSubtypesAndTheSeverityFlag_AreOptional_Returned_AndCanBeCleared()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid category = Id(await SendAsync(ahmed, HttpMethod.Post, Categories, Named("CAT"), HttpStatusCode.Created));
+        using HttpClient layla = await LaylaAsync();
+        Guid category = Id(await SendAsync(layla, HttpMethod.Post, Categories, Named("CAT"), HttpStatusCode.Created));
 
         // No reference code, sub-type or specialization at all: saved, active and offered at once.
-        JsonElement bare = await SendAsync(ahmed, HttpMethod.Post, Diagnoses, Diagnosis("BARE", category), HttpStatusCode.Created);
+        JsonElement bare = await SendAsync(layla, HttpMethod.Post, Diagnoses, Diagnosis("BARE", category), HttpStatusCode.Created);
         Assert.True(bare.GetProperty("isActive").GetBoolean());
         Assert.True(bare.GetProperty("isEffectivelyActive").GetBoolean());
         Assert.False(bare.GetProperty("attributes").GetProperty("usesSeverity").GetBoolean());
         Assert.False(bare.GetProperty("attributes").TryGetProperty("icd10", out _));
-        Assert.Equal([Id(bare)], await IdsAsync(ahmed, $"{Diagnoses}?status=active"));
-        JsonElement offered = await SendAsync(ahmed, HttpMethod.Get, $"{Diagnoses}/lookup", null, HttpStatusCode.OK);
+        Assert.Equal([Id(bare)], await IdsAsync(layla, $"{Diagnoses}?status=active"));
+        JsonElement offered = await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/lookup", null, HttpStatusCode.OK);
         Assert.Equal(Id(bare), Id(offered.EnumerateArray().Single()));
 
         // One code without the others, then all three.
         object[] subtypes = [new { code = "one", nameAr = "أول", nameEn = "First" }, new { code = "TWO", nameAr = "ثان", nameEn = "Second" }];
-        await SendAsync(ahmed, HttpMethod.Put, $"{Diagnoses}/{Id(bare)}", Diagnosis("BARE", category, new { icd11 = "6A02.0" }), HttpStatusCode.OK);
-        await SendAsync(ahmed, HttpMethod.Put, $"{Diagnoses}/{Id(bare)}",
+        await SendAsync(layla, HttpMethod.Put, $"{Diagnoses}/{Id(bare)}", Diagnosis("BARE", category, new { icd11 = "6A02.0" }), HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Put, $"{Diagnoses}/{Id(bare)}",
             Diagnosis("BARE", category, new { icd10 = "F84.0, F84.1", icd11 = "6A02.0", dsm5Tr = "F84.0", usesSeverity = true, subtypes }), HttpStatusCode.OK);
-        JsonElement full = (await SendAsync(ahmed, HttpMethod.Get, $"{Diagnoses}/{Id(bare)}", null, HttpStatusCode.OK)).GetProperty("attributes");
+        JsonElement full = (await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/{Id(bare)}", null, HttpStatusCode.OK)).GetProperty("attributes");
         Assert.Equal("F84.0, F84.1", full.GetProperty("icd10").GetString());
         Assert.Equal("6A02.0", full.GetProperty("icd11").GetString());
         Assert.Equal("F84.0", full.GetProperty("dsm5Tr").GetString());
@@ -192,40 +216,40 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         Assert.Equal("أول", full.GetProperty("subtypes")[0].GetProperty("nameAr").GetString());
 
         // Edited away again.
-        JsonElement cleared = await SendAsync(ahmed, HttpMethod.Put, $"{Diagnoses}/{Id(bare)}", Diagnosis("BARE", category), HttpStatusCode.OK);
+        JsonElement cleared = await SendAsync(layla, HttpMethod.Put, $"{Diagnoses}/{Id(bare)}", Diagnosis("BARE", category), HttpStatusCode.OK);
         Assert.Equal(["usesSeverity"], cleared.GetProperty("attributes").EnumerateObject().Select(p => p.Name));
         Assert.False(cleared.GetProperty("attributes").GetProperty("usesSeverity").GetBoolean());
 
         // A sub-type is a label with a code of its own.
         object[] twice = [new { code = "A", nameAr = "أ", nameEn = "A" }, new { code = "a", nameAr = "ب", nameEn = "B" }];
-        await AssertInvalidAsync(ahmed, Diagnosis("D2", category, new { subtypes = twice }), "attributes.subtypes[1]");
+        await AssertInvalidAsync(layla, Diagnosis("D2", category, new { subtypes = twice }), "attributes.subtypes[1]");
         object[] unnamed = [new { code = "A", nameAr = "أ" }];
-        await AssertInvalidAsync(ahmed, Diagnosis("D2", category, new { subtypes = unnamed }), "attributes.subtypes[0]");
+        await AssertInvalidAsync(layla, Diagnosis("D2", category, new { subtypes = unnamed }), "attributes.subtypes[0]");
     }
 
     [Fact]
     public async Task SeverityScales_NumericSeverity_ReportFields_AndCutOffs_AreNotStored()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid category = Id(await SendAsync(ahmed, HttpMethod.Post, Categories, Named("CAT"), HttpStatusCode.Created));
+        using HttpClient layla = await LaylaAsync();
+        Guid category = Id(await SendAsync(layla, HttpMethod.Post, Categories, Named("CAT"), HttpStatusCode.Created));
 
         // As attributes they are refused, and nothing is saved.
         foreach (string name in new[] { "severityScales", "severity", "reportFields" })
         {
             JsonObject attributes = new() { [name] = 3 };
-            await AssertInvalidAsync(ahmed, Diagnosis("DX", category, attributes), $"attributes.{name}");
+            await AssertInvalidAsync(layla, Diagnosis("DX", category, attributes), $"attributes.{name}");
         }
 
-        Assert.Empty(await IdsAsync(ahmed, Diagnoses));
+        Assert.Empty(await IdsAsync(layla, Diagnoses));
 
         // Beside the known fields, or inside a sub-type, they are left out of what is saved.
         object[] subtypes = [new { code = "MILD", nameAr = "بسيط", nameEn = "Mild", cutOff = 70, from = 55 }];
-        Guid id = Id(await SendAsync(ahmed, HttpMethod.Post, Diagnoses, new
+        Guid id = Id(await SendAsync(layla, HttpMethod.Post, Diagnoses, new
         {
             code = "DX", nameAr = "تشخيص", nameEn = "Diagnosis", parentId = category, severity = 3, severityScales = subtypes, reportFields = subtypes,
             attributes = new { subtypes },
         }, HttpStatusCode.Created));
-        JsonElement saved = await SendAsync(ahmed, HttpMethod.Get, $"{Diagnoses}/{id}", null, HttpStatusCode.OK);
+        JsonElement saved = await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/{id}", null, HttpStatusCode.OK);
         Assert.Equal(["subtypes", "usesSeverity"], saved.GetProperty("attributes").EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal(["code", "nameAr", "nameEn"],
             saved.GetProperty("attributes").GetProperty("subtypes")[0].EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
@@ -235,23 +259,23 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     [Fact]
     public async Task RequiredSpecializations_AreAddedAndRemoved_OnACategoryAndADiagnosis()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid speech = Id(await SendAsync(ahmed, HttpMethod.Post, $"{Catalog}/specializations", Named("SPEECH"), HttpStatusCode.Created));
-        Guid motor = Id(await SendAsync(ahmed, HttpMethod.Post, $"{Catalog}/specializations", Named("MOTOR"), HttpStatusCode.Created));
-        (Guid category, Guid diagnosis) = await CreatePairAsync(ahmed);
+        using HttpClient layla = await LaylaAsync();
+        Guid speech = Id(await SendAsync(layla, HttpMethod.Post, $"{Catalog}/specializations", Named("SPEECH"), HttpStatusCode.Created));
+        Guid motor = Id(await SendAsync(layla, HttpMethod.Post, $"{Catalog}/specializations", Named("MOTOR"), HttpStatusCode.Created));
+        (Guid category, Guid diagnosis) = await CreatePairAsync(layla);
 
         foreach ((string url, Guid? parentId) in new[] { ($"{Categories}/{category}", (Guid?)null), ($"{Diagnoses}/{diagnosis}", category) })
         {
-            Assert.Empty(Specializations(await SendAsync(ahmed, HttpMethod.Get, url, null, HttpStatusCode.OK)));
+            Assert.Empty(Specializations(await SendAsync(layla, HttpMethod.Get, url, null, HttpStatusCode.OK)));
             foreach (Guid[] wanted in new Guid[][] { [speech], [speech, motor], [motor], [] })
             {
-                await SendAsync(ahmed, HttpMethod.Put, url, Requiring(parentId, wanted), HttpStatusCode.OK);
-                JsonElement read = await SendAsync(ahmed, HttpMethod.Get, url, null, HttpStatusCode.OK);
+                await SendAsync(layla, HttpMethod.Put, url, Requiring(parentId, wanted), HttpStatusCode.OK);
+                JsonElement read = await SendAsync(layla, HttpMethod.Get, url, null, HttpStatusCode.OK);
                 Assert.Equal(wanted.Order(), read.GetProperty("links").GetProperty("requiredSpecializations").EnumerateArray().Select(Id).Order());
             }
 
             // Only the platform's specializations can be picked.
-            HttpResponseMessage wrong = await ahmed.PutAsJsonAsync(TestApi.Url(url), Requiring(parentId, [diagnosis]));
+            HttpResponseMessage wrong = await layla.PutAsJsonAsync(TestApi.Url(url), Requiring(parentId, [diagnosis]));
             Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         }
     }
@@ -260,33 +284,33 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     public async Task TheSeed_HasTheMinistrysCategories_AndThePlannedDiagnoses_UnreviewedAndFullyLinked()
     {
         await StarterSeedTests.SeedStarterAsync(Factory);
-        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient layla = await LaylaAsync();
 
-        JsonElement[] categories = await ItemsAsync(ahmed, Categories);
+        JsonElement[] categories = await ItemsAsync(layla, Categories);
         Assert.Equal(["ADHD", "ASD", "COMM", "DB", "EBD", "GEN", "HI", "HLTH", "ID", "LD", "MD", "NDD", "PD", "VI"], Codes(categories));
         Assert.DoesNotContain(categories, c => c.GetProperty("nameEn").GetString()!.Contains("gift", StringComparison.OrdinalIgnoreCase)
             || c.GetProperty("nameAr").GetString()!.Contains("موهب", StringComparison.Ordinal));
         Assert.All(categories, c => Assert.True(c.GetProperty("isActive").GetBoolean()));
 
-        JsonElement[] diagnoses = await ItemsAsync(ahmed, Diagnoses);
+        JsonElement[] diagnoses = await ItemsAsync(layla, Diagnoses);
         Assert.Equal(34, diagnoses.Length);
-        Assert.Equal(["ADHD", "ASD", "ID", "SLD"], Codes(await ItemsAsync(ahmed, $"{Diagnoses}?status=active")));
-        Assert.Equal(30, (await ItemsAsync(ahmed, $"{Diagnoses}?status=inactive")).Length);
-        JsonElement offered = await SendAsync(ahmed, HttpMethod.Get, $"{Diagnoses}/lookup", null, HttpStatusCode.OK);
+        Assert.Equal(["ADHD", "ASD", "ID", "SLD"], Codes(await ItemsAsync(layla, $"{Diagnoses}?status=active")));
+        Assert.Equal(30, (await ItemsAsync(layla, $"{Diagnoses}?status=inactive")).Length);
+        JsonElement offered = await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/lookup", null, HttpStatusCode.OK);
         Assert.Equal(["ADHD", "ASD", "ID", "SLD"], Codes([.. offered.EnumerateArray()]));
         Assert.All(categories.Concat(diagnoses), d => Assert.False(d.GetProperty("isReviewed").GetBoolean()));
 
         Dictionary<Guid, string[]> ofCategory = [];
         foreach (JsonElement c in categories)
         {
-            ofCategory[Id(c)] = Specializations(await SendAsync(ahmed, HttpMethod.Get, $"{Categories}/{Id(c)}", null, HttpStatusCode.OK));
+            ofCategory[Id(c)] = Specializations(await SendAsync(layla, HttpMethod.Get, $"{Categories}/{Id(c)}", null, HttpStatusCode.OK));
             Assert.NotEmpty(ofCategory[Id(c)]);
         }
 
         // A diagnosis lists its category's specializations again, so its own list is the full one.
         foreach (JsonElement d in diagnoses)
         {
-            JsonElement details = await SendAsync(ahmed, HttpMethod.Get, $"{Diagnoses}/{Id(d)}", null, HttpStatusCode.OK);
+            JsonElement details = await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/{Id(d)}", null, HttpStatusCode.OK);
             Assert.Empty(ofCategory[d.GetProperty("parentId").GetGuid()].Except(Specializations(details)));
             if (d.GetProperty("code").GetString() == "ASD")
             {
@@ -301,15 +325,15 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         }
 
         // Search, by code and by either name.
-        Assert.Equal(["CP"], Codes(await ItemsAsync(ahmed, $"{Diagnoses}?search=cerebral")));
-        Assert.Equal(["ASD"], Codes(await ItemsAsync(ahmed, $"{Categories}?search={Uri.EscapeDataString("التوحد")}")));
+        Assert.Equal(["CP"], Codes(await ItemsAsync(layla, $"{Diagnoses}?search=cerebral")));
+        Assert.Equal(["ASD"], Codes(await ItemsAsync(layla, $"{Categories}?search={Uri.EscapeDataString("التوحد")}")));
 
         // A seeded entry is edited like any other, and seeding again brings nothing back or twice.
         JsonElement autism = diagnoses.Single(d => d.GetProperty("code").GetString() == "ASD");
-        await SendAsync(ahmed, HttpMethod.Put, $"{Diagnoses}/{Id(autism)}", Diagnosis("ASD", autism.GetProperty("parentId").GetGuid(), name: "Edited"), HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Put, $"{Diagnoses}/{Id(autism)}", Diagnosis("ASD", autism.GetProperty("parentId").GetGuid(), name: "Edited"), HttpStatusCode.OK);
         await StarterSeedTests.SeedStarterAsync(Factory);
-        Assert.Equal(34, (await ItemsAsync(ahmed, Diagnoses)).Length);
-        Assert.Equal("Edited ASD", (await SendAsync(ahmed, HttpMethod.Get, $"{Diagnoses}/{Id(autism)}", null, HttpStatusCode.OK)).GetProperty("nameEn").GetString());
+        Assert.Equal(34, (await ItemsAsync(layla, Diagnoses)).Length);
+        Assert.Equal("Edited ASD", (await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/{Id(autism)}", null, HttpStatusCode.OK)).GetProperty("nameEn").GetString());
     }
 
     private static object Named(string code, string name = "Entry") => new { code, nameAr = $"مدخل {code}", nameEn = $"{name} {code}" };
@@ -361,14 +385,11 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         Assert.Contains($"\"{field}\"", text, StringComparison.Ordinal);
     }
 
-    /// <summary>Gives the user a role of the administrator's own making that holds the permission; returns the assignment.</summary>
-    private static async Task<Guid> GivePermissionAsync(HttpClient ahmed, Guid userId)
+    private async Task<HttpClient> LaylaAsync()
     {
-        Guid role = Id(await SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
-            new { nameAr = "محرر الدليل", nameEn = "Catalog maintainer", level = "platform", permissions = HolderPermissions }, HttpStatusCode.Created));
-        HttpResponseMessage given = await AssignAsync(ahmed, userId, role, null);
-        Assert.Equal(HttpStatusCode.Created, given.StatusCode);
-        return Id(await given.ReadAsync<JsonElement>());
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        return await SignInNewUserAsync("layla");
     }
 
     private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);

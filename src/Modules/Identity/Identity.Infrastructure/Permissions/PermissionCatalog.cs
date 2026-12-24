@@ -50,16 +50,24 @@ internal sealed partial class PermissionCatalog
 
     public bool Contains(string code) => byCode.ContainsKey(code);
 
-    /// <summary>Markers are not checked when delegating (see <see cref="PermissionDefinition.IsMarker"/>).</summary>
-    public bool IsMarker(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && p.IsMarker;
+    public bool IsSupervisorOnly(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && p.IsSupervisorOnly;
+
+    /// <summary>Whether a caller who holds <paramref name="held"/> may give <paramref name="code"/> to or through a role:
+    /// they hold it, it is a marker (<see cref="PermissionDefinition.IsMarker"/>), or it is supervisor-only and the role is
+    /// one of the two supervisor roles (<see cref="PermissionDefinition.IsSupervisorOnly"/>).</summary>
+    public bool MayGive(IReadOnlySet<string> held, string code, bool toSupervisorRole) =>
+        held.Contains(code)
+        || byCode.TryGetValue(code, out PermissionDefinition? p) && (p.IsMarker || p.IsSupervisorOnly && toSupervisorRole);
 
     /// <summary>A role of <paramref name="level"/> may hold a permission whose minimum level is at or below
     /// it: a Branch role only Branch permissions, a Platform role all.</summary>
     public static bool IsAllowedAt(PermissionDefinition permission, ScopeType level) =>
         (int)permission.MinimumLevel <= (int)ToPermissionLevel(level);
 
-    public IEnumerable<string> CodesAllowedAt(ScopeType level) =>
-        byCode.Values.Where(p => IsAllowedAt(p, level)).Select(p => p.Code);
+    /// <summary>What an administrator role of <paramref name="level"/> holds: everything allowed there that is not
+    /// supervisor-only.</summary>
+    public IEnumerable<string> AdministratorCodesAt(ScopeType level) =>
+        byCode.Values.Where(p => IsAllowedAt(p, level) && !p.IsSupervisorOnly).Select(p => p.Code);
 
     public static PermissionLevel ToPermissionLevel(ScopeType level) => level switch
     {

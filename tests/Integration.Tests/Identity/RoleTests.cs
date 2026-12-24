@@ -69,6 +69,25 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", teacher), ("c", "education.groups.view")));
     }
 
+    [Theory]
+    [InlineData("platform_admin")]
+    [InlineData("company_admin")]
+    public async Task AdministratorRole_LosesTheCatalogPermission_ThatOnlyTheHeadSupervisorHolds(string key)
+    {
+        const string Manage = "catalog.special_education.manage";
+        Guid role = await factory.RoleIdAsync(key);
+        // A database seeded while the administrators still held it.
+        await factory.ExecuteAsync(
+            "insert into identity.role_permissions (\"RoleId\", \"PermissionCode\") values (@r, @c)", ("r", role), ("c", Manage));
+
+        await factory.SeedAsync();
+
+        const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
+        Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", Manage)));
+        Guid head = await factory.RoleIdAsync("special_education_supervisor");
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", head), ("c", Manage)));
+    }
+
     [Fact]
     public async Task OrganizationAdministrator_IsAPlatformRole_ThatEditsGlobalSettings()
     {
