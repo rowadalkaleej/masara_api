@@ -69,9 +69,14 @@ public static class DefinitionEndpoints
             .RequirePermission(spec.ManagePermission)
             .WithName($"{name}.Update");
 
-        if (spec.HasStatusAndDeleteRoutes)
+        MapStatus<TModule>(group, spec, name);
+
+        if (spec.HasDeleteRoute)
         {
-            MapStatusAndDelete<TModule>(group, spec, name);
+            group.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteDefinitionCommand<TModule>> h, CancellationToken ct) =>
+                    NoContent(await h.HandleAsync(new DeleteDefinitionCommand<TModule>(type, id), ct)))
+                .RequirePermission(spec.ManagePermission)
+                .WithName($"{name}.Delete");
         }
 
         group.MapGet("/{id:guid}/usage", async (Guid id, IQueryHandler<DefinitionUsageQuery<TModule>, IReadOnlyList<UsageCount>> h, CancellationToken ct) =>
@@ -110,7 +115,7 @@ public static class DefinitionEndpoints
         }
     }
 
-    private static void MapStatusAndDelete<TModule>(RouteGroupBuilder group, DefinitionTypeSpec spec, string name)
+    private static void MapStatus<TModule>(RouteGroupBuilder group, DefinitionTypeSpec spec, string name)
     {
         string type = spec.Key;
 
@@ -123,11 +128,6 @@ public static class DefinitionEndpoints
                 WithETag(http, await h.HandleAsync(new SetDefinitionStatusCommand<TModule>(type, id, false), ct)))
             .RequirePermission(spec.ManagePermission)
             .WithName($"{name}.Deactivate");
-
-        group.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteDefinitionCommand<TModule>> h, CancellationToken ct) =>
-                NoContent(await h.HandleAsync(new DeleteDefinitionCommand<TModule>(type, id), ct)))
-            .RequirePermission(spec.ManagePermission)
-            .WithName($"{name}.Delete");
     }
 
     /// <summary><c>PUT …/order</c>: the siblings under <see cref="ParentId"/> in their new order.</summary>

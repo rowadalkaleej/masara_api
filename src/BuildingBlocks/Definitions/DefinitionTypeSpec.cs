@@ -115,8 +115,12 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// <summary>The permission that may stamp a definition as reviewed (decision D8); null: not reviewable.</summary>
     public string? ReviewPermission { get; init; }
 
-    /// <summary>Whether the activate, deactivate and delete routes are mapped for this type.</summary>
-    public bool HasStatusAndDeleteRoutes { get; init; } = true;
+    /// <summary>Only a seeded or loaded entry waits for a review: one created by hand starts reviewed, and an edit
+    /// leaves the mark as it is. Otherwise every entry starts unreviewed and a content change clears the stamp.</summary>
+    public bool ReviewsImportsOnly { get; init; }
+
+    /// <summary>Whether the delete route is mapped for this type. Without it an entry is deactivated, never deleted.</summary>
+    public bool HasDeleteRoute { get; init; } = true;
 
     /// <summary>Content changes create immutable revisions (decision D3).</summary>
     public bool Revisioned { get; init; }

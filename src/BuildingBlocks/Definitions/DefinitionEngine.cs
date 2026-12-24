@@ -262,6 +262,11 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         int sequence = await NextSequenceAsync(spec, input.ParentId, ct);
         var definition = ReferenceDefinition.CreateWithId(id, spec.Key, code, input.ParentId, sequence, clock.GetUtcNow(), currentUser.UserId);
         definition.SetContent(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn, DefinitionAttributes.Serialize(prepared.Attributes.Values));
+        if (spec.ReviewsImportsOnly)
+        {
+            definition.MarkReviewed(currentUser.UserId, clock.GetUtcNow());
+        }
+
         db.Add(definition);
 
         await ApplyLinksAsync(spec, definition, prepared, ct);
@@ -327,7 +332,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
 
         if (contentChanged || linksChanged || moved)
         {
-            definition.ClearReview();
+            ClearReviewAfterEdit(definition);
             if (spec.Revisioned)
             {
                 definition.BumpRevision();
@@ -378,8 +383,12 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return NotFound(spec);
         }
 
-        definition.MarkReviewed(currentUser.UserId, clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
+        if (!spec.ReviewsImportsOnly || definition.ReviewedAt is null)
+        {
+            definition.MarkReviewed(currentUser.UserId, clock.GetUtcNow());
+            await db.SaveChangesAsync(ct);
+        }
+
         return await DetailsAsync(spec, definition, ct);
     }
 
@@ -529,6 +538,15 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         }
 
         return new Prepared(nameAr, nameEn, attributes, links, all);
+    }
+
+    /// <summary>A content change needs a new review, except on types where only seeded and loaded entries are reviewed.</summary>
+    private void ClearReviewAfterEdit(ReferenceDefinition definition)
+    {
+        if (catalog.Registry.ByKey(definition.Type) is not { ReviewsImportsOnly: true })
+        {
+            definition.ClearReview();
+        }
     }
 
     private static void CheckText(List<FieldError> errors, string field, string? value, int max, bool required)
@@ -729,7 +747,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
                     {
                         if (owner.SetLinks(await MirrorAsync(owner.Id, ct)))
                         {
-                            owner.ClearReview();
+                            ClearReviewAfterEdit(owner);
                         }
                     }
                 }

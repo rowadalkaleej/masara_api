@@ -231,10 +231,13 @@ public sealed class CatalogDefinitions
     /// <summary>A diagnosis may match several codes of one system, written in one text ("F84.0, F84.1").</summary>
     private const int ReferenceCodesMaxLength = 200;
 
-    /// <summary>Activating, deactivating, deleting and reviewing these entries belong to the ticket "Entry states and
-    /// review"; until then the engine maps none of those routes for them.</summary>
+    /// <summary>An entry kind of the special education catalog. Every kind made here has the same life: a maintainer
+    /// deactivates and reactivates an entry, never deletes it, and marks a seeded or loaded one reviewed.</summary>
     private static DefinitionTypeSpec SpecialEducation(string key, string segment) =>
-        new(key, segment, CatalogPermissions.View, CatalogPermissions.SpecialEducationManage) { HasStatusAndDeleteRoutes = false };
+        new(key, segment, CatalogPermissions.View, CatalogPermissions.SpecialEducationManage)
+        {
+            ReviewPermission = CatalogPermissions.SpecialEducationManage, ReviewsImportsOnly = true, HasDeleteRoute = false,
+        };
 
     private static DefinitionTypeSpec Spec(string key, string segment, string manage) =>
         new(key, segment, CatalogPermissions.View, manage) { ReviewPermission = CatalogPermissions.DefinitionsReview };

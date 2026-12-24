@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using SharedKernel;
 
 namespace BuildingBlocks.Definitions;
@@ -54,7 +55,8 @@ public sealed class ReferenceDefinition : IAuditable
     /// rows in <c>definition_links</c>, so the History tab shows link changes as old → new.</summary>
     public string Links { get; private set; } = "{}";
 
-    /// <summary>Professional review stamp (decision D8); cleared by any content change.</summary>
+    /// <summary>Professional review stamp (decision D8); cleared by any content change, except on types with
+    /// <see cref="DefinitionTypeSpec.ReviewsImportsOnly"/>.</summary>
     public DateTimeOffset? ReviewedAt { get; private set; }
 
     public Guid? ReviewedBy { get; private set; }
@@ -92,22 +94,35 @@ public sealed class ReferenceDefinition : IAuditable
     {
         string? dAr = Optional(descriptionAr);
         string? dEn = Optional(descriptionEn);
+        bool attributesChanged = !SameJson(Attributes, attributes);
         bool changed = NameAr != nameAr.Trim() || NameEn != nameEn.Trim() || DescriptionAr != dAr || DescriptionEn != dEn
-            || Attributes != attributes;
+            || attributesChanged;
         NameAr = nameAr.Trim();
         NameEn = nameEn.Trim();
         DescriptionAr = dAr;
         DescriptionEn = dEn;
-        Attributes = attributes;
+        if (attributesChanged)
+        {
+            Attributes = attributes;
+        }
+
         return changed;
     }
 
     internal bool SetLinks(string links)
     {
-        bool changed = Links != links;
+        if (SameJson(Links, links))
+        {
+            return false;
+        }
+
         Links = links;
-        return changed;
+        return true;
     }
+
+    /// <summary>By value: PostgreSQL returns <c>jsonb</c> with its own spacing and property order, so the texts differ
+    /// where nothing changed, and the audit trail would report a change nobody made.</summary>
+    private static bool SameJson(string stored, string given) => JsonNode.DeepEquals(JsonNode.Parse(stored), JsonNode.Parse(given));
 
     internal void MoveTo(Guid? parentId, int sequence)
     {
