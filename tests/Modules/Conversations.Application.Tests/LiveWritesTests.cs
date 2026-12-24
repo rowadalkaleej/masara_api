@@ -31,7 +31,7 @@ public sealed class LiveWritesTests
 
         var conversation = Conversation.Open(student.Id, "الواجبات", [Rule("guardians"), Rule("supervisors")], khaled, DateTimeOffset.UtcNow);
         LiveWrites live = new(connections, students, [new Source("guardians", [khaled, both]), new Source("supervisors", [huda, both])],
-            new AfterCommit(NullLogger<AfterCommit>.Instance));
+            new AfterCommit(NullLogger<AfterCommit>.Instance), NullLogger<LiveWrites>.Instance);
 
         await live.TellOthersAsync(conversation, conversation.Participants[0], new LiveEvent("typing", new object()), CancellationToken.None);
         connections.Send([khaled, huda, both], NoChange.Instance);

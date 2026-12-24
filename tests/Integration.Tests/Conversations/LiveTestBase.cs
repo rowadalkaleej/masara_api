@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
@@ -17,11 +18,28 @@ public abstract class LiveTestBase(ApiFactory factory) : ConversationTestBase(fa
 {
     private readonly List<LiveClient> open = [];
 
+    /// <summary>Opens a connection and waits until the others have been told, which the server does after the first event:
+    /// whoever connects next then hears nothing of this one.</summary>
     internal async Task<LiveClient> ConnectAsync(HttpClient client)
     {
         LiveClient live = await LiveClient.ConnectAsync(client);
         open.Add(live);
+        await UntilAnnouncedAsync(Factory.Services);
         return live;
+    }
+
+    /// <summary>Waits until everyone online on the host, or the one user, has been announced.</summary>
+    internal static async Task UntilAnnouncedAsync(IServiceProvider host, Guid? userId = null)
+    {
+        Type type = Assembly.Load("Conversations.Application").GetType("Conversations.Application.Core.Live.ILiveConnections", throwOnError: true)!;
+        PropertyInfo unannounced = type.GetProperty("Unannounced")!;
+        object connections = host.GetRequiredService(type);
+        long start = Stopwatch.GetTimestamp();
+        while (((IReadOnlyList<Guid>)unannounced.GetValue(connections)!).Any(u => userId is null || u == userId))
+        {
+            Assert.True(Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(20), "Coming online was not told.");
+            await Task.Delay(10);
+        }
     }
 
     async Task IAsyncLifetime.DisposeAsync()

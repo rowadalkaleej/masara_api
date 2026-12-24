@@ -31,13 +31,15 @@ internal sealed partial class OpenLiveConnectionHandler(
 
     private async IAsyncEnumerable<LiveEvent> EventsAsync(LiveConnection connection, [EnumeratorCancellation] CancellationToken ct)
     {
+        Task? announcing = null;
         try
         {
+            // Whatever is told from here on waits in the connection, so nothing is lost before the client reads.
             connections.Open(connection);
-            await TellPresenceAsync(presence => presence.AnnounceAsync(connection.UserId, CancellationToken.None));
             yield return new LiveEvent(LiveEventNames.Connected, new LiveConnected(keepAliveSeconds));
 
             long sentAt = clock.GetTimestamp();
+            announcing = AnnounceAsync();
             while (await connection.NextAsync(LongestWait(connection, clock.GetElapsedTime(sentAt)), ct) is { } change)
             {
                 if (await EventAsync(connection, change, ct) is { } told && !connection.IsClosed)
@@ -56,8 +58,14 @@ internal sealed partial class OpenLiveConnectionHandler(
         {
             connections.Close(connection);
             connection.Ended();
+
+            // A client that is gone at once ends this before it was begun.
+            await (announcing ?? AnnounceAsync());
             await TellPresenceAsync(presence => presence.ClosedAsync(connection.UserId, CancellationToken.None));
         }
+
+        // Holds up no event of this connection: it is about what others are told.
+        Task AnnounceAsync() => TellPresenceAsync(presence => presence.AnnounceAsync(connection.UserId, CancellationToken.None));
     }
 
     /// <summary>What to send for the change, if anything. When that cannot be worked out the connection closes: the client

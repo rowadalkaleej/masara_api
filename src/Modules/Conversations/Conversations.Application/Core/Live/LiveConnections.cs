@@ -115,6 +115,12 @@ internal sealed class LiveConnections : ILiveConnections, ISharedByHost
                 users[connection.UserId] = user = new Connected();
             }
 
+            // Offline by now to whoever looked, also when the others have not been told yet.
+            if (!IsOnlineNow(connection.UserId))
+            {
+                user.IsAnnounced = false;
+            }
+
             user.ClosedAt = null;
             user.Open.Add(connection);
             if (user.Open.Count > MaxPerUser)

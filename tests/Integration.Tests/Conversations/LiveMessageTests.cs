@@ -285,6 +285,68 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
     }
 
     [Fact]
+    public async Task WhenItIsNotKnownWhomToTell_EveryConnectionEnds_SoThatClientsReadAgain()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid answer = Id(await WriteAsync(await w.HudaAsync(), id, "رد"));
+        StudentsTrouble trouble = new();
+        using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        HttpClient huda = On(host, await w.HudaAsync());
+        HttpClient khaled = On(host, await w.KhaledAsync());
+        Guid posted = Guid.Empty;
+
+        // Each of them succeeds: what it did is saved.
+        Func<Task>[] changes =
+        [
+            async () => posted = Id(await WriteAsync(khaled, id, "سؤال")),
+            () => EditAsync(khaled, id, posted, "سؤال آخر"),
+            () => ReadUpToAsync(khaled, id, answer),
+            () => OpenQuestionAsync(khaled, w.Student),
+        ];
+        foreach (Func<Task> change in changes)
+        {
+            await using LiveClient live = await LiveClient.ConnectAsync(huda);
+            trouble.WhenAskedWhoSees = _ => throw new InvalidOperationException("The database is away.");
+            await change();
+            trouble.WhenAskedWhoSees = _ => Task.CompletedTask;
+
+            // Nothing says that it may not be opened again.
+            Assert.Empty(await live.EndAsync());
+            Assert.False(live.WasCut);
+        }
+
+        await using LiveClient again = await LiveClient.ConnectAsync(huda);
+        Assert.Equal("سؤال آخر", Text(await ReadMessageAsync(huda, id, posted), "text"));
+        Guid next = Id(await WriteAsync(khaled, id, "شكرا"));
+        Assert.Equal(next, (await again.NextAsync("messagePosted")).Guid("messageId"));
+    }
+
+    [Fact]
+    public async Task ATypingEventThatIsLost_EndsNoConnection()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        bool asked = false;
+        StudentsTrouble trouble = new();
+        using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        await using LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
+        await UntilAnnouncedAsync(host.Services);
+
+        trouble.WhenAskedWhoSees = _ =>
+        {
+            asked = true;
+            throw new InvalidOperationException("The database is away.");
+        };
+        await TypeAsync(On(host, await w.HudaAsync()), id);
+        Assert.True(asked);
+        trouble.WhenAskedWhoSees = _ => Task.CompletedTask;
+
+        await WriteAsync(On(host, await w.OmarAsync()), id, "رد");
+        await khaled.NextAsync("messagePosted");
+    }
+
+    [Fact]
     public async Task AChangeThatIsRolledBack_IsNeverTold()
     {
         using ConversationWorld w = await WorldAsync();

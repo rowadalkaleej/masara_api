@@ -96,6 +96,62 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
     }
 
     [Fact]
+    public async Task AGuardianWhoComesBackAfterHalfAMinute_IsTold_AlsoWhenTheirAbsenceWasNotYet()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        LiveClient huda = await ConnectAsync(await w.HudaAsync());
+        LiveClient khaled = await ConnectAsync(await w.KhaledAsync());
+        await huda.NextAsync("presence");
+        await khaled.DisposeAsync();
+        await SeenLastAsync(w.KhaledId);
+
+        // Huda reads the conversation before the host has looked.
+        Factory.Clock.Advance(TimeSpan.FromSeconds(31));
+        Assert.False(IsOnline(await PresenceOfAsync(await w.HudaAsync(), id, w.KhaledId)));
+        await ConnectAsync(await w.KhaledAsync());
+
+        LiveItem back = await huda.NextAsync("presence");
+        Assert.Equal((w.KhaledId, true), (back.Guid("userId"), IsOnline(back.Data)));
+
+        // The absence is over, and is not told any more.
+        await SweepAsync();
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال");
+        await huda.NextAsync("messagePosted");
+    }
+
+    [Fact]
+    public async Task TheFirstEvent_AndWhatFollows_DoNotWaitForTheOthersToBeTold()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int asked = 0;
+        StudentsTrouble trouble = new();
+        using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        await UntilAnnouncedAsync(host.Services);
+
+        // The first question about Khaled is whom to tell that he is online.
+        trouble.WhenAskedAbout = _ => Interlocked.Increment(ref asked) == 1 ? answer.Task : Task.CompletedTask;
+        try
+        {
+            await using LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
+            await WriteAsync(On(host, await w.HudaAsync()), id, "رد");
+            await khaled.NextAsync("messagePosted");
+            await huda.NextAsync("messagePosted");
+            await huda.NextAsync("statusChanged");
+
+            answer.SetResult();
+            Assert.Equal(w.KhaledId, (await huda.NextAsync("presence")).Guid("userId"));
+        }
+        finally
+        {
+            answer.TrySetResult();
+        }
+    }
+
+    [Fact]
     public async Task LastSeen_IsWrittenWhileTheConnectionIsOpen_AndSurvivesARestart()
     {
         using ConversationWorld w = await WorldAsync();
@@ -230,10 +286,18 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
         StudentsTrouble trouble = new();
         using WebApplicationFactory<Program> host = HostWithStudents(trouble);
         await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        await UntilAnnouncedAsync(host.Services);
 
-        trouble.WhenAskedAbout = _ => throw new InvalidOperationException("The database is away.");
+        Dictionary<Guid, TaskCompletionSource> failed = new[] { w.KhaledId, w.HindId }
+            .ToDictionary(u => u, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        trouble.WhenAskedAbout = userId =>
+        {
+            failed[userId].TrySetResult();
+            throw new InvalidOperationException("The database is away.");
+        };
         await ConnectAnyhowAsync(On(host, await w.KhaledAsync()));
         await ConnectAnyhowAsync(On(host, await w.HindAsync()));
+        await Task.WhenAll(failed.Values.Select(f => f.Task)).WaitAsync(TimeSpan.FromSeconds(20));
         trouble.WhenAskedAbout = _ => Task.CompletedTask;
 
         await using LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
@@ -241,6 +305,7 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
         Assert.Equal((w.KhaledId, true), (told.Guid("userId"), IsOnline(told.Data)));
 
         // Hind does not connect again, and by the rule is online for half a minute still.
+        await UntilAnnouncedAsync(host.Services, w.KhaledId);
         await SweepAsync(host.Services);
         told = await huda.NextAsync("presence");
         Assert.Equal((w.HindId, true), (told.Guid("userId"), IsOnline(told.Data)));
@@ -270,6 +335,7 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
         StudentsTrouble trouble = new();
         using WebApplicationFactory<Program> host = HostWithStudents(trouble);
         await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        await UntilAnnouncedAsync(host.Services);
         HttpClient khaled = On(host, await w.KhaledAsync());
 
         trouble.WhenAskedAbout = _ =>
@@ -302,6 +368,7 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
         StudentsTrouble trouble = new();
         using WebApplicationFactory<Program> host = HostWithStudents(trouble);
         await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        await UntilAnnouncedAsync(host.Services);
         LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
         LiveClient hind = await LiveClient.ConnectAsync(On(host, await w.HindAsync()));
         await huda.NextAsync("presence");

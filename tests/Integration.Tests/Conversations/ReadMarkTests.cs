@@ -60,6 +60,35 @@ public sealed class ReadMarkTests(ApiFactory factory) : LiveTestBase(factory)
     }
 
     [Fact]
+    public async Task AMessageDeletedBeforeItWasRead_IsNeverRead_AndOneReadBeforeKeepsItsTime()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid seen = Id(await WriteAsync(await w.HudaAsync(), id, "رد"));
+        await ReadUpToAsync(await w.KhaledAsync(), id, seen);
+        (Guid UserId, DateTimeOffset At) first = Assert.Single(await ReadersAsync(await w.HudaAsync(), id, seen));
+        Guid unseen = Id(await WriteAsync(await w.HudaAsync(), id, "رد خاطئ"));
+        await DeleteAsync(await w.HudaAsync(), id, seen);
+        await DeleteAsync(await w.HudaAsync(), id, unseen);
+        LiveClient huda = await ConnectAsync(await w.HudaAsync());
+        Factory.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        // All there is to see of it is that it was deleted.
+        await ReadUpToAsync(await w.KhaledAsync(), id, unseen);
+        Assert.Empty(await ReadersAsync(await w.HudaAsync(), id, unseen));
+
+        Guid later = Id(await WriteAsync(await w.HudaAsync(), id, "رد آخر"));
+        await ReadUpToAsync(await w.KhaledAsync(), id, later);
+        await ReadUpToAsync(await w.HindAsync(), id, later);
+
+        Assert.Equal([first], await ReadersAsync(await w.HudaAsync(), id, seen));
+        Assert.Empty(await ReadersAsync(await w.HudaAsync(), id, unseen));
+        Assert.Equal([w.KhaledId, w.HindId], (await ReadersAsync(await w.HudaAsync(), id, later)).Select(r => r.UserId));
+        await huda.NextAsync("messagePosted");
+        Assert.Equal(later, (await huda.NextAsync("messagesRead")).Guid("messageId"));
+    }
+
+    [Fact]
     public async Task ReadingBackwards_OrAgain_ChangesNothing()
     {
         using ConversationWorld w = await WorldAsync();

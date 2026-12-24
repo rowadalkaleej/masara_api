@@ -144,6 +144,26 @@ public sealed class LiveConnectionsTests : IDisposable
     }
 
     [Fact]
+    public void AUserWhoComesBackAfterTheirTime_HasToBeAnnouncedAgain_AlsoWhenNobodyHandledTheAbsence()
+    {
+        LiveConnection first = Open(khaled);
+        connections.Announced(khaled);
+        connections.Close(first);
+
+        // Back in time: never away.
+        clock.Offset = TimeSpan.FromSeconds(20);
+        LiveConnection second = Open(khaled);
+        Assert.Empty(connections.Unannounced);
+
+        connections.Close(second);
+        clock.Offset = TimeSpan.FromSeconds(51);
+        Open(khaled);
+
+        Assert.Equal([khaled], connections.Unannounced);
+        Assert.Empty(connections.Gone);
+    }
+
+    [Fact]
     public void AUserWhoIsForgotten_IsNotGivenAgain()
     {
         connections.Close(Open(khaled));

@@ -9,8 +9,8 @@ using SharedKernel;
 
 namespace Conversations.Application.Core;
 
-/// <summary>Records how far the signed-in user has read, and when they first read each message the others wrote. The
-/// handler saves.</summary>
+/// <summary>Records how far the signed-in user has read, and when they first read each message the others wrote,
+/// while its text could be read. The handler saves.</summary>
 internal sealed class ReadMarkWrites(
     ConversationsDbContext db, ConversationWrites writes, PeopleReads people, LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
 {
@@ -39,7 +39,9 @@ internal sealed class ReadMarkWrites(
             return Result.Success();
         }
 
+        // A message that is deleted or hidden by now is not read any more: there is only a line in its place.
         IQueryable<Message> covered = db.Messages.Where(m => m.ConversationId == conversation.Id && m.ParticipantId != reader.Id && m.AuthorId != me
+            && m.State != MessageState.Deleted && m.State != MessageState.Hidden
             && (m.SentAt < upTo.SentAt || m.SentAt == upTo.SentAt && m.Id.CompareTo(upTo.Id) <= 0));
         if (mark is null)
         {
