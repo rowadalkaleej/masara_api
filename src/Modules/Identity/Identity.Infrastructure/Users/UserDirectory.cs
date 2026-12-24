@@ -140,11 +140,6 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
             && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager), ct);
 
-    public Task<bool> HoldsOrganizationAdministratorRoleAsync(Guid userId, CancellationToken ct = default) =>
-        db.Assignments.AsNoTracking().AnyAsync(a => a.UserId == userId
-            && db.Users.Any(u => u.Id == userId && u.IsActive)
-            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.OrganizationAdministrator), ct);
-
     public async Task<SpecialEducationScope> GetSpecialEducationScopeAsync(Guid userId, CancellationToken ct = default)
     {
         var held = await (
@@ -168,8 +163,14 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
                 && db.Users.Any(u => u.Id == a.UserId && u.IsActive))
             .Select(a => a.UserId).Distinct().ToListAsync(ct);
 
-    public async Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default) =>
+    public Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default) =>
+        GetHoldersAsync(SystemRoleKeys.HeadSpecialEducationSupervisor, ct);
+
+    public Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default) =>
+        GetHoldersAsync(SystemRoleKeys.OrganizationAdministrator, ct);
+
+    private async Task<IReadOnlyList<Guid>> GetHoldersAsync(string systemRoleKey, CancellationToken ct) =>
         await db.Users.AsNoTracking().Where(u => u.IsActive && db.Assignments.Any(a => a.UserId == u.Id
-            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.HeadSpecialEducationSupervisor)))
+            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == systemRoleKey)))
             .Select(u => u.Id).ToListAsync(ct);
 }

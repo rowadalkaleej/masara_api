@@ -67,7 +67,7 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
         }
 
         // Only who takes part learns about the branch.
-        foreach (HttpClient outsider in new[] { await w.MaryamAsync(), reem, ahmed })
+        foreach (HttpClient outsider in new[] { await w.MaryamAsync(), reem, await w.PlatformAdministratorAsync() })
         {
             JsonElement edit = await EditAsync(outsider, question, message, "نص", HttpStatusCode.NotFound);
             JsonElement delete = await DeleteAsync(outsider, question, message, HttpStatusCode.NotFound);
@@ -198,7 +198,7 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
 
         foreach (HttpClient outsider in new[]
         {
-            await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.ReemAsync(), await w.MaryamAsync(), await w.AhmedAsync(),
+            await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.ReemAsync(), await w.MaryamAsync(), await w.NoraAsync(),
         })
         {
             foreach (Guid message in new[] { khaleds, hudas })

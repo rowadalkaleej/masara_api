@@ -4,8 +4,8 @@ using Integration.Tests.Students;
 
 namespace Integration.Tests.Conversations;
 
-/// <summary>The audit of a conversation: one entry for each edit, delete and hide, read by Supervisors and the
-/// Organization Administrator, changed by nobody.</summary>
+/// <summary>The audit of a conversation: one entry for each edit, delete and hide, read by Supervisors, changed by
+/// nobody.</summary>
 public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTestBase(factory)
 {
     [Fact]
@@ -69,32 +69,9 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
     }
 
     [Fact]
-    public async Task TheOrganizationAdministrator_ReadsTheAuditOfAnyConversation_AndNothingElseOfIt()
-    {
-        using ConversationWorld w = await WorldAsync();
-        HttpClient khaled = await w.KhaledAsync();
-        HttpClient ahmed = await w.AhmedAsync();
-        foreach ((Guid student, string text) in new[] { (w.Student, "نص الرياض"), (await w.AddKhaledsNephewInJeddahAsync(), "نص جدة") })
-        {
-            JsonElement question = await OpenQuestionAsync(khaled, student, message: text);
-            Guid id = Id(question);
-            Assert.Empty((await AuditAsync(ahmed, id)).EnumerateArray());
-            await EditAsync(khaled, id, Id(Messages(question)[0]), "نص جديد");
-
-            JsonElement entry = Assert.Single((await AuditAsync(ahmed, id)).EnumerateArray());
-            Assert.Equal(("Edited", w.KhaledId, text, "نص جديد"),
-                (Text(entry, "action")!, entry.GetProperty("by").GetProperty("userId").GetGuid(), Text(entry, "oldText")!, Text(entry, "newText")!));
-            await ReadConversationAsync(ahmed, id, HttpStatusCode.NotFound);
-        }
-
-        await AuditAsync(ahmed, Guid.CreateVersion7(), HttpStatusCode.NotFound);
-    }
-
-    [Fact]
     public async Task Guardians_AndThoseWhoTakeNoPart_DoNotReadTheAudit_AndOnlyGetTheCurrentVersion()
     {
         using ConversationWorld w = await WorldAsync();
-        await w.AddStaffAsync("noura", "academic_coordinator", Riyadh);
         HttpClient khaled = await w.KhaledAsync();
         JsonElement question = await OpenQuestionAsync(khaled, w.Student, message: "نص قديم");
         Guid id = Id(question);
@@ -108,12 +85,10 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
 
         foreach (HttpClient outsider in new[]
         {
-            await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.StaffAsync("noura"), await w.ReemAsync(),
-            await w.PlatformAdministratorAsync(),
+            await w.MaryamAsync(), await w.SaraAsync(), await w.CareTeamMemberAsync(), await w.NoraAsync(), await w.PlatformAdministratorAsync(),
         })
         {
             await AuditAsync(outsider, id, HttpStatusCode.NotFound);
-            await ReadConversationAsync(outsider, id, HttpStatusCode.NotFound);
         }
 
         using HttpClient anonymous = Factory.CreateClient();
@@ -164,10 +139,7 @@ public sealed class ConversationAuditTests(ApiFactory factory) : ConversationTes
         Guid entry = Id((await AuditAsync(await w.HudaAsync(), question))[0]);
         string conversation = $"{Conversations}/{question}";
 
-        foreach (HttpClient client in new[]
-        {
-            khaled, await w.HudaAsync(), await w.LaylaAsync(), await w.AhmedAsync(), await w.PlatformAdministratorAsync(),
-        })
+        foreach (HttpClient client in new[] { khaled, await w.HudaAsync(), await w.LaylaAsync(), await w.PlatformAdministratorAsync() })
         {
             foreach (HttpMethod method in new[] { HttpMethod.Put, HttpMethod.Patch, HttpMethod.Delete, HttpMethod.Post })
             {

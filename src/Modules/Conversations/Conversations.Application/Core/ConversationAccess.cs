@@ -1,4 +1,5 @@
 using BuildingBlocks;
+using Conversations.Domain;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -8,8 +9,7 @@ namespace Conversations.Application.Core;
 
 /// <summary>Who takes part in a conversation, and as which participant. For someone who does not, the conversation does
 /// not exist (404).</summary>
-internal sealed class ConversationAccess(
-    ConversationsDbContext db, IEnumerable<IParticipantSource> sources, IEnumerable<IAuditReaderSource> auditReaders, ICurrentUser currentUser)
+internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<IParticipantSource> sources, ICurrentUser currentUser)
 {
     /// <summary>The conversation, tracked, and the participant the caller takes part as.</summary>
     public async Task<(Conversation Conversation, Participant Caller)?> FindAsync(Guid id, CancellationToken ct) =>
@@ -33,23 +33,11 @@ internal sealed class ConversationAccess(
         return null;
     }
 
-    /// <summary>Whether the conversation exists and the caller, who takes no part in it, still reads its audit.</summary>
-    public async Task<bool> ReadsAuditFromOutsideAsync(Guid id, CancellationToken ct)
-    {
-        foreach (IAuditReaderSource source in auditReaders)
-        {
-            if (await source.IncludesCallerAsync(ct))
-            {
-                return await db.Conversations.AnyAsync(c => c.Id == id, ct);
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>Whether this participant can write in the conversation now, and edit and delete what they wrote.</summary>
-    public Task<Result> MayWriteAsync(Conversation conversation, Participant caller, CancellationToken ct) =>
-        sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct);
+    public async Task<Result> MayWriteAsync(Conversation conversation, Participant caller, CancellationToken ct) =>
+        caller.CanWrite
+            ? await sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct)
+            : ConversationsErrors.ReadOnly;
 
     /// <summary>These participants in their order, each with the users <paramref name="ask"/> finds in its source. A user
     /// found in two takes part as the first, and is left out of the second. A source is asked only when its participant

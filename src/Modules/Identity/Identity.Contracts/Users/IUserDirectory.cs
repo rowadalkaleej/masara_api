@@ -50,9 +50,6 @@ public interface IUserDirectory
     /// <summary>Whether the user holds the active Branch Manager role in that branch (the branch manager warning).</summary>
     Task<bool> HoldsBranchManagerRoleAsync(Guid userId, Guid branchId, CancellationToken ct = default);
 
-    /// <summary>Whether the active user holds the active Organization Administrator role.</summary>
-    Task<bool> HoldsOrganizationAdministratorRoleAsync(Guid userId, CancellationToken ct = default);
-
     /// <summary>Where the active user holds the active special education supervisor roles. To ask about one student,
     /// use the Students module's <c>ISpecialEducationSupervision</c>, which knows the student's branch.</summary>
     Task<SpecialEducationScope> GetSpecialEducationScopeAsync(Guid userId, CancellationToken ct = default);
@@ -63,6 +60,9 @@ public interface IUserDirectory
 
     /// <summary>The active users who hold the active Head Supervisor role.</summary>
     Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Organization Administrator role (not the Platform Administrator).</summary>
+    Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>

@@ -5,8 +5,8 @@ using Conversations.Domain.Core;
 
 namespace Conversations.Application.Core.Live;
 
-/// <summary>Tells the other participants that the signed-in user is writing, and when they stop. The people they take part
-/// with are not told. Whether the others learn who it is, is on the participant.</summary>
+/// <summary>Tells the other participants who write that the signed-in user is writing, and when they stop. The people they
+/// take part with are not told. Whether the others learn who it is, is on the participant.</summary>
 internal sealed class TypingWrites(
     TypingState typing, LiveWrites live, PeopleReads people, IEnumerable<IParticipantSource> sources, AfterCommit afterCommit, ICurrentUser currentUser,
     TimeProvider clock)
@@ -41,6 +41,6 @@ internal sealed class TypingWrites(
             : null;
         LiveTyping told = new(conversation.Id, sources.Single(s => s.Key == typist.Source).AuthorRole, who?.UserId, who?.FullName, who?.FullNameEn,
             (int)lasts.TotalSeconds);
-        await live.TellOthersAsync(conversation, typist, new LiveEvent(LiveEventNames.Typing, told), CancellationToken.None);
+        await live.TellOtherWritersAsync(conversation, typist, new LiveEvent(LiveEventNames.Typing, told), CancellationToken.None);
     }
 }

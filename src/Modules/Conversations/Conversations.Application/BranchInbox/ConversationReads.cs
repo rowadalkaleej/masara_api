@@ -34,7 +34,7 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
         return new ConversationDetails(
             id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             row.Title, row.Status.ToString(), openedBy, row.OpenedAt,
-            caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
+            caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct));
     }
 

@@ -107,7 +107,7 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
     }
 
     [Fact]
-    public async Task StaffWhoTakeNoPart_AreRefused_AdministratorsIncluded()
+    public async Task StaffWhoTakeNoPart_AreRefused_ThePlatformAdministratorIncluded()
     {
         using ConversationWorld w = await WorldAsync();
         HttpClient khaled = await w.KhaledAsync();
@@ -115,7 +115,7 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
 
         foreach (HttpClient outsider in new[]
         {
-            await w.CareTeamMemberAsync(), await w.SaraAsync(), await w.AhmedAsync(), await w.PlatformAdministratorAsync(),
+            await w.CareTeamMemberAsync(), await w.SaraAsync(), await w.NoraAsync(), await w.PlatformAdministratorAsync(),
         })
         {
             await InboxRefusedAsync(outsider, Riyadh);

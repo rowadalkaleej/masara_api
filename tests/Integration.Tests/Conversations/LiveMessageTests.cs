@@ -192,7 +192,7 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
         LiveClient[] staff =
         [
             await ConnectAsync(await w.CareTeamMemberAsync()), await ConnectAsync(await w.SaraAsync()),
-            await ConnectAsync(ahmed), await ConnectAsync(await w.PlatformAdministratorAsync()),
+            await ConnectAsync(await w.NoraAsync()), await ConnectAsync(await w.PlatformAdministratorAsync()),
         ];
 
         // Everything there is to tell happens in a conversation they take no part in.
@@ -208,7 +208,7 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
         Guid jeddahs = Id(await OpenQuestionAsync(await w.KhaledAsync(), nephew));
         Assert.Equal(jeddahs, (await reem.NextAsync("conversationOpened")).Guid("conversationId"));
 
-        foreach (string email in new[] { "care-team-member@masara.test", ApiFactory.Sara, ApiFactory.Ahmed, ApiFactory.AdminEmail })
+        foreach (string email in new[] { "care-team-member@masara.test", ApiFactory.Sara, "nora@masara.test", ApiFactory.AdminEmail })
         {
             await FamilyTests.AddGuardianAsync(ahmed, w.OtherStudent,
                 new { userId = await Factory.UserIdAsync(email), link = new { relation = "Uncle", hasAccess = true } });

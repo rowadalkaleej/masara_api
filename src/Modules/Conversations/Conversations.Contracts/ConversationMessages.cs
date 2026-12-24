@@ -61,8 +61,9 @@ public sealed record AttachmentUpload(string FileName, long Size, Stream Content
 public sealed record AttachmentContent(Stream Content, string ContentType, string FileName);
 
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
-/// branch inbox it is in. <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about the caller, as the
-/// participant they take part as. <see cref="Presence"/> is there for the Supervisors: every guardian with access. It is
+/// branch inbox it is in. <see cref="CanWrite"/>, <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about
+/// the caller, as the participant they take part as. One who can write may still be refused, while the student's branch is
+/// deactivated. <see cref="Presence"/> is there for the Supervisors: every guardian with access. It is
 /// absent from what a guardian gets.</summary>
 public sealed record ConversationDetails(
     Guid Id,
@@ -73,6 +74,7 @@ public sealed record ConversationDetails(
     string Status,
     ConversationPerson OpenedBy,
     DateTimeOffset OpenedAt,
+    bool CanWrite,
     bool CanHideMessages,
     bool CanReadAudit,
     IReadOnlyList<ConversationMessageItem> Messages,
@@ -118,9 +120,8 @@ public sealed record HideMessageCommand(Guid ConversationId, Guid MessageId) : I
 /// <summary>Opens a file of a message, for the people who take part in the conversation; 404 for anyone else.</summary>
 public sealed record GetAttachmentQuery(Guid ConversationId, Guid AttachmentId) : IQuery<AttachmentContent>;
 
-/// <summary>What was edited, deleted and hidden in the conversation, oldest first. For the Supervisors of the branch,
-/// the Head Supervisor and the Organization Administrator, who gets nothing else of a conversation; 403 for a guardian, 404
-/// for anyone else.</summary>
+/// <summary>What was edited, deleted and hidden in the conversation, oldest first. For the Supervisors of the branch and
+/// the Head Supervisor; 403 for a guardian, 404 for anyone who takes no part.</summary>
 public sealed record GetConversationAuditQuery(Guid ConversationId) : IQuery<IReadOnlyList<ConversationAuditItem>>;
 
 /// <summary>For the people who take part in it; 404 for anyone else.</summary>
