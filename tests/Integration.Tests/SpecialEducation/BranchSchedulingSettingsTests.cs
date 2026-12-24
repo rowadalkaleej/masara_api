@@ -11,7 +11,8 @@ namespace Integration.Tests.SpecialEducation;
 
 /// <summary>
 /// What a branch's schedule needs before any week is built: school days, days off, school day length, Rooms and
-/// teacher absences. Huda is the Supervisor of Riyadh, Layla the Head Supervisor, Noura a teacher in Riyadh.
+/// absences of teachers and specialists. Huda is the Supervisor of Riyadh, Layla the Head Supervisor, Noura a teacher in
+/// Riyadh, Mohamed a specialist in Riyadh and Dammam.
 /// </summary>
 public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : AcceptanceBase(factory)
 {
@@ -211,10 +212,10 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         (HttpClient huda, SchoolWorld w) = await HudaInTheSchoolAsync();
         using HttpClient client = huda;
 
-        // Who can be chosen: the teachers of the branch.
-        JsonElement teachers = await ListAsync(huda, $"{SchoolWorld.Absences(Riyadh)}/teachers");
-        JsonElement choice = Assert.Single(teachers.GetProperty("items").EnumerateArray());
-        Assert.Equal(w.Noura, Id(choice));
+        // Who can be chosen: the teachers and the specialists of the branch.
+        JsonElement offered = await ListAsync(huda, $"{SchoolWorld.Absences(Riyadh)}/teachers");
+        Assert.Equal(new[] { w.Noura, await Factory.UserIdAsync(ApiFactory.Mohamed) }.Order(), offered.GetProperty("items").EnumerateArray().Select(Id).Order());
+        JsonElement choice = offered.GetProperty("items").EnumerateArray().Single(c => Id(c) == w.Noura);
         Assert.Equal("نورة", choice.GetProperty("fullName").GetString());
 
         Guid range = await SchoolWorld.MarkAbsentAsync(huda, Riyadh, w.Noura, "2027-01-10", "2027-01-12");
@@ -234,7 +235,52 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
     }
 
     [Fact]
-    public async Task AnAbsence_NeedsATeacherOfTheBranch_AndAnEndThatIsNotBeforeItsStart()
+    public async Task ASupervisor_MarksASpecialistOfTheBranchAbsent()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid mohamed = await Factory.UserIdAsync(ApiFactory.Mohamed);
+
+        JsonElement choice = Assert.Single((await ListAsync(huda, $"{SchoolWorld.Absences(Riyadh)}/teachers")).GetProperty("items").EnumerateArray());
+        Assert.Equal(mohamed, Id(choice));
+
+        Guid absence = await SchoolWorld.MarkAbsentAsync(huda, Riyadh, mohamed, "2027-01-11", "2027-01-12");
+
+        JsonElement listed = Assert.Single((await ListAsync(huda, $"{SchoolWorld.Absences(Riyadh)}?teacherId={mohamed}")).EnumerateArray());
+        Assert.Equal(absence, Id(listed));
+        Assert.Equal(mohamed, listed.GetProperty("teacherId").GetGuid());
+        Assert.Equal(choice.GetProperty("fullName").GetString(), listed.GetProperty("teacherName").GetString());
+
+        // Mohamed is a specialist in Dammam too: the absence is Riyadh's only.
+        await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
+        IBranchResources resources = services.ServiceProvider.GetRequiredService<IBranchResources>();
+        Assert.True(await resources.IsTeacherAbsentAsync(Riyadh, mohamed, new(2027, 1, 12)));
+        Assert.False(await resources.IsTeacherAbsentAsync(Riyadh, mohamed, new(2027, 1, 13)));
+        Assert.False(await resources.IsTeacherAbsentAsync(Dammam, mohamed, new(2027, 1, 12)));
+    }
+
+    [Fact]
+    public async Task ATeacherWhoIsAlsoASpecialist_IsOfferedOnce()
+    {
+        (HttpClient huda, SchoolWorld w) = await HudaInTheSchoolAsync();
+        using HttpClient client = huda;
+        using HttpClient ahmed = await AhmedAsync();
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ahmed, w.Noura, await Factory.RoleIdAsync("specialist"), Riyadh)).StatusCode);
+
+        List<Guid> offered = [];
+        foreach ((int page, int count) in new[] { (1, 1), (2, 1), (3, 0) })
+        {
+            JsonElement found = await ListAsync(huda, $"{SchoolWorld.Absences(Riyadh)}/teachers?page={page}&pageSize=1");
+            Assert.Equal(2, found.GetProperty("totalCount").GetInt32());
+            Assert.Equal(count, found.GetProperty("items").GetArrayLength());
+            offered.AddRange(found.GetProperty("items").EnumerateArray().Select(Id));
+        }
+
+        Assert.Equal(new[] { w.Noura, await Factory.UserIdAsync(ApiFactory.Mohamed) }.Order(), offered.Order());
+        await SchoolWorld.MarkAbsentAsync(huda, Riyadh, w.Noura, "2027-01-10");
+    }
+
+    [Fact]
+    public async Task AnAbsence_NeedsATeacherOrSpecialistOfTheBranch_AndAnEndThatIsNotBeforeItsStart()
     {
         (HttpClient huda, SchoolWorld w) = await HudaInTheSchoolAsync();
         using HttpClient client = huda;
@@ -243,11 +289,16 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await RefusedFieldAsync(huda, HttpMethod.Post, url, new { teacherId = w.Noura, startDate = "2027-01-10", endDate = "2027-01-09" }, "endDate");
         await RefusedFieldAsync(huda, HttpMethod.Post, url, new { teacherId = w.Noura }, "startDate");
 
-        // Sara teaches in Jeddah, not in Riyadh; Mohamed is a specialist.
-        foreach (string email in new[] { ApiFactory.Sara, ApiFactory.Mohamed })
+        // Sara teaches in Jeddah, not in Riyadh; Omar is a specialist in Jeddah; Salem is administrative staff in Riyadh.
+        using HttpClient ahmed = await AhmedAsync();
+        Guid sara = await Factory.UserIdAsync(ApiFactory.Sara);
+        Guid omar = await CreateUserAsync(ahmed, "omar", "specialist", Jeddah);
+        Guid salem = await CreateUserAsync(ahmed, "salem", "administrative_staff", Riyadh);
+        Guid[] offered = [.. (await ListAsync(huda, $"{SchoolWorld.Absences(Riyadh)}/teachers")).GetProperty("items").EnumerateArray().Select(Id)];
+        foreach (Guid other in new[] { sara, omar, salem })
         {
-            HttpResponseMessage refused = await huda.PostAsJsonAsync(TestApi.Url(url),
-                new { teacherId = await Factory.UserIdAsync(email), startDate = "2027-01-10" });
+            Assert.DoesNotContain(other, offered);
+            HttpResponseMessage refused = await huda.PostAsJsonAsync(TestApi.Url(url), new { teacherId = other, startDate = "2027-01-10" });
             Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
             Assert.Equal("iep.absences.not_teacher", await refused.CodeAsync());
         }

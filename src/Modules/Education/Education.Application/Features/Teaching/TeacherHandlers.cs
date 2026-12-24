@@ -26,7 +26,7 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
         List<UserSummary> all = [];
         for (int page = 1; all.Count < MaxTeachers; page++)
         {
-            PageResponse<UserSummary> batch = await users.SearchBranchHoldersAsync(branchId, EducationPermissions.TeachingAssignable, null, page, 100, ct);
+            PageResponse<UserSummary> batch = await users.SearchBranchHoldersAsync(branchId, [EducationPermissions.TeachingAssignable], null, page, 100, ct);
             all.AddRange(batch.Items);
             if (batch.Items.Count < 100)
             {
@@ -38,7 +38,7 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
     }
 
     public async Task<bool> IsTeacherAsync(Guid branchId, Guid userId, CancellationToken ct) =>
-        (await users.FilterBranchHoldersAsync(branchId, EducationPermissions.TeachingAssignable, [userId], ct)).Count == 1;
+        (await users.FilterBranchHoldersAsync(branchId, [EducationPermissions.TeachingAssignable], [userId], ct)).Count == 1;
 
     public async Task<Links> LinksAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {

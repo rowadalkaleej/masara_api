@@ -558,7 +558,7 @@ internal sealed class GetTeachingCoverageHandler(EducationDbContext db, IUserDir
 
         var people = (await users.GetManyAsync(assignments.Select(a => a.UserId).Distinct(), ct)).ToDictionary(u => u.Id);
         IReadOnlySet<Guid> stillTeachers = await users.FilterBranchHoldersAsync(
-            query.BranchId, EducationPermissions.TeachingAssignable, assignments.Select(a => a.UserId).Distinct(), ct);
+            query.BranchId, [EducationPermissions.TeachingAssignable], assignments.Select(a => a.UserId).Distinct(), ct);
         CoverageTeacher Teacher(TeachingAssignment a) => new(
             a.Id, a.UserId, people.GetValueOrDefault(a.UserId)?.FullName ?? string.Empty, people.GetValueOrDefault(a.UserId)?.FullNameEn,
             stillTeachers.Contains(a.UserId));

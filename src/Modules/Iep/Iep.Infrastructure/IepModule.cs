@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Iep.Infrastructure;
 
 /// <summary>The Iep module's registration, discovered by the host through <see cref="ModuleDiscovery"/>: the Rooms of a
-/// branch and the absences of its teachers.</summary>
+/// branch and the absences of its teachers and specialists.</summary>
 internal sealed class IepModule : IModule
 {
     public string Name => "Iep";

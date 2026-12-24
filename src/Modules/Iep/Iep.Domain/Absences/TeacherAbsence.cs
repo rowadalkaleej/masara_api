@@ -2,7 +2,7 @@ using SharedKernel;
 
 namespace Iep.Domain.Absences;
 
-/// <summary>A teacher (a user of Identity) is absent in a branch on one day, or on the days from start to end.</summary>
+/// <summary>A teacher or a specialist (a user of Identity) is absent in a branch on one day, or on the days from start to end.</summary>
 internal sealed class TeacherAbsence : IAuditable
 {
     private TeacherAbsence()

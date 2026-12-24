@@ -28,15 +28,16 @@ public interface IUserDirectory
     /// <summary>The user with this email (case-insensitive), or null.</summary>
     Task<UserSummary?> FindByEmailAsync(string email, CancellationToken ct = default);
 
-    /// <summary>Active users who hold <paramref name="permission"/> through an active role assigned <b>in that
-    /// branch</b> (platform roles do not count), ordered by name. Used for capabilities such as
+    /// <summary>Active users who hold any of <paramref name="permissions"/> through an active role assigned <b>in that
+    /// branch</b> (platform roles do not count), each once, ordered by name. Used for capabilities such as
     /// <c>education.teaching.assignable</c>, which mark who a person is in a branch rather than what they may do.</summary>
     Task<PageResponse<UserSummary>> SearchBranchHoldersAsync(
-        Guid branchId, string permission, string? search, int page, int pageSize, CancellationToken ct = default);
+        Guid branchId, IReadOnlyCollection<string> permissions, string? search, int page, int pageSize, CancellationToken ct = default);
 
-    /// <summary>The subset of <paramref name="userIds"/> who are active and hold <paramref name="permission"/> through
-    /// an active role assigned in <paramref name="branchId"/>.</summary>
-    Task<IReadOnlySet<Guid>> FilterBranchHoldersAsync(Guid branchId, string permission, IEnumerable<Guid> userIds, CancellationToken ct = default);
+    /// <summary>The subset of <paramref name="userIds"/> who are active and hold any of <paramref name="permissions"/>
+    /// through an active role assigned in <paramref name="branchId"/>.</summary>
+    Task<IReadOnlySet<Guid>> FilterBranchHoldersAsync(
+        Guid branchId, IReadOnlyCollection<string> permissions, IEnumerable<Guid> userIds, CancellationToken ct = default);
 
     /// <summary>The branches where the user holds <paramref name="permission"/> through a branch-assigned active role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesHoldingAsync(Guid userId, string permission, CancellationToken ct = default);

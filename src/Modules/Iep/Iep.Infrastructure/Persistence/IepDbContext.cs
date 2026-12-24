@@ -41,7 +41,7 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
     }
 }
 
-/// <summary>The teacher lives in Identity's schema: referenced by id, checked in code.</summary>
+/// <summary>The teacher or specialist lives in Identity's schema: referenced by id, checked in code.</summary>
 internal sealed class TeacherAbsenceConfiguration : IEntityTypeConfiguration<TeacherAbsence>
 {
     public void Configure(EntityTypeBuilder<TeacherAbsence> b)
