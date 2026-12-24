@@ -48,6 +48,6 @@ internal sealed class CatalogModule : IModule
         }
 
         await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
-            CatalogStarterSeed.Items, services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+            [.. CatalogStarterSeed.Items, .. MedicalCatalogSeed.Items], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
     }
 }

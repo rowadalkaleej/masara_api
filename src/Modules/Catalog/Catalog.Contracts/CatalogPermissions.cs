@@ -12,6 +12,10 @@ public static class CatalogPermissions
     public const string DevelopmentManage = "catalog.development.manage";
     public const string MeasurementManage = "catalog.measurement.manage";
     public const string ServicesManage = "catalog.services.manage";
+
+    /// <summary>Maintains the special education catalog: medical categories and diagnoses (masara_docs issue 58).</summary>
+    public const string SpecialEducationManage = "catalog.special_education.manage";
+
     public const string DefinitionsReview = "catalog.definitions.review";
     public const string BranchServicesView = "catalog.branch_services.view";
     public const string BranchServicesManage = "catalog.branch_services.manage";
@@ -22,6 +26,7 @@ public static class CatalogPermissions
         new(DevelopmentManage, PermissionLevel.Platform),
         new(MeasurementManage, PermissionLevel.Platform),
         new(ServicesManage, PermissionLevel.Platform),
+        new(SpecialEducationManage, PermissionLevel.Platform),
         new(DefinitionsReview, PermissionLevel.Platform),
         new(BranchServicesView, PermissionLevel.Branch),
         new(BranchServicesManage, PermissionLevel.Branch),

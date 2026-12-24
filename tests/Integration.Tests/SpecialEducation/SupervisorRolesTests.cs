@@ -28,7 +28,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
     /// <summary>The catalog is shared by the whole organization, so a branch role may not change it.</summary>
     private static readonly string[] CatalogWide =
-        ["catalog.definitions.review", "catalog.development.manage", "catalog.measurement.manage", "catalog.services.manage"];
+        ["catalog.definitions.review", "catalog.development.manage", "catalog.measurement.manage", "catalog.services.manage", "catalog.special_education.manage"];
 
     private static readonly string[] CatalogViewOnly = ["catalog.view"];
     private static readonly string[] HeadOnly = [.. CatalogWide, "identity.supervisors.appoint"];
@@ -565,35 +565,4 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
     private static async Task<Guid> RegisterAsync(HttpClient client, Guid branch, Guid nationality, string idNumber) =>
         (await StudentFileTests.RegisterWithGuardianAsync(client, branch, nationality, idNumber)).GetProperty("id").GetGuid();
-
-    /// <summary>Creates the user with the role, in each of the branches (none: organization-wide).</summary>
-    private async Task<Guid> CreateUserAsync(HttpClient client, string name, string roleKey, params Guid[] branches)
-    {
-        Guid roleId = await Factory.RoleIdAsync(roleKey);
-        Guid?[] scopes = branches.Length == 0 ? [null] : [.. branches.Select(b => (Guid?)b)];
-        JsonElement created = await SchoolWorld.SendAsync(client, HttpMethod.Post, "/api/v1/identity/users", new
-        {
-            fullName = name,
-            email = $"{name}@masara.test",
-            assignments = scopes.Select(branchId => new { roleId, branchId }).ToArray(),
-            sendInvitation = false,
-        }, HttpStatusCode.Created);
-        temporaryPasswords[name] = created.GetProperty("temporaryPassword").GetString()!;
-        return created.GetProperty("user").GetProperty("id").GetGuid();
-    }
-
-    private readonly Dictionary<string, string> temporaryPasswords = [];
-
-    /// <summary>Signs in a user made by <see cref="CreateUserAsync"/>, changing the temporary password first.</summary>
-    private async Task<HttpClient> SignInNewUserAsync(string name, Guid? branchId = null)
-    {
-        using (HttpClient first = await Factory.SignInAsync($"{name}@masara.test", temporaryPasswords[name]))
-        {
-            HttpResponseMessage changed = await first.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/change-password"),
-                new { currentPassword = temporaryPasswords[name], newPassword = NewPassword });
-            Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
-        }
-
-        return await Factory.SignInAsync($"{name}@masara.test", NewPassword, branchId);
-    }
 }

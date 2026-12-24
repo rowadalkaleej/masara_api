@@ -98,7 +98,7 @@ internal static class SystemRoles
         new(SystemRoleKeys.HeadSpecialEducationSupervisor, "المشرف العام للتربية الخاصة", "Head Special Education Supervisor", ScopeType.Platform,
         [
             .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
-            "catalog.services.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
+            "catalog.services.manage", "catalog.special_education.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
         ]),
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
             SupervisorDefaults),

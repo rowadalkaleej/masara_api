@@ -20,7 +20,7 @@ internal sealed partial class EvaluationScaleRule : IDefinitionRule
     public string Type => CatalogDefinitions.EvaluationScale;
 
     [GeneratedRegex("^[A-Z0-9_-]{1,30}$")]
-    private static partial Regex LevelCode();
+    internal static partial Regex LevelCode();
 
     public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
     {
@@ -88,12 +88,67 @@ internal sealed partial class EvaluationScaleRule : IDefinitionRule
         return Done(DefinitionRuleResult.Ok);
     }
 
-    private static string? Text(JsonObject o, string name) =>
+    internal static string? Text(JsonObject o, string name) =>
         o[name] is JsonValue v && v.GetValueKind() == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetValue<string>())
             ? v.GetValue<string>().Trim()
             : null;
 
     private static Task<DefinitionRuleResult> Done(DefinitionRuleResult r) => Task.FromResult(r);
+}
+
+/// <summary>
+/// Sub-types of a medical diagnosis: labels <c>{ code, nameAr, nameEn }</c> in the order given, codes unique within the
+/// diagnosis. Anything else sent with a sub-type (a cut-off value) is not stored.
+/// </summary>
+internal sealed class MedicalDiagnosisRule : IDefinitionRule
+{
+    private const int MaxSubtypes = 50;
+
+    public string Type => CatalogDefinitions.MedicalDiagnosis;
+
+    public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default) =>
+        Task.FromResult(Validate(context.Attributes));
+
+    private static DefinitionRuleResult Validate(JsonObject attributes)
+    {
+        const string field = "attributes.subtypes";
+        if (attributes["subtypes"] is not { } node)
+        {
+            return DefinitionRuleResult.Ok;
+        }
+
+        if (node is not JsonArray subtypes || subtypes.Count > MaxSubtypes)
+        {
+            return Invalid(field, $"Sub-types are a list of at most {MaxSubtypes}.");
+        }
+
+        JsonArray normalized = [];
+        HashSet<string> codes = new(StringComparer.Ordinal);
+        for (int i = 0; i < subtypes.Count; i++)
+        {
+            string at = string.Create(CultureInfo.InvariantCulture, $"{field}[{i}]");
+            if (subtypes[i] is not JsonObject subtype || EvaluationScaleRule.Text(subtype, "code") is not { } rawCode
+                || EvaluationScaleRule.Text(subtype, "nameAr") is not { } nameAr || EvaluationScaleRule.Text(subtype, "nameEn") is not { } nameEn)
+            {
+                return Invalid(at, "Each sub-type needs a code and both names.");
+            }
+
+            string code = rawCode.ToUpperInvariant();
+            if (!EvaluationScaleRule.LevelCode().IsMatch(code) || !codes.Add(code)
+                || nameAr.Length > ReferenceDefinition.NameMaxLength || nameEn.Length > ReferenceDefinition.NameMaxLength)
+            {
+                return Invalid(at, "Sub-type codes are unique (A–Z, 0–9, '-', '_'); names at most 200 characters.");
+            }
+
+            normalized.Add(new JsonObject { ["code"] = code, ["nameAr"] = nameAr, ["nameEn"] = nameEn });
+        }
+
+        attributes["subtypes"] = normalized;
+        return DefinitionRuleResult.Ok;
+    }
+
+    private static DefinitionRuleResult Invalid(string field, string detail) =>
+        DefinitionRuleResult.Field(field, "catalog.medical_diagnoses.subtypes_invalid", detail);
 }
 
 /// <summary>
