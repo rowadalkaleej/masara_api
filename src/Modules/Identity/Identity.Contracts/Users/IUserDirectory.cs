@@ -57,6 +57,9 @@ public interface IUserDirectory
     /// <summary>The active users who hold the active Special Education Supervisor role in that branch (whom to tell);
     /// the Head Supervisors are not among them.</summary>
     Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Head Supervisor role.</summary>
+    Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default);
 }
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>

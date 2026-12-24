@@ -15,8 +15,46 @@ internal enum ParticipantNotification : short
     InAppAndMainChannel = 2,
 }
 
+/// <summary>What a participant may do about other people's messages, and what may be done about theirs.</summary>
+[Flags]
+internal enum ParticipantModeration : short
+{
+    None = 0,
+
+    /// <summary>Hides messages written as a participant with <see cref="MessagesCanBeHidden"/>.</summary>
+    HidesMessages = 1,
+
+    /// <summary>Reads the audit of the conversation: every edit, delete and hide, with the texts.</summary>
+    ReadsAudit = 2,
+
+    MessagesCanBeHidden = 4,
+}
+
+/// <summary>What a participant sees of the people of the others while they are there, and what the others see of theirs.
+/// What is not here is neither returned nor sent, and what is only for those who may not see it is not recorded.</summary>
+[Flags]
+internal enum ParticipantVisibility : short
+{
+    None = 0,
+
+    /// <summary>Sees who is online, and when they were last seen, of participants with <see cref="PresenceIsSeen"/>.</summary>
+    SeesPresence = 1,
+
+    PresenceIsSeen = 2,
+
+    /// <summary>Sees who read the messages written as this participant, of participants with <see cref="ReadingIsRecorded"/>.</summary>
+    SeesReading = 4,
+
+    ReadingIsRecorded = 8,
+
+    /// <summary>Others see who of them is writing. Without it they see only that somebody is.</summary>
+    NamedWhenTyping = 16,
+}
+
 /// <summary>A participant asked for when a conversation is opened (see <see cref="Participant"/>).</summary>
-internal sealed record ParticipantRule(string Source, ParticipantPermission Permission, ParticipantNotification Notification);
+internal sealed record ParticipantRule(
+    string Source, ParticipantPermission Permission, ParticipantNotification Notification, ParticipantModeration Moderation,
+    ParticipantVisibility Visibility = ParticipantVisibility.None);
 
 /// <summary>
 /// A group of people who take part in a conversation. The row names the <see cref="Source"/> that knows who they are,
@@ -39,6 +77,8 @@ internal sealed class Participant
     public string Source { get; private set; } = string.Empty;
     public ParticipantPermission Permission { get; private set; }
     public ParticipantNotification Notification { get; private set; }
+    public ParticipantModeration Moderation { get; private set; }
+    public ParticipantVisibility Visibility { get; private set; }
 
     public static Participant Create(Guid conversationId, short position, ParticipantRule rule) => new()
     {
@@ -48,5 +88,7 @@ internal sealed class Participant
         Source = rule.Source,
         Permission = rule.Permission,
         Notification = rule.Notification,
+        Moderation = rule.Moderation,
+        Visibility = rule.Visibility,
     };
 }

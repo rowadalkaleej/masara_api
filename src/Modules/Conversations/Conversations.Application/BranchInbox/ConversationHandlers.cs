@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.BranchInbox;
@@ -20,7 +21,7 @@ internal sealed class GetConversationHandler(ConversationAccess access, Conversa
 {
     public async Task<Result<ConversationDetails>> HandleAsync(GetConversationQuery query, CancellationToken ct = default) =>
         await access.FindAsync(query.Id, ct) is { } found
-            ? await reads.DetailsAsync(found.Conversation.Id, ct)
+            ? await reads.DetailsAsync(found.Conversation, found.Caller, ct)
             : ConversationsErrors.ConversationNotFound;
 }
 
@@ -45,11 +46,16 @@ internal sealed class GetBranchInboxHandler(IUserDirectory users, IStudentDirect
 
 internal sealed class WriteMessageValidator : AbstractValidator<WriteMessageCommand>
 {
-    public WriteMessageValidator() => RuleFor(c => c.Text).NotEmpty().MaximumLength(Message.TextMaxLength);
+    public WriteMessageValidator()
+    {
+        RuleFor(c => c.Text).NotEmpty().When(c => c.Files.Count == 0);
+        RuleFor(c => c.Text).MaximumLength(Message.TextMaxLength);
+        RuleFor(c => c.Files).WithinFileCount();
+    }
 }
 
 internal sealed class WriteMessageHandler(
-    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, StudentBranchReads studentBranch)
+    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, MessageReads reads, LiveWrites live)
     : ICommandHandler<WriteMessageCommand, ConversationMessageItem>
 {
     public async Task<Result<ConversationMessageItem>> HandleAsync(WriteMessageCommand command, CancellationToken ct = default)
@@ -59,13 +65,13 @@ internal sealed class WriteMessageHandler(
             return ConversationsErrors.ConversationNotFound;
         }
 
-        // A Supervisor who takes part has reached the branch, so it is active.
-        if (caller.Source == ParticipantSources.Guardians && !await studentBranch.IsActiveAsync(conversation.StudentId, ct))
+        Result allowed = await access.MayWriteAsync(conversation, caller, ct);
+        if (allowed.IsFailure)
         {
-            return ConversationsErrors.BranchInactive;
+            return allowed.Error;
         }
 
-        Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, ct);
+        Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, command.Files, ct);
         if (written.IsFailure)
         {
             return written.Error;
@@ -73,8 +79,15 @@ internal sealed class WriteMessageHandler(
 
         // Read after the lock: another message may just have changed it.
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
+        ConversationStatus before = entry.Status;
         entry.MessageWritten(caller);
+        if (entry.Status != before)
+        {
+            live.TellAfterCommit(conversation, LiveEventNames.StatusChanged,
+                new LiveStatusChanged(conversation.Id, entry.Status.ToString(), conversation.LastMessageAt));
+        }
+
         await db.SaveChangesAsync(ct);
-        return await reads.MessageAsync(written.Value!, caller, ct);
+        return await reads.OneAsync(written.Value!.Id, caller, ct);
     }
 }

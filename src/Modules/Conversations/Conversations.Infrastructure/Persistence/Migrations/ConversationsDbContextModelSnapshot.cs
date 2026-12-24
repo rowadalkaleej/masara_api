@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224052153_InitialConversations";
+    public override string LastMigrationId => "20261224072851_LivePresenceAndReads";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -213,6 +213,46 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("inbox_entries", "conversations");
             });
 
+        modelBuilder.Entity("Conversations.Domain.Core.Attachment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<short>("Kind")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Position")
+                    .HasColumnType("smallint");
+
+                b.Property<long>("Size")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MessageId", "Position")
+                    .IsUnique();
+
+                b.ToTable("attachments", "conversations");
+            });
+
         modelBuilder.Entity("Conversations.Domain.Core.Conversation", b =>
             {
                 b.Property<Guid>("Id")
@@ -243,6 +283,66 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("conversations", "conversations");
             });
 
+        modelBuilder.Entity("Conversations.Domain.Core.ConversationAuditEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Action")
+                    .HasColumnType("smallint");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<string[]>("FileNames")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("NewText")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("OldText")
+                    .IsRequired()
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MessageId");
+
+                b.HasIndex("ConversationId", "At");
+
+                b.ToTable("audit_entries", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.Core.LastSeen", b =>
+            {
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("UserId");
+
+                b.ToTable("last_seen", "conversations");
+            });
+
         modelBuilder.Entity("Conversations.Domain.Core.Message", b =>
             {
                 b.Property<Guid>("Id")
@@ -255,11 +355,17 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ConversationId")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("EditedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<Guid>("ParticipantId")
                     .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("SentAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<short>("State")
+                    .HasColumnType("smallint");
 
                 b.Property<string>("Text")
                     .IsRequired()
@@ -275,6 +381,22 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("messages", "conversations");
             });
 
+        modelBuilder.Entity("Conversations.Domain.Core.MessageRead", b =>
+            {
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ReadAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("MessageId", "UserId");
+
+                b.ToTable("message_reads", "conversations");
+            });
+
         modelBuilder.Entity("Conversations.Domain.Core.Participant", b =>
             {
                 b.Property<Guid>("Id")
@@ -282,6 +404,9 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("ConversationId")
                     .HasColumnType("uuid");
+
+                b.Property<short>("Moderation")
+                    .HasColumnType("smallint");
 
                 b.Property<short>("Notification")
                     .HasColumnType("smallint");
@@ -297,6 +422,9 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
 
+                b.Property<short>("Visibility")
+                    .HasColumnType("smallint");
+
                 b.HasKey("Id");
 
                 b.HasIndex("ConversationId", "Position")
@@ -305,12 +433,57 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("participants", "conversations");
             });
 
+        modelBuilder.Entity("Conversations.Domain.Core.ReadMark", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MessageId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("MessageSentAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("ConversationId", "UserId");
+
+                b.HasIndex("MessageId");
+
+                b.ToTable("read_marks", "conversations");
+            });
+
         modelBuilder.Entity("Conversations.Domain.BranchInbox.InboxEntry", b =>
             {
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
                     .WithOne()
                     .HasForeignKey("Conversations.Domain.BranchInbox.InboxEntry", "ConversationId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.Core.Attachment", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Message", null)
+                    .WithMany("Attachments")
+                    .HasForeignKey("MessageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.Core.ConversationAuditEntry", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Conversations.Domain.Core.Message", null)
+                    .WithMany()
+                    .HasForeignKey("MessageId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 
@@ -329,6 +502,15 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Conversations.Domain.Core.MessageRead", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Message", null)
+                    .WithMany()
+                    .HasForeignKey("MessageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Conversations.Domain.Core.Participant", b =>
             {
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
@@ -338,9 +520,29 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Conversations.Domain.Core.ReadMark", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Conversations.Domain.Core.Message", null)
+                    .WithMany()
+                    .HasForeignKey("MessageId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Conversations.Domain.Core.Conversation", b =>
             {
                 b.Navigation("Participants");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.Core.Message", b =>
+            {
+                b.Navigation("Attachments");
             });
 #pragma warning restore 612, 618
     }

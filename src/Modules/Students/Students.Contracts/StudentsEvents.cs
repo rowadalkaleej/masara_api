@@ -38,6 +38,9 @@ public interface IStudentDirectory
     /// <summary>The guardians who see the student among their children now (the rule of <see cref="GetChildrenAsync"/>).</summary>
     Task<IReadOnlyList<Guid>> GetGuardiansSeeingAsync(Guid studentId, CancellationToken ct = default);
 
+    /// <summary>Which of these users see at least one child now (the rule of <see cref="GetChildrenAsync"/>).</summary>
+    Task<IReadOnlySet<Guid>> GetGuardiansAmongAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
+
     /// <summary>Every student whose file is in the branch now, whatever their status.</summary>
     Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default);
 

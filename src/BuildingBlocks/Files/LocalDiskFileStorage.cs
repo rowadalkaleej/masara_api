@@ -19,8 +19,18 @@ public sealed partial class LocalDiskFileStorage(string rootPath, TimeProvider t
         string path = PathFor(key);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        await using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await content.CopyToAsync(file, ct);
+        try
+        {
+            await using FileStream file = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+            await content.CopyToAsync(file, ct);
+        }
+        catch
+        {
+            // Nobody gets the key of a half-written file, so nobody could delete it later.
+            File.Delete(path);
+            throw;
+        }
+
         return key;
     }
 
@@ -50,6 +60,6 @@ public sealed partial class LocalDiskFileStorage(string rootPath, TimeProvider t
 
     private string PathFor(string key) => Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
 
-    [GeneratedRegex(@"^\d{4}/\d{2}/[0-9a-f]{32}\.(png|jpg|webp|pdf)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\d{4}/\d{2}/[0-9a-f]{32}\.(png|jpg|webp|pdf|mp3|m4a|wav|ogg|weba|mp4|mov|webm)$", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();
 }

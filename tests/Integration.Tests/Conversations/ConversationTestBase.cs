@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using BuildingBlocks.Files;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Conversations;
 
@@ -22,6 +24,66 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
 
     protected static Task<JsonElement> WriteAsync(HttpClient client, Guid id, string text, HttpStatusCode expected = HttpStatusCode.Created) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/messages", new { text }, expected);
+
+    /// <summary>Writes a message with files, as a form.</summary>
+    internal static Task<JsonElement> WriteWithFilesAsync(HttpClient client, Guid id, string? text, TestFile[] files, HttpStatusCode expected = HttpStatusCode.Created) =>
+        PostFormAsync(client, $"{Conversations}/{id}/messages", [("text", text)], files, expected);
+
+    internal static async Task<JsonElement> PostFormAsync(HttpClient client, string url, (string Name, string? Value)[] fields, TestFile[] files, HttpStatusCode expected)
+    {
+        using MultipartFormDataContent form = [];
+        foreach ((string name, string? value) in fields.Where(f => f.Value is not null))
+        {
+            form.Add(new StringContent(value!), name);
+        }
+
+        foreach (TestFile file in files)
+        {
+            form.Add(new ByteArrayContent(file.Content), "files", file.Name);
+        }
+
+        HttpResponseMessage response = await client.PostAsync(TestApi.Url(url), form);
+        string body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expected, $"{url}: {(int)response.StatusCode} {body}");
+        return body.Length == 0 ? default : JsonElement.Parse(body);
+    }
+
+    protected static Task<HttpResponseMessage> OpenFileAsync(HttpClient client, Guid id, Guid attachmentId) =>
+        client.GetAsync(TestApi.Url($"{Conversations}/{id}/attachments/{attachmentId}"));
+
+    protected static Task<JsonElement> EditAsync(HttpClient client, Guid id, Guid messageId, string? text, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Conversations}/{id}/messages/{messageId}", new { text }, expected);
+
+    protected static Task<JsonElement> DeleteAsync(HttpClient client, Guid id, Guid messageId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/messages/{messageId}/delete", null, expected);
+
+    protected static Task<JsonElement> HideAsync(HttpClient client, Guid id, Guid messageId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/messages/{messageId}/hide", null, expected);
+
+    protected static Task<JsonElement> AuditAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/{id}/audit", null, expected);
+
+    /// <summary>The message as the person reads it in the conversation.</summary>
+    protected static async Task<JsonElement> ReadMessageAsync(HttpClient client, Guid id, Guid messageId) =>
+        Messages(await ReadConversationAsync(client, id)).Single(m => Id(m) == messageId);
+
+    /// <summary>Asserts that the text, the file and its bytes are all still stored, although nobody can read them.</summary>
+    internal async Task AssertStillStoredAsync(Guid messageId, string text, TestFile file)
+    {
+        Assert.Equal(text, await Factory.ScalarAsync<string>("select \"Text\" from conversations.messages where \"Id\" = @id", ("id", messageId)));
+        string key = await Factory.ScalarAsync<string>("select \"StorageKey\" from conversations.attachments where \"MessageId\" = @id", ("id", messageId));
+        StoredFile? stored = await Factory.Services.GetRequiredService<IFileStorage>().OpenReadAsync(key);
+        Assert.NotNull(stored);
+        using MemoryStream bytes = new();
+        await using (stored.Content)
+        {
+            await stored.Content.CopyToAsync(bytes);
+        }
+
+        Assert.Equal(file.Content, bytes.ToArray());
+    }
+
+    protected static JsonElement[] Attachments(JsonElement message) => [.. message.GetProperty("attachments").EnumerateArray()];
 
     protected static async Task<JsonElement[]> MyConversationsAsync(HttpClient client) =>
         Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/mine", null, HttpStatusCode.OK));

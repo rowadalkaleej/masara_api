@@ -69,6 +69,17 @@ public class ModuleIsolationTests
         ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox").GetResult());
     }
 
+    /// <summary>The audit of a conversation is append-only: once made, an entry offers nothing but its values.</summary>
+    [Fact]
+    public void AConversationAuditEntry_ExposesNoMutation()
+    {
+        Type entry = ModuleAssemblies.All.Single(a => a.GetName().Name == "Conversations.Domain").GetType("Conversations.Domain.Core.ConversationAuditEntry", throwOnError: true)!;
+        MethodInfo[] offered = [.. entry.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly).Where(m => !m.IsPrivate)];
+
+        Assert.NotEmpty(offered);
+        Assert.All(offered, m => Assert.StartsWith("get_", m.Name, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Modules_MustNotGrantInternalsVisibleToAcrossAModuleBoundary()
     {

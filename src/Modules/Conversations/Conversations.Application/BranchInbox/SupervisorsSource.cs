@@ -3,6 +3,7 @@ using BuildingBlocks.Scope;
 using Conversations.Application.Core;
 using Conversations.Domain.BranchInbox;
 using Identity.Contracts.Users;
+using SharedKernel;
 using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
@@ -14,6 +15,8 @@ internal sealed class SupervisorsSource(
 {
     public string Key => ParticipantSources.Supervisors;
 
+    public string AuthorRole => "Supervisor";
+
     // The scope check keeps this in step with the branch inbox and the student's file: a closed branch, for example,
     // is out of reach of its Supervisors.
     public async Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) =>
@@ -21,6 +24,12 @@ internal sealed class SupervisorsSource(
         && await supervision.CanActAsSupervisorAsync(me, studentId, ct)
         && (await students.GetAsync([studentId], ct)).SingleOrDefault() is { } student
         && await scope.CanAccessBranchAsync(student.BranchId, StudentsPermissions.StudentsView, ct);
+
+    /// <summary>Always: a branch they cannot write in is out of their reach.</summary>
+    public Task<Result> MayWriteAsync(Guid studentId, CancellationToken ct) => Task.FromResult(Result.Success());
+
+    public async Task<IReadOnlyCollection<Guid>> GetUsersAsync(StudentSummary student, CancellationToken ct) =>
+        [.. await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), .. await users.GetHeadSupervisorsAsync(ct)];
 
     /// <summary>The Supervisors of the branch. The Head Supervisor takes part in every branch and is not told.</summary>
     public async Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct) =>

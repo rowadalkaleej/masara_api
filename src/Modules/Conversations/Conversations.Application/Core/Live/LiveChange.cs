@@ -1,0 +1,22 @@
+using Conversations.Contracts;
+using Conversations.Domain.Core;
+
+namespace Conversations.Application.Core.Live;
+
+/// <summary>Something to tell on live connections. What each user is told, if anything, is worked out for each connection
+/// when it is their turn (see <see cref="LiveReads"/>).</summary>
+internal abstract record LiveChange;
+
+/// <summary>Nothing came for a while.</summary>
+internal sealed record NoChange : LiveChange
+{
+    public static readonly NoChange Instance = new();
+}
+
+/// <summary>A change of one conversation. <see cref="EventFor"/> gives the event for someone who takes part as the given
+/// participant, or null when they are not told.</summary>
+internal sealed record ConversationChange(Guid ConversationId, Func<Participant, LiveEvent?> EventFor) : LiveChange;
+
+/// <summary>A user came online or went offline. Told to whoever sees their presence in one of these conversations, as it is
+/// when it is sent.</summary>
+internal sealed record PresenceChange(Guid UserId, IReadOnlyList<Guid> ConversationIds) : LiveChange;

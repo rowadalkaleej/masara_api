@@ -41,14 +41,19 @@ internal sealed class Conversation
     }
 
     /// <summary>A message by <paramref name="authorId"/>, who takes part as <paramref name="author"/>.</summary>
-    public Result<Message> Write(Participant author, Guid authorId, string text, DateTimeOffset now)
+    public Result<Message> Write(Participant author, Guid authorId, string text, IEnumerable<AttachmentFile> files, DateTimeOffset now)
     {
         if (author.Permission != ParticipantPermission.ReadAndWrite)
         {
             return ConversationsErrors.ReadOnly;
         }
 
-        LastMessageAt = now;
-        return Message.Create(Id, author.Id, authorId, text, now);
+        Result<Message> written = Message.Create(Id, author.Id, authorId, text, files, now);
+        if (written.IsSuccess)
+        {
+            LastMessageAt = now;
+        }
+
+        return written;
     }
 }

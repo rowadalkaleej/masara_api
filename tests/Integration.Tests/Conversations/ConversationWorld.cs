@@ -26,7 +26,7 @@ internal sealed class ConversationWorld : IDisposable
 
     private readonly ApiFactory factory;
     private readonly Dictionary<string, HttpClient> signedIn = [];
-    private readonly Dictionary<string, (string TemporaryPassword, Guid? BranchId)> staff = [];
+    private readonly Dictionary<string, (string Password, Guid? BranchId)> staff = [];
 
     private ConversationWorld(ApiFactory factory, Guid riyadh, Guid jeddah)
     {
@@ -134,16 +134,27 @@ internal sealed class ConversationWorld : IDisposable
     /// <summary>Signs in a user made by <see cref="AddStaffAsync"/>, changing the temporary password first.</summary>
     public Task<HttpClient> StaffAsync(string name) => OnceAsync(name, async () =>
     {
-        (string temporaryPassword, Guid? branchId) = staff[name];
-        using (HttpClient first = await factory.SignInAsync($"{name}@masara.test", temporaryPassword))
+        (string password, Guid? branchId) = staff[name];
+        if (password != Password)
         {
+            using HttpClient first = await factory.SignInAsync($"{name}@masara.test", password);
             HttpResponseMessage changed = await first.PostAsJsonAsync(TestApi.Url($"{Identity}/auth/change-password"),
-                new { currentPassword = temporaryPassword, newPassword = Password });
+                new { currentPassword = password, newPassword = Password });
             Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+            staff[name] = (Password, branchId);
         }
 
         return await factory.SignInAsync($"{name}@masara.test", Password, branchId);
     });
+
+    /// <summary>Moves the clock on. Every session has ended by then, so each person signs in again when next asked for.</summary>
+    public void MoveOn(TimeSpan by)
+    {
+        Dispose();
+        signedIn.Clear();
+        factory.Console.Clear();
+        factory.Clock.Advance(by);
+    }
 
     public void Dispose()
     {

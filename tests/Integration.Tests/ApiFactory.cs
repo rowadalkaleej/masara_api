@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Web;
+using Integration.Tests.Conversations;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -39,6 +40,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     /// <summary>The console sender's output (SMS, WhatsApp and notification emails, one-time codes).</summary>
     public ConsoleMessages Console { get; } = new();
+
+    /// <summary>The live connections this host, and those made from it, have not finished with.</summary>
+    public LiveRequests LiveRequests { get; } = new();
 
     private readonly PostgreSqlContainer? container =
         Environment.GetEnvironmentVariable("MASARA_TEST_CONNECTION") is { Length: > 0 }
@@ -111,6 +115,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         }
     }
 
+    private static bool IsWithin(DateTime? from, DateTime? until, DateTime now) => (from is null || from <= now) && now < until;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
@@ -132,6 +138,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<IStartupFilter>(LiveRequests);
+            // Tokens are issued by the test clock but checked against the real one. One issued after a test moved the
+            // clock on is good too, so a test can sign in again long after.
+            services.PostConfigure<Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerOptions>(
+                Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerDefaults.AuthenticationScheme,
+                options => options.TokenValidationParameters.LifetimeValidator = (from, until, _, _) =>
+                    IsWithin(from, until, DateTime.UtcNow) || IsWithin(from, until, Clock.GetUtcNow().UtcDateTime));
             services.AddSingleton<BuildingBlocks.Email.IEmailSender>(Emails);
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Console);
             services.AddSingleton<global::Configuration.Contracts.Settings.ISettingDefinitionProvider, TestSettings>();

@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.BranchInbox;
@@ -17,13 +18,15 @@ internal sealed class OpenQuestionValidator : AbstractValidator<OpenQuestionComm
     {
         RuleFor(c => c.StudentId).NotEmpty();
         RuleFor(c => c.Title).NotEmpty().MaximumLength(Conversation.TitleMaxLength);
-        RuleFor(c => c.Message).NotEmpty().MaximumLength(Message.TextMaxLength);
+        RuleFor(c => c.Message).NotEmpty().When(c => c.Files.Count == 0);
+        RuleFor(c => c.Message).MaximumLength(Message.TextMaxLength);
+        RuleFor(c => c.Files).WithinFileCount();
     }
 }
 
 internal sealed class OpenQuestionHandler(
-    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads,
-    StudentBranchReads studentBranch, ICurrentUser currentUser, TimeProvider clock)
+    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, LiveWrites live,
+    ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<OpenQuestionCommand, ConversationDetails>
 {
     public async Task<Result<ConversationDetails>> HandleAsync(OpenQuestionCommand command, CancellationToken ct = default)
@@ -36,20 +39,24 @@ internal sealed class OpenQuestionHandler(
             return ConversationsErrors.StudentNotFound;
         }
 
-        if (!await studentBranch.IsActiveAsync(command.StudentId, ct))
+        Result allowed = await access.MayWriteAsync(question, guardian, ct);
+        if (allowed.IsFailure)
         {
-            return ConversationsErrors.BranchInactive;
+            return allowed.Error;
         }
 
         db.Conversations.Add(question);
-        Result<Message> written = writes.Write(question, guardian, command.Message);
+        Result<Message> written = await writes.WriteFirstAsync(question, guardian, command.Message, command.Files, ct);
         if (written.IsFailure)
         {
             return written.Error;
         }
 
-        db.InboxEntries.Add(InboxEntry.Create(question, ConversationKind.Question, guardian));
+        var entry = InboxEntry.Create(question, ConversationKind.Question, guardian);
+        db.InboxEntries.Add(entry);
+        live.TellAfterCommit(question, LiveEventNames.ConversationOpened,
+            new LiveConversationOpened(question.Id, written.Value!.Id, entry.Status.ToString(), question.LastMessageAt));
         await db.SaveChangesAsync(ct);
-        return await reads.DetailsAsync(question.Id, ct);
+        return await reads.DetailsAsync(question, guardian, ct);
     }
 }

@@ -1,19 +1,23 @@
 using BuildingBlocks.Pagination;
+using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain.BranchInbox;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
-using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
 
-/// <summary>Conversations as they are returned, with the names of the student and of the authors.</summary>
-internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, IUserDirectory users)
+/// <summary>Conversations as they are returned, with the names of the student and of the people in them.</summary>
+internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, PeopleReads people, MessageReads messages,
+    PresenceReads presence)
 {
-    public async Task<ConversationDetails> DetailsAsync(Guid id, CancellationToken ct)
+    /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>.</summary>
+    public async Task<ConversationDetails> DetailsAsync(Conversation conversation, Participant caller, CancellationToken ct)
     {
+        Guid id = conversation.Id;
         var row = await db.Conversations.AsNoTracking().Where(c => c.Id == id)
             .Join(db.InboxEntries, c => c.Id, e => e.ConversationId, (c, e) => new
             {
@@ -23,20 +27,16 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
                 e.Status,
                 c.OpenedBy,
                 c.OpenedAt,
-                Messages = db.Messages.Where(m => m.ConversationId == c.Id).OrderBy(m => m.SentAt).ThenBy(m => m.Id)
-                    .Select(m => new { m.Id, m.AuthorId, c.Participants.Single(p => p.Id == m.ParticipantId).Source, m.Text, m.SentAt }).ToList(),
             })
             .SingleAsync(ct);
         StudentSummary student = (await students.GetAsync([row.StudentId], ct)).Single();
-        Dictionary<Guid, ConversationPerson> people = await PeopleAsync([row.OpenedBy, .. row.Messages.Select(m => m.AuthorId)], ct);
+        ConversationPerson openedBy = (await people.GetAsync([row.OpenedBy], ct))[row.OpenedBy];
         return new ConversationDetails(
             id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
-            row.Title, row.Status.ToString(), people[row.OpenedBy], row.OpenedAt,
-            [.. row.Messages.Select(m => new ConversationMessageItem(m.Id, people[m.AuthorId], RoleOf(m.Source), m.Text, m.SentAt))]);
+            row.Title, row.Status.ToString(), openedBy, row.OpenedAt,
+            caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
+            await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct));
     }
-
-    public async Task<ConversationMessageItem> MessageAsync(Message message, Participant author, CancellationToken ct) =>
-        new(message.Id, (await PeopleAsync([message.AuthorId], ct))[message.AuthorId], RoleOf(author.Source), message.Text, message.SentAt);
 
     /// <summary>The conversations about these students that the people of <paramref name="source"/> take part in, the one
     /// written in last first.</summary>
@@ -62,9 +62,4 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
             [.. rows.Select(r => new ConversationItem(r.Id, r.Kind.ToString(), about[r.StudentId], r.Title, r.Status.ToString(), r.OpenedAt, r.LastMessageAt))],
             p, size, total);
     }
-
-    private static string RoleOf(string source) => source == ParticipantSources.Supervisors ? "Supervisor" : "Guardian";
-
-    private async Task<Dictionary<Guid, ConversationPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
-        (await users.GetManyAsync(ids, ct)).ToDictionary(u => u.Id, u => new ConversationPerson(u.Id, u.FullName, u.FullNameEn));
 }
