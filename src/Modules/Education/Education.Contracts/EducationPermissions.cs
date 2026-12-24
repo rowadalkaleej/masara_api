@@ -9,6 +9,9 @@ public static class EducationPermissions
 
     public const string CalendarView = "education.calendar.view";
     public const string CalendarManage = "education.calendar.manage";
+
+    /// <summary>A branch's school days, days off and school day length: the special education supervisors only.</summary>
+    public const string BranchCalendarManage = "education.branch_calendar.manage";
     public const string StructureView = "education.structure.view";
     public const string StructureManage = "education.structure.manage";
     public const string GroupsView = "education.groups.view";
@@ -28,6 +31,7 @@ public static class EducationPermissions
     [
         new(CalendarView, PermissionLevel.Branch),
         new(CalendarManage, PermissionLevel.Platform),
+        new(BranchCalendarManage, PermissionLevel.Branch, IsSupervisorOnly: true),
         new(StructureView, PermissionLevel.Branch),
         new(StructureManage, PermissionLevel.Platform),
         new(GroupsView, PermissionLevel.Branch),

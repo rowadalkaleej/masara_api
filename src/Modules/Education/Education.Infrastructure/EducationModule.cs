@@ -35,6 +35,7 @@ internal sealed class EducationModule : IModule
         services.AddModuleCqrs<EducationDbContext>(application);
         services.AddScoped<IDefinitionUsageProvider, EducationUsageProvider>();
         services.AddScoped<IEducationDirectory, EducationDirectory>();
+        services.AddScoped<IBranchCalendar, BranchCalendar>();
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()

@@ -43,6 +43,11 @@ internal static class SystemRoles
     // Diagnosis (masara_docs issue 70). The Branch Manager sends them too; administrators do not (issue 112).
     private const string ReferralsSend = "diagnosis.referrals.send";
 
+    // What a branch's schedule needs: the two supervisor roles only.
+    private const string BranchCalendarManage = "education.branch_calendar.manage";
+    private const string RoomsManage = "iep.rooms.manage";
+    private const string AbsencesManage = "iep.absences.manage";
+
     private static readonly string[] EducationStaffReads = [CalendarView, StructureView, GroupsView];
     private static readonly string[] ProfessionalReads = [.. EducationStaffReads, CatalogView, BranchServicesView];
 
@@ -50,6 +55,7 @@ internal static class SystemRoles
     [
         OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
         CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView, ReferralsSend,
+        BranchCalendarManage, RoomsManage, AbsencesManage,
     ];
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);

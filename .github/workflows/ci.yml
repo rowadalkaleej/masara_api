@@ -41,4 +41,6 @@ jobs:
           dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
             --context DiagnosisDbContext --project src/Modules/Diagnosis/Diagnosis.Infrastructure --startup-project src/Api
           dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
+            --context IepDbContext --project src/Modules/Iep/Iep.Infrastructure --startup-project src/Api
+          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
             --context ConversationsDbContext --project src/Modules/Conversations/Conversations.Infrastructure --startup-project src/Api

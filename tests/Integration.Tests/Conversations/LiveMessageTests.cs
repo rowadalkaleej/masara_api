@@ -267,21 +267,25 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
     {
         using ConversationWorld w = await WorldAsync();
         HttpClient ahmed = await w.AhmedAsync();
-        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
-        LiveClient huda = await ConnectAsync(await w.HudaAsync());
-        LiveClient hind = await ConnectAsync(await w.HindAsync());
-        await huda.NextAsync("presence");
+        HttpClient khaled = await w.KhaledAsync();
+        Guid riyadhs = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid jeddahs = Id(await OpenQuestionAsync(khaled, await w.AddKhaledsNephewInJeddahAsync()));
+        Guid answer = Id(await WriteAsync(await w.HudaAsync(), riyadhs, "رد"));
+        await AssignAsync(ahmed, w.OmarId, await Factory.RoleIdAsync(ConversationWorld.Supervisor), Jeddah);
+        LiveClient omar = await ConnectAsync(await w.OmarAsync());
 
+        // A guardian writes nothing in a closed branch, but still types and reads.
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
-        await WriteAsync(await w.KhaledAsync(), id, "أثناء الإغلاق");
-        await hind.NextAsync("messagePosted");
-        await WriteAsync(await w.KhaledAsync(), id, "أثناء الإغلاق أيضا");
-        await hind.NextAsync("messagePosted");
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/activate", null, HttpStatusCode.OK);
-        Guid after = Id(await WriteAsync(await w.KhaledAsync(), id, "بعد الفتح"));
+        await TypeAsync(khaled, riyadhs);
+        await ReadUpToAsync(khaled, riyadhs, answer);
 
-        // Hind heard of both, so Huda's turn for the first had come while the branch was closed.
-        Assert.Equal(after, (await huda.SkipToAsync("messagePosted")).Guid("messageId"));
+        // Omar is a Supervisor in both branches: Jeddah's message is the next he hears of.
+        Guid jeddahsMessage = Id(await WriteAsync(khaled, jeddahs, "سؤال"));
+        Assert.Equal(jeddahsMessage, (await omar.NextAsync("messagePosted")).Guid("messageId"));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/activate", null, HttpStatusCode.OK);
+        Guid after = Id(await WriteAsync(await w.HindAsync(), riyadhs, "بعد الفتح"));
+        Assert.Equal(after, (await omar.NextAsync("messagePosted")).Guid("messageId"));
     }
 
     [Fact]

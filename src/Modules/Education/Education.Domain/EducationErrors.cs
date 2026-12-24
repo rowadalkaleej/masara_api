@@ -16,6 +16,9 @@ internal static class EducationErrors
     public static readonly Error TermSequenceTaken = Error.Conflict("education.terms.sequence_taken", "Another term of this calendar has this number.");
     public static readonly Error TermNameTaken = Error.Conflict("education.terms.name_taken", "Another term of this calendar has this name.");
 
+    public static readonly Error DayOffNotFound = Error.NotFound("education.days_off.not_found", "The day off was not found in this branch.");
+    public static readonly Error DayOffOverlap = Error.Conflict("education.days_off.overlap", "The branch already has a day off on one of these dates.");
+
     public static readonly Error GradeSubjectTermInvalid = Error.BadRequest("education.grade_subjects.term_invalid", "Choose a regular term of a year that is not archived.");
     public static readonly Error TermInUse = Error.Conflict("education.terms.in_use", "Grade subjects or teaching assignments start or end in this term.");
     public static readonly Error GradeSubjectInvalid = Error.BadRequest("education.grade_subjects.invalid", "The grade, subject or program does not exist or is inactive.");

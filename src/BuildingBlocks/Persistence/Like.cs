@@ -15,5 +15,10 @@ public static class Like
     public static string? Contains(string? input) =>
         string.IsNullOrWhiteSpace(input)
             ? null
-            : $"%{input.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_")}%";
+            : $"%{Escape(input)}%";
+
+    /// <summary><paramref name="input"/> trimmed, with the LIKE wildcards and the escape character escaped. Whether case
+    /// matters is up to the caller's operator: <c>ILike</c> ignores it.</summary>
+    public static string Escape(string input) =>
+        input.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

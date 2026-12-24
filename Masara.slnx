@@ -60,6 +60,12 @@
     <Project Path="src/Modules/Notifications/Notifications.Domain/Notifications.Domain.csproj" />
     <Project Path="src/Modules/Notifications/Notifications.Infrastructure/Notifications.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Iep/">
+    <Project Path="src/Modules/Iep/Iep.Application/Iep.Application.csproj" />
+    <Project Path="src/Modules/Iep/Iep.Contracts/Iep.Contracts.csproj" />
+    <Project Path="src/Modules/Iep/Iep.Domain/Iep.Domain.csproj" />
+    <Project Path="src/Modules/Iep/Iep.Infrastructure/Iep.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Conversations/">
     <Project Path="src/Modules/Conversations/Conversations.Application/Conversations.Application.csproj" />
     <Project Path="src/Modules/Conversations/Conversations.Contracts/Conversations.Contracts.csproj" />

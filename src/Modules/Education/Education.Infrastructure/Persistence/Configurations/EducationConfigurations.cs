@@ -42,6 +42,34 @@ internal sealed class AcademicTermConfiguration : IEntityTypeConfiguration<Acade
     }
 }
 
+internal sealed class BranchCalendarSettingsConfiguration : IEntityTypeConfiguration<BranchCalendarSettings>
+{
+    public void Configure(EntityTypeBuilder<BranchCalendarSettings> b)
+    {
+        b.ToTable("branch_calendar_settings", t =>
+        {
+            t.HasCheckConstraint("ck_branch_calendar_settings_days", "cardinality(\"SchoolDays\") > 0");
+            t.HasCheckConstraint("ck_branch_calendar_settings_minutes", $"\"SchoolDayMinutes\" BETWEEN 1 AND {BranchCalendarSettings.SchoolDayMaxMinutes}");
+        });
+        b.HasKey(s => s.BranchId);
+        b.Property(s => s.BranchId).ValueGeneratedNever();
+        b.Property(s => s.Version).IsRowVersion().IsNotAudited();
+    }
+}
+
+/// <summary>The migration adds <c>ex_days_off_no_overlap</c>: one Day off per branch and date.</summary>
+internal sealed class DayOffConfiguration : IEntityTypeConfiguration<DayOff>
+{
+    public void Configure(EntityTypeBuilder<DayOff> b)
+    {
+        b.ToTable("days_off", t => t.HasCheckConstraint("ck_days_off_dates", "\"EndDate\" >= \"StartDate\""));
+        b.HasKey(d => d.Id);
+        b.Property(d => d.Id).ValueGeneratedNever();
+        b.Property(d => d.Name).HasMaxLength(DayOff.NameMaxLength).IsRequired();
+        b.HasIndex(d => new { d.BranchId, d.StartDate });
+    }
+}
+
 internal sealed class GradeSubjectConfiguration : IEntityTypeConfiguration<GradeSubject>
 {
     public void Configure(EntityTypeBuilder<GradeSubject> b)

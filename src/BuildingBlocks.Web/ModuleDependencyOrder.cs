@@ -25,6 +25,7 @@ public static class ModuleDependencyOrder
         "students",
         "diagnosis",
         "notifications",
+        "iep",
         "conversations",
     ];
 }
