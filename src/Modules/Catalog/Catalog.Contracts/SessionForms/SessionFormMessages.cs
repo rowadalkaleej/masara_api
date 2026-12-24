@@ -3,9 +3,9 @@ using Catalog.Contracts.Objectives;
 
 namespace Catalog.Contracts.SessionForms;
 
-/// <summary>The active session forms linked to the category, to any of the diagnoses or to any of the disciplines, each
-/// once, and the shared default form: first the default, then by code. One link that matches is enough. With nothing asked
-/// for, the shared default form only.</summary>
+/// <summary>The active session forms the offer has for the diagnoses and the category (the standard set, and those linked to
+/// a diagnosis, to its category or to the given category), those of any of the disciplines, and the shared default form.
+/// Each once: first the default, then by code. One link that matches is enough.</summary>
 public sealed record ListFittingSessionFormsQuery(Guid? CategoryId, IReadOnlyCollection<Guid> DiagnosisIds, IReadOnlyCollection<Guid> DisciplineIds)
     : IQuery<IReadOnlyList<SessionForm>>;
 

@@ -39,6 +39,10 @@ public sealed record AttributeSpec(string Name, AttributeKind Kind)
     public IReadOnlyList<string> Values { get; init; } = [];
     public string? TargetType { get; init; }
 
+    /// <summary>For a reference: whether it may newly name an inactive definition, one that is prepared before it is
+    /// activated.</summary>
+    public bool MayBeInactive { get; init; }
+
     public static AttributeSpec Localized(string name, bool required = false, int maxLength = 2000) =>
         new(name, AttributeKind.LocalizedText) { Required = required, MaxLength = maxLength };
 

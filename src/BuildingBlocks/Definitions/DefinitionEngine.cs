@@ -28,6 +28,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     IDefinitionDirectory directory,
     IEnumerable<IDefinitionUsageProvider> usageProviders,
     IEnumerable<IDefinitionRule> rules,
+    IEnumerable<IDefinitionWarnings> warnings,
     ICurrentUser currentUser,
     IUserNameLookup userNames,
     TimeProvider clock)
@@ -869,7 +870,18 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             d.IsActive, effective, JsonElement.Parse(d.Attributes),
             referenceIds.ToDictionary(r => r.Key, r => (IReadOnlyList<DefinitionSummary>)(byId.TryGetValue(r.Value, out DefinitionSummary? s) ? [s] : []), StringComparer.Ordinal),
             links.ToDictionary(l => l.Key, l => (IReadOnlyList<DefinitionSummary>)[.. l.Value.Where(byId.ContainsKey).Select(id => byId[id]).OrderBy(s => s.Code, StringComparer.Ordinal)], StringComparer.Ordinal),
-            d.ReviewedAt, d.ReviewedBy, reviewer, d.Revision, d.CreatedAt, d.CreatedBy, d.Version);
+            d.ReviewedAt, d.ReviewedBy, reviewer, d.Revision, d.CreatedAt, d.CreatedBy, d.Version) { Warnings = await WarningsAsync(d, ct) };
+    }
+
+    private async Task<IReadOnlyList<string>> WarningsAsync(ReferenceDefinition d, CancellationToken ct)
+    {
+        List<string> found = [];
+        foreach (IDefinitionWarnings source in warnings)
+        {
+            found.AddRange(await source.FindAsync(d.Id, d.Type, ct));
+        }
+
+        return found;
     }
 
     private static IQueryable<ReferenceDefinition> Sort(IQueryable<ReferenceDefinition> rows, string? sort, DefinitionTypeSpec spec)
