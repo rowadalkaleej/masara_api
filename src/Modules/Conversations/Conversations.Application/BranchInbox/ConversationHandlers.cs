@@ -42,8 +42,8 @@ internal sealed class GetBranchInboxHandler(
             : (await users.GetOrganizationAdministratorsAsync(ct)).Contains(me) ? ParticipantSources.OrganizationAdministrators
             : null;
         return source is not null
-            ? await reads.PageAsync(source, await students.GetIdsInBranchAsync(query.BranchId, ct),
-                overdueInBranch: source == ParticipantSources.Supervisors ? query.BranchId : null, query.Page, query.PageSize, ct)
+            ? await reads.PageAsync(
+                source, await students.GetIdsInBranchAsync(query.BranchId, ct), overdueInBranch: query.BranchId, query.Page, query.PageSize, ct)
             : ScopeErrors.NotFound;
     }
 }

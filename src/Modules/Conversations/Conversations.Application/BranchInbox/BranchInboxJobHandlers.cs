@@ -26,7 +26,8 @@ internal sealed class CloseUnansweredHandler(ConversationsDbContext db, BranchIn
     }
 }
 
-/// <summary>Has the Supervisors told, once, that the conversation is overdue, if it still waits for them since then.</summary>
+/// <summary>Has the Supervisors reminded, once, that the conversation is overdue, if it still waits for them since then. The
+/// open inboxes of everyone who sees the mark are told with it.</summary>
 internal sealed record TellOverdueCommand(Guid ConversationId, DateTimeOffset WaitingSince) : ICommand;
 
 internal sealed class TellOverdueHandler(ConversationsDbContext db, BranchInboxWrites inbox, LiveWrites live, TimeProvider clock) : ICommandHandler<TellOverdueCommand>
@@ -40,7 +41,8 @@ internal sealed class TellOverdueHandler(ConversationsDbContext db, BranchInboxW
             {
                 db.Outbox().Enqueue(new ConversationOverdue(Guid.CreateVersion7(), clock.GetUtcNow(), conversation.Id));
                 LiveEvent told = new(LiveEventNames.ConversationOverdue, new LiveConversationOverdue(conversation.Id));
-                live.TellAfterCommit(conversation, reader => reader.Source == ParticipantSources.Supervisors ? told : null);
+                live.TellAfterCommit(conversation, reader =>
+                    reader.Source is ParticipantSources.Supervisors or ParticipantSources.OrganizationAdministrators ? told : null);
             }
         }, ct);
         await db.SaveChangesAsync(ct);

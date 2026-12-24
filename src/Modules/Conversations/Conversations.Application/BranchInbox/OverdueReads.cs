@@ -43,12 +43,28 @@ internal sealed class OverdueReads(
 
         TimeZoneInfo zone = await ZoneAsync(branchId, ct);
         DateTimeOffset now = clock.GetUtcNow();
-        DateOnly[] workingDates =
+        DateOnly[] workingDates = await WorkingDatesAsync(branchId, waiting.Values.Min(), now, zone, ct);
+        return waiting.Where(w => WorkingDays.Between(w.Value, now, zone, workingDates) >= allowed).Select(w => w.Key).ToHashSet();
+    }
+
+    /// <summary>Whether the Supervisors of the branch may be reminded now (see <see cref="ReminderHours"/>). It says nothing of
+    /// what is overdue: that is marked at any hour.</summary>
+    public async Task<bool> MayRemindNowAsync(Guid branchId, CancellationToken ct)
+    {
+        TimeZoneInfo zone = await ZoneAsync(branchId, ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        return ReminderHours.Include(now, zone, await WorkingDatesAsync(branchId, now, now, zone, ct));
+    }
+
+    /// <summary>The school days of the branch that are not a Day off, from the date of one moment to the date of the
+    /// other.</summary>
+    private async Task<DateOnly[]> WorkingDatesAsync(Guid branchId, DateTimeOffset from, DateTimeOffset to, TimeZoneInfo zone, CancellationToken ct)
+    {
+        return
         [
-            .. (await calendar.GetDaysAsync(branchId, DateOf(waiting.Values.Min()), DateOf(now), ct))
+            .. (await calendar.GetDaysAsync(branchId, DateOf(from), DateOf(to), ct))
                 .Where(d => d.IsSchoolDay && d.DayOffName is null).Select(d => d.Date),
         ];
-        return waiting.Where(w => WorkingDays.Between(w.Value, now, zone, workingDates) >= allowed).Select(w => w.Key).ToHashSet();
 
         DateOnly DateOf(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
     }
