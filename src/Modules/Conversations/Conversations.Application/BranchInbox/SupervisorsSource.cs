@@ -24,5 +24,5 @@ internal sealed class SupervisorsSource(
 
     /// <summary>The Supervisors of the branch. The Head Supervisor takes part in every branch and is not told.</summary>
     public async Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct) =>
-        await users.GetBranchSupervisorsAsync(student.BranchId, ct);
+        await users.GetSupervisorsOfBranchAsync(student.BranchId, ct);
 }

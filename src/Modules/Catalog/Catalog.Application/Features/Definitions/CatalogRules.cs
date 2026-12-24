@@ -15,12 +15,9 @@ namespace Catalog.Application.Features.Definitions;
 /// descriptionEn?, meetsMastery }</c>, values strictly increasing, codes unique and never a reserved result state,
 /// at least one level meeting mastery. Stored normalized; a change makes a new revision.
 /// </summary>
-internal sealed partial class EvaluationScaleRule : IDefinitionRule
+internal sealed class EvaluationScaleRule : IDefinitionRule
 {
     public string Type => CatalogDefinitions.EvaluationScale;
-
-    [GeneratedRegex("^[A-Z0-9_-]{1,30}$")]
-    private static partial Regex LevelCode();
 
     public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
     {
@@ -38,8 +35,8 @@ internal sealed partial class EvaluationScaleRule : IDefinitionRule
         {
             string at = string.Create(CultureInfo.InvariantCulture, $"{field}[{i}]");
             if (levels[i] is not JsonObject level || level["value"] is not JsonValue v || v.GetValueKind() != JsonValueKind.Number
-                || !v.TryGetValue(out long value) || Text(level, "code") is not { } rawCode || Text(level, "nameAr") is not { } nameAr
-                || Text(level, "nameEn") is not { } nameEn)
+                || !v.TryGetValue(out long value) || LabelInput.Text(level, "code") is not { } rawCode || LabelInput.Text(level, "nameAr") is not { } nameAr
+                || LabelInput.Text(level, "nameEn") is not { } nameEn)
             {
                 return Done(DefinitionRuleResult.Field(at, "catalog.evaluation_scales.levels_invalid", "Each level needs a whole value, a code and both names."));
             }
@@ -51,7 +48,7 @@ internal sealed partial class EvaluationScaleRule : IDefinitionRule
                     "Not Assessed and Not Applicable are result states, not scale levels."));
             }
 
-            if (!LevelCode().IsMatch(code) || !codes.Add(code) || nameAr.Length > 200 || nameEn.Length > 200)
+            if (!LabelInput.Code().IsMatch(code) || !codes.Add(code) || nameAr.Length > 200 || nameEn.Length > 200)
             {
                 return Done(DefinitionRuleResult.Field(at, "catalog.evaluation_scales.levels_invalid", "Level codes are unique (A–Z, 0–9, '-', '_'); names at most 200 characters."));
             }
@@ -65,12 +62,12 @@ internal sealed partial class EvaluationScaleRule : IDefinitionRule
             bool meets = level["meetsMastery"] is JsonValue m && m.GetValueKind() == JsonValueKind.True;
             mastery |= meets;
             JsonObject clean = new() { ["value"] = value, ["code"] = code, ["nameAr"] = nameAr, ["nameEn"] = nameEn };
-            if (Text(level, "descriptionAr") is { } dAr)
+            if (LabelInput.Text(level, "descriptionAr") is { } dAr)
             {
                 clean["descriptionAr"] = dAr.Length > 2000 ? dAr[..2000] : dAr;
             }
 
-            if (Text(level, "descriptionEn") is { } dEn)
+            if (LabelInput.Text(level, "descriptionEn") is { } dEn)
             {
                 clean["descriptionEn"] = dEn.Length > 2000 ? dEn[..2000] : dEn;
             }
@@ -88,12 +85,62 @@ internal sealed partial class EvaluationScaleRule : IDefinitionRule
         return Done(DefinitionRuleResult.Ok);
     }
 
-    private static string? Text(JsonObject o, string name) =>
-        o[name] is JsonValue v && v.GetValueKind() == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetValue<string>())
-            ? v.GetValue<string>().Trim()
-            : null;
-
     private static Task<DefinitionRuleResult> Done(DefinitionRuleResult r) => Task.FromResult(r);
+}
+
+/// <summary>
+/// Sub-types of a medical diagnosis: labels <c>{ code, nameAr, nameEn }</c> in the order given, codes unique within the
+/// diagnosis. Anything else sent with a sub-type (a cut-off value) is not stored.
+/// </summary>
+internal sealed class MedicalDiagnosisRule : IDefinitionRule
+{
+    private const int MaxSubtypes = 50;
+
+    public string Type => CatalogDefinitions.MedicalDiagnosis;
+
+    public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default) =>
+        Task.FromResult(Validate(context.Attributes));
+
+    private static DefinitionRuleResult Validate(JsonObject attributes)
+    {
+        const string field = "attributes.subtypes";
+        if (attributes["subtypes"] is not { } node)
+        {
+            return DefinitionRuleResult.Ok;
+        }
+
+        if (node is not JsonArray subtypes || subtypes.Count > MaxSubtypes)
+        {
+            return Invalid(field, $"Sub-types are a list of at most {MaxSubtypes}.");
+        }
+
+        JsonArray normalized = [];
+        HashSet<string> codes = new(StringComparer.Ordinal);
+        for (int i = 0; i < subtypes.Count; i++)
+        {
+            string at = string.Create(CultureInfo.InvariantCulture, $"{field}[{i}]");
+            if (subtypes[i] is not JsonObject subtype || LabelInput.Text(subtype, "code") is not { } rawCode
+                || LabelInput.Text(subtype, "nameAr") is not { } nameAr || LabelInput.Text(subtype, "nameEn") is not { } nameEn)
+            {
+                return Invalid(at, "Each sub-type needs a code and both names.");
+            }
+
+            string code = rawCode.ToUpperInvariant();
+            if (!LabelInput.Code().IsMatch(code) || !codes.Add(code)
+                || nameAr.Length > ReferenceDefinition.NameMaxLength || nameEn.Length > ReferenceDefinition.NameMaxLength)
+            {
+                return Invalid(at, "Sub-type codes are unique (A–Z, 0–9, '-', '_'); names at most 200 characters.");
+            }
+
+            normalized.Add(new JsonObject { ["code"] = code, ["nameAr"] = nameAr, ["nameEn"] = nameEn });
+        }
+
+        attributes["subtypes"] = normalized;
+        return DefinitionRuleResult.Ok;
+    }
+
+    private static DefinitionRuleResult Invalid(string field, string detail) =>
+        DefinitionRuleResult.Field(field, "catalog.medical_diagnoses.subtypes_invalid", detail);
 }
 
 /// <summary>
@@ -363,6 +410,19 @@ internal sealed class SkillCategoryRule(CatalogDbContext db, IEnumerable<IDefini
 
         return DefinitionRuleResult.Ok;
     }
+}
+
+/// <summary>Reads the labels (<c>code</c>, <c>nameAr</c>, <c>nameEn</c> and texts) inside a definition's attribute lists.</summary>
+internal static partial class LabelInput
+{
+    [GeneratedRegex("^[A-Z0-9_-]{1,30}$")]
+    public static partial Regex Code();
+
+    /// <summary>The trimmed text, or null when it is missing, blank or not a text.</summary>
+    public static string? Text(JsonObject o, string name) =>
+        o[name] is JsonValue v && v.GetValueKind() == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetValue<string>())
+            ? v.GetValue<string>().Trim()
+            : null;
 }
 
 internal static class CatalogTree

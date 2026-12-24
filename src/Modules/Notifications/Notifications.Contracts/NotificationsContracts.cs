@@ -41,7 +41,7 @@ public sealed class NotificationsSettings : ISettingDefinitionProvider
     ];
 }
 
-/// <summary>Template keys, one per event that tells a parent something (F3, G1).</summary>
+/// <summary>Template keys, one per event that tells a parent (F3, G1) or a staff member something.</summary>
 public static class NotificationTemplateKeys
 {
     public const string ParentLinked = "students.parent_linked";
@@ -61,15 +61,24 @@ public static class NotificationTemplateKeys
     /// <summary>A message in a conversation, for the people in it other than its author.</summary>
     public const string ConversationMessagePosted = "conversations.message_posted";
 
+    // To staff, in the app only.
+    public const string ReferralSubmitted = "diagnosis.referral_submitted";
+    public const string ReferralAccepted = "diagnosis.referral_accepted";
+    public const string ReferralDeclined = "diagnosis.referral_declined";
+
+    /// <summary>To the guardians when the Supervisor chose so; outside the app it carries the link only.</summary>
+    public const string EducationalDiagnosisStarted = "diagnosis.educational_diagnosis_started";
+
     public static IReadOnlyList<string> All { get; } =
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted,
+        ReferralSubmitted, ReferralAccepted, ReferralDeclined, EducationalDiagnosisStarted,
     ];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
-/// caller asks for in-app only. Values
+/// caller asks for in-app only or the event has no template outside the app. Values
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
 /// as a full web address.</summary>

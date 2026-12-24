@@ -13,7 +13,7 @@ internal sealed class StudentDirectory(StudentsDbContext db, IEducationDirectory
     {
         Guid[] ids = [.. studentIds.Distinct()];
         return await db.Students.AsNoTracking().Where(s => ids.Contains(s.Id))
-            .Select(s => new StudentSummary(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.BranchId)).ToListAsync(ct);
+            .Select(s => new StudentSummary(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.BranchId, s.Status.ToString())).ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default) =>

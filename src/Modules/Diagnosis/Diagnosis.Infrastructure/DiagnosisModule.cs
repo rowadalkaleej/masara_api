@@ -11,9 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Diagnosis.Infrastructure;
 
-/// <summary>The Diagnosis module's registration, discovered by the host through <see cref="ModuleDiscovery"/>. The
-/// module is empty: its first design was retired and the new one is built on this shell. Its one job deletes the files
-/// the first design left behind.</summary>
+/// <summary>The Diagnosis module's registration, discovered by the host through <see cref="ModuleDiscovery"/>. Its one
+/// job deletes the files the module's retired first design left behind.</summary>
 internal sealed class DiagnosisModule : IModule
 {
     public string Name => "Diagnosis";
@@ -29,6 +28,10 @@ internal sealed class DiagnosisModule : IModule
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
+                || t.Name.EndsWith("Reads", StringComparison.Ordinal)), publicOnly: false)
+            .AsSelf()
             .WithScopedLifetime());
 
         return services;

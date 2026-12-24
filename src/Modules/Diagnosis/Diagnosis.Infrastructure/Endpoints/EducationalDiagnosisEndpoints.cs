@@ -1,0 +1,76 @@
+using System.Globalization;
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Web;
+using BuildingBlocks.Web.Results;
+using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Domain;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using SharedKernel;
+
+namespace Diagnosis.Infrastructure.Endpoints;
+
+/// <summary>The educational diagnosis a referral started: its consent on file and the guardian choice. A sign-in only on
+/// the route; the handlers answer 404 to anyone who does not supervise the student.</summary>
+internal sealed class EducationalDiagnosisEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder g = app.MapGroup("/api/v1/diagnosis/educational-diagnoses/{id:guid}")
+            .WithTags("Diagnosis: educational diagnoses").RequireAuthorization();
+
+        g.MapGet("/", async (Guid id, HttpContext http, IQueryHandler<GetEducationalDiagnosisQuery, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetEducationalDiagnosisQuery(id), ct), d => d.Version))
+            .WithName("Diagnosis.GetEducationalDiagnosis");
+
+        g.MapPut("/tell-guardian", async (Guid id, [FromBody] TellGuardianRequest body, HttpContext http,
+                ICommandHandler<ChooseTellGuardianCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.ChooseTellGuardian");
+
+        g.MapPut("/consent", SaveConsentAsync)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(SaveConsentCommand.MaxBytes + 1024 * 1024))
+            .WithName("Diagnosis.SaveConsent");
+
+        g.MapGet("/consent/file", async (Guid id, HttpContext http, IQueryHandler<GetConsentFileQuery, ConsentFile> h, CancellationToken ct) =>
+            {
+                Result<ConsentFile> result = await h.HandleAsync(new GetConsentFileQuery(id), ct);
+                if (result.IsFailure)
+                {
+                    return result.ToProblem();
+                }
+
+                http.Response.Headers.CacheControl = "private, no-cache";
+                http.Response.Headers.XContentTypeOptions = "nosniff";
+                return TypedResults.Stream(result.Value!.Content, result.Value.ContentType, result.Value.FileName);
+            })
+            .WithName("Diagnosis.GetConsentFile");
+    }
+
+    /// <summary>Multipart form: a file field <c>file</c> and a <c>consentDate</c> field (<c>yyyy-MM-dd</c>).</summary>
+    private static async Task<IResult> SaveConsentAsync(
+        Guid id, HttpContext http, IFormFile? file, [FromForm] string? consentDate, [FromServices] ICommandHandler<SaveConsentCommand, EducationalDiagnosisItem> handler,
+        CancellationToken ct)
+    {
+        if (file?.Length > SaveConsentCommand.MaxBytes)
+        {
+            return Result.Failure(DiagnosisErrors.ConsentFileTooLarge).ToProblem();
+        }
+
+        byte[] content = new byte[file?.Length ?? 0];
+        if (file is not null)
+        {
+            await using Stream stream = file.OpenReadStream();
+            await stream.ReadExactlyAsync(content, ct);
+        }
+
+        DateOnly? date = DateOnly.TryParseExact(consentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed) ? parsed : null;
+        return R.OkWithETag(http,
+            await handler.HandleAsync(new SaveConsentCommand(id, date, file?.FileName, content, IfMatch.Read(http.Request)), ct), d => d.Version);
+    }
+
+    internal sealed record TellGuardianRequest(bool? TellGuardian);
+}
