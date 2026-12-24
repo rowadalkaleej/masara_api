@@ -111,7 +111,7 @@ internal static class BranchServices
     {
         ServiceKind.AssessmentType => CatalogDefinitions.AssessmentType,
         ServiceKind.PlanType => CatalogDefinitions.PlanType,
-        ServiceKind.InterventionType => CatalogDefinitions.InterventionType,
+        ServiceKind.Service => CatalogDefinitions.Service,
         ServiceKind.Specialization => CatalogDefinitions.Specialization,
         ServiceKind.AssistiveToolCategory => CatalogDefinitions.AssistiveToolCategory,
         _ => CatalogDefinitions.AssistiveTool,

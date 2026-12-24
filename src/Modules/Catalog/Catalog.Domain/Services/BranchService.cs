@@ -6,7 +6,7 @@ internal enum ServiceKind
 {
     AssessmentType = 0,
     PlanType = 1,
-    InterventionType = 2,
+    Service = 2,
     Specialization = 3,
     AssistiveToolCategory = 4,
     AssistiveTool = 5,

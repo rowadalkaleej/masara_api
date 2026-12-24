@@ -55,6 +55,6 @@ internal sealed class CatalogModule : IModule
 
         IReadOnlyList<SeedDefinition> objectives = await ObjectiveCatalogSeed.ItemsAsync(services.GetRequiredService<IDefinitionDirectory>(), ct);
         await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
-            [.. CatalogStarterSeed.Items, .. MedicalCatalogSeed.Items, .. SkillCatalogSeed.Items, .. objectives], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+            [.. CatalogStarterSeed.Items, .. MedicalCatalogSeed.Items, .. SkillCatalogSeed.Items, .. ServiceCatalogSeed.Items, .. objectives], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
     }
 }

@@ -136,7 +136,7 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// is written for two subjects.</summary>
     public bool HasUniqueNames { get; init; } = true;
 
-    /// <summary>Attributes that answer equality filters on the list (<c>?deliveryMethod=Group</c>).</summary>
+    /// <summary>Attributes that answer equality filters on the list (<c>?mode=Group</c>).</summary>
     public IReadOnlyList<string> FilterAttributes { get; init; } = [];
 
     public bool Reviewable => ReviewPermission is not null;
