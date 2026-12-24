@@ -1,6 +1,7 @@
 using Education.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Organization.Contracts.Directory;
+using Students.Application.Features.MyChildren;
 using Students.Contracts;
 using Students.Infrastructure.Persistence;
 
@@ -17,6 +18,12 @@ internal sealed class StudentDirectory(StudentsDbContext db, IEducationDirectory
 
     public async Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default) =>
         await db.Guardians.AsNoTracking().Where(g => g.StudentId == studentId && g.HasAccess).Select(g => g.UserId).Distinct().ToListAsync(ct);
+
+    public async Task<IReadOnlySet<Guid>> GetChildrenAsync(Guid guardianUserId, CancellationToken ct = default) =>
+        (await ParentAccess.LinksOf(db, guardianUserId).Select(g => g.StudentId).ToListAsync(ct)).ToHashSet();
+
+    public async Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default) =>
+        (await db.Students.AsNoTracking().Where(s => s.BranchId == branchId).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
 
     public async Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default)
     {

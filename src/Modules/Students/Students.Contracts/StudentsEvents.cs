@@ -23,6 +23,13 @@ public interface IStudentDirectory
     /// <summary>The guardians with access of the student (F4): the users every message about the child goes to.</summary>
     Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default);
 
+    /// <summary>The children a guardian sees in the parent area: the students they are a guardian of with access, while
+    /// the student is an applicant or active.</summary>
+    Task<IReadOnlySet<Guid>> GetChildrenAsync(Guid guardianUserId, CancellationToken ct = default);
+
+    /// <summary>Every student whose file is in the branch now, whatever their status.</summary>
+    Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default);
+
     /// <summary>The grade, group and branch names of an enrolment (for messages about it).</summary>
     Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default);
 }

@@ -37,13 +37,14 @@ public class ModuleIsolationTests
     /// other: they refer to each other's definition types by key only.
     /// </summary>
     [Theory]
-    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications" })]
-    [InlineData("Students", new[] { "Diagnosis", "Notifications" })]
-    [InlineData("Diagnosis", new[] { "Notifications" })]
+    [InlineData("Identity", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
+    [InlineData("Organization", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
+    [InlineData("Configuration", new[] { "Catalog", "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
+    [InlineData("Catalog", new[] { "Education", "Students", "Diagnosis", "Notifications", "Conversations" })]
+    [InlineData("Education", new[] { "Catalog", "Students", "Diagnosis", "Notifications", "Conversations" })]
+    [InlineData("Students", new[] { "Diagnosis", "Notifications", "Conversations" })]
+    [InlineData("Diagnosis", new[] { "Notifications", "Conversations" })]
+    [InlineData("Notifications", new[] { "Conversations" })]
     public void Modules_DoNotDependOnLaterModules(string module, string[] laterModules)
     {
         string[] forbidden = [.. laterModules.SelectMany(m => ModuleAssemblies.Layers.Select(l => m + l))];
@@ -51,6 +52,20 @@ public class ModuleIsolationTests
         {
             ArchAssert.Passes(assembly, Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult());
         }
+    }
+
+    /// <summary>The conversation core (participants, messages, notifications) knows nothing of the kinds, the branch
+    /// inbox and the status rule built on it.</summary>
+    [Theory]
+    [InlineData("Conversations.Domain")]
+    [InlineData("Conversations.Application")]
+    public void TheConversationCore_DoesNotDependOnWhatIsBuiltOnIt(string layer)
+    {
+        Assembly assembly = ModuleAssemblies.All.Single(a => a.GetName().Name == layer);
+        PredicateList core = Types.InAssembly(assembly).That().ResideInNamespace($"{layer}.Core");
+        Assert.NotEmpty(core.GetTypes());
+
+        ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox").GetResult());
     }
 
     [Fact]

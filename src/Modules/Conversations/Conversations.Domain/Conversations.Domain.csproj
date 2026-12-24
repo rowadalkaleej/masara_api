@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Conversations.Application" />
+    <InternalsVisibleTo Include="Conversations.Infrastructure" />
+    <InternalsVisibleTo Include="Conversations.UnitTests" />
+    <InternalsVisibleTo Include="Conversations.Application.Tests" />
+    <InternalsVisibleTo Include="Conversations.Infrastructure.Tests" />
+  </ItemGroup>
+
+</Project>

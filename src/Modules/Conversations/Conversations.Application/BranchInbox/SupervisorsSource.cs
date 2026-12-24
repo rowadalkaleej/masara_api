@@ -1,0 +1,28 @@
+using BuildingBlocks;
+using BuildingBlocks.Scope;
+using Conversations.Application.Core;
+using Conversations.Domain.BranchInbox;
+using Identity.Contracts.Users;
+using Students.Contracts;
+
+namespace Conversations.Application.BranchInbox;
+
+/// <summary>The Supervisors of the branch the student is in now, and the Head Supervisor.</summary>
+internal sealed class SupervisorsSource(
+    ISpecialEducationSupervision supervision, IStudentDirectory students, IUserDirectory users, IScopeContext scope,
+    ICurrentUser currentUser) : IParticipantSource
+{
+    public string Key => ParticipantSources.Supervisors;
+
+    // The scope check keeps this in step with the branch inbox and the student's file: a closed branch, for example,
+    // is out of reach of its Supervisors.
+    public async Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) =>
+        currentUser.UserId is { } me
+        && await supervision.CanActAsSupervisorAsync(me, studentId, ct)
+        && (await students.GetAsync([studentId], ct)).SingleOrDefault() is { } student
+        && await scope.CanAccessBranchAsync(student.BranchId, StudentsPermissions.StudentsView, ct);
+
+    /// <summary>The Supervisors of the branch. The Head Supervisor takes part in every branch and is not told.</summary>
+    public async Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct) =>
+        await users.GetBranchSupervisorsAsync(student.BranchId, ct);
+}

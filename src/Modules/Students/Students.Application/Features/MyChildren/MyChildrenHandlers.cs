@@ -28,8 +28,11 @@ internal sealed class ParentAccess(StudentsDbContext db, ICurrentUser currentUse
 
     public Guid? UserId => currentUser.UserId;
 
-    public IQueryable<StudentGuardian> MyLinks() =>
-        db.Guardians.Where(g => g.UserId == currentUser.UserId && g.HasAccess
+    public IQueryable<StudentGuardian> MyLinks() => LinksOf(db, currentUser.UserId);
+
+    /// <summary>The same rule for any user (<c>IStudentDirectory.GetChildrenAsync</c>).</summary>
+    public static IQueryable<StudentGuardian> LinksOf(StudentsDbContext db, Guid? userId) =>
+        db.Guardians.Where(g => g.UserId == userId && g.HasAccess
             && db.Students.Any(s => s.Id == g.StudentId && Current.Contains(s.Status)));
 
     public async Task<Student?> FindAsync(Guid studentId, CancellationToken ct) =>

@@ -5,11 +5,12 @@ using Notifications.Infrastructure.Persistence;
 
 namespace Notifications.Infrastructure.Seeding;
 
-/// <summary>The default text of every event (F3, G1), the same on each channel; edited later on the templates
-/// screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code}, {minutes}.</summary>
+/// <summary>The default text of every event (F3, G1), the same on each channel unless it has another one
+/// for outside the app; edited later on the templates screen. Placeholders: {student}, {number}, {grade}, {group},
+/// {branch}, {what}, {code}, {minutes}, {title}, {link}.</summary>
 internal static class TemplateSeeder
 {
-    private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn);
+    private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn, string? OutsideBodyAr = null, string? OutsideBodyEn = null);
 
     private static readonly Text[] Defaults =
     [
@@ -36,6 +37,10 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ParentInvited, "حسابكم في مسارة", "Your Masara account",
             "تم إنشاء حساب ولي أمر لكم. ادخلوا برقم هذا الجوال برمز يصلكم برسالة، أو بكلمة المرور بعد تعيينها من الرابط المرسل إلى بريدكم.",
             "A guardian account was created for you. Sign in with this phone number using a code sent by SMS, or with a password after setting it from the link sent to your email."),
+        // Outside the app: only that there is a message, and where to read it.
+        new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
+            "رسالة جديدة بخصوص الطالب {student} في محادثة: {title}.", "There is a new message about {student} in: {title}.",
+            "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)
@@ -47,7 +52,9 @@ internal static class TemplateSeeder
             {
                 if (!existing.Contains((t.Key, channel)))
                 {
-                    db.Templates.Add(Template.Create(t.Key, channel, t.TitleAr, t.TitleEn, t.BodyAr, t.BodyEn));
+                    bool outside = channel != Channel.InApp;
+                    db.Templates.Add(Template.Create(t.Key, channel, t.TitleAr, t.TitleEn,
+                        outside ? t.OutsideBodyAr ?? t.BodyAr : t.BodyAr, outside ? t.OutsideBodyEn ?? t.BodyEn : t.BodyEn));
                 }
             }
         }

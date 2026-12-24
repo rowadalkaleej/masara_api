@@ -1,0 +1,181 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Integration.Tests.Students;
+
+namespace Integration.Tests.Conversations;
+
+/// <summary>
+/// The people the conversation tests need, around one student (Salem) in Riyadh. Guardians: Khaled (father) and Hind
+/// (aunt) with access, and Maryam (mother) without; Maryam has access to another child, so she can sign in. Huda and
+/// Omar are Supervisors in Riyadh, Reem in Jeddah, Layla is the Head Supervisor and Sara manages Riyadh. Each person
+/// signs in the first time a test asks for them. All values are made up.
+/// </summary>
+internal sealed class ConversationWorld : IDisposable
+{
+    public const string Supervisor = "branch_special_education_supervisor";
+    public const string HeadSupervisor = "special_education_supervisor";
+    public const string KhaledPhoneEnd = "01";
+    public const string HindPhoneEnd = "02";
+    public const string MaryamPhoneEnd = "03";
+
+    private const string Password = "Fresh#2026-pass";
+    private const string Identity = "/api/v1/identity";
+    private const string Students = "/api/v1/students";
+
+    private readonly ApiFactory factory;
+    private readonly Dictionary<string, HttpClient> signedIn = [];
+    private readonly Dictionary<string, (string TemporaryPassword, Guid? BranchId)> staff = [];
+
+    private ConversationWorld(ApiFactory factory, Guid riyadh, Guid jeddah)
+    {
+        this.factory = factory;
+        Riyadh = riyadh;
+        Jeddah = jeddah;
+    }
+
+    public Guid Riyadh { get; }
+
+    public Guid Jeddah { get; }
+
+    /// <summary>Salem, a student in Riyadh.</summary>
+    public Guid Student { get; private set; }
+
+    /// <summary>Maryam's other child, in Riyadh: neither Khaled nor Hind is a guardian.</summary>
+    public Guid OtherStudent { get; private set; }
+
+    public Guid KhaledId { get; private set; }
+
+    public Guid HindId { get; private set; }
+
+    public Guid HudaId { get; private set; }
+
+    public Guid OmarId { get; private set; }
+
+    public static async Task<ConversationWorld> CreateAsync(ApiFactory factory, Guid riyadh, Guid jeddah)
+    {
+        ConversationWorld w = new(factory, riyadh, jeddah);
+        HttpClient ahmed = await w.AhmedAsync();
+        Guid saudi = await StudentFileTests.SaudiAsync(ahmed);
+
+        w.Student = (await StudentFileTests.RegisterAsync(ahmed, riyadh, StudentFileTests.Student(saudi, "1800000001"))).GetProperty("id").GetGuid();
+        w.KhaledId = await AddGuardianAsync(ahmed, w.Student, FamilyTests.Father("1000000601", "0505550601", "khaled@parents.test"), "Father", hasAccess: true);
+        w.HindId = await AddGuardianAsync(ahmed, w.Student, Woman("هند", "1000000602", "0505550602", "hind@parents.test"), "Aunt", hasAccess: true);
+        Guid maryam = await AddGuardianAsync(ahmed, w.Student, Woman("مريم", "1000000603", "0505550603", "maryam@parents.test"), "Mother", hasAccess: false);
+
+        w.OtherStudent = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, riyadh, saudi, "1800000002", "فهد")).GetProperty("id").GetGuid();
+        await FamilyTests.AddGuardianAsync(ahmed, w.OtherStudent, new { userId = maryam, link = new { relation = "Mother", hasAccess = true } });
+
+        w.HudaId = await w.AddStaffAsync("huda", Supervisor, riyadh);
+        w.OmarId = await w.AddStaffAsync("omar", Supervisor, riyadh);
+        await w.AddStaffAsync("reem", Supervisor, jeddah);
+        await w.AddStaffAsync("layla", HeadSupervisor);
+        // Care teams are not built yet: a teacher of the student's branch stands in for the care team member.
+        await w.AddStaffAsync("care-team-member", "teacher", riyadh);
+        return w;
+    }
+
+    public Task<HttpClient> KhaledAsync() => GuardianAsync("0505550601", KhaledPhoneEnd);
+
+    public Task<HttpClient> HindAsync() => GuardianAsync("0505550602", HindPhoneEnd);
+
+    /// <summary>A guardian of <see cref="Student"/> without access.</summary>
+    public Task<HttpClient> MaryamAsync() => GuardianAsync("0505550603", MaryamPhoneEnd);
+
+    public Task<HttpClient> HudaAsync() => StaffAsync("huda");
+
+    public Task<HttpClient> OmarAsync() => StaffAsync("omar");
+
+    /// <summary>A Supervisor in Jeddah, not in the student's branch.</summary>
+    public Task<HttpClient> ReemAsync() => StaffAsync("reem");
+
+    /// <summary>The Head Supervisor.</summary>
+    public Task<HttpClient> LaylaAsync() => StaffAsync("layla");
+
+    public Task<HttpClient> CareTeamMemberAsync() => StaffAsync("care-team-member");
+
+    /// <summary>The Branch Manager of Riyadh.</summary>
+    public Task<HttpClient> SaraAsync() =>
+        OnceAsync("sara", () => factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, Riyadh));
+
+    /// <summary>The Organization Administrator.</summary>
+    public Task<HttpClient> AhmedAsync() =>
+        OnceAsync("ahmed", () => factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword));
+
+    public Task<HttpClient> PlatformAdministratorAsync() => OnceAsync("admin", factory.SignInAsAdminAsync);
+
+    /// <summary>Creates a staff user with the role in each of the branches (none: organization-wide). The first branch
+    /// is the one they work in once signed in with <see cref="StaffAsync"/>.</summary>
+    public async Task<Guid> AddStaffAsync(string name, string roleKey, params Guid[] branches)
+    {
+        Guid roleId = await factory.RoleIdAsync(roleKey);
+        Guid?[] scopes = branches.Length == 0 ? [null] : [.. branches.Select(b => (Guid?)b)];
+        JsonElement created = await SchoolWorld.SendAsync(await AhmedAsync(), HttpMethod.Post, $"{Identity}/users", new
+        {
+            fullName = name,
+            email = $"{name}@masara.test",
+            assignments = scopes.Select(branchId => new { roleId, branchId }).ToArray(),
+            sendInvitation = false,
+        }, HttpStatusCode.Created);
+        staff[name] = (created.GetProperty("temporaryPassword").GetString()!, scopes[0]);
+        return created.GetProperty("user").GetProperty("id").GetGuid();
+    }
+
+    /// <summary>Signs in a user made by <see cref="AddStaffAsync"/>, changing the temporary password first.</summary>
+    public Task<HttpClient> StaffAsync(string name) => OnceAsync(name, async () =>
+    {
+        (string temporaryPassword, Guid? branchId) = staff[name];
+        using (HttpClient first = await factory.SignInAsync($"{name}@masara.test", temporaryPassword))
+        {
+            HttpResponseMessage changed = await first.PostAsJsonAsync(TestApi.Url($"{Identity}/auth/change-password"),
+                new { currentPassword = temporaryPassword, newPassword = Password });
+            Assert.True(changed.IsSuccessStatusCode, await changed.Content.ReadAsStringAsync());
+        }
+
+        return await factory.SignInAsync($"{name}@masara.test", Password, branchId);
+    });
+
+    public void Dispose()
+    {
+        foreach (HttpClient client in signedIn.Values)
+        {
+            client.Dispose();
+        }
+    }
+
+    private static object Woman(string firstNameAr, string nationalId, string phone, string email) => new
+    {
+        email,
+        phone,
+        gender = "Female",
+        nationalId,
+        person = new { firstNameAr, familyNameAr = "التجريبي" },
+    };
+
+    private static async Task<Guid> AddGuardianAsync(HttpClient client, Guid student, object parent, string relation, bool hasAccess) =>
+        (await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Students}/{student}/parents",
+            new { parent, link = new { relation, hasAccess } }, HttpStatusCode.Created)).GetProperty("userId").GetGuid();
+
+    /// <summary>Guardians sign in with a code sent to their phone.</summary>
+    private Task<HttpClient> GuardianAsync(string phone, string phoneEnd) => OnceAsync(phone, async () =>
+    {
+        HttpClient client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(TestApi.Url($"{Identity}/auth/login/phone/code"), new { phone })).StatusCode);
+        string code = await factory.Console.WaitForCodeAsync(phoneEnd);
+        JsonElement session = await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Identity}/auth/login/phone/verify", new { phone, code }, HttpStatusCode.OK);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
+        return client;
+    });
+
+    private async Task<HttpClient> OnceAsync(string person, Func<Task<HttpClient>> signIn)
+    {
+        if (!signedIn.TryGetValue(person, out HttpClient? client))
+        {
+            client = await signIn();
+            signedIn[person] = client;
+        }
+
+        return client;
+    }
+}
