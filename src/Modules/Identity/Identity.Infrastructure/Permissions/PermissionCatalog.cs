@@ -50,14 +50,16 @@ internal sealed partial class PermissionCatalog
 
     public bool Contains(string code) => byCode.ContainsKey(code);
 
-    public bool IsSupervisorOnly(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && p.IsSupervisorOnly;
+    /// <summary>Whether the administrator roles, which otherwise hold everything, go without <paramref name="code"/>.</summary>
+    public bool IsWithheldFromAdministrators(string code) => byCode.TryGetValue(code, out PermissionDefinition? p) && IsWithheldFromAdministrators(p);
 
     /// <summary>Whether a caller who holds <paramref name="held"/> may give <paramref name="code"/> to or through a role:
-    /// they hold it, it is a marker (<see cref="PermissionDefinition.IsMarker"/>), or it is supervisor-only and the role is
-    /// one of the two supervisor roles (<see cref="PermissionDefinition.IsSupervisorOnly"/>).</summary>
+    /// they hold it, it is a marker (<see cref="PermissionDefinition.IsMarker"/>) or staff work that administrators do not do
+    /// (<see cref="PermissionDefinition.IsNotForAdministrators"/>), or it is supervisor-only and the role is one of the two
+    /// supervisor roles (<see cref="PermissionDefinition.IsSupervisorOnly"/>).</summary>
     public bool MayGive(IReadOnlySet<string> held, string code, bool toSupervisorRole) =>
         held.Contains(code)
-        || byCode.TryGetValue(code, out PermissionDefinition? p) && (p.IsMarker || p.IsSupervisorOnly && toSupervisorRole);
+        || byCode.TryGetValue(code, out PermissionDefinition? p) && (p.IsMarker || p.IsNotForAdministrators || p.IsSupervisorOnly && toSupervisorRole);
 
     /// <summary>A role of <paramref name="level"/> may hold a permission whose minimum level is at or below
     /// it: a Branch role only Branch permissions, a Platform role all.</summary>
@@ -65,9 +67,11 @@ internal sealed partial class PermissionCatalog
         (int)permission.MinimumLevel <= (int)ToPermissionLevel(level);
 
     /// <summary>What an administrator role of <paramref name="level"/> holds: everything allowed there that is not
-    /// supervisor-only.</summary>
+    /// withheld from administrators.</summary>
     public IEnumerable<string> AdministratorCodesAt(ScopeType level) =>
-        byCode.Values.Where(p => IsAllowedAt(p, level) && !p.IsSupervisorOnly).Select(p => p.Code);
+        byCode.Values.Where(p => IsAllowedAt(p, level) && !IsWithheldFromAdministrators(p)).Select(p => p.Code);
+
+    private static bool IsWithheldFromAdministrators(PermissionDefinition p) => p.IsSupervisorOnly || p.IsNotForAdministrators;
 
     public static PermissionLevel ToPermissionLevel(ScopeType level) => level switch
     {

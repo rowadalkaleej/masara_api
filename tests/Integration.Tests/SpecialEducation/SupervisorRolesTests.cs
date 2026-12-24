@@ -33,8 +33,8 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] CatalogViewOnly = ["catalog.view"];
     private static readonly string[] HeadOnly = [.. CatalogWide, "identity.supervisors.appoint"];
 
-    /// <summary>What belongs to the supervisors: no other role holds it, administrators included.</summary>
-    private static readonly string[] SupervisorsOnly = ["catalog.special_education.manage"];
+    /// <summary>The Head Supervisor's catalog, and the referrals that the school's staff send.</summary>
+    private static readonly string[] NotForAdministrators = ["catalog.special_education.manage", "diagnosis.referrals.send"];
 
     private static readonly string[] SupervisorDefaults =
     [
@@ -295,13 +295,13 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal(Sorted(BranchManagerDefaults), Codes(await RoleAsync(ahmed, "branch_manager")));
         Assert.Equal(Sorted(AcademicCoordinatorDefaults), Codes(await RoleAsync(ahmed, "academic_coordinator")));
 
-        // The administrators have no list of their own: they hold every permission there is but the supervisors' own.
+        // The administrators have no list of their own: they hold every permission there is but the ones withheld from them.
         JsonElement catalog = await (await ahmed.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
         string[] every = Sorted(catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
             .Select(p => p.GetProperty("code").GetString()!)
-            .Except(SupervisorsOnly));
+            .Except(NotForAdministrators));
         Assert.Equal(every, Codes(await RoleAsync(ahmed, "platform_admin")));
         Assert.Equal(every, Codes(await RoleAsync(ahmed, "company_admin")));
     }

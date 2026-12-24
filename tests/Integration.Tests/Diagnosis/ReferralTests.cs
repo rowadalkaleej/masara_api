@@ -112,6 +112,28 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     }
 
     [Fact]
+    public async Task ABranchManager_SendsAReferral_AndAnAdministratorOrAcademicCoordinatorIsRefused()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, Riyadh, "1800000029");
+        using HttpClient admin = await AdminAsync();
+        using HttpClient sara = await SaraAsync();
+        using HttpClient coordinator = await UserAsync(ahmed, "coordinator", "academic_coordinator", Riyadh);
+
+        foreach (HttpClient refused in new[] { admin, ahmed, coordinator })
+        {
+            Assert.Equal("diagnosis.students.not_found", await PostCodeAsync(refused, Referrals, new { studentId = student, report = Report }));
+        }
+
+        Assert.Equal("Submitted", Text(await SendReferralAsync(sara, student), "state"));
+
+        // An administrator who also works as a specialist sends one in that role.
+        Guid specialist = await Factory.RoleIdAsync("specialist");
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ahmed, await Factory.UserIdAsync(ApiFactory.AdminEmail), specialist, Riyadh)).StatusCode);
+        Assert.Equal("Submitted", Text(await SendReferralAsync(admin, student), "state"));
+    }
+
+    [Fact]
     public async Task ASupervisorAccepts_AndTheFirstEducationalDiagnosisStarts()
     {
         using HttpClient ahmed = await AhmedAsync();
@@ -225,8 +247,8 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
-        Guid riyadh = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Riyadh, "1800000012")));
-        Guid jeddah = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Jeddah, "1800000013")));
+        Guid riyadh = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Riyadh, "1800000012")));
+        Guid jeddah = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Jeddah, "1800000013")));
 
         Assert.Equal(2, (await ItemsAsync(layla, Referrals)).Length);
         Assert.Equal(jeddah, Id(Assert.Single(await ItemsAsync(layla, $"{Referrals}?branchId={Jeddah}"))));
@@ -274,7 +296,8 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(HttpStatusCode.NotFound,
             (await ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/diagnosis/students/{student}/diagnoses"), new { status = "Suspected" })).StatusCode);
 
-        JsonElement sent = await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, Referrals,
+        using HttpClient mohamed = await MohamedAsync();
+        JsonElement sent = await SchoolWorld.SendAsync(mohamed, HttpMethod.Post, Referrals,
             new { studentId = student, report = Report, suspectedDiagnosis = "ADHD" }, HttpStatusCode.Created);
         Assert.DoesNotContain("ADHD", sent.GetRawText(), StringComparison.Ordinal);
     }
@@ -506,11 +529,12 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh, Dammam);
+        using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
         using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
-        Guid riyadh = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Riyadh, "1800000025")));
-        Guid riyadhToo = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Riyadh, "1800000026")));
-        Guid dammam = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Dammam, "1800000027")));
-        Guid jeddah = Id(await SendReferralAsync(ahmed, await RegisterAsync(ahmed, Jeddah, "1800000028")));
+        Guid riyadh = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Riyadh, "1800000025")));
+        Guid riyadhToo = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Riyadh, "1800000026")));
+        Guid dammam = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Dammam, "1800000027")));
+        Guid jeddah = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Jeddah, "1800000028")));
 
         Assert.Equal(new[] { riyadh, riyadhToo, dammam }.Order(), (await ItemsAsync(huda, Referrals)).Select(Id).Order());
         Assert.Equal(dammam, Id(Assert.Single(await ItemsAsync(huda, $"{Referrals}?branchId={Dammam}"))));

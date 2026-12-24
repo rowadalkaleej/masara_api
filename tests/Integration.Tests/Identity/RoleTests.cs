@@ -70,22 +70,23 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("platform_admin")]
-    [InlineData("company_admin")]
-    public async Task AdministratorRole_LosesTheCatalogPermission_ThatOnlyTheHeadSupervisorHolds(string key)
+    [InlineData("platform_admin", "catalog.special_education.manage")]
+    [InlineData("company_admin", "catalog.special_education.manage")]
+    [InlineData("platform_admin", "diagnosis.referrals.send")]
+    [InlineData("company_admin", "diagnosis.referrals.send")]
+    public async Task AdministratorRole_LosesWhatIsWithheldFromAdministrators_AndTheHeadSupervisorKeepsIt(string key, string code)
     {
-        const string Manage = "catalog.special_education.manage";
         Guid role = await factory.RoleIdAsync(key);
         // A database seeded while the administrators still held it.
         await factory.ExecuteAsync(
-            "insert into identity.role_permissions (\"RoleId\", \"PermissionCode\") values (@r, @c)", ("r", role), ("c", Manage));
+            "insert into identity.role_permissions (\"RoleId\", \"PermissionCode\") values (@r, @c)", ("r", role), ("c", code));
 
         await factory.SeedAsync();
 
         const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
-        Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", Manage)));
+        Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", role), ("c", code)));
         Guid head = await factory.RoleIdAsync("special_education_supervisor");
-        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", head), ("c", Manage)));
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", head), ("c", code)));
     }
 
     [Fact]
