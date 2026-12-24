@@ -19,7 +19,7 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
     public async Task<Participant?> CallerInAsync(Conversation conversation, CancellationToken ct)
     {
         Guid me = currentUser.UserId ?? Guid.Empty;
-        await foreach ((Participant participant, IReadOnlyList<Guid> users) in PlaceAsync(conversation,
+        await foreach ((Participant participant, IReadOnlyList<Guid> users) in PlaceAsync(conversation.Participants,
             async source => await source.IncludesCallerAsync(conversation.StudentId, ct) ? [me] : []))
         {
             if (users.Contains(me))
@@ -31,14 +31,14 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
         return null;
     }
 
-    /// <summary>The participants in their order, each with the users <paramref name="ask"/> finds in its source. A user
+    /// <summary>These participants in their order, each with the users <paramref name="ask"/> finds in its source. A user
     /// found in two takes part as the first, and is left out of the second. A source is asked only when its participant
     /// is reached.</summary>
     public async IAsyncEnumerable<(Participant Participant, IReadOnlyList<Guid> Users)> PlaceAsync(
-        Conversation conversation, Func<IParticipantSource, Task<IReadOnlyCollection<Guid>>> ask)
+        IEnumerable<Participant> participants, Func<IParticipantSource, Task<IReadOnlyCollection<Guid>>> ask)
     {
         HashSet<Guid> placed = [];
-        foreach (Participant participant in conversation.Participants.OrderBy(p => p.Position))
+        foreach (Participant participant in participants.OrderBy(p => p.Position))
         {
             IReadOnlyCollection<Guid> found = await ask(sources.Single(s => s.Key == participant.Source));
             yield return (participant, [.. found.Where(placed.Add)]);

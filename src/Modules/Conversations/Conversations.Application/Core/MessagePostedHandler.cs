@@ -8,8 +8,8 @@ using Students.Contracts;
 
 namespace Conversations.Application.Core;
 
-/// <summary>Tells the other participants about a message, each the way its row says. The people of the participant the
-/// author wrote as are not told, the author included.</summary>
+/// <summary>Tells the other participants about a message, each the way its row says. The participant the author wrote as
+/// is not told; someone in it who is also found in another is told as the other. The author is never told.</summary>
 internal sealed class MessagePostedHandler(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, INotificationSender sender)
     : IIntegrationEventHandler<MessagePosted>
@@ -32,13 +32,10 @@ internal sealed class MessagePostedHandler(
         };
         string link = $"/conversations/{conversation.Id}";
 
-        await foreach ((Participant participant, IReadOnlyList<Guid> found) in access.PlaceAsync(conversation, source => source.GetUsersToTellAsync(student, ct)))
+        // Left out before people are placed, so that it does not keep anyone from being told as another participant.
+        IEnumerable<Participant> others = conversation.Participants.Where(p => p.Id != message.ParticipantId);
+        await foreach ((Participant participant, IReadOnlyList<Guid> found) in access.PlaceAsync(others, source => source.GetUsersToTellAsync(student, ct)))
         {
-            if (participant.Id == message.ParticipantId)
-            {
-                continue;
-            }
-
             Guid[] users = [.. found.Where(u => u != message.AuthorId)];
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
                 ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct)
