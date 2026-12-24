@@ -44,6 +44,6 @@ internal sealed class OpenQuestionHandler(
 
         db.InboxEntries.Add(InboxEntry.Create(question, ConversationKind.Question, guardian));
         await db.SaveChangesAsync(ct);
-        return await reads.DetailsAsync(question, ct);
+        return await reads.DetailsAsync(question.Id, ct);
     }
 }

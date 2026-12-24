@@ -1,12 +1,13 @@
+using BuildingBlocks;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Conversations.Application.Core;
 
-/// <summary>Whether the signed-in user takes part in a conversation, and as which participant. For someone who does not,
-/// the conversation does not exist (404).</summary>
-internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<IParticipantSource> sources)
+/// <summary>Who takes part in a conversation, and as which participant. For someone who does not, the conversation does
+/// not exist (404).</summary>
+internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<IParticipantSource> sources, ICurrentUser currentUser)
 {
     /// <summary>The conversation, tracked, and the participant the caller takes part as.</summary>
     public async Task<(Conversation Conversation, Participant Caller)?> FindAsync(Guid id, CancellationToken ct) =>
@@ -17,14 +18,30 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
 
     public async Task<Participant?> CallerInAsync(Conversation conversation, CancellationToken ct)
     {
-        foreach (Participant participant in conversation.Participants.OrderBy(p => p.Position))
+        Guid me = currentUser.UserId ?? Guid.Empty;
+        await foreach ((Participant participant, IReadOnlyList<Guid> users) in PlaceAsync(conversation,
+            async source => await source.IncludesCallerAsync(conversation.StudentId, ct) ? [me] : []))
         {
-            if (await sources.Single(s => s.Key == participant.Source).IncludesCallerAsync(conversation.StudentId, ct))
+            if (users.Contains(me))
             {
                 return participant;
             }
         }
 
         return null;
+    }
+
+    /// <summary>The participants in their order, each with the users <paramref name="ask"/> finds in its source. A user
+    /// found in two takes part as the first, and is left out of the second. A source is asked only when its participant
+    /// is reached.</summary>
+    public async IAsyncEnumerable<(Participant Participant, IReadOnlyList<Guid> Users)> PlaceAsync(
+        Conversation conversation, Func<IParticipantSource, Task<IReadOnlyCollection<Guid>>> ask)
+    {
+        HashSet<Guid> placed = [];
+        foreach (Participant participant in conversation.Participants.OrderBy(p => p.Position))
+        {
+            IReadOnlyCollection<Guid> found = await ask(sources.Single(s => s.Key == participant.Source));
+            yield return (participant, [.. found.Where(placed.Add)]);
+        }
     }
 }

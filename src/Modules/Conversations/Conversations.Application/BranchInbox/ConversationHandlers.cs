@@ -20,7 +20,7 @@ internal sealed class GetConversationHandler(ConversationAccess access, Conversa
 {
     public async Task<Result<ConversationDetails>> HandleAsync(GetConversationQuery query, CancellationToken ct = default) =>
         await access.FindAsync(query.Id, ct) is { } found
-            ? await reads.DetailsAsync(found.Conversation, ct)
+            ? await reads.DetailsAsync(found.Conversation.Id, ct)
             : ConversationsErrors.ConversationNotFound;
 }
 
@@ -68,6 +68,6 @@ internal sealed class WriteMessageHandler(ConversationsDbContext db, Conversatio
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
         entry.MessageWritten(caller);
         await db.SaveChangesAsync(ct);
-        return await reads.MessageAsync(conversation, written.Value!, ct);
+        return await reads.MessageAsync(written.Value!, caller, ct);
     }
 }

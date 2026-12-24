@@ -122,6 +122,15 @@ internal sealed class ConversationWorld : IDisposable
         return created.GetProperty("user").GetProperty("id").GetGuid();
     }
 
+    /// <summary>Registers a student in Jeddah whom Khaled is a guardian of, with access.</summary>
+    public async Task<Guid> AddKhaledsNephewInJeddahAsync()
+    {
+        HttpClient ahmed = await AhmedAsync();
+        Guid nephew = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Jeddah, await StudentFileTests.SaudiAsync(ahmed), "1800000003")).GetProperty("id").GetGuid();
+        await FamilyTests.AddGuardianAsync(ahmed, nephew, new { userId = KhaledId, link = new { relation = "Uncle", hasAccess = true } });
+        return nephew;
+    }
+
     /// <summary>Signs in a user made by <see cref="AddStaffAsync"/>, changing the temporary password first.</summary>
     public Task<HttpClient> StaffAsync(string name) => OnceAsync(name, async () =>
     {

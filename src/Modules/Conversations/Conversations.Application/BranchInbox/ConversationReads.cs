@@ -12,21 +12,31 @@ namespace Conversations.Application.BranchInbox;
 /// <summary>Conversations as they are returned, with the names of the student and of the authors.</summary>
 internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirectory students, IUserDirectory users)
 {
-    public async Task<ConversationDetails> DetailsAsync(Conversation conversation, CancellationToken ct)
+    public async Task<ConversationDetails> DetailsAsync(Guid id, CancellationToken ct)
     {
-        InboxEntry entry = await db.InboxEntries.AsNoTracking().SingleAsync(e => e.ConversationId == conversation.Id, ct);
-        List<Message> messages = await db.Messages.AsNoTracking().Where(m => m.ConversationId == conversation.Id)
-            .OrderBy(m => m.SentAt).ThenBy(m => m.Id).ToListAsync(ct);
-        StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
-        Dictionary<Guid, ConversationPerson> people = await PeopleAsync([conversation.OpenedBy, .. messages.Select(m => m.AuthorId)], ct);
+        var row = await db.Conversations.AsNoTracking().Where(c => c.Id == id)
+            .Join(db.InboxEntries, c => c.Id, e => e.ConversationId, (c, e) => new
+            {
+                c.StudentId,
+                e.Kind,
+                c.Title,
+                e.Status,
+                c.OpenedBy,
+                c.OpenedAt,
+                Messages = db.Messages.Where(m => m.ConversationId == c.Id).OrderBy(m => m.SentAt).ThenBy(m => m.Id)
+                    .Select(m => new { m.Id, m.AuthorId, c.Participants.Single(p => p.Id == m.ParticipantId).Source, m.Text, m.SentAt }).ToList(),
+            })
+            .SingleAsync(ct);
+        StudentSummary student = (await students.GetAsync([row.StudentId], ct)).Single();
+        Dictionary<Guid, ConversationPerson> people = await PeopleAsync([row.OpenedBy, .. row.Messages.Select(m => m.AuthorId)], ct);
         return new ConversationDetails(
-            conversation.Id, entry.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
-            conversation.Title, entry.Status.ToString(), people[conversation.OpenedBy], conversation.OpenedAt,
-            [.. messages.Select(m => Item(m, conversation, people))]);
+            id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
+            row.Title, row.Status.ToString(), people[row.OpenedBy], row.OpenedAt,
+            [.. row.Messages.Select(m => new ConversationMessageItem(m.Id, people[m.AuthorId], RoleOf(m.Source), m.Text, m.SentAt))]);
     }
 
-    public async Task<ConversationMessageItem> MessageAsync(Conversation conversation, Message message, CancellationToken ct) =>
-        Item(message, conversation, await PeopleAsync([message.AuthorId], ct));
+    public async Task<ConversationMessageItem> MessageAsync(Message message, Participant author, CancellationToken ct) =>
+        new(message.Id, (await PeopleAsync([message.AuthorId], ct))[message.AuthorId], RoleOf(author.Source), message.Text, message.SentAt);
 
     /// <summary>The conversations about these students that the people of <paramref name="source"/> take part in, the one
     /// written in last first.</summary>
@@ -53,10 +63,7 @@ internal sealed class ConversationReads(ConversationsDbContext db, IStudentDirec
             p, size, total);
     }
 
-    private static ConversationMessageItem Item(Message message, Conversation conversation, Dictionary<Guid, ConversationPerson> people) =>
-        new(message.Id, people[message.AuthorId], RoleOf(conversation.Participants.Single(p => p.Id == message.ParticipantId)), message.Text, message.SentAt);
-
-    private static string RoleOf(Participant author) => author.Source == ParticipantSources.Supervisors ? "Supervisor" : "Guardian";
+    private static string RoleOf(string source) => source == ParticipantSources.Supervisors ? "Supervisor" : "Guardian";
 
     private async Task<Dictionary<Guid, ConversationPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         (await users.GetManyAsync(ids, ct)).ToDictionary(u => u.Id, u => new ConversationPerson(u.Id, u.FullName, u.FullNameEn));

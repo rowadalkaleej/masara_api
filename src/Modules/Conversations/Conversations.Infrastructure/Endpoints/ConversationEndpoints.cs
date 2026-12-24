@@ -15,7 +15,8 @@ namespace Conversations.Infrastructure.Endpoints;
 
 /// <summary>
 /// Conversations between guardians and Supervisors. The routes both sides share need a sign-in only: the handler works
-/// out whether the caller takes part, and answers 404 when they do not.
+/// out whether the caller takes part, and answers 404 when they do not. The branch inbox declares no route permission
+/// either: it would answer 403 to those who do not hold it (a teacher, for example), where everyone outside gets 404.
 /// </summary>
 internal sealed class ConversationEndpoints : IEndpoint
 {

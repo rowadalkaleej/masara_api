@@ -53,9 +53,7 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
         using ConversationWorld w = await WorldAsync();
         await w.AddStaffAsync("nasser", ConversationWorld.Supervisor, Riyadh, Jeddah);
         HttpClient nasser = await w.StaffAsync("nasser");
-        HttpClient ahmed = await w.AhmedAsync();
-        Guid inJeddah = Id(await StudentFileTests.RegisterWithGuardianAsync(ahmed, Jeddah, await StudentFileTests.SaudiAsync(ahmed), "1800000003"));
-        await FamilyTests.AddGuardianAsync(ahmed, inJeddah, new { userId = w.KhaledId, link = new { relation = "Uncle", hasAccess = true } });
+        Guid inJeddah = await w.AddKhaledsNephewInJeddahAsync();
         HttpClient khaled = await w.KhaledAsync();
         Guid riyadhs = Id(await OpenQuestionAsync(khaled, w.Student));
         Guid jeddahs = Id(await OpenQuestionAsync(khaled, inJeddah));
@@ -63,6 +61,10 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
         Assert.Equal([riyadhs], (await BranchInboxAsync(nasser, Riyadh)).Select(Id));
         Assert.Equal([jeddahs], (await BranchInboxAsync(nasser, Jeddah)).Select(Id));
         await InboxRefusedAsync(nasser, Dammam);
+
+        // Nasser is signed in to Riyadh, and reads and answers in both.
+        await ReadsAndAnswersAsync(nasser, khaled, riyadhs, "رد في الرياض");
+        await ReadsAndAnswersAsync(nasser, khaled, jeddahs, "رد في جدة");
     }
 
     [Fact]
@@ -71,14 +73,14 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
         using ConversationWorld w = await WorldAsync();
         HttpClient layla = await w.LaylaAsync();
         HttpClient khaled = await w.KhaledAsync();
-        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid riyadhs = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid jeddahs = Id(await OpenQuestionAsync(khaled, await w.AddKhaledsNephewInJeddahAsync()));
 
-        Assert.Equal([question], (await BranchInboxAsync(layla, Riyadh)).Select(Id));
-        Assert.Empty(await BranchInboxAsync(layla, Jeddah));
+        Assert.Equal([riyadhs], (await BranchInboxAsync(layla, Riyadh)).Select(Id));
+        Assert.Equal([jeddahs], (await BranchInboxAsync(layla, Jeddah)).Select(Id));
         Assert.Empty(await BranchInboxAsync(layla, Dammam));
-        await WriteAsync(layla, question, "رد ليلى");
-
-        Assert.Equal("رد ليلى", Text(Messages(await ReadConversationAsync(khaled, question))[1], "text"));
+        await ReadsAndAnswersAsync(layla, khaled, riyadhs, "رد ليلى في الرياض");
+        await ReadsAndAnswersAsync(layla, khaled, jeddahs, "رد ليلى في جدة");
     }
 
     [Fact]
@@ -181,6 +183,13 @@ public sealed class BranchInboxTests(ApiFactory factory) : ConversationTestBase(
             Assert.Equal(opened, Items(first).Concat(Items(second)).Select(Id));
             Assert.Equal(3, first.GetProperty("totalCount").GetInt32());
         }
+    }
+
+    private static async Task ReadsAndAnswersAsync(HttpClient supervisor, HttpClient guardian, Guid question, string answer)
+    {
+        Assert.Single(Messages(await ReadConversationAsync(supervisor, question)));
+        await WriteAsync(supervisor, question, answer);
+        Assert.Equal(answer, Text(Messages(await ReadConversationAsync(guardian, question))[1], "text"));
     }
 
     private static Task<JsonElement> InboxRefusedAsync(HttpClient client, Guid branchId) =>

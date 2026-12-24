@@ -27,6 +27,9 @@ public interface IStudentDirectory
     /// the student is an applicant or active.</summary>
     Task<IReadOnlySet<Guid>> GetChildrenAsync(Guid guardianUserId, CancellationToken ct = default);
 
+    /// <summary>The guardians who see the student among their children now (the rule of <see cref="GetChildrenAsync"/>).</summary>
+    Task<IReadOnlyList<Guid>> GetGuardiansSeeingAsync(Guid studentId, CancellationToken ct = default);
+
     /// <summary>Every student whose file is in the branch now, whatever their status.</summary>
     Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default);
 

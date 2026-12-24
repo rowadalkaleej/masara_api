@@ -93,6 +93,21 @@ public sealed class QuestionTests(ApiFactory factory) : ConversationTestBase(fac
     }
 
     [Fact]
+    public async Task AGuardianOfTwoStudents_SeesBothInOneList_EachEntrySayingWhich()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.OtherStudent, new { userId = w.KhaledId, link = new { relation = "Uncle", hasAccess = true } });
+        HttpClient khaled = await w.KhaledAsync();
+        Guid salems = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid fahds = Id(await OpenQuestionAsync(khaled, w.OtherStudent));
+
+        JsonElement[] mine = await MyConversationsAsync(khaled);
+        Assert.Equal([(fahds, w.OtherStudent), (salems, w.Student)], mine.Select(c => (Id(c), Id(c.GetProperty("student")))));
+        Assert.StartsWith("فهد", Text(mine[0].GetProperty("student"), "fullNameAr"), StringComparison.Ordinal);
+        Assert.StartsWith("سالم", Text(mine[1].GetProperty("student"), "fullNameAr"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AGuardian_CannotAskAboutAnotherFamilysChild_NorWithoutAccess()
     {
         using ConversationWorld w = await WorldAsync();

@@ -14,16 +14,6 @@ internal enum ConversationStatus : short
     WaitingForGuardian = 2,
 }
 
-/// <summary>The participant sources of the conversations in a branch inbox.</summary>
-internal static class ParticipantSources
-{
-    /// <summary>The guardians with access to the student.</summary>
-    public const string Guardians = "guardians";
-
-    /// <summary>The Supervisors of the student's branch, and the Head Supervisor.</summary>
-    public const string Supervisors = "supervisors";
-}
-
 /// <summary>
 /// What a conversation between guardians and Supervisors has on top of the core: its kind, and whose answer it waits
 /// for. The branch is not stored: a conversation is in the inbox of the branch its student is in now.

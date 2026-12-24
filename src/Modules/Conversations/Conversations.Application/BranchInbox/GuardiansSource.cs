@@ -13,18 +13,6 @@ internal sealed class GuardiansSource(IStudentDirectory students, ICurrentUser c
     public async Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) =>
         currentUser.UserId is { } me && (await students.GetChildrenAsync(me, ct)).Contains(studentId);
 
-    public async Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct)
-    {
-        // Only those who can open the conversation now (IncludesCallerAsync).
-        List<Guid> users = [];
-        foreach (Guid guardian in await students.GetGuardianUsersAsync(student.Id, ct))
-        {
-            if ((await students.GetChildrenAsync(guardian, ct)).Contains(student.Id))
-            {
-                users.Add(guardian);
-            }
-        }
-
-        return users;
-    }
+    public async Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct) =>
+        await students.GetGuardiansSeeingAsync(student.Id, ct);
 }

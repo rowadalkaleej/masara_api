@@ -11,7 +11,7 @@ namespace Conversations.Application.Core;
 /// <summary>Tells the other participants about a message, each the way its row says. The people of the participant the
 /// author wrote as are not told, the author included.</summary>
 internal sealed class MessagePostedHandler(
-    ConversationsDbContext db, IEnumerable<IParticipantSource> sources, IStudentDirectory students, INotificationSender sender)
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, INotificationSender sender)
     : IIntegrationEventHandler<MessagePosted>
 {
     public async Task HandleAsync(MessagePosted e, CancellationToken ct)
@@ -32,16 +32,14 @@ internal sealed class MessagePostedHandler(
         };
         string link = $"/conversations/{conversation.Id}";
 
-        // Someone found in two participants takes part as the first (ConversationAccess), and is told as the first.
-        HashSet<Guid> placed = [message.AuthorId];
-        foreach (Participant participant in conversation.Participants.OrderBy(p => p.Position))
+        await foreach ((Participant participant, IReadOnlyList<Guid> found) in access.PlaceAsync(conversation, source => source.GetUsersToTellAsync(student, ct)))
         {
-            Guid[] users = [.. (await sources.Single(s => s.Key == participant.Source).GetUsersToTellAsync(student, ct)).Where(placed.Add)];
             if (participant.Id == message.ParticipantId)
             {
                 continue;
             }
 
+            Guid[] users = [.. found.Where(u => u != message.AuthorId)];
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
                 ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct)
                 : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct));
