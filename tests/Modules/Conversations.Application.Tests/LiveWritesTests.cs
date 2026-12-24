@@ -1,0 +1,60 @@
+using BuildingBlocks.Behaviors;
+using Conversations.Application.Core;
+using Conversations.Application.Core.Live;
+using Conversations.Contracts;
+using Conversations.Domain.Core;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
+using Students.Contracts;
+
+namespace Conversations.Application.Tests;
+
+public sealed class LiveWritesTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>They would each ask the database who they are, to be told nothing.</summary>
+    [Fact]
+    public async Task WhatIsForTheOthers_IsNotEvenHandedToOnesOwnSide()
+    {
+        (Guid khaled, Guid huda, Guid both) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        StudentSummary student = new(Guid.CreateVersion7(), "1", "سالم", null, Guid.CreateVersion7());
+        IStudentDirectory students = Substitute.For<IStudentDirectory>();
+        students.GetAsync([], default).ReturnsForAnyArgs([student]);
+        LiveConnections connections = new(Substitute.For<IHostApplicationLifetime>(), TimeProvider.System);
+        LiveConnection[] open = [.. new[] { khaled, huda, both }.Select(u => new LiveConnection(u, Guid.CreateVersion7(), DateTimeOffset.MaxValue, () => { }))];
+        foreach (LiveConnection connection in open)
+        {
+            connections.Open(connection);
+        }
+
+        var conversation = Conversation.Open(student.Id, "الواجبات", [Rule("guardians"), Rule("supervisors")], khaled, DateTimeOffset.UtcNow);
+        LiveWrites live = new(connections, students, [new Source("guardians", [khaled, both]), new Source("supervisors", [huda, both])],
+            new AfterCommit(NullLogger<AfterCommit>.Instance));
+
+        await live.TellOthersAsync(conversation, conversation.Participants[0], new LiveEvent("typing", new object()), CancellationToken.None);
+        connections.Send([khaled, huda, both], NoChange.Instance);
+
+        // The mark sent last is the first thing Khaled is handed.
+        Assert.IsType<NoChange>(await open[0].NextAsync(Timeout, CancellationToken.None));
+        Assert.IsType<ConversationChange>(await open[1].NextAsync(Timeout, CancellationToken.None));
+        Assert.IsType<ConversationChange>(await open[2].NextAsync(Timeout, CancellationToken.None));
+    }
+
+    private static ParticipantRule Rule(string source) =>
+        new(source, ParticipantPermission.ReadAndWrite, ParticipantNotification.InApp, ParticipantModeration.None);
+
+    private sealed class Source(string key, Guid[] users) : IParticipantSource
+    {
+        public string Key => key;
+
+        public string AuthorRole => key;
+
+        public Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) => Task.FromResult(false);
+
+        public Task<IReadOnlyCollection<Guid>> GetUsersAsync(StudentSummary student, CancellationToken ct) => Task.FromResult<IReadOnlyCollection<Guid>>(users);
+
+        public Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct) => GetUsersAsync(student, ct);
+    }
+}

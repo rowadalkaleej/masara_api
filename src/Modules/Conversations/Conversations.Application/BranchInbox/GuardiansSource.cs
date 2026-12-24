@@ -17,6 +17,8 @@ internal sealed class GuardiansSource(IStudentDirectory students, ICurrentUser c
 
     public Task<IReadOnlySet<Guid>> GetStudentsAsync(Guid userId, CancellationToken ct) => students.GetChildrenAsync(userId, ct);
 
+    public Task<IReadOnlySet<Guid>> GetPeopleAmongAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct) => students.GetGuardiansAmongAsync(userIds, ct);
+
     public async Task<IReadOnlyCollection<Guid>> GetUsersAsync(StudentSummary student, CancellationToken ct) =>
         await students.GetGuardiansSeeingAsync(student.Id, ct);
 

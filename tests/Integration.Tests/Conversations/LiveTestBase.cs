@@ -1,10 +1,13 @@
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
+using Identity.Contracts.Users;
 using Integration.Tests.Students;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Students.Contracts;
 
 namespace Integration.Tests.Conversations;
 
@@ -27,6 +30,8 @@ public abstract class LiveTestBase(ApiFactory factory) : ConversationTestBase(fa
         {
             await live.DisposeAsync();
         }
+
+        await Factory.LiveRequests.WhenNoneAsync().WaitAsync(TimeSpan.FromSeconds(20));
     }
 
     /// <summary>What the host does every few seconds: background loops are off in tests, and only Contracts are public.</summary>
@@ -38,6 +43,45 @@ public abstract class LiveTestBase(ApiFactory factory) : ConversationTestBase(fa
     }
 
     internal Task SweepAsync() => SweepAsync(Factory.Services);
+
+    /// <summary>Another host over the same database, on which looking up names fails when the test says so.</summary>
+    internal WebApplicationFactory<Program> HostWithNames(Func<bool> fail) => Factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+    {
+        ServiceDescriptor real = services.Last(d => d.ServiceType == typeof(IUserDirectory));
+        services.AddScoped(sp => AbandonedFilesTests.FailingDirectory.Over(
+            (IUserDirectory)ActivatorUtilities.CreateInstance(sp, real.ImplementationType!), fail));
+    }));
+
+    /// <summary>Another host over the same database, on which asking for a user's children goes as the test says.</summary>
+    internal WebApplicationFactory<Program> HostWithStudents(StudentsTrouble trouble) => Factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+    {
+        ServiceDescriptor real = services.Last(d => d.ServiceType == typeof(IStudentDirectory));
+        services.AddScoped<IStudentDirectory>(sp => new UnreliableStudents(
+            (IStudentDirectory)ActivatorUtilities.CreateInstance(sp, real.ImplementationType!), trouble));
+    }));
+
+    /// <summary>The server notices a closed connection a little later, and writes the time down.</summary>
+    internal async Task<DateTimeOffset> SeenLastAsync(Guid userId)
+    {
+        for (int i = 0; i < 200; i++)
+        {
+            if (await Factory.ScalarAsync<long>("select count(*) from conversations.last_seen where \"UserId\" = @id", ("id", userId)) == 1)
+            {
+                return await Factory.ScalarAsync<DateTime>("select \"At\" from conversations.last_seen where \"UserId\" = @id", ("id", userId));
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException("The end of the connection was not written down.");
+    }
+
+    internal static bool IsOnline(JsonElement presence) => presence.GetProperty("isOnline").GetBoolean();
+
+    internal static DateTimeOffset? LastSeenAt(JsonElement presence) =>
+        presence.GetProperty("lastSeenAt") is { ValueKind: not JsonValueKind.Null } at ? at.GetDateTimeOffset() : null;
+
+    internal static int ForSeconds(LiveItem typing) => typing.Data.GetProperty("forSeconds").GetInt32();
 
     /// <summary>Takes Khaled's access to Salem away. Hind becomes the primary guardian, and Khaled keeps his sign-in
     /// through another child.</summary>

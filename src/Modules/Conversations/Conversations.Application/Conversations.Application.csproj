@@ -21,7 +21,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Conversations.UnitTests" />
     <InternalsVisibleTo Include="Conversations.Application.Tests" />
   </ItemGroup>
 

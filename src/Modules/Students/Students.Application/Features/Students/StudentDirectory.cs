@@ -25,6 +25,12 @@ internal sealed class StudentDirectory(StudentsDbContext db, IEducationDirectory
     public async Task<IReadOnlyList<Guid>> GetGuardiansSeeingAsync(Guid studentId, CancellationToken ct = default) =>
         await ParentAccess.Links(db).AsNoTracking().Where(g => g.StudentId == studentId).Select(g => g.UserId).Distinct().ToListAsync(ct);
 
+    public async Task<IReadOnlySet<Guid>> GetGuardiansAmongAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. userIds.Distinct()];
+        return (await ParentAccess.Links(db).AsNoTracking().Where(g => ids.Contains(g.UserId)).Select(g => g.UserId).Distinct().ToListAsync(ct)).ToHashSet();
+    }
+
     public async Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default) =>
         (await db.Students.AsNoTracking().Where(s => s.BranchId == branchId).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
 

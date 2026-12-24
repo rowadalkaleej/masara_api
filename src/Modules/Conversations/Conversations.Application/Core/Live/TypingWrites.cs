@@ -15,28 +15,32 @@ internal sealed class TypingWrites(
 
     public void BeginAfterCommit(Conversation conversation, Participant typist) => afterCommit.Add(async () =>
     {
-        if (typing.Begin(conversation.Id, Me, clock.GetUtcNow()))
+        if (typing.Begin(conversation.Id, typist.Id, Me, clock.GetUtcNow()))
         {
             await TellAsync(conversation, typist, TypingState.Lasts);
         }
     });
 
-    /// <summary>Does nothing when they were not writing.</summary>
+    /// <summary>Does nothing when they were not writing. Of a participant whose people are not named the others see one sign
+    /// for all of them: it ends with the last who writes.</summary>
     public void EndAfterCommit(Conversation conversation, Participant typist) => afterCommit.Add(async () =>
     {
-        if (typing.End(conversation.Id, Me, clock.GetUtcNow()))
+        DateTimeOffset now = clock.GetUtcNow();
+        if (typing.End(conversation.Id, Me, now) && (IsNamed(typist) || !typing.IsAnyoneTyping(conversation.Id, typist.Id, now)))
         {
             await TellAsync(conversation, typist, TimeSpan.Zero);
         }
     });
 
+    private static bool IsNamed(Participant typist) => typist.Visibility.HasFlag(ParticipantVisibility.NamedWhenTyping);
+
     private async Task TellAsync(Conversation conversation, Participant typist, TimeSpan lasts)
     {
-        ConversationPerson? who = typist.Visibility.HasFlag(ParticipantVisibility.NamedWhenTyping)
+        ConversationPerson? who = IsNamed(typist)
             ? (await people.GetAsync([Me], CancellationToken.None))[Me]
             : null;
         LiveTyping told = new(conversation.Id, sources.Single(s => s.Key == typist.Source).AuthorRole, who?.UserId, who?.FullName, who?.FullNameEn,
             (int)lasts.TotalSeconds);
-        await live.TellAsync(conversation, reader => reader.Id == typist.Id ? null : new LiveEvent(LiveEventNames.Typing, told), CancellationToken.None);
+        await live.TellOthersAsync(conversation, typist, new LiveEvent(LiveEventNames.Typing, told), CancellationToken.None);
     }
 }

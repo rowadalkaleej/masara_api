@@ -1,7 +1,7 @@
 using Conversations.Application.Core.Live;
 using Microsoft.Extensions.Hosting;
 
-namespace Conversations.UnitTests;
+namespace Conversations.Application.Tests;
 
 /// <summary>What the acceptance tests cannot show quickly: clients that take nothing, and hosts that stop.</summary>
 public sealed class LiveConnectionsTests : IDisposable
@@ -9,11 +9,12 @@ public sealed class LiveConnectionsTests : IDisposable
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private readonly Lifetime lifetime = new();
+    private readonly MovedClock clock = new();
     private readonly LiveConnections connections;
     private readonly Guid khaled = Guid.CreateVersion7();
     private readonly Guid hind = Guid.CreateVersion7();
 
-    public LiveConnectionsTests() => connections = new LiveConnections(lifetime, TimeProvider.System);
+    public LiveConnectionsTests() => connections = new LiveConnections(lifetime, clock);
 
     public void Dispose() => lifetime.Dispose();
 
@@ -72,6 +73,23 @@ public sealed class LiveConnectionsTests : IDisposable
     }
 
     [Fact]
+    public async Task AStuckConnectionWhoseRequestIsOver_IsNotCut()
+    {
+        // Its request may by then be serving somebody else.
+        TaskCompletionSource cut = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool wasCut = false;
+        LiveConnection over = Open(khaled, () => wasCut = true);
+        LiveConnection hangs = Open(khaled, cut.SetResult);
+
+        over.Ended();
+        over.Close(isStuck: true);
+        connections.Close(hangs);
+
+        await cut.Task.WaitAsync(Timeout);
+        Assert.False(wasCut);
+    }
+
+    [Fact]
     public async Task WhenTheHostStops_EveryConnectionCloses_AndNoneOpens()
     {
         LiveConnection before = Open(khaled);
@@ -89,14 +107,52 @@ public sealed class LiveConnectionsTests : IDisposable
     {
         LiveConnection first = New(khaled, () => { });
         Assert.False(connections.IsOnline(khaled));
-        Assert.True(connections.Open(first));
-        Assert.False(connections.Open(New(khaled, () => { })));
+        connections.Open(first);
+        Assert.Equal([khaled], connections.Unannounced);
+        connections.Announced(khaled);
+        Open(khaled);
+        Assert.Empty(connections.Unannounced);
 
         connections.Close(first);
 
         Assert.True(connections.IsOnline(khaled));
         Assert.Null(connections.LastClosedAt(khaled));
-        Assert.Empty(connections.TakeGone());
+        Assert.Empty(connections.Gone);
+    }
+
+    [Fact]
+    public void AUserWhoIsGone_IsGivenUntilForgotten_AndHasToBeAnnouncedAgain()
+    {
+        LiveConnection first = Open(khaled);
+        connections.Announced(khaled);
+        connections.Close(first);
+        DateTimeOffset? closedAt = connections.LastClosedAt(khaled);
+        Assert.Null(connections.Leave(khaled));
+        clock.Offset = TimeSpan.FromSeconds(31);
+
+        Assert.Equal([khaled], connections.Gone);
+        Assert.Equal(closedAt, connections.Leave(khaled));
+        Assert.Equal([khaled], connections.Gone);
+
+        // Back while the others are being told of the absence.
+        Open(khaled);
+        connections.Forget(khaled);
+
+        Assert.True(connections.IsOnline(khaled));
+        Assert.Equal([khaled], connections.Unannounced);
+        Assert.Empty(connections.Gone);
+    }
+
+    [Fact]
+    public void AUserWhoIsForgotten_IsNotGivenAgain()
+    {
+        connections.Close(Open(khaled));
+        clock.Offset = TimeSpan.FromSeconds(31);
+
+        connections.Forget(khaled);
+
+        Assert.Empty(connections.Gone);
+        Assert.Null(connections.LastClosedAt(khaled));
     }
 
     private static Task<LiveChange?> NextAsync(LiveConnection connection) =>
@@ -109,6 +165,13 @@ public sealed class LiveConnectionsTests : IDisposable
         LiveConnection connection = New(user, abort ?? (() => { }));
         connections.Open(connection);
         return connection;
+    }
+
+    private sealed class MovedClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => System.GetUtcNow() + Offset;
     }
 
     private sealed class Lifetime : IHostApplicationLifetime, IDisposable

@@ -84,8 +84,12 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetConversationAuditQuery(id), ct)))
             .WithName("Conversations.GetAudit");
 
-        g.MapPost("/{id:guid}/typing", async (Guid id, ICommandHandler<TypeInConversationCommand> h, CancellationToken ct) =>
-                R.NoContent(await h.HandleAsync(new TypeInConversationCommand(id), ct)))
+        // A repeat is answered before the command, which would open a transaction.
+        g.MapPost("/{id:guid}/typing", async (Guid id, IQueryHandler<IsTypingJustToldQuery, bool> told, ICommandHandler<TypeInConversationCommand> h,
+                CancellationToken ct) =>
+                (await told.HandleAsync(new IsTypingJustToldQuery(id), ct)).Value
+                    ? TypedResults.NoContent()
+                    : R.NoContent(await h.HandleAsync(new TypeInConversationCommand(id), ct)))
             .WithName("Conversations.Type");
 
         g.MapPost("/{id:guid}/read", async (Guid id, [FromBody] ReadRequest body, ICommandHandler<ReadConversationCommand> h, CancellationToken ct) =>

@@ -87,6 +87,53 @@ public sealed class LiveConnectionTests(ApiFactory factory) : LiveTestBase(facto
     }
 
     [Fact]
+    public async Task AConnectionThatIsOnlyPassedOver_IsKeptAliveToo()
+    {
+        using ConversationWorld w = await WorldAsync();
+        using WebApplicationFactory<Program> host = Factory.WithWebHostBuilder(b => b.UseSetting("Conversations:Live:KeepAliveSeconds", "1"));
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+
+        // Huda is a Supervisor of the branch, but it is closed: she is asked about on every change, and told nothing.
+        await SchoolWorld.SendAsync(await w.AhmedAsync(), HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+        await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        HttpClient khaled = On(host, await w.KhaledAsync());
+
+        // Khaled types without a pause, and every time is told.
+        Task<LiveItem> next = huda.NextAsync(includeKeepAlive: true);
+        while (!next.IsCompleted)
+        {
+            await TypeAsync(khaled, id);
+            Factory.Clock.Advance(TimeSpan.FromMilliseconds(1100));
+        }
+
+        Assert.Equal(LiveClient.KeepAlive, (await next).Name);
+    }
+
+    [Fact]
+    public async Task WhenAnEventCannotBeWorkedOut_TheConnectionEndsCleanly_AndTheClientReadsAgain()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        bool namesFail = false;
+        using WebApplicationFactory<Program> host = HostWithNames(() => namesFail);
+        await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+
+        // Who came online cannot be named.
+        namesFail = true;
+        await using LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
+
+        Assert.Empty(await huda.EndAsync());
+        Assert.False(huda.WasCut);
+        namesFail = false;
+        await using LiveClient again = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        JsonElement seen = (await ReadConversationAsync(On(host, await w.HudaAsync()), id)).GetProperty("presence");
+        Assert.True(IsOnline(seen.EnumerateArray().Single(p => p.GetProperty("userId").GetGuid() == w.KhaledId)));
+        await WriteAsync(On(host, await w.KhaledAsync()), id, "سؤال");
+        await again.NextAsync("messagePosted");
+        await khaled.NextAsync("messagePosted");
+    }
+
+    [Fact]
     public async Task TheFirstEvent_SaysHowOftenToExpectOne_AndNoProxyMayHoldEventsBack()
     {
         using ConversationWorld w = await WorldAsync();
@@ -113,7 +160,10 @@ public sealed class LiveConnectionTests(ApiFactory factory) : LiveTestBase(facto
             khaleds.Add(await ConnectAsync(await w.KhaledAsync()));
         }
 
-        Assert.Empty(await khaleds[0].EndAsync());
+        // Told why, so that its page does not connect again and push out the next one.
+        LiveItem closed = Assert.Single(await khaleds[0].EndAsync());
+        Assert.Equal(("closed", """{"reason":"tooManyConnections"}"""), (closed.Name, closed.Raw));
+        Assert.False(khaleds[0].WasCut);
         await WriteAsync(await w.HudaAsync(), id, "رد");
         await hind.NextAsync("messagePosted");
         foreach (LiveClient live in khaleds.Skip(1))

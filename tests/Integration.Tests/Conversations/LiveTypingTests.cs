@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 
@@ -111,6 +112,86 @@ public sealed class LiveTypingTests(ApiFactory factory) : LiveTestBase(factory)
 
         // The first five fall within one or two seconds, however slow the machine is.
         Assert.InRange(told, 2, 4);
+    }
+
+    [Fact]
+    public async Task TypingSaidAgainAtOnce_AsksTheDatabaseNothing()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        HttpClient khaled = await w.KhaledAsync();
+        using QueryCounter conversations = new("ConversationsDbContext");
+        using QueryCounter students = new("StudentsDbContext");
+
+        // Only counts when both fell within the second, which a busy machine may miss.
+        for (int i = 0; i < 10; i++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            await TypeAsync(khaled, id);
+            Assert.True(conversations.Count > 0);
+            conversations.Reset();
+            students.Reset();
+            await TypeAsync(khaled, id);
+            if (Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(1))
+            {
+                Assert.Equal((0, 0), (conversations.Count, students.Count));
+                return;
+            }
+
+            Factory.Clock.Advance(TimeSpan.FromSeconds(2));
+        }
+
+        Assert.Fail("No two requests fell within a second.");
+    }
+
+    [Fact]
+    public async Task WhoeverLosesAccessWhileTyping_IsRefusedASecondLater_AndNobodyIsLetInByAnother()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await TypeAsync(await w.KhaledAsync(), id);
+        await TypeAsync(await w.MaryamAsync(), id, HttpStatusCode.NotFound);
+
+        await TakeKhaledsAccessAsync(w);
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        await TypeAsync(await w.KhaledAsync(), id, HttpStatusCode.NotFound);
+        await TypeAsync(await w.KhaledAsync(), id, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task WhenASupervisorSends_AGuardianSeesThatNobodyTypesAnyMore()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        LiveClient khaled = await ConnectAsync(await w.KhaledAsync());
+
+        await TypeAsync(await w.HudaAsync(), id);
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+
+        Assert.Equal(6, ForSeconds(await khaled.NextAsync("typing")));
+        Assert.Equal($$"""{"conversationId":"{{id}}","role":"Supervisor","forSeconds":0}""", (await khaled.NextAsync("typing")).Raw);
+        await khaled.NextAsync("messagePosted");
+    }
+
+    [Fact]
+    public async Task WhileAnotherSupervisorStillTypes_TheSignStays()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        LiveClient khaled = await ConnectAsync(await w.KhaledAsync());
+
+        await TypeAsync(await w.HudaAsync(), id);
+        await TypeAsync(await w.OmarAsync(), id);
+        await WriteAsync(await w.HudaAsync(), id, "رد هدى");
+        await WriteAsync(await w.OmarAsync(), id, "رد عمر");
+
+        await khaled.NextAsync("typing");
+        await khaled.NextAsync("typing");
+        await khaled.NextAsync("messagePosted");
+        await khaled.NextAsync("statusChanged");
+        Assert.Equal(0, ForSeconds(await khaled.NextAsync("typing")));
+        await khaled.NextAsync("messagePosted");
     }
 
     [Fact]

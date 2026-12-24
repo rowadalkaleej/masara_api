@@ -22,6 +22,12 @@ internal sealed class LiveWrites(ILiveConnections connections, IStudentDirectory
     public Task TellAsync(Conversation conversation, Func<Participant, LiveEvent?> eventFor, CancellationToken ct) =>
         TellAsync(conversation.StudentId, conversation.Participants.Select(p => p.Source), new ConversationChange(conversation.Id, eventFor), ct);
 
+    /// <summary>Tells everyone but the people of <paramref name="self"/>. They are not even handed it, unless they are among
+    /// the people of another participant too.</summary>
+    public Task TellOthersAsync(Conversation conversation, Participant self, LiveEvent told, CancellationToken ct) =>
+        TellAsync(conversation.StudentId, conversation.Participants.Where(p => p.Id != self.Id).Select(p => p.Source),
+            new ConversationChange(conversation.Id, reader => reader.Id == self.Id ? null : told), ct);
+
     /// <summary>Hands the change to the people of these sources, in conversations about the student.</summary>
     public async Task TellAsync(Guid studentId, IEnumerable<string> sourceKeys, LiveChange change, CancellationToken ct)
     {

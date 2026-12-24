@@ -21,19 +21,12 @@ internal sealed partial class LiveSweeper(
             return;
         }
 
-        using PeriodicTimer timer = new(Interval);
+        using PeriodicTimer timer = new(Interval, clock);
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                try
-                {
-                    await SweepAsync(stoppingToken);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    LogSweepFailed(logger, ex);
-                }
+                await SweepAsync(stoppingToken);
             }
         }
         catch (OperationCanceledException)
@@ -42,22 +35,51 @@ internal sealed partial class LiveSweeper(
         }
     }
 
-    /// <summary>One round, which tests run themselves.</summary>
+    /// <summary>One round, which tests run themselves. What fails is logged, holds up nothing else, and is tried again in the
+    /// next round.</summary>
     internal async Task SweepAsync(CancellationToken ct)
     {
-        await using AsyncServiceScope scope = scopes.CreateAsyncScope();
-        LiveReads reads = scope.ServiceProvider.GetRequiredService<LiveReads>();
-        foreach (LiveConnection connection in connections.All)
+        await TryAsync(async services =>
         {
-            await reads.EndWithSignInAsync(connection, ct);
+            SignInWrites signIns = services.GetRequiredService<SignInWrites>();
+            foreach (LiveConnection connection in connections.All)
+            {
+                await signIns.EndWithSignInAsync(connection, ct);
+            }
+        }, ct);
+        await TryAsync(services => services.GetRequiredService<PresenceWrites>().WriteOpenAsync(ct), ct);
+        foreach (Guid userId in connections.Unannounced)
+        {
+            await TryAsync(services => services.GetRequiredService<PresenceWrites>().AnnounceAsync(userId, ct), ct);
         }
 
-        PresenceWrites presence = scope.ServiceProvider.GetRequiredService<PresenceWrites>();
-        await presence.WriteOpenAsync(ct);
-        await presence.TellGoneAsync(ct);
+        foreach (Guid userId in connections.Gone)
+        {
+            await TryAsync(services => services.GetRequiredService<PresenceWrites>().GoneAsync(userId, ct), ct);
+        }
+
         typing.Forget(clock.GetUtcNow());
     }
 
+    /// <summary>Only the host stopping ends the round: a question to the database that is cancelled is a failure like
+    /// others.</summary>
+    private async Task TryAsync(Func<IServiceProvider, Task> step, CancellationToken ct)
+    {
+        try
+        {
+            await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+            await step(scope.ServiceProvider);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            LogStepFailed(logger, ex);
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Looking after the live connections failed; it is tried again in a few seconds.")]
-    private static partial void LogSweepFailed(ILogger logger, Exception ex);
+    private static partial void LogStepFailed(ILogger logger, Exception ex);
 }

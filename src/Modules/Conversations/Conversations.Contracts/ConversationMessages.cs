@@ -17,7 +17,9 @@ public sealed record ConversationAttachment(Guid Id, string FileName, string Con
 public sealed record ConversationReader(Guid UserId, string Name, string? NameEn, DateTimeOffset ReadAt);
 
 /// <summary>Whether a guardian with access is online now, and when they last were: <see cref="LastSeenAt"/> is null while
-/// they are online, and for someone who never was.</summary>
+/// they are online, and for someone who never was. Online is having a live connection open, or having had one less than half
+/// a minute ago. The client sends no sign of life of its own: a device that drops off the network without closing its
+/// connection counts as online until sending to it fails, which may take minutes.</summary>
 public sealed record ConversationPresence(Guid UserId, string Name, string? NameEn, bool IsOnline, DateTimeOffset? LastSeenAt);
 
 /// <summary>

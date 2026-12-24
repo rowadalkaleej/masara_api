@@ -14,7 +14,7 @@ internal sealed class LiveConnection(Guid userId, Guid sessionId, DateTimeOffset
 
     private readonly Channel<LiveChange> queue = Channel.CreateBounded<LiveChange>(new BoundedChannelOptions(QueueLimit) { SingleReader = true });
     private readonly TaskCompletionSource ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private int closed;
+    private Closing? closing;
 
     public Guid UserId => userId;
 
@@ -22,11 +22,14 @@ internal sealed class LiveConnection(Guid userId, Guid sessionId, DateTimeOffset
 
     public DateTimeOffset SignInEnds => signInEnds;
 
-    /// <summary>When it was last written down that this user was seen, or when they connected. Null for one whose presence
-    /// nobody sees.</summary>
-    public DateTimeOffset? SeenWrittenAt { get; set; }
+    /// <summary>When it was last looked whether this user is someone whose presence others see, and written down that they
+    /// were there; at first, when they connected.</summary>
+    public DateTimeOffset SeenLookedAt { get; set; }
 
-    public bool IsClosed => Volatile.Read(ref closed) != 0;
+    public bool IsClosed => Volatile.Read(ref closing) is not null;
+
+    /// <summary>Why it was closed, for the reasons the client is told.</summary>
+    public string? ToldReason => Volatile.Read(ref closing)?.ToldReason;
 
     /// <summary>False when the queue is full.</summary>
     public bool TryAdd(LiveChange change) => IsClosed || queue.Writer.TryWrite(change);
@@ -35,6 +38,12 @@ internal sealed class LiveConnection(Guid userId, Guid sessionId, DateTimeOffset
     /// connection is over.</summary>
     public async Task<LiveChange?> NextAsync(TimeSpan wait, CancellationToken ct)
     {
+        // Overdue, so it comes before whatever waits.
+        if (wait <= TimeSpan.Zero)
+        {
+            return ct.IsCancellationRequested || IsClosed ? null : NoChange.Instance;
+        }
+
         using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
         quiet.CancelAfter(wait);
         try
@@ -48,10 +57,11 @@ internal sealed class LiveConnection(Guid userId, Guid sessionId, DateTimeOffset
     }
 
     /// <summary>Nothing more is sent, not even what waits. The connection ends by itself, or is cut: at once when it
-    /// <paramref name="isStuck"/>, and otherwise when it takes too long.</summary>
-    public void Close(bool isStuck = false)
+    /// <paramref name="isStuck"/>, and otherwise when it takes too long. With a <paramref name="toldReason"/>, saying
+    /// that is the last thing it does.</summary>
+    public void Close(bool isStuck = false, string? toldReason = null)
     {
-        if (Interlocked.Exchange(ref closed, 1) == 0)
+        if (Interlocked.CompareExchange(ref closing, new Closing(toldReason), null) is null)
         {
             queue.Writer.TryComplete();
             _ = CutAsync(isStuck);
@@ -77,7 +87,14 @@ internal sealed class LiveConnection(Guid userId, Guid sessionId, DateTimeOffset
                 // The client does not take what was already on its way.
             }
         }
+        else if (ended.Task.IsCompleted)
+        {
+            // What there was to cut is over, and may be another request by now.
+            return;
+        }
 
         abort();
     }
+
+    private sealed record Closing(string? ToldReason);
 }

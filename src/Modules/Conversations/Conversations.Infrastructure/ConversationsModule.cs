@@ -37,8 +37,7 @@ internal sealed class ConversationsModule : IModule
             .WithScopedLifetime());
         // What the live connections share for the life of the host, and the loop that looks after them.
         services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.Where(t => !t.IsAbstract && (t.Name.EndsWith("Connections", StringComparison.Ordinal)
-                || t.Name.EndsWith("State", StringComparison.Ordinal))), publicOnly: false)
+            .AddClasses(classes => classes.AssignableTo<ISharedByHost>(), publicOnly: false)
             .AsSelfWithInterfaces()
             .WithSingletonLifetime()
             .AddClasses(classes => classes.AssignableTo<IHostedService>(), publicOnly: false)

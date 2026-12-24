@@ -12,20 +12,20 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
     /// without closing its connections.</summary>
     private static readonly TimeSpan WrittenEvery = TimeSpan.FromMinutes(1);
 
-    public async Task OpenedAsync(LiveConnection connection, bool cameOnline, CancellationToken ct)
+    /// <summary>Tells that the user is online, unless that was told already.</summary>
+    public async Task AnnounceAsync(Guid userId, CancellationToken ct)
     {
-        List<SeenIn> seenIn = await SeenInAsync(connection.UserId, ct);
-        connection.SeenWrittenAt = seenIn.Count > 0 ? clock.GetUtcNow() : null;
-        if (cameOnline)
+        if (connections.Unannounced.Contains(userId))
         {
-            await TellAsync(connection.UserId, seenIn, ct);
+            await TellAsync(userId, ct);
+            connections.Announced(userId);
         }
     }
 
     /// <summary>Writes the end of the user's last connection, when this was the last.</summary>
     public async Task ClosedAsync(Guid userId, CancellationToken ct)
     {
-        if (connections.LastClosedAt(userId) is { } at && (await SeenInAsync(userId, ct)).Count > 0)
+        if (connections.LastClosedAt(userId) is { } at)
         {
             await WriteAsync([userId], at, ct);
         }
@@ -34,7 +34,7 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
     public async Task WriteOpenAsync(CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
-        LiveConnection[] due = [.. connections.All.Where(c => now - c.SeenWrittenAt >= WrittenEvery)];
+        LiveConnection[] due = [.. connections.All.Where(c => now - c.SeenLookedAt >= WrittenEvery)];
         if (due.Length == 0)
         {
             return;
@@ -43,55 +43,70 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
         await WriteAsync([.. due.Select(c => c.UserId).Distinct()], now, ct);
         foreach (LiveConnection connection in due)
         {
-            connection.SeenWrittenAt = now;
+            connection.SeenLookedAt = now;
         }
     }
 
-    /// <summary>Tells of everyone who went offline since it was last asked.</summary>
-    public async Task TellGoneAsync(CancellationToken ct)
+    /// <summary>Writes when a user who went offline was last seen, in case that failed when the connection ended, and tells
+    /// that they are gone. Only then are they forgotten.</summary>
+    public async Task GoneAsync(Guid userId, CancellationToken ct)
     {
-        foreach (Guid userId in connections.TakeGone())
+        if (connections.Leave(userId) is { } at)
         {
-            await TellAsync(userId, await SeenInAsync(userId, ct), ct);
+            await WriteAsync([userId], at, ct);
+            await TellAsync(userId, ct);
+            connections.Forget(userId);
         }
     }
 
-    /// <summary>The conversations others see the user's presence in, now.</summary>
-    private async Task<List<SeenIn>> SeenInAsync(Guid userId, CancellationToken ct)
+    /// <summary>Tells everyone who sees the user's presence. For each student and each source that sees it, one conversation
+    /// stands for all: who the people of a source are depends on the student, not on the conversation.</summary>
+    private async Task TellAsync(Guid userId, CancellationToken ct)
     {
-        List<SeenIn> found = [];
+        List<SeenIn> seenIn = [];
         foreach (IPresenceSource source in sources)
         {
             Guid[] studentIds = [.. await source.GetStudentsAsync(userId, ct)];
             if (studentIds.Length > 0)
             {
-                found.AddRange(await db.Conversations.AsNoTracking()
+                seenIn.AddRange(await db.Conversations.AsNoTracking()
                     .Where(c => studentIds.Contains(c.StudentId)
                         && c.Participants.Any(p => p.Source == source.Key && p.Visibility.HasFlag(ParticipantVisibility.PresenceIsSeen)))
-                    .OrderByDescending(c => c.LastMessageAt)
-                    .Select(c => new SeenIn(c.Id, c.StudentId,
-                        c.Participants.Where(p => p.Visibility.HasFlag(ParticipantVisibility.SeesPresence)).Select(p => p.Source).ToList()))
+                    .SelectMany(c => c.Participants.Where(p => p.Visibility.HasFlag(ParticipantVisibility.SeesPresence)),
+                        (c, p) => new { c.Id, c.StudentId, c.LastMessageAt, p.Source })
+                    .GroupBy(c => new { c.StudentId, c.Source })
+                    .Select(g => new SeenIn(g.OrderByDescending(c => c.LastMessageAt).First().Id, g.Key.StudentId, g.Key.Source))
                     .ToListAsync(ct));
             }
         }
 
-        return found;
-    }
-
-    private async Task TellAsync(Guid userId, List<SeenIn> seenIn, CancellationToken ct)
-    {
         foreach (IGrouping<Guid, SeenIn> about in seenIn.GroupBy(c => c.StudentId))
         {
-            await live.TellAsync(about.Key, about.SelectMany(c => c.Readers).Distinct(),
-                new PresenceChange(userId, [.. about.Select(c => c.ConversationId)]), ct);
+            await live.TellAsync(about.Key, about.Select(c => c.Reader).Distinct(),
+                new PresenceChange(userId, [.. about.Select(c => c.ConversationId).Distinct()]), ct);
         }
     }
 
-    private async Task WriteAsync(Guid[] userIds, DateTimeOffset at, CancellationToken ct) => await db.Database.ExecuteSqlAsync(
-        $"""
-        INSERT INTO conversations.last_seen ("UserId", "At") SELECT unnest({userIds}), {at}
-        ON CONFLICT ("UserId") DO UPDATE SET "At" = GREATEST(last_seen."At", EXCLUDED."At")
-        """, ct);
+    /// <summary>Of these users, only those whose presence somebody may see are written down, whether or not there is a
+    /// conversation yet.</summary>
+    private async Task WriteAsync(Guid[] userIds, DateTimeOffset at, CancellationToken ct)
+    {
+        HashSet<Guid> seen = [];
+        foreach (IPresenceSource source in sources)
+        {
+            seen.UnionWith(await source.GetPeopleAmongAsync(userIds, ct));
+        }
 
-    private sealed record SeenIn(Guid ConversationId, Guid StudentId, List<string> Readers);
+        if (seen.Count > 0)
+        {
+            Guid[] ids = [.. seen];
+            await db.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO conversations.last_seen ("UserId", "At") SELECT unnest({ids}), {at}
+                ON CONFLICT ("UserId") DO UPDATE SET "At" = GREATEST(last_seen."At", EXCLUDED."At")
+                """, ct);
+        }
+    }
+
+    private sealed record SeenIn(Guid ConversationId, Guid StudentId, string Reader);
 }

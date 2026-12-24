@@ -33,6 +33,9 @@ internal sealed class LiveClient : IAsyncDisposable
 
     public HttpResponseMessage Response { get; }
 
+    /// <summary>Whether the response broke off instead of coming to its end.</summary>
+    public bool WasCut { get; private set; }
+
     /// <summary>Opens the connection and waits for its first event.</summary>
     public static async Task<LiveClient> ConnectAsync(HttpClient client)
     {
@@ -111,6 +114,7 @@ internal sealed class LiveClient : IAsyncDisposable
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
         {
             // Closed by this side, or cut by the server.
+            WasCut = true;
         }
         finally
         {

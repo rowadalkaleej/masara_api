@@ -1,4 +1,6 @@
+using System.Net;
 using System.Text.Json;
+using Integration.Tests.Students;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Integration.Tests.Conversations;
@@ -10,27 +12,6 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
 
     private static async Task<JsonElement> PresenceOfAsync(HttpClient reader, Guid id, Guid userId) =>
         Presence(await ReadConversationAsync(reader, id)).Single(p => p.GetProperty("userId").GetGuid() == userId);
-
-    private static bool IsOnline(JsonElement presence) => presence.GetProperty("isOnline").GetBoolean();
-
-    private static DateTimeOffset? LastSeenAt(JsonElement presence) =>
-        presence.GetProperty("lastSeenAt") is { ValueKind: not JsonValueKind.Null } at ? at.GetDateTimeOffset() : null;
-
-    /// <summary>The server notices a closed connection a little later, and writes the time down.</summary>
-    private async Task<DateTimeOffset> SeenLastAsync(Guid userId)
-    {
-        for (int i = 0; i < 200; i++)
-        {
-            if (await Factory.ScalarAsync<long>("select count(*) from conversations.last_seen where \"UserId\" = @id", ("id", userId)) == 1)
-            {
-                return await Factory.ScalarAsync<DateTime>("select \"At\" from conversations.last_seen where \"UserId\" = @id", ("id", userId));
-            }
-
-            await Task.Delay(50);
-        }
-
-        throw new TimeoutException("The end of the connection was not written down.");
-    }
 
     [Fact]
     public async Task ASupervisor_SeesEachGuardianWithAccess_OnlineOrNot()
@@ -202,10 +183,237 @@ public sealed class LivePresenceTests(ApiFactory factory) : LiveTestBase(factory
         string before = (await ReadConversationAsync(await w.HindAsync(), id)).GetRawText();
         string inbox = (await BranchInboxAsync(await w.HudaAsync(), Riyadh))[0].GetRawText();
 
-        await ConnectAsync(await w.KhaledAsync());
+        LiveClient khaled = await ConnectAsync(await w.KhaledAsync());
         await ConnectAsync(await w.HudaAsync());
+        await AssertUnchangedAsync();
 
-        Assert.Equal(before, (await ReadConversationAsync(await w.HindAsync(), id)).GetRawText());
-        Assert.Equal(inbox, (await BranchInboxAsync(await w.HudaAsync(), Riyadh))[0].GetRawText());
+        Factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        await SweepAsync();
+        await SeenLastAsync(w.KhaledId);
+        await AssertUnchangedAsync();
+
+        await khaled.DisposeAsync();
+        await WaitUntilOfflineAsync(Factory.Services, w.KhaledId);
+        await AssertUnchangedAsync();
+
+        // The status and the time of the last message are in the inbox.
+        async Task AssertUnchangedAsync()
+        {
+            Assert.Equal(before, (await ReadConversationAsync(await w.HindAsync(), id)).GetRawText());
+            Assert.Equal(inbox, (await BranchInboxAsync(await w.HudaAsync(), Riyadh))[0].GetRawText());
+        }
+
+        // The server notices the end of a connection a little later.
+        async Task WaitUntilOfflineAsync(IServiceProvider host, Guid userId)
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                Factory.Clock.Advance(TimeSpan.FromSeconds(31));
+                await SweepAsync(host);
+                if (!IsOnline(await PresenceOfAsync(await w.HudaAsync(), id, userId)))
+                {
+                    return;
+                }
+
+                await Task.Delay(50);
+            }
+
+            throw new TimeoutException("The guardian stayed online.");
+        }
+    }
+
+    [Fact]
+    public async Task ComingOnlineThatCouldNotBeTold_IsToldWhenTheyConnectAgain_OrALittleLater()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        StudentsTrouble trouble = new();
+        using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+
+        trouble.WhenAskedAbout = _ => throw new InvalidOperationException("The database is away.");
+        await ConnectAnyhowAsync(On(host, await w.KhaledAsync()));
+        await ConnectAnyhowAsync(On(host, await w.HindAsync()));
+        trouble.WhenAskedAbout = _ => Task.CompletedTask;
+
+        await using LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
+        LiveItem told = await huda.NextAsync("presence");
+        Assert.Equal((w.KhaledId, true), (told.Guid("userId"), IsOnline(told.Data)));
+
+        // Hind does not connect again, and by the rule is online for half a minute still.
+        await SweepAsync(host.Services);
+        told = await huda.NextAsync("presence");
+        Assert.Equal((w.HindId, true), (told.Guid("userId"), IsOnline(told.Data)));
+    }
+
+    /// <summary>Opens a connection and gives it up, whether or not the server managed to answer.</summary>
+    private static async Task ConnectAnyhowAsync(HttpClient client)
+    {
+        try
+        {
+            await using LiveClient live = await LiveClient.ConnectAsync(client);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException or System.Threading.Channels.ChannelClosedException
+            or Xunit.Sdk.XunitException)
+        {
+            // The server failed.
+        }
+    }
+
+    [Fact]
+    public async Task ComingOnline_IsToldAlsoWhenTheClientIsGoneBeforeItsFirstEvent()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        StudentsTrouble trouble = new();
+        using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        HttpClient khaled = On(host, await w.KhaledAsync());
+
+        trouble.WhenAskedAbout = _ =>
+        {
+            asked.TrySetResult();
+            return answer.Task;
+        };
+        using CancellationTokenSource givesUp = new();
+        Task<HttpResponseMessage> connecting = khaled.GetAsync(TestApi.Url(LiveClient.Url), HttpCompletionOption.ResponseHeadersRead, givesUp.Token);
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await givesUp.CancelAsync();
+        answer.SetResult();
+        try
+        {
+            (await connecting.WaitAsync(TimeSpan.FromSeconds(20))).Dispose();
+        }
+        catch (OperationCanceledException)
+        {
+            // Given up before the headers came.
+        }
+
+        Assert.Equal(w.KhaledId, (await huda.NextAsync("presence")).Guid("userId"));
+    }
+
+    [Fact]
+    public async Task GoingOfflineThatCouldNotBeWritten_IsWrittenAndToldLater_AndHoldsUpNobodyElse()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        StudentsTrouble trouble = new();
+        using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        await using LiveClient huda = await LiveClient.ConnectAsync(On(host, await w.HudaAsync()));
+        LiveClient khaled = await LiveClient.ConnectAsync(On(host, await w.KhaledAsync()));
+        LiveClient hind = await LiveClient.ConnectAsync(On(host, await w.HindAsync()));
+        await huda.NextAsync("presence");
+        await huda.NextAsync("presence");
+
+        TaskCompletionSource failed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        trouble.WhenAskedAbout = userId =>
+        {
+            if (userId != w.KhaledId)
+            {
+                return Task.CompletedTask;
+            }
+
+            failed.TrySetResult();
+            throw new InvalidOperationException("The database is away.");
+        };
+        DateTimeOffset left = Factory.Clock.GetUtcNow();
+        await khaled.DisposeAsync();
+        await failed.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await hind.DisposeAsync();
+        await SeenLastAsync(w.HindId);
+        Factory.Clock.Advance(TimeSpan.FromSeconds(31));
+        await SweepAsync(host.Services);
+
+        LiveItem offline = await huda.NextAsync("presence");
+        Assert.Equal((w.HindId, false), (offline.Guid("userId"), IsOnline(offline.Data)));
+
+        Factory.Clock.Advance(TimeSpan.FromSeconds(5));
+        trouble.WhenAskedAbout = _ => Task.CompletedTask;
+        await SweepAsync(host.Services);
+        offline = await huda.NextAsync("presence");
+        Assert.Equal((w.KhaledId, false), (offline.Guid("userId"), IsOnline(offline.Data)));
+        Assert.InRange(LastSeenAt(offline.Data)!.Value, left.AddMilliseconds(-1), left.AddSeconds(20));
+
+        // Each is told once.
+        await SweepAsync(host.Services);
+        await using LiveClient back = await LiveClient.ConnectAsync(On(host, await w.HindAsync()));
+        offline = await huda.NextAsync("presence");
+        Assert.Equal((w.HindId, true), (offline.Guid("userId"), IsOnline(offline.Data)));
+    }
+
+    [Fact]
+    public async Task LastSeen_IsWrittenAlsoBeforeThereIsAConversation()
+    {
+        using ConversationWorld w = await WorldAsync();
+        LiveClient khaled = await ConnectAsync(await w.KhaledAsync());
+        await khaled.DisposeAsync();
+        DateTimeOffset at = await SeenLastAsync(w.KhaledId);
+
+        Guid id = Id(await OpenQuestionAsync(await w.HindAsync(), w.Student));
+        Factory.Clock.Advance(TimeSpan.FromSeconds(31));
+
+        Assert.Equal(at, LastSeenAt(await PresenceOfAsync(await w.HudaAsync(), id, w.KhaledId)));
+    }
+
+    [Fact]
+    public async Task LastSeen_IsWrittenOfSomeoneWhoBecomesAGuardianWhileConnected()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid sara = await Factory.UserIdAsync(ApiFactory.Sara);
+        await ConnectAsync(await w.SaraAsync());
+        Factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        await SweepAsync();
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from conversations.last_seen"));
+
+        await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.OtherStudent, new { userId = sara, link = new { relation = "Aunt", hasAccess = true } });
+        Factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        await SweepAsync();
+
+        Assert.Equal(sara, await Factory.ScalarAsync<Guid>("select \"UserId\" from conversations.last_seen"));
+    }
+
+    [Fact]
+    public async Task ComingOnline_CostsTheSame_HoweverManyConversationsThereAre()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient ahmed = await w.AhmedAsync();
+        Guid jeddahs = Id(await OpenQuestionAsync(await w.KhaledAsync(), await w.AddKhaledsNephewInJeddahAsync()));
+        await AssignAsync(ahmed, w.OmarId, await Factory.RoleIdAsync(ConversationWorld.Supervisor), Jeddah);
+
+        int one = await QueriesAsync(questions: 1);
+        Factory.Clock.Advance(TimeSpan.FromSeconds(31));
+        await SweepAsync();
+        int five = await QueriesAsync(questions: 4);
+
+        Assert.Equal(one, five);
+
+        // Hind comes online. Omar is handed it, and may not see it while Riyadh is closed; then he hears of Jeddah.
+        async Task<int> QueriesAsync(int questions)
+        {
+            for (int i = 0; i < questions; i++)
+            {
+                await OpenQuestionAsync(await w.HindAsync(), w.Student);
+            }
+
+            await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+            LiveClient omar = await ConnectAsync(On(Factory, await w.OmarAsync()));
+            int count;
+            LiveClient hind;
+            using (QueryCounter queries = new("ConversationsDbContext"))
+            {
+                hind = await ConnectAsync(await w.HindAsync());
+                await WriteAsync(await w.KhaledAsync(), jeddahs, "سؤال");
+                await omar.NextAsync("messagePosted");
+                count = queries.Count;
+            }
+
+            await omar.DisposeAsync();
+            await hind.DisposeAsync();
+            await SeenLastAsync(w.HindId);
+            await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/activate", null, HttpStatusCode.OK);
+            return count;
+        }
     }
 }

@@ -97,6 +97,90 @@ public sealed class LiveMessageTests(ApiFactory factory) : LiveTestBase(factory)
     }
 
     [Fact]
+    public async Task WhatWasWrittenWhileAGuardianWasAway_IsThereOnceWhenTheyReadAgain()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        LiveClient khaled = await ConnectAsync(await w.KhaledAsync());
+        await khaled.DisposeAsync();
+        Guid away = Id(await WriteAsync(await w.HudaAsync(), id, "أثناء الغياب"));
+
+        LiveClient again = await ConnectAsync(await w.KhaledAsync());
+        Guid between = Id(await WriteAsync(await w.HudaAsync(), id, "بين الاتصال والقراءة"));
+        Guid[] read = [.. Messages(await ReadConversationAsync(await w.KhaledAsync(), id)).Select(Id)];
+
+        Assert.Single(read, away);
+        Assert.Single(read, between);
+        Assert.Equal(between, (await again.NextAsync("messagePosted")).Guid("messageId"));
+    }
+
+    [Fact]
+    public async Task WhileMessagesKeepComing_ConnectingAndThenReading_MissesNone()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient huda = await w.HudaAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        Guid id = Id(await OpenQuestionAsync(khaled, w.Student));
+        List<Guid> written = [];
+        TaskCompletionSource some = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writing = Task.Run(async () =>
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                written.Add(Id(await WriteAsync(huda, id, $"رد {i}")));
+                if (i == 3)
+                {
+                    some.SetResult();
+                }
+            }
+        });
+
+        await some.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        LiveClient live = await ConnectAsync(khaled);
+        List<Guid> known = [.. Messages(await ReadConversationAsync(khaled, id)).Select(Id)];
+        await writing;
+
+        // What the read did not have yet is told; what is told may be known already.
+        Assert.Equal(known.Count, known.Distinct().Count());
+        while (!known.Contains(written[^1]))
+        {
+            known.Add((await live.SkipToAsync("messagePosted")).Guid("messageId"));
+        }
+
+        Assert.Empty(written.Except(known));
+    }
+
+    [Fact]
+    public async Task TheHeadSupervisor_FollowsASecondBranchToo()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid riyadhs = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid jeddahs = Id(await OpenQuestionAsync(await w.KhaledAsync(), await w.AddKhaledsNephewInJeddahAsync()));
+        Guid answer = Id(await WriteAsync(await w.ReemAsync(), jeddahs, "رد"));
+        LiveClient layla = await ConnectAsync(await w.LaylaAsync());
+
+        // Only Khaled is a guardian in Jeddah, and in both branches: told once for each child.
+        await ConnectAsync(await w.KhaledAsync());
+        Assert.Equal(w.KhaledId, (await layla.NextAsync("presence")).Guid("userId"));
+        Assert.Equal(w.KhaledId, (await layla.NextAsync("presence")).Guid("userId"));
+
+        await TypeAsync(await w.KhaledAsync(), jeddahs);
+        LiveItem typing = await layla.NextAsync("typing");
+        Assert.Equal((jeddahs, w.KhaledId), (typing.Guid("conversationId"), typing.Guid("userId")));
+
+        await ReadUpToAsync(await w.KhaledAsync(), jeddahs, answer);
+        LiveItem read = await layla.NextAsync("messagesRead");
+        Assert.Equal((jeddahs, answer, w.KhaledId), (read.Guid("conversationId"), read.Guid("messageId"), read.Guid("userId")));
+
+        Guid question = Id(await WriteAsync(await w.KhaledAsync(), jeddahs, "سؤال"));
+        await layla.NextAsync("typing");
+        Assert.Equal(question, (await layla.NextAsync("messagePosted")).Guid("messageId"));
+        Assert.Equal(jeddahs, (await layla.NextAsync("statusChanged")).Guid("conversationId"));
+        await WriteAsync(await w.HindAsync(), riyadhs, "سؤال");
+        Assert.Equal(riyadhs, (await layla.NextAsync("messagePosted")).Guid("conversationId"));
+    }
+
+    [Fact]
     public async Task WhoeverTakesNoPart_ReceivesNothing()
     {
         using ConversationWorld w = await WorldAsync();

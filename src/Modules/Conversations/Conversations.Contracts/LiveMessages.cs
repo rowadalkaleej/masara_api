@@ -38,6 +38,20 @@ public static class LiveEventNames
 
     /// <summary><see cref="LiveMessagesRead"/></summary>
     public const string MessagesRead = "messagesRead";
+
+    /// <summary>The last event of a connection the server closes for a reason the client should know
+    /// (<see cref="LiveClosed"/>). A connection that ends without it may be opened again.</summary>
+    public const string Closed = "closed";
+}
+
+/// <summary><see cref="Reason"/> is one of <see cref="LiveClosedReasons"/>.</summary>
+public sealed record LiveClosed(string Reason);
+
+public static class LiveClosedReasons
+{
+    /// <summary>The user opened more connections than they may have, and this was the oldest. Opening it again by itself
+    /// would close the next.</summary>
+    public const string TooManyConnections = "tooManyConnections";
 }
 
 /// <summary>A connection on which nothing at all came for clearly longer than <see cref="KeepAliveSeconds"/> is dead.</summary>
@@ -53,6 +67,8 @@ public sealed record LiveMessageChanged(Guid ConversationId, Guid MessageId, str
 /// <summary>A new conversation, with its first message.</summary>
 public sealed record LiveConversationOpened(Guid ConversationId, Guid MessageId, string Status, DateTimeOffset LastMessageAt);
 
+/// <summary>Two changes made close together may arrive in the wrong order. Clients compare <see cref="LastMessageAt"/> and
+/// leave out an event that is older than what they show; the truth is what reading the conversation gives.</summary>
 public sealed record LiveStatusChanged(Guid ConversationId, string Status, DateTimeOffset LastMessageAt);
 
 /// <summary>Somebody on the other side is writing, for <see cref="ForSeconds"/> unless it is said again; 0 when they stopped.
@@ -73,6 +89,10 @@ public sealed record LiveMessagesRead(Guid ConversationId, Guid MessageId, Guid 
 /// <summary>The caller is writing in the conversation. Sent again every few seconds while they are; it ends with their
 /// message, or by itself. Nothing is stored.</summary>
 public sealed record TypeInConversationCommand(Guid ConversationId) : ICommand;
+
+/// <summary>Whether the caller's <see cref="TypeInConversationCommand"/> was accepted and told within the last second, so
+/// that saying it again changes nothing. Never true for someone who was not allowed to write there then.</summary>
+public sealed record IsTypingJustToldQuery(Guid ConversationId) : IQuery<bool>;
 
 /// <summary>The caller was shown the conversation up to and including this message. Recorded for guardians; accepted from the
 /// Supervisors, and recorded nowhere.</summary>
