@@ -39,6 +39,7 @@ public sealed class CatalogDefinitions
     public const string Goal = "catalog.goal";
     public const string Objective = "catalog.objective";
     public const string SessionForm = "catalog.session_form";
+    public const string Checklist = "catalog.checklist";
 
     /// <summary>The code of the Academic domain, the only one whose goals name a subject. Codes never change.</summary>
     public const string AcademicDomainCode = "ACD";
@@ -273,8 +274,9 @@ public sealed class CatalogDefinitions
         SpecialEducation(Goal, "goals") with
         {
             ParentTypes = [Domain], ParentRequired = true, HasUniqueNames = false,
-            Attributes = [AttributeSpec.Ref("subject", EducationSubject)],
-            FilterAttributes = ["subject"],
+            // The skill area is set on a goal that comes from a checklist.
+            Attributes = [AttributeSpec.Ref("subject", EducationSubject), AttributeSpec.Ref("skillArea", SkillArea)],
+            FilterAttributes = ["subject", "skillArea"],
         },
         // The name of an objective is its performance: what the student does.
         SpecialEducation(Objective, "objectives") with
@@ -305,6 +307,13 @@ public sealed class CatalogDefinitions
                 AttributeSpec.AnyJson("requiredAttachments"),
             ],
             FilterAttributes = ["discipline", "category", "diagnosis"],
+        },
+        // Read and saved with its items, by its own routes. It says what the student does and never how delayed they are.
+        SpecialEducation(Checklist, "checklists") with
+        {
+            HasEntryRoutes = false,
+            Attributes = [AttributeSpec.Ref("discipline", Discipline, required: true), AttributeSpec.AnyJson("masteryRule", required: true)],
+            FilterAttributes = ["discipline"],
         },
     ]);
 

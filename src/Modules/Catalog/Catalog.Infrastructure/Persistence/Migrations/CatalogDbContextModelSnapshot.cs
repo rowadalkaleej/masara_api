@@ -16,7 +16,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224223554_InterventionTypesBecomeServices";
+    public override string LastMigrationId => "20261224232549_Checklists";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -371,6 +371,43 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
+            {
+                b.Property<Guid>("ChecklistId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Content")
+                    .HasColumnType("jsonb")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Items")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("ChecklistId", "Number");
+
+                b.ToTable("checklist_versions", "catalog");
+            });
+
         modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>
             {
                 b.Property<Guid>("Id")
@@ -517,6 +554,15 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("ChecklistId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>

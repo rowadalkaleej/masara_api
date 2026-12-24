@@ -29,6 +29,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private const string Services = $"{Catalog}/services";
     private const string Accommodations = $"{Catalog}/accommodations";
     private const string Tools = $"{Catalog}/tools";
+    private const string Checklists = $"{Catalog}/checklists";
     private const string StandardSet = $"{Catalog}/standard-set";
 
     [Fact]
@@ -543,15 +544,15 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
     /// <summary>One saved entry of every kind that is made by hand: a category and a diagnosis under it, both requiring the
     /// one specialization and linked to the service, the accommodation and the tool, and a skill item with its discipline,
-    /// domain and skill area.</summary>
+    /// domain and skill area. The checklist has no items: its own tests cover those.</summary>
     private sealed record World(
         Guid Specialization, Guid Category, Guid Diagnosis, Guid Discipline, Guid Domain, Guid SkillArea, Guid SkillItem,
-        Guid Service, Guid Accommodation, Guid Tool)
+        Guid Service, Guid Accommodation, Guid Tool, Guid Checklist)
     {
         public (string List, Guid Id)[] Entries =>
         [
             (Categories, Category), (Diagnoses, Diagnosis), (Disciplines, Discipline), (Domains, Domain), (SkillAreas, SkillArea), (SkillItems, SkillItem),
-            (Services, Service), (Accommodations, Accommodation), (Tools, Tool),
+            (Services, Service), (Accommodations, Accommodation), (Tools, Tool), (Checklists, Checklist),
         ];
     }
 
@@ -574,7 +575,12 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         Guid area = await CreateAsync(layla, SkillAreas, new { code = "AREA", nameAr = "مجال", nameEn = "Area", parentId = domain });
         Guid item = await CreateAsync(layla, SkillItems,
             new { code = "ITEM", nameAr = "مهارة", nameEn = "Skill", parentId = area, attributes = new { type = "Rating", discipline } });
-        return new(specialization, category, diagnosis, discipline, domain, area, item, service, accommodation, tool);
+        Guid checklist = await CreateAsync(layla, Checklists, new
+        {
+            code = "CHECK", nameAr = "قائمة", nameEn = "Checklist",
+            attributes = new { discipline, masteryRule = new { percent = 80, sessions = 3, consecutive = true } },
+        });
+        return new(specialization, category, diagnosis, discipline, domain, area, item, service, accommodation, tool, checklist);
     }
 
     private static object Entry(string code) => new { code, nameAr = $"مدخل {code}", nameEn = $"Entry {code}" };
