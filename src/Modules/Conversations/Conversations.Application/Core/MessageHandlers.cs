@@ -26,6 +26,12 @@ internal sealed class EditMessageHandler(ConversationsDbContext db, Conversation
             return ConversationsErrors.ConversationNotFound;
         }
 
+        Result allowed = await access.MayWriteAsync(conversation, caller, ct);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
         Result edited = await writes.EditAsync(conversation, caller, command.MessageId, command.Text, ct);
         if (edited.IsFailure)
         {
@@ -44,6 +50,12 @@ internal sealed class DeleteMessageHandler(ConversationsDbContext db, Conversati
         if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
         {
             return ConversationsErrors.ConversationNotFound;
+        }
+
+        Result allowed = await access.MayWriteAsync(conversation, caller, ct);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
         }
 
         Result deleted = await writes.DeleteAsync(conversation, caller, command.MessageId, ct);

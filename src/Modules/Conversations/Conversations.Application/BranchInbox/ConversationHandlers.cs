@@ -65,6 +65,12 @@ internal sealed class WriteMessageHandler(
             return ConversationsErrors.ConversationNotFound;
         }
 
+        Result allowed = await access.MayWriteAsync(conversation, caller, ct);
+        if (allowed.IsFailure)
+        {
+            return allowed.Error;
+        }
+
         Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, command.Files, ct);
         if (written.IsFailure)
         {

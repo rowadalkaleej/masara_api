@@ -174,6 +174,77 @@ public sealed class QuestionTests(ApiFactory factory) : ConversationTestBase(fac
     }
 
     [Fact]
+    public async Task WhileTheBranchIsDeactivated_AGuardianReadsButCannotReply_UntilTheStudentIsMoved()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient ahmed = await w.AhmedAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        HttpClient hind = await w.HindAsync();
+        HttpClient layla = await w.LaylaAsync();
+        HttpClient reem = await w.ReemAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student, message: "سؤال خالد"));
+        // The conversation waits for the guardian, so a reply that got through would change the status.
+        await WriteAsync(layla, question, "رد ليلى");
+        await Factory.ProcessOutboxAsync();
+        JsonElement before = Assert.Single(await MyConversationsAsync(khaled));
+        Assert.Equal("WaitingForGuardian", Text(before, "status"));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+
+        foreach (HttpClient guardian in new[] { khaled, hind })
+        {
+            JsonElement refused = await WriteAsync(guardian, question, "رد مرفوض", HttpStatusCode.Conflict);
+            Assert.Equal("conversations.questions.branch_inactive", Text(refused, "code"));
+        }
+
+        // Only who takes part learns about the branch: not a guardian without access, nor staff.
+        foreach (HttpClient outsider in new[] { await w.MaryamAsync(), reem, ahmed })
+        {
+            JsonElement notFound = await WriteAsync(outsider, question, "رد", HttpStatusCode.NotFound);
+            Assert.Equal("conversations.conversations.not_found", Text(notFound, "code"));
+        }
+
+        await Factory.ProcessOutboxAsync();
+        foreach (HttpClient guardian in new[] { khaled, hind })
+        {
+            JsonElement read = await ReadConversationAsync(guardian, question);
+            Assert.Equal(["سؤال خالد", "رد ليلى"], Messages(read).Select(m => Text(m, "text")));
+            Assert.Equal("WaitingForGuardian", Text(read, "status"));
+            JsonElement entry = Assert.Single(await MyConversationsAsync(guardian));
+            Assert.Equal("WaitingForGuardian", Text(entry, "status"));
+            Assert.Equal(LastMessageAt(before), LastMessageAt(entry));
+            // Layla's reply, from before.
+            Assert.Single(await ToldAsync(guardian));
+        }
+
+        Assert.Empty(await ToldAsync(layla));
+        Assert.Empty(await ToldAsync(reem));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{w.Student}/transfer",
+            new { toBranchId = Jeddah, gradeId = school.G1, groupId = school.GroupJ }, HttpStatusCode.OK);
+        await WriteAsync(khaled, question, "رد خالد");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal(["سؤال خالد", "رد ليلى", "رد خالد"], Messages(await ReadConversationAsync(reem, question)).Select(m => Text(m, "text")));
+        JsonElement after = Assert.Single(await MyConversationsAsync(khaled));
+        Assert.Equal("WaitingForSupervisor", Text(after, "status"));
+        Assert.True(LastMessageAt(after) > LastMessageAt(before));
+        Assert.Single(await ToldAsync(reem));
+
+        // Riyadh's Supervisors can sign in once it is active again: they were told about the question, and nothing since.
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/activate", null, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+        foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync() })
+        {
+            Assert.Single(await ToldAsync(supervisor));
+        }
+
+        static DateTimeOffset LastMessageAt(JsonElement entry) => entry.GetProperty("lastMessageAt").GetDateTimeOffset();
+    }
+
+    [Fact]
     public async Task AGuardianWhoLosesAccess_LosesTheConversationAtOnce_AndGetsItBackWithTheAccess()
     {
         using ConversationWorld w = await WorldAsync();

@@ -1,7 +1,6 @@
 using BuildingBlocks.Events;
 using Diagnosis.Contracts;
 using Identity.Contracts.Users;
-using Microsoft.Extensions.Configuration;
 using Notifications.Contracts;
 using Students.Contracts;
 using K = Notifications.Contracts.NotificationTemplateKeys;
@@ -10,7 +9,7 @@ namespace Notifications.Application.Features;
 
 /// <summary>Messages about the Diagnosis module. The text names the student and what happened, never the report, the
 /// reason or anything from a diagnosis; the reader opens the link for that.</summary>
-internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirectory users, INotificationSender sender, IConfiguration cfg)
+internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirectory users, INotificationSender sender)
 {
     /// <summary>To the Supervisors of the student's branch.</summary>
     public async Task ToSupervisorsAsync(Guid studentId, string templateKey, string link, CancellationToken ct)
@@ -45,8 +44,6 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
             ["studentAr"] = student.FullNameAr,
             ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
             ["number"] = student.StudentNumber,
-            // The full address, for a message read outside the app.
-            ["link"] = (cfg["App:WebBaseUrl"] ?? "http://localhost:4200").TrimEnd('/') + link,
         }, student.Id, link, ct);
 }
 

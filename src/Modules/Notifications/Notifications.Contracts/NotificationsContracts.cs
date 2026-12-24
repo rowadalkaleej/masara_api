@@ -77,8 +77,8 @@ public static class NotificationTemplateKeys
     ];
 }
 
-/// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3)
-/// when the event has a template for it and the caller does not ask for in-app only. Values
+/// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
+/// caller asks for in-app only or the event has no template outside the app. Values
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
 /// as a full web address.</summary>

@@ -47,7 +47,7 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
             "رسالة جديدة بخصوص الطالب {student} في محادثة: {title}.", "There is a new message about {student} in: {title}.")
         {
-            // Only that there is a message, and where to read it.
+            // Outside the app: only that there is a message, and where to read it.
             Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
                 "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
         },

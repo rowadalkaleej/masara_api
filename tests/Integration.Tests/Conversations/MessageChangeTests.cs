@@ -45,6 +45,48 @@ public sealed class MessageChangeTests(ApiFactory factory) : ConversationTestBas
     }
 
     [Fact]
+    public async Task WhileTheBranchIsDeactivated_AGuardianNeitherEditsNorDeletes_UntilTheStudentIsMoved()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient ahmed = await w.AhmedAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        HttpClient reem = await w.ReemAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid message = Id(await WriteAsync(khaled, question, "نص خالد"));
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+
+        foreach (JsonElement refused in new[]
+        {
+            await EditAsync(khaled, question, message, "نص جديد", HttpStatusCode.Conflict),
+            await DeleteAsync(khaled, question, message, HttpStatusCode.Conflict),
+        })
+        {
+            Assert.Equal("conversations.questions.branch_inactive", Text(refused, "code"));
+        }
+
+        // Only who takes part learns about the branch.
+        foreach (HttpClient outsider in new[] { await w.MaryamAsync(), reem, ahmed })
+        {
+            JsonElement edit = await EditAsync(outsider, question, message, "نص", HttpStatusCode.NotFound);
+            JsonElement delete = await DeleteAsync(outsider, question, message, HttpStatusCode.NotFound);
+            Assert.All([edit, delete], e => Assert.Equal("conversations.conversations.not_found", Text(e, "code")));
+        }
+
+        JsonElement read = await ReadMessageAsync(khaled, question, message);
+        Assert.Equal("نص خالد", Text(read, "text"));
+        Assert.Equal("Normal", Text(read, "state"));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{w.Student}/transfer",
+            new { toBranchId = Jeddah, gradeId = school.G1, groupId = school.GroupJ }, HttpStatusCode.OK);
+        Assert.Empty((await AuditAsync(reem, question)).EnumerateArray());
+        await EditAsync(khaled, question, message, "نص جديد");
+        await DeleteAsync(khaled, question, message);
+        Assert.Equal("Deleted", Text(await ReadMessageAsync(reem, question, message), "state"));
+    }
+
+    [Fact]
     public async Task AnEditedMessage_StillNeedsText_UnlessItHasFiles()
     {
         using ConversationWorld w = await WorldAsync();

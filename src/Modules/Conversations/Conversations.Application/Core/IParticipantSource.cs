@@ -1,3 +1,4 @@
+using SharedKernel;
 using Students.Contracts;
 
 namespace Conversations.Application.Core;
@@ -13,6 +14,10 @@ internal interface IParticipantSource
 
     /// <summary>Whether the signed-in user is one of them, in a conversation about this student.</summary>
     Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct);
+
+    /// <summary>Whether they can write now in a conversation about this student, and edit and delete what they wrote; the
+    /// error says why not. Asked about a student the caller is known to reach.</summary>
+    Task<Result> MayWriteAsync(Guid studentId, CancellationToken ct);
 
     /// <summary>Everyone who may be one of them, in a conversation about this student: nobody <see cref="IncludesCallerAsync"/>
     /// says yes to is missing.</summary>

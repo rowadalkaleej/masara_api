@@ -6,6 +6,7 @@ using Conversations.Domain.Core;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using SharedKernel;
 using Students.Contracts;
 
 namespace Conversations.Application.Tests;
@@ -52,6 +53,8 @@ public sealed class LiveWritesTests
         public string AuthorRole => key;
 
         public Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct) => Task.FromResult(false);
+
+        public Task<Result> MayWriteAsync(Guid studentId, CancellationToken ct) => Task.FromResult(Result.Success());
 
         public Task<IReadOnlyCollection<Guid>> GetUsersAsync(StudentSummary student, CancellationToken ct) => Task.FromResult<IReadOnlyCollection<Guid>>(users);
 

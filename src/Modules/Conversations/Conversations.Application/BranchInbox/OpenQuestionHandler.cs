@@ -8,9 +8,7 @@ using Conversations.Domain.BranchInbox;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
 using FluentValidation;
-using Organization.Contracts.Directory;
 using SharedKernel;
-using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
 
@@ -28,7 +26,7 @@ internal sealed class OpenQuestionValidator : AbstractValidator<OpenQuestionComm
 
 internal sealed class OpenQuestionHandler(
     ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, LiveWrites live,
-    IStudentDirectory students, IBranchDirectory branches, ICurrentUser currentUser, TimeProvider clock)
+    ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<OpenQuestionCommand, ConversationDetails>
 {
     public async Task<Result<ConversationDetails>> HandleAsync(OpenQuestionCommand command, CancellationToken ct = default)
@@ -41,11 +39,10 @@ internal sealed class OpenQuestionHandler(
             return ConversationsErrors.StudentNotFound;
         }
 
-        // No Supervisor reaches a deactivated branch, the Head Supervisor included, so nobody could answer.
-        StudentSummary student = (await students.GetAsync([command.StudentId], ct)).Single();
-        if (await branches.GetAsync(student.BranchId, ct) is not { IsActive: true })
+        Result allowed = await access.MayWriteAsync(question, guardian, ct);
+        if (allowed.IsFailure)
         {
-            return ConversationsErrors.BranchInactive;
+            return allowed.Error;
         }
 
         db.Conversations.Add(question);

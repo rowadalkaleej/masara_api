@@ -34,7 +34,8 @@ internal static class ConversationsErrors
     /// <summary>Also the answer for a student who is not the caller's child.</summary>
     public static readonly Error StudentNotFound = Error.NotFound("conversations.questions.student_not_found", "The student was not found.");
 
-    /// <summary>Only for a guardian with access to the student; everyone else gets <see cref="StudentNotFound"/>.</summary>
+    /// <summary>For a new question, a message in an existing conversation, and an edit or a delete. Only for a guardian
+    /// with access to the student; everyone else gets <see cref="StudentNotFound"/> or <see cref="ConversationNotFound"/>.</summary>
     public static readonly Error BranchInactive = Error.Conflict("conversations.questions.branch_inactive",
-        "The student's branch is deactivated. The student has to be moved to another branch before a question can be asked.");
+        "The student's branch is deactivated. The student has to be moved to another branch first.");
 }
