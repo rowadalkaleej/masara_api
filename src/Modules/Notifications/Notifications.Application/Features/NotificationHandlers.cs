@@ -9,10 +9,12 @@ using Notifications.Domain;
 using Notifications.Infrastructure.Persistence;
 using SharedKernel;
 using SharedKernel.People;
+using Students.Contracts;
 
 namespace Notifications.Application.Features;
 
-internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, ICurrentUser currentUser) : IQueryHandler<ListMyNotificationsQuery, MyNotifications>
+internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, IStudentDirectory students, ICurrentUser currentUser)
+    : IQueryHandler<ListMyNotificationsQuery, MyNotifications>
 {
     public async Task<Result<MyNotifications>> HandleAsync(ListMyNotificationsQuery query, CancellationToken ct = default)
     {
@@ -30,6 +32,10 @@ internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, ICur
         List<NotificationItem> items = await rows.OrderByDescending(n => n.CreatedAt).Skip((page - 1) * size).Take(size)
             .Select(n => new NotificationItem(n.Id, n.TemplateKey, n.TitleAr, n.TitleEn, n.BodyAr, n.BodyEn, n.Link, n.StudentId, n.CreatedAt, n.ReadAt, null))
             .ToListAsync(ct);
+
+        // Worked out on every read, because who is whose guardian changes after the notification was sent.
+        IReadOnlySet<Guid> children = items.Exists(i => LinkPortal.IsConversation(i.Link)) ? await students.GetChildrenAsync(me, ct) : new HashSet<Guid>();
+        items = [.. items.Select(i => i with { Portal = LinkPortal.Of(i.Link, i.StudentId, children) })];
         return new MyNotifications(unread, new PageResponse<NotificationItem>(items, page, size, total));
     }
 }
