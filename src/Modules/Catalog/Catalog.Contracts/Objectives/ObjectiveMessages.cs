@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Catalog.Contracts.AgeRanges;
 
 namespace Catalog.Contracts.Objectives;
 
@@ -10,6 +11,7 @@ public sealed record ListSkillItemObjectivesQuery(Guid SkillItemId) : IQuery<IRe
 /// Null only when no linked skill item is a quantity any more.</param>
 /// <param name="MasteryRule">Null when the objective carries none: the IEP then uses the rule of its IEP template.</param>
 /// <param name="SuggestedStrategy">Null when none is suggested, or when the one suggested is no longer active.</param>
+/// <param name="AgeRanges">From the youngest. None: the objective fits every age.</param>
 public sealed record SkillItemObjective(
     Guid Id,
     string Code,
@@ -22,7 +24,8 @@ public sealed record SkillItemObjective(
     MasteryRule? MasteryRule,
     EntryName? SuggestedStrategy,
     LocalizedText? SuggestedFamilyActivity,
-    bool IsReviewed);
+    bool IsReviewed,
+    IReadOnlyList<LinkedAgeRange> AgeRanges);
 
 /// <param name="SubjectId">The Education subject, on a goal of the Academic domain.</param>
 public sealed record ObjectiveGoal(Guid Id, string Code, string NameAr, string NameEn, EntryName Domain, Guid? SubjectId);

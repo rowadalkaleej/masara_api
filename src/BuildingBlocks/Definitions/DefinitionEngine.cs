@@ -106,11 +106,12 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         Dictionary<Guid, int> childCounts = await All.AsNoTracking().Where(d => d.ParentId != null && pageIds.Contains(d.ParentId.Value))
             .GroupBy(d => d.ParentId!.Value).Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
+        Func<Guid, IReadOnlyDictionary<string, IReadOnlyList<DefinitionSummary>>> linksOf = await ListedLinksAsync(spec, pageIds, ct);
 
         return new PageResponse<DefinitionListItem>(
             [.. items.Select(d => new DefinitionListItem(
                 d.Id, d.Code, d.NameAr, d.NameEn, d.ParentId, d.Sequence, d.IsActive, effective[d.Id], d.ReviewedAt is not null,
-                d.Revision, childCounts.GetValueOrDefault(d.Id), JsonElement.Parse(d.Attributes), d.CreatedAt))],
+                d.Revision, childCounts.GetValueOrDefault(d.Id), JsonElement.Parse(d.Attributes), d.CreatedAt) { Links = linksOf(d.Id) })],
             page, pageSize, total);
     }
 
@@ -418,6 +419,14 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         DefinitionStatus status = active ? DefinitionStatus.Active : DefinitionStatus.Inactive;
         if (definition.Status != status)
         {
+            foreach (IDefinitionRule rule in rules.Where(r => string.Equals(r.Type, spec.Key, StringComparison.Ordinal)))
+            {
+                if (await rule.CheckStatusAsync(definition, active, ct) is { } error)
+                {
+                    return error;
+                }
+            }
+
             definition.SetStatus(status);
             await db.SaveChangesAsync(ct);
         }
@@ -800,6 +809,19 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         db.AddRange(prepared.Attributes.References.Select(r =>
             DefinitionLink.Create(definition.Id, spec.Key, DefinitionLinks.AttributePrefix + r.Key, r.Value, spec.Attribute(r.Key)!.TargetType!)));
         definition.SetLinks(mirror.ToJsonString());
+    }
+
+    /// <summary>Reads the link sets shown in the type's list for a page of rows, each set by code.</summary>
+    private async Task<Func<Guid, IReadOnlyDictionary<string, IReadOnlyList<DefinitionSummary>>>> ListedLinksAsync(
+        DefinitionTypeSpec spec, Guid[] ids, CancellationToken ct)
+    {
+        string[] names = [.. spec.Links.Where(l => l.InLists).Select(l => l.Name)];
+        List<DefinitionLink> rows = names.Length == 0 ? []
+            : await db.Set<DefinitionLink>().AsNoTracking().Where(l => ids.Contains(l.SourceId) && names.Contains(l.Name)).ToListAsync(ct);
+        var targets = (await directory.GetManyAsync(rows.Select(l => l.TargetId), ct)).ToDictionary(t => t.Id);
+        ILookup<(Guid, string), DefinitionSummary> links = rows.Where(l => targets.ContainsKey(l.TargetId))
+            .ToLookup(l => (l.SourceId, l.Name), l => targets[l.TargetId]);
+        return id => names.ToDictionary(n => n, n => (IReadOnlyList<DefinitionSummary>)[.. links[(id, n)].OrderBy(t => t.Code, StringComparer.Ordinal)], StringComparer.Ordinal);
     }
 
     /// <summary>Replaces the given link sets and the reference-attribute index rows, updating the audited mirror of

@@ -101,7 +101,11 @@ public sealed record DefinitionListItem(
     int Revision,
     int ChildCount,
     JsonElement Attributes,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    /// <summary>The link sets with <see cref="LinkSpec.InLists"/>, the empty ones included.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<DefinitionSummary>> Links { get; init; } = new Dictionary<string, IReadOnlyList<DefinitionSummary>>();
+}
 
 public record DefinitionDetails(
     Guid Id,

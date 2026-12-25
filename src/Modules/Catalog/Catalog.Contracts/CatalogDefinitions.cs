@@ -39,10 +39,16 @@ public sealed class CatalogDefinitions
     public const string Goal = "catalog.goal";
     public const string Objective = "catalog.objective";
     public const string SessionForm = "catalog.session_form";
+    public const string AgeRange = "catalog.age_range";
+    public const string IepTemplate = "catalog.iep_template";
     public const string Checklist = "catalog.checklist";
 
     /// <summary>The code of the Academic domain, the only one whose goals name a subject. Codes never change.</summary>
     public const string AcademicDomainCode = "ACD";
+
+    /// <summary>The code of the standard template: the seeded one every IEP falls back on, always active and for every
+    /// age.</summary>
+    public const string StandardTemplateCode = "STANDARD";
 
     public const string RatingType = "Rating";
     public const string PercentCorrectType = "PercentCorrect";
@@ -52,6 +58,9 @@ public sealed class CatalogDefinitions
 
     /// <summary>The link set of an objective: what a weak point finds its objectives by.</summary>
     public const string SkillItemLinks = "skillItems";
+
+    /// <summary>The link set of every kind that can be linked to Age ranges. An entry linked to none fits every age.</summary>
+    public const string AgeRangeLinks = "ageRanges";
 
     // Education types referenced by skills. Kept as literals: Catalog does not reference Education.
     public const string EducationSubject = "education.subject";
@@ -89,6 +98,21 @@ public sealed class CatalogDefinitions
     /// <summary>The kind of file a required attachment of a session form asks for.</summary>
     public static IReadOnlyList<string> FileKinds { get; } = ["Audio", "Video", "Photo", "ReportFile"];
 
+    /// <summary>How long an IEP is by its template: to the end of the branch's current academic year, or a number of months.</summary>
+    public static IReadOnlyList<string> IepLengths { get; } = ["EndOfAcademicYear", LengthInMonths];
+
+    public const string LengthInMonths = "Months";
+
+    /// <summary>An optional section of an IEP: hidden until someone adds it, shown, or required before activation.</summary>
+    public static IReadOnlyList<string> SectionStates { get; } = ["Hidden", "Shown", "Required"];
+
+    /// <summary>The parts of an IEP that are shown to the guardian or not.</summary>
+    public static IReadOnlyList<string> GuardianParts { get; } =
+    [
+        "GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole",
+        "SessionDetailsAndNotes", "PhotosVideosAndFiles", "BehaviourPlan", "MedicalInformation",
+    ];
+
     /// <summary>The scale of a rated skill item. The rating meanings cover it without a gap.</summary>
     public const int LowestRating = 0;
     public const int HighestRating = 10;
@@ -96,8 +120,11 @@ public sealed class CatalogDefinitions
     /// <summary>The entry kinds that can be in the standard set, in the order of its page. A new kind is added here.</summary>
     public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem, Service, Accommodation, Tool, SessionForm];
 
-    /// <summary>A sanity limit on a skill item's ages (100 years), not a rule about whom the school serves.</summary>
+    /// <summary>A sanity limit on ages (100 years), not a rule about whom the school serves.</summary>
     public const int MaxAgeMonths = 1200;
+
+    /// <summary>A sanity limit on the periods of an IEP template.</summary>
+    private const int MaxDays = 365;
 
     /// <summary>A sanity limit on a service's default, not a rule about how much of it a student gets.</summary>
     private const int MaxSessionsPerWeek = 50;
@@ -258,12 +285,14 @@ public sealed class CatalogDefinitions
             [
                 LinkSpec.Inverse("planTypes", PlanType, "interventions"),
                 LinkSpec.Inverse("assistiveTools", AssistiveTool, "interventionTypes"),
+                ToAgeRanges,
             ],
             FilterAttributes = ["mode"],
         },
         SpecialEducation(Accommodation, "accommodations") with
         {
             Attributes = [AttributeSpec.OneOf("type", AccommodationTypes, required: true)],
+            Links = [ToAgeRanges],
             FilterAttributes = ["type"],
         },
         // A standardised test, used in the section of its discipline. Its score is evidence, so it has no skill items.
@@ -277,6 +306,7 @@ public sealed class CatalogDefinitions
             ParentTypes = [Domain], ParentRequired = true, HasUniqueNames = false,
             // The skill area is set on a goal that comes from a checklist.
             Attributes = [AttributeSpec.Ref("subject", EducationSubject), AttributeSpec.Ref("skillArea", SkillArea)],
+            Links = [ToAgeRanges],
             FilterAttributes = ["subject", "skillArea"],
         },
         // The name of an objective is its performance: what the student does.
@@ -293,7 +323,7 @@ public sealed class CatalogDefinitions
                 AttributeSpec.Ref("suggestedStrategy", TeachingStrategy),
                 AttributeSpec.Localized("suggestedFamilyActivity"),
             ],
-            Links = [LinkSpec.To(SkillItemLinks, SkillItem)],
+            Links = [LinkSpec.To(SkillItemLinks, SkillItem), ToAgeRanges],
             FilterAttributes = ["measurementType"],
         },
         // The one form without a discipline is the shared default form.
@@ -308,16 +338,56 @@ public sealed class CatalogDefinitions
                 AttributeSpec.AnyJson("questions"),
                 AttributeSpec.AnyJson("requiredAttachments"),
             ],
+            Links = [ToAgeRanges],
             FilterAttributes = ["discipline", "category", "diagnosis"],
+        },
+        // From the first month up to the end, which is the first month of the next range when the two touch. The only kind
+        // that is deleted: a range nobody used is a slip on the ruler.
+        SpecialEducation(AgeRange, "age-ranges") with
+        {
+            HasDeleteRoute = true,
+            Attributes =
+            [
+                AttributeSpec.Whole("startMonths", 0, MaxAgeMonths, required: true),
+                AttributeSpec.Whole("endMonths", 0, MaxAgeMonths, required: true),
+            ],
+        },
+        // What a new IEP starts with, never its content: goals, services, placement and session counts come from the diagnosis.
+        SpecialEducation(IepTemplate, "iep-templates") with
+        {
+            Attributes =
+            [
+                AttributeSpec.OneOf("length", IepLengths, required: true),
+                AttributeSpec.Whole("lengthMonths", 1, 60),
+                AttributeSpec.Whole("noticeDays", 0, MaxDays, required: true),
+                AttributeSpec.Whole("graceDays", 0, MaxDays, required: true),
+                AttributeSpec.OneOf("behaviourPlan", SectionStates, required: true),
+                AttributeSpec.OneOf("transitionPlan", SectionStates, required: true),
+                AttributeSpec.OneOf("familyRole", SectionStates, required: true),
+                AttributeSpec.OneOf("consultation", SectionStates, required: true),
+                // Left out, the rule is off. No setting of the school stands behind them.
+                AttributeSpec.Whole("sessionsWithoutImprovement", 1, 100),
+                AttributeSpec.Whole("daysWithoutSession", 1, MaxDays),
+                AttributeSpec.Whole("followUpCheckDays", 1, MaxDays),
+                AttributeSpec.AnyJson("masteryRule", required: true),
+                AttributeSpec.SetOf("guardianSees", GuardianParts),
+                AttributeSpec.Localized("whenToUse", maxLength: 500),
+            ],
+            Links = [ToAgeRanges],
         },
         // Read and saved with its items, by its own routes. It says what the student does and never how delayed they are.
         SpecialEducation(Checklist, "checklists") with
         {
             HasEntryRoutes = false,
             Attributes = [AttributeSpec.Ref("discipline", Discipline, required: true), AttributeSpec.AnyJson("masteryRule", required: true)],
+            Links = [ToAgeRanges],
             FilterAttributes = ["discipline"],
         },
     ]);
+
+    /// <summary>In the <c>Links</c> of a kind, this is all it takes to link its entries to Age ranges: the form, the list, the
+    /// offer, the page of the range and its "in use" follow.</summary>
+    private static LinkSpec ToAgeRanges => LinkSpec.To(AgeRangeLinks, AgeRange) with { InLists = true };
 
     /// <summary>What a medical category or diagnosis is linked to: the specializations its care team needs, and the entries
     /// offered to its students. A link adds nothing to a student's record.</summary>

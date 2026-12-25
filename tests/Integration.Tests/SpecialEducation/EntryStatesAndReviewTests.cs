@@ -29,6 +29,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private const string Services = $"{Catalog}/services";
     private const string Accommodations = $"{Catalog}/accommodations";
     private const string Tools = $"{Catalog}/tools";
+    private const string IepTemplates = $"{Catalog}/iep-templates";
     private const string Checklists = $"{Catalog}/checklists";
     private const string StandardSet = $"{Catalog}/standard-set";
 
@@ -323,7 +324,9 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
                 await PostAsync(ahmed, $"{url}/{action}", HttpStatusCode.Forbidden);
             }
 
-            await SchoolWorld.SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.MethodNotAllowed);
+            // An Age range nobody used is the one entry that is deleted.
+            Assert.Equal(kind.Key == CatalogDefinitions.AgeRange, kind.HasDeleteRoute);
+            await SchoolWorld.SendAsync(layla, HttpMethod.Delete, url, null, kind.HasDeleteRoute ? HttpStatusCode.NotFound : HttpStatusCode.MethodNotAllowed);
         }
     }
 
@@ -476,8 +479,9 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     {
         Assert.True(JsonElement.DeepEquals(before.GetProperty("attributes"), after.GetProperty("attributes")));
         Assert.True(JsonElement.DeepEquals(before.GetProperty("links"), after.GetProperty("links")));
-        // Every link set is filled here, but for the two a service shares with the plan types and the assistive tools.
-        Assert.All(after.GetProperty("links").EnumerateObject().Where(l => l.Name is not ("planTypes" or "assistiveTools")),
+        // Every link set is filled here, but for the Age ranges and the two a service shares with the plan types and the
+        // assistive tools.
+        Assert.All(after.GetProperty("links").EnumerateObject().Where(l => l.Name is not ("ageRanges" or "planTypes" or "assistiveTools")),
             l => Assert.NotEmpty(l.Value.EnumerateArray()));
         Assert.Equal(before.GetProperty("parentId").ToString(), after.GetProperty("parentId").ToString());
     }
@@ -498,15 +502,17 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
     private static string Links(JsonElement row, string values) => row.GetProperty(values).GetProperty("Links").GetString()!;
 
-    /// <summary>The list of every entry kind there is. A new kind is added here to get the shared tests.</summary>
+    /// <summary>The list of every entry kind there is, but for the Age ranges: none is seeded. A new kind is added here to get
+    /// the shared tests.</summary>
     private static readonly string[] Kinds =
         [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, Services, Accommodations, Tools,
-         $"{Catalog}/goals", $"{Catalog}/objectives", $"{Catalog}/session-forms"];
+         $"{Catalog}/goals", $"{Catalog}/objectives", $"{Catalog}/session-forms", IepTemplates];
 
-    /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part.</summary>
-    private static bool HasState(string list) => list != RatingMeanings;
+    /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part. So is the one seeded IEP
+    /// template, the standard one.</summary>
+    private static bool HasState(string list) => list is not (RatingMeanings or IepTemplates);
 
-    private static string[] ActionsOf(string list) => HasState(list) ? ["deactivate", "activate", "review"] : ["review"];
+    private static string[] ActionsOf(string list) => list == RatingMeanings ? ["review"] : ["deactivate", "activate", "review"];
 
     private static bool HasLinks(string list) => list is Categories or Diagnoses;
 

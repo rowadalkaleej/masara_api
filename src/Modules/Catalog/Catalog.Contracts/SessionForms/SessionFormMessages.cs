@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 
 namespace Catalog.Contracts.SessionForms;
@@ -12,6 +13,7 @@ public sealed record ListFittingSessionFormsQuery(Guid? CategoryId, IReadOnlyCol
 /// <param name="Discipline">Null on the shared default form only.</param>
 /// <param name="Category">Set when the form is for one category; <paramref name="Diagnosis"/> is then null.</param>
 /// <param name="Questions">In the order they are asked. Empty until the form has content.</param>
+/// <param name="AgeRanges">From the youngest. None: the form fits every age.</param>
 public sealed record SessionForm(
     Guid Id,
     string Code,
@@ -23,7 +25,8 @@ public sealed record SessionForm(
     EntryName? Diagnosis,
     IReadOnlyList<SessionFormQuestion> Questions,
     IReadOnlyList<RequiredAttachment> RequiredAttachments,
-    bool IsReviewed);
+    bool IsReviewed,
+    IReadOnlyList<LinkedAgeRange> AgeRanges);
 
 /// <param name="Id">Stays the same when the question is edited or moved.</param>
 /// <param name="Timing">One of <see cref="CatalogDefinitions.QuestionTimings"/>.</param>

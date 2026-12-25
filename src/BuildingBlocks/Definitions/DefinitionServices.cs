@@ -79,6 +79,10 @@ public interface IDefinitionRule
     string Type { get; }
 
     Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default);
+
+    /// <summary>Whether the definition may be activated or deactivated, asked only when its state would change. Null: it
+    /// may.</summary>
+    Task<Error?> CheckStatusAsync(ReferenceDefinition definition, bool active, CancellationToken ct = default) => Task.FromResult<Error?>(null);
 }
 
 /// <summary>What is missing on a saved definition without stopping it from being used: a link it should have. Returned with

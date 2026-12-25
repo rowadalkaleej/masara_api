@@ -16,7 +16,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224232549_Checklists";
+    public override string LastMigrationId => "20261225000118_AgeRangesAndIepTemplates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -131,6 +131,12 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("TargetId")
                     .HasColumnType("uuid");
+
+                var number = b.Property<long>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(number);
 
                 b.Property<string>("SourceType")
                     .IsRequired()
@@ -371,6 +377,27 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Catalog.Domain.AgeRanges.DefaultTemplate", b =>
+            {
+                b.Property<Guid>("AgeRangeId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("MarkedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("MarkedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TemplateId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("AgeRangeId");
+
+                b.HasIndex("TemplateId");
+
+                b.ToTable("age_range_default_templates", "catalog");
+            });
+
         modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
             {
                 b.Property<Guid>("ChecklistId")
@@ -554,6 +581,21 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Catalog.Domain.AgeRanges.DefaultTemplate", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithOne()
+                    .HasForeignKey("Catalog.Domain.AgeRanges.DefaultTemplate", "AgeRangeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("TemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>

@@ -40,6 +40,10 @@ internal sealed class GoalRule : IDefinitionRule
 internal sealed class ObjectiveRule(CatalogDbContext db) : IDefinitionRule
 {
     private const int MaxSessions = 100;
+
+    internal static readonly FieldError InvalidMasteryRule = new("attributes.masteryRule", "validation.invalid",
+        $"A mastery rule is {{ sessions, consecutive }}: 1 to {MaxSessions} sessions, in a row or not.");
+
     private static readonly string[] WordingParts = ["condition", "criterion"];
     private static readonly string[] Languages = ["ar", "en"];
 
@@ -64,8 +68,7 @@ internal sealed class ObjectiveRule(CatalogDbContext db) : IDefinitionRule
 
         if (attributes["masteryRule"] is { } rule && !IsMasteryRule(rule))
         {
-            errors.Add(new("attributes.masteryRule", "validation.invalid",
-                $"A mastery rule is {{ sessions, consecutive }}: 1 to {MaxSessions} sessions, in a row or not."));
+            errors.Add(InvalidMasteryRule);
         }
 
         return new DefinitionRuleResult(errors);
