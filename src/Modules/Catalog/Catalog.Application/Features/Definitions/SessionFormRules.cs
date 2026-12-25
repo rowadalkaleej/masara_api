@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
+using Catalog.Domain;
 using SharedKernel;
 using A = Catalog.Contracts.CatalogAttributes;
 
@@ -10,7 +11,8 @@ namespace Catalog.Application.Features.Definitions;
 
 /// <summary>
 /// Session forms: one is for a discipline, and may name a category or a diagnosis, not both. The seeded shared default
-/// form is the only one without a discipline: no other is made, and it never becomes the form of a discipline.
+/// form is the only one without a discipline: no other is made, it never becomes the form of a discipline, and it is never
+/// deleted.
 /// Its questions are <c>{ id?, text: { ar, en }, timing, required? }</c> in the order given, its required attachments
 /// <c>{ id?, fileKind }</c>. One sent without an id is new and gets one, so a later step can tell an edited question from
 /// another. A form with neither is complete.
@@ -33,10 +35,14 @@ internal sealed class SessionFormRule : IDefinitionRule
         return Task.FromResult(new DefinitionRuleResult(errors));
     }
 
+    public Error? CheckDelete(ReferenceDefinition definition) => IsSharedDefault(definition) ? CatalogErrors.SharedDefaultFormNotDeleted : null;
+
+    private static bool IsSharedDefault(ReferenceDefinition form) => DefinitionAttributes.Parse(form.Attributes)[A.Discipline] is null;
+
     private static IEnumerable<FieldError> LinkErrors(DefinitionRuleContext context)
     {
         JsonObject attributes = context.Attributes;
-        if (context.Existing is { } existing && DefinitionAttributes.Parse(existing.Attributes)[A.Discipline] is null)
+        if (context.Existing is { } existing && IsSharedDefault(existing))
         {
             foreach (string link in LinkNames.Where(l => attributes[l] is not null))
             {

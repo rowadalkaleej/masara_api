@@ -138,6 +138,9 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// <summary>Whether the delete route is mapped for this type. Without it an entry is deactivated, never deleted.</summary>
     public bool HasDeleteRoute { get; init; } = true;
 
+    /// <summary>Who may delete an entry nothing uses, when that is not everyone who may manage it.</summary>
+    public string DeletePermission { get => field ?? ManagePermission; init; }
+
     /// <summary>Content changes create immutable revisions (decision D3).</summary>
     public bool Revisioned { get; init; }
 

@@ -501,11 +501,21 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return NotFound(spec);
         }
 
+        if (RulesOf(spec).Select(r => r.CheckDelete(definition)).FirstOrDefault(e => e is not null) is { } refused)
+        {
+            return refused;
+        }
+
         IReadOnlyList<UsageCount> usage = await CountUsageAsync(spec, id, ct);
         if (usage.Sum(u => u.Count) > 0)
         {
             return Error.Conflict($"{spec.ErrorPrefix}.in_use", "This definition is in use. Deactivate it instead.")
                 .WithExtension("usage", usage);
+        }
+
+        foreach (IDefinitionRule rule in RulesOf(spec))
+        {
+            await rule.ApplyDeleteAsync(definition, ct);
         }
 
         await db.Set<DefinitionLink>().Where(l => l.SourceId == id).ExecuteDeleteAsync(ct);

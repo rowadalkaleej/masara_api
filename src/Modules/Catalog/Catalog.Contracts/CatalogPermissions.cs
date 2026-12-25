@@ -14,8 +14,9 @@ public static class CatalogPermissions
     public const string ServicesManage = "catalog.services.manage";
 
     /// <summary>Maintains every kind of the special education catalog, from the medical categories to the checklists, and what
-    /// goes with them: the standard set, the links and the decisions on own text (masara_docs issue 48). Only the Head
-    /// Supervisor holds it (masara_docs issue 112): administrators read the catalog.</summary>
+    /// goes with them: the standard set, the links and the decisions on own text (masara_docs issue 48). It also deletes an
+    /// unused entry of the older lists. Only the Head Supervisor holds it (masara_docs issue 112): administrators read the
+    /// catalog.</summary>
     public const string SpecialEducationManage = "catalog.special_education.manage";
 
     public const string DefinitionsReview = "catalog.definitions.review";

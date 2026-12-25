@@ -40,6 +40,11 @@ internal sealed class ChecklistRule(CatalogDbContext db) : IDefinitionRule
         return DefinitionRuleResult.Ok;
     }
 
+    /// <summary>Its versions go with it: no diagnosis used one, or the checklist would be in use. Its items stay in the
+    /// catalog.</summary>
+    public async Task ApplyDeleteAsync(ReferenceDefinition definition, CancellationToken ct = default) =>
+        db.ChecklistVersions.RemoveRange(await db.ChecklistVersions.Where(v => v.ChecklistId == definition.Id).ToListAsync(ct));
+
     private static bool IsPercent(JsonNode? node) =>
         node is JsonValue percent && percent.GetValueKind() == JsonValueKind.Number
         && percent.TryGetValue(out decimal value) && value is >= 1 and <= 100 && value == decimal.Truncate(value);

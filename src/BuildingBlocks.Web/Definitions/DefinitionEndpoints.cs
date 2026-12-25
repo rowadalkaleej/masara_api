@@ -72,7 +72,7 @@ public static class DefinitionEndpoints
         {
             group.MapDelete("/{id:guid}", async (Guid id, ICommandHandler<DeleteDefinitionCommand<TModule>> h, CancellationToken ct) =>
                     NoContent(await h.HandleAsync(new DeleteDefinitionCommand<TModule>(type, id), ct)))
-                .RequirePermission(spec.ManagePermission)
+                .RequirePermission(spec.DeletePermission)
                 .WithName($"{name}.Delete");
         }
 
