@@ -42,9 +42,9 @@ internal sealed record ReportDetails(
 
 /// <summary>
 /// A condition an outside professional established, kept as evidence (glossary: Medical diagnosis, التشخيص الطبي). It is
-/// never edited and never deleted: a new report is a new record, and the old one is marked No longer applies. The names
-/// stay as the catalog had them on entry. The audit log says who, when and which student, and leaves out everything that
-/// tells the condition, because its readers may not read the diagnosis.
+/// never edited and never deleted: a new report is a new record, and the old one is marked No longer applies. Besides that
+/// mark only what is expected of its report changes. The names stay as the catalog had them on entry. The audit log says who,
+/// when and which student, and leaves out everything that tells the condition, because its readers may not read the diagnosis.
 /// </summary>
 internal sealed class MedicalDiagnosis : IAuditable
 {
@@ -123,6 +123,12 @@ internal sealed class MedicalDiagnosis : IAuditable
     public DateTimeOffset EnteredAt { get; private set; }
     public Guid? NoLongerAppliesBy { get; private set; }
     public DateTimeOffset? NoLongerAppliesAt { get; private set; }
+
+    /// <summary>The Supervisors are reminded on this date while the report is owed.</summary>
+    public DateOnly? ReportExpectedOn { get; private set; }
+
+    /// <summary>The report will never come, so the student's profile stops asking for it.</summary>
+    public bool ReportNotRequired { get; private set; }
     public uint Version { get; private set; }
 
     public static MedicalDiagnosis Enter(
@@ -156,7 +162,14 @@ internal sealed class MedicalDiagnosis : IAuditable
         EnteredAt = now,
     };
 
-    /// <summary>The only change a record takes, once: a later report replaced or withdrew it.</summary>
+    /// <summary>Replaces what was expected before; no date and "required" is where a record starts.</summary>
+    public void ExpectReport(DateOnly? on, bool notRequired)
+    {
+        ReportExpectedOn = on;
+        ReportNotRequired = notRequired;
+    }
+
+    /// <summary>Once: a later report replaced or withdrew the record.</summary>
     public Result MarkNoLongerApplies(Guid by, DateTimeOffset now)
     {
         if (State == MedicalDiagnosisState.NoLongerApplies)

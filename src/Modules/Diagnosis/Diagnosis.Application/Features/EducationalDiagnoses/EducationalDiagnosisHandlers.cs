@@ -94,21 +94,9 @@ internal sealed class SaveConsentHandler(
             db.Consents.Add(consent);
         }
 
-        string name = Path.GetFileName(command.FileName ?? string.Empty).Trim();
-        name = name.Length == 0 ? "consent" : name[..Math.Min(name.Length, ConsentOnFile.FileNameMaxLength)];
-        using MemoryStream content = new(command.Content, writable: false);
-        string key = await files.SaveAsync(content, contentType, ct);
-        consent.Record(command.ConsentDate!.Value, name, contentType, command.Content.LongLength, key, access.UserId, clock.GetUtcNow());
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch
-        {
-            await files.DeleteAsync(key, CancellationToken.None);
-            throw;
-        }
-
+        string name = Uploads.NameOf(command.FileName, "consent", ConsentOnFile.FileNameMaxLength);
+        await db.SaveWithFileAsync(files, command.Content, contentType, key => consent.Record(
+            command.ConsentDate!.Value, name, contentType, command.Content.LongLength, key, access.UserId, clock.GetUtcNow()), ct);
         return await reads.ItemAsync(diagnosis, ct);
     }
 }

@@ -65,6 +65,12 @@ internal sealed class ReferralDeclinedNotification(DiagnosisMessages messages) :
         messages.ToUserAsync(e.SentBy, e.StudentId, K.ReferralDeclined, $"/diagnosis/referrals/{e.ReferralId}", ct);
 }
 
+internal sealed class ReportExpectedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReportExpectedDateReached>
+{
+    public Task HandleAsync(ReportExpectedDateReached e, CancellationToken ct) =>
+        messages.ToSupervisorsAsync(e.StudentId, K.ReportExpected, $"/diagnosis/students/{e.StudentId}", ct);
+}
+
 internal sealed class EducationalDiagnosisStartedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<GuardianToldOfEducationalDiagnosis>
 {
     public Task HandleAsync(GuardianToldOfEducationalDiagnosis e, CancellationToken ct) =>
