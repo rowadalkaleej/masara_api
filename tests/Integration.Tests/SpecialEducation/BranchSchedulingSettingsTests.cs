@@ -6,7 +6,6 @@ using Iep.Contracts;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace Integration.Tests.SpecialEducation;
 
@@ -311,7 +310,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Guid motor = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Motor");
         var holder = Guid.NewGuid();
 
-        HttpResponseMessage refused = await SendWhileAnotherCommitsAsync(
+        HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
             """insert into iep.rooms ("Id", "BranchId", "Name", "IsActive", "CreatedAt") values (@id, @branch, 'Speech', @active, now())""",
             [("id", holder), ("branch", Riyadh), ("active", holderIsActive)],
             () => renaming
@@ -495,7 +494,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         using HttpClient huda = await HudaAsync();
         Guid mohamed = await Factory.UserIdAsync(ApiFactory.Mohamed);
 
-        HttpResponseMessage refused = await SendWhileAnotherCommitsAsync(
+        HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
             """
             insert into iep.teacher_absences ("Id", "BranchId", "TeacherId", "StartDate", "EndDate", "CreatedAt")
             values (gen_random_uuid(), @branch, @teacher, '2027-01-10', '2027-01-12', now())
@@ -807,35 +806,6 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Equal("iep.rooms.name_taken_inactive", problem.GetProperty("code").GetString());
         Assert.Equal(room, problem.GetProperty("roomId").GetGuid());
         Assert.Equal(name, problem.GetProperty("roomName").GetString());
-    }
-
-    /// <summary>Sends a request while <paramref name="sql"/> is done but not committed: the request passes the check, waits
-    /// on the database, and is answered after the commit.</summary>
-    private async Task<HttpResponseMessage> SendWhileAnotherCommitsAsync(
-        string sql, (string Name, object Value)[] parameters, Func<Task<HttpResponseMessage>> send)
-    {
-        await using NpgsqlConnection connection = new(Factory.ConnectionString);
-        await connection.OpenAsync();
-        await using NpgsqlTransaction rival = await connection.BeginTransactionAsync();
-        await using (NpgsqlCommand change = new(sql, connection, rival))
-        {
-            foreach ((string name, object value) in parameters)
-            {
-                change.Parameters.AddWithValue(name, value);
-            }
-
-            await change.ExecuteNonQueryAsync();
-        }
-
-        Task<HttpResponseMessage> sending = send();
-        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
-        {
-            Assert.True(i < 200 && !sending.IsCompleted, "The request did not wait for the other one.");
-            await Task.Delay(50);
-        }
-
-        await rival.CommitAsync();
-        return await sending;
     }
 
     /// <summary>Huda, signed in as the Supervisor of Riyadh.</summary>

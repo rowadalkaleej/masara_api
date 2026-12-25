@@ -82,6 +82,35 @@ internal static class TestApi
         return await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Sends a request while <paramref name="sql"/> is done but not committed: the request passes the check, waits
+    /// on the database, and is answered after the commit.</summary>
+    public static async Task<HttpResponseMessage> SendWhileAnotherCommitsAsync(
+        this ApiFactory factory, string sql, (string Name, object Value)[] parameters, Func<Task<HttpResponseMessage>> send)
+    {
+        await using NpgsqlConnection connection = new(factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlTransaction rival = await connection.BeginTransactionAsync();
+        await using (NpgsqlCommand change = new(sql, connection, rival))
+        {
+            foreach ((string name, object value) in parameters)
+            {
+                change.Parameters.AddWithValue(name, value);
+            }
+
+            await change.ExecuteNonQueryAsync();
+        }
+
+        Task<HttpResponseMessage> sending = send();
+        for (int i = 0; await factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
+        {
+            Assert.True(i < 200 && !sending.IsCompleted, "The request did not wait for the other one.");
+            await Task.Delay(50);
+        }
+
+        await rival.CommitAsync();
+        return await sending;
+    }
+
     public static async Task<Guid> BranchIdAsync(this ApiFactory factory, string code) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from organization.branches where \"Code\" = @code", ("code", code));
 
