@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Education.Contracts.Calendar;
 using Education.Domain;
@@ -96,6 +97,9 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
 
         DateOnly start = command.StartDate!.Value;
         DateOnly end = command.EndDate ?? start;
+
+        // Two requests for one branch are checked one after the other: left to the constraint alone, they can deadlock.
+        await db.Database.LockAsync(command.BranchId, ct);
         if (await db.DaysOff.AnyAsync(d => d.BranchId == command.BranchId && d.StartDate <= end && d.EndDate >= start, ct))
         {
             return EducationErrors.DayOffOverlap;
