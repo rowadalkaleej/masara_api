@@ -10,10 +10,10 @@ using Organization.Contracts.Directory;
 namespace Identity.Infrastructure.Seeding;
 
 /// <summary>
-/// The BRD's example users (§4.5), Development and tests only, and only when
-/// <c>MASARA_SEED_DEMO_PASSWORD</c> is set (no password is committed): Ahmed, organization administrator; Sara,
-/// branch manager in Riyadh and teacher in Jeddah; Mohamed, specialist in Riyadh and Dammam. Idempotent by
-/// email.
+/// The demo users, Development and tests only, and only when <c>MASARA_SEED_DEMO_PASSWORD</c> is set (no password is
+/// committed). The BRD's example users (§4.5): Ahmed, organization administrator; Sara, branch manager in Riyadh and
+/// teacher in Jeddah; Mohamed, specialist in Riyadh and Dammam. Not from the BRD: Hessa, Supervisor in Riyadh, because
+/// none of the others can open the branch scheduling settings. Idempotent by email.
 /// </summary>
 internal sealed class DemoUserSeeder(
     IdentityModuleDbContext db,
@@ -31,6 +31,7 @@ internal sealed class DemoUserSeeder(
         new("ahmed@demo.masara.local", "Ahmed Al-Harbi", [(SystemRoleKeys.OrganizationAdministrator, null)]),
         new("sara@demo.masara.local", "Sara Al-Qahtani", [(SystemRoleKeys.BranchManager, "RUH"), (SystemRoleKeys.Teacher, "JED")]),
         new("mohamed@demo.masara.local", "Mohamed Al-Otaibi", [(SystemRoleKeys.Specialist, "RUH"), (SystemRoleKeys.Specialist, "DMM")]),
+        new("hessa@demo.masara.local", "Hessa Al-Mutairi", [(SystemRoleKeys.SpecialEducationSupervisor, "RUH")]),
     ];
 
     public async Task SeedAsync(CancellationToken ct)

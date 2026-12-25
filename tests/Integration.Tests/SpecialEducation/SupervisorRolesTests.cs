@@ -503,7 +503,9 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         {
             // The database as the release before left it: one role, under its old name.
             await identity.GetService<IMigrator>().MigrateAsync("20261223230142_RemoveDiagnosisPermissions");
+            // Nobody held the role that did not exist yet, so Hessa's goes too.
             Guid added = await Factory.RoleIdAsync(Supervisor);
+            Assert.Equal(1, await Factory.ExecuteAsync("delete from identity.user_role_assignments where \"RoleId\" = @r", ("r", added)));
             await Factory.ExecuteAsync("delete from identity.role_permissions where \"RoleId\" = @r", ("r", added));
             await Factory.ExecuteAsync("delete from identity.roles where \"Id\" = @r", ("r", added));
             Assert.Equal("Special Education Supervisor", await NameAsync(oldRole));
