@@ -4,7 +4,7 @@ namespace Identity.Contracts.Access;
 
 /// <summary>Branches the signed-in user may work in, with their role names there (branch switcher, AC-007). A user whose
 /// only active role is Parent gets just the branches of the children they have access to, possibly none.</summary>
-public sealed record GetMyBranchesQuery : IQuery<IReadOnlyList<MyBranch>>;
+public sealed record GetMyBranchesQuery(Portal? Portal = null) : IQuery<IReadOnlyList<MyBranch>>;
 
 public sealed record MyBranch(Guid Id, string Code, string NameAr, string NameEn, bool IsActive, IReadOnlyList<RoleName> Roles);
 
@@ -12,11 +12,12 @@ public sealed record RoleName(Guid Id, string NameAr, string NameEn, string? Sys
 
 /// <summary>Effective permission codes in the request's scope (<c>X-Branch-Id</c>), as UI hints only: the
 /// server checks every request itself.</summary>
-public sealed record GetMyPermissionsQuery : IQuery<MyPermissions>;
+public sealed record GetMyPermissionsQuery(Portal? Portal = null) : IQuery<MyPermissions>;
 
 /// <summary><see cref="IsGuardian"/>: the user holds the active Parent role, whatever else they hold. The permissions do
 /// not tell, because administrators hold those of a guardian too.</summary>
-public sealed record MyPermissions(Guid? BranchId, IReadOnlyList<string> Permissions, bool IsGuardian);
+public sealed record MyPermissions(
+    Guid? BranchId, IReadOnlyList<string> Permissions, bool IsGuardian, Portal? Portal, IReadOnlyList<Portal> Portals);
 
 /// <summary>Where the signed-in user acts as special education supervisor: everywhere (Head Supervisor), or in the
 /// branches where they are a Supervisor, ordered by code and active or not.</summary>

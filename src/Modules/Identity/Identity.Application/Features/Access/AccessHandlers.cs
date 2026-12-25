@@ -60,7 +60,7 @@ internal sealed class GetMyPermissionsHandler(IdentityModuleDbContext db, ScopeC
         Guid userId = currentUser.UserId ?? Guid.Empty;
         bool isGuardian = await db.Assignments.AnyAsync(
             a => a.UserId == userId && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == ParentRole.SystemKey), ct);
-        return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)], isGuardian);
+        return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)], isGuardian, Portal: null, Portals: []);
     }
 }
 

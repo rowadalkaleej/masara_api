@@ -28,7 +28,7 @@ internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, ICur
 
         int total = await rows.CountAsync(ct);
         List<NotificationItem> items = await rows.OrderByDescending(n => n.CreatedAt).Skip((page - 1) * size).Take(size)
-            .Select(n => new NotificationItem(n.Id, n.TemplateKey, n.TitleAr, n.TitleEn, n.BodyAr, n.BodyEn, n.Link, n.StudentId, n.CreatedAt, n.ReadAt))
+            .Select(n => new NotificationItem(n.Id, n.TemplateKey, n.TitleAr, n.TitleEn, n.BodyAr, n.BodyEn, n.Link, n.StudentId, n.CreatedAt, n.ReadAt, null))
             .ToListAsync(ct);
         return new MyNotifications(unread, new PageResponse<NotificationItem>(items, page, size, total));
     }

@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using Configuration.Contracts.Settings;
+using Identity.Contracts.Access;
 using SharedKernel;
 
 namespace Notifications.Contracts;
@@ -108,7 +109,7 @@ public static class NotificationsErrors
 
 public sealed record NotificationItem(
     Guid Id, string TemplateKey, string TitleAr, string TitleEn, string BodyAr, string BodyEn, string? Link, Guid? StudentId, DateTimeOffset CreatedAt,
-    DateTimeOffset? ReadAt);
+    DateTimeOffset? ReadAt, Portal? Portal);
 
 public sealed record MyNotifications(int UnreadCount, PageResponse<NotificationItem> Page);
 
