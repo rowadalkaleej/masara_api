@@ -135,7 +135,7 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// active.</summary>
     public bool HasStatusRoutes { get; init; } = true;
 
-    /// <summary>Whether the delete route is mapped for this type. Without it an entry is deactivated, never deleted.</summary>
+    /// <summary>Whether the delete route is mapped for this type. Without it, entries of this type are never deleted.</summary>
     public bool HasDeleteRoute { get; init; } = true;
 
     /// <summary>Who may delete an entry nothing uses, when that is not everyone who may manage it.</summary>

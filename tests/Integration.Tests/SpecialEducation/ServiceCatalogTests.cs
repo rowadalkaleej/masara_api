@@ -48,6 +48,28 @@ public sealed class ServiceCatalogTests(ApiFactory factory) : MedicalLinkTestBas
     }
 
     [Fact]
+    public async Task AService_WithOnlyOneOfTheTwoSessionDefaults_IsRefused_NamingTheMissingOne()
+    {
+        using HttpClient layla = await LaylaAsync();
+
+        await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionMinutes = 45 }), "attributes.sessionsPerWeek");
+        await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionsPerWeek = 2 }), "attributes.sessionMinutes");
+        Assert.Empty(await ItemsAsync(layla, Services));
+    }
+
+    [Fact]
+    public async Task AService_IsNotLeftWithOneSessionDefault_ByAnEdit()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Guid id = await CreateAsync(layla, Services, Service("SPEECH"));
+
+        JsonElement refused = await SendAsync(layla, HttpMethod.Put, $"{Services}/{id}", Entry("SPEECH", new { mode = "Both", sessionMinutes = 30 }), HttpStatusCode.BadRequest);
+        JsonElement error = Assert.Single(refused.GetProperty("errors").EnumerateArray());
+        Assert.Equal(("attributes.sessionsPerWeek", "validation.required"), (error.GetProperty("field").GetString(), error.GetProperty("code").GetString()));
+        AssertService(await GetAsync(layla, $"{Services}/{id}"), "Entry SPEECH", "Both", 45, 2);
+    }
+
+    [Fact]
     public async Task ASupportServiceGivenWithoutSessions_IsSaved_AndHasNoDefaults()
     {
         using HttpClient layla = await LaylaAsync();

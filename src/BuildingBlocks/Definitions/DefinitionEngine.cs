@@ -6,9 +6,6 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Storage;
 using SharedKernel;
 
 namespace BuildingBlocks.Definitions;
@@ -186,8 +183,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     /// no second query to tell their effective status.</summary>
     public async Task<IReadOnlyList<DefinitionSummary>> NameAsync(Guid[] ids, CancellationToken ct)
     {
-        IEntityType entity = db.Model.FindEntityType(typeof(ReferenceDefinition))!;
-        string table = db.GetService<ISqlGenerationHelper>().DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
+        string table = db.DefinitionsTable();
         string sql = $$"""
             WITH RECURSIVE found AS (
                 SELECT "Id", "ParentId" FROM {{table}} WHERE "Id" = ANY ({0})
@@ -356,6 +352,12 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         DefinitionTypeSpec spec, Guid id, DefinitionInput input, uint? expectedVersion, DefinitionBatch batch, CancellationToken ct)
     {
         await SaveNewAsync(batch, ct);
+        if (input.Links?.Keys.Any(name => spec.Link(name) is { IsInverse: true }) == true)
+        {
+            // These links are rows of the other definitions that name this one, and may be all that is written.
+            await db.KeepDefinitionsAsync([id], ct);
+        }
+
         if (await FindAsync(spec, id, ct) is not { } definition)
         {
             return NotFound(spec);
@@ -496,6 +498,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return UnknownType;
         }
 
+        // Before the uses are counted: a save that names the definition is either counted, or does not find it.
+        await db.LockDefinitionAsync(id, ct);
         if (await All.FirstOrDefaultAsync(d => d.Id == id && d.Type == spec.Key, ct) is not { } definition)
         {
             return NotFound(spec);
@@ -602,7 +606,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     private async Task<Prepared?> PrepareAsync(
         DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, DefinitionInput input, DefinitionBatch batch, List<FieldError> errors, CancellationToken ct)
     {
-        DefinitionBatch.Directory known = new(batch, directory);
+        DefinitionBatch.Directory known = new(batch, directory, db);
         string nameAr = (input.NameAr ?? string.Empty).Trim();
         string nameEn = (input.NameEn ?? string.Empty).Trim();
         CheckText(errors, "nameAr", nameAr, ReferenceDefinition.NameMaxLength, required: true);
@@ -818,7 +822,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, Prepared prepared, DefinitionBatch batch, CancellationToken ct)
     {
         DefinitionRuleContext context = new(
-            spec, existing, id, parentId, prepared.Attributes.Values, prepared.AllLinks, new DefinitionBatch.Directory(batch, directory));
+            spec, existing, id, parentId, prepared.Attributes.Values, prepared.AllLinks, new DefinitionBatch.Directory(batch, directory, db));
         List<FieldError> errors = [];
         foreach (IDefinitionRule rule in RulesOf(spec))
         {

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Infrastructure.Persistence;
 
-/// <summary>Reads of the current version of a checklist, the one with the highest number.</summary>
+/// <summary>Reads of the versions of checklists. The current one of a checklist has the highest number.</summary>
 internal static class ChecklistVersions
 {
     public static IQueryable<ChecklistVersion> CurrentChecklistVersions(this CatalogDbContext db) =>

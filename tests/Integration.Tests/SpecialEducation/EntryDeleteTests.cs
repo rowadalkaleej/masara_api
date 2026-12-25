@@ -15,8 +15,11 @@ namespace Integration.Tests.SpecialEducation;
 public sealed class EntryDeleteTests(ApiFactory factory) : ChecklistTestBase(factory)
 {
     private const string Disciplines = $"{Catalog}/disciplines";
-    private const string Ranges = $"{Catalog}/age-ranges";
     private const string Templates = $"{Catalog}/iep-templates";
+    private const string Services = $"{Catalog}/services";
+    private const string PlanTypes = $"{Catalog}/plan-types";
+    private const string AssistiveTools = $"{Catalog}/assistive-tools";
+    private const string Methods = $"{Catalog}/measurement-methods";
     private const string StandardSet = $"{Catalog}/standard-set";
 
     [Fact]
@@ -53,17 +56,63 @@ public sealed class EntryDeleteTests(ApiFactory factory) : ChecklistTestBase(fac
     }
 
     [Fact]
-    public async Task TheDefaultTemplateOfAnAgeRange_IsNotDeleted_WhileItIsMarked()
+    public async Task AnEntryABranchEverSelected_IsNotDeleted()
     {
         using HttpClient layla = await LaylaAsync();
-        Guid range = await CreateAsync(layla, Ranges, Named("EARLY", attributes: new { startMonths = 0, endMonths = 36 }));
-        Guid template = await CreateAsync(layla, Templates, Template("EARLY", range));
-        Guid other = await CreateAsync(layla, Templates, Template("OTHER", range));
-        await SendAsync(layla, HttpMethod.Put, $"{Ranges}/{range}/default-template/{template}", null, HttpStatusCode.OK);
+        using HttpClient sara = await SaraAsync();
+        Guid service = await EntryAsync(layla, Services, "SPEECH");
 
-        await AssertInUseAsync(layla, $"{Templates}/{template}", "catalog.default_template");
-        await SendAsync(layla, HttpMethod.Put, $"{Ranges}/{range}/default-template/{other}", null, HttpStatusCode.OK);
-        await SendAsync(layla, HttpMethod.Delete, $"{Templates}/{template}", null, HttpStatusCode.NoContent);
+        foreach (string status in new[] { "Available", "Discontinued" })
+        {
+            await SendAsync(sara, HttpMethod.Put, $"{Catalog}/branches/{Riyadh}/services", new { kind = "Service", definitionId = service, status }, HttpStatusCode.OK);
+            await AssertInUseAsync(layla, $"{Services}/{service}", "catalog.branch_services");
+        }
+    }
+
+    /// <summary>The links are kept with the first entry, and read and edited on the other one too.</summary>
+    [Theory]
+    [InlineData(AssistiveTools, "planTypes", PlanTypes, "catalog.plan_type.assistiveTools")]
+    [InlineData(AssistiveTools, "interventionTypes", Services, "catalog.service.assistiveTools")]
+    [InlineData(PlanTypes, "strategies", Strategies, "catalog.teaching_strategy.planTypes")]
+    [InlineData(PlanTypes, "interventions", Services, "catalog.service.planTypes")]
+    public async Task AnEntryThatAnotherOneLists_IsNotDeleted_UntilItIsTakenOffThatList(string list, string name, string otherList, string kind)
+    {
+        using HttpClient layla = await LaylaAsync();
+        using HttpClient ahmed = await AhmedAsync();
+        Guid? category = list == AssistiveTools ? await EntryAsync(ahmed, $"{Catalog}/assistive-tool-categories", "CATEGORY") : null;
+        Guid other = await EntryAsync(otherList == Services ? layla : ahmed, otherList, "OTHER");
+        Guid entry = await EntryAsync(ahmed, list, "ENTRY", category, new Dictionary<string, Guid[]> { [name] = [other] });
+
+        await AssertInUseAsync(layla, $"{list}/{entry}", kind);
+        JsonElement saved = await GetAsync(ahmed, $"{list}/{entry}");
+        await SendAsync(ahmed, HttpMethod.Put, $"{list}/{entry}",
+            Named("ENTRY", parentId: category, attributes: saved.GetProperty("attributes"), links: new Dictionary<string, Guid[]> { [name] = [] }), HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Delete, $"{list}/{entry}", null, HttpStatusCode.NoContent);
+        await SendAsync(layla, HttpMethod.Delete, $"{otherList}/{other}", null, HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task TheMeasurementMethodOfASkillsMastery_IsNotDeleted_UntilTheSkillNamesAnother()
+    {
+        using HttpClient layla = await LaylaAsync();
+        using HttpClient ahmed = await AhmedAsync();
+        Guid[] methods =
+        [
+            await CreateAsync(ahmed, Methods, Named("PERCENT", attributes: new { kind = "Percentage" })),
+            await CreateAsync(ahmed, Methods, Named("COUNT", attributes: new { kind = "Frequency" })),
+        ];
+        Guid category = await CreateAsync(layla, $"{Catalog}/skill-categories", Named("CATEGORY", parentId: await CreateAsync(layla, Domains, Named("COG"))));
+        object Skill(Guid method) => Named("SKILL", parentId: category, attributes: new
+        {
+            observableBehavior = Text("Asks for help"),
+            mastery = new { text = Text("Most of the time"), methodId = method },
+        });
+        Guid skill = await CreateAsync(layla, $"{Catalog}/skills", Skill(methods[0]));
+
+        await AssertInUseAsync(layla, $"{Methods}/{methods[0]}", "catalog.skill.mastery");
+        await SendAsync(layla, HttpMethod.Put, $"{Catalog}/skills/{skill}", Skill(methods[1]), HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Delete, $"{Methods}/{methods[0]}", null, HttpStatusCode.NoContent);
+        await AssertInUseAsync(layla, $"{Methods}/{methods[1]}", "catalog.skill.mastery");
     }
 
     [Fact]
@@ -137,18 +186,12 @@ public sealed class EntryDeleteTests(ApiFactory factory) : ChecklistTestBase(fac
         await AssertInUseAsync(layla, $"{Objectives}/{objective}", "catalog.checklist.items");
     }
 
-    /// <summary>The delete is refused, the answer names what uses the entry, and the usage route says the same.</summary>
-    private static async Task AssertInUseAsync(HttpClient client, string url, string kind)
-    {
-        JsonElement refused = await SendAsync(client, HttpMethod.Delete, url, null, HttpStatusCode.Conflict);
-        Assert.EndsWith(".in_use", refused.GetProperty("code").GetString(), StringComparison.Ordinal);
-        Assert.Contains((await GetAsync(client, $"{url}/usage")).EnumerateArray(), u => u.GetProperty("kind").GetString() == kind && u.GetProperty("count").GetInt32() == 1);
-        await GetAsync(client, url);
-    }
-
-    private static object Template(string code, Guid ageRange) => Named(code, attributes: new
-    {
-        length = "EndOfAcademicYear", noticeDays = 14, graceDays = 7, behaviourPlan = "Hidden", transitionPlan = "Hidden", familyRole = "Hidden",
-        consultation = "Hidden", masteryRule = new { sessions = 3, consecutive = true },
-    }, links: new { ageRanges = new[] { ageRange } });
+    /// <summary>A new entry of one of the lists above.</summary>
+    private static Task<Guid> EntryAsync(HttpClient client, string list, string code, Guid? parentId = null, object? links = null) =>
+        CreateAsync(client, list, Named(code, parentId: parentId, links: links, attributes: list switch
+        {
+            PlanTypes => new { role = "Component" },
+            Services => new { mode = "Both" },
+            _ => null,
+        }));
 }

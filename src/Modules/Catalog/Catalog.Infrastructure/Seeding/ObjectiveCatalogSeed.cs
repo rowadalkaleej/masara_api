@@ -107,6 +107,7 @@ internal static class ObjectiveCatalogSeed
         {
             Parent = GoalCode(item.Parent!), ParentType = C.Goal, Attributes = attributes,
             Links = new Dictionary<string, IReadOnlyList<string>> { [C.SkillItemLinks] = [item.Code] },
+            RequiresLinks = true,
         };
     }
 

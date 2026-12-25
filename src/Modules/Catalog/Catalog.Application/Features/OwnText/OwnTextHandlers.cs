@@ -52,7 +52,7 @@ internal sealed class ListOwnTextHandler(CatalogDbContext db) : IQueryHandler<Li
             return PageResponse<OwnTextItem>.Empty(page, pageSize, total);
         }
 
-        // A skill item always has a skill area and a domain, and none of the three is ever deleted.
+        // A skill item always has a skill area and a domain, and none of the three is deleted while an own text names the item.
         var rows = await (
             from own in waiting
             join item in db.Definitions on own.SkillItemId equals item.Id

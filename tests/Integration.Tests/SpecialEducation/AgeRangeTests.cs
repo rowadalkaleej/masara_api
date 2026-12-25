@@ -150,6 +150,25 @@ public sealed class AgeRangeTests(ApiFactory factory) : AgeRangeTestBase(factory
     }
 
     [Fact]
+    public async Task TheDefaultTemplateOfAnAgeRange_IsNotDeleted_WhileItIsMarked()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Guid range = await RangeAsync(layla, "EARLY", 0, 36);
+        Guid template = await TemplateAsync(layla, "EARLY");
+        Guid other = await TemplateAsync(layla, "OTHER");
+        foreach (Guid linked in new[] { template, other })
+        {
+            await LinkToRangesAsync(layla, $"{Templates}/{linked}", HttpStatusCode.OK, range);
+        }
+
+        await SendAsync(layla, HttpMethod.Put, $"{Ranges}/{range}/default-template/{template}", null, HttpStatusCode.OK);
+
+        await AssertInUseAsync(layla, $"{Templates}/{template}", "catalog.default_template");
+        await SendAsync(layla, HttpMethod.Put, $"{Ranges}/{range}/default-template/{other}", null, HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Delete, $"{Templates}/{template}", null, HttpStatusCode.NoContent);
+    }
+
+    [Fact]
     public async Task AnAgeRangeAnIepHasUsed_IsNotDeleted_AndCanBeDeactivated()
     {
         using HttpClient layla = await LaylaAsync();

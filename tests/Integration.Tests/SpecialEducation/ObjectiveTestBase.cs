@@ -74,6 +74,19 @@ public abstract class ObjectiveTestBase(ApiFactory factory) : AcceptanceBase(fac
         Assert.Contains($"\"{field}\"", text, StringComparison.Ordinal);
     }
 
+    /// <summary>The delete is refused, the answer names what uses the entry, and the usage route says the same.</summary>
+    protected static async Task AssertInUseAsync(HttpClient client, string url, string kind)
+    {
+        JsonElement refused = await SendAsync(client, HttpMethod.Delete, url, null, HttpStatusCode.Conflict);
+        Assert.EndsWith(".in_use", refused.GetProperty("code").GetString(), StringComparison.Ordinal);
+        foreach (JsonElement usage in new[] { refused.GetProperty("usage"), await GetAsync(client, $"{url}/usage") })
+        {
+            Assert.Contains(usage.EnumerateArray(), u => u.GetProperty("kind").GetString() == kind && u.GetProperty("count").GetInt32() == 1);
+        }
+
+        await GetAsync(client, url);
+    }
+
     protected async Task<HttpClient> LaylaAsync()
     {
         using HttpClient ahmed = await AhmedAsync();

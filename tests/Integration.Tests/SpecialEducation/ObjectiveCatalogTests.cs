@@ -299,6 +299,24 @@ public sealed class ObjectiveCatalogTests(ApiFactory factory) : ObjectiveTestBas
         Assert.Equal(87, (await ItemsAsync(layla, $"{Objectives}?search=OBJ-")).Length);
     }
 
+    [Fact]
+    public async Task TheSeed_MakesNoObjective_ForASkillItemThatWasDeleted()
+    {
+        // The academic objectives wait for their subjects, and one of their skill items is gone by then.
+        await StarterSeedTests.SeedStarterAsync(Factory, education: false);
+        using HttpClient layla = await LaylaAsync();
+        Guid item = Id((await ItemsAsync(layla, $"{SkillItems}?search=EVS-WPM")).Single());
+        await SendAsync(layla, HttpMethod.Delete, $"{SkillItems}/{item}", null, HttpStatusCode.NoContent);
+
+        for (int start = 0; start < 2; start++)
+        {
+            await StarterSeedTests.SeedStarterAsync(Factory);
+            string[] codes = Codes(await ItemsAsync(layla, $"{Objectives}?search=OBJ-"));
+            Assert.Equal(86, codes.Length);
+            Assert.DoesNotContain("OBJ-WPM", codes);
+        }
+    }
+
     /// <summary>The objectives of a skill item, by code.</summary>
     private static async Task<Dictionary<string, JsonElement>> OfItemAsync(HttpClient client, Guid item) =>
         (await GetAsync(client, $"{SkillItems}/{item}/objectives")).EnumerateArray().ToDictionary(o => o.GetProperty("code").GetString()!);
