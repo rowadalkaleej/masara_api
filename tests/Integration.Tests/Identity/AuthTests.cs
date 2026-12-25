@@ -301,6 +301,37 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, RefreshCookieOf(phone))).StatusCode);
     }
 
+    [Fact]
+    public async Task Logout_WithATokenWhoseSessionEnded_StillEndsTheSessionOfTheCookie()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage firstTab = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        string cookie = RefreshCookieOf(await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword));
+        AuthBody body = (await firstTab.Content.ReadFromJsonAsync<AuthBody>())!;
+        await LogoutAsync(client, RefreshCookieOf(firstTab));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, cookie)).StatusCode);
+
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, cookie)));
+    }
+
+    [Fact]
+    public async Task Logout_InABranchTheUserCannotWorkIn_EndsTheSession()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage login = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        AuthBody body = (await login.Content.ReadFromJsonAsync<AuthBody>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+        // The web app sends the active branch with every request, also after the user lost it.
+        client.DefaultRequestHeaders.Add("X-Branch-Id", Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(new Uri(Me, UriKind.Relative))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, RefreshCookieOf(login))).StatusCode);
+
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(login))));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("unknown")]

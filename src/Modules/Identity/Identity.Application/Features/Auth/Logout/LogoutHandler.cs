@@ -19,7 +19,7 @@ namespace Identity.Application.Features.Auth.Logout;
 internal sealed class LogoutHandler(
     IdentityModuleDbContext db,
     ICurrentUser currentUser,
-    SessionStateCache sessionCache,
+    SessionRevoker sessions,
     TimeProvider clock) : ICommandHandler<LogoutCommand>
 {
     public async Task<Result> HandleAsync(LogoutCommand command, CancellationToken ct = default)
@@ -32,7 +32,6 @@ internal sealed class LogoutHandler(
             : null;
 
         DateTimeOffset now = clock.GetUtcNow();
-        List<UserSession> ended = [];
         foreach (UserSession? session in new[] { ofCookie, ofAccessToken })
         {
             if (session is null || session.IsRevoked)
@@ -49,15 +48,10 @@ internal sealed class LogoutHandler(
                 sessionId: session.Id,
                 ipAddress: SessionIssuer.ParseIp(command.Client.IpAddress),
                 userAgent: command.Client.UserAgent));
-            ended.Add(session);
+            sessions.Forget(session.Id);
         }
 
         await db.SaveChangesAsync(ct);
-        foreach (UserSession session in ended)
-        {
-            sessionCache.Evict(session.Id);
-        }
-
         return Result.Success();
     }
 }
