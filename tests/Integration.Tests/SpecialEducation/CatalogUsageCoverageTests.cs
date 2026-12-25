@@ -34,6 +34,8 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["education.program_specializations.SpecializationId"] = [],
         ["education.group_domains.DomainId"] = [],
         ["education.teacher_specializations.SpecializationId"] = [],
+        ["diagnosis.medical_diagnoses.DiagnosisId"] = ["CategoryId"],
+        ["diagnosis.medical_diagnoses.CategoryId"] = ["DiagnosisId"],
     };
 
     /// <summary>Columns that keep no entry: they go with it, copy what is counted elsewhere, or hold other things.</summary>

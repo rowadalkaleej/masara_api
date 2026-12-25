@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Diagnosis.Domain.EducationalDiagnoses;
+using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Referrals;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,6 +21,10 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
     public DbSet<EducationalDiagnosis> EducationalDiagnoses => Set<EducationalDiagnosis>();
 
     public DbSet<ConsentOnFile> Consents => Set<ConsentOnFile>();
+
+    public DbSet<MedicalDiagnosis> MedicalDiagnoses => Set<MedicalDiagnosis>();
+
+    public DbSet<StudentFacts> StudentFacts => Set<StudentFacts>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
