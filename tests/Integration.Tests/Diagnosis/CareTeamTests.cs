@@ -167,6 +167,28 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     }
 
     [Fact]
+    public async Task ASpecialistWhoIsNoTeacher_GivenARequiredSpecialization_CoversIt_AndIsAddedByABranchManager()
+    {
+        using DiagnosisWorld w = await WorldAsync();
+        Specializations s = await RequireSpecializationsAsync(w);
+        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
+        await CreateUserAsync(w.Ahmed, "basma", Teacher, Riyadh);
+        Guid yara = await CreateUserAsync(w.Ahmed, "yara", Specialist, Riyadh);
+        using HttpClient nora = await StaffAsync(w.Ahmed, "nora", AcademicCoordinator, Riyadh);
+        using HttpClient sara = await SaraAsync();
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "diagnosis.care_team.outside_specialization", TryAddAsync(sara, w.Student, yara));
+
+        await SendAsync(nora, HttpMethod.Put, $"/api/v1/education/branches/{Riyadh}/specialists/{yara}/specializations",
+            new { specializationIds = new[] { s.Autism } }, HttpStatusCode.OK);
+
+        Assert.Equal([("yara", true), ("Mohamed Al-Otaibi", false), ("basma", false)],
+            (await CandidatesAsync(sara, w.Student)).Select(c => (Text(c.GetProperty("user"), "fullName"), c.GetProperty("matches").GetBoolean())));
+        JsonElement page = await AddMemberAsync(sara, w.Student, yara);
+        Assert.Equal((yara, false, "AUTISM"), Mark(Assert.Single(Members(page))));
+        Assert.Equal([("AUTISM", true), ("BEHAVIOUR", false)], Required(page));
+    }
+
+    [Fact]
     public async Task TheHeadSupervisor_SetsTheCareTeamInAnyBranch_AndASupervisorOnlyInTheirOwn()
     {
         using DiagnosisWorld w = await WorldAsync();

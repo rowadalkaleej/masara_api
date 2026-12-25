@@ -41,6 +41,8 @@ internal static class EducationErrors
     public static readonly Error PrimarySubjectInvalid = Error.BadRequest("education.teachers.primary_subject_invalid", "The main subject must be one of the teacher's subjects.");
     public static readonly Error SpecializationInUse = Error.Conflict("education.teachers.specialization_in_use", "Running teaching assignments use a subject or grade you removed.");
 
+    public static readonly Error SpecialistNotFound = Error.NotFound("education.specialists.not_found", "The specialist was not found in this branch.");
+
     // Teaching assignments (teachers plan T3).
     public static readonly Error AssignmentNotFound = Error.NotFound("education.teaching.not_found", "The teaching assignment was not found in this branch.");
     public static readonly Error NotTeacher = Error.Conflict("education.teaching.not_teacher", "The user is not a teacher in this branch.");
