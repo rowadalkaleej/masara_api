@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
 using Configuration.Contracts.Settings;
 using Education.Application.Features.Operations;
@@ -184,11 +185,7 @@ internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads,
     }
 
     /// <summary>Serializes lead checks of one branch year until the transaction ends.</summary>
-    public Task LockSlotsAsync(Guid branchId, Guid yearId, CancellationToken ct)
-    {
-        long key = BitConverter.ToInt64(branchId.ToByteArray(), 0) ^ BitConverter.ToInt64(yearId.ToByteArray(), 8);
-        return db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({key})", ct);
-    }
+    public Task LockSlotsAsync(Guid branchId, Guid yearId, CancellationToken ct) => db.Database.LockPairAsync(branchId, yearId, ct);
 
     /// <summary>A completed or archived year is closed for every branch (one calendar).</summary>
     public async Task<Error?> YearBlockedAsync(Guid yearId, CancellationToken ct)

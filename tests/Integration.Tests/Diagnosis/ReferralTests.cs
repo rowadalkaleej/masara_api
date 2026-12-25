@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
-using Npgsql;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -456,28 +455,13 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid second = Id(await SendReferralAsync(mohamed, student));
 
         // The first acceptance is held just before its commit, so the second passes the check and waits on the index.
-        await using NpgsqlConnection connection = new(Factory.ConnectionString);
-        await connection.OpenAsync();
-        await using NpgsqlTransaction rival = await connection.BeginTransactionAsync();
-        await using (NpgsqlCommand insert = new("""
+        HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
+            """
             insert into diagnosis.educational_diagnoses ("Id", "StudentId", "ReferralId", "Purpose", "State", "StartedBy", "StartedAt")
             values (gen_random_uuid(), @student, @referral, 'FirstDiagnosis', 'InProgress', gen_random_uuid(), now())
-            """, connection, rival))
-        {
-            insert.Parameters.AddWithValue("student", student);
-            insert.Parameters.AddWithValue("referral", first);
-            await insert.ExecuteNonQueryAsync();
-        }
-
-        Task<HttpResponseMessage> accepting = huda.PostAsync(TestApi.Url($"{Referrals}/{second}/accept"), null);
-        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
-        {
-            Assert.True(i < 200 && !accepting.IsCompleted, "The second acceptance did not wait for the first.");
-            await Task.Delay(50);
-        }
-
-        await rival.CommitAsync();
-        HttpResponseMessage refused = await accepting;
+            """,
+            [("student", student), ("referral", first)],
+            () => huda.PostAsync(TestApi.Url($"{Referrals}/{second}/accept"), null));
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("diagnosis.educational_diagnoses.already_open", await refused.CodeAsync());
