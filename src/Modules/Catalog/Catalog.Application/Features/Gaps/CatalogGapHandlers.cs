@@ -6,6 +6,7 @@ using Catalog.Contracts.Objectives;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Gaps;
 
@@ -24,7 +25,10 @@ internal sealed class CatalogGapWarnings(CatalogDbContext db) : IDefinitionWarni
 
 internal static class CatalogGapReader
 {
-    private const string FormDiscipline = DefinitionLinks.AttributePrefix + "discipline";
+    private const string FormDiscipline = DefinitionLinks.AttributePrefix + A.Discipline;
+
+    /// <summary>What a gap says of an entry.</summary>
+    private sealed record Entry(Guid Id, string Type, string Code, string NameAr, string NameEn, Guid? ParentId);
 
     /// <summary>The entry kinds that can have a gap.</summary>
     public static IReadOnlyList<string> Types { get; } =
@@ -34,18 +38,24 @@ internal static class CatalogGapReader
     public static async Task<IReadOnlyList<CatalogGap>> ReadAsync(CatalogDbContext db, Guid? entryId, CancellationToken ct)
     {
         string[] types = [.. Types];
-        List<ReferenceDefinition> entries = await ActiveAsync(db, db.Definitions
-            .Where(d => types.Contains(d.Type) && (entryId == null || d.Id == entryId)).OrderBy(d => d.Code), ct);
+        List<Entry> entries = await db.Definitions
+            .Where(d => types.Contains(d.Type) && d.Status == DefinitionStatus.Active && (entryId == null || d.Id == entryId)).OrderBy(d => d.Code)
+            .Select(d => new Entry(d.Id, d.Type, d.Code, d.NameAr, d.NameEn, d.ParentId)).ToListAsync(ct);
+        IReadOnlyDictionary<Guid, bool> effective = await EffectiveStatus.ComputeAsync(
+            db.Definitions, [.. entries.Select(e => new DefinitionState(e.Id, e.ParentId, true))], ct);
+        entries.RemoveAll(e => !effective[e.Id]);
 
         // What each entry is linked to by an active entry, from whichever side the link is stored. A diagnosis also has the
         // links of its category.
         Guid[] ids = [.. entries.Select(e => e.Id).Concat(entries.Select(e => e.ParentId).OfType<Guid>())];
-        List<DefinitionLink> links = await db.DefinitionLinks.AsNoTracking()
+        var links = await db.DefinitionLinks
             .Where(l => ids.Contains(l.SourceId)
                 || ids.Contains(l.TargetId) && (l.SourceType == CatalogDefinitions.Objective || l.SourceType == CatalogDefinitions.SessionForm))
-            .ToListAsync(ct);
+            .Select(l => new { l.SourceId, l.SourceType, l.TargetId, l.TargetType }).ToListAsync(ct);
         Guid[] others = [.. links.SelectMany(l => new[] { l.SourceId, l.TargetId }).Distinct()];
-        HashSet<Guid> active = [.. (await ActiveAsync(db, db.Definitions.Where(d => others.Contains(d.Id)), ct)).Select(d => d.Id)];
+        List<DefinitionState> states = await db.Definitions.Where(d => others.Contains(d.Id))
+            .Select(d => new DefinitionState(d.Id, d.ParentId, d.Status == DefinitionStatus.Active)).ToListAsync(ct);
+        HashSet<Guid> active = [.. (await EffectiveStatus.ComputeAsync(db.Definitions, states, ct)).Where(s => s.Value).Select(s => s.Key)];
         HashSet<(Guid Entry, string Type)> has =
         [
             .. links.Where(l => active.Contains(l.TargetId)).Select(l => (l.SourceId, l.TargetType)),
@@ -63,7 +73,7 @@ internal static class CatalogGapReader
                    new EntryName(entry.Id, entry.Code, entry.NameAr, entry.NameEn)),
         ];
 
-        bool IsMissing(string gap, ReferenceDefinition entry) => (gap, entry.Type) switch
+        bool IsMissing(string gap, Entry entry) => (gap, entry.Type) switch
         {
             (CatalogGaps.NoRequiredSpecialization, CatalogDefinitions.MedicalCategory or CatalogDefinitions.MedicalDiagnosis) =>
                 !HasA(CatalogDefinitions.Specialization, entry),
@@ -74,14 +84,7 @@ internal static class CatalogGapReader
             _ => false,
         };
 
-        bool HasA(string type, ReferenceDefinition entry) =>
+        bool HasA(string type, Entry entry) =>
             has.Contains((entry.Id, type)) || entry.ParentId is { } parent && has.Contains((parent, type));
-    }
-
-    private static async Task<List<ReferenceDefinition>> ActiveAsync(CatalogDbContext db, IQueryable<ReferenceDefinition> wanted, CancellationToken ct)
-    {
-        List<ReferenceDefinition> rows = await wanted.AsNoTracking().Where(d => d.Status == DefinitionStatus.Active).ToListAsync(ct);
-        IReadOnlyDictionary<Guid, bool> effective = await EffectiveStatus.ComputeAsync(db.Definitions, rows, ct);
-        return [.. rows.Where(r => effective[r.Id])];
     }
 }

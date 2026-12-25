@@ -116,6 +116,15 @@ public sealed class ReferenceDefinition : IAuditable
         return changed;
     }
 
+    /// <summary>Changes one extra field because the edit of another definition carries it along. Only for the apply step of an
+    /// <see cref="IDefinitionRule"/>, whose check covers the new value.</summary>
+    public void SetAttribute(string name, JsonNode? value)
+    {
+        JsonObject attributes = DefinitionAttributes.Parse(Attributes);
+        attributes[name] = value;
+        Attributes = DefinitionAttributes.Serialize(attributes);
+    }
+
     internal bool SetLinks(string links)
     {
         if (SameJson(Links, links))

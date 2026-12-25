@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Catalog.UnitTests" />
     <InternalsVisibleTo Include="Catalog.Application.Tests" />
   </ItemGroup>
 

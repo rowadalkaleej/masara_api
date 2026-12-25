@@ -6,6 +6,7 @@ using Catalog.Contracts.Rating;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Rating;
 
@@ -21,6 +22,6 @@ internal sealed class GetRatingScaleHandler(CatalogDbContext db) : IQueryHandler
     private static RatingMeaning ToMeaning(ReferenceDefinition d)
     {
         JsonObject part = DefinitionAttributes.Parse(d.Attributes);
-        return new(d.Id, part["from"]!.GetValue<int>(), part["to"]!.GetValue<int>(), d.NameAr, d.NameEn, d.ReviewedAt is not null, d.Version);
+        return new(d.Id, part[A.From]!.GetValue<int>(), part[A.To]!.GetValue<int>(), d.NameAr, d.NameEn, d.ReviewedAt is not null, d.Version);
     }
 }

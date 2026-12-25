@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks;
 using Integration.Tests.Acceptance;
 using Integration.Tests.EducationalFoundation;
 using Integration.Tests.Students;
@@ -17,6 +16,7 @@ public sealed class InterventionTypesUpgradeTests(ApiFactory factory) : Acceptan
 {
     private const string Catalog = "/api/v1/catalog";
     private const string Old = "catalog.intervention_type";
+    private const string BeforeTheServices = "20261224215254_StandardSet";
 
     [Fact]
     public async Task Upgrading_TurnsTheInterventionTypesIntoServices_AndTheSeedAddsOnlyTheNewOnes()
@@ -29,14 +29,12 @@ public sealed class InterventionTypesUpgradeTests(ApiFactory factory) : Acceptan
         Guid plan = await CreateAsync(ahmed, "plan-types", planBody);
 
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
-        DbContext catalog = services.ServiceProvider.GetServices<ModuleDbContextType>()
-            .Select(t => (DbContext)services.ServiceProvider.GetRequiredService(t.ContextType))
-            .Single(c => c.Model.GetDefaultSchema() == "catalog");
+        DbContext catalog = CatalogUpgrade.Context(services.ServiceProvider);
         Guid speech;
         Guid occupational;
         try
         {
-            await catalog.GetService<IMigrator>().MigrateAsync("20261224215254_StandardSet");
+            await CatalogUpgrade.DownToAsync(catalog, BeforeTheServices);
 
             speech = await AddAsync("SLT", """{"objectives": {"en": "Speaks"}, "deliveryMethod": "Group", "sessionMinutes": 30}""", $$"""{"domains": ["{{domain}}"]}""");
             occupational = await AddAsync("OT", """{"deliveryMethod": "Individual"}""", "{}");
@@ -77,6 +75,55 @@ public sealed class InterventionTypesUpgradeTests(ApiFactory factory) : Acceptan
         Assert.Empty((await GetAsync(layla, $"domains/{domain}/usage")).EnumerateArray());
     }
 
+    [Fact]
+    public async Task Upgrading_KeepsTheTextOfTheObjectives_InTheDescriptionOfItsLanguage()
+    {
+        await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
+        DbContext catalog = CatalogUpgrade.Context(services.ServiceProvider);
+        string filled = new('d', 1990);
+        try
+        {
+            await CatalogUpgrade.DownToAsync(catalog, BeforeTheServices);
+            await AddAsync("EMPTY", """{"objectives": {"ar": " ينطق الأصوات ", "en": "Speaks"}}""", "{}", descriptionEn: " ");
+            await AddAsync("FILLED", """{"objectives": {"ar": "ينطق الأصوات", "en": "Speaks"}}""", "{}", "جلسات النطق", "Speech sessions");
+            await AddAsync("ONE", """{"objectives": {"en": "Speaks", "ar": ""}}""", "{}", "جلسات النطق", "Speech sessions");
+            await AddAsync("LONG", """{"objectives": {"en": "Speaks clearly"}}""", "{}", descriptionEn: filled);
+            await AddAsync("NONE", """{"deliveryMethod": "Group"}""", "{}", null, "Speech sessions");
+        }
+        finally
+        {
+            await catalog.Database.MigrateAsync();
+        }
+
+        Assert.Equal(
+        [
+            "EMPTY: ينطق الأصوات | Speaks",
+            "FILLED: جلسات النطق||ينطق الأصوات | Speech sessions||Speaks",
+            $"LONG: - | {filled}||Speaks c",
+            "NONE: - | Speech sessions",
+            "ONE: جلسات النطق | Speech sessions||Speaks",
+        ], await Factory.ScalarAsync<string[]>("""
+            select array_agg("Code" || ': ' || replace(coalesce("DescriptionAr", '-') || ' | ' || coalesce("DescriptionEn", '-'), E'\n', '|') order by "Code" collate "C")
+            from catalog.definitions where "Type" = 'catalog.service'
+            """));
+    }
+
+    [Fact]
+    public async Task GoingBack_IsRefused_WithTheReason_InsteadOfDoingNothing()
+    {
+        await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
+        DbContext catalog = CatalogUpgrade.Context(services.ServiceProvider);
+        try
+        {
+            NotSupportedException refused = await Assert.ThrowsAsync<NotSupportedException>(() => catalog.GetService<IMigrator>().MigrateAsync(BeforeTheServices));
+            Assert.Contains("cannot be undone", refused.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await catalog.Database.MigrateAsync();
+        }
+    }
+
     private static void AssertService(JsonElement service, string code, string mode, int sessionMinutes)
     {
         Assert.Equal(code, service.GetProperty("code").GetString());
@@ -88,14 +135,14 @@ public sealed class InterventionTypesUpgradeTests(ApiFactory factory) : Acceptan
     }
 
     /// <summary>An intervention type as the old seed left it.</summary>
-    private async Task<Guid> AddAsync(string code, string attributes, string links)
+    private async Task<Guid> AddAsync(string code, string attributes, string links, string? descriptionAr = null, string? descriptionEn = null)
     {
         var id = Guid.CreateVersion7();
         await Factory.ExecuteAsync("""
             insert into catalog.definitions
-                ("Id", "Type", "Code", "NameAr", "NameEn", "Sequence", "Status", "Attributes", "Links", "Revision", "CreatedAt")
-            values (@id, 'catalog.intervention_type', @code, @code, @code, 1, 0, @attributes::jsonb, @links::jsonb, 1, now())
-            """, ("id", id), ("code", code), ("attributes", attributes), ("links", links));
+                ("Id", "Type", "Code", "NameAr", "NameEn", "DescriptionAr", "DescriptionEn", "Sequence", "Status", "Attributes", "Links", "Revision", "CreatedAt")
+            values (@id, 'catalog.intervention_type', @code, @code, @code, nullif(@ar, ''), nullif(@en, ''), 1, 0, @attributes::jsonb, @links::jsonb, 1, now())
+            """, ("id", id), ("code", code), ("attributes", attributes), ("links", links), ("ar", descriptionAr ?? string.Empty), ("en", descriptionEn ?? string.Empty));
         return id;
     }
 

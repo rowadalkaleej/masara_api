@@ -44,7 +44,7 @@ internal sealed class ChecklistLoader(
 
         Target target = opened.Value!;
         ChecklistFileCheck check = await ChecklistFileCheck.CreateAsync(db, ct);
-        ChecklistFileRow[] rows = [.. sheet.Lines.Select(l => check.Read(l, problems))];
+        ChecklistFileRow[] rows = await ChecklistFileGoals.CompleteAsync(db, [.. sheet.Lines.Select(l => check.Read(l, problems))], problems, ct);
         ChecklistItemInput[] items = await ItemsAsync(rows, target.Known, problems, ct);
         Result<IReadOnlyList<ChecklistItemRef>> saved = await new ChecklistItemWriter(db, engine, DefinitionOrigin.Loaded)
             .SaveAsync(target.Change, items, target.Known, ct);
@@ -86,7 +86,7 @@ internal sealed class ChecklistLoader(
 
         List<ChecklistVersion> versions = await db.ChecklistVersions.Where(v => v.ChecklistId == id).OrderByDescending(v => v.Number).ToListAsync(ct);
         ChecklistVersion current = versions[0];
-        if (expectedVersion is { } expected && expected != Math.Max(before.Value!.Version, (await ChecklistReads.ReadAsync(db, current, ct)).Stamp))
+        if (expectedVersion is { } expected && expected != (await ChecklistReads.ReadAsync(db, before.Value!.Version, current, ct)).Stamp)
         {
             return ConcurrencyErrors.Conflict;
         }

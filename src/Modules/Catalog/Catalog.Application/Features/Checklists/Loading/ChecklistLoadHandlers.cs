@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Persistence;
 using Catalog.Contracts;
 using Catalog.Contracts.Checklists;
+using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 using SharedKernel;
@@ -53,6 +54,6 @@ internal sealed class LoadChecklistHandler(
 
         return load.Value!.Checklist is { } checklist
             ? await ChecklistPages.ReadAsync(db, checklist, ct)
-            : Error.BadRequest("catalog.checklists.file_has_errors", "The file has errors, so nothing was saved.").WithExtension("preview", load.Value.Preview);
+            : CatalogErrors.ChecklistFileHasErrors.WithExtension("preview", load.Value.Preview);
     }
 }

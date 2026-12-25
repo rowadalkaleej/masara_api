@@ -151,9 +151,10 @@ public sealed class OfferTests(ApiFactory factory) : MedicalLinkTestBase(factory
     {
         using HttpClient layla = await LaylaAsync();
         using HttpClient mohamed = await MohamedAsync();
-        foreach (string list in new[] { "plan-types", "teaching-strategies", "assistive-tools", "support-levels", "medical-diagnoses", "unknown" })
+        foreach (string list in new[] { "plan-types", "teaching-strategies", "assistive-tools", "support-levels", "medical-diagnoses", "unknown", "catalog.service" })
         {
-            await SendAsync(mohamed, HttpMethod.Get, $"{Offer}/{list}", null, HttpStatusCode.NotFound);
+            JsonElement refused = await SendAsync(mohamed, HttpMethod.Get, $"{Offer}/{list}", null, HttpStatusCode.NotFound);
+            Assert.Equal("catalog.offer.kind_not_offered", refused.GetProperty("code").GetString());
         }
 
         Guid strategy = await CreateAsync(layla, Strategies, Named("STRATEGY"));

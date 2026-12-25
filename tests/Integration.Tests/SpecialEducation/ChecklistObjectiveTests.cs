@@ -81,6 +81,62 @@ public sealed class ChecklistObjectiveTests(ApiFactory factory) : ChecklistTestB
     }
 
     [Fact]
+    public async Task AQuantityItem_IsMeasuredAsItself_WithTheSessionsOfTheChecklist_AndItsObjectiveFollowsIt()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Place place = await PlaceAsync(layla);
+        CheckItem reads = Item(place, "Reads") with
+        {
+            Type = "Quantity", Goal = Text("Reads fluently"), Unit = new { ar = "كلمة في الدقيقة", en = "words per minute" }, Target = 60, Direction = "HigherIsBetter",
+        };
+        JsonElement created = await SendAsync(layla, HttpMethod.Post, Checklists, Checklist(place, reads), HttpStatusCode.Created);
+        JsonElement item = Assert.Single(ItemsOf(created));
+        reads = reads with { Id = Id(item) };
+
+        JsonElement objective = await OnlyObjectiveAsync(layla, item);
+        Assert.Equal((60m, "Quantity", 3, true), Measured(objective));
+        Assert.Equal(("60 كلمة في الدقيقة أو أكثر", "60 words per minute or more"), Both(objective.GetProperty("criterion")));
+
+        // Another target, unit and direction, and then another mastery rule: the percent is not for a quantity.
+        await SaveAsync(layla, Id(created), place, reads with { Unit = new { ar = "خطأ", en = "mistakes" }, Target = 2.5m, Direction = "LowerIsBetter" });
+        objective = await OnlyObjectiveAsync(layla, item);
+        Assert.Equal((2.5m, "Quantity", 3, true), Measured(objective));
+        Assert.Equal(("2.5 خطأ أو أقل", "2.5 mistakes or less"), Both(objective.GetProperty("criterion")));
+        await SendAsync(layla, HttpMethod.Put, $"{Checklists}/{Id(created)}",
+            Checklist(place, "Speech checklist", masteryRule: new { percent = 90, sessions = 2, consecutive = false }), HttpStatusCode.OK);
+        objective = await OnlyObjectiveAsync(layla, item);
+        Assert.Equal((2.5m, "Quantity", 2, false), Measured(objective));
+        Assert.Equal("2.5 mistakes or less", Both(objective.GetProperty("criterion")).Item2);
+
+        // Of another type it is measured by the percent of the checklist, and as a quantity again when it is one again.
+        await SaveAsync(layla, Id(created), place, reads with { Type = "YesNo", Unit = null, Target = null, Direction = null });
+        objective = await OnlyObjectiveAsync(layla, item);
+        Assert.Equal((80m, "PercentCorrect", 3, true), Measured(objective));
+        Assert.Equal("At least 80% correct", Both(objective.GetProperty("criterion")).Item2);
+        await SaveAsync(layla, Id(created), place, reads);
+        objective = await OnlyObjectiveAsync(layla, item);
+        Assert.Equal((60m, "Quantity", 3, true), Measured(objective));
+        Assert.Equal("60 words per minute or more", Both(objective.GetProperty("criterion")).Item2);
+        Assert.Single(await ItemsAsync(layla, Objectives));
+    }
+
+    [Fact]
+    public async Task TheCodesTheCatalogGives_AreShortEnoughToReadOut()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Place place = await PlaceAsync(layla);
+        CheckItem[] items = [.. Enumerable.Range(0, 20).Select(i => Item(place, $"Item {i}") with { Goal = Text($"Goal {i}") })];
+        await SendAsync(layla, HttpMethod.Post, Checklists, Checklist(place, items), HttpStatusCode.Created);
+
+        foreach (string list in new[] { SkillItems, Goals, Objectives })
+        {
+            string[] codes = [.. Codes(await ItemsAsync(layla, list)).Where(c => c != "GOAL")];
+            Assert.Equal(20, codes.Distinct().Count());
+            Assert.All(codes, c => Assert.Matches("^CL-[A-HJKMNP-Z2-9]{10}$", c));
+        }
+    }
+
+    [Fact]
     public async Task AStrategyIsPickedFromTheList_AndNeedsAGoal_LikeTheHomeActivity()
     {
         using HttpClient ahmed = await AhmedAsync();

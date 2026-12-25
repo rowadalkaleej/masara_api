@@ -1,13 +1,14 @@
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using Catalog.Application.Features.AgeRanges;
+using Catalog.Application.Features.Entries;
 using Catalog.Application.Features.MedicalLinks;
-using Catalog.Application.Features.StandardSet;
 using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
+using Catalog.Contracts.Entries;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
-using Catalog.Contracts.StandardSet;
+using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -20,7 +21,7 @@ internal sealed class GetOfferHandler(CatalogDbContext db) : IQueryHandler<GetOf
     {
         if (!CatalogDefinitions.StandardSetKinds.Contains(query.Type))
         {
-            return Error.NotFound("catalog.offer.kind_not_offered", "Entries of this kind are not part of the offer.");
+            return CatalogErrors.KindNotOffered;
         }
 
         if (await OfferInput.CheckAsync(db, query.DiagnosisIds, query.CategoryId, ct) is { } error)
@@ -30,7 +31,7 @@ internal sealed class GetOfferHandler(CatalogDbContext db) : IQueryHandler<GetOf
 
         HashSet<Guid> linked = await MedicalLinkReader.LinkedToAsync(db, query.DiagnosisIds, query.CategoryId, ct);
         Guid[] ids = [.. linked];
-        ILookup<string, StandardEntry> entries = await StandardEntries.ReadAsync(db, db.Definitions.AsNoTracking()
+        ILookup<string, CatalogEntry> entries = await CatalogEntries.ReadAsync(db, db.Definitions.AsNoTracking()
             .Where(d => d.Type == query.Type && (ids.Contains(d.Id) || db.StandardSetEntries.Any(e => e.DefinitionId == d.Id))), ct);
         ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, entries[query.Type].Select(e => e.Id), ct);
         return Result.Success<IReadOnlyList<OfferedEntry>>(

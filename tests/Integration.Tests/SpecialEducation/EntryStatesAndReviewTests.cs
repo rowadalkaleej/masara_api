@@ -2,9 +2,7 @@ using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
-using Integration.Tests.Acceptance;
 using Integration.Tests.EducationalFoundation;
-using Integration.Tests.Students;
 
 namespace Integration.Tests.SpecialEducation;
 
@@ -13,23 +11,11 @@ namespace Integration.Tests.SpecialEducation;
 /// never deleted, every change audited. Layla is the Head Supervisor, the only catalog maintainer; Huda is a Supervisor
 /// in Riyadh and Mohamed a specialist (a care team member).
 /// </summary>
-public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBase(factory)
+public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AgeRangeTestBase(factory)
 {
-    private const string Supervisor = "branch_special_education_supervisor";
-    private const string HeadSupervisor = "special_education_supervisor";
-    private const string Catalog = "/api/v1/catalog";
-    private const string Specializations = $"{Catalog}/specializations";
-    private const string Categories = $"{Catalog}/medical-categories";
-    private const string Diagnoses = $"{Catalog}/medical-diagnoses";
-    private const string Disciplines = $"{Catalog}/disciplines";
-    private const string Domains = $"{Catalog}/domains";
-    private const string SkillAreas = $"{Catalog}/skill-areas";
-    private const string SkillItems = $"{Catalog}/skill-items";
     private const string RatingMeanings = $"{Catalog}/rating-meanings";
-    private const string Services = $"{Catalog}/services";
     private const string Accommodations = $"{Catalog}/accommodations";
     private const string Tools = $"{Catalog}/tools";
-    private const string IepTemplates = $"{Catalog}/iep-templates";
     private const string Checklists = $"{Catalog}/checklists";
     private const string StandardSet = $"{Catalog}/standard-set";
 
@@ -134,9 +120,19 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         Guid laylaId = await Factory.UserIdAsync("layla@masara.test");
         DateTimeOffset start = Factory.Clock.GetUtcNow();
         World w = await CreateWorldAsync(layla);
-        Guid motor = await CreateAsync(layla, Specializations, Entry("MOTOR"));
+        Guid motor = await CreateAsync(layla, Specializations, Named("MOTOR"));
 
-        foreach ((string list, Guid id) in w.Entries)
+        // With the kinds that are never alone in their list: a shared default form and a standard template are always there,
+        // and an Age range is offered by age and not as an entry.
+        (string List, Guid Id)[] audited =
+        [
+            .. w.Entries, (SessionForms, await CreateAsync(layla, SessionForms, Named("FORM", attributes: new { discipline = w.Discipline }))),
+            (Ranges, await RangeAsync(layla, "RANGE", 0, 36)), (Templates, await TemplateAsync(layla, "TEMPLATE")),
+        ];
+        Assert.Equal(CatalogDefinitions.Registry.All.Where(s => s.ManagePermission == CatalogPermissions.SpecialEducationManage).Select(s => $"{Catalog}/{s.Segment}").Order(StringComparer.Ordinal),
+            audited.Select(e => e.List).Append(RatingMeanings).Order(StringComparer.Ordinal));
+
+        foreach ((string list, Guid id) in audited)
         {
             string url = $"{list}/{id}";
             JsonElement[] before = await HistoryAsync(layla, id);
@@ -184,7 +180,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             // Asking twice for the same is one change.
             foreach (HttpMethod method in new[] { HttpMethod.Put, HttpMethod.Put, HttpMethod.Delete, HttpMethod.Delete })
             {
-                await SchoolWorld.SendAsync(layla, method, $"{StandardSet}/{id}", null, HttpStatusCode.NoContent);
+                await SendAsync(layla, method, $"{StandardSet}/{id}", null, HttpStatusCode.NoContent);
             }
 
             JsonElement[] rows = await ItemsAsync(layla, $"/api/v1/audit?entity=StandardSetEntry&entityId={id}");
@@ -210,8 +206,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
         // As the screen sends it, without the numbers; the second time nothing changes.
         object text = new { nameAr = "نص جديد", nameEn = "New text" };
-        await SchoolWorld.SendAsync(layla, HttpMethod.Put, $"{RatingMeanings}/{Id(meaning)}", text, HttpStatusCode.OK);
-        await SchoolWorld.SendAsync(layla, HttpMethod.Put, $"{RatingMeanings}/{Id(meaning)}", text, HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Put, $"{RatingMeanings}/{Id(meaning)}", text, HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Put, $"{RatingMeanings}/{Id(meaning)}", text, HttpStatusCode.OK);
 
         JsonElement[] rows = await HistoryAsync(layla, Id(meaning));
         Assert.Equal(before + 1, rows.Length);
@@ -249,7 +245,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient layla = await LaylaAsync();
         World w = await CreateWorldAsync(layla);
-        await CreateUserAsync(ahmed, "omar", HeadSupervisor);
+        await CreateUserAsync(ahmed, "omar", "special_education_supervisor");
         using HttpClient omar = await SignInNewUserAsync("omar");
         await RenameAsync(omar, w, "Wrong");
 
@@ -273,21 +269,17 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     public async Task OnlyTheHeadSupervisor_ChangesTheStateOrTheMark()
     {
         await StarterSeedTests.SeedStarterAsync(Factory);
-        using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh);
-        await CreateUserAsync(ahmed, "coordinator", "academic_coordinator", Riyadh);
         using HttpClient layla = await LaylaAsync();
         using HttpClient admin = await AdminAsync();
-        using HttpClient sara = await SaraAsync();
-        using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
+        HttpClient[] readers = await ReadersAsync();
+        await CreateUserAsync(readers[0], "coordinator", "academic_coordinator", Riyadh);
         using HttpClient coordinator = await SignInNewUserAsync("coordinator", Riyadh);
-        using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
-        using HttpClient guardian = await GuardianAsync(ahmed);
+        using HttpClient guardian = await GuardianAsync();
 
         foreach (string list in Kinds)
         {
             Guid id = Id((await ItemsAsync(layla, list))[0]);
-            foreach (HttpClient client in new[] { admin, ahmed, sara, coordinator, huda, mohamed, guardian })
+            foreach (HttpClient client in (HttpClient[])[admin, .. readers, coordinator, guardian])
             {
                 foreach (string action in ActionsOf(list))
                 {
@@ -301,9 +293,9 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         }
 
         // The history is for the maintainer: a Supervisor and the care team do not open it.
-        foreach (HttpClient client in new[] { huda, mohamed, guardian })
+        foreach (HttpClient client in (HttpClient[])[.. readers[2..], guardian])
         {
-            await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/audit?entity=ReferenceDefinition", null, HttpStatusCode.Forbidden);
+            await SendAsync(client, HttpMethod.Get, "/api/v1/audit?entity=ReferenceDefinition", null, HttpStatusCode.Forbidden);
         }
     }
 
@@ -326,7 +318,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
             // An Age range nobody used is the one entry that is deleted.
             Assert.Equal(kind.Key == CatalogDefinitions.AgeRange, kind.HasDeleteRoute);
-            await SchoolWorld.SendAsync(layla, HttpMethod.Delete, url, null, kind.HasDeleteRoute ? HttpStatusCode.NotFound : HttpStatusCode.MethodNotAllowed);
+            await SendAsync(layla, HttpMethod.Delete, url, null, kind.HasDeleteRoute ? HttpStatusCode.NotFound : HttpStatusCode.MethodNotAllowed);
         }
     }
 
@@ -335,7 +327,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     {
         using HttpClient layla = await LaylaAsync();
         World w = await CreateWorldAsync(layla);
-        Guid unused = await CreateAsync(layla, Categories, Entry("UNUSED"));
+        Guid unused = await CreateAsync(layla, Categories, Named("UNUSED"));
 
         // The category is used by its diagnosis; the diagnosis and the other category by nothing.
         foreach ((string list, Guid id) in w.Entries.Append((Categories, unused)))
@@ -343,7 +335,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             foreach (string action in new[] { "deactivate", "activate" })
             {
                 await PostAsync(layla, $"{list}/{id}/{action}");
-                await SchoolWorld.SendAsync(layla, HttpMethod.Delete, $"{list}/{id}", null, HttpStatusCode.MethodNotAllowed);
+                await SendAsync(layla, HttpMethod.Delete, $"{list}/{id}", null, HttpStatusCode.MethodNotAllowed);
                 await GetAsync(layla, $"{list}/{id}");
             }
         }
@@ -354,7 +346,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     {
         using HttpClient layla = await LaylaAsync();
         World w = await CreateWorldAsync(layla);
-        using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
+        using HttpClient mohamed = await MohamedAsync();
 
         foreach ((string list, Guid id) in w.Entries)
         {
@@ -390,7 +382,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         World w = await CreateWorldAsync(layla);
         await PostAsync(layla, $"{Categories}/{w.Category}/deactivate");
 
-        await SchoolWorld.SendAsync(layla, HttpMethod.Post, Diagnoses,
+        await SendAsync(layla, HttpMethod.Post, Diagnoses,
             new { code = "NEW", nameAr = "جديد", nameEn = "New", parentId = w.Category }, HttpStatusCode.BadRequest);
         Assert.Empty(await LookupAsync(layla, Diagnoses));
 
@@ -418,7 +410,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         Assert.Contains(diagnosis, await LookupAsync(layla, Diagnoses));
 
         // Linked while it is not reviewed, and still not reviewed after.
-        Guid speech = await CreateAsync(layla, Specializations, Entry("SPEECH"));
+        Guid speech = await CreateAsync(layla, Specializations, Named("SPEECH"));
         JsonElement linked = await EditAsync(layla, $"{Categories}/{Id(category)}", "Linked", speech);
         Assert.Equal([speech], linked.GetProperty("links").GetProperty("requiredSpecializations").EnumerateArray().Select(Id));
         Assert.False(IsReviewed(linked));
@@ -431,7 +423,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     {
         using HttpClient layla = await LaylaAsync();
         World w = await CreateWorldAsync(layla);
-        using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
+        using HttpClient mohamed = await MohamedAsync();
 
         await RenameAsync(layla, w, "New wording");
         foreach ((string list, Guid id) in w.Entries)
@@ -446,12 +438,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     public async Task NoChange_NotifiesAnyone()
     {
         await StarterSeedTests.SeedStarterAsync(Factory);
-        using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh);
         using HttpClient layla = await LaylaAsync();
-        using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
-        using HttpClient sara = await SaraAsync();
-        using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
+        HttpClient[] readers = await ReadersAsync();
         const string messages = "select count(*) from shared.outbox_messages";
         long queued = await Factory.ScalarAsync<long>(messages);
 
@@ -469,7 +457,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
         Assert.Equal(queued, await Factory.ScalarAsync<long>(messages));
         await Factory.ProcessOutboxAsync();
-        foreach (HttpClient client in new[] { ahmed, layla, huda, sara, mohamed })
+        foreach (HttpClient client in readers.Append(layla))
         {
             Assert.Equal(0, (await GetAsync(client, "/api/v1/notifications/me")).GetProperty("page").GetProperty("totalCount").GetInt32());
         }
@@ -506,11 +494,11 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     /// the shared tests.</summary>
     private static readonly string[] Kinds =
         [Categories, Diagnoses, Disciplines, Domains, SkillAreas, SkillItems, RatingMeanings, Services, Accommodations, Tools,
-         $"{Catalog}/goals", $"{Catalog}/objectives", $"{Catalog}/session-forms", IepTemplates];
+         Goals, Objectives, SessionForms, Templates];
 
     /// <summary>The rating meanings are always active: the 0 to 10 scale has no missing part. So is the one seeded IEP
     /// template, the standard one.</summary>
-    private static bool HasState(string list) => list is not (RatingMeanings or IepTemplates);
+    private static bool HasState(string list) => list is not (RatingMeanings or Templates);
 
     private static string[] ActionsOf(string list) => list == RatingMeanings ? ["review"] : ["deactivate", "activate", "review"];
 
@@ -527,7 +515,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     private static async Task<JsonElement> EditAsync(HttpClient client, string url, string nameEn, params Guid[] requiredSpecializations)
     {
         JsonElement entry = await GetAsync(client, url);
-        return await SchoolWorld.SendAsync(client, HttpMethod.Put, url, new
+        return await SendAsync(client, HttpMethod.Put, url, new
         {
             nameAr = entry.GetProperty("nameAr").GetString(),
             nameEn,
@@ -549,29 +537,29 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
     }
 
     /// <summary>One saved entry of every kind that is made by hand: a category and a diagnosis under it, both requiring the
-    /// one specialization and linked to an entry of every other kind, and a skill item with its discipline, domain and skill
-    /// area. The checklist has no items: its own tests cover those.</summary>
+    /// one specialization and linked to an entry of every other kind, a skill item with its discipline, domain and skill area,
+    /// and an objective for it with its goal. The checklist has no items: its own tests cover those.</summary>
     private sealed record World(
         Guid Specialization, Guid Category, Guid Diagnosis, Guid Discipline, Guid Domain, Guid SkillArea, Guid SkillItem,
-        Guid Service, Guid Accommodation, Guid Tool, Guid Checklist)
+        Guid Service, Guid Accommodation, Guid Tool, Guid Checklist, Guid Goal, Guid Objective)
     {
         public (string List, Guid Id)[] Entries =>
         [
             (Categories, Category), (Diagnoses, Diagnosis), (Disciplines, Discipline), (Domains, Domain), (SkillAreas, SkillArea), (SkillItems, SkillItem),
-            (Services, Service), (Accommodations, Accommodation), (Tools, Tool), (Checklists, Checklist),
+            (Services, Service), (Accommodations, Accommodation), (Tools, Tool), (Checklists, Checklist), (Goals, Goal), (Objectives, Objective),
         ];
     }
 
     private static async Task<World> CreateWorldAsync(HttpClient layla)
     {
-        Guid specialization = await CreateAsync(layla, Specializations, Entry("SPEECH"));
-        Guid discipline = await CreateAsync(layla, Disciplines, Entry("DISC"));
+        Guid specialization = await CreateAsync(layla, Specializations, Named("SPEECH"));
+        Guid discipline = await CreateAsync(layla, Disciplines, Named("DISC"));
         Guid service = await CreateAsync(layla, Services,
             new { code = "SERVICE", nameAr = "خدمة", nameEn = "Service", attributes = new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 } });
         Guid accommodation = await CreateAsync(layla, Accommodations,
             new { code = "ACCOM", nameAr = "تسهيل", nameEn = "Accommodation", attributes = new { type = "Tests" } });
         Guid tool = await CreateAsync(layla, Tools, new { code = "TOOL", nameAr = "اختبار", nameEn = "Test", attributes = new { discipline } });
-        Guid domain = await CreateAsync(layla, Domains, Entry("DOM"));
+        Guid domain = await CreateAsync(layla, Domains, Named("DOM"));
         Guid area = await CreateAsync(layla, SkillAreas, new { code = "AREA", nameAr = "مجال", nameEn = "Area", parentId = domain });
         Guid item = await CreateAsync(layla, SkillItems,
             new { code = "ITEM", nameAr = "مهارة", nameEn = "Skill", parentId = area, attributes = new { type = "Rating", discipline } });
@@ -587,10 +575,12 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             code = "CHECK", nameAr = "قائمة", nameEn = "Checklist",
             attributes = new { discipline, masteryRule = new { percent = 80, sessions = 3, consecutive = true } },
         });
-        return new(specialization, category, diagnosis, discipline, domain, area, item, service, accommodation, tool, checklist);
+        Guid goal = await CreateAsync(layla, Goals, Named("GOAL", parentId: domain));
+        Guid objective = await CreateAsync(layla, Objectives, Named("OBJECTIVE", parentId: goal,
+            attributes: new { condition = new { ar = "في الفصل", en = "In class" }, criterion = new { ar = "8 من 10", en = "8 of 10" } },
+            links: new { skillItems = new[] { item } }));
+        return new(specialization, category, diagnosis, discipline, domain, area, item, service, accommodation, tool, checklist, goal, objective);
     }
-
-    private static object Entry(string code) => new { code, nameAr = $"مدخل {code}", nameEn = $"Entry {code}" };
 
     private static object Diagnosis(Guid category, string name, object? links = null) => new
     {
@@ -599,19 +589,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         links,
     };
 
-    private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
-
-    private static async Task<Guid> CreateAsync(HttpClient client, string url, object body) =>
-        Id(await SchoolWorld.SendAsync(client, HttpMethod.Post, url, body, HttpStatusCode.Created));
-
-    private static Task<JsonElement> GetAsync(HttpClient client, string url) =>
-        SchoolWorld.SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);
-
     private static Task<JsonElement> PostAsync(HttpClient client, string url, HttpStatusCode expected = HttpStatusCode.OK) =>
-        SchoolWorld.SendAsync(client, HttpMethod.Post, url, null, expected);
-
-    private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
-        [.. (await GetAsync(client, $"{url}{(url.Contains('?', StringComparison.Ordinal) ? '&' : '?')}pageSize=100")).GetProperty("items").EnumerateArray()];
+        SendAsync(client, HttpMethod.Post, url, null, expected);
 
     private static async Task<int> CountAsync(HttpClient client, string url) => (await GetAsync(client, url)).GetProperty("totalCount").GetInt32();
 
@@ -619,25 +598,4 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
         (await ItemsAsync(client, list)).Single(i => Id(i) == id);
 
     private static async Task<Guid[]> IdsAsync(HttpClient client, string url) => [.. (await ItemsAsync(client, url)).Select(Id)];
-
-    private async Task<HttpClient> LaylaAsync()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
-        return await SignInNewUserAsync("layla");
-    }
-
-    private async Task<HttpClient> GuardianAsync(HttpClient ahmed)
-    {
-        const string idNumber = "1700000081";
-        await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), idNumber);
-        string token = await Factory.Emails.WaitForTokenAsync($"g{idNumber}@parents.test");
-        HttpClient guardian = Factory.CreateClient();
-        await SchoolWorld.SendAsync(guardian, HttpMethod.Post, "/api/v1/identity/auth/reset-password",
-            new { token, newPassword = NewPassword }, HttpStatusCode.NoContent);
-        JsonElement login = await SchoolWorld.SendAsync(guardian, HttpMethod.Post, "/api/v1/identity/auth/login/phone",
-            new { phone = "0580000081", password = NewPassword }, HttpStatusCode.OK);
-        guardian.DefaultRequestHeaders.Authorization = new("Bearer", login.GetProperty("accessToken").GetString());
-        return guardian;
-    }
 }

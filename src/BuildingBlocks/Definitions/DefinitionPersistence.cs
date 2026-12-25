@@ -67,12 +67,21 @@ public static class DefinitionModelConfiguration
     }
 }
 
+/// <summary>All it takes of a definition to tell its effective status.</summary>
+/// <param name="IsActive">Its own state.</param>
+public readonly record struct DefinitionState(Guid Id, Guid? ParentId, bool IsActive);
+
 /// <summary>Effective status (FR-DEF-03): inactive when the definition or any ancestor is.</summary>
 public static class EffectiveStatus
 {
     /// <summary>For each row, whether it and all its ancestors are active. Loads ancestors level by level.</summary>
+    public static Task<IReadOnlyDictionary<Guid, bool>> ComputeAsync(
+        IQueryable<ReferenceDefinition> all, IReadOnlyCollection<ReferenceDefinition> rows, CancellationToken ct) =>
+        ComputeAsync(all, [.. rows.Select(r => new DefinitionState(r.Id, r.ParentId, r.IsActive))], ct);
+
+    /// <summary>The same for rows that were read without their content.</summary>
     public static async Task<IReadOnlyDictionary<Guid, bool>> ComputeAsync(
-        IQueryable<ReferenceDefinition> all, IReadOnlyCollection<ReferenceDefinition> rows, CancellationToken ct)
+        IQueryable<ReferenceDefinition> all, IReadOnlyCollection<DefinitionState> rows, CancellationToken ct)
     {
         Dictionary<Guid, (Guid? ParentId, bool Active)> known = rows.ToDictionary(r => r.Id, r => (r.ParentId, r.IsActive));
         HashSet<Guid> pending = [.. rows.Where(r => r.ParentId is { } p && !known.ContainsKey(p)).Select(r => r.ParentId!.Value)];
@@ -93,7 +102,7 @@ public static class EffectiveStatus
         }
 
         Dictionary<Guid, bool> result = [];
-        foreach (ReferenceDefinition row in rows)
+        foreach (DefinitionState row in rows)
         {
             bool active = true;
             Guid? current = row.Id;

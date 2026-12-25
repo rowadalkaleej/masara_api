@@ -2,13 +2,12 @@ using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
-using BuildingBlocks.Web.Results;
 using Catalog.Contracts;
 using Catalog.Contracts.MedicalLinks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
+using static Catalog.Infrastructure.Endpoints.EndpointResults;
 
 namespace Catalog.Infrastructure.Endpoints;
 
@@ -35,6 +34,4 @@ internal sealed class MedicalLinkEndpoints : IEndpoint
                 .RequirePermission(spec.ManagePermission).WithName($"Catalog.{spec.Segment}.RemoveLink");
         }
     }
-
-    private static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
 }

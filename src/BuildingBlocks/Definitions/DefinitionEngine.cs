@@ -235,25 +235,22 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return UnknownType;
         }
 
-        Result<ReferenceDefinition> created = await AddAsync(spec, input, origin, null, ct);
-        return created.IsSuccess ? await DetailsAsync(spec, created.Value!, ct) : created.Error;
-    }
-
-    /// <summary>Creates one of many loaded definitions, with the checks of any other, and answers its id only. The caller
-    /// saves the batch.</summary>
-    public async Task<Result<Guid>> CreateAsync(string type, DefinitionInput input, DefinitionBatch batch, CancellationToken ct)
-    {
-        if (catalog.Registry.ByKey(type) is not { } spec)
+        Result<ReferenceDefinition> created = await AddAsync(spec, input, new DefinitionBatch(origin), ct);
+        if (created.IsFailure)
         {
-            return UnknownType;
+            return created.Error;
         }
 
-        Result<ReferenceDefinition> created = await AddAsync(spec, input, DefinitionOrigin.Loaded, batch, ct);
-        return created.IsSuccess ? created.Value!.Id : created.Error;
+        await db.SaveChangesAsync(ct);
+        return await DetailsAsync(spec, created.Value!, ct);
     }
 
-    private async Task<Result<ReferenceDefinition>> AddAsync(
-        DefinitionTypeSpec spec, DefinitionInput input, DefinitionOrigin origin, DefinitionBatch? batch, CancellationToken ct)
+    /// <summary>Creates one of many definitions, with the checks of any other, and answers its id only. The caller saves the
+    /// batch.</summary>
+    public async Task<Result<Guid>> CreateAsync(string type, DefinitionInput input, DefinitionBatch batch, CancellationToken ct) =>
+        catalog.Registry.ByKey(type) is { } spec ? IdOf(await AddAsync(spec, input, batch, ct)) : UnknownType;
+
+    private async Task<Result<ReferenceDefinition>> AddAsync(DefinitionTypeSpec spec, DefinitionInput input, DefinitionBatch batch, CancellationToken ct)
     {
         List<FieldError> errors = [];
         string code = ReferenceDefinition.NormalizeCode(input.Code ?? string.Empty);
@@ -269,22 +266,17 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return new ValidationError(errors);
         }
 
-        if (batch is not null && !batch.Codes.ContainsKey(spec.Key))
+        if (!batch.Codes.TryGetValue(spec.Key, out HashSet<string>? codes))
         {
-            batch.Codes[spec.Key] = [.. await All.Where(d => d.Type == spec.Key).Select(d => d.Code).ToListAsync(ct)];
+            batch.Codes[spec.Key] = codes = [.. await All.Where(d => d.Type == spec.Key).Select(d => d.Code).ToListAsync(ct)];
         }
 
-        if (batch?.Codes[spec.Key].Contains(code) ?? await All.AnyAsync(d => d.Type == spec.Key && d.Code == code, ct))
+        if (codes.Contains(code))
         {
             return Error.Conflict($"{spec.ErrorPrefix}.code_taken", "Another definition of this type already uses this code.");
         }
 
-        if (spec.HasUniqueNames && batch?.HasName(spec.Key, input.ParentId, prepared.NameAr, prepared.NameEn) == true)
-        {
-            return NameTaken(spec);
-        }
-
-        if (await NameTakenAsync(spec, null, input.ParentId, prepared.NameAr, prepared.NameEn, ct) is { } nameError)
+        if (await NameTakenAsync(spec, null, input.ParentId, prepared, batch, ct) is { } nameError)
         {
             return nameError;
         }
@@ -294,39 +286,24 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return ruleError;
         }
 
-        int sequence = batch?.LastSequences.TryGetValue((spec.Key, input.ParentId), out int last) == true
+        int sequence = batch.LastSequences.TryGetValue((spec.Key, input.ParentId), out int last)
             ? last + 1
             : await NextSequenceAsync(spec, input.ParentId, ct);
         var definition = ReferenceDefinition.CreateWithId(id, spec.Key, code, input.ParentId, sequence, clock.GetUtcNow(), currentUser.UserId);
         definition.SetContent(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn, DefinitionAttributes.Serialize(prepared.Attributes.Values));
-        if (spec.ReviewsImportsOnly && origin == DefinitionOrigin.ByHand)
+        if (spec.ReviewsImportsOnly && batch.Origin == DefinitionOrigin.ByHand)
         {
             definition.MarkReviewed(currentUser.UserId, clock.GetUtcNow());
         }
 
         db.Add(definition);
-
-        if (batch is null || prepared.Links.Keys.Any(k => spec.Link(k)!.IsInverse))
-        {
-            await ApplyLinksAsync(spec, definition, prepared, ct);
-        }
-        else
-        {
-            AddLinks(spec, definition, prepared);
-        }
-
+        await ApplyLinksAsync(spec, definition, prepared, ct);
         if (spec.Revisioned)
         {
             db.Add(DefinitionRevision.Create(definition.Id, 1, RevisionContent(definition), input.ChangeNote, clock.GetUtcNow(), currentUser.UserId));
         }
 
-        if (batch is not null)
-        {
-            batch.Add(definition);
-            return definition;
-        }
-
-        await db.SaveChangesAsync(ct);
+        batch.Added(definition);
         return definition;
     }
 
@@ -341,7 +318,20 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return UnknownType;
         }
 
-        if (await All.FirstOrDefaultAsync(d => d.Id == id && d.Type == spec.Key, ct) is not { } definition)
+        Result<ReferenceDefinition> changed = await ChangeAsync(spec, id, input, expectedVersion, new DefinitionBatch(origin), ct);
+        return changed.IsSuccess ? await DetailsAsync(spec, changed.Value!, ct) : changed.Error;
+    }
+
+    /// <summary>Changes one of many definitions, with the checks of any other, and answers its id only. It saves the batch up
+    /// to and with this change.</summary>
+    public async Task<Result<Guid>> UpdateAsync(string type, Guid id, DefinitionInput input, DefinitionBatch batch, CancellationToken ct) =>
+        catalog.Registry.ByKey(type) is { } spec ? IdOf(await ChangeAsync(spec, id, input, null, batch, ct)) : UnknownType;
+
+    private async Task<Result<ReferenceDefinition>> ChangeAsync(
+        DefinitionTypeSpec spec, Guid id, DefinitionInput input, uint? expectedVersion, DefinitionBatch batch, CancellationToken ct)
+    {
+        await SaveNewAsync(batch, ct);
+        if (await FindAsync(spec, id, ct) is not { } definition)
         {
             return NotFound(spec);
         }
@@ -357,35 +347,35 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             errors.Add(new FieldError("code", $"{spec.ErrorPrefix}.code_immutable", "The code cannot be changed."));
         }
 
-        Prepared? prepared = await PrepareAsync(spec, definition, id, input, null, errors, ct);
+        Prepared? prepared = await PrepareAsync(spec, definition, id, input, batch, errors, ct);
         if (errors.Count > 0 || prepared is null)
         {
             return new ValidationError(errors);
         }
 
-        if (await NameTakenAsync(spec, id, input.ParentId, prepared.NameAr, prepared.NameEn, ct) is { } nameError)
+        if (await NameTakenAsync(spec, id, input.ParentId, prepared, batch, ct) is { } nameError)
         {
             return nameError;
         }
 
-        if (await RunRulesAsync(spec, definition, id, input.ParentId, prepared, null, ct) is { } ruleError)
+        if (await RunRulesAsync(spec, definition, id, input.ParentId, prepared, batch, ct) is { } ruleError)
         {
             return ruleError;
         }
 
-        bool moved = definition.ParentId != input.ParentId;
+        Guid? formerParent = definition.ParentId;
+        bool moved = formerParent != input.ParentId;
         if (moved)
         {
-            Guid? oldParent = definition.ParentId;
             definition.MoveTo(input.ParentId, await NextSequenceAsync(spec, input.ParentId, ct));
-            await RenumberAsync(spec, oldParent, definition.Id, ct);
+            await RenumberAsync(spec, formerParent, definition.Id, ct);
         }
 
         bool contentChanged = definition.SetContent(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn,
             DefinitionAttributes.Serialize(prepared.Attributes.Values));
         bool linksChanged = await ApplyLinksAsync(spec, definition, prepared, ct);
 
-        if (origin == DefinitionOrigin.Loaded)
+        if (batch.Origin == DefinitionOrigin.Loaded)
         {
             definition.ClearReview();
         }
@@ -401,7 +391,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         }
 
         await db.SaveChangesAsync(ct);
-        return await DetailsAsync(spec, definition, ct);
+        batch.Changed(definition, formerParent, moved && HasChildren(spec));
+        return definition;
     }
 
     public async Task<Result<DefinitionDetails>> SetStatusAsync(string type, Guid id, bool active, CancellationToken ct)
@@ -411,7 +402,19 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return UnknownType;
         }
 
-        if (await All.FirstOrDefaultAsync(d => d.Id == id && d.Type == spec.Key, ct) is not { } definition)
+        Result<ReferenceDefinition> changed = await ChangeStatusAsync(spec, id, active, new DefinitionBatch(DefinitionOrigin.ByHand), ct);
+        return changed.IsSuccess ? await DetailsAsync(spec, changed.Value!, ct) : changed.Error;
+    }
+
+    /// <summary>Changes the state of one of many definitions, and answers its id only. It saves the batch up to and with this
+    /// change.</summary>
+    public async Task<Result<Guid>> SetStatusAsync(string type, Guid id, bool active, DefinitionBatch batch, CancellationToken ct) =>
+        catalog.Registry.ByKey(type) is { } spec ? IdOf(await ChangeStatusAsync(spec, id, active, batch, ct)) : UnknownType;
+
+    private async Task<Result<ReferenceDefinition>> ChangeStatusAsync(DefinitionTypeSpec spec, Guid id, bool active, DefinitionBatch batch, CancellationToken ct)
+    {
+        await SaveNewAsync(batch, ct);
+        if (await FindAsync(spec, id, ct) is not { } definition)
         {
             return NotFound(spec);
         }
@@ -419,7 +422,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         DefinitionStatus status = active ? DefinitionStatus.Active : DefinitionStatus.Inactive;
         if (definition.Status != status)
         {
-            foreach (IDefinitionRule rule in rules.Where(r => string.Equals(r.Type, spec.Key, StringComparison.Ordinal)))
+            foreach (IDefinitionRule rule in RulesOf(spec))
             {
                 if (await rule.CheckStatusAsync(definition, active, ct) is { } error)
                 {
@@ -429,9 +432,10 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
 
             definition.SetStatus(status);
             await db.SaveChangesAsync(ct);
+            batch.Changed(definition, definition.ParentId, HasChildren(spec));
         }
 
-        return await DetailsAsync(spec, definition, ct);
+        return definition;
     }
 
     public async Task<Result<DefinitionDetails>> ReviewAsync(string type, Guid id, CancellationToken ct)
@@ -528,11 +532,32 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         string NameEn,
         NormalizedAttributes Attributes,
         IReadOnlyDictionary<string, IReadOnlyList<Guid>> Links,
-        IReadOnlyDictionary<string, IReadOnlyList<Guid>> AllLinks);
+        IReadOnlyDictionary<string, IReadOnlyList<Guid>> AllLinks,
+        IReadOnlyList<DefinitionLink> Rows);
 
     private static readonly Error UnknownType = Error.NotFound("common.not_found", "The requested resource was not found.");
 
     private static Error NotFound(DefinitionTypeSpec spec) => Error.NotFound($"{spec.ErrorPrefix}.not_found", "The definition was not found.");
+
+    private static Result<Guid> IdOf(Result<ReferenceDefinition> written) => written.IsSuccess ? written.Value!.Id : written.Error;
+
+    /// <summary>To change it. One that is tracked already is not read again.</summary>
+    private async Task<ReferenceDefinition?> FindAsync(DefinitionTypeSpec spec, Guid id, CancellationToken ct) =>
+        await db.FindAsync<ReferenceDefinition>([id], ct) is { } found && found.Type == spec.Key ? found : null;
+
+    /// <summary>Before a change, so that it is checked against the new definitions of its batch too.</summary>
+    private async Task SaveNewAsync(DefinitionBatch batch, CancellationToken ct)
+    {
+        if (batch.HasNew)
+        {
+            await db.SaveChangesAsync(ct);
+            batch.Saved();
+        }
+    }
+
+    private bool HasChildren(DefinitionTypeSpec spec) => catalog.Registry.All.Any(t => t.ParentTypes.Contains(spec.Key, StringComparer.Ordinal));
+
+    private IEnumerable<IDefinitionRule> RulesOf(DefinitionTypeSpec spec) => rules.Where(r => string.Equals(r.Type, spec.Key, StringComparison.Ordinal));
 
     [GeneratedRegex("^[A-Z0-9_-]{2,30}$")]
     private static partial Regex CodePattern();
@@ -540,9 +565,9 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     /// <summary>Common field checks, parent, attributes and links. Adds field errors; returns null when the input
     /// cannot be prepared at all.</summary>
     private async Task<Prepared?> PrepareAsync(
-        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, DefinitionInput input, DefinitionBatch? batch, List<FieldError> errors, CancellationToken ct)
+        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, DefinitionInput input, DefinitionBatch batch, List<FieldError> errors, CancellationToken ct)
     {
-        IDefinitionDirectory known = DirectoryOf(batch);
+        DefinitionBatch.Directory known = new(batch, directory);
         string nameAr = (input.NameAr ?? string.Empty).Trim();
         string nameEn = (input.NameEn ?? string.Empty).Trim();
         CheckText(errors, "nameAr", nameAr, ReferenceDefinition.NameMaxLength, required: true);
@@ -554,22 +579,15 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             errors.Add(new FieldError("changeNote", "validation.too_long", "At most 500 characters."));
         }
 
-        if (batch?.ParentErrors.TryGetValue((spec.Key, input.ParentId), out IReadOnlyList<FieldError>? parentErrors) != true)
-        {
-            List<FieldError> found = [];
-            await CheckParentAsync(spec, existing, id, input.ParentId, found, ct);
-            parentErrors = found;
-            batch?.ParentErrors.Add((spec.Key, input.ParentId), found);
-        }
-
-        errors.AddRange(parentErrors!);
+        errors.AddRange(await ParentErrorsAsync(spec, existing, id, input.ParentId, batch, ct));
 
         JsonObject? previous = existing is null ? null : DefinitionAttributes.Parse(existing.Attributes);
         NormalizedAttributes attributes = await DefinitionAttributes.NormalizeAsync(spec, input.Attributes, previous, known, ct);
         errors.AddRange(attributes.Errors);
 
         Dictionary<string, IReadOnlyList<Guid>> links = new(StringComparer.Ordinal);
-        Dictionary<string, IReadOnlyList<Guid>> current = existing is null ? [] : await CurrentLinksAsync(spec, existing.Id, ct);
+        List<DefinitionLink> rows = existing is null ? [] : await LinkRows(spec, existing.Id).ToListAsync(ct);
+        Dictionary<string, IReadOnlyList<Guid>> current = existing is null ? [] : LinkSets(spec, existing.Id, rows);
         foreach ((string name, IReadOnlyList<Guid> targets) in input.Links ?? new Dictionary<string, IReadOnlyList<Guid>>())
         {
             if (spec.Link(name) is not { } link)
@@ -614,10 +632,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             all[name] = targets;
         }
 
-        return new Prepared(nameAr, nameEn, attributes, links, all);
+        return new Prepared(nameAr, nameEn, attributes, links, all, rows);
     }
-
-    private IDefinitionDirectory DirectoryOf(DefinitionBatch? batch) => batch is null ? directory : new DefinitionBatch.Directory(batch, directory);
 
     /// <summary>A content change needs a new review, except on types where only seeded and loaded entries are reviewed.</summary>
     private void ClearReviewAfterEdit(ReferenceDefinition definition)
@@ -638,6 +654,32 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         {
             errors.Add(new FieldError(field, "validation.too_long", string.Create(CultureInfo.InvariantCulture, $"At most {max} characters.")));
         }
+    }
+
+    private async Task<IReadOnlyList<FieldError>> ParentErrorsAsync(
+        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, DefinitionBatch batch, CancellationToken ct)
+    {
+        // One that stays under its parent was checked when it came there.
+        if (existing is not null && parentId is not null && existing.ParentId == parentId)
+        {
+            return [];
+        }
+
+        // The answer is the same for every definition of the type, unless they are under each other.
+        bool shared = existing is null || !spec.ParentTypes.Contains(spec.Key, StringComparer.Ordinal);
+        if (shared && batch.ParentErrors.TryGetValue((spec.Key, parentId), out IReadOnlyList<FieldError>? known))
+        {
+            return known;
+        }
+
+        List<FieldError> found = [];
+        await CheckParentAsync(spec, existing, id, parentId, found, ct);
+        if (shared)
+        {
+            batch.ParentErrors[(spec.Key, parentId)] = found;
+        }
+
+        return found;
     }
 
     private async Task CheckParentAsync(DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, List<FieldError> errors, CancellationToken ct)
@@ -665,24 +707,21 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return;
         }
 
-        if (existing is not null && (pid == id || (await EffectiveStatus.DescendantsAsync(All, id, ct)).Contains(pid)))
+        bool nested = parent.Type == spec.Key;
+        if (existing is not null && nested && (pid == id || (await EffectiveStatus.DescendantsAsync(All, id, ct)).Contains(pid)))
         {
             errors.Add(new FieldError("parentId", $"{spec.ErrorPrefix}.parent_invalid", "A definition cannot be moved below itself."));
             return;
         }
 
-        if (existing?.ParentId != pid)
+        if (!(await EffectiveStatus.ComputeAsync(All, [parent], ct))[parent.Id])
         {
-            IReadOnlyDictionary<Guid, bool> effective = await EffectiveStatus.ComputeAsync(All, [parent], ct);
-            if (!effective[parent.Id])
-            {
-                errors.Add(new FieldError("parentId", $"{spec.ErrorPrefix}.parent_inactive", "The parent is inactive."));
-                return;
-            }
+            errors.Add(new FieldError("parentId", $"{spec.ErrorPrefix}.parent_inactive", "The parent is inactive."));
+            return;
         }
 
         // Depth of this type's own chain: the parent's same-type ancestors + the parent + this one + this one's subtree.
-        if (parent.Type == spec.Key)
+        if (nested)
         {
             int depth = 2;
             Guid? up = parent.ParentId;
@@ -724,30 +763,31 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         return height;
     }
 
-    private async Task<Error?> NameTakenAsync(DefinitionTypeSpec spec, Guid? id, Guid? parentId, string nameAr, string nameEn, CancellationToken ct)
+    private async Task<Error?> NameTakenAsync(DefinitionTypeSpec spec, Guid? id, Guid? parentId, Prepared prepared, DefinitionBatch batch, CancellationToken ct)
     {
         if (!spec.HasUniqueNames)
         {
             return null;
         }
 
-        string ar = EscapeLike(nameAr);
-        string en = EscapeLike(nameEn);
-        bool taken = await All.AnyAsync(d => d.Type == spec.Key && d.ParentId == parentId && d.Id != id
-            && (EF.Functions.ILike(d.NameAr, ar) || EF.Functions.ILike(d.NameEn, en)), ct);
-        return taken ? NameTaken(spec) : null;
+        string ar = EscapeLike(prepared.NameAr);
+        string en = EscapeLike(prepared.NameEn);
+        bool taken = batch.HasName(spec.Key, parentId, prepared.NameAr, prepared.NameEn)
+            || await All.AnyAsync(d => d.Type == spec.Key && d.ParentId == parentId && d.Id != id
+                && (EF.Functions.ILike(d.NameAr, ar) || EF.Functions.ILike(d.NameEn, en)), ct);
+        return taken ? Error.Conflict($"{spec.ErrorPrefix}.name_taken", "Another definition here already has this name.") : null;
     }
 
-    private static Error NameTaken(DefinitionTypeSpec spec) => Error.Conflict($"{spec.ErrorPrefix}.name_taken", "Another definition here already has this name.");
-
+    /// <summary>Asks every rule of the type, and carries out what they bring with the change only when none refuses it.</summary>
     private async Task<Error?> RunRulesAsync(
-        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, Prepared prepared, DefinitionBatch? batch, CancellationToken ct)
+        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, Prepared prepared, DefinitionBatch batch, CancellationToken ct)
     {
+        DefinitionRuleContext context = new(
+            spec, existing, id, parentId, prepared.Attributes.Values, prepared.AllLinks, new DefinitionBatch.Directory(batch, directory));
         List<FieldError> errors = [];
-        foreach (IDefinitionRule rule in rules.Where(r => string.Equals(r.Type, spec.Key, StringComparison.Ordinal)))
+        foreach (IDefinitionRule rule in RulesOf(spec))
         {
-            DefinitionRuleResult result = await rule.ValidateAsync(
-                new DefinitionRuleContext(spec, existing, id, parentId, prepared.Attributes.Values, prepared.AllLinks, DirectoryOf(batch)), ct);
+            DefinitionRuleResult result = await rule.ValidateAsync(context, ct);
             if (result.Error is { } error)
             {
                 return error;
@@ -756,7 +796,17 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             errors.AddRange(result.FieldErrors);
         }
 
-        return errors.Count > 0 ? new ValidationError(errors) : null;
+        if (errors.Count > 0)
+        {
+            return new ValidationError(errors);
+        }
+
+        foreach (IDefinitionRule rule in RulesOf(spec))
+        {
+            await rule.ApplyAsync(context, ct);
+        }
+
+        return null;
     }
 
     private async Task<int> NextSequenceAsync(DefinitionTypeSpec spec, Guid? parentId, CancellationToken ct) =>
@@ -780,36 +830,17 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         }
     }
 
-    /// <summary>Current link sets of a definition: owned sets from its own rows, inverse sets from the owners' rows.</summary>
-    private async Task<Dictionary<string, IReadOnlyList<Guid>>> CurrentLinksAsync(DefinitionTypeSpec spec, Guid id, CancellationToken ct)
+    /// <summary>The rows of a definition's link sets: its own, and for its inverse sets the owners'.</summary>
+    private IQueryable<DefinitionLink> LinkRows(DefinitionTypeSpec spec, Guid id)
     {
-        List<DefinitionLink> owned = await db.Set<DefinitionLink>().AsNoTracking().Where(l => l.SourceId == id).ToListAsync(ct);
-        List<DefinitionLink> incoming = await db.Set<DefinitionLink>().AsNoTracking().Where(l => l.TargetId == id).ToListAsync(ct);
-        Dictionary<string, IReadOnlyList<Guid>> result = new(StringComparer.Ordinal);
-        foreach (LinkSpec link in spec.Links)
-        {
-            result[link.Name] = link.InverseOf is { } inverse
-                ? [.. incoming.Where(l => l.SourceType == inverse.SourceType && l.Name == inverse.Name).Select(l => l.SourceId).Order()]
-                : [.. owned.Where(l => l.Name == link.Name).Select(l => l.TargetId).Order()];
-        }
-
-        return result;
+        string[] inverse = [.. spec.Links.Select(l => l.InverseOf?.Name).OfType<string>()];
+        return db.Set<DefinitionLink>().Where(l => l.SourceId == id || l.TargetId == id && inverse.Contains(l.Name));
     }
 
-    /// <summary>The own links and the reference-attribute index rows of a new definition, saved with it.</summary>
-    private void AddLinks(DefinitionTypeSpec spec, ReferenceDefinition definition, Prepared prepared)
-    {
-        JsonObject mirror = [];
-        foreach ((string name, IReadOnlyList<Guid> targets) in prepared.Links.Where(l => l.Value.Count > 0).OrderBy(l => l.Key, StringComparer.Ordinal))
-        {
-            db.AddRange(targets.Select(t => DefinitionLink.Create(definition.Id, spec.Key, name, t, spec.Link(name)!.TargetType)));
-            mirror[name] = MirrorOf(targets);
-        }
-
-        db.AddRange(prepared.Attributes.References.Select(r =>
-            DefinitionLink.Create(definition.Id, spec.Key, DefinitionLinks.AttributePrefix + r.Key, r.Value, spec.Attribute(r.Key)!.TargetType!)));
-        definition.SetLinks(mirror.ToJsonString());
-    }
+    private static Dictionary<string, IReadOnlyList<Guid>> LinkSets(DefinitionTypeSpec spec, Guid id, IReadOnlyList<DefinitionLink> rows) =>
+        spec.Links.ToDictionary(link => link.Name, IReadOnlyList<Guid> (link) => link.InverseOf is { } inverse
+            ? [.. rows.Where(l => l.TargetId == id && l.SourceType == inverse.SourceType && l.Name == inverse.Name).Select(l => l.SourceId).Order()]
+            : [.. rows.Where(l => l.SourceId == id && l.Name == link.Name).Select(l => l.TargetId).Order()], StringComparer.Ordinal);
 
     /// <summary>Reads the link sets shown in the type's list for a page of rows, each set by code.</summary>
     private async Task<Func<Guid, IReadOnlyDictionary<string, IReadOnlyList<DefinitionSummary>>>> ListedLinksAsync(
@@ -829,7 +860,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     private async Task<bool> ApplyLinksAsync(DefinitionTypeSpec spec, ReferenceDefinition definition, Prepared prepared, CancellationToken ct)
     {
         DbSet<DefinitionLink> set = db.Set<DefinitionLink>();
-        List<DefinitionLink> owned = await set.Where(l => l.SourceId == definition.Id).ToListAsync(ct);
+        List<DefinitionLink> owned = [.. prepared.Rows.Where(l => l.SourceId == definition.Id)];
         bool changed = false;
 
         foreach ((string name, IReadOnlyList<Guid> targets) in prepared.Links)
@@ -837,7 +868,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             LinkSpec link = spec.Link(name)!;
             if (link.InverseOf is { } inverse)
             {
-                List<DefinitionLink> incoming = await set.Where(l => l.TargetId == definition.Id && l.SourceType == inverse.SourceType && l.Name == inverse.Name).ToListAsync(ct);
+                DefinitionLink[] incoming =
+                    [.. prepared.Rows.Where(l => l.TargetId == definition.Id && l.SourceType == inverse.SourceType && l.Name == inverse.Name)];
                 HashSet<Guid> wanted = [.. targets];
                 List<Guid> touched = [];
                 foreach (DefinitionLink row in incoming.Where(r => !wanted.Contains(r.SourceId)))
@@ -858,7 +890,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
                     await db.SaveChangesAsync(ct);
                     foreach (ReferenceDefinition owner in await All.Where(d => touched.Contains(d.Id)).ToListAsync(ct))
                     {
-                        if (owner.SetLinks(await MirrorAsync(owner.Id, ct)))
+                        List<DefinitionLink> links = await set.AsNoTracking().Where(l => l.SourceId == owner.Id).ToListAsync(ct);
+                        if (owner.SetLinks(MirrorOf(links)))
                         {
                             ClearReviewAfterEdit(owner);
                         }
@@ -873,12 +906,15 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             foreach (DefinitionLink row in existing.Where(r => !keep.Contains(r.TargetId)))
             {
                 set.Remove(row);
+                owned.Remove(row);
                 changed = true;
             }
 
             foreach (Guid target in keep.Where(t => existing.All(r => r.TargetId != t)))
             {
-                set.Add(DefinitionLink.Create(definition.Id, spec.Key, name, target, link.TargetType));
+                var row = DefinitionLink.Create(definition.Id, spec.Key, name, target, link.TargetType);
+                set.Add(row);
+                owned.Add(row);
                 changed = true;
             }
         }
@@ -902,28 +938,24 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
 
         if (prepared.Links.Keys.Any(k => !spec.Link(k)!.IsInverse))
         {
-            await db.SaveChangesAsync(ct);
-            changed |= definition.SetLinks(await MirrorAsync(definition.Id, ct));
+            changed |= definition.SetLinks(MirrorOf(owned));
         }
 
         return changed;
     }
 
     /// <summary>The audited JSON mirror of a definition's owned link sets: <c>{ "domains": [ids…] }</c>, sorted.</summary>
-    private async Task<string> MirrorAsync(Guid id, CancellationToken ct)
+    private static string MirrorOf(IEnumerable<DefinitionLink> owned)
     {
-        List<DefinitionLink> rows = await db.Set<DefinitionLink>().AsNoTracking()
-            .Where(l => l.SourceId == id && !l.Name.StartsWith(DefinitionLinks.AttributePrefix)).ToListAsync(ct);
         JsonObject mirror = [];
-        foreach (IGrouping<string, DefinitionLink> group in rows.GroupBy(r => r.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+        foreach (IGrouping<string, DefinitionLink> set in owned.Where(l => !l.Name.StartsWith(DefinitionLinks.AttributePrefix, StringComparison.Ordinal))
+                     .GroupBy(l => l.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            mirror[group.Key] = MirrorOf(group.Select(r => r.TargetId));
+            mirror[set.Key] = new JsonArray([.. set.Select(l => l.TargetId).Order().Select(g => (JsonNode)JsonValue.Create(g.ToString()))]);
         }
 
         return mirror.ToJsonString();
     }
-
-    private static JsonArray MirrorOf(IEnumerable<Guid> targets) => [.. targets.Order().Select(g => (JsonNode)JsonValue.Create(g.ToString()))];
 
     private static string RevisionContent(ReferenceDefinition d) => new JsonObject
     {
@@ -969,7 +1001,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         JsonObject attributes = DefinitionAttributes.Parse(d.Attributes);
         var referenceIds = spec.Attributes.Where(a => a.Kind == AttributeKind.Reference && attributes[a.Name] is not null)
             .ToDictionary(a => a.Name, a => Guid.Parse(attributes[a.Name]!.GetValue<string>()), StringComparer.Ordinal);
-        Dictionary<string, IReadOnlyList<Guid>> links = await CurrentLinksAsync(spec, d.Id, ct);
+        Dictionary<string, IReadOnlyList<Guid>> links = LinkSets(spec, d.Id, await LinkRows(spec, d.Id).AsNoTracking().ToListAsync(ct));
         IReadOnlyList<DefinitionSummary> targets = await directory.GetManyAsync(referenceIds.Values.Concat(links.Values.SelectMany(v => v)), ct);
         var byId = targets.ToDictionary(t => t.Id);
 

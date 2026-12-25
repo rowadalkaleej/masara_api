@@ -1,13 +1,12 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
-using BuildingBlocks.Web.Results;
 using Catalog.Contracts;
 using Catalog.Contracts.Rating;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
+using static Catalog.Infrastructure.Endpoints.EndpointResults;
 
 namespace Catalog.Infrastructure.Endpoints;
 
@@ -17,9 +16,6 @@ internal sealed class RatingEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/api/v1/catalog/rating-scale", async (IQueryHandler<GetRatingScaleQuery, RatingScale> h, CancellationToken ct) =>
-            {
-                Result<RatingScale> result = await h.HandleAsync(new GetRatingScaleQuery(), ct);
-                return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
-            })
+                Ok(await h.HandleAsync(new GetRatingScaleQuery(), ct)))
             .RequirePermission(CatalogPermissions.View).WithTags("Catalog: rating scale").WithName("Catalog.GetRatingScale");
 }

@@ -5,6 +5,7 @@ using Catalog.Application.Features.Objectives;
 using Catalog.Contracts;
 using Catalog.Infrastructure.Persistence;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Definitions;
 
@@ -17,8 +18,8 @@ internal sealed class GoalRule : IDefinitionRule
     public async Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
     {
         bool academic = await context.Directory.GetAsync(context.ParentId!.Value, ct) is { Code: CatalogDefinitions.AcademicDomainCode };
-        bool hasSubject = context.Attributes["subject"] is not null;
-        if (context.Attributes["skillArea"]?.GetValue<string>() is { } area
+        bool hasSubject = context.Attributes[A.Subject] is not null;
+        if (context.Attributes[A.SkillArea]?.GetValue<string>() is { } area
             && (await context.Directory.GetAsync(Guid.Parse(area), ct))?.ParentId != context.ParentId)
         {
             return DefinitionRuleResult.Field("attributes.skillArea", "validation.invalid", "The skill area is not in the goal's domain.");
@@ -44,7 +45,7 @@ internal sealed class ObjectiveRule(CatalogDbContext db) : IDefinitionRule
     internal static readonly FieldError InvalidMasteryRule = new("attributes.masteryRule", "validation.invalid",
         $"A mastery rule is {{ sessions, consecutive }}: 1 to {MaxSessions} sessions, in a row or not.");
 
-    private static readonly string[] WordingParts = ["condition", "criterion"];
+    private static readonly string[] WordingParts = [A.Condition, A.Criterion];
     private static readonly string[] Languages = ["ar", "en"];
 
     public string Type => CatalogDefinitions.Objective;
@@ -60,13 +61,13 @@ internal sealed class ObjectiveRule(CatalogDbContext db) : IDefinitionRule
             errors.Add(new($"links.{CatalogDefinitions.SkillItemLinks}", "validation.required", "Link the objective to a skill item."));
         }
 
-        attributes["measurementType"] ??= CatalogDefinitions.RatingType;
+        attributes[A.MeasurementType] ??= CatalogDefinitions.RatingType;
         if (await TargetErrorAsync(attributes, skillItems, ct) is { } targetError)
         {
             errors.Add(new("attributes.target", targetError.Code, targetError.Detail));
         }
 
-        if (attributes["masteryRule"] is { } rule && !IsMasteryRule(rule))
+        if (attributes[A.MasteryRule] is { } rule && !IsMasteryRule(rule))
         {
             errors.Add(InvalidMasteryRule);
         }
@@ -82,12 +83,12 @@ internal sealed class ObjectiveRule(CatalogDbContext db) : IDefinitionRule
 
     private async Task<(string Code, string Detail)?> TargetErrorAsync(JsonObject attributes, IReadOnlyList<Guid> skillItems, CancellationToken ct)
     {
-        decimal? target = attributes["target"]?.GetValue<decimal>();
-        switch (attributes["measurementType"]!.GetValue<string>())
+        decimal? target = attributes[A.Target]?.GetValue<decimal>();
+        switch (attributes[A.MeasurementType]!.GetValue<string>())
         {
             case CatalogDefinitions.RatingType:
                 target ??= CatalogDefinitions.HighestRating;
-                attributes["target"] = target;
+                attributes[A.Target] = target;
                 return target is > CatalogDefinitions.LowestRating and <= CatalogDefinitions.HighestRating && target == decimal.Truncate(target.Value)
                     ? null
                     : ("validation.out_of_range", "The target of a rating is a whole number from 1 to 10.");

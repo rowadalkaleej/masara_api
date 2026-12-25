@@ -1,5 +1,5 @@
 using BuildingBlocks.Messaging;
-using Catalog.Contracts.StandardSet;
+using Catalog.Contracts.Entries;
 
 namespace Catalog.Contracts.AgeRanges;
 
@@ -18,4 +18,4 @@ public sealed record SetDefaultTemplateCommand(Guid AgeRangeId, Guid TemplateId)
 /// <param name="DefaultTemplateId">The IEP template a new IEP of this range starts on: the marked one, else the one linked
 /// first, among the active ones. Null when there is none: then it is the standard template.</param>
 /// <param name="Kinds">Every kind that can be linked to Age ranges, the empty ones included.</param>
-public sealed record AgeRangeLinksPage(Guid? DefaultTemplateId, IReadOnlyList<StandardSetKind> Kinds);
+public sealed record AgeRangeLinksPage(Guid? DefaultTemplateId, IReadOnlyList<CatalogEntryKind> Kinds);

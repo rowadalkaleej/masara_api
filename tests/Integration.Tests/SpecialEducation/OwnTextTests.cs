@@ -173,10 +173,60 @@ public sealed class OwnTextTests(ApiFactory factory) : ObjectiveTestBase(factory
         JsonElement added = Assert.Single((await GetAsync(layla, $"{SkillItems}/{item}/objectives")).EnumerateArray());
         Assert.Equal("Quantity", added.GetProperty("measurementType").GetString());
         Assert.Equal(60, added.GetProperty("target").GetDecimal());
+        Assert.Matches("^OWN-[A-HJKMNP-Z2-9]{10}$", added.GetProperty("code").GetString());
     }
 
-    private static PendingObjectiveApproved Approved(Guid skillItem, ObjectiveWording? wording = null) =>
-        new(Guid.CreateVersion7(), DateTimeOffset.UtcNow.AddHours(-1), Guid.CreateVersion7(), Guid.CreateVersion7(), skillItem, wording ?? Written);
+    [Fact]
+    public async Task EachHeadSupervisor_IsToldOnce_InTheApp_ThatATextWaits_AndNobodyElseIs()
+    {
+        using HttpClient layla = await LaylaAsync();
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "noura", "special_education_supervisor");
+        using HttpClient noura = await SignInNewUserAsync("noura");
+        HttpClient[] others = [.. await ReadersAsync(), await AdminAsync(), await GuardianAsync()];
+        Place place = await PlaceAsync(layla);
+        PendingObjectiveApproved approved = await WaitingAsync(await RatedItemAsync(layla, place, "STORY"));
+
+        // The same events again, and the same objective in another event.
+        await DeliverAgainAsync();
+        await HandOverAsync(approved with { EventId = Guid.CreateVersion7() });
+
+        foreach (HttpClient head in new[] { layla, noura })
+        {
+            JsonElement told = Assert.Single(await ToldAsync(head));
+            Assert.Equal("/catalog/own-text", told.GetProperty("link").GetString());
+            Assert.Equal(JsonValueKind.Null, told.GetProperty("studentId").ValueKind);
+            foreach (string written in new[] { approved.PerformanceAr!, approved.PerformanceEn!, approved.ConditionAr!, approved.ConditionEn!, approved.CriterionAr!, approved.CriterionEn!, "STORY" })
+            {
+                Assert.DoesNotContain(written, told.ToString(), StringComparison.Ordinal);
+            }
+        }
+
+        foreach (HttpClient other in others)
+        {
+            Assert.Empty(await ToldAsync(other));
+        }
+
+        // The administrator's log of what was sent by SMS or email has none of it.
+        Assert.DoesNotContain(await ItemsAsync(others[0], "/api/v1/notifications/deliveries"), d => d.GetProperty("templateKey").GetString() == "catalog.own_text_waiting");
+
+        // Another text is another notification; the decision is none.
+        PendingObjectiveApproved second = await WaitingAsync(await RatedItemAsync(layla, place, "SONG"));
+        await DecideAsync(layla, second, new { decision = "KeepOnIepOnly" });
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal(2, (await ToldAsync(noura)).Length);
+    }
+
+    private static async Task<JsonElement[]> ToldAsync(HttpClient client) =>
+        [.. (await GetAsync(client, "/api/v1/notifications/me?pageSize=100")).GetProperty("page").GetProperty("items").EnumerateArray()
+            .Where(n => n.GetProperty("templateKey").GetString() == "catalog.own_text_waiting")];
+
+    private static PendingObjectiveApproved Approved(Guid skillItem, ObjectiveWording? wording = null)
+    {
+        (LocalizedText? performance, LocalizedText? condition, LocalizedText? criterion) = wording ?? Written;
+        return new(Guid.CreateVersion7(), DateTimeOffset.UtcNow.AddHours(-1), Guid.CreateVersion7(), Guid.CreateVersion7(), skillItem,
+            performance?.Ar, performance?.En, condition?.Ar, condition?.En, criterion?.Ar, criterion?.En);
+    }
 
     private async Task<PendingObjectiveApproved> WaitingAsync(Guid skillItem, ObjectiveWording? wording = null)
     {
@@ -194,6 +244,17 @@ public sealed class OwnTextTests(ApiFactory factory) : ObjectiveTestBase(factory
             await db.SaveChangesAsync();
         }
 
+        await Factory.ProcessOutboxAsync();
+    }
+
+    /// <summary>Every event of the catalog once more, as when the host stopped before it could note the first time.</summary>
+    private async Task DeliverAgainAsync()
+    {
+        int events = await Factory.ExecuteAsync("""
+            update shared.outbox_messages set processed_utc = null, next_attempt_utc = occurred_utc
+            where type like '%PendingObjectiveApproved%' or type like '%OwnTextWaiting%'
+            """);
+        Assert.Equal(2, events);
         await Factory.ProcessOutboxAsync();
     }
 

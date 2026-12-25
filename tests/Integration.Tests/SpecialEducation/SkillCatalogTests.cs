@@ -1,10 +1,7 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Integration.Tests.Acceptance;
 using Integration.Tests.EducationalFoundation;
-using Integration.Tests.Students;
 
 namespace Integration.Tests.SpecialEducation;
 
@@ -13,15 +10,8 @@ namespace Integration.Tests.SpecialEducation;
 /// set and the rating meanings. Layla is the Head Supervisor (the catalog maintainer), Huda is a Supervisor in Riyadh,
 /// Mohamed is a specialist (a care team member).
 /// </summary>
-public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(factory)
+public sealed class SkillCatalogTests(ApiFactory factory) : MedicalLinkTestBase(factory)
 {
-    private const string Supervisor = "branch_special_education_supervisor";
-    private const string HeadSupervisor = "special_education_supervisor";
-    private const string Catalog = "/api/v1/catalog";
-    private const string Disciplines = $"{Catalog}/disciplines";
-    private const string Domains = $"{Catalog}/domains";
-    private const string SkillAreas = $"{Catalog}/skill-areas";
-    private const string SkillItems = $"{Catalog}/skill-items";
     private const string StandardSet = $"{Catalog}/standard-set";
     private const string RatingScale = $"{Catalog}/rating-scale";
     private const string RatingMeanings = $"{Catalog}/rating-meanings";
@@ -109,7 +99,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task ASkillItem_RatedOrAnsweredYesOrNo_IsUsableAsSoonAsItIsSaved_AndCarriesNoQuantityFields(string type)
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
 
         JsonElement created = await SendAsync(layla, HttpMethod.Post, SkillItems, Item("ITEM", area, new { type, discipline }), HttpStatusCode.Created);
 
@@ -136,7 +126,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task AQuantityItem_NeedsAUnit_ATarget_AndADirection()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         const string type = "Quantity";
         var unit = new { ar = "مرة في اليوم", en = "per day" };
 
@@ -161,7 +151,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task ASkillItem_IsOfOneOfTheThreeTypes_InOneSkillArea_AndOneDiscipline()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         Guid domain = (await SendAsync(layla, HttpMethod.Get, $"{SkillAreas}/{area}", null, HttpStatusCode.OK)).GetProperty("parentId").GetGuid();
         const string type = "Rating";
 
@@ -178,7 +168,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task ASkillItem_CarriesItsAgesInMonths_OrNone()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         const string type = "YesNo";
 
         JsonElement created = await SendAsync(layla, HttpMethod.Post, SkillItems,
@@ -200,7 +190,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task SkillItems_AreFoundByDiscipline_Type_Domain_AndSearch()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         Guid other = await DisciplineAsync(layla, "OTHER");
         await SendAsync(layla, HttpMethod.Post, SkillItems, Item("A1", area, new { type = "Rating", discipline }), HttpStatusCode.Created);
         await SendAsync(layla, HttpMethod.Post, SkillItems, Item("A2", area, new { type = "YesNo", discipline }), HttpStatusCode.Created);
@@ -218,7 +208,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task OnlyAHeadSupervisor_ChangesASkillItem_ToAnotherTypeToo()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         var unit = new { ar = "كلمة", en = "words" };
         Guid item = Id(await SendAsync(layla, HttpMethod.Post, SkillItems,
             Item("ITEM", area, new { type = "Quantity", discipline, unit, target = 5, direction = "HigherIsBetter" }), HttpStatusCode.Created));
@@ -238,7 +228,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task AHeadSupervisor_AddsEntriesToTheStandardSet_AndRemovesThem_ByEntryKind()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         Guid other = await DisciplineAsync(layla, "OTHER");
         Guid item = await RatingAsync(layla, "ITEM", area, discipline);
         Assert.Empty(await StandardAsync(layla, "disciplines"));
@@ -287,7 +277,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task EveryoneElse_ReadsTheStandardSet_AndChangesNothingInIt()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         Guid item = await RatingAsync(layla, "ITEM", area, discipline);
         await SendAsync(layla, HttpMethod.Put, $"{StandardSet}/{discipline}", null, HttpStatusCode.NoContent);
 
@@ -308,7 +298,7 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     public async Task TheStandardSkillItems_OfADiscipline_AreItsSkillItemsInTheStandardSet()
     {
         using HttpClient layla = await LaylaAsync();
-        (Guid area, Guid discipline) = await PlaceAsync(layla);
+        (_, _, Guid area, Guid discipline) = await PlaceAsync(layla);
         Guid other = await DisciplineAsync(layla, "OTHER");
         Guid standard = await RatingAsync(layla, "STANDARD", area, discipline);
         await RatingAsync(layla, "EXTRA", area, discipline);
@@ -325,6 +315,29 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.Equal(standard, Id(only));
         Assert.Equal("Rating", only.GetProperty("attributes").GetProperty("type").GetString());
         await SendAsync(mohamed, HttpMethod.Get, $"{Disciplines}/{standard}/standard-skill-items", null, HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task ASkillItemOutOfUse_StartsNoDiagnosisSection_AndStaysInTheStandardSet()
+    {
+        using HttpClient layla = await LaylaAsync();
+        (Guid domain, _, Guid area, Guid discipline) = await PlaceAsync(layla);
+        Guid item = await RatingAsync(layla, "ITEM", area, discipline);
+        await SendAsync(layla, HttpMethod.Put, $"{StandardSet}/{item}", null, HttpStatusCode.NoContent);
+        using HttpClient mohamed = await MohamedAsync();
+        string url = $"{Disciplines}/{discipline}/standard-skill-items";
+        Assert.Equal([item], (await GetAsync(mohamed, url)).EnumerateArray().Select(Id));
+
+        // Out of use itself, or with the skill area or the domain it is under.
+        foreach (string entry in new[] { $"{SkillItems}/{item}", $"{SkillAreas}/{area}", $"{Domains}/{domain}" })
+        {
+            await SetStateAsync(layla, entry, false);
+            Assert.Empty((await GetAsync(mohamed, url)).EnumerateArray());
+            Assert.Equal(["ITEM"], await StandardAsync(mohamed, "skill-items"));
+
+            await SetStateAsync(layla, entry, true);
+            Assert.Equal([item], (await GetAsync(mohamed, url)).EnumerateArray().Select(Id));
+        }
     }
 
     [Fact]
@@ -458,8 +471,8 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
         (await SendAsync(client, HttpMethod.Get, RatingScale, null, HttpStatusCode.OK)).GetProperty("meanings").EnumerateArray()
             .Single(m => m.GetProperty("from").GetInt32() == from);
 
-    private static async Task<Guid> RatingAsync(HttpClient client, string code, Guid skillArea, Guid discipline) =>
-        Id(await SendAsync(client, HttpMethod.Post, SkillItems, Item(code, skillArea, new { type = "Rating", discipline }), HttpStatusCode.Created));
+    private static Task<Guid> RatingAsync(HttpClient client, string code, Guid skillArea, Guid discipline) =>
+        CreateAsync(client, SkillItems, Item(code, skillArea, new { type = "Rating", discipline }));
 
     private static async Task<JsonElement> StandardKindAsync(HttpClient client, string segment) =>
         (await SendAsync(client, HttpMethod.Get, StandardSet, null, HttpStatusCode.OK)).GetProperty("kinds").EnumerateArray()
@@ -472,25 +485,6 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
     private static object Item(string code, Guid? skillArea, object attributes) =>
         new { code, nameAr = $"مهارة {code}", nameEn = $"Skill {code}", parentId = skillArea, attributes };
 
-    private static string[] AttributeNames(JsonElement entry) =>
-        [.. entry.GetProperty("attributes").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];
-
-    /// <summary>Where a skill item sits: a skill area of a new domain, and a discipline.</summary>
-    private static async Task<(Guid SkillArea, Guid Discipline)> PlaceAsync(HttpClient client)
-    {
-        Guid domain = Id(await SendAsync(client, HttpMethod.Post, Domains, Named("DOM"), HttpStatusCode.Created));
-        Guid area = Id(await SendAsync(client, HttpMethod.Post, SkillAreas, Named("AREA", parentId: domain), HttpStatusCode.Created));
-        return (area, await DisciplineAsync(client, "DISC"));
-    }
-
-    private static async Task AssertInvalidAsync(HttpClient client, string url, object body, string field)
-    {
-        HttpResponseMessage response = await client.PostAsJsonAsync(TestApi.Url(url), body);
-        string text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, text);
-        Assert.Contains($"\"{field}\"", text, StringComparison.Ordinal);
-    }
-
     /// <summary>Not reviewed, and yet active and offered.</summary>
     private static void AssertUsableAndNotReviewed(IEnumerable<JsonElement> entries) => Assert.All(entries, e =>
     {
@@ -498,54 +492,5 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.True(e.GetProperty("isEffectivelyActive").GetBoolean());
     });
 
-    private static object Named(string code, string name = "Entry", Guid? parentId = null) =>
-        new { code, nameAr = $"مدخل {code}", nameEn = $"{name} {code}", parentId };
-
-    private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
-
-    private static string[] Codes(IEnumerable<JsonElement> items) =>
-        [.. items.Select(i => i.GetProperty("code").GetString()!).Order(StringComparer.Ordinal)];
-
-    private static Task<JsonElement> SendAsync(HttpClient client, HttpMethod method, string url, object? body, HttpStatusCode expected) =>
-        SchoolWorld.SendAsync(client, method, url, body, expected);
-
-    private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url)
-    {
-        string paged = $"{url}{(url.Contains('?', StringComparison.Ordinal) ? '&' : '?')}pageSize=100";
-        return [.. (await SendAsync(client, HttpMethod.Get, paged, null, HttpStatusCode.OK)).GetProperty("items").EnumerateArray()];
-    }
-
-    private static async Task<Guid> DisciplineAsync(HttpClient client, string code) =>
-        Id(await SendAsync(client, HttpMethod.Post, Disciplines, Named(code), HttpStatusCode.Created));
-
-    private async Task<HttpClient> LaylaAsync()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
-        return await SignInNewUserAsync("layla");
-    }
-
-    private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
-
-    /// <summary>Everyone who reads the catalog and does not maintain it: an administrator, the Branch Manager, a Supervisor
-    /// and a care team member.</summary>
-    private async Task<HttpClient[]> ReadersAsync()
-    {
-        HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh);
-        return [ahmed, await SaraAsync(), await SignInNewUserAsync("huda", Riyadh), await MohamedAsync()];
-    }
-
-    private async Task<HttpClient> GuardianAsync()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1700000091");
-        string token = await Factory.Emails.WaitForTokenAsync("g1700000091@parents.test");
-        HttpClient client = Factory.CreateClient();
-        await client.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/reset-password"), new { token, newPassword = NewPassword });
-        JsonElement login = await SendAsync(client, HttpMethod.Post, "/api/v1/identity/auth/login/phone",
-            new { phone = "0580000091", password = NewPassword }, HttpStatusCode.OK);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("accessToken").GetString());
-        return client;
-    }
+    private static Task<Guid> DisciplineAsync(HttpClient client, string code) => CreateAsync(client, Disciplines, Named(code));
 }

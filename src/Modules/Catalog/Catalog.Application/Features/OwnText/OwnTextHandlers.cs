@@ -3,20 +3,24 @@ using BuildingBlocks;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
+using Catalog.Application.Features.Definitions;
 using Catalog.Contracts;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.OwnText;
+using Catalog.Domain;
 using Catalog.Domain.OwnText;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.OwnText;
 
-/// <summary>Puts an approved Pending objective in the waiting list, once: told again, before or after the decision, it does
-/// nothing.</summary>
-internal sealed class PendingObjectiveApprovedHandler(CatalogDbContext db) : IIntegrationEventHandler<PendingObjectiveApproved>
+/// <summary>Puts an approved Pending objective in the waiting list and tells that it waits, once: told again, before or after
+/// the decision, it does nothing.</summary>
+internal sealed class PendingObjectiveApprovedHandler(CatalogDbContext db, TimeProvider clock) : IIntegrationEventHandler<PendingObjectiveApproved>
 {
     public async Task HandleAsync(PendingObjectiveApproved @event, CancellationToken ct)
     {
@@ -30,13 +34,10 @@ internal sealed class PendingObjectiveApprovedHandler(CatalogDbContext db) : IIn
             throw new InvalidOperationException($"Pending objective {@event.PendingObjectiveId} was handed over without a skill item of the catalog.");
         }
 
-        ObjectiveWording wording = @event.Wording;
         db.OwnTextObjectives.Add(OwnTextObjective.Create(@event.PendingObjectiveId, @event.IepId, @event.SkillItemId,
-            Parts(wording.Performance), Parts(wording.Condition), Parts(wording.Criterion), @event.OccurredAtUtc));
-        await db.SaveChangesAsync(ct);
+            (@event.PerformanceAr, @event.PerformanceEn), (@event.ConditionAr, @event.ConditionEn), (@event.CriterionAr, @event.CriterionEn), @event.OccurredAtUtc));
+        db.Outbox().Enqueue(new OwnTextWaiting(Guid.CreateVersion7(), clock.GetUtcNow(), @event.PendingObjectiveId));
     }
-
-    private static (string? Ar, string? En) Parts(LocalizedText? text) => (text?.Ar, text?.En);
 }
 
 internal sealed class ListOwnTextHandler(CatalogDbContext db) : IQueryHandler<ListOwnTextQuery, PageResponse<OwnTextItem>>
@@ -79,29 +80,16 @@ internal sealed class DecideOwnTextHandler(
     public async Task<Result<OwnTextDecided>> HandleAsync(DecideOwnTextCommand command, CancellationToken ct = default)
     {
         OwnTextDecisionInput input = command.Input;
-        if (!Enum.TryParse(input.Decision, true, out OwnTextDecision decision) || !Enum.IsDefined(decision))
-        {
-            return new ValidationError([new("decision", "validation.invalid", $"One of: {string.Join(", ", Enum.GetNames<OwnTextDecision>())}.")]);
-        }
-
-        if (decision == OwnTextDecision.KeepOnIepOnly && input.GoalId is not null)
-        {
-            return new ValidationError([new("goalId", "validation.not_allowed", "Nothing is added to the catalog, so there is no goal to choose.")]);
-        }
-
-        if (decision != OwnTextDecision.EditAndAdd && input.Wording is not null)
-        {
-            return new ValidationError([new("wording", "validation.not_allowed", "Only an edited text has another wording.")]);
-        }
-
+        OwnTextDecision decision = OwnTexts.DecisionOf(input.Decision)!.Value;
         if (await db.OwnTextObjectives.FirstOrDefaultAsync(o => o.Id == command.Id, ct) is not { } own)
         {
-            return Error.NotFound("catalog.own_text.not_found", "The own text was not found.");
+            return CatalogErrors.OwnTextNotFound;
         }
 
+        // Before an objective is made for it.
         if (own.Decision is not null)
         {
-            return Error.Conflict("catalog.own_text.already_decided", "This own text was decided already.");
+            return CatalogErrors.OwnTextAlreadyDecided;
         }
 
         Guid? objectiveId = null;
@@ -119,7 +107,12 @@ internal sealed class DecideOwnTextHandler(
             objectiveId = added.Value!.Id;
         }
 
-        own.Decide(decision, objectiveId, clock.GetUtcNow(), user.UserId);
+        Result decided = own.Decide(decision, objectiveId, clock.GetUtcNow(), user.UserId);
+        if (decided.IsFailure)
+        {
+            return decided.Error;
+        }
+
         await db.SaveChangesAsync(ct);
         return new OwnTextDecided(objectiveId);
     }
@@ -131,15 +124,15 @@ internal sealed class DecideOwnTextHandler(
         ReferenceDefinition skillItem = await db.Definitions.AsNoTracking().FirstAsync(d => d.Id == own.SkillItemId, ct);
         return new DefinitionInput
         {
-            Code = $"OWN-{own.Id:N}"[..ReferenceDefinition.CodeMaxLength],
+            Code = GeneratedCode.For(GeneratedCode.OwnText, own.Id),
             ParentId = goalId,
             NameAr = wording?.Performance?.Ar,
             NameEn = wording?.Performance?.En,
             Attributes = new JsonObject
             {
-                ["condition"] = Json(wording?.Condition),
-                ["criterion"] = Json(wording?.Criterion),
-                ["measurementType"] = OwnTexts.TypeOf(skillItem) == CatalogDefinitions.QuantityType ? CatalogDefinitions.QuantityType : CatalogDefinitions.RatingType,
+                [A.Condition] = Json(wording?.Condition),
+                [A.Criterion] = Json(wording?.Criterion),
+                [A.MeasurementType] = OwnTexts.TypeOf(skillItem) == CatalogDefinitions.QuantityType ? CatalogDefinitions.QuantityType : CatalogDefinitions.RatingType,
             },
             Links = new Dictionary<string, IReadOnlyList<Guid>> { [CatalogDefinitions.SkillItemLinks] = [own.SkillItemId] },
         };
@@ -159,8 +152,11 @@ internal sealed class DecideOwnTextHandler(
 
 internal static class OwnTexts
 {
+    /// <summary>Null when it is none of the three.</summary>
+    public static OwnTextDecision? DecisionOf(string? text) => Enum.TryParse(text, true, out OwnTextDecision decision) && Enum.IsDefined(decision) ? decision : null;
+
     public static ObjectiveWording WordingOf(OwnTextObjective own) =>
         new(new(own.PerformanceAr, own.PerformanceEn), new(own.ConditionAr, own.ConditionEn), new(own.CriterionAr, own.CriterionEn));
 
-    public static string TypeOf(ReferenceDefinition skillItem) => DefinitionAttributes.Parse(skillItem.Attributes)["type"]!.GetValue<string>();
+    public static string TypeOf(ReferenceDefinition skillItem) => DefinitionAttributes.Parse(skillItem.Attributes)[A.Type]!.GetValue<string>();
 }

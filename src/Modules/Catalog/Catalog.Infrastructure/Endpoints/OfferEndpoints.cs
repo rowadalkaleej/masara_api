@@ -1,7 +1,6 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
-using BuildingBlocks.Web.Results;
 using Catalog.Contracts;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
@@ -9,7 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
+using static Catalog.Infrastructure.Endpoints.EndpointResults;
 
 namespace Catalog.Infrastructure.Endpoints;
 
@@ -23,7 +22,7 @@ internal sealed class OfferEndpoints : IEndpoint
 
         g.MapGet("/{kind}", async (string kind, [FromQuery] Guid[]? diagnoses, [FromQuery] Guid? category,
                 IQueryHandler<GetOfferQuery, IReadOnlyList<OfferedEntry>> h, CancellationToken ct) =>
-                Ok(await h.HandleAsync(new GetOfferQuery(CatalogDefinitions.Registry.BySegment(kind)?.Key ?? kind, diagnoses ?? [], category), ct)))
+                Ok(await h.HandleAsync(new GetOfferQuery(CatalogDefinitions.Registry.BySegment(kind)?.Key ?? string.Empty, diagnoses ?? [], category), ct)))
             .RequirePermission(CatalogPermissions.View).WithName("Catalog.GetOffer");
 
         g.MapGet("/required-specializations", async ([FromQuery] Guid[]? diagnoses, [FromQuery] Guid? category,
@@ -31,6 +30,4 @@ internal sealed class OfferEndpoints : IEndpoint
                 Ok(await h.HandleAsync(new ListRequiredSpecializationsQuery(diagnoses ?? [], category), ct)))
             .RequirePermission(CatalogPermissions.View).WithName("Catalog.ListRequiredSpecializations");
     }
-
-    private static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
 }

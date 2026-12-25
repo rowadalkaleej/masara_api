@@ -2,9 +2,11 @@ using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Contracts.Objectives;
+using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Definitions;
 
@@ -48,14 +50,17 @@ internal sealed class AgeRangeRule(CatalogDbContext db) : IDefinitionRule
             return DefinitionRuleResult.Fail(Overlap(overlapping));
         }
 
-        if (next is not null)
-        {
-            JsonObject attributes = DefinitionAttributes.Parse(next.Attributes);
-            attributes["startMonths"] = given.End;
-            db.Entry(next).Property(d => d.Attributes).CurrentValue = DefinitionAttributes.Serialize(attributes);
-        }
-
         return DefinitionRuleResult.Ok;
+    }
+
+    /// <summary>Moves the start of the next range along.</summary>
+    public async Task ApplyAsync(DefinitionRuleContext context, CancellationToken ct = default)
+    {
+        if (context.Existing is { IsActive: true } existing)
+        {
+            var given = AgeSpan.Of(context.Attributes);
+            NextOf(AgeSpan.Of(existing), given, await OtherActiveAsync(context.Id, ct))?.SetAttribute(A.StartMonths, given.End);
+        }
     }
 
     public async Task<Error?> CheckStatusAsync(ReferenceDefinition definition, bool active, CancellationToken ct = default)
@@ -83,8 +88,7 @@ internal sealed class AgeRangeRule(CatalogDbContext db) : IDefinitionRule
     }
 
     private static Error Overlap(ReferenceDefinition other) =>
-        Error.Conflict("catalog.age_ranges.overlap", "Two Age ranges cannot overlap.")
-            .WithExtension("overlaps", new EntryName(other.Id, other.Code, other.NameAr, other.NameEn));
+        CatalogErrors.AgeRangesOverlap.WithExtension("overlaps", new EntryName(other.Id, other.Code, other.NameAr, other.NameEn));
 }
 
 /// <summary>Ages in months, from the start up to the end, the end not included.</summary>
@@ -92,7 +96,7 @@ internal readonly record struct AgeSpan(long Start, long End)
 {
     public static AgeSpan Of(ReferenceDefinition ageRange) => Of(DefinitionAttributes.Parse(ageRange.Attributes));
 
-    public static AgeSpan Of(JsonObject attributes) => new(attributes["startMonths"]!.GetValue<long>(), attributes["endMonths"]!.GetValue<long>());
+    public static AgeSpan Of(JsonObject attributes) => new(attributes[A.StartMonths]!.GetValue<long>(), attributes[A.EndMonths]!.GetValue<long>());
 
     public bool Holds(long age) => Start <= age && age < End;
 

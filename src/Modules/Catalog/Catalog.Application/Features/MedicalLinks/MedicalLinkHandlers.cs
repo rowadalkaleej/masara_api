@@ -1,15 +1,17 @@
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
+using Catalog.Application.Features.Entries;
 using Catalog.Application.Features.Gaps;
-using Catalog.Application.Features.StandardSet;
 using Catalog.Contracts;
+using Catalog.Contracts.Entries;
 using Catalog.Contracts.MedicalLinks;
 using Catalog.Contracts.Objectives;
-using Catalog.Contracts.StandardSet;
+using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.MedicalLinks;
 
@@ -35,19 +37,19 @@ internal sealed class SetMedicalLinkHandler(CatalogDbContext db, DefinitionEngin
 
         if (await db.Definitions.AsNoTracking().FirstOrDefaultAsync(d => d.Id == command.EntryId, ct) is not { } entry)
         {
-            return Error.NotFound("catalog.medical_links.entry_not_found", "The catalog entry was not found.");
+            return CatalogErrors.MedicalLinkEntryNotFound;
         }
 
         if (!CatalogDefinitions.MedicalLinkKinds.Contains(entry.Type))
         {
-            return Error.BadRequest("catalog.medical_links.kind_not_allowed", "A category or diagnosis is not linked to entries of this kind.");
+            return CatalogErrors.MedicalLinkKindNotAllowed;
         }
 
         IReadOnlyList<MedicalLink> links = await MedicalLinkReader.LinksAsync(db, MedicalLinkReader.WithCategory(medical), ct);
         MedicalLink[] ofEntry = [.. links.Where(l => l.EntryId == entry.Id)];
         if (!command.Linked && ofEntry.Any(l => l.MedicalId != medical.Id))
         {
-            return Error.Conflict("catalog.medical_links.inherited", "This link is inherited from the category. Remove it there.");
+            return CatalogErrors.MedicalLinkInherited;
         }
 
         // An inherited link is there already: the diagnosis does not get a second one of its own.
@@ -58,7 +60,7 @@ internal sealed class SetMedicalLinkHandler(CatalogDbContext db, DefinitionEngin
 
         if (command.Linked && !(await EffectiveStatus.ComputeAsync(db.Definitions, [entry], ct))[entry.Id])
         {
-            return Error.BadRequest("catalog.medical_links.entry_inactive", "The catalog entry is inactive.");
+            return CatalogErrors.MedicalLinkEntryInactive;
         }
 
         Result<DefinitionDetails> saved = entry.Type == CatalogDefinitions.SessionForm
@@ -84,15 +86,14 @@ internal sealed class SetMedicalLinkHandler(CatalogDbContext db, DefinitionEngin
     private async Task<Result<DefinitionDetails>> NameOnFormAsync(ReferenceDefinition form, ReferenceDefinition medical, bool linked, CancellationToken ct)
     {
         DefinitionInput input = InputOf(form);
-        string name = medical.Type == CatalogDefinitions.MedicalCategory ? "category" : "diagnosis";
+        string name = medical.Type == CatalogDefinitions.MedicalCategory ? A.Category : A.Diagnosis;
         if (linked)
         {
-            if ((input.Attributes!["category"] ?? input.Attributes["diagnosis"])?.GetValue<string>() is { } other)
+            if ((input.Attributes![A.Category] ?? input.Attributes[A.Diagnosis])?.GetValue<string>() is { } other)
             {
                 EntryName linkedTo = await db.Definitions.AsNoTracking().Where(d => d.Id == Guid.Parse(other))
                     .Select(d => new EntryName(d.Id, d.Code, d.NameAr, d.NameEn)).FirstAsync(ct);
-                return Error.Conflict("catalog.medical_links.session_form_linked", "The form is linked to another category or diagnosis. Remove that link first.")
-                    .WithExtension("linkedTo", linkedTo);
+                return CatalogErrors.SessionFormLinked.WithExtension("linkedTo", linkedTo);
             }
 
             input.Attributes[name] = medical.Id.ToString();
@@ -123,8 +124,7 @@ internal sealed record MedicalLink(Guid MedicalId, string Name, Guid EntryId);
 /// <summary>The one reading of what categories and diagnoses are linked to, whichever side stores the link.</summary>
 internal static class MedicalLinkReader
 {
-    public static Error NotFound(string type) =>
-        Error.NotFound($"{CatalogDefinitions.Registry.Get(type).ErrorPrefix}.not_found", "The definition was not found.");
+    public static Error NotFound(string type) => CatalogErrors.DefinitionNotFound(CatalogDefinitions.Registry.Get(type).ErrorPrefix);
 
     public static Task<ReferenceDefinition?> FindAsync(CatalogDbContext db, string type, Guid id, CancellationToken ct) =>
         db.Definitions.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id && d.Type == type, ct);
@@ -167,7 +167,7 @@ internal static class MedicalLinkReader
         IReadOnlyList<MedicalLink> links = await LinksAsync(db, WithCategory(medical), ct);
         HashSet<Guid> inherited = [.. links.Where(l => l.MedicalId != medical.Id).Select(l => l.EntryId)];
         Guid[] ids = [.. links.Select(l => l.EntryId)];
-        ILookup<string, StandardEntry> entries = await StandardEntries.ReadAsync(db, db.Definitions.AsNoTracking().Where(d => ids.Contains(d.Id)), ct);
+        ILookup<string, CatalogEntry> entries = await CatalogEntries.ReadAsync(db, db.Definitions.AsNoTracking().Where(d => ids.Contains(d.Id)), ct);
         return new MedicalLinksPage(
         [
             .. CatalogDefinitions.MedicalLinkKinds.Select(type => new LinkedKind(type, CatalogDefinitions.Registry.Get(type).Segment,

@@ -3,10 +3,11 @@ using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
 using Catalog.Application.Features.Definitions;
-using Catalog.Application.Features.StandardSet;
+using Catalog.Application.Features.Entries;
 using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
-using Catalog.Contracts.StandardSet;
+using Catalog.Contracts.Entries;
+using Catalog.Domain;
 using Catalog.Domain.AgeRanges;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ namespace Catalog.Application.Features.AgeRanges;
 internal sealed class GetAgeRangeLinksHandler(CatalogDbContext db) : IQueryHandler<GetAgeRangeLinksQuery, AgeRangeLinksPage>
 {
     public async Task<Result<AgeRangeLinksPage>> HandleAsync(GetAgeRangeLinksQuery query, CancellationToken ct = default) =>
-        await AgeRangeReader.ExistsAsync(db, query.AgeRangeId, ct) ? await AgeRangeReader.PageAsync(db, query.AgeRangeId, ct) : AgeRangeReader.NotFound;
+        await AgeRangeReader.ExistsAsync(db, query.AgeRangeId, ct) ? await AgeRangeReader.PageAsync(db, query.AgeRangeId, ct) : CatalogErrors.AgeRangeNotFound;
 }
 
 internal sealed class SetDefaultTemplateHandler(CatalogDbContext db, ICurrentUser user, TimeProvider clock)
@@ -27,13 +28,13 @@ internal sealed class SetDefaultTemplateHandler(CatalogDbContext db, ICurrentUse
     {
         if (!await AgeRangeReader.ExistsAsync(db, command.AgeRangeId, ct))
         {
-            return AgeRangeReader.NotFound;
+            return CatalogErrors.AgeRangeNotFound;
         }
 
         if (!await db.Definitions.AnyAsync(d => d.Id == command.TemplateId && d.Type == CatalogDefinitions.IepTemplate && d.Status == DefinitionStatus.Active
                 && db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == CatalogDefinitions.AgeRangeLinks && l.TargetId == command.AgeRangeId), ct))
         {
-            return Error.Conflict("catalog.age_ranges.template_not_linked", "Choose an active IEP template that is linked to this Age range.");
+            return CatalogErrors.TemplateNotLinked;
         }
 
         DefaultTemplate? mark = await db.DefaultTemplates.FirstOrDefaultAsync(m => m.AgeRangeId == command.AgeRangeId, ct);
@@ -54,8 +55,6 @@ internal sealed class SetDefaultTemplateHandler(CatalogDbContext db, ICurrentUse
 /// <summary>The one reading of the links between entries and Age ranges.</summary>
 internal static class AgeRangeReader
 {
-    public static readonly Error NotFound = Error.NotFound("catalog.age_ranges.not_found", "The Age range was not found.");
-
     public static Task<bool> ExistsAsync(CatalogDbContext db, Guid id, CancellationToken ct) =>
         db.Definitions.AnyAsync(d => d.Id == id && d.Type == CatalogDefinitions.AgeRange, ct);
 
@@ -96,12 +95,12 @@ internal static class AgeRangeReader
 
     public static async Task<AgeRangeLinksPage> PageAsync(CatalogDbContext db, Guid ageRangeId, CancellationToken ct)
     {
-        ILookup<string, StandardEntry> entries = await StandardEntries.ReadAsync(db, db.Definitions.AsNoTracking().Where(d =>
+        ILookup<string, CatalogEntry> entries = await CatalogEntries.ReadAsync(db, db.Definitions.AsNoTracking().Where(d =>
             db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == CatalogDefinitions.AgeRangeLinks && l.TargetId == ageRangeId)), ct);
         return new AgeRangeLinksPage((await DefaultTemplatesAsync(db, ct)).TryGetValue(ageRangeId, out Guid template) ? template : null,
         [
             .. CatalogDefinitions.Registry.All.Where(s => s.Link(CatalogDefinitions.AgeRangeLinks) is not null)
-                .Select(s => new StandardSetKind(s.Key, s.Segment, [.. entries[s.Key]])),
+                .Select(s => new CatalogEntryKind(s.Key, s.Segment, [.. entries[s.Key]])),
         ]);
     }
 }

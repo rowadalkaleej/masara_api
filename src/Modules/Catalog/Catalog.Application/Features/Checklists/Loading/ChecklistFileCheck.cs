@@ -22,6 +22,9 @@ internal sealed class ChecklistFileProblems(IEnumerable<ChecklistFileProblem> fo
 
     public void Notice(int row, string column, string code, string detail) => notices.Add(new(row, column, code, detail));
 
+    public void EnglishMissing(int row, string column) =>
+        Notice(row, column, "catalog.checklist_file.english_missing", "The Arabic text is used for the English one too.");
+
     /// <summary>Unless the row has an error about the same thing, in one language or the other.</summary>
     public void ErrorOnce(int row, string column, string code, string detail)
     {
@@ -81,14 +84,16 @@ internal sealed partial class ChecklistFileCheck
         string? strategyText = line.Texts.GetValueOrDefault(Columns.Strategy);
         return new ChecklistFileRow(
             line.Row, section, line.Texts.GetValueOrDefault(Columns.AgeRange), from, to, item, areaText, area,
-            Text(line, Columns.GoalAr, Columns.GoalEn, ReferenceDefinition.NameMaxLength, required: true, problems),
+            Text(line, Columns.GoalAr, Columns.GoalEn, ReferenceDefinition.NameMaxLength, required: true, problems, completed: true),
             strategyText,
             Entry(CatalogDefinitions.TeachingStrategy, strategyText, line.Row, Columns.Strategy, "catalog.checklist_file.strategy_unknown",
                 "The catalog has no teaching strategy with this name or code.", problems),
             Text(line, Columns.HomeActivityAr, Columns.HomeActivityEn, ChecklistTemplate.MaxTextLength, required: false, problems));
     }
 
-    private static LocalizedText? Text(ChecklistFileLine line, string arabic, string english, int maxLength, bool required, ChecklistFileProblems problems)
+    /// <param name="completed">A missing English text is left out here: <see cref="ChecklistFileGoals"/> looks for it.</param>
+    private static LocalizedText? Text(
+        ChecklistFileLine line, string arabic, string english, int maxLength, bool required, ChecklistFileProblems problems, bool completed = false)
     {
         string? ar = line.Texts.GetValueOrDefault(arabic);
         string? en = line.Texts.GetValueOrDefault(english);
@@ -110,12 +115,13 @@ internal sealed partial class ChecklistFileCheck
             return en is null ? null : new LocalizedText(null, en);
         }
 
-        if (en is null)
+        if (en is not null || completed)
         {
-            problems.Notice(line.Row, english, "catalog.checklist_file.english_missing", "The Arabic text is used for the English one too.");
+            return new LocalizedText(ar, en);
         }
 
-        return new LocalizedText(ar, en ?? ar);
+        problems.EnglishMissing(line.Row, english);
+        return new LocalizedText(ar, ar);
     }
 
     private static (int? From, int? To) Ages(ChecklistFileLine line, ChecklistFileProblems problems)

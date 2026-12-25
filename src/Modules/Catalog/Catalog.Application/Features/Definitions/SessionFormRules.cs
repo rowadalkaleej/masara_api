@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Definitions;
 
@@ -19,15 +20,15 @@ internal sealed class SessionFormRule : IDefinitionRule
     private const int MaxQuestions = 100;
     private const int MaxAttachments = 20;
     private const int MaxTextLength = 2000;
-    private static readonly string[] LinkNames = ["discipline", "category", "diagnosis"];
+    private static readonly string[] LinkNames = [A.Discipline, A.Category, A.Diagnosis];
 
     public string Type => CatalogDefinitions.SessionForm;
 
     public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
     {
         List<FieldError> errors = [.. LinkErrors(context)];
-        ReadList(context.Attributes, "questions", MaxQuestions, errors, ReadQuestion);
-        ReadList(context.Attributes, "requiredAttachments", MaxAttachments, errors,
+        ReadList(context.Attributes, A.Questions, MaxQuestions, errors, ReadQuestion);
+        ReadList(context.Attributes, A.RequiredAttachments, MaxAttachments, errors,
             (sent, clean, at, found) => ReadOneOf(sent, clean, "fileKind", CatalogDefinitions.FileKinds, at, found));
         return Task.FromResult(new DefinitionRuleResult(errors));
     }
@@ -35,7 +36,7 @@ internal sealed class SessionFormRule : IDefinitionRule
     private static IEnumerable<FieldError> LinkErrors(DefinitionRuleContext context)
     {
         JsonObject attributes = context.Attributes;
-        if (context.Existing is { } existing && DefinitionAttributes.Parse(existing.Attributes)["discipline"] is null)
+        if (context.Existing is { } existing && DefinitionAttributes.Parse(existing.Attributes)[A.Discipline] is null)
         {
             foreach (string link in LinkNames.Where(l => attributes[l] is not null))
             {
@@ -45,13 +46,13 @@ internal sealed class SessionFormRule : IDefinitionRule
             yield break;
         }
 
-        if (attributes["discipline"] is null)
+        if (attributes[A.Discipline] is null)
         {
             yield return new("attributes.discipline", "catalog.session_forms.shared_default_exists",
                 "Choose a discipline. Only the shared default form has none, and there is one already.");
         }
 
-        if (attributes["category"] is not null && attributes["diagnosis"] is not null)
+        if (attributes[A.Category] is not null && attributes[A.Diagnosis] is not null)
         {
             yield return new("attributes.diagnosis", "validation.not_allowed", "Name a category or a diagnosis, not both.");
         }

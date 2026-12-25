@@ -78,7 +78,13 @@ public interface IDefinitionRule
     /// <summary>The type key the rule applies to.</summary>
     string Type { get; }
 
+    /// <summary>Whether the definition may be saved like this. It may complete the attributes of the definition itself, and
+    /// changes nothing else: another check can still refuse the change.</summary>
     Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default);
+
+    /// <summary>What the change brings with it elsewhere (a neighbour that moves along). Called once every check has passed,
+    /// and saved with the definition.</summary>
+    Task ApplyAsync(DefinitionRuleContext context, CancellationToken ct = default) => Task.CompletedTask;
 
     /// <summary>Whether the definition may be activated or deactivated, asked only when its state would change. Null: it
     /// may.</summary>

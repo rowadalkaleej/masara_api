@@ -6,6 +6,8 @@ using Catalog.Contracts.Objectives;
 using Catalog.Domain.Checklists;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using static Catalog.Application.Features.Entries.EntryReads;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Checklists;
 
@@ -13,7 +15,7 @@ namespace Catalog.Application.Features.Checklists;
 /// <param name="Objective">The objective made from the item, while the item has a goal.</param>
 internal sealed record ChecklistItemRef(LocalizedText Section, Guid SkillItem, Guid? Objective);
 
-/// <param name="Stamp">Grows with a change to the version or to any entry its items are read from.</param>
+/// <param name="Stamp">Another one after any change to the checklist, to the version or to an entry its items are read from.</param>
 internal sealed record ChecklistContent(IReadOnlyList<ChecklistItem> Items, uint Stamp);
 
 /// <summary>A whole version, as it is stored once it is frozen.</summary>
@@ -33,15 +35,13 @@ internal static class ChecklistReads
     public static IReadOnlyList<ChecklistItemRef> ItemsOf(ChecklistVersion version) =>
         JsonSerializer.Deserialize<IReadOnlyList<ChecklistItemRef>>(version.Items, JsonSerializerOptions.Web)!;
 
-    public static async Task<ChecklistContent> ReadAsync(CatalogDbContext db, ChecklistVersion version, CancellationToken ct)
+    /// <param name="checklist">The version of the checklist's own entry.</param>
+    public static async Task<ChecklistContent> ReadAsync(CatalogDbContext db, uint checklist, ChecklistVersion version, CancellationToken ct)
     {
-        if (Frozen(version) is { } frozen)
-        {
-            return new ChecklistContent(frozen.Items, version.Version);
-        }
-
-        (IReadOnlyList<ChecklistItem> items, uint stamp) = await ReadItemsAsync(db, ItemsOf(version), ct);
-        return new ChecklistContent(items, Math.Max(stamp, version.Version));
+        (IReadOnlyList<ChecklistItem> items, IReadOnlyList<ReferenceDefinition> entries) = Frozen(version) is { } frozen
+            ? (frozen.Items, [])
+            : await ReadItemsAsync(db, ItemsOf(version), ct);
+        return new ChecklistContent(items, ChecklistStamp.Of(checklist, version.Version, entries));
     }
 
     /// <summary>The version with its own name, discipline and mastery rule. Only the current one can still be open, so its
@@ -55,16 +55,16 @@ internal static class ChecklistReads
 
         ReferenceDefinition checklist = await db.Definitions.AsNoTracking().FirstAsync(d => d.Id == version.ChecklistId, ct);
         JsonObject attributes = DefinitionAttributes.Parse(checklist.Attributes);
-        Guid discipline = IdOf(attributes, "discipline")!.Value;
+        Guid discipline = IdOf(attributes, A.Discipline)!.Value;
         return new ChecklistSnapshot(
             checklist.NameAr, checklist.NameEn, checklist.DescriptionAr, checklist.DescriptionEn,
             Name(await db.Definitions.AsNoTracking().FirstAsync(d => d.Id == discipline, ct)),
-            attributes["masteryRule"].Deserialize<ChecklistMasteryRule>(JsonSerializerOptions.Web)!,
+            attributes[A.MasteryRule].Deserialize<ChecklistMasteryRule>(JsonSerializerOptions.Web)!,
             (await ReadItemsAsync(db, ItemsOf(version), ct)).Items);
     }
 
-    /// <summary>The items as the catalog has them today.</summary>
-    public static async Task<(IReadOnlyList<ChecklistItem> Items, uint Stamp)> ReadItemsAsync(
+    /// <summary>The items as the catalog has them today, and every entry they are read from.</summary>
+    public static async Task<(IReadOnlyList<ChecklistItem> Items, IReadOnlyList<ReferenceDefinition> Entries)> ReadItemsAsync(
         CatalogDbContext db, IReadOnlyList<ChecklistItemRef> refs, CancellationToken ct)
     {
         Dictionary<Guid, ReferenceDefinition> skillItems = await ByIdAsync(db, refs.Select(r => r.SkillItem), ct);
@@ -72,10 +72,8 @@ internal static class ChecklistReads
         Dictionary<Guid, ReferenceDefinition> objectives = await ByIdAsync(db, refs.Select(r => r.Objective).OfType<Guid>(), ct);
         Dictionary<Guid, ReferenceDefinition> goals = await ByIdAsync(db, objectives.Values.Select(o => o.ParentId!.Value), ct);
         Dictionary<Guid, ReferenceDefinition> strategies = await ByIdAsync(db,
-            objectives.Values.Select(o => IdOf(DefinitionAttributes.Parse(o.Attributes), "suggestedStrategy")).OfType<Guid>(), ct);
-        uint stamp = new[] { skillItems, areas, objectives, goals, strategies }
-            .SelectMany(d => d.Values).Select(d => d.Version).DefaultIfEmpty().Max();
-        return ([.. refs.Select(Read)], stamp);
+            objectives.Values.Select(o => IdOf(DefinitionAttributes.Parse(o.Attributes), A.SuggestedStrategy)).OfType<Guid>(), ct);
+        return ([.. refs.Select(Read)], [.. new[] { skillItems, areas, objectives, goals, strategies }.SelectMany(d => d.Values)]);
 
         ChecklistItem Read(ChecklistItemRef item)
         {
@@ -88,18 +86,18 @@ internal static class ChecklistReads
                 skillItem.Id,
                 item.Section,
                 new LocalizedText(skillItem.NameAr, skillItem.NameEn),
-                measured["type"]!.GetValue<string>(),
-                Text(measured, "unit"),
-                measured["target"]?.GetValue<decimal>(),
-                measured["direction"]?.GetValue<string>(),
-                measured["ageFromMonths"]?.GetValue<int>(),
-                measured["ageToMonths"]?.GetValue<int>(),
+                measured[A.Type]!.GetValue<string>(),
+                Text(measured, A.Unit),
+                measured[A.Target]?.GetValue<decimal>(),
+                measured[A.Direction]?.GetValue<string>(),
+                measured[A.AgeFromMonths]?.GetValue<int>(),
+                measured[A.AgeToMonths]?.GetValue<int>(),
                 Name(areas[skillItem.ParentId!.Value]),
                 goal is null ? null : new LocalizedText(goal.NameAr, goal.NameEn),
                 goal?.Id,
-                goal is null ? null : IdOf(DefinitionAttributes.Parse(goal.Attributes), "subject"),
-                IdOf(suggested, "suggestedStrategy") is { } strategy ? Name(strategies[strategy]) : null,
-                Text(suggested, "suggestedFamilyActivity"),
+                goal is null ? null : IdOf(DefinitionAttributes.Parse(goal.Attributes), A.Subject),
+                IdOf(suggested, A.SuggestedStrategy) is { } strategy ? Name(strategies[strategy]) : null,
+                Text(suggested, A.SuggestedFamilyActivity),
                 objective?.Id);
         }
     }
@@ -110,16 +108,4 @@ internal static class ChecklistReads
 
     private static ChecklistSnapshot? Frozen(ChecklistVersion version) =>
         version.Content is { } content ? JsonSerializer.Deserialize<ChecklistSnapshot>(content, JsonSerializerOptions.Web) : null;
-
-    private static async Task<Dictionary<Guid, ReferenceDefinition>> ByIdAsync(CatalogDbContext db, IEnumerable<Guid> ids, CancellationToken ct)
-    {
-        Guid[] wanted = [.. ids.Distinct()];
-        return await db.Definitions.AsNoTracking().Where(d => wanted.Contains(d.Id)).ToDictionaryAsync(d => d.Id, ct);
-    }
-
-    private static EntryName Name(ReferenceDefinition d) => new(d.Id, d.Code, d.NameAr, d.NameEn);
-
-    private static Guid? IdOf(JsonObject attributes, string name) => attributes[name]?.GetValue<string>() is { } id ? Guid.Parse(id) : null;
-
-    private static LocalizedText? Text(JsonObject attributes, string name) => attributes[name].Deserialize<LocalizedText>(JsonSerializerOptions.Web);
 }

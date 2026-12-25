@@ -2,14 +2,13 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
-using BuildingBlocks.Web.Results;
 using Catalog.Contracts;
 using Catalog.Contracts.OwnText;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
+using static Catalog.Infrastructure.Endpoints.EndpointResults;
 
 namespace Catalog.Infrastructure.Endpoints;
 
@@ -30,6 +29,4 @@ internal sealed class OwnTextEndpoints : IEndpoint
                 Ok(await h.HandleAsync(new DecideOwnTextCommand(id, body), ct)))
             .RequirePermission(CatalogPermissions.SpecialEducationManage).WithName("Catalog.DecideOwnText");
     }
-
-    private static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
 }

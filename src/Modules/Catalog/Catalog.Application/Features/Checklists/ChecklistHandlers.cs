@@ -7,6 +7,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
 using Catalog.Contracts;
 using Catalog.Contracts.Checklists;
+using Catalog.Domain;
 using Catalog.Domain.Checklists;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -64,13 +65,13 @@ internal sealed class UpdateChecklistHandler(
         }
 
         ChecklistVersion current = await db.CurrentChecklistVersions().FirstAsync(v => v.ChecklistId == command.Id, ct);
-        ChecklistContent content = await ChecklistReads.ReadAsync(db, current, ct);
-        if (command.ExpectedVersion is { } expected && expected != Math.Max(before.Value!.Version, content.Stamp))
+        ChecklistContent content = await ChecklistReads.ReadAsync(db, before.Value!.Version, current, ct);
+        if (command.ExpectedVersion is { } expected && expected != content.Stamp)
         {
             return ConcurrencyErrors.Conflict;
         }
 
-        Result<DefinitionDetails> entry = await engine.UpdateAsync(CatalogDefinitions.Checklist, command.Id, command.Input, null, ct);
+        Result<DefinitionDetails> entry = await engine.UpdateAsync(CatalogDefinitions.Checklist, command.Id, command.Input, expectedVersion: null, ct);
         if (entry.IsFailure)
         {
             return entry.Error;
@@ -134,7 +135,7 @@ internal sealed class ListChecklistVersionsHandler(CatalogDbContext db, IUserNam
             .Where(v => v.ChecklistId == query.Id).OrderByDescending(v => v.Number).ToListAsync(ct);
         if (versions.Count == 0)
         {
-            return Error.NotFound("catalog.checklists.not_found", "The checklist was not found.");
+            return CatalogErrors.ChecklistNotFound;
         }
 
         IReadOnlyDictionary<Guid, string> names = await userNames.GetNamesAsync(versions.Select(v => v.CreatedBy).OfType<Guid>().Distinct(), ct);
@@ -153,7 +154,7 @@ internal sealed class GetChecklistVersionHandler(CatalogDbContext db) : IQueryHa
     {
         if (await db.ChecklistVersions.AsNoTracking().FirstOrDefaultAsync(v => v.ChecklistId == query.Id && v.Number == query.Number, ct) is not { } version)
         {
-            return Error.NotFound("catalog.checklists.version_not_found", "The checklist has no version with this number.");
+            return CatalogErrors.ChecklistVersionNotFound;
         }
 
         ChecklistSnapshot content = await ChecklistReads.SnapshotAsync(db, version, ct);
@@ -175,8 +176,8 @@ internal static class ChecklistPages
     public static async Task<ChecklistDetails> ReadAsync(CatalogDbContext db, DefinitionDetails entry, CancellationToken ct)
     {
         ChecklistVersion current = await db.CurrentChecklistVersions().AsNoTracking().FirstAsync(v => v.ChecklistId == entry.Id, ct);
-        ChecklistContent content = await ChecklistReads.ReadAsync(db, current, ct);
-        return new ChecklistDetails(entry, Math.Max(entry.Version, content.Stamp), current.Number, current.UsedAt is not null,
+        ChecklistContent content = await ChecklistReads.ReadAsync(db, entry.Version, current, ct);
+        return new ChecklistDetails(entry, content.Stamp, current.Number, current.UsedAt is not null,
             ChecklistReads.Sections(content.Items));
     }
 

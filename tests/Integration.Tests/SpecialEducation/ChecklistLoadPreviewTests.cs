@@ -120,7 +120,7 @@ public sealed class ChecklistLoadPreviewTests(ApiFactory factory) : ChecklistLoa
 
         JsonElement preview = await PreviewAsync(layla, Fields(place), FileOf(
             new FileRow("Points") { SectionEn = null, ItemEn = " ", GoalEn = null, HomeAr = "اقرأ معه" },
-            new FileRow("Waves") { Ages = null }));
+            new FileRow("Waves") { Ages = null, GoalAr = "يقلد", GoalEn = "Copies" }));
 
         Assert.True(preview.GetProperty("canConfirm").GetBoolean());
         Assert.Equal(

@@ -22,11 +22,6 @@ internal sealed class GetStartingIepTemplateHandler(CatalogDbContext db) : IQuer
 {
     public async Task<Result<StartingIepTemplate>> HandleAsync(GetStartingIepTemplateQuery query, CancellationToken ct = default)
     {
-        if (query.AgeMonths < 0)
-        {
-            return new ValidationError([new("ageMonths", "validation.out_of_range", "An age is 0 months or more.")]);
-        }
-
         List<ReferenceDefinition> ranges = await db.Definitions.AsNoTracking()
             .Where(d => d.Type == CatalogDefinitions.AgeRange && d.Status == DefinitionStatus.Active).ToListAsync(ct);
         ReferenceDefinition? range = ranges.SingleOrDefault(r => AgeSpan.Of(r).Holds(query.AgeMonths));

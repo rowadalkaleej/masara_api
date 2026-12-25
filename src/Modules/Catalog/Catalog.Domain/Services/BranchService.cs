@@ -57,9 +57,3 @@ internal sealed class BranchService : IAuditable
         UpdatedBy = by;
     }
 }
-
-internal static class CatalogErrors
-{
-    public static readonly Error ServiceDefinitionInvalid = Error.BadRequest("catalog.branch_services.definition_invalid", "The definition does not exist or is not of that kind.");
-    public static readonly Error ServiceDefinitionInactive = Error.BadRequest("catalog.branch_services.definition_inactive", "Only active definitions can be selected.");
-}

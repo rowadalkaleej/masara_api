@@ -96,6 +96,54 @@ public sealed class ChecklistLoadTests(ApiFactory factory) : ChecklistLoadTestBa
     }
 
     [Fact]
+    public async Task ABlankEnglishGoal_IsTheOneOfTheSameArabicGoal_InTheFileOrTheCatalog_SoThereIsOneGoal()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Place place = await PlaceAsync(layla);
+        Guid second = await CreateAsync(layla, SkillAreas, Named("AREA-2", parentId: place.Domain));
+        await CreateAsync(layla, Goals, new { code = "KNOWN", nameAr = "يتابع", nameEn = "Follows", parentId = place.Domain, attributes = new { skillArea = place.SkillArea } });
+        byte[] file = FileOf(
+            new FileRow("Points") { GoalEn = null },
+            new FileRow("Waves"),
+            new FileRow("Claps") { GoalAr = "يتابع", GoalEn = " " },
+            new FileRow("Zips") { GoalEn = null, SkillArea = "AREA-2" });
+
+        // Only the goal that has no English anywhere, in its own skill area, gets the Arabic for both.
+        JsonElement preview = await PreviewAsync(layla, Fields(place), file);
+        Assert.Empty(Lines(preview));
+        Assert.Equal(["5 goalEn catalog.checklist_file.english_missing"], Lines(preview, "notices"));
+        string[] expected = ["Understands", "Understands", "Follows", "يفهم"];
+        Assert.Equal(expected, preview.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("goal").GetProperty("en").GetString()));
+
+        JsonElement[] items = ItemsOf(await ConfirmAsync(layla, Fields(place), file));
+        Assert.Equal(expected, items.Select(i => i.GetProperty("goal").GetProperty("en").GetString()));
+        Assert.Equal(items[0].GetProperty("goalId").GetGuid(), items[1].GetProperty("goalId").GetGuid());
+        Assert.Equal(["Follows", "Understands"], (await ItemsAsync(layla, $"{Goals}?skillArea={place.SkillArea}")).Select(g => g.GetProperty("nameEn").GetString()).Order(StringComparer.Ordinal));
+        Assert.Single(await ItemsAsync(layla, $"{Goals}?skillArea={second}"));
+    }
+
+    [Fact]
+    public async Task TwoEnglishTextsForOneArabicGoal_AreAnError_OfTheLaterRow()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Place place = await PlaceAsync(layla);
+        await CreateAsync(layla, SkillAreas, Named("AREA-2", parentId: place.Domain));
+        int[] before = await CountsAsync(layla);
+
+        // The same English in other letters is no other text, and another skill area has its own goals.
+        byte[] file = FileOf(
+            new FileRow("Points"), new FileRow("Waves") { GoalEn = "UNDERSTANDS" }, new FileRow("Claps") { GoalEn = "Follows" },
+            new FileRow("Nods") { GoalEn = null }, new FileRow("Zips") { GoalEn = "Follows", SkillArea = "AREA-2" });
+        string[] errors = ["4 goalEn catalog.checklist_file.goal_english_differs"];
+
+        JsonElement preview = await PreviewAsync(layla, Fields(place), file);
+        Assert.False(preview.GetProperty("canConfirm").GetBoolean());
+        Assert.Equal(errors, Lines(preview));
+        Assert.Equal(errors, Lines((await UploadAsync(layla, Load, Fields(place), file, HttpStatusCode.BadRequest)).GetProperty("preview")));
+        Assert.Equal(before, await CountsAsync(layla));
+    }
+
+    [Fact]
     public async Task ARow_GivesTheSameAsTheSameItemEnteredByHand()
     {
         using HttpClient ahmed = await AhmedAsync();

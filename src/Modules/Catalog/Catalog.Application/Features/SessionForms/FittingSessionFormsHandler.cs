@@ -11,12 +11,13 @@ using Catalog.Contracts.SessionForms;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.SessionForms;
 
 internal sealed class ListFittingSessionFormsHandler(CatalogDbContext db) : IQueryHandler<ListFittingSessionFormsQuery, IReadOnlyList<SessionForm>>
 {
-    private const string DisciplineLink = DefinitionLinks.AttributePrefix + "discipline";
+    private const string DisciplineLink = DefinitionLinks.AttributePrefix + A.Discipline;
 
     public async Task<Result<IReadOnlyList<SessionForm>>> HandleAsync(ListFittingSessionFormsQuery query, CancellationToken ct = default)
     {
@@ -41,10 +42,10 @@ internal sealed class ListFittingSessionFormsHandler(CatalogDbContext db) : IQue
     private static SessionForm Read(ReferenceDefinition form, Dictionary<Guid, EntryName> linked, IReadOnlyList<LinkedAgeRange> ageRanges)
     {
         JsonObject attributes = DefinitionAttributes.Parse(form.Attributes);
-        EntryName? discipline = Linked("discipline");
+        EntryName? discipline = Linked(A.Discipline);
         return new SessionForm(
-            form.Id, form.Code, form.NameAr, form.NameEn, discipline is null, discipline, Linked("category"), Linked("diagnosis"),
-            List<SessionFormQuestion>("questions"), List<RequiredAttachment>("requiredAttachments"), form.ReviewedAt is not null, ageRanges);
+            form.Id, form.Code, form.NameAr, form.NameEn, discipline is null, discipline, Linked(A.Category), Linked(A.Diagnosis),
+            List<SessionFormQuestion>(A.Questions), List<RequiredAttachment>(A.RequiredAttachments), form.ReviewedAt is not null, ageRanges);
 
         EntryName? Linked(string name) => attributes[name]?.GetValue<string>() is { } id ? linked[Guid.Parse(id)] : null;
 

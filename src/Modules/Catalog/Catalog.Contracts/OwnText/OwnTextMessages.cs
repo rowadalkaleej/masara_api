@@ -12,13 +12,25 @@ namespace Catalog.Contracts.OwnText;
 /// </summary>
 /// <param name="PendingObjectiveId">Names the text in the list and in the decision.</param>
 /// <param name="SkillItemId">The skill item of the weak point the objective was written for.</param>
+/// <param name="PerformanceAr">What the student does. Each text may be written in one language only.</param>
+/// <param name="ConditionAr">In which condition.</param>
+/// <param name="CriterionAr">How well.</param>
 public sealed record PendingObjectiveApproved(
     Guid EventId,
     DateTimeOffset OccurredAtUtc,
     Guid PendingObjectiveId,
     Guid IepId,
     Guid SkillItemId,
-    ObjectiveWording Wording) : IIntegrationEvent;
+    string? PerformanceAr,
+    string? PerformanceEn,
+    string? ConditionAr,
+    string? ConditionEn,
+    string? CriterionAr,
+    string? CriterionEn) : IIntegrationEvent;
+
+/// <summary>An own text came into the waiting list: once for each. It says nothing about the student or the wording, because
+/// whoever decides reads them in the list.</summary>
+public sealed record OwnTextWaiting(Guid EventId, DateTimeOffset OccurredAtUtc, Guid OwnTextId) : IIntegrationEvent;
 
 /// <summary>What the student does, in which condition, and how well.</summary>
 public sealed record ObjectiveWording(LocalizedText? Performance, LocalizedText? Condition, LocalizedText? Criterion);

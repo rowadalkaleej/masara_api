@@ -65,11 +65,18 @@ internal sealed class OwnTextObjective : IAuditable
         ApprovedAt = approvedAt,
     };
 
-    internal void Decide(OwnTextDecision decision, Guid? objectiveId, DateTimeOffset now, Guid? by)
+    /// <summary>Once: a decision is never taken back or replaced.</summary>
+    internal Result Decide(OwnTextDecision decision, Guid? objectiveId, DateTimeOffset now, Guid? by)
     {
+        if (Decision is not null)
+        {
+            return CatalogErrors.OwnTextAlreadyDecided;
+        }
+
         Decision = decision;
         ObjectiveId = objectiveId;
         DecidedAt = now;
         DecidedBy = by;
+        return Result.Success();
     }
 }

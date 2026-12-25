@@ -1,4 +1,5 @@
 using BuildingBlocks.Definitions;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Contracts;
 
@@ -90,7 +91,8 @@ public sealed class CatalogDefinitions
 
     public const string QuantityType = "Quantity";
     public const string YesNoType = "YesNo";
-    public static IReadOnlyList<string> Directions { get; } = ["HigherIsBetter", "LowerIsBetter"];
+    public const string HigherIsBetter = "HigherIsBetter";
+    public static IReadOnlyList<string> Directions { get; } = [HigherIsBetter, "LowerIsBetter"];
 
     /// <summary>When a question of a session form is shown.</summary>
     public static IReadOnlyList<string> QuestionTimings { get; } = ["BeforeSession", "DuringOrAfterSession"];
@@ -255,21 +257,21 @@ public sealed class CatalogDefinitions
             ParentTypes = [SkillArea], ParentRequired = true,
             Attributes =
             [
-                AttributeSpec.OneOf("type", SkillItemTypes, required: true),
-                AttributeSpec.Ref("discipline", Discipline, required: true),
-                AttributeSpec.Localized("unit", maxLength: 50),
-                new AttributeSpec("target", AttributeKind.DecimalNumber) { Min = 0 },
-                AttributeSpec.OneOf("direction", Directions),
-                AttributeSpec.Whole("ageFromMonths", 0, MaxAgeMonths),
-                AttributeSpec.Whole("ageToMonths", 0, MaxAgeMonths),
+                AttributeSpec.OneOf(A.Type, SkillItemTypes, required: true),
+                AttributeSpec.Ref(A.Discipline, Discipline, required: true),
+                AttributeSpec.Localized(A.Unit, maxLength: 50),
+                new AttributeSpec(A.Target, AttributeKind.DecimalNumber) { Min = 0 },
+                AttributeSpec.OneOf(A.Direction, Directions),
+                AttributeSpec.Whole(A.AgeFromMonths, 0, MaxAgeMonths),
+                AttributeSpec.Whole(A.AgeToMonths, 0, MaxAgeMonths),
             ],
-            FilterAttributes = ["type", "discipline"],
+            FilterAttributes = [A.Type, A.Discipline],
         },
         // Always active: the 0 to 10 scale has no missing part.
         SpecialEducation(RatingMeaning, "rating-meanings") with
         {
             HasStatusRoutes = false,
-            Attributes = [AttributeSpec.Whole("from", LowestRating, HighestRating), AttributeSpec.Whole("to", LowestRating, HighestRating)],
+            Attributes = [AttributeSpec.Whole(A.From, LowestRating, HighestRating), AttributeSpec.Whole(A.To, LowestRating, HighestRating)],
         },
         // The defaults pre-fill the service in an IEP. "Group" only says that it can be given to a group.
         SpecialEducation(Service, "services") with
@@ -291,23 +293,23 @@ public sealed class CatalogDefinitions
         },
         SpecialEducation(Accommodation, "accommodations") with
         {
-            Attributes = [AttributeSpec.OneOf("type", AccommodationTypes, required: true)],
+            Attributes = [AttributeSpec.OneOf(A.Type, AccommodationTypes, required: true)],
             Links = [ToAgeRanges],
-            FilterAttributes = ["type"],
+            FilterAttributes = [A.Type],
         },
         // A standardised test, used in the section of its discipline. Its score is evidence, so it has no skill items.
         SpecialEducation(Tool, "tools") with
         {
-            Attributes = [AttributeSpec.Ref("discipline", Discipline, required: true)],
-            FilterAttributes = ["discipline"],
+            Attributes = [AttributeSpec.Ref(A.Discipline, Discipline, required: true)],
+            FilterAttributes = [A.Discipline],
         },
         SpecialEducation(Goal, "goals") with
         {
             ParentTypes = [Domain], ParentRequired = true, HasUniqueNames = false,
             // The skill area is set on a goal that comes from a checklist.
-            Attributes = [AttributeSpec.Ref("subject", EducationSubject), AttributeSpec.Ref("skillArea", SkillArea)],
+            Attributes = [AttributeSpec.Ref(A.Subject, EducationSubject), AttributeSpec.Ref(A.SkillArea, SkillArea)],
             Links = [ToAgeRanges],
-            FilterAttributes = ["subject", "skillArea"],
+            FilterAttributes = [A.Subject, A.SkillArea],
         },
         // The name of an objective is its performance: what the student does.
         SpecialEducation(Objective, "objectives") with
@@ -315,31 +317,31 @@ public sealed class CatalogDefinitions
             ParentTypes = [Goal], ParentRequired = true, HasUniqueNames = false,
             Attributes =
             [
-                AttributeSpec.Localized("condition", required: true),
-                AttributeSpec.Localized("criterion", required: true),
-                AttributeSpec.OneOf("measurementType", MeasurementTypes),
-                new AttributeSpec("target", AttributeKind.DecimalNumber) { Min = 0 },
-                AttributeSpec.AnyJson("masteryRule"),
-                AttributeSpec.Ref("suggestedStrategy", TeachingStrategy),
-                AttributeSpec.Localized("suggestedFamilyActivity"),
+                AttributeSpec.Localized(A.Condition, required: true),
+                AttributeSpec.Localized(A.Criterion, required: true),
+                AttributeSpec.OneOf(A.MeasurementType, MeasurementTypes),
+                new AttributeSpec(A.Target, AttributeKind.DecimalNumber) { Min = 0 },
+                AttributeSpec.AnyJson(A.MasteryRule),
+                AttributeSpec.Ref(A.SuggestedStrategy, TeachingStrategy),
+                AttributeSpec.Localized(A.SuggestedFamilyActivity),
             ],
             Links = [LinkSpec.To(SkillItemLinks, SkillItem), ToAgeRanges],
-            FilterAttributes = ["measurementType"],
+            FilterAttributes = [A.MeasurementType],
         },
         // The one form without a discipline is the shared default form.
         SpecialEducation(SessionForm, "session-forms") with
         {
             Attributes =
             [
-                AttributeSpec.Ref("discipline", Discipline),
+                AttributeSpec.Ref(A.Discipline, Discipline),
                 // The one place this link is stored: the page of the category or diagnosis reads it and edits it here.
-                AttributeSpec.Ref("category", MedicalCategory) with { MayBeInactive = true },
-                AttributeSpec.Ref("diagnosis", MedicalDiagnosis) with { MayBeInactive = true },
-                AttributeSpec.AnyJson("questions"),
-                AttributeSpec.AnyJson("requiredAttachments"),
+                AttributeSpec.Ref(A.Category, MedicalCategory) with { MayBeInactive = true },
+                AttributeSpec.Ref(A.Diagnosis, MedicalDiagnosis) with { MayBeInactive = true },
+                AttributeSpec.AnyJson(A.Questions),
+                AttributeSpec.AnyJson(A.RequiredAttachments),
             ],
             Links = [ToAgeRanges],
-            FilterAttributes = ["discipline", "category", "diagnosis"],
+            FilterAttributes = [A.Discipline, A.Category, A.Diagnosis],
         },
         // From the first month up to the end, which is the first month of the next range when the two touch. The only kind
         // that is deleted: a range nobody used is a slip on the ruler.
@@ -348,8 +350,8 @@ public sealed class CatalogDefinitions
             HasDeleteRoute = true,
             Attributes =
             [
-                AttributeSpec.Whole("startMonths", 0, MaxAgeMonths, required: true),
-                AttributeSpec.Whole("endMonths", 0, MaxAgeMonths, required: true),
+                AttributeSpec.Whole(A.StartMonths, 0, MaxAgeMonths, required: true),
+                AttributeSpec.Whole(A.EndMonths, 0, MaxAgeMonths, required: true),
             ],
         },
         // What a new IEP starts with, never its content: goals, services, placement and session counts come from the diagnosis.
@@ -357,8 +359,8 @@ public sealed class CatalogDefinitions
         {
             Attributes =
             [
-                AttributeSpec.OneOf("length", IepLengths, required: true),
-                AttributeSpec.Whole("lengthMonths", 1, 60),
+                AttributeSpec.OneOf(A.Length, IepLengths, required: true),
+                AttributeSpec.Whole(A.LengthMonths, 1, 60),
                 AttributeSpec.Whole("noticeDays", 0, MaxDays, required: true),
                 AttributeSpec.Whole("graceDays", 0, MaxDays, required: true),
                 AttributeSpec.OneOf("behaviourPlan", SectionStates, required: true),
@@ -369,8 +371,8 @@ public sealed class CatalogDefinitions
                 AttributeSpec.Whole("sessionsWithoutImprovement", 1, 100),
                 AttributeSpec.Whole("daysWithoutSession", 1, MaxDays),
                 AttributeSpec.Whole("followUpCheckDays", 1, MaxDays),
-                AttributeSpec.AnyJson("masteryRule", required: true),
-                AttributeSpec.SetOf("guardianSees", GuardianParts),
+                AttributeSpec.AnyJson(A.MasteryRule, required: true),
+                AttributeSpec.SetOf(A.GuardianSees, GuardianParts),
                 AttributeSpec.Localized("whenToUse", maxLength: 500),
             ],
             Links = [ToAgeRanges],
@@ -379,9 +381,9 @@ public sealed class CatalogDefinitions
         SpecialEducation(Checklist, "checklists") with
         {
             HasEntryRoutes = false,
-            Attributes = [AttributeSpec.Ref("discipline", Discipline, required: true), AttributeSpec.AnyJson("masteryRule", required: true)],
+            Attributes = [AttributeSpec.Ref(A.Discipline, Discipline, required: true), AttributeSpec.AnyJson(A.MasteryRule, required: true)],
             Links = [ToAgeRanges],
-            FilterAttributes = ["discipline"],
+            FilterAttributes = [A.Discipline],
         },
     ]);
 

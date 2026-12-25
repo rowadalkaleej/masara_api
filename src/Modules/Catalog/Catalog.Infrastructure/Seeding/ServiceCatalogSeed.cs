@@ -7,8 +7,9 @@ namespace Catalog.Infrastructure.Seeding;
 /// <summary>
 /// What an IEP and a diagnosis section are filled from, as unreviewed definitions created with the starter seed: the
 /// services beside the former intervention types (which <see cref="CatalogStarterSeed"/> creates, because plan types link to
-/// them), the accommodations and the tools. The services and accommodations, the default session length and number, and the
-/// discipline of each tool are proposals for a specialist to confirm against the Ministry's guide.
+/// them), the accommodations and the tools. The support services and the accommodations that the Ministry's guide names were
+/// checked against it, and all of them are in the seed. Which discipline gives each one, and the default session length and
+/// number, stay proposals for a specialist to confirm.
 /// </summary>
 internal static class ServiceCatalogSeed
 {

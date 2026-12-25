@@ -1,9 +1,7 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Integration.Tests.Acceptance;
 using Integration.Tests.EducationalFoundation;
 using Integration.Tests.Students;
 
@@ -14,17 +12,11 @@ namespace Integration.Tests.SpecialEducation;
 /// category or diagnosis. Layla is the Head Supervisor (the catalog maintainer), Huda is a Supervisor in Riyadh, Mohamed
 /// is a specialist (a care team member).
 /// </summary>
-public sealed class ServiceCatalogTests(ApiFactory factory) : AcceptanceBase(factory)
+public sealed class ServiceCatalogTests(ApiFactory factory) : MedicalLinkTestBase(factory)
 {
-    private const string Supervisor = "branch_special_education_supervisor";
-    private const string HeadSupervisor = "special_education_supervisor";
-    private const string Catalog = "/api/v1/catalog";
     private const string Services = $"{Catalog}/services";
     private const string Accommodations = $"{Catalog}/accommodations";
     private const string Tools = $"{Catalog}/tools";
-    private const string Disciplines = $"{Catalog}/disciplines";
-    private const string Categories = $"{Catalog}/medical-categories";
-    private const string Diagnoses = $"{Catalog}/medical-diagnoses";
     private const string StandardSet = $"{Catalog}/standard-set";
 
     [Theory]
@@ -173,16 +165,12 @@ public sealed class ServiceCatalogTests(ApiFactory factory) : AcceptanceBase(fac
     {
         using HttpClient layla = await LaylaAsync();
         (string List, Guid Id, object Body)[] entries = await OneOfEachAsync(layla);
-        using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh);
-        using HttpClient sara = await SaraAsync();
-        using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
-        using HttpClient mohamed = await MohamedAsync();
-        using HttpClient guardian = await GuardianAsync(ahmed);
+        HttpClient[] readers = await ReadersAsync();
+        using HttpClient guardian = await GuardianAsync();
 
         foreach ((string list, Guid id, object body) in entries)
         {
-            foreach (HttpClient client in new[] { ahmed, sara, huda, mohamed, guardian })
+            foreach (HttpClient client in readers.Append(guardian))
             {
                 HttpStatusCode read = client == guardian ? HttpStatusCode.Forbidden : HttpStatusCode.OK;
                 foreach (string url in new[] { list, $"{list}/lookup", $"{list}/{id}" })
@@ -383,7 +371,7 @@ public sealed class ServiceCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         Entry(code, new { mode, sessionMinutes, sessionsPerWeek }, name);
 
     private static object Entry(string code, object? attributes = null, string name = "Entry", Guid? parentId = null, object? links = null) =>
-        new { code, nameAr = $"مدخل {code}", nameEn = $"{name} {code}", parentId, attributes, links };
+        Named(code, name, parentId, attributes, links);
 
     private static void AssertService(JsonElement service, string nameEn, string mode, int sessionMinutes, int sessionsPerWeek)
     {
@@ -392,53 +380,5 @@ public sealed class ServiceCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         Assert.Equal(mode, attributes.GetProperty("mode").GetString());
         Assert.Equal(sessionMinutes, attributes.GetProperty("sessionMinutes").GetInt32());
         Assert.Equal(sessionsPerWeek, attributes.GetProperty("sessionsPerWeek").GetInt32());
-    }
-
-    private static string[] AttributeNames(JsonElement entry) =>
-        [.. entry.GetProperty("attributes").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];
-
-    private static async Task AssertInvalidAsync(HttpClient client, string url, object body, string field)
-    {
-        HttpResponseMessage response = await client.PostAsJsonAsync(TestApi.Url(url), body);
-        string text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, text);
-        Assert.Contains($"\"{field}\"", text, StringComparison.Ordinal);
-    }
-
-    private static string[] Codes(IEnumerable<JsonElement> items) =>
-        [.. items.Select(i => i.GetProperty("code").GetString()!).Order(StringComparer.Ordinal)];
-
-    private static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
-
-    private static Task<JsonElement> SendAsync(HttpClient client, HttpMethod method, string url, object? body, HttpStatusCode expected) =>
-        SchoolWorld.SendAsync(client, method, url, body, expected);
-
-    private static async Task<Guid> CreateAsync(HttpClient client, string url, object body) =>
-        Id(await SendAsync(client, HttpMethod.Post, url, body, HttpStatusCode.Created));
-
-    private static Task<JsonElement> GetAsync(HttpClient client, string url) => SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);
-
-    private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
-        [.. (await GetAsync(client, $"{url}{(url.Contains('?', StringComparison.Ordinal) ? '&' : '?')}pageSize=100")).GetProperty("items").EnumerateArray()];
-
-    private async Task<HttpClient> LaylaAsync()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
-        return await SignInNewUserAsync("layla");
-    }
-
-    private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
-
-    private async Task<HttpClient> GuardianAsync(HttpClient ahmed)
-    {
-        await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1700000061");
-        string token = await Factory.Emails.WaitForTokenAsync("g1700000061@parents.test");
-        HttpClient guardian = Factory.CreateClient();
-        await SendAsync(guardian, HttpMethod.Post, "/api/v1/identity/auth/reset-password", new { token, newPassword = NewPassword }, HttpStatusCode.NoContent);
-        JsonElement login = await SendAsync(guardian, HttpMethod.Post, "/api/v1/identity/auth/login/phone",
-            new { phone = "0580000061", password = NewPassword }, HttpStatusCode.OK);
-        guardian.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.GetProperty("accessToken").GetString());
-        return guardian;
     }
 }

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using SharedKernel;
+using static Catalog.Infrastructure.Endpoints.EndpointResults;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
 namespace Catalog.Infrastructure.Endpoints;
@@ -131,8 +132,6 @@ internal sealed class ChecklistEndpoints : IEndpoint
             return (input!, content);
         }
     }
-
-    private static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
 
     private static IResult WithETag(HttpContext http, Result<ChecklistDetails> result, Func<ChecklistDetails, IResult> ok)
     {

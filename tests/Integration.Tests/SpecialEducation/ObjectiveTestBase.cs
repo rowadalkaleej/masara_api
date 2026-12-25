@@ -51,6 +51,9 @@ public abstract class ObjectiveTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected static string[] Codes(IEnumerable<JsonElement> entries) =>
         [.. entries.Select(i => i.GetProperty("code").GetString()!).Order(StringComparer.Ordinal)];
 
+    protected static string[] AttributeNames(JsonElement entry) =>
+        [.. entry.GetProperty("attributes").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];
+
     protected static Task<JsonElement> SendAsync(HttpClient client, HttpMethod method, string url, object? body, HttpStatusCode expected) =>
         SchoolWorld.SendAsync(client, method, url, body, expected);
 

@@ -1,13 +1,12 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
-using BuildingBlocks.Web.Results;
 using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
+using static Catalog.Infrastructure.Endpoints.EndpointResults;
 
 namespace Catalog.Infrastructure.Endpoints;
 
@@ -28,6 +27,4 @@ internal sealed class AgeRangeEndpoints : IEndpoint
                 Ok(await h.HandleAsync(new SetDefaultTemplateCommand(id, templateId), ct)))
             .RequirePermission(CatalogPermissions.SpecialEducationManage).WithName("Catalog.SetDefaultTemplate");
     }
-
-    private static IResult Ok<T>(Result<T> result) => result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem();
 }

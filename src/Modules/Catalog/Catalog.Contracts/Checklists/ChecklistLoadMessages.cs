@@ -23,7 +23,8 @@ public sealed record LoadChecklistCommand(Guid? Id, DefinitionInput Input, byte[
     public const int MaxBytes = 2 * 1024 * 1024;
 }
 
-/// <param name="Errors">What stops the file from being confirmed.</param>
+/// <param name="Errors">What stops the file from being confirmed. Two rows that give one Arabic goal of a skill area different
+/// English texts are one: the later row has the code <c>catalog.checklist_file.goal_english_differs</c>.</param>
 /// <param name="Notices">What the maintainer should know and may leave as it is.</param>
 public sealed record ChecklistLoadPreview(
     IReadOnlyList<ChecklistFileRow> Rows, IReadOnlyList<ChecklistFileProblem> Errors, IReadOnlyList<ChecklistFileProblem> Notices)
@@ -35,7 +36,8 @@ public sealed record ChecklistLoadPreview(
 /// <param name="Column">One of <see cref="ChecklistFileColumns"/>; null when it is about the row or the file.</param>
 public sealed record ChecklistFileProblem(int? Row, string? Column, string Code, string Detail);
 
-/// <summary>One row as it was read. A text without English has the Arabic in both.</summary>
+/// <summary>One row as it was read. A goal without English has the English of the same goal in the file or in the catalog. Any
+/// other text without English, and a goal nobody gave one, has the Arabic in both.</summary>
 /// <param name="AgeRangeText">As written, like the texts of the skill area and the strategy: shown when nothing matches.</param>
 public sealed record ChecklistFileRow(
     int Row,

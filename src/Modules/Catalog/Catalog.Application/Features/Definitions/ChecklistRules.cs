@@ -4,6 +4,7 @@ using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Definitions;
 
@@ -15,7 +16,7 @@ internal sealed class ChecklistRule(CatalogDbContext db) : IDefinitionRule
 
     public async Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
     {
-        if (context.Attributes["masteryRule"] is not JsonObject { Count: 3 } rule || !IsPercent(rule["percent"])
+        if (context.Attributes[A.MasteryRule] is not JsonObject { Count: 3 } rule || !IsPercent(rule["percent"])
             || !ObjectiveRule.IsMasteryRule(Sessions(rule)))
         {
             return DefinitionRuleResult.Field("attributes.masteryRule", "validation.invalid",
@@ -23,14 +24,14 @@ internal sealed class ChecklistRule(CatalogDbContext db) : IDefinitionRule
         }
 
         if (context.Existing is { } existing
-            && DefinitionAttributes.Parse(existing.Attributes)["discipline"]!.GetValue<string>() != context.Attributes["discipline"]!.GetValue<string>()
+            && DefinitionAttributes.Parse(existing.Attributes)[A.Discipline]!.GetValue<string>() != context.Attributes[A.Discipline]!.GetValue<string>()
             && await db.ChecklistVersions.AnyAsync(v => v.ChecklistId == context.Id && v.UsedAt != null, ct))
         {
             return DefinitionRuleResult.Field("attributes.discipline", "catalog.checklists.discipline_fixed",
                 "A diagnosis used this checklist, so its discipline stays.");
         }
 
-        context.Attributes["masteryRule"] = new JsonObject
+        context.Attributes[A.MasteryRule] = new JsonObject
         {
             ["percent"] = (int)rule["percent"]!.GetValue<decimal>(),
             ["sessions"] = (int)rule["sessions"]!.GetValue<decimal>(),

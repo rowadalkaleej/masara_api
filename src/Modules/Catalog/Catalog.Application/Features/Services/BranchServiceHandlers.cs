@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
 using Catalog.Contracts;
 using Catalog.Contracts.Services;
+using Catalog.Domain;
 using Catalog.Domain.Services;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
