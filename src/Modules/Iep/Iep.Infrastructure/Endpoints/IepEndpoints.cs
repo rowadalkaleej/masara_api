@@ -14,7 +14,7 @@ using SharedKernel;
 
 namespace Iep.Infrastructure.Endpoints;
 
-/// <summary>The Rooms of a branch. There is no delete: a Room is deactivated.</summary>
+/// <summary>The Rooms of a branch. There is no delete: a Room is deactivated, and can be activated again.</summary>
 internal sealed class RoomEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -45,6 +45,10 @@ internal sealed class RoomEndpoints : IEndpoint
         g.MapPost("/{id:guid}/deactivate", async (Guid branchId, Guid id, ICommandHandler<DeactivateRoomCommand> h, CancellationToken ct) =>
                 R.NoContent(await h.HandleAsync(new DeactivateRoomCommand(branchId, id), ct)))
             .RequireBranchPermission(IepPermissions.RoomsManage).WithName("Iep.DeactivateRoom");
+
+        g.MapPost("/{id:guid}/activate", async (Guid branchId, Guid id, ICommandHandler<ActivateRoomCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new ActivateRoomCommand(branchId, id), ct)))
+            .RequireBranchPermission(IepPermissions.RoomsManage).WithName("Iep.ActivateRoom");
     }
 
     internal sealed record RoomRequest(string? Name);

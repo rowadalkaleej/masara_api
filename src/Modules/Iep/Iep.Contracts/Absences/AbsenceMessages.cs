@@ -22,7 +22,7 @@ public sealed record ListAbsenceTeachersQuery(Guid BranchId, string? Search, int
     : IQuery<PageResponse<AbsenceTeacher>>, IBranchScoped;
 
 /// <summary><paramref name="TeacherId"/> is a teacher or a specialist of the branch. Without <paramref name="EndDate"/>
-/// they are absent on the start date alone.</summary>
+/// they are absent on the start date alone. Refused when it shares a day with another absence of theirs in the branch.</summary>
 [RequiresPermission(IepPermissions.AbsencesManage)]
 public sealed record MarkTeacherAbsentCommand(Guid BranchId, Guid TeacherId, DateOnly? StartDate, DateOnly? EndDate)
     : ICommand<AbsenceItem>, IRequiresActiveBranch;

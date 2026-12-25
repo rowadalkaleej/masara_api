@@ -9,6 +9,7 @@ using Iep.Domain;
 using Iep.Domain.Absences;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SharedKernel;
 
 namespace Iep.Application.Features.Absences;
@@ -59,9 +60,26 @@ internal sealed class MarkTeacherAbsentHandler(IepDbContext db, IUserDirectory u
             return IepErrors.NotTeacher;
         }
 
+        // Two requests for one person are checked one after the other: left to the constraint alone, they can deadlock.
+        long key = BitConverter.ToInt64(command.BranchId.ToByteArray(), 8) ^ BitConverter.ToInt64(command.TeacherId.ToByteArray(), 8);
+        await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({key})", ct);
+        if (await db.TeacherAbsences.AnyAsync(
+            a => a.BranchId == command.BranchId && a.TeacherId == command.TeacherId && a.StartDate <= end && a.EndDate >= start, ct))
+        {
+            return IepErrors.AbsenceOverlap;
+        }
+
         var absence = TeacherAbsence.Create(command.BranchId, command.TeacherId, start, end, clock.GetUtcNow(), user.UserId);
         db.TeacherAbsences.Add(absence);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation })
+        {
+            return IepErrors.AbsenceOverlap;
+        }
+
         return AbsenceMapping.Item(absence, await users.GetAsync(command.TeacherId, ct));
     }
 }

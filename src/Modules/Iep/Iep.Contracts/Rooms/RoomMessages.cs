@@ -23,6 +23,10 @@ public sealed record AddRoomCommand(Guid BranchId, string? Name) : ICommand<Room
 [RequiresPermission(IepPermissions.RoomsManage)]
 public sealed record RenameRoomCommand(Guid BranchId, Guid Id, string? Name, uint? ExpectedVersion) : ICommand<RoomItem>, IRequiresActiveBranch;
 
-/// <summary>The Room is no longer offered and stays readable: a Room is never deleted.</summary>
+/// <summary>The Room is no longer offered, stays readable and keeps its name: a Room is never deleted.</summary>
 [RequiresPermission(IepPermissions.RoomsManage)]
 public sealed record DeactivateRoomCommand(Guid BranchId, Guid Id) : ICommand, IRequiresActiveBranch;
+
+/// <summary>The Room is offered again. Its name was kept for it, so this never clashes.</summary>
+[RequiresPermission(IepPermissions.RoomsManage)]
+public sealed record ActivateRoomCommand(Guid BranchId, Guid Id) : ICommand, IRequiresActiveBranch;
