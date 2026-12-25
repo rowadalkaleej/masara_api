@@ -69,8 +69,16 @@ public sealed record RefreshCommand(string RefreshToken, ClientInfo Client)
     }
 }
 
-/// <summary>End the caller's current session.</summary>
-public sealed record LogoutCommand(ClientInfo Client) : ICommand;
+/// <summary>End the caller's session: that of the access token, if it is still valid, and that of the refresh token
+/// (from the cookie), if there is one.</summary>
+public sealed record LogoutCommand(string? RefreshToken, ClientInfo Client) : ICommand
+{
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append("RefreshToken = ***, Client = ").Append(Client);
+        return true;
+    }
+}
 
 /// <summary>
 /// What a successful sign-in or refresh produces. The endpoint puts <see cref="RefreshToken"/> in an
