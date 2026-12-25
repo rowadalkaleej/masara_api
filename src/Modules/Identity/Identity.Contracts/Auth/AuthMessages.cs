@@ -58,8 +58,9 @@ public sealed record LoginWithPhoneCodeCommand(string Phone, string Code, Client
 }
 
 /// <summary>Exchange the refresh token (from the cookie) for a new access token and a rotated refresh token.
-/// A replayed token's revocation is committed even though the refresh fails.</summary>
-public sealed record RefreshCommand(string RefreshToken, ClientInfo Client)
+/// A replayed token's revocation is committed even though the refresh fails. <paramref name="IdleFor"/> is how long ago
+/// the user last did something; null (not told) keeps the idle limit where it is.</summary>
+public sealed record RefreshCommand(string RefreshToken, ClientInfo Client, TimeSpan? IdleFor = null)
     : ICommand<IssuedSession>, ICommitOnFailure
 {
     private bool PrintMembers(StringBuilder builder)
@@ -90,9 +91,12 @@ public sealed record IssuedSession(
     DateTimeOffset ExpiresAt,
     string RefreshToken,
     DateTimeOffset RefreshTokenExpiresAt,
+    TimeSpan SessionEndsIn,
+    bool ActivityExtendsSession,
     MeResponse User)
 {
-    public AuthResponse ToResponse() => new(AccessToken, ExpiresAt, User);
+    public AuthResponse ToResponse() => new(
+        AccessToken, ExpiresAt, User, SessionEndsIn.TotalSeconds, ActivityExtendsSession);
 
     private bool PrintMembers(StringBuilder builder)
     {
@@ -104,7 +108,15 @@ public sealed record IssuedSession(
 
 /// <summary>Body of <c>POST auth/login</c> and <c>POST auth/refresh</c>. The branches the user can switch
 /// between are added in B3.</summary>
-public sealed record AuthResponse(string AccessToken, DateTimeOffset ExpiresAt, MeResponse User);
+/// <param name="SessionEndsInSeconds">Until the session ends when the user does nothing. A duration, because the clock of
+/// the client may be wrong.</param>
+/// <param name="ActivityExtendsSession">False when it ends then whatever the user does (the absolute limit).</param>
+public sealed record AuthResponse(
+    string AccessToken,
+    DateTimeOffset ExpiresAt,
+    MeResponse User,
+    double SessionEndsInSeconds,
+    bool ActivityExtendsSession);
 
 /// <summary>Set a password from an invitation or reset link (anonymous). Spends the token, confirms the
 /// email, ends every session.</summary>

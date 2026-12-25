@@ -4,7 +4,7 @@ namespace Identity.Domain.Sessions;
 /// One sign-in on one device (BR-IAM-002). Its id is the access token's <c>sid</c>. The refresh token is
 /// stored only as a SHA-256 hash and rotates on every refresh; the hash just rotated out is kept so that
 /// presenting it again (a stolen, replayed token) can be detected. A session expires when it is idle
-/// longer than the idle timeout (sliding on refresh) or older than the absolute timeout, whichever is first.
+/// longer than the idle timeout (counted from the last thing the user did, not from a refresh) or older than the absolute timeout, whichever is first.
 /// </summary>
 internal sealed class UserSession
 {
@@ -29,6 +29,10 @@ internal sealed class UserSession
 
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset LastSeenAt { get; private set; }
+
+    /// <summary>When the user last did something, as far as the client told.</summary>
+    public DateTimeOffset LastActivityAt { get; private set; }
+
     public DateTimeOffset IdleExpiresAt { get; private set; }
     public DateTimeOffset AbsoluteExpiresAt { get; private set; }
     public System.Net.IPAddress? IpAddress { get; private set; }
@@ -60,6 +64,7 @@ internal sealed class UserSession
             SecurityStamp = securityStamp,
             CreatedAt = now,
             LastSeenAt = now,
+            LastActivityAt = now,
             IdleExpiresAt = Min(now + idleTimeout, absoluteExpiresAt),
             AbsoluteExpiresAt = absoluteExpiresAt,
             IpAddress = ipAddress,
@@ -71,8 +76,12 @@ internal sealed class UserSession
     public bool IsActiveAt(DateTimeOffset now) =>
         !IsRevoked && now < IdleExpiresAt && now < AbsoluteExpiresAt;
 
-    /// <summary>Replaces the refresh token and slides the idle expiry, never past the absolute expiry.</summary>
-    public void Rotate(byte[] newRefreshTokenHash, DateTimeOffset now, TimeSpan idleTimeout)
+    /// <summary>
+    /// Replaces the refresh token. The idle expiry is counted from the last activity, never past the absolute expiry: a
+    /// refresh alone does not move it. With a shorter <paramref name="idleTimeout"/> than before the session may be over now.
+    /// </summary>
+    /// <param name="idleFor">How long ago the user last did something; null when the client does not say.</param>
+    public void Rotate(byte[] newRefreshTokenHash, DateTimeOffset now, TimeSpan idleTimeout, TimeSpan? idleFor)
     {
         if (!IsActiveAt(now))
         {
@@ -82,7 +91,14 @@ internal sealed class UserSession
         PreviousTokenHash = RefreshTokenHash;
         RefreshTokenHash = newRefreshTokenHash;
         LastSeenAt = now;
-        IdleExpiresAt = Min(now + idleTimeout, AbsoluteExpiresAt);
+
+        // Never back: another tab may have told of something later. Never ahead of now either.
+        if (idleFor is { } ago && now - Max(ago, TimeSpan.Zero) is var activity && activity > LastActivityAt)
+        {
+            LastActivityAt = activity;
+        }
+
+        IdleExpiresAt = Min(LastActivityAt + idleTimeout, AbsoluteExpiresAt);
     }
 
     /// <summary>Ends the session. A second revoke keeps the first reason.</summary>
@@ -99,6 +115,8 @@ internal sealed class UserSession
     }
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
     private static string? Truncate(string? userAgent) =>
         userAgent is { Length: > UserAgentMaxLength } ? userAgent[..UserAgentMaxLength] : userAgent;
