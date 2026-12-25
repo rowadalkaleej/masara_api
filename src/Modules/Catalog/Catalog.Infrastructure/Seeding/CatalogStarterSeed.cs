@@ -206,7 +206,7 @@ internal static class CatalogStarterSeed
             });
         }
 
-        // Intervention types and teaching strategies come before plan types, which link to them.
+        // Services and teaching strategies come before plan types, which link to them.
         foreach ((string code, string ar, string en) in new[]
         {
             ("SLT", "علاج النطق والتخاطب", "Speech & Language Therapy"),
@@ -221,7 +221,7 @@ internal static class CatalogStarterSeed
             ("FCT", "التدريب على التواصل الوظيفي", "Functional Communication Training"),
         })
         {
-            items.Add(new(C.InterventionType, code, ar, en) { Attributes = new JsonObject { ["deliveryMethod"] = "Both" } });
+            items.Add(ServiceCatalogSeed.Service(code, ar, en));
         }
 
         foreach ((string code, string ar, string en) in new[]

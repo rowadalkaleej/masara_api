@@ -1,8 +1,5 @@
-using BuildingBlocks;
 using Integration.Tests.Acceptance;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.EducationalFoundation;
@@ -20,14 +17,12 @@ public sealed class EvaluationSeedRemovalTests(ApiFactory factory) : AcceptanceB
         long before = await Factory.ScalarAsync<long>("select count(*) from catalog.definitions");
         Guid admin = await Factory.UserIdAsync(ApiFactory.Ahmed);
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
-        DbContext catalog = services.ServiceProvider.GetServices<ModuleDbContextType>()
-            .Select(t => (DbContext)services.ServiceProvider.GetRequiredService(t.ContextType))
-            .Single(c => c.Model.GetDefaultSchema() == "catalog");
+        DbContext catalog = CatalogUpgrade.Context(services.ServiceProvider);
         Guid own;
         Guid other;
         try
         {
-            await catalog.GetService<IMigrator>().MigrateAsync("20261210215601_RemoveSheetEvaluationSeed");
+            await CatalogUpgrade.DownToAsync(catalog, "20261210215601_RemoveSheetEvaluationSeed");
 
             Guid area = await AddAsync(Area, "EVA-COG-CON", null, null);
             Guid seeded = await AddAsync(Skill, "EVS-MATCH", area, null);

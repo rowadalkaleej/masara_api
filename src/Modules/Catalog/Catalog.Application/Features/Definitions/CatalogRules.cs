@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
+using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -402,8 +403,7 @@ internal sealed class SkillCategoryRule(CatalogDbContext db, IEnumerable<IDefini
             {
                 if ((await provider.CountAsync(skill, CatalogDefinitions.Skill, ct)).Any(u => u.Count > 0))
                 {
-                    return DefinitionRuleResult.Fail(Error.Conflict("catalog.skill_categories.in_use",
-                        "Skills of this category are used elsewhere; it cannot move to another domain."));
+                    return DefinitionRuleResult.Fail(CatalogErrors.SkillCategoryInUse);
                 }
             }
         }

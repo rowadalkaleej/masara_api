@@ -45,6 +45,10 @@ public sealed record LookupDefinitionsQuery<TModule>(
     string Type, string? Search, Guid? ParentId, Guid? AncestorId, bool IncludeInactive, IReadOnlyList<Guid>? Ids, int Limit = 50)
     : IQuery<IReadOnlyList<DefinitionSummary>>;
 
+/// <summary>The definitions with these ids, of any type of the module and in any state: a screen that names what it only
+/// has the ids of (a history). An id the module does not have is left out.</summary>
+public sealed record NameDefinitionsQuery<TModule>(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<DefinitionSummary>>;
+
 public sealed record DefinitionUsageQuery<TModule>(string Type, Guid Id) : IQuery<IReadOnlyList<UsageCount>>;
 
 public sealed record ListDefinitionRevisionsQuery<TModule>(string Type, Guid Id) : IQuery<IReadOnlyList<DefinitionRevisionItem>>;
@@ -68,7 +72,7 @@ public sealed record ReorderDefinitionsCommand<TModule>(string Type, Guid? Paren
 
 /// <summary>The body of create and update. <see cref="Code"/> is read on create only (decision D2). On update every
 /// field is replaced: a missing attribute is cleared, a missing link set is left as it is.</summary>
-public sealed record DefinitionInput
+public record DefinitionInput
 {
     public string? Code { get; init; }
     public string? NameAr { get; init; }
@@ -101,9 +105,13 @@ public sealed record DefinitionListItem(
     int Revision,
     int ChildCount,
     JsonElement Attributes,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    /// <summary>The link sets with <see cref="LinkSpec.InLists"/>, the empty ones included.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<DefinitionSummary>> Links { get; init; } = new Dictionary<string, IReadOnlyList<DefinitionSummary>>();
+}
 
-public sealed record DefinitionDetails(
+public record DefinitionDetails(
     Guid Id,
     string Type,
     string Code,
@@ -125,7 +133,11 @@ public sealed record DefinitionDetails(
     int Revision,
     DateTimeOffset CreatedAt,
     Guid? CreatedBy,
-    uint Version);
+    uint Version)
+{
+    /// <summary>What <see cref="IDefinitionWarnings"/> finds missing. Never a reason to refuse the definition.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}
 
 public sealed record DefinitionRevisionItem(
     int Revision, JsonElement Content, string? ChangeNote, DateTimeOffset CreatedAt, Guid? CreatedBy, string? CreatedByName);

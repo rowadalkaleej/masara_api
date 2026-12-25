@@ -39,6 +39,10 @@ public sealed record AttributeSpec(string Name, AttributeKind Kind)
     public IReadOnlyList<string> Values { get; init; } = [];
     public string? TargetType { get; init; }
 
+    /// <summary>For a reference: whether it may newly name an inactive definition, one that is prepared before it is
+    /// activated.</summary>
+    public bool MayBeInactive { get; init; }
+
     public static AttributeSpec Localized(string name, bool required = false, int maxLength = 2000) =>
         new(name, AttributeKind.LocalizedText) { Required = required, MaxLength = maxLength };
 
@@ -79,6 +83,10 @@ public sealed record LinkSpec(string Name, string TargetType)
 
     public bool IsInverse => InverseOf is not null;
 
+    /// <summary>The rows of the type's list name the linked definitions too, not only the definition itself. For a set the
+    /// type owns.</summary>
+    public bool InLists { get; init; }
+
     public static LinkSpec To(string name, string targetType) => new(name, targetType);
 
     /// <summary>Links owned by <paramref name="sourceType"/>'s <paramref name="sourceName"/> set that point here,
@@ -115,8 +123,20 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// <summary>The permission that may stamp a definition as reviewed (decision D8); null: not reviewable.</summary>
     public string? ReviewPermission { get; init; }
 
-    /// <summary>Whether the activate, deactivate and delete routes are mapped for this type.</summary>
-    public bool HasStatusAndDeleteRoutes { get; init; } = true;
+    /// <summary>Only a seeded or loaded entry waits for a review: one created by hand starts reviewed, and an edit
+    /// leaves the mark as it is. Otherwise every entry starts unreviewed and a content change clears the stamp.</summary>
+    public bool ReviewsImportsOnly { get; init; }
+
+    /// <summary>Whether the common create, read and edit routes of one entry are mapped for this type. Without them the
+    /// module maps its own, for an entry that is more than its definition.</summary>
+    public bool HasEntryRoutes { get; init; } = true;
+
+    /// <summary>Whether the activate and deactivate routes are mapped for this type. Without them every entry stays
+    /// active.</summary>
+    public bool HasStatusRoutes { get; init; } = true;
+
+    /// <summary>Whether the delete route is mapped for this type. Without it an entry is deactivated, never deleted.</summary>
+    public bool HasDeleteRoute { get; init; } = true;
 
     /// <summary>Content changes create immutable revisions (decision D3).</summary>
     public bool Revisioned { get; init; }
@@ -124,7 +144,11 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     public IReadOnlyList<AttributeSpec> Attributes { get; init; } = [];
     public IReadOnlyList<LinkSpec> Links { get; init; } = [];
 
-    /// <summary>Attributes that answer equality filters on the list (<c>?deliveryMethod=Group</c>).</summary>
+    /// <summary>Whether two siblings may not share a name. False where the name is a sentence, not a label: the same goal
+    /// is written for two subjects.</summary>
+    public bool HasUniqueNames { get; init; } = true;
+
+    /// <summary>Attributes that answer equality filters on the list (<c>?mode=Group</c>).</summary>
     public IReadOnlyList<string> FilterAttributes { get; init; } = [];
 
     public bool Reviewable => ReviewPermission is not null;

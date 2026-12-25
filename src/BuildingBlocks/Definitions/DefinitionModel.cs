@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using SharedKernel;
 
 namespace BuildingBlocks.Definitions;
@@ -7,6 +8,13 @@ public enum DefinitionStatus
 {
     Active = 0,
     Inactive = 1,
+}
+
+/// <summary>Where the content of a definition comes from. What is loaded from a file waits for a review, whoever loads it.</summary>
+public enum DefinitionOrigin
+{
+    ByHand,
+    Loaded,
 }
 
 /// <summary>
@@ -54,7 +62,8 @@ public sealed class ReferenceDefinition : IAuditable
     /// rows in <c>definition_links</c>, so the History tab shows link changes as old → new.</summary>
     public string Links { get; private set; } = "{}";
 
-    /// <summary>Professional review stamp (decision D8); cleared by any content change.</summary>
+    /// <summary>Professional review stamp (decision D8); cleared by any content change, except on types with
+    /// <see cref="DefinitionTypeSpec.ReviewsImportsOnly"/>.</summary>
     public DateTimeOffset? ReviewedAt { get; private set; }
 
     public Guid? ReviewedBy { get; private set; }
@@ -92,22 +101,44 @@ public sealed class ReferenceDefinition : IAuditable
     {
         string? dAr = Optional(descriptionAr);
         string? dEn = Optional(descriptionEn);
+        bool attributesChanged = !SameJson(Attributes, attributes);
         bool changed = NameAr != nameAr.Trim() || NameEn != nameEn.Trim() || DescriptionAr != dAr || DescriptionEn != dEn
-            || Attributes != attributes;
+            || attributesChanged;
         NameAr = nameAr.Trim();
         NameEn = nameEn.Trim();
         DescriptionAr = dAr;
         DescriptionEn = dEn;
-        Attributes = attributes;
+        if (attributesChanged)
+        {
+            Attributes = attributes;
+        }
+
         return changed;
+    }
+
+    /// <summary>Changes one extra field because the edit of another definition carries it along. Only for the apply step of an
+    /// <see cref="IDefinitionRule"/>, whose check covers the new value.</summary>
+    public void SetAttribute(string name, JsonNode? value)
+    {
+        JsonObject attributes = DefinitionAttributes.Parse(Attributes);
+        attributes[name] = value;
+        Attributes = DefinitionAttributes.Serialize(attributes);
     }
 
     internal bool SetLinks(string links)
     {
-        bool changed = Links != links;
+        if (SameJson(Links, links))
+        {
+            return false;
+        }
+
         Links = links;
-        return changed;
+        return true;
     }
+
+    /// <summary>By value: PostgreSQL returns <c>jsonb</c> with its own spacing and property order, so the texts differ
+    /// where nothing changed, and the audit trail would report a change nobody made.</summary>
+    private static bool SameJson(string stored, string given) => JsonNode.DeepEquals(JsonNode.Parse(stored), JsonNode.Parse(given));
 
     internal void MoveTo(Guid? parentId, int sequence)
     {
@@ -156,6 +187,10 @@ public sealed class DefinitionLink
 
     public Guid TargetId { get; private set; }
     public string TargetType { get; private set; } = string.Empty;
+
+    /// <summary>Given by the database and higher on every new link: the order in which the links of one target were made. A
+    /// link removed and made again comes last.</summary>
+    public long Number { get; private set; }
 
     public static DefinitionLink Create(Guid sourceId, string sourceType, string name, Guid targetId, string targetType) => new()
     {

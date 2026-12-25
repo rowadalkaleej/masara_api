@@ -16,7 +16,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224043537_RemoveEvaluationMetricSeed";
+    public override string LastMigrationId => "20261225000118_AgeRangesAndIepTemplates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -131,6 +131,12 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("TargetId")
                     .HasColumnType("uuid");
+
+                var number = b.Property<long>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(number);
 
                 b.Property<string>("SourceType")
                     .IsRequired()
@@ -371,6 +377,128 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Catalog.Domain.AgeRanges.DefaultTemplate", b =>
+            {
+                b.Property<Guid>("AgeRangeId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("MarkedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("MarkedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TemplateId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("AgeRangeId");
+
+                b.HasIndex("TemplateId");
+
+                b.ToTable("age_range_default_templates", "catalog");
+            });
+
+        modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
+            {
+                b.Property<Guid>("ChecklistId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Content")
+                    .HasColumnType("jsonb")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Items")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("ChecklistId", "Number");
+
+                b.ToTable("checklist_versions", "catalog");
+            });
+
+        modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ConditionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("ConditionEn")
+                    .HasColumnType("text");
+
+                b.Property<string>("CriterionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("CriterionEn")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<short?>("Decision")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("PerformanceAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("PerformanceEn")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SkillItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("Id");
+
+                b.HasIndex("ApprovedAt")
+                    .HasDatabaseName("ix_own_text_objectives_waiting")
+                    .HasFilter("\"Decision\" IS NULL");
+
+                b.HasIndex("ObjectiveId");
+
+                b.HasIndex("SkillItemId");
+
+                b.ToTable("own_text_objectives", "catalog");
+            });
+
         modelBuilder.Entity("Catalog.Domain.Services.BranchService", b =>
             {
                 b.Property<Guid>("Id")
@@ -422,6 +550,22 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("branch_services", "catalog");
             });
 
+        modelBuilder.Entity("Catalog.Domain.StandardSet.StandardSetEntry", b =>
+            {
+                b.Property<Guid>("DefinitionId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("DefinitionId");
+
+                b.ToTable("standard_set_entries", "catalog");
+            });
+
         modelBuilder.Entity("BuildingBlocks.Definitions.DefinitionRevision", b =>
             {
                 b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
@@ -437,6 +581,53 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ParentId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Catalog.Domain.AgeRanges.DefaultTemplate", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithOne()
+                    .HasForeignKey("Catalog.Domain.AgeRanges.DefaultTemplate", "AgeRangeId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("TemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("ChecklistId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("SkillItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Catalog.Domain.StandardSet.StandardSetEntry", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithOne()
+                    .HasForeignKey("Catalog.Domain.StandardSet.StandardSetEntry", "DefinitionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 #pragma warning restore 612, 618
     }

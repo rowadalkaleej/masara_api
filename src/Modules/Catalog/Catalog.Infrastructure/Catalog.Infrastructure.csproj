@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Seeding\*.xlsx" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Catalog.Application uses this module's internal DbContext directly. -->
     <InternalsVisibleTo Include="Catalog.Application" />
     <InternalsVisibleTo Include="Catalog.Application.Tests" />
