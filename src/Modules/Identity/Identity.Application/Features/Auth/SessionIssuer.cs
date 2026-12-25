@@ -24,6 +24,8 @@ internal static class SessionIssuer
             expiresAt,
             refreshToken,
             session.AbsoluteExpiresAt,
+            session.IdleExpiresAt - now,
+            session.IdleExpiresAt < session.AbsoluteExpiresAt,
             ToMe(user));
     }
 
