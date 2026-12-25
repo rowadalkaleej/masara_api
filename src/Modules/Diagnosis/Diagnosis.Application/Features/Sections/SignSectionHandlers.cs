@@ -1,6 +1,8 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Validation;
 using Diagnosis.Application.Features.EducationalDiagnoses;
+using Diagnosis.Application.Features.MedicalDiagnoses;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using Diagnosis.Contracts.Sections;
@@ -15,9 +17,43 @@ using Students.Contracts;
 
 namespace Diagnosis.Application.Features.Sections;
 
-/// <summary>Signs under the caller's own name. Items without an answer do not stop it. The last signature submits the
-/// diagnosis.</summary>
-internal sealed class SignSectionHandler(DiagnosisDbContext db, SectionReads sections, DiagnosisAccess access, TimeProvider clock)
+internal sealed class SignSectionValidator : AbstractValidator<SignSectionCommand>
+{
+    public SignSectionValidator()
+    {
+        RuleFor(c => c.Proposals).NotNull();
+        RuleFor(c => c.Proposals).Must(OncePerItem).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Propose one decision for each item.");
+        RuleForEach(c => c.Proposals).NotNull().SetValidator(new ProposalValidator());
+    }
+
+    private static bool OncePerItem(IReadOnlyList<ProposalInput>? proposals)
+    {
+        Guid[] items = [.. (proposals ?? []).Select(p => p?.ItemId).OfType<Guid>()];
+        return items.Distinct().Count() == items.Length;
+    }
+
+    private sealed class ProposalValidator : AbstractValidator<ProposalInput>
+    {
+        public ProposalValidator()
+        {
+            RuleFor(p => p.ItemId).NotEmpty();
+            RuleFor(p => p.Decision).NotNull().Must(EnumNames.Has<ProposedDecision>).WithErrorCode(ValidationErrorCodes.Invalid);
+            RuleFor(p => p.Priority).Must(IsPriority).WithErrorCode(ValidationErrorCodes.Range)
+                .WithMessage($"A priority is a whole number from {ItemProposal.LowestPriority} to {ItemProposal.HighestPriority}.");
+            RuleFor(p => p.Note).MaximumLength(DiagnosisSection.NoteMaxLength);
+            RuleFor(p => p.IsNoteInternal).NotNull();
+        }
+
+        private static bool IsPriority(decimal? sent) =>
+            sent is not { } priority
+                || priority is >= ItemProposal.LowestPriority and <= ItemProposal.HighestPriority && decimal.Truncate(priority) == priority;
+    }
+}
+
+/// <summary>Signs under the caller's own name, with the decisions they propose. Items without an answer do not stop it, a weak
+/// point without a decision does. The last signature submits the diagnosis.</summary>
+internal sealed class SignSectionHandler(
+    DiagnosisDbContext db, SectionReads sections, StudentAgeReads ages, DiagnosisAccess access, TimeProvider clock)
     : ICommandHandler<SignSectionCommand, SectionDetails>
 {
     public async Task<Result<SectionDetails>> HandleAsync(SignSectionCommand command, CancellationToken ct = default)
@@ -29,8 +65,22 @@ internal sealed class SignSectionHandler(DiagnosisDbContext db, SectionReads sec
         }
 
         (DiagnosisSection section, EducationalDiagnosis diagnosis) = (found.Value!.Section, found.Value.Diagnosis);
+        ProposedItem[] proposed =
+        [
+            .. command.Proposals!.Select(p => new ProposedItem(
+                p.ItemId!.Value, Enum.Parse<ProposedDecision>(p.Decision!), (int?)p.Priority, p.Note, p.IsNoteInternal!.Value)),
+        ];
+        Result decided = section.CheckProposals(proposed, diagnosis.WeakPointLine, await ages.InMonthsAsync(diagnosis, ct));
+        if (decided.IsFailure)
+        {
+            return decided.Error;
+        }
+
+        // Saved first, because an item has one current proposal at a time.
         DateTimeOffset now = clock.GetUtcNow();
-        section.Sign(access.UserId, now);
+        section.ReplaceProposals(now);
+        await db.SaveChangesAsync(ct);
+        section.Sign(proposed, access.UserId, now);
         bool othersAreSigned = !await db.Sections.AnyAsync(
             s => s.EducationalDiagnosisId == diagnosis.Id && s.Id != section.Id && s.State != SectionState.Signed, ct);
         if (diagnosis.FollowSections(othersAreSigned, now))

@@ -37,7 +37,9 @@ public sealed record UnitName(string? Ar, string? En);
 /// null. <see cref="Answer"/>, on a <c>YesNo</c> item only: <c>Yes</c>, <c>No</c>, <c>NotAssessed</c> or null.
 /// <see cref="IsAboveAge"/>: it is for children older than the student was when the diagnosis started; it is filled like the
 /// others and counts in no percentage. <see cref="ChecklistSection"/>, null on an item that came from no checklist, is one of
-/// the sections of that checklist in <see cref="SectionDetails.Checklists"/>.</summary>
+/// the sections of that checklist in <see cref="SectionDetails.Checklists"/>. <see cref="IsWeakPoint"/>: worked out from the
+/// saved answer and the line in force, never stored. <see cref="Proposal"/>: of the last signature, also while the section is
+/// returned; null on a weak point that came only with a later change of the line.</summary>
 public sealed record SectionItem(
     Guid Id,
     Guid SkillItemId,
@@ -57,7 +59,17 @@ public sealed record SectionItem(
     int? AgeToMonths,
     bool IsAboveAge,
     Guid? ChecklistId,
-    ChecklistName? ChecklistSection);
+    ChecklistName? ChecklistSection,
+    bool IsWeakPoint,
+    Proposal? Proposal);
+
+/// <summary>What the signer of the section proposed for an item. <see cref="Decision"/>: <c>AddToIep</c>, <c>Monitor</c> or
+/// <c>NoAction</c>. <see cref="Priority"/>: 1 comes first; null only for a strength.</summary>
+public sealed record Proposal(string Decision, int? Priority, string? Note, bool IsNoteInternal, DiagnosisActor ProposedBy, DateTimeOffset ProposedAt);
+
+/// <summary>What the form starts with for a weak point that came from a checklist. <see cref="Decision"/>: <c>AddToIep</c> or
+/// <c>Monitor</c>. <see cref="Priority"/>: the place of its skill area, 1 for the lowest percentage.</summary>
+public sealed record DefaultItemProposal(Guid ItemId, string Decision, int Priority);
 
 /// <summary>The name of a checklist, or of a section of one.</summary>
 public sealed record ChecklistName(string Ar, string En);
@@ -77,7 +89,8 @@ public sealed record SectionChecklistResult(
 public sealed record SectionRatingMeaning(int From, int To, string NameAr, string NameEn);
 
 /// <summary>A diagnosis section with everything written in it. The return fields are there while it is <c>Returned</c>.
-/// <see cref="Version"/> is the <c>If-Match</c> token.</summary>
+/// <see cref="WeakPointLine"/> is the one in force for the diagnosis. <see cref="Version"/> is the <c>If-Match</c> token; a
+/// change of the line leaves it as it is.</summary>
 public sealed record SectionDetails(
     Guid Id,
     Guid EducationalDiagnosisId,
@@ -104,6 +117,8 @@ public sealed record SectionDetails(
     IReadOnlyList<SectionRatingMeaning> RatingMeanings,
     IReadOnlyList<SectionChecklistResult> Checklists,
     IReadOnlyList<SkillAreaResult> SkillAreas,
+    int WeakPointLine,
+    IReadOnlyList<DefaultItemProposal> DefaultProposals,
     bool CanFill,
     bool CanEditItems,
     bool CanReturn,
@@ -192,7 +207,12 @@ public sealed record SaveOutsideReportCommand(Guid Id, string? CentreName, strin
 /// <summary>A command, because each opening is logged.</summary>
 public sealed record OpenOutsideReportCommand(Guid Id) : ICommand<OutsideReportContent>;
 
-public sealed record SignSectionCommand(Guid Id, uint? ExpectedVersion) : ICommand<SectionDetails>;
+/// <param name="Decision"><c>AddToIep</c>, <c>Monitor</c> or <c>NoAction</c>.</param>
+/// <param name="Priority">From 1 to 999, as it was sent. Optional only for a strength.</param>
+public sealed record ProposalInput(Guid? ItemId, string? Decision, decimal? Priority, string? Note, bool? IsNoteInternal);
+
+/// <param name="Proposals">One for each weak point, and one with <c>AddToIep</c> for any strength.</param>
+public sealed record SignSectionCommand(Guid Id, IReadOnlyList<ProposalInput>? Proposals, uint? ExpectedVersion) : ICommand<SectionDetails>;
 
 public sealed record ReturnSectionCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<SectionDetails>;
 

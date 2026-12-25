@@ -107,7 +107,10 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         SendVersionedAsync(client, HttpMethod.Put, $"{SectionUrl(section)}/assignee", new { assigneeId = assignee }, version);
 
     protected static Task<HttpResponseMessage> TrySignAsync(HttpClient client, Guid section, uint? version = null) =>
-        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/sign", null, version);
+        TrySignWithAsync(client, section, [], version);
+
+    protected static Task<HttpResponseMessage> TrySignWithAsync(HttpClient client, Guid section, object[]? proposals, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/sign", new { proposals }, version);
 
     protected static Task<HttpResponseMessage> TryReturnAsync(HttpClient client, Guid section, string? reason = ReturnReason, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/return", new { reason }, version);
@@ -158,6 +161,40 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
 
         return await client.SendAsync(request);
     }
+
+    // ---- checklists
+
+    /// <summary>An item as the checklist form sends it, with its section in both languages.</summary>
+    internal sealed record CheckItem(object Name, object Section, Guid SkillArea, string Type = "YesNo")
+    {
+        public Guid? Id { get; init; }
+        public object? Unit { get; init; }
+        public decimal? Target { get; init; }
+        public string? Direction { get; init; }
+        public int? AgeFromMonths { get; init; }
+        public int? AgeToMonths { get; init; }
+    }
+
+    protected const string Checklists = $"{Catalog}/checklists";
+
+    internal static CheckItem Item(string name, string section, Guid skillArea, int? from = null) =>
+        new(new { ar = $"بند {name}", en = name }, new { ar = $"قسم {section}", en = section }, skillArea) { AgeFromMonths = from, AgeToMonths = from + 11 };
+
+    internal static object Checklist(string code, Guid discipline, CheckItem[]? items, string? name = null) => new
+    {
+        code, nameAr = $"قائمة {name ?? code}", nameEn = name ?? $"Checklist {code}",
+        attributes = new { discipline, masteryRule = new { percent = 80, sessions = 3, consecutive = true } }, items,
+    };
+
+    internal static async Task<Guid> CreateChecklistAsync(SectionWorld w, string code, Guid discipline, params CheckItem[] items) =>
+        Id(await SendAsync(w.Layla, HttpMethod.Post, Checklists, Checklist(code, discipline, items), HttpStatusCode.Created));
+
+    protected static Task<HttpResponseMessage> TryAddChecklistAsync(HttpClient client, JsonElement section, Guid? checklistId, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(Id(section))}/checklists", new { checklistId }, version);
+
+    protected static JsonElement ItemNamed(JsonElement section, string nameEn) => ItemsOf(section).Single(i => Text(i, "nameEn") == nameEn);
+
+    protected static object YesNo(Guid itemId, string? answer, string? note = null) => new { itemId, answer, note, isNoteInternal = false };
 
     protected static JsonElement[] SectionsOf(JsonElement diagnosis) => [.. diagnosis.GetProperty("sections").EnumerateArray()];
 

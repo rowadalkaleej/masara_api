@@ -36,6 +36,11 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.ChooseTellGuardian");
 
+        g.MapPut("/weak-point-line", async (Guid id, [FromBody] WeakPointLineRequest body, HttpContext http,
+                ICommandHandler<SetWeakPointLineCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetWeakPointLineCommand(id, body.Line, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.SetWeakPointLine");
+
         g.MapPost("/cancel", async (Guid id, [FromBody] CancelRequest body, HttpContext http,
                 ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new CancelEducationalDiagnosisCommand(id, body.Reason, IfMatch.Read(http.Request)), ct), d => d.Version))
@@ -71,6 +76,8 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
     }
 
     internal sealed record TellGuardianRequest(bool? TellGuardian);
+
+    internal sealed record WeakPointLineRequest(decimal? Line);
 
     internal sealed record CancelRequest(string? Reason);
 }

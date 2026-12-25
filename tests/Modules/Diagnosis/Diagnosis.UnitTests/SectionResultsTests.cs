@@ -79,6 +79,22 @@ public sealed class SectionResultsTests
         Assert.Equal([no.Id, rating.Id, quantity.Id], SectionResults.Calculate([no, strong, rating, quantity], Line, Age).WeakPoints);
     }
 
+    [Fact]
+    public void TheStrengths_AreTheOtherAnsweredItems_AtOrBelowTheAge()
+    {
+        SkillItem[] strong =
+        [
+            new(Guid.NewGuid(), new SkillItemAnswer.Rating(7)), new(Guid.NewGuid(), new SkillItemAnswer.Quantity(60m, true, 60m)), new(Guid.NewGuid(), Yes, 48, 59),
+        ];
+        SkillItem[] none =
+        [
+            new(Guid.NewGuid(), new SkillItemAnswer.Rating(6)), new(Guid.NewGuid(), No), new(Guid.NewGuid(), NotAssessed),
+            new(Guid.NewGuid(), new SkillItemAnswer.Rating(null)), new(Guid.NewGuid(), new SkillItemAnswer.Quantity(60m, true, null)), new(Guid.NewGuid(), Yes, 49, 60),
+        ];
+
+        Assert.Equal(strong.Select(i => i.Id), SectionResults.Calculate([.. none, .. strong], Line, 48).Strengths);
+    }
+
     [Theory]
     [InlineData(null, null, true)]
     [InlineData(47, 59, true)]
@@ -314,6 +330,7 @@ public sealed class SectionResultsTests
         var results = SectionResults.Calculate([], Line, Age);
 
         Assert.Empty(results.WeakPoints);
+        Assert.Empty(results.Strengths);
         Assert.Empty(results.ChecklistSections);
         Assert.Empty(results.SkillAreas);
         Assert.Empty(results.DefaultProposals);

@@ -8,6 +8,9 @@ internal enum ProposedDecision
 {
     AddToIep,
     Monitor,
+
+    /// <summary>Never the default.</summary>
+    NoAction,
 }
 
 /// <param name="Priority">The place of its skill area, 1 for the area with the lowest percentage.</param>
@@ -18,10 +21,12 @@ internal sealed record DefaultProposal(Guid SkillItemId, ProposedDecision Decisi
 /// a weak point and counts in no percentage. A percentage is exact, and null when there is nothing to count.
 /// </summary>
 /// <param name="WeakPoints">The skill items, in the order of the section.</param>
+/// <param name="Strengths">The other items with an answer that counts: not those not assessed or above the student's age.</param>
 /// <param name="ChecklistSections">In the order they first appear, as are the skill areas.</param>
 /// <param name="DefaultProposals">For the weak points that came from a checklist, by priority.</param>
 internal sealed record SectionResults(
     IReadOnlyList<Guid> WeakPoints,
+    IReadOnlyList<Guid> Strengths,
     IReadOnlyList<ChecklistSectionPercentage> ChecklistSections,
     IReadOnlyList<SkillAreaPercentage> SkillAreas,
     IReadOnlyList<DefaultProposal> DefaultProposals)
@@ -31,7 +36,9 @@ internal sealed record SectionResults(
     /// <param name="items">The skill items of the section, in their order.</param>
     public static SectionResults Calculate(IReadOnlyList<SkillItem> items, int weakPointLine, int studentAgeInMonths)
     {
-        SkillItem[] weak = [.. items.Where(i => !i.IsAbove(studentAgeInMonths) && i.Answer.IsWeak(weakPointLine))];
+        ILookup<bool, SkillItem> answered = items.Where(i => !i.IsAbove(studentAgeInMonths) && i.Answer.Percentage is not null)
+            .ToLookup(i => i.Answer.IsWeak(weakPointLine));
+        SkillItem[] weak = [.. answered[true]];
         (ChecklistPlace Place, decimal? Percentage)[] counts =
         [
             .. from item in items
@@ -45,6 +52,7 @@ internal sealed record SectionResults(
 
         return new(
             [.. weak.Select(i => i.Id)],
+            [.. answered[false].Select(i => i.Id)],
             [.. counts.GroupBy(c => (c.Place.ChecklistId, c.Place.Section), c => c.Percentage)
                 .Select(g => new ChecklistSectionPercentage(g.Key.ChecklistId, g.Key.Section, g.Average()))],
             skillAreas,

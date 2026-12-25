@@ -69,6 +69,7 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
                 consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
             d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
+            d.WeakPointLine, d.WeakPointLineOverride is not null,
             await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen, d.Version);
     }
 }
@@ -202,5 +203,29 @@ internal sealed class ChooseTellGuardianHandler(DiagnosisDbContext db, Education
 
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(diagnosis, ct);
+    }
+}
+
+/// <summary>The weak-point line of this diagnosis alone. The weak points follow it at the next read, also in a signed section;
+/// its proposals stay as they were signed.</summary>
+internal sealed class SetWeakPointLineHandler(DiagnosisDbContext db, EducationalDiagnosisReads reads)
+    : ICommandHandler<SetWeakPointLineCommand, EducationalDiagnosisItem>
+{
+    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(SetWeakPointLineCommand command, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        Result changed = found.Value!.OverrideWeakPointLine(command.Line);
+        if (changed.IsFailure)
+        {
+            return changed.Error;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(found.Value, ct);
     }
 }

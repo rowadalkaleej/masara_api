@@ -37,6 +37,8 @@ internal sealed class SectionSkillItem : IAuditable
     public const int UnitMaxLength = 50;
     public const int ChecklistSectionMaxLength = 200;
 
+    private readonly List<ItemProposal> proposals = [];
+
     private SectionSkillItem()
     {
     }
@@ -95,6 +97,12 @@ internal sealed class SectionSkillItem : IAuditable
 
     /// <summary>Null while it is on the section.</summary>
     public DateTimeOffset? RemovedAt { get; private set; }
+
+    /// <summary>The replaced ones too, when they are loaded.</summary>
+    public IReadOnlyList<ItemProposal> Proposals => proposals;
+
+    /// <summary>What was proposed when the section was last signed. It stays when the section is returned.</summary>
+    public ItemProposal? Proposal => proposals.SingleOrDefault(p => p.ReplacedAt is null);
 
     public static SectionSkillItem Put(Guid sectionId, int position, PickedSkillItem item, Guid by, DateTimeOffset now) => new()
     {
@@ -166,6 +174,8 @@ internal sealed class SectionSkillItem : IAuditable
             _ => new SkillItemAnswer.YesNo(YesNo),
         },
         AgeFromMonths, AgeToMonths, ChecklistId is { } checklist ? new ChecklistPlace(checklist, ChecklistSectionKey!, SkillAreaId) : null);
+
+    public void Propose(ProposedItem proposed, Guid by, DateTimeOffset now) => proposals.Add(ItemProposal.Of(proposed, by, now));
 
     public void Remove(Guid by, DateTimeOffset now)
     {
