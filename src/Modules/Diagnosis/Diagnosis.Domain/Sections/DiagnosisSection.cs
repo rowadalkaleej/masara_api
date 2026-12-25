@@ -28,6 +28,7 @@ internal sealed class DiagnosisSection : IAuditable
 
     private readonly List<SectionSkillItem> items = [];
     private readonly List<ToolResult> tools = [];
+    private readonly List<SectionChecklist> checklists = [];
 
     private DiagnosisSection()
     {
@@ -79,6 +80,8 @@ internal sealed class DiagnosisSection : IAuditable
 
     /// <summary>The removed ones too, when they are loaded.</summary>
     public IReadOnlyList<ToolResult> Tools => tools;
+
+    public IReadOnlyList<SectionChecklist> Checklists => checklists;
 
     public IEnumerable<SectionSkillItem> CurrentItems => items.Where(i => i.RemovedAt is null).OrderBy(i => i.Position);
 
@@ -144,8 +147,27 @@ internal sealed class DiagnosisSection : IAuditable
     /// old answer.</summary>
     public void Put(IEnumerable<PickedSkillItem> skillItems, Guid by, DateTimeOffset now)
     {
-        int position = CurrentItems.LastOrDefault()?.Position + 1 ?? 0;
+        int position = NextPosition;
         items.AddRange(skillItems.Select(i => SectionSkillItem.Put(Id, position++, i, by, now)));
+    }
+
+    /// <summary>Puts the items of the checklist after the ones that are there, in its order. One that is there already stays
+    /// the same item with its answer, and moves to its place on the checklist.</summary>
+    public void Put(PickedChecklist checklist, Guid by, DateTimeOffset now)
+    {
+        checklists.Add(SectionChecklist.Put(Id, checklist, by, now));
+        var there = CurrentItems.ToDictionary(i => i.SkillItemId);
+        int position = NextPosition;
+        foreach (PickedChecklistItem picked in checklist.Items)
+        {
+            if (!there.TryGetValue(picked.Item.Id, out SectionSkillItem? item))
+            {
+                item = SectionSkillItem.Put(Id, position, picked.Item, by, now);
+                items.Add(item);
+            }
+
+            item.PlaceOn(checklist.Id, picked.SectionAr, picked.SectionEn, position++);
+        }
     }
 
     public void Sign(Guid by, DateTimeOffset now)
@@ -164,4 +186,6 @@ internal sealed class DiagnosisSection : IAuditable
         ReturnedBy = by;
         ReturnedAt = now;
     }
+
+    private int NextPosition => CurrentItems.LastOrDefault()?.Position + 1 ?? 0;
 }

@@ -14,7 +14,7 @@ public abstract class ChecklistLoadTestBase(ApiFactory factory) : ChecklistTestB
 {
     protected const string Load = $"{Checklists}/load";
 
-    protected static readonly string[] Header =
+    protected internal static readonly string[] Header =
     [
         "القسم (عربي) / Section (Arabic)", "القسم (إنجليزي) / Section (English)", "الفئة العمرية بالأشهر / Age range (months)",
         "البند (عربي) / Item (Arabic)", "البند (إنجليزي) / Item (English)", "محور المهارات / Skill area",
@@ -44,7 +44,7 @@ public abstract class ChecklistLoadTestBase(ApiFactory factory) : ChecklistTestB
 
     /// <summary>A workbook as Excel saves it: the texts in their own part, and a cell left out where it is empty. The first
     /// row is row 1.</summary>
-    protected static byte[] Workbook(params string?[][] rows)
+    protected internal static byte[] Workbook(params string?[][] rows)
     {
         List<string> shared = [];
         StringBuilder sheet = new("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
@@ -120,7 +120,7 @@ public abstract class ChecklistLoadTestBase(ApiFactory factory) : ChecklistTestB
         return await client.SendAsync(request);
     }
 
-    protected static async Task<JsonElement> UploadAsync(HttpClient client, string url, object? fields, byte[]? file, HttpStatusCode expected)
+    protected internal static async Task<JsonElement> UploadAsync(HttpClient client, string url, object? fields, byte[]? file, HttpStatusCode expected)
     {
         HttpResponseMessage response = await UploadAsync(client, url, fields, file);
         string text = await response.Content.ReadAsStringAsync();

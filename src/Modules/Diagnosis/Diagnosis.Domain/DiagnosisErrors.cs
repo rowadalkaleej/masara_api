@@ -79,6 +79,11 @@ internal static class DiagnosisErrors
         Error.BadRequest("diagnosis.sections.tool_not_offered", "Choose tools the catalog offers for the student and this discipline.");
     public static readonly Error RatingOutOfRange = Error.BadRequest("diagnosis.sections.rating_out_of_range", "A rating is a whole number from 0 to 10.");
     public static readonly Error AnswerDoesNotFit = Error.BadRequest("diagnosis.sections.answer_does_not_fit", "The answer does not fit the type of its item.");
+    public static readonly Error ChecklistNotOffered =
+        Error.BadRequest("diagnosis.sections.checklist_not_offered", "Choose an active checklist of the section's discipline.");
+    public static readonly Error ChecklistAlreadyAdded = Error.Conflict("diagnosis.sections.checklist_already_added", "The checklist is already on the section.");
+    public static readonly Error NotAssessedNeedsNote =
+        Error.BadRequest("diagnosis.sections.not_assessed_needs_note", "Say in the note why the item could not be assessed.");
     public static readonly Error ReturnReasonRequired = Error.BadRequest("diagnosis.sections.return_reason_required", "Give the reason for returning the section.");
     public static readonly Error OutsideCentreRequired = Error.BadRequest("diagnosis.sections.outside_centre_required", "Give the name of the outside centre.");
     public static readonly Error OutsideReportRequired = Error.BadRequest("diagnosis.sections.outside_report_required", "Attach the report of the outside centre.");

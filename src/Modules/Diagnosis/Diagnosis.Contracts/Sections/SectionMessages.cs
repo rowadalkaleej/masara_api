@@ -7,7 +7,7 @@ namespace Diagnosis.Contracts.Sections;
 /// <summary>A diagnosis section on the page of its educational diagnosis. <see cref="State"/>: <c>Open</c>, <c>Returned</c>
 /// or <c>Signed</c>. <see cref="Assignee"/> null: the Supervisors fill it. <see cref="NeedsReassign"/>: it is not signed, the
 /// diagnosis is open and the assignee is no longer on the care team. <see cref="CanFill"/>: the caller may fill and sign it
-/// now. A note on an item is not an answer. <see cref="ReturnReason"/> is there while it is Returned.</summary>
+/// now. An item that is not assessed is answered; a note alone is not an answer. <see cref="ReturnReason"/> is there while it is Returned.</summary>
 public sealed record SectionSummary(
     Guid Id,
     CatalogName Discipline,
@@ -34,7 +34,10 @@ public sealed record UnitName(string? Ar, string? En);
 
 /// <summary>A skill item as the catalog had it when it was put on the section, with its answer. <see cref="Type"/>:
 /// <c>Rating</c>, <c>Quantity</c> or <c>YesNo</c>. <see cref="Direction"/>: <c>HigherIsBetter</c>, <c>LowerIsBetter</c> or
-/// null.</summary>
+/// null. <see cref="Answer"/>, on a <c>YesNo</c> item only: <c>Yes</c>, <c>No</c>, <c>NotAssessed</c> or null.
+/// <see cref="IsAboveAge"/>: it is for children older than the student was when the diagnosis started; it is filled like the
+/// others and counts in no percentage. <see cref="ChecklistSection"/>, null on an item that came from no checklist, is one of
+/// the sections of that checklist in <see cref="SectionDetails.Checklists"/>.</summary>
 public sealed record SectionItem(
     Guid Id,
     Guid SkillItemId,
@@ -47,8 +50,28 @@ public sealed record SectionItem(
     string? Direction,
     int? Rating,
     decimal? Value,
+    string? Answer,
     string? Note,
-    bool IsNoteInternal);
+    bool IsNoteInternal,
+    int? AgeFromMonths,
+    int? AgeToMonths,
+    bool IsAboveAge,
+    Guid? ChecklistId,
+    ChecklistName? ChecklistSection);
+
+/// <summary>The name of a checklist, or of a section of one.</summary>
+public sealed record ChecklistName(string Ar, string En);
+
+/// <summary>A section of a checklist. <see cref="Percentage"/> is exact, from 0 to 100, and null when there is nothing to
+/// count: it leaves out the items above the student's age, those not assessed and those without an answer.</summary>
+public sealed record ChecklistSectionResult(ChecklistName Name, decimal? Percentage);
+
+/// <summary>A skill area over all the checklists of the diagnosis section, counted in the same way.</summary>
+public sealed record SkillAreaResult(CatalogName SkillArea, decimal? Percentage);
+
+/// <summary>A checklist on a diagnosis section, in the version the diagnosis started with.</summary>
+public sealed record SectionChecklistResult(
+    Guid ChecklistId, ChecklistName Name, int VersionNumber, DiagnosisActor AddedBy, DateTimeOffset AddedAt, IReadOnlyList<ChecklistSectionResult> Sections);
 
 /// <summary>What the ratings <see cref="From"/> to <see cref="To"/> mean, as the catalog says now.</summary>
 public sealed record SectionRatingMeaning(int From, int To, string NameAr, string NameEn);
@@ -79,6 +102,8 @@ public sealed record SectionDetails(
     IReadOnlyList<ToolResultItem> Tools,
     IReadOnlyList<SectionItem> Items,
     IReadOnlyList<SectionRatingMeaning> RatingMeanings,
+    IReadOnlyList<SectionChecklistResult> Checklists,
+    IReadOnlyList<SkillAreaResult> SkillAreas,
     bool CanFill,
     bool CanEditItems,
     bool CanReturn,
@@ -95,6 +120,9 @@ public sealed record SectionOption(CatalogName Discipline, bool IsSuggested);
 public sealed record SectionAssignee(DiagnosisActor User, IReadOnlyList<CatalogName> Specializations, bool Matches, bool IsMember);
 
 public sealed record SectionItemOption(Guid SkillItemId, string NameAr, string NameEn, string Type, CatalogName SkillArea);
+
+/// <param name="VersionNumber">The version the section would take.</param>
+public sealed record SectionChecklistOption(Guid ChecklistId, string NameAr, string NameEn, int VersionNumber, int ItemCount);
 
 /// <param name="Since">When it was given to the caller or returned, whichever was last.</param>
 public sealed record MySection(
@@ -126,7 +154,8 @@ public sealed record ToolScoreInput(string? Name, string? Value);
 public sealed record ToolResultInput(Guid? ToolId, DateOnly? AppliedOn, IReadOnlyList<ToolScoreInput>? Scores);
 
 /// <param name="Rating">As it was sent: half a point is refused, not rounded.</param>
-public sealed record AnswerInput(Guid? ItemId, decimal? Rating, decimal? Value, string? Note, bool? IsNoteInternal);
+/// <param name="Answer">Of a yes or no item: <c>Yes</c>, <c>No</c>, or <c>NotAssessed</c> with a note that says why.</param>
+public sealed record AnswerInput(Guid? ItemId, decimal? Rating, decimal? Value, string? Answer, string? Note, bool? IsNoteInternal);
 
 /// <summary>Saves the whole form: the texts and the tools replace what is there, and an item that is not among the answers
 /// keeps its answer.</summary>
@@ -146,6 +175,11 @@ public sealed record ListToolOptionsQuery(Guid Id) : IQuery<IReadOnlyList<Catalo
 public sealed record ListItemOptionsQuery(Guid Id) : IQuery<IReadOnlyList<SectionItemOption>>;
 
 public sealed record AddSectionItemsCommand(Guid Id, IReadOnlyList<Guid>? SkillItemIds, uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+/// <summary>The active checklists of the section's discipline that are not on it.</summary>
+public sealed record ListChecklistOptionsQuery(Guid Id) : IQuery<IReadOnlyList<SectionChecklistOption>>;
+
+public sealed record AddSectionChecklistCommand(Guid Id, Guid? ChecklistId, uint? ExpectedVersion) : ICommand<SectionDetails>;
 
 public sealed record RemoveSectionItemCommand(Guid Id, Guid ItemId, uint? ExpectedVersion) : ICommand<SectionDetails>;
 

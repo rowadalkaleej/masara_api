@@ -32,6 +32,7 @@ internal sealed class DiagnosisSectionConfiguration : IEntityTypeConfiguration<D
         b.HasOne<EducationalDiagnosis>().WithMany().HasForeignKey(s => s.EducationalDiagnosisId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(s => s.Items).WithOne().HasForeignKey(i => i.SectionId).OnDelete(DeleteBehavior.Restrict);
         b.HasMany(s => s.Tools).WithOne().HasForeignKey(t => t.SectionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasMany(s => s.Checklists).WithOne().HasForeignKey(c => c.SectionId).OnDelete(DeleteBehavior.Restrict);
 
         // One section for each discipline.
         b.HasIndex(s => new { s.EducationalDiagnosisId, s.DisciplineId }).IsUnique();
@@ -56,12 +57,29 @@ internal sealed class SectionSkillItemConfiguration : IEntityTypeConfiguration<S
         b.Property(i => i.SkillAreaCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(i => i.SkillAreaNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(i => i.SkillAreaNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(i => i.ChecklistSectionAr).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
+        b.Property(i => i.ChecklistSectionEn).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
+        b.Property(i => i.YesNo).HasConversion<string>().HasMaxLength(20);
         b.Property(i => i.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
 
         // On the section once at a time; a removed one stays beside it as history.
         b.HasIndex(i => new { i.SectionId, i.SkillItemId }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_section_items_one_current");
         b.HasIndex(i => i.SkillItemId);
         b.HasIndex(i => i.SkillAreaId);
+    }
+}
+
+internal sealed class SectionChecklistConfiguration : IEntityTypeConfiguration<SectionChecklist>
+{
+    public void Configure(EntityTypeBuilder<SectionChecklist> b)
+    {
+        b.ToTable("section_checklists");
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Id).ValueGeneratedNever();
+        b.Property(c => c.NameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(c => c.NameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.HasIndex(c => new { c.SectionId, c.ChecklistId }).IsUnique();
+        b.HasIndex(c => c.ChecklistId);
     }
 }
 

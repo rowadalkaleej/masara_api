@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
+using Diagnosis.Application.Features.MedicalDiagnoses;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
@@ -69,6 +70,7 @@ internal sealed class SaveSectionValidator : AbstractValidator<SaveSectionComman
         public AnswerValidator()
         {
             RuleFor(a => a.ItemId).NotEmpty();
+            RuleFor(a => a.Answer).Must(EnumNames.Has<YesNoAnswer>).WithErrorCode(ValidationErrorCodes.Invalid);
             RuleFor(a => a.Note).MaximumLength(DiagnosisSection.NoteMaxLength);
             RuleFor(a => a.IsNoteInternal).NotNull();
         }
@@ -98,7 +100,8 @@ internal sealed class SaveSectionHandler(
                 return DiagnosisErrors.ItemNotOnSection;
             }
 
-            Result answered = item.Answer(answer.Rating, answer.Value, answer.Note, answer.IsNoteInternal!.Value);
+            YesNoAnswer? yesNo = answer.Answer is { } name ? Enum.Parse<YesNoAnswer>(name) : null;
+            Result answered = item.Answer(answer.Rating, answer.Value, yesNo, answer.Note, answer.IsNoteInternal!.Value);
             if (answered.IsFailure)
             {
                 return answered.Error;

@@ -72,6 +72,16 @@ internal sealed class SectionEndpoints : IEndpoint
                     R.OkWithETag(http, await h.HandleAsync(new RemoveSectionItemCommand(id, itemId, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Diagnosis.RemoveSectionItem");
 
+        g.MapGet("/sections/{id:guid}/checklist-options",
+                async (Guid id, IQueryHandler<ListChecklistOptionsQuery, IReadOnlyList<SectionChecklistOption>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListChecklistOptionsQuery(id), ct)))
+            .WithName("Diagnosis.ListChecklistOptions");
+
+        g.MapPost("/sections/{id:guid}/checklists",
+                async (Guid id, [FromBody] AddChecklistRequest body, HttpContext http, ICommandHandler<AddSectionChecklistCommand, SectionDetails> h, CancellationToken ct) =>
+                    R.OkWithETag(http, await h.HandleAsync(new AddSectionChecklistCommand(id, body.ChecklistId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Diagnosis.AddSectionChecklist");
+
         g.MapPut("/sections/{id:guid}/outside-report", SaveOutsideReportAsync)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(SaveOutsideReportCommand.MaxBytes + 1024 * 1024))
@@ -124,6 +134,8 @@ internal sealed class SectionEndpoints : IEndpoint
     internal sealed record AssignRequest(Guid? AssigneeId);
 
     internal sealed record AddItemsRequest(IReadOnlyList<Guid>? SkillItemIds);
+
+    internal sealed record AddChecklistRequest(Guid? ChecklistId);
 
     internal sealed record ReturnRequest(string? Reason);
 

@@ -42,6 +42,8 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
 
     public DbSet<SectionSkillItem> SectionItems => Set<SectionSkillItem>();
 
+    public DbSet<SectionChecklist> SectionChecklists => Set<SectionChecklist>();
+
     public DbSet<ToolResult> ToolResults => Set<ToolResult>();
 
     public DbSet<OutsideReport> OutsideReports => Set<OutsideReport>();
