@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Iep.Contracts;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.SpecialEducation;
@@ -150,6 +153,66 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("education.days_off.overlap", await refused.CodeAsync());
         await SchoolWorld.AddDayOffAsync(layla, Jeddah, "يوم آخر", "2027-03-13");
+    }
+
+    [Fact]
+    public async Task TwoDaysOffOfOneDate_AddedAtOnce_GiveOneDayOff()
+    {
+        using HttpClient huda = await HudaAsync();
+        Task<HttpResponseMessage> Add(string startDate, string endDate) =>
+            huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { wholeBranch = true, name = "إجازة", startDate, endDate });
+
+        // Several times, as two requests do not meet in the database at the same point each time.
+        for (int month = 1; month <= 10; month++)
+        {
+            HttpResponseMessage[] responses = await Task.WhenAll(
+                Add($"2027-{month:00}-10", $"2027-{month:00}-12"), Add($"2027-{month:00}-12", $"2027-{month:00}-14"));
+
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+            HttpResponseMessage refused = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+            Assert.Equal("education.days_off.overlap", await refused.CodeAsync());
+            Assert.Equal(month, (await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).GetArrayLength());
+        }
+    }
+
+    [Fact]
+    public async Task ADayOff_WaitsForAnotherOfItsBranch_AndNotForOneOfAnotherBranch()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        await using DbContext rival = new(new DbContextOptionsBuilder().UseNpgsql(Factory.ConnectionString).Options);
+        await using IDbContextTransaction adding = await rival.Database.BeginTransactionAsync();
+        await rival.Database.LockAsync(Jeddah, CancellationToken.None);
+
+        await SchoolWorld.AddDayOffAsync(layla, Riyadh, "إجازة", "2027-03-13").WaitAsync(TimeSpan.FromSeconds(30));
+        Task<Guid> inJeddah = SchoolWorld.AddDayOffAsync(layla, Jeddah, "إجازة", "2027-03-13");
+        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
+        {
+            Assert.True(i < 200 && !inJeddah.IsCompleted, "The request did not wait for the other one.");
+            await Task.Delay(50);
+        }
+
+        await adding.CommitAsync();
+        await inJeddah;
+    }
+
+    [Fact]
+    public async Task ADayOffAddedWhileAnotherIsBeingSaved_IsRefusedByTheDatabase()
+    {
+        using HttpClient huda = await HudaAsync();
+
+        // The other one takes no lock, so only the constraint is left.
+        HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            insert into education.days_off ("Id", "BranchId", "Name", "StartDate", "EndDate", "CreatedAt")
+            values (gen_random_uuid(), @branch, 'إجازة', '2027-01-10', '2027-01-12', now())
+            """,
+            [("branch", Riyadh)],
+            () => huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { wholeBranch = true, name = "إجازة", startDate = "2027-01-12" }));
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("education.days_off.overlap", await refused.CodeAsync());
     }
 
     // ---------------------------------------------------------------- Rooms
