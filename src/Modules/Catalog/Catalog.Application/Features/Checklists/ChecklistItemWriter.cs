@@ -17,13 +17,19 @@ namespace Catalog.Application.Features.Checklists;
 /// one made in its own form. Only what differs from the items before is written: an entry someone edited on its own page is
 /// not set back by a save of the checklist. Every item is checked, and each error names its item.
 /// </summary>
-internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<CatalogDefinitions, CatalogDbContext> engine)
+internal sealed class ChecklistItemWriter(
+    CatalogDbContext db, DefinitionEngine<CatalogDefinitions, CatalogDbContext> engine, DefinitionOrigin origin = DefinitionOrigin.ByHand)
 {
-    private const int MaxItems = 500;
-    private const int MaxSectionLength = 200;
+    public const int MaxItems = 500;
+    public const int MaxSectionLength = 200;
 
     /// <summary>Of every objective made from an item, until a maintainer writes another on its own page.</summary>
     private static readonly LocalizedText Condition = new("أثناء أنشطة اليوم الدراسي", "During the activities of the school day");
+
+    /// <summary>A file makes many new entries at once.</summary>
+    private readonly DefinitionBatch? batch = origin == DefinitionOrigin.Loaded ? new() : null;
+
+    private readonly Dictionary<(Guid SkillArea, LocalizedText Text, Guid? Subject), Guid> goals = [];
 
     /// <summary>Whether a skill item or an objective was written.</summary>
     public bool HasWritten { get; private set; }
@@ -55,7 +61,21 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
             errors.AddRange(found.All);
         }
 
-        return errors.Count > 0 ? new ValidationError(errors) : saved;
+        if (errors.Count > 0)
+        {
+            return new ValidationError(errors);
+        }
+
+        await SaveBatchAsync(ct);
+        return saved;
+    }
+
+    private async Task SaveBatchAsync(CancellationToken ct)
+    {
+        if (batch is not null)
+        {
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task<ChecklistItemRef?> SaveItemAsync(
@@ -158,10 +178,7 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
                 item.Type, discipline, item.Unit, item.Target, item.Direction, item.AgeFromMonths, item.AgeToMonths,
             }),
         };
-        Result<DefinitionDetails> saved = existing is null
-            ? await engine.CreateAsync(CatalogDefinitions.SkillItem, input, ct)
-            : await engine.UpdateAsync(CatalogDefinitions.SkillItem, existing.Id, input, null, ct);
-        return errors.Accept(saved, SkillItemField, ".name");
+        return errors.Accept(await WriteAsync(CatalogDefinitions.SkillItem, existing?.Id, input, ct), SkillItemField, ".name");
     }
 
     /// <summary>The objective of the item: one for this checklist and this skill item, however often its goal is taken away
@@ -191,7 +208,7 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
 
         HasWritten = true;
         string code = ObjectiveCode(list.ChecklistId, skillItem);
-        ReferenceDefinition? existing = await db.Definitions.AsNoTracking()
+        ReferenceDefinition? existing = current is null ? null : await db.Definitions.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Type == CatalogDefinitions.Objective && d.Code == code, ct);
         Guid? goal = regrouped ? await GoalAsync(item.SkillArea!.Value, goalText, item.Subject, errors, ct) : existing!.ParentId;
         if (goal is null)
@@ -228,12 +245,8 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
             Attributes = attributes,
             Links = existing is null ? new Dictionary<string, IReadOnlyList<Guid>> { [CatalogDefinitions.SkillItemLinks] = [skillItem] } : null,
         };
-        Guid? saved = errors.Accept(
-            existing is null
-                ? await engine.CreateAsync(CatalogDefinitions.Objective, input, ct)
-                : await engine.UpdateAsync(CatalogDefinitions.Objective, existing.Id, input, null, ct),
-            ObjectiveField, ".goal");
-        if (saved is { } id && given)
+        Guid? saved = errors.Accept(await WriteAsync(CatalogDefinitions.Objective, existing?.Id, input, ct), ObjectiveField, ".goal");
+        if (saved is { } id && given && existing is not null)
         {
             await engine.SetStatusAsync(CatalogDefinitions.Objective, id, true, ct);
         }
@@ -244,6 +257,11 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
     /// <summary>The goal of the skill area with this text, made when there is none in use.</summary>
     private async Task<Guid?> GoalAsync(Guid skillArea, LocalizedText text, Guid? subject, ItemErrors errors, CancellationToken ct)
     {
+        if (goals.TryGetValue((skillArea, text, subject), out Guid known))
+        {
+            return known;
+        }
+
         string ofArea = Texts.Attributes(new { skillArea }).ToJsonString();
         List<ReferenceDefinition> same = await db.Definitions.AsNoTracking()
             .Where(d => d.Type == CatalogDefinitions.Goal && d.Status == DefinitionStatus.Active && d.NameAr == text.Ar && d.NameEn == text.En
@@ -251,7 +269,7 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
             .OrderBy(d => d.Code).ToListAsync(ct);
         if (same.Find(g => DefinitionAttributes.Parse(g.Attributes)["subject"]?.GetValue<string>() == subject?.ToString()) is { } found)
         {
-            return found.Id;
+            return goals[(skillArea, text, subject)] = found.Id;
         }
 
         DefinitionInput input = new()
@@ -262,7 +280,31 @@ internal sealed class ChecklistItemWriter(CatalogDbContext db, DefinitionEngine<
             NameEn = text.En,
             Attributes = Texts.Attributes(new { subject, skillArea }),
         };
-        return errors.Accept(await engine.CreateAsync(CatalogDefinitions.Goal, input, ct), GoalField, ".goal");
+        Guid? made = errors.Accept(await WriteAsync(CatalogDefinitions.Goal, null, input, ct), GoalField, ".goal");
+        if (made is { } id)
+        {
+            // Saved before the objectives under it are checked.
+            goals[(skillArea, text, subject)] = id;
+            await SaveBatchAsync(ct);
+        }
+
+        return made;
+    }
+
+    /// <param name="id">Null for a new entry.</param>
+    private async Task<Result<Guid>> WriteAsync(string type, Guid? id, DefinitionInput input, CancellationToken ct)
+    {
+        if (id is null && batch is not null)
+        {
+            return await engine.CreateAsync(type, input, batch, ct);
+        }
+
+        await SaveBatchAsync(ct);
+        batch?.Clear();
+        Result<DefinitionDetails> saved = id is { } existing
+            ? await engine.UpdateAsync(type, existing, input, null, origin, ct)
+            : await engine.CreateAsync(type, input, ct);
+        return saved.IsSuccess ? saved.Value!.Id : saved.Error;
     }
 
     private static void Set<T>(JsonObject attributes, T values)
@@ -358,11 +400,11 @@ internal sealed class ItemErrors(string at)
     }
 
     /// <summary>The id of the entry the engine saved, or its errors under the item's own field names.</summary>
-    public Guid? Accept(Result<DefinitionDetails> saved, Func<string, string> fieldOf, string otherwise)
+    public Guid? Accept(Result<Guid> saved, Func<string, string> fieldOf, string otherwise)
     {
         if (saved.IsSuccess)
         {
-            return saved.Value!.Id;
+            return saved.Value;
         }
 
         if (saved.Error is ValidationError invalid)

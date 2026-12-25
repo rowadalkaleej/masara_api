@@ -10,6 +10,13 @@ public enum DefinitionStatus
     Inactive = 1,
 }
 
+/// <summary>Where the content of a definition comes from. What is loaded from a file waits for a review, whoever loads it.</summary>
+public enum DefinitionOrigin
+{
+    ByHand,
+    Loaded,
+}
+
 /// <summary>
 /// One organization-wide reference definition (a subject, a developmental domain, a skill, an assessment type, …).
 /// Every definition type of a module shares this table (<c>&lt;schema&gt;.definitions</c>), told apart by

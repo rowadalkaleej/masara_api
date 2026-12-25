@@ -181,9 +181,6 @@ public sealed class ChecklistObjectiveTests(ApiFactory factory) : ChecklistTestB
         Assert.Equal(arabic, (await OnlyObjectiveAsync(layla, item)).GetProperty("goal").GetProperty("subjectId").GetGuid());
     }
 
-    private static async Task<JsonElement> OnlyObjectiveAsync(HttpClient client, JsonElement item) =>
-        Assert.Single((await GetAsync(client, $"{SkillItems}/{Id(item)}/objectives")).EnumerateArray());
-
     private static (decimal Target, string? Type, int Sessions, bool Consecutive) Measured(JsonElement objective)
     {
         JsonElement rule = objective.GetProperty("masteryRule");

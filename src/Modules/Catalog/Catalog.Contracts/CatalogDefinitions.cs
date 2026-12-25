@@ -77,9 +77,10 @@ public sealed class CatalogDefinitions
         ["Curriculum", "TeachingMethod", "ClassroomEnvironment", "Homework", "Tests", "AssistiveTechnology"];
 
     /// <summary>How a skill item is measured: rated 0 to 10, a number with a unit, a target and a direction, or yes or no.</summary>
-    public static IReadOnlyList<string> SkillItemTypes { get; } = ["Rating", QuantityType, "YesNo"];
+    public static IReadOnlyList<string> SkillItemTypes { get; } = ["Rating", QuantityType, YesNoType];
 
     public const string QuantityType = "Quantity";
+    public const string YesNoType = "YesNo";
     public static IReadOnlyList<string> Directions { get; } = ["HigherIsBetter", "LowerIsBetter"];
 
     /// <summary>When a question of a session form is shown.</summary>
@@ -96,7 +97,7 @@ public sealed class CatalogDefinitions
     public static IReadOnlyList<string> StandardSetKinds { get; } = [Discipline, SkillItem, Service, Accommodation, Tool, SessionForm];
 
     /// <summary>A sanity limit on a skill item's ages (100 years), not a rule about whom the school serves.</summary>
-    private const int MaxAgeMonths = 1200;
+    public const int MaxAgeMonths = 1200;
 
     /// <summary>A sanity limit on a service's default, not a rule about how much of it a student gets.</summary>
     private const int MaxSessionsPerWeek = 50;

@@ -243,8 +243,8 @@ public sealed class ObjectiveCatalogTests(ApiFactory factory) : ObjectiveTestBas
         await StarterSeedTests.SeedStarterAsync(Factory);
         using HttpClient layla = await LaylaAsync();
         JsonElement[] goals = await ItemsAsync(layla, Goals);
-        JsonElement[] objectives = await ItemsAsync(layla, Objectives);
-        JsonElement[] items = await ItemsAsync(layla, SkillItems);
+        JsonElement[] objectives = await ItemsAsync(layla, $"{Objectives}?search=OBJ-");
+        JsonElement[] items = await ItemsAsync(layla, $"{SkillItems}?search=EVS-");
         Assert.Equal(87, items.Length);
         Assert.Equal(87, objectives.Length);
         Assert.All(goals.Concat(objectives), e =>
@@ -280,7 +280,7 @@ public sealed class ObjectiveCatalogTests(ApiFactory factory) : ObjectiveTestBas
             nameAr = "هدف جديد", nameEn = "New goal", parentId = academic, attributes = goal.GetProperty("attributes"),
         }, HttpStatusCode.OK);
         await StarterSeedTests.SeedStarterAsync(Factory);
-        Assert.Equal(87, (await ItemsAsync(layla, Objectives)).Length);
+        Assert.Equal(87, (await ItemsAsync(layla, $"{Objectives}?search=OBJ-")).Length);
         Assert.Equal(goals.Length, (await ItemsAsync(layla, Goals)).Length);
     }
 
@@ -296,7 +296,7 @@ public sealed class ObjectiveCatalogTests(ApiFactory factory) : ObjectiveTestBas
         await StarterSeedTests.SeedStarterAsync(Factory);
         await StarterSeedTests.SeedStarterAsync(Factory);
         Assert.Equal(3, (await ItemsAsync(layla, $"{Goals}?parentId={academic}")).Length);
-        Assert.Equal(87, (await ItemsAsync(layla, Objectives)).Length);
+        Assert.Equal(87, (await ItemsAsync(layla, $"{Objectives}?search=OBJ-")).Length);
     }
 
     /// <summary>The objectives of a skill item, by code.</summary>

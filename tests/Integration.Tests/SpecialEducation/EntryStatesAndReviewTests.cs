@@ -102,7 +102,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
             Assert.Equal(!hasState, reviewed.GetProperty("isActive").GetBoolean());
             Assert.True((await ItemAsync(layla, list, Id(entry))).GetProperty("isReviewed").GetBoolean());
             Assert.True(IsReviewed(await GetAsync(layla, url)));
-            Assert.Equal(seeded.Length - 1, (await IdsAsync(layla, $"{list}?review=needed")).Length);
+            Assert.Equal(await CountAsync(layla, list) - 1, await CountAsync(layla, $"{list}?review=needed"));
 
             JsonElement on = hasState ? await PostAsync(layla, $"{url}/activate") : await GetAsync(layla, url);
             Assert.True(IsReviewed(on));
@@ -606,6 +606,8 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AcceptanceBa
 
     private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
         [.. (await GetAsync(client, $"{url}{(url.Contains('?', StringComparison.Ordinal) ? '&' : '?')}pageSize=100")).GetProperty("items").EnumerateArray()];
+
+    private static async Task<int> CountAsync(HttpClient client, string url) => (await GetAsync(client, url)).GetProperty("totalCount").GetInt32();
 
     private static async Task<JsonElement> ItemAsync(HttpClient client, string list, Guid id) =>
         (await ItemsAsync(client, list)).Single(i => Id(i) == id);

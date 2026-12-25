@@ -16,7 +16,7 @@ internal sealed record ChecklistItemRef(LocalizedText Section, Guid SkillItem, G
 /// <param name="Stamp">Grows with a change to the version or to any entry its items are read from.</param>
 internal sealed record ChecklistContent(IReadOnlyList<ChecklistItem> Items, uint Stamp);
 
-/// <summary>A whole version, as it is stored once a diagnosis started with it.</summary>
+/// <summary>A whole version, as it is stored once it is frozen.</summary>
 internal sealed record ChecklistSnapshot(
     string NameAr,
     string NameEn,

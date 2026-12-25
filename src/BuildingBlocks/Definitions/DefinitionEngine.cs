@@ -224,13 +224,36 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
 
     // ---------------------------------------------------------------- commands
 
-    public async Task<Result<DefinitionDetails>> CreateAsync(string type, DefinitionInput input, CancellationToken ct)
+    public Task<Result<DefinitionDetails>> CreateAsync(string type, DefinitionInput input, CancellationToken ct) =>
+        CreateAsync(type, input, DefinitionOrigin.ByHand, ct);
+
+    public async Task<Result<DefinitionDetails>> CreateAsync(string type, DefinitionInput input, DefinitionOrigin origin, CancellationToken ct)
     {
         if (catalog.Registry.ByKey(type) is not { } spec)
         {
             return UnknownType;
         }
 
+        Result<ReferenceDefinition> created = await AddAsync(spec, input, origin, null, ct);
+        return created.IsSuccess ? await DetailsAsync(spec, created.Value!, ct) : created.Error;
+    }
+
+    /// <summary>Creates one of many loaded definitions, with the checks of any other, and answers its id only. The caller
+    /// saves the batch.</summary>
+    public async Task<Result<Guid>> CreateAsync(string type, DefinitionInput input, DefinitionBatch batch, CancellationToken ct)
+    {
+        if (catalog.Registry.ByKey(type) is not { } spec)
+        {
+            return UnknownType;
+        }
+
+        Result<ReferenceDefinition> created = await AddAsync(spec, input, DefinitionOrigin.Loaded, batch, ct);
+        return created.IsSuccess ? created.Value!.Id : created.Error;
+    }
+
+    private async Task<Result<ReferenceDefinition>> AddAsync(
+        DefinitionTypeSpec spec, DefinitionInput input, DefinitionOrigin origin, DefinitionBatch? batch, CancellationToken ct)
+    {
         List<FieldError> errors = [];
         string code = ReferenceDefinition.NormalizeCode(input.Code ?? string.Empty);
         if (!CodePattern().IsMatch(code))
@@ -239,15 +262,25 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         }
 
         var id = Guid.CreateVersion7();
-        Prepared? prepared = await PrepareAsync(spec, null, id, input, errors, ct);
+        Prepared? prepared = await PrepareAsync(spec, null, id, input, batch, errors, ct);
         if (errors.Count > 0 || prepared is null)
         {
             return new ValidationError(errors);
         }
 
-        if (await All.AnyAsync(d => d.Type == spec.Key && d.Code == code, ct))
+        if (batch is not null && !batch.Codes.ContainsKey(spec.Key))
+        {
+            batch.Codes[spec.Key] = [.. await All.Where(d => d.Type == spec.Key).Select(d => d.Code).ToListAsync(ct)];
+        }
+
+        if (batch?.Codes[spec.Key].Contains(code) ?? await All.AnyAsync(d => d.Type == spec.Key && d.Code == code, ct))
         {
             return Error.Conflict($"{spec.ErrorPrefix}.code_taken", "Another definition of this type already uses this code.");
+        }
+
+        if (spec.HasUniqueNames && batch?.HasName(spec.Key, input.ParentId, prepared.NameAr, prepared.NameEn) == true)
+        {
+            return NameTaken(spec);
         }
 
         if (await NameTakenAsync(spec, null, input.ParentId, prepared.NameAr, prepared.NameEn, ct) is { } nameError)
@@ -255,32 +288,52 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return nameError;
         }
 
-        if (await RunRulesAsync(spec, null, id, input.ParentId, prepared, ct) is { } ruleError)
+        if (await RunRulesAsync(spec, null, id, input.ParentId, prepared, batch, ct) is { } ruleError)
         {
             return ruleError;
         }
 
-        int sequence = await NextSequenceAsync(spec, input.ParentId, ct);
+        int sequence = batch?.LastSequences.TryGetValue((spec.Key, input.ParentId), out int last) == true
+            ? last + 1
+            : await NextSequenceAsync(spec, input.ParentId, ct);
         var definition = ReferenceDefinition.CreateWithId(id, spec.Key, code, input.ParentId, sequence, clock.GetUtcNow(), currentUser.UserId);
         definition.SetContent(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn, DefinitionAttributes.Serialize(prepared.Attributes.Values));
-        if (spec.ReviewsImportsOnly)
+        if (spec.ReviewsImportsOnly && origin == DefinitionOrigin.ByHand)
         {
             definition.MarkReviewed(currentUser.UserId, clock.GetUtcNow());
         }
 
         db.Add(definition);
 
-        await ApplyLinksAsync(spec, definition, prepared, ct);
+        if (batch is null || prepared.Links.Keys.Any(k => spec.Link(k)!.IsInverse))
+        {
+            await ApplyLinksAsync(spec, definition, prepared, ct);
+        }
+        else
+        {
+            AddLinks(spec, definition, prepared);
+        }
+
         if (spec.Revisioned)
         {
             db.Add(DefinitionRevision.Create(definition.Id, 1, RevisionContent(definition), input.ChangeNote, clock.GetUtcNow(), currentUser.UserId));
         }
 
+        if (batch is not null)
+        {
+            batch.Add(definition);
+            return definition;
+        }
+
         await db.SaveChangesAsync(ct);
-        return await DetailsAsync(spec, definition, ct);
+        return definition;
     }
 
-    public async Task<Result<DefinitionDetails>> UpdateAsync(string type, Guid id, DefinitionInput input, uint? expectedVersion, CancellationToken ct)
+    public Task<Result<DefinitionDetails>> UpdateAsync(string type, Guid id, DefinitionInput input, uint? expectedVersion, CancellationToken ct) =>
+        UpdateAsync(type, id, input, expectedVersion, DefinitionOrigin.ByHand, ct);
+
+    public async Task<Result<DefinitionDetails>> UpdateAsync(
+        string type, Guid id, DefinitionInput input, uint? expectedVersion, DefinitionOrigin origin, CancellationToken ct)
     {
         if (catalog.Registry.ByKey(type) is not { } spec)
         {
@@ -303,7 +356,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             errors.Add(new FieldError("code", $"{spec.ErrorPrefix}.code_immutable", "The code cannot be changed."));
         }
 
-        Prepared? prepared = await PrepareAsync(spec, definition, id, input, errors, ct);
+        Prepared? prepared = await PrepareAsync(spec, definition, id, input, null, errors, ct);
         if (errors.Count > 0 || prepared is null)
         {
             return new ValidationError(errors);
@@ -314,7 +367,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return nameError;
         }
 
-        if (await RunRulesAsync(spec, definition, id, input.ParentId, prepared, ct) is { } ruleError)
+        if (await RunRulesAsync(spec, definition, id, input.ParentId, prepared, null, ct) is { } ruleError)
         {
             return ruleError;
         }
@@ -330,6 +383,11 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         bool contentChanged = definition.SetContent(prepared.NameAr, prepared.NameEn, input.DescriptionAr, input.DescriptionEn,
             DefinitionAttributes.Serialize(prepared.Attributes.Values));
         bool linksChanged = await ApplyLinksAsync(spec, definition, prepared, ct);
+
+        if (origin == DefinitionOrigin.Loaded)
+        {
+            definition.ClearReview();
+        }
 
         if (contentChanged || linksChanged || moved)
         {
@@ -473,8 +531,9 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
     /// <summary>Common field checks, parent, attributes and links. Adds field errors; returns null when the input
     /// cannot be prepared at all.</summary>
     private async Task<Prepared?> PrepareAsync(
-        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, DefinitionInput input, List<FieldError> errors, CancellationToken ct)
+        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, DefinitionInput input, DefinitionBatch? batch, List<FieldError> errors, CancellationToken ct)
     {
+        IDefinitionDirectory known = DirectoryOf(batch);
         string nameAr = (input.NameAr ?? string.Empty).Trim();
         string nameEn = (input.NameEn ?? string.Empty).Trim();
         CheckText(errors, "nameAr", nameAr, ReferenceDefinition.NameMaxLength, required: true);
@@ -486,10 +545,18 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             errors.Add(new FieldError("changeNote", "validation.too_long", "At most 500 characters."));
         }
 
-        await CheckParentAsync(spec, existing, id, input.ParentId, errors, ct);
+        if (batch?.ParentErrors.TryGetValue((spec.Key, input.ParentId), out IReadOnlyList<FieldError>? parentErrors) != true)
+        {
+            List<FieldError> found = [];
+            await CheckParentAsync(spec, existing, id, input.ParentId, found, ct);
+            parentErrors = found;
+            batch?.ParentErrors.Add((spec.Key, input.ParentId), found);
+        }
+
+        errors.AddRange(parentErrors!);
 
         JsonObject? previous = existing is null ? null : DefinitionAttributes.Parse(existing.Attributes);
-        NormalizedAttributes attributes = await DefinitionAttributes.NormalizeAsync(spec, input.Attributes, previous, directory, ct);
+        NormalizedAttributes attributes = await DefinitionAttributes.NormalizeAsync(spec, input.Attributes, previous, known, ct);
         errors.AddRange(attributes.Errors);
 
         Dictionary<string, IReadOnlyList<Guid>> links = new(StringComparer.Ordinal);
@@ -509,11 +576,11 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
                 continue;
             }
 
-            IReadOnlyList<DefinitionSummary> found = await directory.GetManyAsync(distinct, ct);
+            IReadOnlyList<DefinitionSummary> targetsFound = await known.GetManyAsync(distinct, ct);
             IReadOnlyList<Guid> before = current.GetValueOrDefault(name) ?? [];
             foreach (Guid target in distinct)
             {
-                DefinitionSummary? summary = found.FirstOrDefault(f => f.Id == target);
+                DefinitionSummary? summary = targetsFound.FirstOrDefault(f => f.Id == target);
                 if (summary is null || !string.Equals(summary.Type, link.TargetType, StringComparison.Ordinal))
                 {
                     errors.Add(new FieldError($"links.{name}", "validation.reference_not_found", $"{target} is not a {link.TargetType}."));
@@ -540,6 +607,8 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
 
         return new Prepared(nameAr, nameEn, attributes, links, all);
     }
+
+    private IDefinitionDirectory DirectoryOf(DefinitionBatch? batch) => batch is null ? directory : new DefinitionBatch.Directory(batch, directory);
 
     /// <summary>A content change needs a new review, except on types where only seeded and loaded entries are reviewed.</summary>
     private void ClearReviewAfterEdit(ReferenceDefinition definition)
@@ -657,18 +726,19 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         string en = EscapeLike(nameEn);
         bool taken = await All.AnyAsync(d => d.Type == spec.Key && d.ParentId == parentId && d.Id != id
             && (EF.Functions.ILike(d.NameAr, ar) || EF.Functions.ILike(d.NameEn, en)), ct);
-        return taken
-            ? Error.Conflict($"{spec.ErrorPrefix}.name_taken", "Another definition here already has this name.")
-            : null;
+        return taken ? NameTaken(spec) : null;
     }
 
-    private async Task<Error?> RunRulesAsync(DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, Prepared prepared, CancellationToken ct)
+    private static Error NameTaken(DefinitionTypeSpec spec) => Error.Conflict($"{spec.ErrorPrefix}.name_taken", "Another definition here already has this name.");
+
+    private async Task<Error?> RunRulesAsync(
+        DefinitionTypeSpec spec, ReferenceDefinition? existing, Guid id, Guid? parentId, Prepared prepared, DefinitionBatch? batch, CancellationToken ct)
     {
         List<FieldError> errors = [];
         foreach (IDefinitionRule rule in rules.Where(r => string.Equals(r.Type, spec.Key, StringComparison.Ordinal)))
         {
             DefinitionRuleResult result = await rule.ValidateAsync(
-                new DefinitionRuleContext(spec, existing, id, parentId, prepared.Attributes.Values, prepared.AllLinks, directory), ct);
+                new DefinitionRuleContext(spec, existing, id, parentId, prepared.Attributes.Values, prepared.AllLinks, DirectoryOf(batch)), ct);
             if (result.Error is { } error)
             {
                 return error;
@@ -715,6 +785,21 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         }
 
         return result;
+    }
+
+    /// <summary>The own links and the reference-attribute index rows of a new definition, saved with it.</summary>
+    private void AddLinks(DefinitionTypeSpec spec, ReferenceDefinition definition, Prepared prepared)
+    {
+        JsonObject mirror = [];
+        foreach ((string name, IReadOnlyList<Guid> targets) in prepared.Links.Where(l => l.Value.Count > 0).OrderBy(l => l.Key, StringComparer.Ordinal))
+        {
+            db.AddRange(targets.Select(t => DefinitionLink.Create(definition.Id, spec.Key, name, t, spec.Link(name)!.TargetType)));
+            mirror[name] = MirrorOf(targets);
+        }
+
+        db.AddRange(prepared.Attributes.References.Select(r =>
+            DefinitionLink.Create(definition.Id, spec.Key, DefinitionLinks.AttributePrefix + r.Key, r.Value, spec.Attribute(r.Key)!.TargetType!)));
+        definition.SetLinks(mirror.ToJsonString());
     }
 
     /// <summary>Replaces the given link sets and the reference-attribute index rows, updating the audited mirror of
@@ -810,11 +895,13 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         JsonObject mirror = [];
         foreach (IGrouping<string, DefinitionLink> group in rows.GroupBy(r => r.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
-            mirror[group.Key] = new JsonArray([.. group.Select(r => r.TargetId).Order().Select(g => (JsonNode)JsonValue.Create(g.ToString()))]);
+            mirror[group.Key] = MirrorOf(group.Select(r => r.TargetId));
         }
 
         return mirror.ToJsonString();
     }
+
+    private static JsonArray MirrorOf(IEnumerable<Guid> targets) => [.. targets.Order().Select(g => (JsonNode)JsonValue.Create(g.ToString()))];
 
     private static string RevisionContent(ReferenceDefinition d) => new JsonObject
     {

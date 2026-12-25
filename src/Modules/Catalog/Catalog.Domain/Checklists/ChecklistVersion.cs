@@ -4,7 +4,8 @@ namespace Catalog.Domain.Checklists;
 
 /// <summary>
 /// One version of a checklist. The highest number is the current one. Its items are read from the catalog as they are
-/// today, until a diagnosis starts with the version: from then on it holds its own copy and never changes.
+/// today, until a diagnosis starts with the version or a loaded one follows it: from then on it holds its own copy and
+/// never changes.
 /// </summary>
 internal sealed class ChecklistVersion : IAuditable
 {
@@ -38,10 +39,13 @@ internal sealed class ChecklistVersion : IAuditable
     internal void SetItems(string items) =>
         Items = Content is null ? items : throw new InvalidOperationException($"Version {Number} of checklist {ChecklistId} is frozen.");
 
+    /// <summary>A new version is loaded over it: it keeps what it holds now, used or not.</summary>
+    internal void Freeze(string content) => Content ??= content;
+
     /// <summary>A diagnosis started with it: it keeps what it holds now.</summary>
     internal void Use(string content, DateTimeOffset at)
     {
-        Content ??= content;
+        Freeze(content);
         UsedAt ??= at;
     }
 }

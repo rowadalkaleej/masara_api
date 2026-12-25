@@ -8,3 +8,4 @@
 *.yml    text eol=lf
 *.json   text eol=lf
 *.sql    text eol=lf
+*.xlsx   binary

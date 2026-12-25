@@ -420,9 +420,9 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
         using HttpClient layla = await LaylaAsync();
 
         JsonElement[] areas = await ItemsAsync(layla, SkillAreas);
-        JsonElement[] items = await ItemsAsync(layla, SkillItems);
+        JsonElement[] items = await ItemsAsync(layla, $"{SkillItems}?search=EVS-");
 
-        Assert.Equal(24, areas.Length);
+        Assert.Equal(30, areas.Length);
         Assert.Equal(87, items.Length);
         AssertUsableAndNotReviewed(areas);
         AssertUsableAndNotReviewed(items);
@@ -449,8 +449,8 @@ public sealed class SkillCatalogTests(ApiFactory factory) : AcceptanceBase(facto
             new { type = "YesNo", discipline = match.GetProperty("attributes").GetProperty("discipline").GetGuid() });
         await SendAsync(layla, HttpMethod.Put, $"{SkillItems}/{Id(match)}", edited, HttpStatusCode.OK);
         await StarterSeedTests.SeedStarterAsync(Factory);
-        Assert.Equal(87, (await ItemsAsync(layla, SkillItems)).Length);
-        Assert.Equal(["EVS-MATCH"], Codes(await ItemsAsync(layla, $"{SkillItems}?type=YesNo")));
+        Assert.Equal(87, (await ItemsAsync(layla, $"{SkillItems}?search=EVS-")).Length);
+        Assert.Equal(["EVS-MATCH"], Codes(await ItemsAsync(layla, $"{SkillItems}?type=YesNo&search=EVS-")));
     }
 
     /// <summary>The meaning of the part of the scale that starts at <paramref name="from"/>.</summary>

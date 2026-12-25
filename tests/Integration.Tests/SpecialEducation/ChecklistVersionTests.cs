@@ -1,16 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using BuildingBlocks.Outbox;
-using Catalog.Contracts.Checklists;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.SpecialEducation;
 
-/// <summary>
-/// The versions of a checklist. No module starts a diagnosis with a checklist yet, so the tests tell the catalog
-/// themselves, the way that module will: on the outbox.
-/// </summary>
+/// <summary>The versions of a checklist.</summary>
 public sealed class ChecklistVersionTests(ApiFactory factory) : ChecklistTestBase(factory)
 {
     [Fact]
@@ -280,36 +274,6 @@ public sealed class ChecklistVersionTests(ApiFactory factory) : ChecklistTestBas
         {
             Assert.DoesNotContain(words, read.GetRawText(), StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("level", read.GetRawText(), StringComparison.OrdinalIgnoreCase);
-        }
-    }
-
-    private async Task StartDiagnosisAsync(Guid checklist, int version)
-    {
-        using (IServiceScope scope = Factory.Services.CreateScope())
-        {
-            SharedDbContext db = scope.ServiceProvider.GetRequiredService<SharedDbContext>();
-            db.Outbox().Enqueue(new DiagnosisStartedWithChecklist(Guid.CreateVersion7(), DateTimeOffset.UtcNow, checklist, version));
-            await db.SaveChangesAsync();
-        }
-
-        await Factory.ProcessOutboxAsync();
-    }
-
-    /// <summary>The list of versions, as "2 current used".</summary>
-    private static async Task<string[]> VersionsAsync(HttpClient client, Guid checklist) =>
-    [
-        .. (await GetAsync(client, $"{Checklists}/{checklist}/versions")).EnumerateArray().Select(v =>
-            $"{v.GetProperty("number").GetInt32()}{(v.GetProperty("isCurrent").GetBoolean() ? " current" : "")}{(v.GetProperty("isUsed").GetBoolean() ? " used" : "")}"),
-    ];
-
-    private static Task<JsonElement> VersionAsync(HttpClient client, Guid checklist, int number) =>
-        GetAsync(client, $"{Checklists}/{checklist}/versions/{number}");
-
-    private static void AssertSame(JsonElement before, JsonElement after)
-    {
-        foreach (string part in new[] { "nameAr", "nameEn", "discipline", "masteryRule", "sections" })
-        {
-            Assert.True(JsonElement.DeepEquals(before.GetProperty(part), after.GetProperty(part)), $"{part}: {before.GetProperty(part)} is now {after.GetProperty(part)}");
         }
     }
 }

@@ -68,6 +68,14 @@ internal static class SkillCatalogSeed
         ("EVA-ACD-WRIT", "ACD", "الكتابة", "Writing"),
         ("EVA-ACD-MATH", "ACD", "الرياضيات", "Mathematics"),
         ("EVA-VOC-WORK", "VOC", "عادات العمل", "Work habits"),
+
+        // Those of the speech and language assessment that have no equal above.
+        ("EVA-RL-INS", "RL", "تنفيذ الأوامر", "Following instructions"),
+        ("EVA-EL-VOC", "EL", "الحصيلة اللغوية", "Vocabulary"),
+        ("EVA-EL-SENT", "EL", "بناء الجمل", "Sentence building"),
+        ("EVA-EL-QST", "EL", "الأسئلة", "Questions"),
+        ("EVA-EL-GEN", "EL", "مهارات لغوية عامة", "General language skills"),
+        ("EVA-FC-PLAY", "FC", "التواصل واللعب", "Communication and play"),
     ];
 
     /// <summary>Skill items: code, skill area, Arabic, English.</summary>
