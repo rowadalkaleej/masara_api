@@ -144,18 +144,20 @@ public sealed class PortalTests(ApiFactory factory) : AcceptanceBase(factory)
     [Fact]
     public async Task ThePortal_IsReadInAnyCase_AndAnUnknownOneIsRefused()
     {
-        using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword);
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient salma = await TeacherInRiyadhWithAChildInJeddahAsync(ahmed);
+        AssertPortal(await MyPermissionsAsync(salma, "STAFF"), "staff", Both);
+        AssertPortal(await MyPermissionsAsync(salma, "Guardian"), "guardian", Both);
+        Assert.Equal(["RUH"], (await MyBranchesAsync(salma, "STAFF")).Select(GuardianBranchesTests.Code));
+        Assert.Equal(["JED"], (await MyBranchesAsync(salma, "Guardian")).Select(GuardianBranchesTests.Code));
+
         foreach (string path in new[] { "branches", "permissions" })
         {
-            foreach (string known in new[] { "STAFF", "Guardian" })
-            {
-                Assert.Equal(HttpStatusCode.OK, (await mohamed.GetAsync(TestApi.Url($"{Me}/{path}?portal={known}"))).StatusCode);
-            }
-
             foreach (string unknown in new[] { "parent", "1", "7", "staff,guardian" })
             {
-                HttpResponseMessage refused = await mohamed.GetAsync(TestApi.Url($"{Me}/{path}?portal={unknown}"));
+                HttpResponseMessage refused = await salma.GetAsync(TestApi.Url($"{Me}/{path}?portal={unknown}"));
                 Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Equal("validation.failed", await refused.CodeAsync());
             }
         }
     }
