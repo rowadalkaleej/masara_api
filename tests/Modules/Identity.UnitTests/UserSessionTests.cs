@@ -32,17 +32,61 @@ public class UserSessionTests
     }
 
     [Fact]
-    public void Rotate_SlidesTheIdleExpiry_AndKeepsThePreviousHash()
+    public void Rotate_CountsTheIdleExpiryFromTheActivity_AndKeepsThePreviousHash()
     {
         UserSession session = NewSession();
         DateTimeOffset later = Start + TimeSpan.FromMinutes(50);
 
-        session.Rotate([9, 9], later, Idle);
+        session.Rotate([9, 9], later, Idle, idleFor: TimeSpan.FromMinutes(20));
 
-        Assert.Equal(later + Idle, session.IdleExpiresAt);
+        Assert.Equal(Start + TimeSpan.FromMinutes(30) + Idle, session.IdleExpiresAt);
         Assert.Equal([9, 9], session.RefreshTokenHash);
         Assert.Equal([1, 2, 3], session.PreviousTokenHash);
         Assert.Equal(later, session.LastSeenAt);
+    }
+
+    [Fact]
+    public void Rotate_WithoutActivity_LeavesTheIdleExpiry()
+    {
+        UserSession session = NewSession();
+
+        session.Rotate([9], Start + TimeSpan.FromMinutes(50), Idle, idleFor: null);
+        session.Rotate([8], Start + TimeSpan.FromMinutes(55), Idle, idleFor: TimeSpan.FromMinutes(55));
+
+        Assert.Equal(Start + Idle, session.IdleExpiresAt);
+    }
+
+    [Fact]
+    public void Rotate_ByATabThatKnowsOfLessActivity_DoesNotMoveTheIdleExpiryBack()
+    {
+        UserSession session = NewSession();
+        DateTimeOffset later = Start + TimeSpan.FromMinutes(50);
+
+        session.Rotate([9], later, Idle, idleFor: TimeSpan.Zero);
+        session.Rotate([8], later, Idle, idleFor: TimeSpan.FromMinutes(40));
+
+        Assert.Equal(later + Idle, session.IdleExpiresAt);
+    }
+
+    [Fact]
+    public void Rotate_WithActivityInTheFuture_CountsItAsNow()
+    {
+        UserSession session = NewSession();
+
+        session.Rotate([9], Start, Idle, idleFor: TimeSpan.FromHours(-5));
+
+        Assert.Equal(Start + Idle, session.IdleExpiresAt);
+    }
+
+    [Fact]
+    public void Rotate_FollowsAShorterIdleTimeout()
+    {
+        UserSession session = NewSession();
+        DateTimeOffset later = Start + TimeSpan.FromMinutes(20);
+
+        session.Rotate([9], later, TimeSpan.FromMinutes(10), idleFor: null);
+
+        Assert.False(session.IsActiveAt(later));
     }
 
     [Fact]
@@ -54,7 +98,7 @@ public class UserSessionTests
         // Keep it busy until near the end: refresh every 50 minutes.
         for (DateTimeOffset t = Start + TimeSpan.FromMinutes(50); t <= nearEnd; t += TimeSpan.FromMinutes(50))
         {
-            session.Rotate([(byte)t.Minute], t, Idle);
+            session.Rotate([(byte)t.Minute], t, Idle, idleFor: TimeSpan.Zero);
         }
 
         Assert.Equal(session.AbsoluteExpiresAt, session.IdleExpiresAt);
@@ -73,7 +117,7 @@ public class UserSessionTests
         Assert.False(session.IsActiveAt(Start));
         Assert.Equal(SessionRevokeReason.SignOut, session.RevokeReason);
         Assert.Equal(by, session.RevokedBy);
-        Assert.Throws<InvalidOperationException>(() => session.Rotate([7], Start, Idle));
+        Assert.Throws<InvalidOperationException>(() => session.Rotate([7], Start, Idle, idleFor: null));
     }
 
     [Fact]

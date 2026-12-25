@@ -142,13 +142,17 @@ internal sealed class AuthEndpoints : IEndpoint
         return Respond(http, result);
     }
 
+    /// <param name="IdleSeconds">How long ago the user last did something, in any tab. Only this moves the idle limit.</param>
+    internal sealed record RefreshRequest(int? IdleSeconds);
+
     private static async Task<IResult> RefreshAsync(
+        [FromBody] RefreshRequest? request,
         HttpContext http,
         [FromServices] ICommandHandler<RefreshCommand, IssuedSession> handler,
         CancellationToken ct)
     {
         Result<IssuedSession> result = await handler.HandleAsync(
-            new RefreshCommand(RefreshCookie.Read(http.Request) ?? string.Empty, Client(http)), ct);
+            new RefreshCommand(RefreshCookie.Read(http.Request) ?? string.Empty, Client(http), IdleFor(request)), ct);
         if (result.IsFailure)
         {
             RefreshCookie.Clear(http.Response);
@@ -156,6 +160,9 @@ internal sealed class AuthEndpoints : IEndpoint
 
         return Respond(http, result);
     }
+
+    private static TimeSpan? IdleFor(RefreshRequest? request) =>
+        request?.IdleSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
 
     private static async Task<IResult> LogoutAsync(
         HttpContext http,
