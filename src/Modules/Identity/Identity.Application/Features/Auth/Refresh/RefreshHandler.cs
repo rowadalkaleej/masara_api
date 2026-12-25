@@ -57,8 +57,14 @@ internal sealed class RefreshHandler(
 
         SessionPolicy policy = await SessionPolicy.ReadAsync(settings, ct);
         (string refreshToken, byte[] refreshHash) = RefreshTokens.Create();
-        session.Rotate(refreshHash, now, policy.IdleTimeout);
+        session.Rotate(refreshHash, now, policy.IdleTimeout, command.IdleFor);
         await db.SaveChangesAsync(ct);
+        if (!session.IsActiveAt(now))
+        {
+            // The idle timeout was made shorter meanwhile.
+            sessionCache.Evict(session.Id);
+            return IdentityErrors.SessionExpired;
+        }
 
         return SessionIssuer.Issue(tokens, user, session, refreshToken, policy, now);
     }

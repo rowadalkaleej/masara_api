@@ -496,6 +496,8 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal(Sorted([.. SupervisorDefaults, .. HeadOnly]), before);
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
         DbContext identity = IdentityContext(services.ServiceProvider);
+        // Now: today's sign-in does not work with the older database.
+        using HttpClient ahmed = await AhmedAsync();
         try
         {
             // The database as the release before left it: one role, under its old name.
@@ -506,7 +508,6 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
             Assert.Equal("Special Education Supervisor", await NameAsync(oldRole));
             if (someoneHoldsIt)
             {
-                using HttpClient ahmed = await AhmedAsync();
                 Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ahmed, mohamedId, oldRole, null)).StatusCode);
             }
 

@@ -204,6 +204,70 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
         }
     }
 
+    /// <summary>The web app refreshes by a timer, for the bell and for the live connection too. Not even a client that says
+    /// nothing about the user is kept signed in by it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Refresh_OfAnUntouchedTab_DoesNotKeepTheUserSignedIn(bool tellsIdleTime)
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage last = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        for (int minutes = 14; minutes < 60; minutes += 14)
+        {
+            factory.Clock.Advance(TimeSpan.FromMinutes(14));
+            last = await RefreshAsync(client, RefreshCookieOf(last), tellsIdleTime ? minutes * 60 : null);
+            Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+            await AssertEndsInAsync(last, minutes: 60 - minutes, activityExtends: true);
+        }
+
+        // Requests are not activity either.
+        AuthBody body = (await last.Content.ReadFromJsonAsync<AuthBody>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri(Me, UriKind.Relative))).StatusCode);
+
+        factory.Clock.Advance(TimeSpan.FromMinutes(5));
+        HttpResponseMessage refused = await RefreshAsync(client, RefreshCookieOf(last));
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal("auth.session_expired", await CodeAsync(refused));
+    }
+
+    [Fact]
+    public async Task Refresh_OfAUserWhoKeepsWorking_LastsUntilTheAbsoluteLimit()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage last = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        await AssertEndsInAsync(last, minutes: 60, activityExtends: true);
+        for (int minutes = 50; minutes < 12 * 60; minutes += 50)
+        {
+            factory.Clock.Advance(TimeSpan.FromMinutes(50));
+            last = await RefreshAsync(client, RefreshCookieOf(last), idleSeconds: 0);
+            Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+        }
+
+        // 11 hours and 40 minutes: nothing the user does helps from here.
+        await AssertEndsInAsync(last, minutes: 20, activityExtends: false);
+        factory.Clock.Advance(TimeSpan.FromMinutes(21));
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(last), idleSeconds: 0)));
+    }
+
+    [Fact]
+    public async Task Refresh_FollowsAChangedIdleTimeout()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage last = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        using HttpClient admin = await factory.SignInAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+
+        await SetIdleTimeoutAsync(admin, 90);
+        factory.Clock.Advance(TimeSpan.FromMinutes(14));
+        last = await RefreshAsync(client, RefreshCookieOf(last), idleSeconds: 14 * 60);
+        await AssertEndsInAsync(last, minutes: 76, activityExtends: true);
+
+        // Already idle for longer than the new limit.
+        await SetIdleTimeoutAsync(admin, 5);
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(last), idleSeconds: 14 * 60)));
+    }
+
     [Fact]
     public async Task Refresh_WithoutACookie_Is401()
     {
@@ -411,15 +475,30 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
         client.PostAsJsonAsync(new Uri(Login, UriKind.Relative), new { email, password });
 
     /// <summary>The cookie is Secure, so the test client (plain http) will not send it on its own.</summary>
-    private static Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refreshToken) =>
-        PostWithCookieAsync(client, Refresh, refreshToken);
+    private static Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refreshToken, int? idleSeconds = null) =>
+        PostWithCookieAsync(client, Refresh, refreshToken, idleSeconds is null ? null : new { idleSeconds });
+
+    private static async Task AssertEndsInAsync(HttpResponseMessage response, int minutes, bool activityExtends)
+    {
+        // As text, so that the caller can still read it.
+        var body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(minutes * 60, body.GetProperty("sessionEndsInSeconds").GetDouble(), tolerance: 30);
+        Assert.Equal(activityExtends, body.GetProperty("activityExtendsSession").GetBoolean());
+    }
+
+    private static async Task SetIdleTimeoutAsync(HttpClient admin, int minutes) =>
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(
+            TestApi.Url("/api/v1/configuration/settings/security.session.idleTimeoutMinutes/global"), new { value = minutes })).StatusCode);
 
     private static Task<HttpResponseMessage> LogoutAsync(HttpClient client, string? refreshToken) =>
         PostWithCookieAsync(client, Logout, refreshToken);
 
-    private static async Task<HttpResponseMessage> PostWithCookieAsync(HttpClient client, string path, string? refreshToken)
+    private static async Task<HttpResponseMessage> PostWithCookieAsync(HttpClient client, string path, string? refreshToken, object? body = null)
     {
-        using HttpRequestMessage request = new(HttpMethod.Post, new Uri(path, UriKind.Relative));
+        using HttpRequestMessage request = new(HttpMethod.Post, new Uri(path, UriKind.Relative))
+        {
+            Content = body is null ? null : JsonContent.Create(body),
+        };
         if (refreshToken is not null)
         {
             request.Headers.Add("Cookie", $"masara_refresh={refreshToken}");
