@@ -9,7 +9,7 @@ namespace Api;
 /// the organization and the caller may work there, an inactive one only with <c>organization.branches.manage</c>)
 /// and fixes the request's active branch. Anything else is a 403 <c>identity.scope.branch_not_accessible</c>.
 /// A user who must change a temporary password gets 403 <c>identity.auth.password_change_required</c> outside
-/// <c>auth/*</c> and <c>GET me</c>.
+/// <c>auth/*</c> and <c>GET me</c>. Not for signing out (<see cref="SignOutRequest"/>).
 /// </summary>
 internal sealed class ScopeContextMiddleware(RequestDelegate next)
 {
@@ -23,7 +23,7 @@ internal sealed class ScopeContextMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext context, IScopeContextInitializer scope)
     {
-        if (context.User.Identity?.IsAuthenticated == true)
+        if (context.User.Identity?.IsAuthenticated == true && !SignOutRequest.Is(context.Request))
         {
             Guid? branchId = null;
             string header = context.Request.Headers[BranchHeader].ToString();

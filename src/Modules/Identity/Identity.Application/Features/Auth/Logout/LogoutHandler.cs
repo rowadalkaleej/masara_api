@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using Identity.Contracts.Auth;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
+using Identity.Infrastructure.Auth;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Sessions;
 using Microsoft.EntityFrameworkCore;
@@ -10,39 +11,47 @@ using SharedKernel;
 
 namespace Identity.Application.Features.Auth.Logout;
 
-/// <summary>Ends the caller's current session. Signing out of an already-ended session still succeeds.</summary>
+/// <summary>
+/// Ends the session of the access token and that of the refresh cookie. They are the same one, unless somebody signed
+/// in again in another tab of the browser: that tab loses the cookie too. The cookie alone is enough, so an access token
+/// that expired does not keep a session alive. Signing out of an already-ended session still succeeds.
+/// </summary>
 internal sealed class LogoutHandler(
     IdentityModuleDbContext db,
     ICurrentUser currentUser,
-    SessionStateCache sessionCache,
+    SessionRevoker sessions,
     TimeProvider clock) : ICommandHandler<LogoutCommand>
 {
     public async Task<Result> HandleAsync(LogoutCommand command, CancellationToken ct = default)
     {
-        if (currentUser.UserId is not { } userId || currentUser.SessionId is not { } sessionId)
-        {
-            return Result.Success();
-        }
-
-        UserSession? session = await db.Sessions.SingleOrDefaultAsync(
-            s => s.Id == sessionId && s.UserId == userId, ct);
-        if (session is null || session.IsRevoked)
-        {
-            return Result.Success();
-        }
+        UserSession? ofCookie = string.IsNullOrWhiteSpace(command.RefreshToken)
+            ? null
+            : await SessionOfRefreshToken.LockAsync(db, RefreshTokens.Hash(command.RefreshToken), ct);
+        UserSession? ofAccessToken = currentUser.UserId is { } userId && currentUser.SessionId is { } sessionId
+            ? await db.Sessions.SingleOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct)
+            : null;
 
         DateTimeOffset now = clock.GetUtcNow();
-        session.Revoke(userId, SessionRevokeReason.SignOut, now);
-        db.SecurityEvents.Add(SecurityEvent.Record(
-            SecurityEventType.LoggedOut,
-            now,
-            actorUserId: userId,
-            targetUserId: userId,
-            sessionId: sessionId,
-            ipAddress: Features.Auth.SessionIssuer.ParseIp(command.Client.IpAddress),
-            userAgent: command.Client.UserAgent));
+        foreach (UserSession? session in new[] { ofCookie, ofAccessToken })
+        {
+            if (session is null || session.IsRevoked)
+            {
+                continue;
+            }
+
+            session.Revoke(session.UserId, SessionRevokeReason.SignOut, now);
+            db.SecurityEvents.Add(SecurityEvent.Record(
+                SecurityEventType.LoggedOut,
+                now,
+                actorUserId: session.UserId,
+                targetUserId: session.UserId,
+                sessionId: session.Id,
+                ipAddress: SessionIssuer.ParseIp(command.Client.IpAddress),
+                userAgent: command.Client.UserAgent));
+            sessions.Forget(session.Id);
+        }
+
         await db.SaveChangesAsync(ct);
-        sessionCache.Evict(sessionId);
         return Result.Success();
     }
 }

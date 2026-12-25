@@ -167,10 +167,10 @@ public static class DI
             // Sign-in, per IP: several honest retries, far too few for guessing.
             AddFixedWindow(options, cfg, windowSeconds, RateLimitPolicies.AuthLogin, "AuthLogin", 10, ClientIp);
 
-            // Token refresh/revoke, per IP: a flood limit, not a guessing defence.
+            // Token refresh and logout, per IP: a flood limit, not a guessing defence.
             AddFixedWindow(options, cfg, windowSeconds, RateLimitPolicies.AuthRefresh, "AuthRefresh", 300, ClientIp);
 
-            // Change-password/logout, per signed-in user, falling back to IP.
+            // Change-password, per signed-in user, falling back to IP.
             AddFixedWindow(options, cfg, windowSeconds, RateLimitPolicies.AuthSession, "AuthSession", 10, httpContext =>
                 httpContext.User.Identity?.IsAuthenticated == true
                 && httpContext.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value is { } userId

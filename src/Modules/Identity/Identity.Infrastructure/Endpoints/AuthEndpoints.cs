@@ -52,8 +52,10 @@ internal sealed class AuthEndpoints : IEndpoint
             .RequireRateLimiting(RateLimitPolicies.AuthRefresh)
             .WithName("Identity.Refresh");
 
+        // Anonymous, so that an expired access token does not keep the session alive: the cookie is enough.
         group.MapPost("/logout", LogoutAsync)
-            .RequireRateLimiting(RateLimitPolicies.AuthSession)
+            .AllowAnonymous()
+            .RequireRateLimiting(RateLimitPolicies.AuthRefresh)
             .WithName("Identity.Logout");
 
         // Invitation and reset links: anonymous, and as strictly limited as sign-in.
@@ -160,7 +162,7 @@ internal sealed class AuthEndpoints : IEndpoint
         [FromServices] ICommandHandler<LogoutCommand> handler,
         CancellationToken ct)
     {
-        Result result = await handler.HandleAsync(new LogoutCommand(Client(http)), ct);
+        Result result = await handler.HandleAsync(new LogoutCommand(RefreshCookie.Read(http.Request), Client(http)), ct);
         RefreshCookie.Clear(http.Response);
         return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem();
     }

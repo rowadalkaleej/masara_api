@@ -51,9 +51,9 @@ internal sealed class SessionRevoker(
         return true;
     }
 
-    // Now, and again once the revocation has committed: a request checked in between would otherwise read
-    // the still-live row and cache "valid" for a few more seconds.
-    private void Forget(Guid sessionId)
+    /// <summary>Drops a revoked session from the cache now, and again once the revocation has committed: a request
+    /// checked in between would otherwise read the still-live row and cache "valid" for a few more seconds.</summary>
+    public void Forget(Guid sessionId)
     {
         cache.Evict(sessionId);
         afterCommit.Add(() => cache.Evict(sessionId));
