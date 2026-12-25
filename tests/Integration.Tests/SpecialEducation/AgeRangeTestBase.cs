@@ -46,7 +46,7 @@ public abstract class AgeRangeTestBase(ApiFactory factory) : MedicalLinkTestBase
 
     /// <summary>The kinds that can be linked to Age ranges, by their route. A new kind is added here to get the shared tests,
     /// and to <see cref="LinkableAsync"/> when an entry of it needs more than a code and names.</summary>
-    protected static readonly string[] LinkableKinds = ["goals", "objectives", "services", "accommodations", "session-forms", "iep-templates"];
+    protected static readonly string[] LinkableKinds = ["goals", "objectives", "services", "accommodations", "session-forms", "checklists", "iep-templates"];
 
     /// <summary>A new active entry of one of the <see cref="LinkableKinds"/>, linked to the Age ranges.</summary>
     protected static async Task<Guid> LinkableAsync(HttpClient layla, Place place, string kind, string code, params Guid[] ageRanges)
@@ -58,6 +58,8 @@ public abstract class AgeRangeTestBase(ApiFactory factory) : MedicalLinkTestBase
                 attributes: new { condition = new { ar = "في الفصل", en = "In class" }, criterion = new { ar = "8 من 10", en = "8 of 10" } },
                 links: new { skillItems = new[] { await RatedItemAsync(layla, place, $"ITEM-{code}") } })),
             "iep-templates" => await TemplateAsync(layla, code),
+            "checklists" => await CreateAsync(layla, $"{Catalog}/checklists", Named(code,
+                attributes: new { discipline = place.Discipline, masteryRule = new { percent = 80, sessions = 3, consecutive = true } })),
             _ => await EntryAsync(layla, place, kind, code),
         };
         if (ageRanges.Length > 0)

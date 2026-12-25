@@ -396,6 +396,43 @@ partial class _20261225000118_AgeRangesAndIepTemplates
                 b.ToTable("age_range_default_templates", "catalog");
             });
 
+        modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
+            {
+                b.Property<Guid>("ChecklistId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Content")
+                    .HasColumnType("jsonb")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Items")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("ChecklistId", "Number");
+
+                b.ToTable("checklist_versions", "catalog");
+            });
+
         modelBuilder.Entity("Catalog.Domain.OwnText.OwnTextObjective", b =>
             {
                 b.Property<Guid>("Id")
@@ -555,6 +592,15 @@ partial class _20261225000118_AgeRangesAndIepTemplates
                 b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
                     .WithMany()
                     .HasForeignKey("TemplateId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Catalog.Domain.Checklists.ChecklistVersion", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("ChecklistId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

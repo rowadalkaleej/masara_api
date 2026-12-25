@@ -8,7 +8,8 @@ using SharedKernel;
 
 namespace Catalog.Application.Features.Definitions;
 
-/// <summary>Goals: one in the Academic domain names a subject, and one in another domain has none.</summary>
+/// <summary>Goals: one in the Academic domain names a subject, and one in another domain has none. One that
+/// comes from a checklist names a skill area of its domain.</summary>
 internal sealed class GoalRule : IDefinitionRule
 {
     public string Type => CatalogDefinitions.Goal;
@@ -17,6 +18,12 @@ internal sealed class GoalRule : IDefinitionRule
     {
         bool academic = await context.Directory.GetAsync(context.ParentId!.Value, ct) is { Code: CatalogDefinitions.AcademicDomainCode };
         bool hasSubject = context.Attributes["subject"] is not null;
+        if (context.Attributes["skillArea"]?.GetValue<string>() is { } area
+            && (await context.Directory.GetAsync(Guid.Parse(area), ct))?.ParentId != context.ParentId)
+        {
+            return DefinitionRuleResult.Field("attributes.skillArea", "validation.invalid", "The skill area is not in the goal's domain.");
+        }
+
         return (academic, hasSubject) switch
         {
             (true, false) => DefinitionRuleResult.Field("attributes.subject", "validation.required", "A goal in the Academic domain names a subject."),

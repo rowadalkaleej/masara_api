@@ -48,26 +48,10 @@ public static class DefinitionEndpoints
             .RequirePermission(spec.ViewPermission)
             .WithName($"{name}.Lookup");
 
-        group.MapPost("/", async ([FromBody] DefinitionInput body, ICommandHandler<CreateDefinitionCommand<TModule>, DefinitionDetails> h, CancellationToken ct) =>
-            {
-                Result<DefinitionDetails> result = await h.HandleAsync(new CreateDefinitionCommand<TModule>(type, body), ct);
-                return result.IsSuccess
-                    ? TypedResults.Created($"/api/v1/{spec.Module}/{spec.Segment}/{result.Value!.Id}", result.Value)
-                    : result.ToProblem();
-            })
-            .RequirePermission(spec.ManagePermission)
-            .WithName($"{name}.Create");
-
-        group.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetDefinitionQuery<TModule>, DefinitionDetails> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new GetDefinitionQuery<TModule>(type, id), ct)))
-            .RequirePermission(spec.ViewPermission)
-            .WithName($"{name}.Get");
-
-        group.MapPut("/{id:guid}", async (Guid id, HttpContext http, [FromBody] DefinitionInput body,
-                ICommandHandler<UpdateDefinitionCommand<TModule>, DefinitionDetails> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new UpdateDefinitionCommand<TModule>(type, id, body, IfMatch.Read(http.Request)), ct)))
-            .RequirePermission(spec.ManagePermission)
-            .WithName($"{name}.Update");
+        if (spec.HasEntryRoutes)
+        {
+            MapEntry<TModule>(group, spec, name);
+        }
 
         if (spec.HasStatusRoutes)
         {
@@ -116,6 +100,32 @@ public static class DefinitionEndpoints
                 .RequirePermission(spec.ViewPermission)
                 .WithName($"{name}.Revision");
         }
+    }
+
+    private static void MapEntry<TModule>(RouteGroupBuilder group, DefinitionTypeSpec spec, string name)
+    {
+        string type = spec.Key;
+
+        group.MapPost("/", async ([FromBody] DefinitionInput body, ICommandHandler<CreateDefinitionCommand<TModule>, DefinitionDetails> h, CancellationToken ct) =>
+            {
+                Result<DefinitionDetails> result = await h.HandleAsync(new CreateDefinitionCommand<TModule>(type, body), ct);
+                return result.IsSuccess
+                    ? TypedResults.Created($"/api/v1/{spec.Module}/{spec.Segment}/{result.Value!.Id}", result.Value)
+                    : result.ToProblem();
+            })
+            .RequirePermission(spec.ManagePermission)
+            .WithName($"{name}.Create");
+
+        group.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetDefinitionQuery<TModule>, DefinitionDetails> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new GetDefinitionQuery<TModule>(type, id), ct)))
+            .RequirePermission(spec.ViewPermission)
+            .WithName($"{name}.Get");
+
+        group.MapPut("/{id:guid}", async (Guid id, HttpContext http, [FromBody] DefinitionInput body,
+                ICommandHandler<UpdateDefinitionCommand<TModule>, DefinitionDetails> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new UpdateDefinitionCommand<TModule>(type, id, body, IfMatch.Read(http.Request)), ct)))
+            .RequirePermission(spec.ManagePermission)
+            .WithName($"{name}.Update");
     }
 
     private static void MapStatus<TModule>(RouteGroupBuilder group, DefinitionTypeSpec spec, string name)

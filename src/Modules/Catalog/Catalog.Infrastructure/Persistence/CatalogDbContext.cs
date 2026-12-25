@@ -2,6 +2,7 @@ using BuildingBlocks.Auditing;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Outbox;
 using Catalog.Domain.AgeRanges;
+using Catalog.Domain.Checklists;
 using Catalog.Domain.OwnText;
 using Catalog.Domain.Services;
 using Catalog.Domain.StandardSet;
@@ -25,6 +26,7 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
     public DbSet<StandardSetEntry> StandardSetEntries => Set<StandardSetEntry>();
     public DbSet<OwnTextObjective> OwnTextObjectives => Set<OwnTextObjective>();
     public DbSet<DefaultTemplate> DefaultTemplates => Set<DefaultTemplate>();
+    public DbSet<ChecklistVersion> ChecklistVersions => Set<ChecklistVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

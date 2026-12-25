@@ -127,6 +127,10 @@ public sealed record DefinitionTypeSpec(string Key, string Segment, string ViewP
     /// leaves the mark as it is. Otherwise every entry starts unreviewed and a content change clears the stamp.</summary>
     public bool ReviewsImportsOnly { get; init; }
 
+    /// <summary>Whether the common create, read and edit routes of one entry are mapped for this type. Without them the
+    /// module maps its own, for an entry that is more than its definition.</summary>
+    public bool HasEntryRoutes { get; init; } = true;
+
     /// <summary>Whether the activate and deactivate routes are mapped for this type. Without them every entry stays
     /// active.</summary>
     public bool HasStatusRoutes { get; init; } = true;
