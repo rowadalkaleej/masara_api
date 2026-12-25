@@ -136,6 +136,22 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EffectiveSettings_WithoutAnActiveBranch_AreTheOrganizations()
+    {
+        Guid riyadh = await factory.BranchIdAsync("RUH");
+        await StoreAsync("localization.dateFormat", "Global", null, "\"yyyy-MM-dd\"");
+        await StoreAsync("localization.dateFormat", "Branch", riyadh, "\"MM/dd/yyyy\"");
+        using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword);
+
+        JsonElement noBranch = await (await sara.GetAsync(TestApi.Url($"{Api}/settings/effective"))).ReadAsync<JsonElement>();
+        sara.WorkIn(riyadh);
+        JsonElement inRiyadh = await (await sara.GetAsync(TestApi.Url($"{Api}/settings/effective"))).ReadAsync<JsonElement>();
+
+        Assert.Equal("yyyy-MM-dd", noBranch.GetProperty("localization.dateFormat").GetString());
+        Assert.Equal("MM/dd/yyyy", inRiyadh.GetProperty("localization.dateFormat").GetString());
+    }
+
+    [Fact]
     public async Task AValueAtALevelTheDefinitionNoLongerAllows_IsIgnoredAndFlagged()
     {
         Guid riyadh = await factory.BranchIdAsync("RUH");

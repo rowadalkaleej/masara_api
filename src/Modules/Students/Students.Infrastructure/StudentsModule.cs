@@ -41,6 +41,10 @@ internal sealed class StudentsModule : IModule
             .AddClasses(classes => classes.AssignableTo<ISpecialEducationSupervision>(), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<Identity.Contracts.Parents.IGuardianBranches>(), publicOnly: false)
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
         services.AddModuleIntegrationEvents<StudentsDbContext>(application);
 
         return services;

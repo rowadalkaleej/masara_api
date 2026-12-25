@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using Identity.Application.Features.Users;
 using Identity.Contracts;
 using Identity.Contracts.Access;
+using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
 using Identity.Domain.Access;
@@ -18,7 +19,8 @@ using SharedKernel;
 
 namespace Identity.Application.Features.Access;
 
-internal sealed class GetMyBranchesHandler(IdentityModuleDbContext db, ScopeContext scope, ICurrentUser currentUser)
+internal sealed class GetMyBranchesHandler(
+    IdentityModuleDbContext db, ScopeContext scope, ICurrentUser currentUser, IGuardianBranches guardianBranches)
     : IQueryHandler<GetMyBranchesQuery, IReadOnlyList<MyBranch>>
 {
     public async Task<Result<IReadOnlyList<MyBranch>>> HandleAsync(GetMyBranchesQuery query, CancellationToken ct = default)
@@ -32,6 +34,13 @@ internal sealed class GetMyBranchesHandler(IdentityModuleDbContext db, ScopeCont
             select new { a.ScopeType, a.ScopeId, r.Id, r.NameAr, r.NameEn, r.SystemKey })
             .ToListAsync(ct);
 
+        // The Parent role is given for the whole organization, but a guardian's branches are those of their children.
+        if (roles.Count > 0 && roles.All(r => r.SystemKey == ParentRole.SystemKey))
+        {
+            IReadOnlySet<Guid> childBranches = await guardianBranches.GetBranchIdsAsync(userId, ct);
+            branches = [.. branches.Where(b => childBranches.Contains(b.Branch.Id))];
+        }
+
         return branches.Select(b => new MyBranch(
                 b.Branch.Id, b.Branch.Code, b.Branch.NameAr, b.Branch.NameEn, b.Branch.IsActive,
                 [.. roles
@@ -42,12 +51,16 @@ internal sealed class GetMyBranchesHandler(IdentityModuleDbContext db, ScopeCont
     }
 }
 
-internal sealed class GetMyPermissionsHandler(ScopeContext scope) : IQueryHandler<GetMyPermissionsQuery, MyPermissions>
+internal sealed class GetMyPermissionsHandler(IdentityModuleDbContext db, ScopeContext scope, ICurrentUser currentUser)
+    : IQueryHandler<GetMyPermissionsQuery, MyPermissions>
 {
     public async Task<Result<MyPermissions>> HandleAsync(GetMyPermissionsQuery query, CancellationToken ct = default)
     {
         IReadOnlySet<string> permissions = await scope.GetPermissionsAsync(ct);
-        return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)]);
+        Guid userId = currentUser.UserId ?? Guid.Empty;
+        bool isGuardian = await db.Assignments.AnyAsync(
+            a => a.UserId == userId && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == ParentRole.SystemKey), ct);
+        return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)], isGuardian);
     }
 }
 
