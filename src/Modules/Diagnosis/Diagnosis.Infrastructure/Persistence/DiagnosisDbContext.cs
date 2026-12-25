@@ -4,6 +4,7 @@ using Diagnosis.Domain.CareTeam;
 using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Referrals;
+using Diagnosis.Domain.Sections;
 using Microsoft.EntityFrameworkCore;
 
 namespace Diagnosis.Infrastructure.Persistence;
@@ -36,6 +37,20 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
     public DbSet<StudentFacts> StudentFacts => Set<StudentFacts>();
 
     public DbSet<CareTeamMember> CareTeamMembers => Set<CareTeamMember>();
+
+    public DbSet<DiagnosisSection> Sections => Set<DiagnosisSection>();
+
+    public DbSet<SectionSkillItem> SectionItems => Set<SectionSkillItem>();
+
+    public DbSet<ToolResult> ToolResults => Set<ToolResult>();
+
+    public DbSet<OutsideReport> OutsideReports => Set<OutsideReport>();
+
+    public DbSet<OutsideReportOpening> OutsideReportOpenings => Set<OutsideReportOpening>();
+
+    /// <summary>The rule of <see cref="EducationalDiagnosis.IsOpen"/> for a query.</summary>
+    public IQueryable<EducationalDiagnosis> OpenEducationalDiagnoses =>
+        EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.InProgress || d.State == EducationalDiagnosisState.Submitted);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

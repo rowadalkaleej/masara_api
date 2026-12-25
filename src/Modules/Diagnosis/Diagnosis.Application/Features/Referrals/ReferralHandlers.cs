@@ -86,7 +86,7 @@ internal sealed class AcceptReferralHandler(
             return DiagnosisErrors.ReferralStudentLeft;
         }
 
-        if (await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId && d.State == EducationalDiagnosisState.InProgress, ct))
+        if (await db.OpenEducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId, ct))
         {
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }

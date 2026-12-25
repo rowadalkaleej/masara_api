@@ -2,6 +2,7 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using Diagnosis.Application.Features.Sections;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using Diagnosis.Domain;
@@ -17,7 +18,7 @@ namespace Diagnosis.Application.Features.EducationalDiagnoses;
 internal sealed record FoundDiagnosis(EducationalDiagnosis Diagnosis, StudentAccess May);
 
 /// <summary>Reads shared by the handlers. Everyone who reads the student's diagnosis reads it; the Supervisors change it.</summary>
-internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, SectionReads sections)
 {
     /// <summary>For a reader: 404 for everyone else.</summary>
     public async Task<Result<FoundDiagnosis>> FindAsync(Guid id, CancellationToken ct) =>
@@ -26,13 +27,30 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
                 ? new FoundDiagnosis(diagnosis, may)
                 : DiagnosisErrors.DiagnosisNotFound;
 
-    /// <summary>For a change: 403 for a reader who is not a Supervisor of the student.</summary>
-    public async Task<Result<EducationalDiagnosis>> FindToChangeAsync(Guid id, CancellationToken ct)
+    /// <summary>For a reader who has to be a Supervisor of the student: 403 with <paramref name="supervisorOnly"/> for the
+    /// others.</summary>
+    public async Task<Result<EducationalDiagnosis>> FindAsSupervisorAsync(Guid id, Error supervisorOnly, CancellationToken ct)
     {
         Result<FoundDiagnosis> found = await FindAsync(id, ct);
-        return found.IsFailure ? found.Error
-            : found.Value!.May == StudentAccess.Change ? found.Value.Diagnosis
-            : DiagnosisErrors.DiagnosisSupervisorOnly;
+        return found.IsFailure ? found.Error : found.Value!.May == StudentAccess.Change ? found.Value.Diagnosis : supervisorOnly;
+    }
+
+    /// <summary>For a change. The changes of a diagnosis and its sections run one after the other from here to the end of the
+    /// command, so what is read here is still true when it is saved.</summary>
+    public async Task<Result<EducationalDiagnosis>> FindToChangeAsync(Guid id, uint? expectedVersion, Error supervisorOnly, CancellationToken ct)
+    {
+        Result<EducationalDiagnosis> found = await FindAsSupervisorAsync(id, supervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        EducationalDiagnosis diagnosis = found.Value!;
+        await db.LockDiagnosisAsync(id, ct);
+        await db.Entry(diagnosis).ReloadAsync(ct);
+        return !diagnosis.IsOpen ? DiagnosisErrors.DiagnosisNotOpen
+            : expectedVersion is { } expected && expected != diagnosis.Version ? ConcurrencyErrors.Conflict
+            : diagnosis;
     }
 
     /// <summary>As shown to a Supervisor after a change.</summary>
@@ -44,13 +62,14 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
         EducationalDiagnosis d = found.Diagnosis;
         ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == d.Id, ct);
         DiagnosisStudent student = (await people.StudentsAsync([d.StudentId], ct))[d.StudentId];
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, consent?.RecordedBy], ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, consent?.RecordedBy], ct);
         return new EducationalDiagnosisItem(
             d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, actors[d.StartedBy], d.StartedAt,
             consent is null ? null : new ConsentOnFileItem(
                 consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
-            found.May == StudentAccess.Change, d.Version);
+            d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
+            await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen, d.Version);
     }
 }
 
@@ -98,18 +117,13 @@ internal sealed class SaveConsentHandler(
 {
     public async Task<Result<EducationalDiagnosisItem>> HandleAsync(SaveConsentCommand command, CancellationToken ct = default)
     {
-        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, ct);
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
         EducationalDiagnosis diagnosis = found.Value!;
-        if (command.ExpectedVersion is { } expected && expected != diagnosis.Version)
-        {
-            return ConcurrencyErrors.Conflict;
-        }
-
         if (command.Content.Length > SaveConsentCommand.MaxBytes)
         {
             return DiagnosisErrors.ConsentFileTooLarge;
@@ -121,15 +135,8 @@ internal sealed class SaveConsentHandler(
             return DiagnosisErrors.ConsentFileType;
         }
 
-        // The consent is a row of its own, but the client holds the version of the diagnosis: writing that row, with
-        // nothing changed in it, gives it a new version, and makes a second Supervisor saving at the same moment lose here.
-        if (await db.EducationalDiagnoses.Where(d => d.Id == diagnosis.Id && d.Version == diagnosis.Version)
-            .ExecuteUpdateAsync(u => u.SetProperty(d => d.StudentId, d => d.StudentId), ct) == 0)
-        {
-            return ConcurrencyErrors.Conflict;
-        }
-
-        await db.Entry(diagnosis).ReloadAsync(ct);
+        // The consent is a row of its own, but the client holds the version of the diagnosis.
+        await db.RenewVersionAsync(diagnosis, ct);
         ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == diagnosis.Id, ct);
         if (consent is null)
         {
@@ -173,18 +180,13 @@ internal sealed class ChooseTellGuardianHandler(DiagnosisDbContext db, Education
 {
     public async Task<Result<EducationalDiagnosisItem>> HandleAsync(ChooseTellGuardianCommand command, CancellationToken ct = default)
     {
-        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, ct);
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
         EducationalDiagnosis diagnosis = found.Value!;
-        if (command.ExpectedVersion is { } expected && expected != diagnosis.Version)
-        {
-            return ConcurrencyErrors.Conflict;
-        }
-
         bool tell = command.TellGuardian!.Value;
         DateTimeOffset now = clock.GetUtcNow();
         Result chosen = diagnosis.ChooseTellGuardian(tell, access.UserId, now);

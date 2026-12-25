@@ -79,6 +79,13 @@ public static class NotificationTemplateKeys
     /// <summary>To the guardian who uploaded the report; outside the app it carries the link only.</summary>
     public const string ReportUploadAccepted = "diagnosis.report_upload_accepted";
 
+    // The diagnosis sections, to staff, in the app only. To the one who gets a section, and to the one who signed it when it
+    // is returned; the other two to the Supervisors of the student's branch.
+    public const string SectionAssigned = "diagnosis.section_to_fill";
+    public const string SectionReturned = "diagnosis.section_sent_back";
+    public const string EducationalDiagnosisSubmitted = "diagnosis.educational_diagnosis_submitted";
+    public const string SectionsToReassign = "diagnosis.sections_to_reassign";
+
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
@@ -90,6 +97,7 @@ public static class NotificationTemplateKeys
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue,
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
+        SectionAssigned, SectionReturned, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted,
     ];
 }

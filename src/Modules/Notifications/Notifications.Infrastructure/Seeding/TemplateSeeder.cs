@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {link}.</summary>
+/// {minutes}, {title}, {reason}, {link}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -83,6 +83,16 @@ internal static class TemplateSeeder
             // Nothing about the child leaves the app: the link only.
             Outside = new(NotificationTemplateKeys.EducationalDiagnosisStarted, "مسارة", "Masara", "{link}", "{link}"),
         },
+        new(NotificationTemplateKeys.SectionAssigned, "قسم تشخيص بانتظاركم", "A diagnosis section for you",
+            "أُسند إليكم قسم من التشخيص التربوي للطالب {student}.", "You were given a section of the educational diagnosis of {student}.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SectionReturned, "إعادة قسم التشخيص", "Diagnosis section returned",
+            "أُعيد إليكم قسم من التشخيص التربوي للطالب {student}. السبب: {reason}",
+            "A section you signed in the educational diagnosis of {student} was returned to you. Reason: {reason}") { InAppOnly = true },
+        new(NotificationTemplateKeys.EducationalDiagnosisSubmitted, "اكتمال أقسام التشخيص", "Diagnosis sections complete",
+            "وُقّعت جميع أقسام التشخيص التربوي للطالب {student}.", "Every section of the educational diagnosis of {student} is signed.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SectionsToReassign, "أقسام بانتظار الإسناد", "Sections to give to someone else",
+            "غادر أحد أعضاء فريق رعاية الطالب {student} وله أقسام تشخيص غير موقّعة. أسندوها إلى غيره.",
+            "A member left the care team of {student} with diagnosis sections that are not signed. Give them to someone else.") { InAppOnly = true },
         new(NotificationTemplateKeys.OwnTextWaiting, "نص خاص بانتظار قراركم", "Own text waits for your decision",
             "اعتُمد هدف كتبه فريق الرعاية بكلماته، وهو بانتظار قراركم بضمّه إلى الدليل.",
             "An objective a care team wrote in its own words was approved and waits for your decision to join the catalog.") { InAppOnly = true },

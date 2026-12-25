@@ -36,6 +36,11 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.ChooseTellGuardian");
 
+        g.MapPost("/cancel", async (Guid id, [FromBody] CancelRequest body, HttpContext http,
+                ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new CancelEducationalDiagnosisCommand(id, body.Reason, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.CancelEducationalDiagnosis");
+
         g.MapPut("/consent", SaveConsentAsync)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(SaveConsentCommand.MaxBytes + 1024 * 1024))
@@ -66,4 +71,6 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
     }
 
     internal sealed record TellGuardianRequest(bool? TellGuardian);
+
+    internal sealed record CancelRequest(string? Reason);
 }

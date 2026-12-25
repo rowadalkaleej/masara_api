@@ -68,6 +68,16 @@ internal static class R
         return Ok(result);
     }
 
+    public static IResult CreatedWithETag<T>(HttpContext http, Result<T> result, Func<T, uint> version, Func<T, string> location)
+    {
+        if (result.IsSuccess)
+        {
+            IfMatch.WriteETag(http.Response, version(result.Value!));
+        }
+
+        return Created(result, location);
+    }
+
     /// <summary>An uploaded file served to the one who may open it, never kept by a cache on the way.</summary>
     public static IResult PrivateFile(HttpContext http, Stream content, string contentType, string fileName)
     {

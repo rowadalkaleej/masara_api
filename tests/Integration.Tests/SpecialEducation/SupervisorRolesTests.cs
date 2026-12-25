@@ -37,9 +37,10 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] SupervisorsOnly =
         ["education.branch_calendar.manage", "iep.absences.manage", "iep.rooms.manage"];
 
-    /// <summary>What the supervisors hold alone, the Head Supervisor's catalog, and the referrals that the school's staff send.</summary>
+    /// <summary>What the supervisors hold alone, the Head Supervisor's catalog, the referrals that the school's staff send, and
+    /// editing the items of a diagnosis section, which administrators only grant.</summary>
     private static readonly string[] NotForAdministrators =
-        [.. SupervisorsOnly, "catalog.special_education.manage", "diagnosis.referrals.send"];
+        [.. SupervisorsOnly, "catalog.special_education.manage", "diagnosis.referrals.send", "diagnosis.items.edit"];
 
     private static readonly string[] SupervisorDefaults =
     [

@@ -4,12 +4,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Diagnosis.Infrastructure;
 
-/// <summary>The medical diagnoses and categories on student records, in either state, so the catalog does not delete them. The
-/// category is counted by itself: the catalog can move a diagnosis to another one, and the record keeps the first.</summary>
+/// <summary>The catalog entries on student records, so the catalog does not delete them. The medical diagnoses are counted in
+/// either state, and their category by itself: the catalog can move a diagnosis to another one, and the record keeps the
+/// first. The sections are counted once each, also for an item or tool that was removed from them.</summary>
 internal sealed class DiagnosisUsageProvider(DiagnosisDbContext db) : IDefinitionUsageProvider
 {
     public async Task<IReadOnlyList<UsageCount>> CountAsync(Guid definitionId, string type, CancellationToken ct = default) =>
     [
         new("diagnosis.medical_diagnoses", await db.MedicalDiagnoses.CountAsync(d => d.DiagnosisId == definitionId || d.CategoryId == definitionId, ct)),
+
+        // An entry is of one kind, so at most one of the three counts anything.
+        new("diagnosis.sections",
+            await db.Sections.CountAsync(s => s.DisciplineId == definitionId, ct)
+            + await db.SectionItems.Where(i => i.SkillItemId == definitionId || i.SkillAreaId == definitionId).Select(i => i.SectionId).Distinct().CountAsync(ct)
+            + await db.ToolResults.Where(t => t.ToolId == definitionId).Select(t => t.SectionId).Distinct().CountAsync(ct)),
     ];
 }

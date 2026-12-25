@@ -24,6 +24,16 @@ internal enum StudentAccess
 /// a file to one. <see cref="MayOpenFiles"/>: list and open the files.</summary>
 internal sealed record MedicalRights(StudentAccess Access, bool MayAdd, bool MayOpenFiles);
 
+/// <summary>What the caller may do with the diagnosis sections of one student, whatever state they are in.</summary>
+internal sealed record SectionRights(Guid UserId, StudentAccess Access, bool IsOnCareTeam, bool MayEditItems, bool MayOpenFiles)
+{
+    public bool IsSupervisor => Access == StudentAccess.Change;
+
+    /// <summary>A Supervisor fills and signs any section of the student, anyone else the ones given to them while they are on
+    /// the care team.</summary>
+    public bool MayFill(Guid? assigneeId) => IsSupervisor || IsOnCareTeam && assigneeId == UserId;
+}
+
 /// <summary>Whom the caller may add to a student's care team.</summary>
 internal enum CareTeamAdding
 {
@@ -81,6 +91,41 @@ internal sealed class DiagnosisAccess(
             || (await ManagedBranchesAsync(ct)).Contains(reader.BranchId)
             || reader.As == ReadsAs.CareTeamTeacher && await IsOrganizationAdministratorAsync(ct);
         return new MedicalRights(StudentAccess.Read, MayAdd: reader.As == ReadsAs.CareTeamSpecialist, MayOpenFiles: mayOpenFiles);
+    }
+
+    /// <summary>The same access, with what else it allows on the diagnosis sections. The outside report of a section is opened
+    /// by those who open the medical files, and by whoever fills the section.</summary>
+    public async Task<SectionRights> ToSectionsAsync(Guid studentId, CancellationToken ct)
+    {
+        MedicalRights medical = await ToMedicalDiagnosesAsync(studentId, ct);
+        if (medical.Access == StudentAccess.None || (await students.GetAsync([studentId], ct)).SingleOrDefault() is not { } student)
+        {
+            return new SectionRights(UserId, StudentAccess.None, IsOnCareTeam: false, MayEditItems: false, MayOpenFiles: false);
+        }
+
+        return new SectionRights(
+            UserId, medical.Access, (await CareTeamsOfCallerAsync([student], ct)).ContainsKey(studentId),
+            await scope.CanAccessBranchAsync(student.BranchId, DiagnosisPermissions.ItemsEdit, ct), medical.MayOpenFiles);
+    }
+
+    /// <summary>Those of the pairs where the user is on the care team of the student now. As for the caller, being on it counts
+    /// while they work as a teacher or specialist in the branch the student is in.</summary>
+    public async Task<IReadOnlySet<(Guid Student, Guid User)>> OnCareTeamsAsync(IReadOnlyCollection<(Guid Student, Guid User)> asked, CancellationToken ct)
+    {
+        if (asked.Count == 0)
+        {
+            return new HashSet<(Guid, Guid)>();
+        }
+
+        Guid[] studentIds = [.. asked.Select(a => a.Student).Distinct()];
+        Guid[] userIds = [.. asked.Select(a => a.User).Distinct()];
+        var members = await db.CareTeamMembers.AsNoTracking()
+            .Where(m => m.RemovedAt == null && studentIds.Contains(m.StudentId) && userIds.Contains(m.UserId))
+            .Select(m => new { m.StudentId, m.UserId }).ToListAsync(ct);
+        var branches = (await students.GetAsync(studentIds, ct)).ToDictionary(s => s.Id, s => s.BranchId);
+        HashSet<(Guid Branch, Guid User)> working =
+            [.. (await users.GetTeachersAndSpecialistsAsync(branches.Values.Distinct(), userIds, ct)).Select(w => (w.BranchId, w.UserId))];
+        return members.Where(m => working.Contains((branches[m.StudentId], m.UserId))).Select(m => (m.StudentId, m.UserId)).ToHashSet();
     }
 
     /// <summary>Whom the caller, whose access to the student is known, adds to the care team of a student in the branch.</summary>

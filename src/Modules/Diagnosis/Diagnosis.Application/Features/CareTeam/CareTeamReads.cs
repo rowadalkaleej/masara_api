@@ -10,6 +10,7 @@ using Diagnosis.Infrastructure.Persistence;
 using Education.Contracts.Teaching;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
+using Students.Contracts;
 
 namespace Diagnosis.Application.Features.CareTeam;
 
@@ -53,6 +54,31 @@ internal sealed class CareTeamReads(
             [.. members[s.Id]], required.GetValueOrDefault(s.Id, []),
             members[s.Id].Where(m => working.Contains((s.BranchId, m.UserId))).SelectMany(m => held[m.UserId]).ToHashSet()));
     }
+
+    /// <summary>The teachers and specialists of the student's branch without those of <paramref name="except"/>: the matching
+    /// ones first, then by name, at most <see cref="ListCareTeamCandidatesQuery.Max"/>.</summary>
+    public async Task<IReadOnlyList<CareTeamCandidate>> StaffAsync(StudentSummary student, string? search, IReadOnlyCollection<Guid> except, CancellationToken ct)
+    {
+        IEnumerable<Guid> staff = (await users.GetTeachersAndSpecialistsAsync([student.BranchId], ct: ct)).Select(s => s.UserId).Except(except);
+        string sought = search?.Trim() ?? string.Empty;
+        UserSummary[] found = [.. (await users.GetManyAsync(staff, ct))
+            .Where(u => sought.Length == 0 || Has(u.FullName, sought) || Has(u.FullNameEn, sought) || Has(u.EmployeeCode, sought))];
+
+        IReadOnlyList<CatalogName> required = (await RequiredAsync([student.Id], ct)).GetValueOrDefault(student.Id, []);
+        IReadOnlyDictionary<Guid, IReadOnlyList<CatalogName>> held = await SpecializationsAsync([.. found.Select(u => u.Id)], ct);
+        return
+        [
+            .. found.Select(u => new CareTeamCandidate(new DiagnosisActor(u.Id, u.FullName, u.FullNameEn), held[u.Id], Matches(required, held[u.Id])))
+                .OrderByDescending(c => c.Matches).ThenBy(c => c.User.FullName, StringComparer.Ordinal).ThenBy(c => c.User.Id)
+                .Take(ListCareTeamCandidatesQuery.Max),
+        ];
+
+        static bool Has(string? value, string sought) => value?.Contains(sought, StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    /// <summary>Who is on the student's care team, whether or not they still work in the branch.</summary>
+    public async Task<IReadOnlyList<Guid>> MemberIdsAsync(Guid studentId, CancellationToken ct) =>
+        await db.CareTeamMembers.AsNoTracking().Where(m => m.StudentId == studentId && m.RemovedAt == null).Select(m => m.UserId).ToListAsync(ct);
 
     /// <summary>What each student requires, by code; absent when nothing is. Only the Current medical diagnoses count.</summary>
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<CatalogName>>> RequiredAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
