@@ -26,10 +26,7 @@ internal sealed class MedicalFileEndpoints : IEndpoint
 
         g.MapGet("/medical-files/{fileId:guid}",
                 async (Guid fileId, HttpContext http, ICommandHandler<OpenMedicalFileCommand, MedicalFileContent> h, CancellationToken ct) =>
-                {
-                    Result<MedicalFileContent> result = await h.HandleAsync(new OpenMedicalFileCommand(fileId), ct);
-                    return result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
-                })
+                    Serve(http, await h.HandleAsync(new OpenMedicalFileCommand(fileId), ct)))
             .WithName("Diagnosis.OpenMedicalFile");
 
         g.MapGet("/medical-files/{fileId:guid}/openings",
@@ -37,6 +34,9 @@ internal sealed class MedicalFileEndpoints : IEndpoint
                     R.Ok(await h.HandleAsync(new ListMedicalFileOpeningsQuery(fileId), ct)))
             .WithName("Diagnosis.ListMedicalFileOpenings");
     }
+
+    internal static IResult Serve(HttpContext http, Result<MedicalFileContent> result) =>
+        result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
 
     /// <summary>Multipart form: a file field <c>file</c> and a <c>kind</c> field. One file per request.</summary>
     private static async Task<IResult> AttachAsync(
