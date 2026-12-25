@@ -40,6 +40,19 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
     public async Task<bool> IsTeacherAsync(Guid branchId, Guid userId, CancellationToken ct) =>
         (await users.FilterBranchHoldersAsync(branchId, [EducationPermissions.TeachingAssignable], [userId], ct)).Count == 1;
 
+    /// <summary>The ids of the specialists of the branch, with <paramref name="userId"/> only that one: the rule that decides
+    /// who can be on a care team, not the teaching marker.</summary>
+    public async Task<Guid[]> SpecialistsAsync(Guid branchId, Guid? userId, CancellationToken ct) =>
+        [.. (await users.GetTeachersAndSpecialistsAsync([branchId], userId is { } id ? [id] : null, ct)).Where(s => s.IsSpecialist).Select(s => s.UserId)];
+
+    /// <summary>The search of the teachers and specialists lists; no search finds everyone.</summary>
+    public static bool IsFound(UserSummary user, string? search)
+    {
+        string text = search?.Trim() ?? string.Empty;
+        return text.Length == 0
+            || new[] { user.FullName, user.FullNameEn, user.EmployeeCode, user.Email }.Any(v => v?.Contains(text, StringComparison.OrdinalIgnoreCase) == true);
+    }
+
     public async Task<Links> LinksAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
         List<TeacherSubject> subjects = await db.TeacherSubjects.AsNoTracking().Where(t => userIds.Contains(t.UserId)).ToListAsync(ct);
@@ -119,7 +132,7 @@ internal static class SpecializationRules
     }
 
     /// <summary>Replaces the teacher's links with <paramref name="clean"/>: removed rows are deleted and added rows
-    /// inserted, so each change is one audit row. Links that stay keep their original date.</summary>
+    /// inserted, so each change is one audit row. Links that stay keep their original date. The caller saves.</summary>
     public static async Task ApplyAsync(EducationDbContext db, Guid userId, Clean clean, Guid? by, DateTimeOffset now, CancellationToken ct)
     {
         List<TeacherSubject> subjects = await db.TeacherSubjects.Where(t => t.UserId == userId).ToListAsync(ct);
@@ -137,10 +150,18 @@ internal static class SpecializationRules
         db.TeacherGrades.AddRange(clean.Grades.Where(id => grades.All(g => g.GradeId != id))
             .Select(id => new TeacherGrade { UserId = userId, GradeId = id, AddedAt = now, AddedBy = by }));
 
+        await ApplyProfessionalAsync(db, userId, clean, now, ct);
+    }
+
+    /// <summary>The professional specializations alone, as a specialist has them: subjects and grades stay as they are.
+    /// Announces the change, also for <see cref="ApplyAsync"/>.</summary>
+    public static async Task ApplyProfessionalAsync(EducationDbContext db, Guid userId, Clean clean, DateTimeOffset now, CancellationToken ct)
+    {
         List<TeacherSpecialization> specializations = await db.TeacherSpecializations.Where(t => t.UserId == userId).ToListAsync(ct);
         db.TeacherSpecializations.RemoveRange(specializations.Where(s => !clean.Specializations.Contains(s.SpecializationId)));
         db.TeacherSpecializations.AddRange(clean.Specializations.Where(id => specializations.All(s => s.SpecializationId != id))
             .Select(id => new TeacherSpecialization { UserId = userId, SpecializationId = id }));
+        db.Outbox().Enqueue(new TeacherSpecializationsChanged(Guid.CreateVersion7(), now, userId));
     }
 }
 
@@ -161,12 +182,7 @@ internal sealed class ListTeachersHandler(TeacherReads reads, TeachingCounts cou
             rows = rows.Where(t => links.Grades.Any(g => g.UserId == t.Id && g.GradeId == grade));
         }
 
-        if (query.Search?.Trim() is { Length: > 0 } search)
-        {
-            rows = rows.Where(t => Contains(t.FullName, search) || Contains(t.FullNameEn, search) || Contains(t.EmployeeCode, search) || Contains(t.Email, search));
-        }
-
-        List<UserSummary> filtered = [.. rows];
+        List<UserSummary> filtered = [.. rows.Where(t => TeacherReads.IsFound(t, query.Search))];
         (int page, int size) = PageResponse<TeacherItem>.Normalize(query.Page, query.PageSize);
         if (!PageWindow.TrySkip(page, size, out int skip))
         {
@@ -180,8 +196,6 @@ internal sealed class ListTeachersHandler(TeacherReads reads, TeachingCounts cou
                 links.SubjectsOf(t.Id), links.GradesOf(t.Id), running.GetValueOrDefault(t.Id)))],
             page, size, filtered.Count);
     }
-
-    private static bool Contains(string? value, string search) => value?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
 }
 
 internal sealed class TeacherLookupHandler(EducationDbContext db, TeacherReads reads) : IQueryHandler<TeacherLookupQuery, IReadOnlyList<TeacherOption>>
@@ -292,7 +306,6 @@ internal sealed class CreateTeacherHandler(
         }
 
         await SpecializationRules.ApplyAsync(db, userId, clean.Value!, currentUser.UserId, clock.GetUtcNow(), ct);
-        db.Outbox().Enqueue(new TeacherSpecializationsChanged(Guid.CreateVersion7(), clock.GetUtcNow(), userId));
         await db.SaveChangesAsync(ct);
         UserSummary user = (await users.GetAsync(userId, ct))!;
         return await reads.DetailsAsync(user, ct, temporaryPassword);
@@ -327,7 +340,6 @@ internal sealed class SetTeacherSpecializationHandler(
         }
 
         await SpecializationRules.ApplyAsync(db, command.UserId, clean.Value, currentUser.UserId, clock.GetUtcNow(), ct);
-        db.Outbox().Enqueue(new TeacherSpecializationsChanged(Guid.CreateVersion7(), clock.GetUtcNow(), command.UserId));
         await db.SaveChangesAsync(ct);
         return await reads.DetailsAsync(user, ct);
     }
