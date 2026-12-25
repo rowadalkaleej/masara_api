@@ -45,7 +45,7 @@ public sealed class ChecklistSeedTests(ApiFactory factory) : ChecklistLoadTestBa
         ], items.GroupBy(i => i.GetProperty("skillArea").GetProperty("code").GetString()!).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"));
         Assert.Equal(10, (await ItemsAsync(layla, Strategies)).Length);
 
-        // The one text the tool has twice, for two ages.
+        // The one text the checklist has twice, for two ages.
         Assert.Equal(["Understands long sentences", "Understands long sentences (from 4 years 6 months)"],
             items.Select(Name).Where(n => n.StartsWith("Understands long sentences", StringComparison.Ordinal)));
 

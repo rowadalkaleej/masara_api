@@ -15,7 +15,8 @@ namespace BuildingBlocks.Web.Definitions;
 /// Maps the common definition routes for every type of a module, at <c>/api/v1/{module}/{segment}</c>
 /// (requirements §1, api/modules/catalog.md "Endpoints"). Reads need the type's view permission, writes its manage
 /// permission, the review stamp its review permission. History is the shared audit endpoint
-/// (<c>GET /api/v1/audit?entity=ReferenceDefinition&amp;entityId=…</c>).
+/// (<c>GET /api/v1/audit?entity=ReferenceDefinition&amp;entityId=…</c>). One more route names definitions of any type of the
+/// module by their ids, at <c>/api/v1/{module}/definitions/lookup</c>.
 /// </summary>
 public static class DefinitionEndpoints
 {
@@ -26,13 +27,22 @@ public static class DefinitionEndpoints
             MapType<TModule>(app, spec, tag);
         }
 
+        // Every type of a module is read with the same permission, or this would not start.
+        string view = registry.All.Select(s => s.ViewPermission).Distinct(StringComparer.Ordinal).Single();
+        app.MapGet($"/api/v1/{registry.Module}/definitions/lookup", async ([FromQuery] string? ids,
+                IQueryHandler<NameDefinitionsQuery<TModule>, IReadOnlyList<DefinitionSummary>> h, CancellationToken ct) =>
+                Ok(await h.HandleAsync(new NameDefinitionsQuery<TModule>(ParseIds(ids) ?? []), ct)))
+            .WithTags($"{tag}: definitions")
+            .RequirePermission(view)
+            .WithName($"{Capitalized(registry.Module)}.definitions.Lookup");
+
         return app;
     }
 
     private static void MapType<TModule>(IEndpointRouteBuilder app, DefinitionTypeSpec spec, string tag)
     {
         string type = spec.Key;
-        string name = $"{char.ToUpperInvariant(spec.Module[0])}{spec.Module[1..]}.{spec.Segment}";
+        string name = $"{Capitalized(spec.Module)}.{spec.Segment}";
         RouteGroupBuilder group = app.MapGroup($"/api/v1/{spec.Module}/{spec.Segment}").WithTags($"{tag}: {spec.Segment}");
 
         group.MapGet("/", async (HttpContext http, IQueryHandler<ListDefinitionsQuery<TModule>, PageResponse<DefinitionListItem>> h, CancellationToken ct) =>
@@ -172,6 +182,8 @@ public static class DefinitionEndpoints
             PageSize = int.TryParse(q["pageSize"], out int size) ? size : 50,
         };
     }
+
+    private static string Capitalized(string module) => $"{char.ToUpperInvariant(module[0])}{module[1..]}";
 
     private static Guid[]? ParseIds(string? ids) =>
         string.IsNullOrWhiteSpace(ids) ? null : [.. ids.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => Guid.TryParse(s.Trim(), out Guid g) ? g : Guid.Empty).Where(g => g != Guid.Empty)];

@@ -18,7 +18,7 @@ internal sealed class ChecklistVersion : IAuditable
     /// <summary>1, 2, 3, …</summary>
     public int Number { get; private set; }
 
-    /// <summary>JSON array, in the order of the tool: the section, the skill item and the objective of each item.</summary>
+    /// <summary>JSON array, in the order of the checklist: the section, the skill item and the objective of each item.</summary>
     public string Items { get; private set; } = "[]";
 
     /// <summary>JSON: the checklist and its items as they were when the version was frozen. Null while it can change.</summary>

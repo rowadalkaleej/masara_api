@@ -41,7 +41,10 @@ internal sealed class ListAuditHandler(IdentityModuleDbContext db, ScopeContext 
 
         if (!string.IsNullOrWhiteSpace(query.EntityId))
         {
-            rows = rows.Where(a => a.EntityId == query.EntityId);
+            // Also the rows kept under it, whose key starts with its id: the versions of a checklist, the permissions of a role.
+            // StartsWith escapes the wildcards of a parameter.
+            string under = query.EntityId + ",";
+            rows = rows.Where(a => a.EntityId == query.EntityId || a.EntityId!.StartsWith(under));
         }
 
         if (query.From is { } from)

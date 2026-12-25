@@ -11,6 +11,8 @@ internal sealed class GetCatalogDefinition(DefinitionEngine<CatalogDefinitions, 
 
 internal sealed class LookupCatalogDefinitions(DefinitionEngine<CatalogDefinitions, CatalogDbContext> e) : LookupDefinitionsHandler<CatalogDefinitions, CatalogDbContext>(e);
 
+internal sealed class NameCatalogDefinitions(DefinitionEngine<CatalogDefinitions, CatalogDbContext> e) : NameDefinitionsHandler<CatalogDefinitions, CatalogDbContext>(e);
+
 internal sealed class CatalogDefinitionUsage(DefinitionEngine<CatalogDefinitions, CatalogDbContext> e) : DefinitionUsageHandler<CatalogDefinitions, CatalogDbContext>(e);
 
 internal sealed class ListCatalogDefinitionRevisions(DefinitionEngine<CatalogDefinitions, CatalogDbContext> e) : ListDefinitionRevisionsHandler<CatalogDefinitions, CatalogDbContext>(e);

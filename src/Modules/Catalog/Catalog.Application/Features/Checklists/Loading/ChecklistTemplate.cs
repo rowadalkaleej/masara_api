@@ -19,8 +19,8 @@ internal static class ChecklistTemplate
     private static readonly string[] Headers =
     [
         "القسم (عربي) / Section (Arabic)", "القسم (إنجليزي) / Section (English)", "الفئة العمرية بالأشهر / Age range (months)",
-        "البند (عربي) / Item (Arabic)", "البند (إنجليزي) / Item (English)", "مجال المهارة / Skill area",
-        "الهدف (عربي) / Goal (Arabic)", "الهدف (إنجليزي) / Goal (English)", "الاستراتيجية / Strategy",
+        "البند (عربي) / Item (Arabic)", "البند (إنجليزي) / Item (English)", "محور المهارات / Skill area",
+        "الهدف العام (عربي) / Goal (Arabic)", "الهدف العام (إنجليزي) / Goal (English)", "الاستراتيجية / Strategy",
         "النشاط المنزلي (عربي) / Home activity (Arabic)", "النشاط المنزلي (إنجليزي) / Home activity (English)",
     ];
 

@@ -6,6 +6,9 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage;
 using SharedKernel;
 
 namespace BuildingBlocks.Definitions;
@@ -177,6 +180,28 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
                 .Where(s => query.IncludeInactive || query.Ids is { Count: > 0 } || s.IsEffectivelyActive)
                 .Take(limit),
         ]);
+    }
+
+    /// <summary>The definitions with these ids, whatever their type. They are read with everything above them, so that it takes
+    /// no second query to tell their effective status.</summary>
+    public async Task<IReadOnlyList<DefinitionSummary>> NameAsync(Guid[] ids, CancellationToken ct)
+    {
+        IEntityType entity = db.Model.FindEntityType(typeof(ReferenceDefinition))!;
+        string table = db.GetService<ISqlGenerationHelper>().DelimitIdentifier(entity.GetTableName()!, entity.GetSchema());
+        string sql = $$"""
+            WITH RECURSIVE found AS (
+                SELECT "Id", "ParentId" FROM {{table}} WHERE "Id" = ANY ({0})
+                UNION
+                SELECT above."Id", above."ParentId" FROM {{table}} above JOIN found ON above."Id" = found."ParentId")
+            SELECT d.*, d.xmin FROM {{table}} d WHERE d."Id" IN (SELECT "Id" FROM found)
+            """;
+        List<ReferenceDefinition> rows = await db.Set<ReferenceDefinition>().FromSqlRaw(sql, ids).AsNoTracking().ToListAsync(ct);
+        IReadOnlyDictionary<Guid, bool> effective = await EffectiveStatus.ComputeAsync(All, rows, ct);
+        return
+        [
+            .. rows.Where(d => ids.Contains(d.Id)).OrderBy(d => d.Type, StringComparer.Ordinal).ThenBy(d => d.Code, StringComparer.Ordinal)
+                .Select(d => d.ToSummary(effective[d.Id])),
+        ];
     }
 
     public async Task<Result<IReadOnlyList<UsageCount>>> UsageAsync(string type, Guid id, CancellationToken ct)

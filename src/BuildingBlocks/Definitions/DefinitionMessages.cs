@@ -45,6 +45,10 @@ public sealed record LookupDefinitionsQuery<TModule>(
     string Type, string? Search, Guid? ParentId, Guid? AncestorId, bool IncludeInactive, IReadOnlyList<Guid>? Ids, int Limit = 50)
     : IQuery<IReadOnlyList<DefinitionSummary>>;
 
+/// <summary>The definitions with these ids, of any type of the module and in any state: a screen that names what it only
+/// has the ids of (a history). An id the module does not have is left out.</summary>
+public sealed record NameDefinitionsQuery<TModule>(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<DefinitionSummary>>;
+
 public sealed record DefinitionUsageQuery<TModule>(string Type, Guid Id) : IQuery<IReadOnlyList<UsageCount>>;
 
 public sealed record ListDefinitionRevisionsQuery<TModule>(string Type, Guid Id) : IQuery<IReadOnlyList<DefinitionRevisionItem>>;

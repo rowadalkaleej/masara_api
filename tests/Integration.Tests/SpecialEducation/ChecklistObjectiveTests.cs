@@ -95,18 +95,18 @@ public sealed class ChecklistObjectiveTests(ApiFactory factory) : ChecklistTestB
 
         JsonElement objective = await OnlyObjectiveAsync(layla, item);
         Assert.Equal((60m, "Quantity", 3, true), Measured(objective));
-        Assert.Equal(("60 كلمة في الدقيقة أو أكثر", "60 words per minute or more"), Both(objective.GetProperty("criterion")));
+        Assert.Equal(("القيمة المستهدفة أو أكثر (كلمة في الدقيقة)", "The target or more (words per minute)"), Both(objective.GetProperty("criterion")));
 
         // Another target, unit and direction, and then another mastery rule: the percent is not for a quantity.
         await SaveAsync(layla, Id(created), place, reads with { Unit = new { ar = "خطأ", en = "mistakes" }, Target = 2.5m, Direction = "LowerIsBetter" });
         objective = await OnlyObjectiveAsync(layla, item);
         Assert.Equal((2.5m, "Quantity", 3, true), Measured(objective));
-        Assert.Equal(("2.5 خطأ أو أقل", "2.5 mistakes or less"), Both(objective.GetProperty("criterion")));
+        Assert.Equal(("القيمة المستهدفة أو أقل (خطأ)", "The target or less (mistakes)"), Both(objective.GetProperty("criterion")));
         await SendAsync(layla, HttpMethod.Put, $"{Checklists}/{Id(created)}",
             Checklist(place, "Speech checklist", masteryRule: new { percent = 90, sessions = 2, consecutive = false }), HttpStatusCode.OK);
         objective = await OnlyObjectiveAsync(layla, item);
         Assert.Equal((2.5m, "Quantity", 2, false), Measured(objective));
-        Assert.Equal("2.5 mistakes or less", Both(objective.GetProperty("criterion")).Item2);
+        Assert.Equal("The target or less (mistakes)", Both(objective.GetProperty("criterion")).Item2);
 
         // Of another type it is measured by the percent of the checklist, and as a quantity again when it is one again.
         await SaveAsync(layla, Id(created), place, reads with { Type = "YesNo", Unit = null, Target = null, Direction = null });
@@ -116,8 +116,29 @@ public sealed class ChecklistObjectiveTests(ApiFactory factory) : ChecklistTestB
         await SaveAsync(layla, Id(created), place, reads);
         objective = await OnlyObjectiveAsync(layla, item);
         Assert.Equal((60m, "Quantity", 3, true), Measured(objective));
-        Assert.Equal("60 words per minute or more", Both(objective.GetProperty("criterion")).Item2);
+        Assert.Equal("The target or more (words per minute)", Both(objective.GetProperty("criterion")).Item2);
         Assert.Single(await ItemsAsync(layla, Objectives));
+    }
+
+    [Fact]
+    public async Task ATargetEditedOnTheItemsOwnPage_IsTheTargetOfTheObjective_AndItsCriterionNamesNoOtherNumber()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Place place = await PlaceAsync(layla);
+        object unit = new { ar = "كلمة في الدقيقة", en = "words per minute" };
+        JsonElement item = Assert.Single(ItemsOf(await SendAsync(layla, HttpMethod.Post, Checklists, Checklist(place,
+            Item(place, "Reads") with { Type = "Quantity", Goal = Text("Reads fluently"), Unit = unit, Target = 60, Direction = "HigherIsBetter" }), HttpStatusCode.Created)));
+
+        await SendAsync(layla, HttpMethod.Put, $"{SkillItems}/{Id(item)}", new
+        {
+            nameAr = "نص Reads", nameEn = "Reads", parentId = place.SkillArea,
+            attributes = new { type = "Quantity", discipline = place.Discipline, unit, target = 75, direction = "HigherIsBetter" },
+        }, HttpStatusCode.OK);
+
+        JsonElement objective = await OnlyObjectiveAsync(layla, item);
+        Assert.Equal((75m, "Quantity", 3, true), Measured(objective));
+        (string? ar, string? en) = Both(objective.GetProperty("criterion"));
+        Assert.DoesNotContain($"{ar}{en}", char.IsDigit);
     }
 
     [Fact]

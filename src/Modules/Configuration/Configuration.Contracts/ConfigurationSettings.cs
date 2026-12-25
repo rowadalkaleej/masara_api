@@ -22,9 +22,12 @@ public sealed class ConfigurationSettings : ISettingDefinitionProvider
 
     public static IReadOnlyList<string> WeekStartDays { get; } = ["saturday", "sunday", "monday"];
 
+    /// <summary>Owned by Catalog, whose contracts reference this project. A key no module defines fails when it is read.</summary>
+    private const string CatalogShowReviewBadges = "catalog.showReviewBadges";
+
     /// <summary>The keys any signed-in user may read for their scope (the web shell's language, time zone and
-    /// date display). Nothing sensitive and nothing administrative.</summary>
-    public static IReadOnlyList<string> ShellKeys { get; } = [DefaultLanguage, TimeZone, DateFormat, Calendar, WeekStartDay];
+    /// date display, and whether entries are marked "not reviewed"). Nothing sensitive and nothing administrative.</summary>
+    public static IReadOnlyList<string> ShellKeys { get; } = [DefaultLanguage, TimeZone, DateFormat, Calendar, WeekStartDay, CatalogShowReviewBadges];
 
     private const SettingLevels Below = SettingLevels.Branch;
 

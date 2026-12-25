@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Catalog.Contracts;
@@ -31,11 +30,12 @@ internal static class ChecklistObjective
         attributes[A.MasteryRule] = JsonSerializer.SerializeToNode(new MasteryRule(rule.Sessions, rule.Consecutive), JsonSerializerOptions.Web);
     }
 
-    /// <summary>"60 words per minute or more".</summary>
+    /// <summary>"The target or more (words per minute)". Without the number, which is shown beside it: the target can be
+    /// changed on the item's own page, and the text would keep the old one.</summary>
     private static LocalizedText CriterionOf(ItemQuantity quantity)
     {
-        string target = quantity.Target.ToString("0.############", CultureInfo.InvariantCulture);
         (LocalizedText unit, bool higher) = (quantity.Unit, quantity.HigherIsBetter);
-        return new($"{target} {unit.Ar ?? unit.En} أو {(higher ? "أكثر" : "أقل")}", $"{target} {unit.En ?? unit.Ar} or {(higher ? "more" : "less")}");
+        return new(
+            $"القيمة المستهدفة أو {(higher ? "أكثر" : "أقل")} ({unit.Ar ?? unit.En})", $"The target or {(higher ? "more" : "less")} ({unit.En ?? unit.Ar})");
     }
 }

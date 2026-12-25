@@ -102,7 +102,7 @@ internal static class ChecklistReads
         }
     }
 
-    /// <summary>Items with the same section are together, where the first of them is in the tool.</summary>
+    /// <summary>Items with the same section are together, where the first of them is on the checklist.</summary>
     public static IReadOnlyList<ChecklistSection> Sections(IReadOnlyList<ChecklistItem> items) =>
         [.. items.GroupBy(i => i.Section).Select(g => new ChecklistSection(g.Key, [.. g]))];
 

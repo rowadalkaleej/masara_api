@@ -119,6 +119,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
         Guid riyadh = await factory.BranchIdAsync("RUH");
         Guid jeddah = await factory.BranchIdAsync("JED");
         await StoreAsync("localization.timeZone", "Branch", jeddah, "\"Asia/Dubai\"");
+        await StoreAsync("catalog.showReviewBadges", "Global", null, "false");
         using HttpClient sara = await factory.SignInAsync(ApiFactory.Sara, ApiFactory.DemoPassword, riyadh);
 
         JsonElement inRiyadh = await (await sara.GetAsync(TestApi.Url($"{Api}/settings/effective"))).ReadAsync<JsonElement>();
@@ -127,8 +128,9 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
 
         Assert.Equal("Asia/Riyadh", inRiyadh.GetProperty("localization.timeZone").GetString());
         Assert.Equal("Asia/Dubai", inJeddah.GetProperty("localization.timeZone").GetString());
+        Assert.All([inRiyadh, inJeddah], s => Assert.False(s.GetProperty("catalog.showReviewBadges").GetBoolean()));
         Assert.Equal(
-            ["localization.calendar", "localization.dateFormat", "localization.defaultLanguage", "localization.timeZone", "localization.weekStartDay"],
+            ["catalog.showReviewBadges", "localization.calendar", "localization.dateFormat", "localization.defaultLanguage", "localization.timeZone", "localization.weekStartDay"],
             inRiyadh.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync(TestApi.Url($"{Api}/settings/effective"))).StatusCode);
     }

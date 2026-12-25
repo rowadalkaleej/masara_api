@@ -27,7 +27,7 @@ public sealed record GetChecklistVersionQuery(Guid Id, int Number) : IQuery<Chec
 public sealed record DiagnosisStartedWithChecklist(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ChecklistId, int Version) : IIntegrationEvent;
 
 /// <summary>The hand form: the body of every other entry kind, and the items. All of them are sent, in the order of the
-/// tool; left out of an edit, they stay as they are.</summary>
+/// checklist; left out of an edit, they stay as they are.</summary>
 public sealed record ChecklistInput : DefinitionInput
 {
     public IReadOnlyList<ChecklistItemInput?>? Items { get; init; }
@@ -98,7 +98,7 @@ public sealed record ChecklistVersionDetails(
     ChecklistMasteryRule MasteryRule,
     IReadOnlyList<ChecklistSection> Sections);
 
-/// <summary>The items filled in together, in the order of the tool.</summary>
+/// <summary>The items filled in together, in the order of the checklist.</summary>
 public sealed record ChecklistSection(LocalizedText Name, IReadOnlyList<ChecklistItem> Items);
 
 /// <param name="Id">The skill item.</param>
