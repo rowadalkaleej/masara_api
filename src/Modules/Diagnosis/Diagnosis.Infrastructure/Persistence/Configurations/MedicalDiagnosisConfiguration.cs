@@ -39,6 +39,43 @@ internal sealed class MedicalDiagnosisConfiguration : IEntityTypeConfiguration<M
     }
 }
 
+internal sealed class MedicalFileConfiguration : IEntityTypeConfiguration<MedicalFile>
+{
+    public void Configure(EntityTypeBuilder<MedicalFile> b)
+    {
+        b.ToTable("medical_files");
+        b.HasKey(f => f.Id);
+        b.Property(f => f.Id).ValueGeneratedNever();
+        b.Property(f => f.Kind).HasConversion<string>().HasMaxLength(20);
+        b.Property(f => f.FileName).HasMaxLength(MedicalFile.FileNameMaxLength);
+        b.Property(f => f.ContentType).HasMaxLength(100);
+        b.Property(f => f.StorageKey).HasMaxLength(300);
+        b.HasOne<MedicalDiagnosis>().WithMany().HasForeignKey(f => f.MedicalDiagnosisId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class MedicalFileOpeningConfiguration : IEntityTypeConfiguration<MedicalFileOpening>
+{
+    public void Configure(EntityTypeBuilder<MedicalFileOpening> b)
+    {
+        b.ToTable("medical_file_openings");
+        b.HasKey(o => o.Id);
+        b.Property(o => o.Id).ValueGeneratedNever();
+        b.HasIndex(o => new { o.MedicalFileId, o.OpenedAt });
+        b.HasOne<MedicalFile>().WithMany().HasForeignKey(o => o.MedicalFileId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ReportReminderConfiguration : IEntityTypeConfiguration<ReportReminder>
+{
+    public void Configure(EntityTypeBuilder<ReportReminder> b)
+    {
+        b.ToTable("report_reminders");
+        b.HasKey(r => new { r.MedicalDiagnosisId, r.ExpectedOn });
+        b.HasOne<MedicalDiagnosis>().WithMany().HasForeignKey(r => r.MedicalDiagnosisId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class StudentFactsConfiguration : IEntityTypeConfiguration<StudentFacts>
 {
     public void Configure(EntityTypeBuilder<StudentFacts> b)

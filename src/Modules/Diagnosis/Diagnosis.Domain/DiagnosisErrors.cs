@@ -12,10 +12,19 @@ internal static class DiagnosisErrors
         Error.Forbidden("diagnosis.medical_diagnoses.supervisor_only", "Only a Supervisor changes the medical diagnoses of a student.");
     public static readonly Error AlreadyNoLongerApplies =
         Error.Conflict("diagnosis.medical_diagnoses.already_no_longer_applies", "The medical diagnosis was already marked as no longer applying.");
+    public static readonly Error ReportOnFile =
+        Error.Conflict("diagnosis.medical_diagnoses.report_on_file", "The report of the medical diagnosis is already on file.");
     public static readonly Error MedicalDiagnosisNotOffered =
         Error.BadRequest("diagnosis.medical_diagnoses.diagnosis_not_offered", "Choose an active medical diagnosis of the catalog.");
     public static readonly Error SubtypeNotOfDiagnosis =
         Error.BadRequest("diagnosis.medical_diagnoses.subtype_not_of_diagnosis", "The sub-type is not one of the chosen diagnosis.");
+
+    public static readonly Error MedicalFileNotFound = Error.NotFound("diagnosis.medical_files.not_found", "The file was not found.");
+    public static readonly Error MedicalFileType =
+        Error.BadRequest("diagnosis.medical_files.file_type", "The file must be a PDF, JPEG or PNG, or an Excel workbook (.xlsx) for an assessment report.");
+    public static readonly Error MedicalFileTooLarge = Error.BadRequest("diagnosis.medical_files.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error ExcelOnlyForAssessmentReport =
+        Error.BadRequest("diagnosis.medical_files.excel_only_for_assessment_report", "An Excel file is attached only as an assessment report.");
 
     public static readonly Error ReferralNotFound = Error.NotFound("diagnosis.referrals.not_found", "The referral was not found.");
     public static readonly Error ReferralStudentLeft =

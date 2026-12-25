@@ -65,6 +65,9 @@ internal static class TemplateSeeder
             "قُبلت إحالتكم للطالب {student}.", "Your referral for {student} was accepted.") { InAppOnly = true },
         new(NotificationTemplateKeys.ReferralDeclined, "رفض الإحالة", "Referral declined",
             "رُفضت إحالتكم للطالب {student}. افتحوا الإحالة لقراءة السبب.", "Your referral for {student} was declined. Open it to read the reason.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReportExpected, "حان موعد التقرير الطبي", "Medical report due",
+            "حلّ الموعد المتوقع لتقرير طبي للطالب {student}، ولم يُرفق التقرير بعد.",
+            "The expected date of a medical report of {student} has come, and the report is not attached yet.") { InAppOnly = true },
         new(NotificationTemplateKeys.EducationalDiagnosisStarted, "بدء التشخيص التربوي", "Educational diagnosis started",
             "بدأ التشخيص التربوي للطالب {student}.", "An educational diagnosis has started for {student}.")
         {

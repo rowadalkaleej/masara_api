@@ -25,9 +25,11 @@ internal sealed class GetStudentDiagnosisPageHandler(
 
         List<MedicalDiagnosis> records = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.StudentId == query.StudentId)
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
+        bool mayOpenFiles = await access.MayOpenFilesAsync(query.StudentId, ct);
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may == StudentAccess.Change,
-            await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, ct));
+            await access.MayAddAsync(query.StudentId, ct), mayOpenFiles, await facts.OfAsync(query.StudentId, ct),
+            await reads.ItemsAsync(records, mayOpenFiles, ct));
     }
 }
 
@@ -38,12 +40,14 @@ internal sealed class AddMedicalDiagnosisHandler(
 {
     public async Task<Result<MedicalDiagnosisItem>> HandleAsync(AddMedicalDiagnosisCommand command, CancellationToken ct = default)
     {
-        switch (await access.ToStudentAsync(command.StudentId, ct))
+        if (await access.ToStudentAsync(command.StudentId, ct) == StudentAccess.None)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.StudentNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        if (!await access.MayAddAsync(command.StudentId, ct))
+        {
+            return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
 
         MedicalDiagnosisInput input = command.Input;
@@ -98,7 +102,7 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
                 return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
 
-        // Before the version: marking is the only change there is, so a client that knows an older one is told what happened.
+        // Before the version: it is marked once, so a client that knows an older one is told what happened.
         Result marked = record.MarkNoLongerApplies(access.UserId, clock.GetUtcNow());
         if (marked.IsFailure)
         {

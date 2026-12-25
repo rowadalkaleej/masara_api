@@ -50,6 +50,19 @@ internal sealed class DiagnosisAccess(
         return readsAll || await ReadsBranchAsync(student.BranchId, ct) ? StudentAccess.Read : StudentAccess.None;
     }
 
+    /// <summary>Whether the caller may add a medical diagnosis of the student and attach files to one: the Supervisors.</summary>
+    public Task<bool> MayAddAsync(Guid studentId, CancellationToken ct) => SupervisesAsync(studentId, ct);
+
+    /// <summary>Whether the caller may list and open the student's medical files: the Supervisors, and of the others who read
+    /// the diagnosis the Branch Managers and the Organization Administrators, not the Academic Coordinators.</summary>
+    public async Task<bool> MayOpenFilesAsync(Guid studentId, CancellationToken ct) => await ToStudentAsync(studentId, ct) switch
+    {
+        StudentAccess.Change => true,
+        StudentAccess.Read => (await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId)
+            || await users.HoldsBranchManagerRoleAsync(UserId, (await students.GetAsync([studentId], ct)).Single().BranchId, ct),
+        _ => false,
+    };
+
     private async Task<bool> ReadsBranchAsync(Guid branchId, CancellationToken ct) =>
         await scope.CanAccessBranchAsync(branchId, StudentsPermissions.StudentsView, ct)
             && (await users.GetManagersAndCoordinatorsOfBranchAsync(branchId, ct)).Contains(UserId);
