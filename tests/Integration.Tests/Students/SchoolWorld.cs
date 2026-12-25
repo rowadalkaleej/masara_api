@@ -70,6 +70,9 @@ internal sealed record SchoolWorld(
     public static Task DeactivateRoomAsync(HttpClient supervisor, Guid branch, Guid room) =>
         SendAsync(supervisor, HttpMethod.Post, $"{Rooms(branch)}/{room}/deactivate", null, HttpStatusCode.NoContent);
 
+    public static Task ActivateRoomAsync(HttpClient supervisor, Guid branch, Guid room) =>
+        SendAsync(supervisor, HttpMethod.Post, $"{Rooms(branch)}/{room}/activate", null, HttpStatusCode.NoContent);
+
     private static async Task<Guid> CreateAsync(HttpClient client, string url, object body) =>
         (await SendAsync(client, HttpMethod.Post, url, body, HttpStatusCode.Created)).GetProperty("id").GetGuid();
 

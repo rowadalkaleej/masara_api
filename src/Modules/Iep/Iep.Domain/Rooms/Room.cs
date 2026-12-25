@@ -2,7 +2,8 @@ using SharedKernel;
 
 namespace Iep.Domain.Rooms;
 
-/// <summary>A Room of a branch: a name and an active mark. Deactivated, never deleted, so what used it still shows it.</summary>
+/// <summary>A Room of a branch: a name and an active mark. Deactivated, never deleted, so what used it still shows it; it can
+/// be activated again.</summary>
 internal sealed class Room : IAuditable
 {
     public const int NameMaxLength = 100;
@@ -34,4 +35,6 @@ internal sealed class Room : IAuditable
     internal void Rename(string name) => Name = name.Trim();
 
     internal void Deactivate() => IsActive = false;
+
+    internal void Activate() => IsActive = true;
 }

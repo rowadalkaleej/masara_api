@@ -21,6 +21,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.HasPostgresExtension("btree_gist");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IepDbContext).Assembly);
         modelBuilder.ConfigureOutbox(ownsMigration: false);
         modelBuilder.ConfigureAudit(ownsMigration: false);
@@ -36,7 +37,7 @@ internal sealed class RoomConfiguration : IEntityTypeConfiguration<Room>
         b.Property(r => r.Id).ValueGeneratedNever();
         b.Property(r => r.Name).HasMaxLength(Room.NameMaxLength).IsRequired();
         b.Property(r => r.Version).IsRowVersion().IsNotAudited();
-        // ux_rooms_active_name (one active Room per name, whatever its case) is on lower("Name"), so it is raw SQL in the migration.
+        // ux_rooms_name (one Room per name in a branch, active or not, whatever its case) is on lower("Name"), so it is raw SQL in the migration.
         b.HasIndex(r => r.BranchId);
     }
 }
@@ -47,6 +48,7 @@ internal sealed class TeacherAbsenceConfiguration : IEntityTypeConfiguration<Tea
     public void Configure(EntityTypeBuilder<TeacherAbsence> b)
     {
         b.ToTable("teacher_absences", t => t.HasCheckConstraint("ck_teacher_absences_dates", "\"EndDate\" >= \"StartDate\""));
+        // ex_teacher_absences_no_overlap (one absence per person and day in a branch) is an exclusion constraint: raw SQL in the migration.
         b.HasKey(a => a.Id);
         b.Property(a => a.Id).ValueGeneratedNever();
         b.HasIndex(a => new { a.BranchId, a.TeacherId, a.StartDate });

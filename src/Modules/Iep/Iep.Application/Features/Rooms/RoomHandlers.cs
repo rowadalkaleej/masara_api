@@ -90,6 +90,21 @@ internal sealed class DeactivateRoomHandler(IepDbContext db) : ICommandHandler<D
     }
 }
 
+internal sealed class ActivateRoomHandler(IepDbContext db) : ICommandHandler<ActivateRoomCommand>
+{
+    public async Task<Result> HandleAsync(ActivateRoomCommand command, CancellationToken ct = default)
+    {
+        if (await db.Rooms.FirstOrDefaultAsync(r => r.Id == command.Id && r.BranchId == command.BranchId, ct) is not { } room)
+        {
+            return IepErrors.RoomNotFound;
+        }
+
+        room.Activate();
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
 internal static class RoomWrites
 {
     public static ValidationError? NameInvalid(string? name)
@@ -104,15 +119,13 @@ internal static class RoomWrites
             : null;
     }
 
-    /// <summary>Two active Rooms of a branch do not share a name, or nobody could tell them apart when choosing. A
-    /// deactivated Room keeps its name and leaves it free.</summary>
+    /// <summary>Two Rooms of a branch do not share a name, or nobody could tell them apart. A deactivated Room keeps its name,
+    /// so it can always be activated again.</summary>
     public static async Task<Result<RoomItem>> SaveAsync(IepDbContext db, Room room, CancellationToken ct)
     {
-        string name = Like.Escape(room.Name);
-        if (room.IsActive && await db.Rooms.AnyAsync(
-            r => r.BranchId == room.BranchId && r.Id != room.Id && r.IsActive && EF.Functions.ILike(r.Name, name, Like.EscapeCharacter), ct))
+        if (await NameTakenAsync(db, room, ct) is { } taken)
         {
-            return IepErrors.RoomNameTaken;
+            return taken;
         }
 
         try
@@ -121,10 +134,26 @@ internal static class RoomWrites
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return IepErrors.RoomNameTaken;
+            // Another request took the name in between. No holder now: it was given up again since.
+            return await NameTakenAsync(db, room, ct) ?? IepErrors.RoomNameTaken;
         }
 
         return Item(room);
+    }
+
+    /// <summary>Asks the database only, as the context may still track <paramref name="room"/> with a refused name.</summary>
+    private static async Task<Error?> NameTakenAsync(IepDbContext db, Room room, CancellationToken ct)
+    {
+        string name = Like.Escape(room.Name);
+        var holder = await db.Rooms.AsNoTracking()
+            .Where(r => r.BranchId == room.BranchId && r.Id != room.Id && EF.Functions.ILike(r.Name, name, Like.EscapeCharacter))
+            .Select(r => new { r.Id, r.Name, r.IsActive }).FirstOrDefaultAsync(ct);
+        return holder switch
+        {
+            null => null,
+            { IsActive: true } => IepErrors.RoomNameTaken,
+            _ => IepErrors.RoomNameTakenInactive(holder.Id, holder.Name),
+        };
     }
 
     public static RoomItem Item(Room r) => new(r.Id, r.Name, r.IsActive, r.Version);

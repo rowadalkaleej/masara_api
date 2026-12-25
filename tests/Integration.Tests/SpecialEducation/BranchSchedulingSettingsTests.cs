@@ -6,6 +6,7 @@ using Iep.Contracts;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Integration.Tests.SpecialEducation;
 
@@ -185,7 +186,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Equal("Speech 1", (await ListAsync(huda, $"{rooms}/{speech}")).GetProperty("name").GetString());
         await RefusedFieldAsync(huda, HttpMethod.Put, $"{rooms}/{speech}", new { name = "" }, "name");
 
-        // The name is taken, whatever its case, until the Room is deactivated.
+        // The name is taken, whatever its case.
         Assert.Equal("iep.rooms.name_taken",
             await (await huda.PostAsJsonAsync(TestApi.Url(rooms), new { name = "SPEECH 1" })).CodeAsync());
         Assert.Equal("iep.rooms.name_taken",
@@ -201,7 +202,133 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.False((await ListAsync(huda, rooms)).EnumerateArray().Single(r => Id(r) == speech).GetProperty("isActive").GetBoolean());
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await huda.DeleteAsync(TestApi.Url($"{rooms}/{motor}"))).StatusCode);
-        await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech 1");
+        Assert.Equal("iep.rooms.name_taken_inactive",
+            await (await huda.PostAsJsonAsync(TestApi.Url(rooms), new { name = "Speech 1" })).CodeAsync());
+    }
+
+    [Fact]
+    public async Task ADeactivatedRoom_IsActivatedAgain_AndIsTheSameRoom()
+    {
+        using HttpClient huda = await HudaAsync();
+        string rooms = SchoolWorld.Rooms(Riyadh);
+        Guid speech = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
+        await SchoolWorld.DeactivateRoomAsync(huda, Riyadh, speech);
+        Assert.Empty((await ListAsync(huda, $"{rooms}/lookup")).EnumerateArray());
+
+        await SchoolWorld.ActivateRoomAsync(huda, Riyadh, speech);
+        await SchoolWorld.ActivateRoomAsync(huda, Riyadh, speech);
+
+        JsonElement room = Assert.Single((await ListAsync(huda, rooms)).EnumerateArray());
+        Assert.Equal(speech, Id(room));
+        Assert.True(room.GetProperty("isActive").GetBoolean());
+        Assert.Equal([speech], (await ListAsync(huda, $"{rooms}/lookup")).EnumerateArray().Select(Id));
+        await using (AsyncServiceScope services = Factory.Services.CreateAsyncScope())
+        {
+            Assert.Equal([new RoomSummary(speech, "Speech")],
+                await services.ServiceProvider.GetRequiredService<IBranchResources>().GetActiveRoomsAsync(Riyadh));
+        }
+
+        JsonElement unknown = await SchoolWorld.SendAsync(huda, HttpMethod.Post, $"{rooms}/{Guid.NewGuid()}/activate", null, HttpStatusCode.NotFound);
+        Assert.Equal("iep.rooms.not_found", unknown.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task ADeactivatedRoom_KeepsItsName_AndTheAnswerSaysWhichRoomToActivate()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid speech = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
+        await SchoolWorld.DeactivateRoomAsync(huda, Riyadh, speech);
+
+        foreach (string name in new[] { "Speech", " SPEECH " })
+        {
+            await RefusedForDeactivatedRoomAsync(
+                await huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.Rooms(Riyadh)), new { name }), speech, "Speech");
+        }
+
+        await SchoolWorld.ActivateRoomAsync(huda, Riyadh, speech);
+        JsonElement room = Assert.Single((await ListAsync(huda, SchoolWorld.Rooms(Riyadh))).EnumerateArray());
+        Assert.Equal(speech, Id(room));
+        Assert.True(room.GetProperty("isActive").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ARoom_IsNotRenamedToTheNameOfAnother_WhicheverOfTheTwoIsDeactivated()
+    {
+        using HttpClient huda = await HudaAsync();
+        string rooms = SchoolWorld.Rooms(Riyadh);
+        Guid speech = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
+        Guid motor = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Motor");
+        await SchoolWorld.DeactivateRoomAsync(huda, Riyadh, speech);
+
+        await RefusedForDeactivatedRoomAsync(
+            await huda.PutAsJsonAsync(TestApi.Url($"{rooms}/{motor}"), new { name = "speech" }), speech, "Speech");
+        HttpResponseMessage taken = await huda.PutAsJsonAsync(TestApi.Url($"{rooms}/{speech}"), new { name = "MOTOR" });
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+        Assert.Equal("iep.rooms.name_taken", await taken.CodeAsync());
+
+        // Its own name in another case is no clash, and the name it leaves can be used.
+        await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{rooms}/{motor}", new { name = "MOTOR" }, HttpStatusCode.OK);
+        await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{rooms}/{speech}", new { name = "SPEECH" }, HttpStatusCode.OK);
+        await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{rooms}/{speech}", new { name = "Old speech" }, HttpStatusCode.OK);
+        await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
+    }
+
+    [Fact]
+    public async Task ARoomName_IsFreeInAnotherBranch()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        await SchoolWorld.AddRoomAsync(layla, Riyadh, "Speech");
+        Guid motor = await SchoolWorld.AddRoomAsync(layla, Riyadh, "Motor");
+        await SchoolWorld.DeactivateRoomAsync(layla, Riyadh, motor);
+
+        await SchoolWorld.AddRoomAsync(layla, Jeddah, "Speech");
+        await SchoolWorld.AddRoomAsync(layla, Jeddah, "Motor");
+    }
+
+    [Fact]
+    public async Task TwoRoomsOfOneName_AddedAtOnce_GiveOneRoom()
+    {
+        using HttpClient huda = await HudaAsync();
+        Task<HttpResponseMessage> Add(string name) => huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.Rooms(Riyadh)), new { name });
+
+        HttpResponseMessage[] responses = await Task.WhenAll(Add("Speech"), Add("SPEECH"));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        HttpResponseMessage refused = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal("iep.rooms.name_taken", await refused.CodeAsync());
+        Assert.Single((await ListAsync(huda, SchoolWorld.Rooms(Riyadh))).EnumerateArray());
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ARoomNameTakenAtTheSameMoment_IsRefusedByWhoHoldsIt(bool holderIsActive, bool renaming)
+    {
+        using HttpClient huda = await HudaAsync();
+        string rooms = SchoolWorld.Rooms(Riyadh);
+        Guid motor = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Motor");
+        var holder = Guid.NewGuid();
+
+        HttpResponseMessage refused = await SendWhileAnotherCommitsAsync(
+            """insert into iep.rooms ("Id", "BranchId", "Name", "IsActive", "CreatedAt") values (@id, @branch, 'Speech', @active, now())""",
+            [("id", holder), ("branch", Riyadh), ("active", holderIsActive)],
+            () => renaming
+                ? huda.PutAsJsonAsync(TestApi.Url($"{rooms}/{motor}"), new { name = "SPEECH" })
+                : huda.PostAsJsonAsync(TestApi.Url(rooms), new { name = "SPEECH" }));
+
+        if (holderIsActive)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("iep.rooms.name_taken", await refused.CodeAsync());
+        }
+        else
+        {
+            await RefusedForDeactivatedRoomAsync(refused, holder, "Speech");
+        }
+
+        Assert.Equal(["Motor", "Speech"], (await ListAsync(huda, rooms)).EnumerateArray().Select(r => r.GetProperty("name").GetString()));
     }
 
     // ---------------------------------------------------------------- absences
@@ -306,6 +433,80 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Empty((await ListAsync(huda, SchoolWorld.Absences(Riyadh))).EnumerateArray());
     }
 
+    [Fact]
+    public async Task APerson_IsMarkedAbsentOncePerDayInABranch()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        await CreateUserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await SignInNewUserAsync("layla");
+        Guid mohamed = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Guid first = await SchoolWorld.MarkAbsentAsync(layla, Riyadh, mohamed, "2027-01-10", "2027-01-13");
+
+        // The same days, over the start, over the end, inside, around, and the last day alone.
+        (string Start, string? End)[] overlapping =
+        [
+            ("2027-01-10", "2027-01-13"), ("2027-01-08", "2027-01-10"), ("2027-01-13", "2027-01-15"),
+            ("2027-01-11", "2027-01-12"), ("2027-01-09", "2027-01-14"), ("2027-01-13", null),
+        ];
+        foreach ((string startDate, string? endDate) in overlapping)
+        {
+            HttpResponseMessage refused = await layla.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { teacherId = mohamed, startDate, endDate });
+            Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Equal("iep.absences.overlap", await refused.CodeAsync());
+        }
+
+        Assert.Equal([first], (await ListAsync(layla, SchoolWorld.Absences(Riyadh))).EnumerateArray().Select(Id));
+
+        // The days next to it, another branch and another person are free.
+        await SchoolWorld.MarkAbsentAsync(layla, Riyadh, mohamed, "2027-01-08", "2027-01-09");
+        await SchoolWorld.MarkAbsentAsync(layla, Riyadh, mohamed, "2027-01-14", "2027-01-15");
+        await SchoolWorld.MarkAbsentAsync(layla, Dammam, mohamed, "2027-01-10", "2027-01-13");
+        await SchoolWorld.MarkAbsentAsync(layla, Riyadh, w.Noura, "2027-01-10", "2027-01-13");
+
+        await SchoolWorld.SendAsync(layla, HttpMethod.Delete, $"{SchoolWorld.Absences(Riyadh)}/{first}", null, HttpStatusCode.NoContent);
+        await SchoolWorld.MarkAbsentAsync(layla, Riyadh, mohamed, "2027-01-10", "2027-01-13");
+    }
+
+    [Fact]
+    public async Task TwoAbsencesOfOneDay_MarkedAtOnce_GiveOneAbsence()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid mohamed = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Task<HttpResponseMessage> Mark(string startDate, string endDate) =>
+            huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { teacherId = mohamed, startDate, endDate });
+
+        // Several times, as two requests do not meet in the database at the same point each time.
+        for (int month = 1; month <= 10; month++)
+        {
+            HttpResponseMessage[] responses = await Task.WhenAll(
+                Mark($"2027-{month:00}-10", $"2027-{month:00}-12"), Mark($"2027-{month:00}-12", $"2027-{month:00}-14"));
+
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+            HttpResponseMessage refused = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+            Assert.Equal("iep.absences.overlap", await refused.CodeAsync());
+            Assert.Equal(month, (await ListAsync(huda, SchoolWorld.Absences(Riyadh))).GetArrayLength());
+        }
+    }
+
+    [Fact]
+    public async Task AnAbsenceMarkedWhileAnotherIsBeingSaved_IsRefusedByTheDatabase()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid mohamed = await Factory.UserIdAsync(ApiFactory.Mohamed);
+
+        HttpResponseMessage refused = await SendWhileAnotherCommitsAsync(
+            """
+            insert into iep.teacher_absences ("Id", "BranchId", "TeacherId", "StartDate", "EndDate", "CreatedAt")
+            values (gen_random_uuid(), @branch, @teacher, '2027-01-10', '2027-01-12', now())
+            """,
+            [("branch", Riyadh), ("teacher", mohamed)],
+            () => huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { teacherId = mohamed, startDate = "2027-01-12" }));
+
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("iep.absences.overlap", await refused.CodeAsync());
+    }
+
     // ---------------------------------------------------------------- the one action
 
     [Fact]
@@ -379,6 +580,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
             (HttpMethod.Get, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}", null),
             (HttpMethod.Put, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}", new { name = "Mine" }),
             (HttpMethod.Post, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}/deactivate", null),
+            (HttpMethod.Post, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}/activate", null),
             (HttpMethod.Delete, $"{SchoolWorld.DaysOff(Riyadh)}/{inJeddah.DayOff}", null),
             (HttpMethod.Delete, $"{SchoolWorld.Absences(Riyadh)}/{inJeddah.Absence}", null),
         })
@@ -516,6 +718,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Guid absence = await SchoolWorld.MarkAbsentAsync(huda, Riyadh, w.Noura, "2027-01-10");
         Guid room = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
         await SchoolWorld.DeactivateRoomAsync(huda, Riyadh, room);
+        await SchoolWorld.ActivateRoomAsync(huda, Riyadh, room);
 
         using HttpClient ahmed = await AhmedAsync();
         foreach ((string module, string entity, Guid id, string[] actions) in new[]
@@ -523,7 +726,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
             ("education", "BranchCalendarSettings", Riyadh, new[] { "Create", "Update" }),
             ("education", "DayOff", dayOff, ["Create", "Delete"]),
             ("iep", "TeacherAbsence", absence, ["Create"]),
-            ("iep", "Room", room, ["Create", "Update"]),
+            ("iep", "Room", room, ["Create", "Update", "Update"]),
         })
         {
             JsonElement[] rows = [.. (await ListAsync(ahmed, $"/api/v1/audit?module={module}&entity={entity}&entityId={id}"))
@@ -556,6 +759,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         (HttpMethod.Post, SchoolWorld.Rooms(branch), new { name = "Another" }),
         (HttpMethod.Put, $"{SchoolWorld.Rooms(branch)}/{e.Room}", new { name = "Renamed" }),
         (HttpMethod.Post, $"{SchoolWorld.Rooms(branch)}/{e.Room}/deactivate", null),
+        (HttpMethod.Post, $"{SchoolWorld.Rooms(branch)}/{e.Room}/activate", null),
         (HttpMethod.Get, SchoolWorld.Absences(branch), null),
         (HttpMethod.Get, $"{SchoolWorld.Absences(branch)}/teachers", null),
         (HttpMethod.Post, SchoolWorld.TimeOff(branch), new { wholeBranch = true, name = "يوم", startDate = "2027-06-01" }),
@@ -593,6 +797,45 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
     {
         JsonElement problem = await SchoolWorld.SendAsync(client, method, url, body, HttpStatusCode.BadRequest);
         Assert.Equal([field], problem.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("field").GetString()));
+    }
+
+    /// <summary>The name belongs to a deactivated Room, and the answer names that Room so it can be activated instead.</summary>
+    private static async Task RefusedForDeactivatedRoomAsync(HttpResponseMessage response, Guid room, string name)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        JsonElement problem = await response.ReadAsync<JsonElement>();
+        Assert.Equal("iep.rooms.name_taken_inactive", problem.GetProperty("code").GetString());
+        Assert.Equal(room, problem.GetProperty("roomId").GetGuid());
+        Assert.Equal(name, problem.GetProperty("roomName").GetString());
+    }
+
+    /// <summary>Sends a request while <paramref name="sql"/> is done but not committed: the request passes the check, waits
+    /// on the database, and is answered after the commit.</summary>
+    private async Task<HttpResponseMessage> SendWhileAnotherCommitsAsync(
+        string sql, (string Name, object Value)[] parameters, Func<Task<HttpResponseMessage>> send)
+    {
+        await using NpgsqlConnection connection = new(Factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlTransaction rival = await connection.BeginTransactionAsync();
+        await using (NpgsqlCommand change = new(sql, connection, rival))
+        {
+            foreach ((string name, object value) in parameters)
+            {
+                change.Parameters.AddWithValue(name, value);
+            }
+
+            await change.ExecuteNonQueryAsync();
+        }
+
+        Task<HttpResponseMessage> sending = send();
+        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
+        {
+            Assert.True(i < 200 && !sending.IsCompleted, "The request did not wait for the other one.");
+            await Task.Delay(50);
+        }
+
+        await rival.CommitAsync();
+        return await sending;
     }
 
     /// <summary>Huda, signed in as the Supervisor of Riyadh.</summary>
