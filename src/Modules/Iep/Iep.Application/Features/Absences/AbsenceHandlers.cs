@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
+using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Identity.Contracts.Users;
 using Iep.Contracts;
@@ -61,8 +62,7 @@ internal sealed class MarkTeacherAbsentHandler(IepDbContext db, IUserDirectory u
         }
 
         // Two requests for one person are checked one after the other: left to the constraint alone, they can deadlock.
-        long key = BitConverter.ToInt64(command.BranchId.ToByteArray(), 8) ^ BitConverter.ToInt64(command.TeacherId.ToByteArray(), 8);
-        await db.Database.ExecuteSqlAsync($"select pg_advisory_xact_lock({key})", ct);
+        await db.Database.LockPairAsync(command.BranchId, command.TeacherId, ct);
         if (await db.TeacherAbsences.AnyAsync(
             a => a.BranchId == command.BranchId && a.TeacherId == command.TeacherId && a.StartDate <= end && a.EndDate >= start, ct))
         {
