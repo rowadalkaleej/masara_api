@@ -18,6 +18,7 @@ internal sealed class UserGrants
     /// with no permissions still makes the branch the user's).</summary>
     public bool HasPlatformRole { get; private set; }
     public HashSet<Guid> BranchesWithRole { get; } = [];
+    public bool HasAnyRole => HasPlatformRole || BranchesWithRole.Count > 0;
 
     public void Add(ScopeType scopeType, Guid? scopeId, string? code)
     {

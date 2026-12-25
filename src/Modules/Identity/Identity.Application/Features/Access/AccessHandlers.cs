@@ -25,7 +25,8 @@ internal sealed class GetMyBranchesHandler(
 {
     public async Task<Result<IReadOnlyList<MyBranch>>> HandleAsync(GetMyBranchesQuery query, CancellationToken ct = default)
     {
-        IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)> branches = await scope.GetWorkableBranchesAsync(ct);
+        (Portal? portal, IReadOnlyList<Portal> held) = await scope.ResolvePortalAsync(query.Portal, ct);
+        IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)> branches = await scope.GetWorkableBranchesAsync(portal, ct);
         Guid userId = currentUser.UserId ?? Guid.Empty;
         var roles = await (
             from a in db.Assignments.AsNoTracking()
@@ -33,9 +34,13 @@ internal sealed class GetMyBranchesHandler(
             where a.UserId == userId && r.IsActive
             select new { a.ScopeType, a.ScopeId, r.Id, r.NameAr, r.NameEn, r.SystemKey })
             .ToListAsync(ct);
+        if (portal is not null)
+        {
+            roles.RemoveAll(r => PortalGrants.PortalOf(r.SystemKey) != portal);
+        }
 
         // The Parent role is given for the whole organization, but a guardian's branches are those of their children.
-        if (roles.Count > 0 && roles.All(r => r.SystemKey == ParentRole.SystemKey))
+        if (portal == Portal.Guardian || held is [Portal.Guardian])
         {
             IReadOnlySet<Guid> childBranches = await guardianBranches.GetBranchIdsAsync(userId, ct);
             branches = [.. branches.Where(b => childBranches.Contains(b.Branch.Id))];
@@ -51,16 +56,15 @@ internal sealed class GetMyBranchesHandler(
     }
 }
 
-internal sealed class GetMyPermissionsHandler(IdentityModuleDbContext db, ScopeContext scope, ICurrentUser currentUser)
+internal sealed class GetMyPermissionsHandler(ScopeContext scope)
     : IQueryHandler<GetMyPermissionsQuery, MyPermissions>
 {
     public async Task<Result<MyPermissions>> HandleAsync(GetMyPermissionsQuery query, CancellationToken ct = default)
     {
-        IReadOnlySet<string> permissions = await scope.GetPermissionsAsync(ct);
-        Guid userId = currentUser.UserId ?? Guid.Empty;
-        bool isGuardian = await db.Assignments.AnyAsync(
-            a => a.UserId == userId && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == ParentRole.SystemKey), ct);
-        return new MyPermissions(scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)], isGuardian, Portal: null, Portals: []);
+        (Portal? portal, IReadOnlyList<Portal> held) = await scope.ResolvePortalAsync(query.Portal, ct);
+        IReadOnlySet<string> permissions = await scope.GetPermissionsAsync(portal, ct);
+        return new MyPermissions(
+            scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)], held.Contains(Portal.Guardian), portal, held);
     }
 }
 

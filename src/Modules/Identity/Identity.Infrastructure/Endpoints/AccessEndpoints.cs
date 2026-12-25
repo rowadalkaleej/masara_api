@@ -1,6 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
+using BuildingBlocks.Web.Results;
 using Identity.Contracts;
 using Identity.Contracts.Access;
 using Microsoft.AspNetCore.Builder;
@@ -17,11 +18,15 @@ internal sealed class AccessEndpoints : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
         RouteGroupBuilder me = app.MapGroup("/api/v1/identity/me").WithTags("Identity: me");
-        me.MapGet("/branches", async (IQueryHandler<GetMyBranchesQuery, IReadOnlyList<MyBranch>> h, CancellationToken ct) =>
-                EndpointResults.Ok(await h.HandleAsync(new GetMyBranchesQuery(), ct)))
+        me.MapGet("/branches", async (string? portal, IQueryHandler<GetMyBranchesQuery, IReadOnlyList<MyBranch>> h, CancellationToken ct) =>
+                TryParsePortal(portal, out Portal? asked)
+                    ? EndpointResults.Ok(await h.HandleAsync(new GetMyBranchesQuery(asked), ct))
+                    : UnknownPortal())
             .RequireAuthorization().WithName("Identity.GetMyBranches");
-        me.MapGet("/permissions", async (IQueryHandler<GetMyPermissionsQuery, MyPermissions> h, CancellationToken ct) =>
-                EndpointResults.Ok(await h.HandleAsync(new GetMyPermissionsQuery(), ct)))
+        me.MapGet("/permissions", async (string? portal, IQueryHandler<GetMyPermissionsQuery, MyPermissions> h, CancellationToken ct) =>
+                TryParsePortal(portal, out Portal? asked)
+                    ? EndpointResults.Ok(await h.HandleAsync(new GetMyPermissionsQuery(asked), ct))
+                    : UnknownPortal())
             .RequireAuthorization().WithName("Identity.GetMyPermissions");
         me.MapGet("/special-education-scope", async (IQueryHandler<GetMySpecialEducationScopeQuery, MySpecialEducationScope> h, CancellationToken ct) =>
                 EndpointResults.Ok(await h.HandleAsync(new GetMySpecialEducationScopeQuery(), ct)))
@@ -47,6 +52,23 @@ internal sealed class AccessEndpoints : IEndpoint
                 EndpointResults.NoContent(await h.HandleAsync(new UnassignRoleCommand(id, assignmentId), ct)))
             .RequireAnyPermission(IdentityPermissions.AccessAssign, IdentityPermissions.SupervisorsAppoint).WithName("Identity.UnassignRole");
     }
+
+    /// <summary>The optional portal, by name in any case. Numbers and lists, which enum parsing takes, are unknown.</summary>
+    private static bool TryParsePortal(string? text, out Portal? portal)
+    {
+        portal = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        portal = Enum.GetValues<Portal>().Cast<Portal?>()
+            .FirstOrDefault(p => string.Equals(p.ToString(), text, StringComparison.OrdinalIgnoreCase));
+        return portal is not null;
+    }
+
+    private static IResult UnknownPortal() =>
+        Result.Failure(new ValidationError([new FieldError("portal", "validation.invalid", "Unknown value.")])).ToProblem();
 
     internal sealed record AssignRequest(Guid RoleId, Guid? BranchId);
 }
