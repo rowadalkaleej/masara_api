@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.CareTeam;
@@ -6,6 +7,7 @@ using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.CareTeam;
 using Diagnosis.Domain.MedicalDiagnoses;
+using Diagnosis.Domain.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using FluentValidation;
 using Identity.Contracts.Users;
@@ -26,8 +28,7 @@ internal sealed class GetCareTeamHandler(DiagnosisAccess access, CareTeamReads r
 }
 
 /// <summary>Who can be added, for those who may add someone.</summary>
-internal sealed class ListCareTeamCandidatesHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamReads reads)
+internal sealed class ListCareTeamCandidatesHandler(DiagnosisAccess access, IStudentDirectory students, CareTeamReads reads)
     : IQueryHandler<ListCareTeamCandidatesQuery, IReadOnlyList<CareTeamCandidate>>
 {
     public async Task<Result<IReadOnlyList<CareTeamCandidate>>> HandleAsync(ListCareTeamCandidatesQuery query, CancellationToken ct = default)
@@ -43,24 +44,8 @@ internal sealed class ListCareTeamCandidatesHandler(
             return DiagnosisErrors.CareTeamNotAllowed;
         }
 
-        List<Guid> members = await db.CareTeamMembers.AsNoTracking()
-            .Where(m => m.StudentId == student.Id && m.RemovedAt == null).Select(m => m.UserId).ToListAsync(ct);
-        IEnumerable<Guid> staff = (await users.GetTeachersAndSpecialistsAsync([student.BranchId], ct: ct)).Select(s => s.UserId).Except(members);
-        string search = query.Search?.Trim() ?? string.Empty;
-        UserSummary[] found = [.. (await users.GetManyAsync(staff, ct))
-            .Where(u => search.Length == 0 || Has(u.FullName, search) || Has(u.FullNameEn, search) || Has(u.EmployeeCode, search))];
-
-        IReadOnlyList<CatalogName> required = (await reads.RequiredAsync([student.Id], ct)).GetValueOrDefault(student.Id, []);
-        IReadOnlyDictionary<Guid, IReadOnlyList<CatalogName>> held = await reads.SpecializationsAsync([.. found.Select(u => u.Id)], ct);
-        return Result.Success<IReadOnlyList<CareTeamCandidate>>(
-        [
-            .. found.Select(u => new CareTeamCandidate(new DiagnosisActor(u.Id, u.FullName, u.FullNameEn), held[u.Id], CareTeamReads.Matches(required, held[u.Id])))
-                .OrderByDescending(c => c.Matches).ThenBy(c => c.User.FullName, StringComparer.Ordinal).ThenBy(c => c.User.Id)
-                .Take(ListCareTeamCandidatesQuery.Max),
-        ]);
+        return Result.Success(await reads.StaffAsync(student, query.Search, await reads.MemberIdsAsync(student.Id, ct), ct));
     }
-
-    private static bool Has(string? value, string search) => value?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
 }
 
 internal sealed class AddCareTeamMemberValidator : AbstractValidator<AddCareTeamMemberCommand>
@@ -70,7 +55,7 @@ internal sealed class AddCareTeamMemberValidator : AbstractValidator<AddCareTeam
 
 /// <summary>Being on the care team is what gives access, so the student is in the member's account at once.</summary>
 internal sealed class AddCareTeamMemberHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamReads reads, TimeProvider clock)
+    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamReads reads, CareTeamWrites writes)
     : ICommandHandler<AddCareTeamMemberCommand, CareTeamPage>
 {
     public async Task<Result<CareTeamPage>> HandleAsync(AddCareTeamMemberCommand command, CancellationToken ct = default)
@@ -99,12 +84,11 @@ internal sealed class AddCareTeamMemberHandler(
             return DiagnosisErrors.CareTeamOutsideSpecialization;
         }
 
-        if (await db.CareTeamMembers.AnyAsync(m => m.StudentId == student.Id && m.UserId == userId && m.RemovedAt == null, ct))
+        if (!await writes.JoinAsync(student.Id, userId, ct))
         {
             return DiagnosisErrors.CareTeamAlreadyMember;
         }
 
-        db.CareTeamMembers.Add(CareTeamMember.Add(student.Id, userId, access.UserId, clock.GetUtcNow()));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -119,8 +103,10 @@ internal sealed class AddCareTeamMemberHandler(
     }
 }
 
-/// <summary>Ends the membership. The row stays, with who removed them and when.</summary>
-internal sealed class RemoveCareTeamMemberHandler(DiagnosisDbContext db, DiagnosisAccess access, CareTeamReads reads, TimeProvider clock)
+/// <summary>Ends the membership. The row stays, with who removed them and when. The sections they were to fill keep their name
+/// and wait for somebody else; the Supervisors are told when there are any.</summary>
+internal sealed class RemoveCareTeamMemberHandler(
+    DiagnosisDbContext db, DiagnosisAccess access, CareTeamReads reads, CareTeamWrites writes, TimeProvider clock)
     : ICommandHandler<RemoveCareTeamMemberCommand, CareTeamPage>
 {
     public async Task<Result<CareTeamPage>> HandleAsync(RemoveCareTeamMemberCommand command, CancellationToken ct = default)
@@ -136,13 +122,21 @@ internal sealed class RemoveCareTeamMemberHandler(DiagnosisDbContext db, Diagnos
             return DiagnosisErrors.CareTeamNotAllowed;
         }
 
+        await writes.LockAsync(command.StudentId, command.UserId, ct);
         if (await db.CareTeamMembers.SingleOrDefaultAsync(m => m.StudentId == command.StudentId && m.UserId == command.UserId && m.RemovedAt == null, ct)
             is not { } member)
         {
             return DiagnosisErrors.CareTeamNotMember;
         }
 
-        member.Remove(access.UserId, clock.GetUtcNow());
+        DateTimeOffset now = clock.GetUtcNow();
+        member.Remove(access.UserId, now);
+        if (await db.OpenEducationalDiagnoses.Where(d => d.StudentId == command.StudentId)
+            .AnyAsync(d => db.Sections.Any(s => s.EducationalDiagnosisId == d.Id && s.AssigneeId == command.UserId && s.State != SectionState.Signed), ct))
+        {
+            db.Outbox().Enqueue(new SectionsLeftToReassign(Guid.CreateVersion7(), now, command.StudentId, access.UserId));
+        }
+
         await db.SaveChangesAsync(ct);
         return await reads.PageAsync(command.StudentId, may, ct);
     }

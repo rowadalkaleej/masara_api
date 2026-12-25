@@ -50,6 +50,34 @@ internal static class DiagnosisErrors
     public static readonly Error GuardianAlreadyTold =
         Error.Conflict("diagnosis.educational_diagnoses.guardian_already_told", "The guardian was already told that the diagnosis has started.");
 
+    public static readonly Error DiagnosisNotOpen =
+        Error.Conflict("diagnosis.educational_diagnoses.not_open", "The educational diagnosis is no longer open, so nothing in it changes.");
+
+    public static readonly Error SectionNotFound = Error.NotFound("diagnosis.sections.not_found", "The diagnosis section was not found.");
+    public static readonly Error DisciplineNotOffered =
+        Error.BadRequest("diagnosis.sections.discipline_not_offered", "Choose a discipline the catalog offers for the student.");
+    public static readonly Error SectionAlreadyPicked =
+        Error.Conflict("diagnosis.sections.already_picked", "The educational diagnosis already has a section of this discipline.");
+    public static readonly Error AssigneeNotStaffOfBranch =
+        Error.BadRequest("diagnosis.sections.assignee_not_staff_of_branch", "Choose an active teacher or specialist of the student's branch.");
+    public static readonly Error SectionSigned = Error.Conflict("diagnosis.sections.signed", "The section is signed, so it no longer changes.");
+    public static readonly Error SectionNotSigned = Error.Conflict("diagnosis.sections.not_signed", "Only a signed section is returned.");
+    public static readonly Error SectionNotYours = Error.Forbidden("diagnosis.sections.not_yours", "You may read this section and not fill it.");
+    public static readonly Error SectionSupervisorOnly = Error.Forbidden("diagnosis.sections.supervisor_only", "Only a Supervisor does this.");
+    public static readonly Error ItemsPermission =
+        Error.Forbidden("diagnosis.sections.items_permission", "You may not add or remove the items of a section.");
+    public static readonly Error ItemNotOffered =
+        Error.BadRequest("diagnosis.sections.item_not_offered", "Choose skill items the catalog offers for the student and this discipline.");
+    public static readonly Error ItemNotOnSection = Error.BadRequest("diagnosis.sections.item_not_on_section", "The item is not on the section.");
+    public static readonly Error ItemAlreadyOnSection = Error.Conflict("diagnosis.sections.item_already_on_section", "The item is already on the section.");
+    public static readonly Error ToolNotOffered =
+        Error.BadRequest("diagnosis.sections.tool_not_offered", "Choose tools the catalog offers for the student and this discipline.");
+    public static readonly Error RatingOutOfRange = Error.BadRequest("diagnosis.sections.rating_out_of_range", "A rating is a whole number from 0 to 10.");
+    public static readonly Error AnswerDoesNotFit = Error.BadRequest("diagnosis.sections.answer_does_not_fit", "The answer does not fit the type of its item.");
+    public static readonly Error ReturnReasonRequired = Error.BadRequest("diagnosis.sections.return_reason_required", "Give the reason for returning the section.");
+    public static readonly Error OutsideCentreRequired = Error.BadRequest("diagnosis.sections.outside_centre_required", "Give the name of the outside centre.");
+    public static readonly Error OutsideReportRequired = Error.BadRequest("diagnosis.sections.outside_report_required", "Attach the report of the outside centre.");
+
     public static readonly Error ConsentNotFound = Error.NotFound("diagnosis.consent.not_found", "There is no consent on file.");
     public static readonly Error ConsentFileType = Error.BadRequest("diagnosis.consent.file_type", "The file must be a PDF, JPEG or PNG.");
     public static readonly Error ConsentFileTooLarge = Error.BadRequest("diagnosis.consent.file_too_large", "The file is larger than 10 MB.");

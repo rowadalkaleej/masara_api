@@ -5,6 +5,7 @@ using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Diagnosis.Contracts;
+using Diagnosis.Contracts.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +24,7 @@ internal sealed class DiagnosisModule : IModule
         services.AddModuleDbContext<DiagnosisDbContext>(cfg);
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, DiagnosisPermissions.All));
         services.AddScoped<IDefinitionUsageProvider, DiagnosisUsageProvider>();
+        services.AddScoped<ISectionReturnReasons, SectionReturnReasons>();
 
         var application = Assembly.Load("Diagnosis.Application");
         services.AddModuleCqrs<DiagnosisDbContext>(application);
@@ -32,7 +34,8 @@ internal sealed class DiagnosisModule : IModule
             .As<IPeriodicJob>()
             .WithScopedLifetime()
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
-                || t.Name.EndsWith("Reads", StringComparison.Ordinal)), publicOnly: false)
+                || t.Name.EndsWith("Reads", StringComparison.Ordinal)
+                || t.Name.EndsWith("Writes", StringComparison.Ordinal)), publicOnly: false)
             .AsSelf()
             .WithScopedLifetime());
 

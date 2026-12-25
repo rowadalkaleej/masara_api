@@ -294,7 +294,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
             .Select(p => Text(p, "code")).Where(c => c.StartsWith("diagnosis.", StringComparison.Ordinal))];
-        Assert.Equal(["diagnosis.referrals.send"], diagnosis);
+        Assert.Equal(["diagnosis.items.edit", "diagnosis.referrals.send"], diagnosis.Order(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.NotFound,
             (await ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/diagnosis/students/{student}/diagnoses"), new { status = "Suspected" })).StatusCode);
 

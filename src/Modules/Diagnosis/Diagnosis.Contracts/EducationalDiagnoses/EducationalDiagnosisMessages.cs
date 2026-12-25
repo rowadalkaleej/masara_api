@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Diagnosis.Contracts.Sections;
 
 namespace Diagnosis.Contracts.EducationalDiagnoses;
 
@@ -6,10 +7,11 @@ namespace Diagnosis.Contracts.EducationalDiagnoses;
 public sealed record ConsentOnFileItem(
     DateOnly ConsentDate, string FileName, string ContentType, long SizeBytes, DiagnosisActor RecordedBy, DateTimeOffset RecordedAt);
 
-/// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>. <see cref="State"/>: <c>InProgress</c>. Later tickets add the
-/// other values. <see cref="TellGuardian"/> is null until the Supervisor has chosen. <see cref="Version"/> is the
-/// <c>If-Match</c> token; saving the consent changes it too. <see cref="CanEdit"/>: the caller is a Supervisor of the
-/// student; the other readers change nothing.</summary>
+/// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>. <see cref="State"/>: <c>InProgress</c>, <c>Submitted</c> while every
+/// section is signed, or <c>Cancelled</c>. <see cref="TellGuardian"/> is null until the Supervisor has chosen.
+/// <see cref="Version"/> is the <c>If-Match</c> token; saving the consent and picking a section change it too.
+/// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is not cancelled.
+/// <see cref="Sections"/>: in the order they were picked.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
     DiagnosisStudent Student,
@@ -22,6 +24,11 @@ public sealed record EducationalDiagnosisItem(
     bool? TellGuardian,
     DiagnosisActor? TellGuardianBy,
     DateTimeOffset? TellGuardianAt,
+    DateTimeOffset? SubmittedAt,
+    DiagnosisActor? CancelledBy,
+    DateTimeOffset? CancelledAt,
+    string? CancelReason,
+    IReadOnlyList<SectionSummary> Sections,
     bool CanEdit,
     uint Version);
 
@@ -44,3 +51,6 @@ public sealed record SaveConsentCommand(Guid Id, DateOnly? ConsentDate, string? 
 public sealed record GetConsentFileQuery(Guid Id) : IQuery<ConsentFile>;
 
 public sealed record ChooseTellGuardianCommand(Guid Id, bool? TellGuardian, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;
+
+/// <summary>Final: nothing in the diagnosis changes after it, and the student can be given a new one.</summary>
+public sealed record CancelEducationalDiagnosisCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;

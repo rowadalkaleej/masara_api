@@ -21,3 +21,17 @@ public sealed record ReportExpectedDateReached(
 /// once per diagnosis.</summary>
 public sealed record GuardianToldOfEducationalDiagnosis(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;
+
+/// <summary>A diagnosis section was given to someone other than the one who gave it.</summary>
+public sealed record SectionAssigned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid AssigneeId) : IIntegrationEvent;
+
+/// <summary>A signed section was sent back to the one who signed it, who may still fill it. The reason is asked of
+/// <see cref="Sections.ISectionReturnReasons"/>.</summary>
+public sealed record SectionReturned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid SignedBy) : IIntegrationEvent;
+
+/// <summary>Every section is signed. <see cref="By"/> signed the last one.</summary>
+public sealed record EducationalDiagnosisSubmitted(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, Guid By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> took someone off the care team who was to fill a section of the student that is not signed.</summary>
+public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;
