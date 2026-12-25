@@ -1,12 +1,45 @@
 name: CI
 
+# A full run takes about 20 of the organization's 2,000 free minutes a month. A change of .md files alone starts none.
 on:
   pull_request:
+    paths-ignore: ['**/*.md']
   push:
     branches: [main]
+    paths-ignore: ['**/*.md']
+
+# A newer push to a pull request replaces the run of the older one. On main each run has a group of its own, because a
+# group keeps only one run waiting and would cancel the others.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
+  # A merge often puts on main exactly the files that the pull request's run has tested. A run that passes leaves an
+  # artifact named after the tree of its files, and main skips a tree that has one. If the look-up fails, main is tested.
+  already-tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          tree=$(gh api "repos/$REPO/git/commits/$GITHUB_SHA" --jq .tree.sha) || exit 0
+          passed=$(gh api "repos/$REPO/actions/artifacts?name=tested-$tree" --jq '[.artifacts[] | select(.expired | not)] | length > 0') || exit 0
+          echo "tree $tree already passed: $passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
   build-and-test:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,3 +77,17 @@ jobs:
             --context IepDbContext --project src/Modules/Iep/Iep.Infrastructure --startup-project src/Api
           dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
             --context ConversationsDbContext --project src/Modules/Conversations/Conversations.Infrastructure --startup-project src/Api
+
+      - name: Name the tested files
+        id: tested
+        run: |
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          git rev-parse HEAD > tested.txt
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: tested-${{ steps.tested.outputs.tree }}
+          path: tested.txt
+          retention-days: 7
+          overwrite: true
