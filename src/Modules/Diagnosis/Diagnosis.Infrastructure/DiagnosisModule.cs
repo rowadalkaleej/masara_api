@@ -1,5 +1,6 @@
 using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Definitions;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
@@ -21,6 +22,7 @@ internal sealed class DiagnosisModule : IModule
     {
         services.AddModuleDbContext<DiagnosisDbContext>(cfg);
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, DiagnosisPermissions.All));
+        services.AddScoped<IDefinitionUsageProvider, DiagnosisUsageProvider>();
 
         var application = Assembly.Load("Diagnosis.Application");
         services.AddModuleCqrs<DiagnosisDbContext>(application);

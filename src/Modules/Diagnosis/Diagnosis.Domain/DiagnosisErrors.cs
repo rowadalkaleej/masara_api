@@ -6,6 +6,17 @@ internal static class DiagnosisErrors
 {
     public static readonly Error StudentNotFound = Error.NotFound("diagnosis.students.not_found", "The student was not found.");
 
+    public static readonly Error MedicalDiagnosisNotFound =
+        Error.NotFound("diagnosis.medical_diagnoses.not_found", "The medical diagnosis was not found.");
+    public static readonly Error MedicalDiagnosisSupervisorOnly =
+        Error.Forbidden("diagnosis.medical_diagnoses.supervisor_only", "Only a Supervisor changes the medical diagnoses of a student.");
+    public static readonly Error AlreadyNoLongerApplies =
+        Error.Conflict("diagnosis.medical_diagnoses.already_no_longer_applies", "The medical diagnosis was already marked as no longer applying.");
+    public static readonly Error MedicalDiagnosisNotOffered =
+        Error.BadRequest("diagnosis.medical_diagnoses.diagnosis_not_offered", "Choose an active medical diagnosis of the catalog.");
+    public static readonly Error SubtypeNotOfDiagnosis =
+        Error.BadRequest("diagnosis.medical_diagnoses.subtype_not_of_diagnosis", "The sub-type is not one of the chosen diagnosis.");
+
     public static readonly Error ReferralNotFound = Error.NotFound("diagnosis.referrals.not_found", "The referral was not found.");
     public static readonly Error ReferralStudentLeft =
         Error.Conflict("diagnosis.referrals.student_left", "A referral is sent for an applicant or an enrolled student.");

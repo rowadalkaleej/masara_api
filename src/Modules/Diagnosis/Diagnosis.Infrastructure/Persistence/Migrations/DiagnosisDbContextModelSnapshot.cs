@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224060355_ReferralsAndEducationalDiagnoses";
+    public override string LastMigrationId => "20261225170526_MedicalDiagnoses";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -293,6 +293,167 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasFilter("\"State\" = 'InProgress'");
 
                 b.ToTable("educational_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalDiagnosis", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("BodyName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("BodyType")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<string>("CategoryCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("CategoryId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CategoryNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("CategoryNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateOnly?>("DiagnosedOn")
+                    .HasColumnType("date");
+
+                b.Property<string>("DiagnosisCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DiagnosisNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("DiagnosisNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset>("EnteredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("EnteredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("NoLongerAppliesAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("NoLongerAppliesBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("ProfessionalName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Recommendations")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("ReportCode")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<DateOnly?>("ReportDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("ReportNumber")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("Severity")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SubtypeCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<string>("SubtypeNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("SubtypeNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CategoryId");
+
+                b.HasIndex("DiagnosisId");
+
+                b.HasIndex("StudentId", "EnteredAt");
+
+                b.ToTable("medical_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.StudentFacts", b =>
+            {
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("DisabilityCardExpiry")
+                    .HasColumnType("date");
+
+                b.Property<string>("DisabilityCardNumber")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<string>("NoorCategory")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UpdatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("StudentId");
+
+                b.ToTable("student_facts", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.Referrals.Referral", b =>
