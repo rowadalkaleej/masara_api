@@ -13,10 +13,11 @@ internal sealed class DiagnosisUsageProvider(DiagnosisDbContext db) : IDefinitio
     [
         new("diagnosis.medical_diagnoses", await db.MedicalDiagnoses.CountAsync(d => d.DiagnosisId == definitionId || d.CategoryId == definitionId, ct)),
 
-        // An entry is of one kind, so at most one of the three counts anything.
+        // An entry is of one kind, so at most one of the four counts anything.
         new("diagnosis.sections",
             await db.Sections.CountAsync(s => s.DisciplineId == definitionId, ct)
             + await db.SectionItems.Where(i => i.SkillItemId == definitionId || i.SkillAreaId == definitionId).Select(i => i.SectionId).Distinct().CountAsync(ct)
-            + await db.ToolResults.Where(t => t.ToolId == definitionId).Select(t => t.SectionId).Distinct().CountAsync(ct)),
+            + await db.ToolResults.Where(t => t.ToolId == definitionId).Select(t => t.SectionId).Distinct().CountAsync(ct)
+            + await db.SectionChecklists.CountAsync(c => c.ChecklistId == definitionId, ct)),
     ];
 }

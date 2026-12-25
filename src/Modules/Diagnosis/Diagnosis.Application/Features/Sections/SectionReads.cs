@@ -37,7 +37,7 @@ internal enum SectionRight
 /// <summary>Sections as the API shows them, and the checks every handler starts with: scope (404), right (403), state
 /// (409).</summary>
 internal sealed class SectionReads(
-    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
+    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, StudentAgeReads ages, IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
 {
     /// <summary>For a reader of the student's diagnosis: 404 for everyone else.</summary>
     public async Task<Result<FoundSection>> FindAsync(Guid id, CancellationToken ct)
@@ -101,7 +101,7 @@ internal sealed class SectionReads(
 
     /// <summary>What was removed from the section stays in the database.</summary>
     private static IQueryable<DiagnosisSection> WithContent(IQueryable<DiagnosisSection> sections) => sections
-        .Include(s => s.Items.Where(i => i.RemovedAt == null)).Include(s => s.Tools.Where(t => t.RemovedAt == null)).AsSplitQuery();
+        .Include(s => s.Items.Where(i => i.RemovedAt == null)).Include(s => s.Tools.Where(t => t.RemovedAt == null)).Include(s => s.Checklists).AsSplitQuery();
 
     /// <summary>The report the section is completed from now.</summary>
     public IQueryable<OutsideReport> OutsideReportOf(Guid sectionId) => db.OutsideReports.Where(r => r.SectionId == sectionId && r.ReplacedAt == null);
@@ -114,7 +114,7 @@ internal sealed class SectionReads(
             {
                 Section = s,
                 ItemCount = db.SectionItems.Count(i => i.SectionId == s.Id && i.RemovedAt == null),
-                Answered = db.SectionItems.Count(i => i.SectionId == s.Id && i.RemovedAt == null && (i.Rating != null || i.Value != null)),
+                Answered = db.SectionItems.Count(i => i.SectionId == s.Id && i.RemovedAt == null && (i.Rating != null || i.Value != null || i.YesNo != null)),
                 IsFromOutsideReport = db.OutsideReports.Any(r => r.SectionId == s.Id && r.ReplacedAt == null),
             }).ToListAsync(ct);
         if (rows.Count == 0)
@@ -143,7 +143,10 @@ internal sealed class SectionReads(
         bool isReturned = s.State == SectionState.Returned;
         OutsideReport? report = await OutsideReportOf(s.Id).AsNoTracking().SingleOrDefaultAsync(ct);
         DiagnosisStudent student = (await people.StudentsAsync([found.Diagnosis.StudentId], ct))[found.Diagnosis.StudentId];
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([s.AssigneeId, s.ReturnedBy, s.SignedBy, report?.AddedBy], ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
+            [s.AssigneeId, s.ReturnedBy, s.SignedBy, report?.AddedBy, .. s.Checklists.Select(c => (Guid?)c.AddedBy)], ct);
+        int age = await ages.InMonthsAsync(found.Diagnosis, ct);
+        (IReadOnlyList<SectionChecklistResult> checklists, IReadOnlyList<SkillAreaResult> skillAreas) = ResultsOf(s, age, actors);
         IReadOnlyList<RatingMeaning> meanings = (await ratingScale.HandleAsync(new GetRatingScaleQuery(), ct)).Value!.Meanings;
         return new SectionDetails(
             s.Id, found.Diagnosis.Id, found.Diagnosis.State.ToString(), student, DisciplineOf(s), s.State.ToString(), Actor(actors, s.AssigneeId), s.AssignedAt,
@@ -154,8 +157,9 @@ internal sealed class SectionReads(
                 report.CentreName, report.FileName, report.ContentType, report.SizeBytes, actors[report.AddedBy], report.AddedAt),
             s.Observations, s.Strengths, s.Needs, s.Note, s.IsNoteInternal,
             [.. s.CurrentTools.Select(t => new ToolResultItem(NameOf(t.Tool), t.AppliedOn, [.. t.Scores.Select(x => new ToolScoreItem(x.Name, x.Value))]))],
-            [.. s.CurrentItems.Select(ToItem)],
+            [.. s.CurrentItems.Select(i => ToItem(i, age))],
             [.. meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))],
+            checklists, skillAreas,
             CanFill: found.CanFill,
             CanEditItems: found.CanFill && rights.MayEditItems,
             CanReturn: rights.IsSupervisor && found.Diagnosis.IsOpen && s.State == SectionState.Signed,
@@ -174,9 +178,36 @@ internal sealed class SectionReads(
 
     private static DiagnosisActor? Actor(IReadOnlyDictionary<Guid, DiagnosisActor> actors, Guid? id) => id is { } known ? actors[known] : null;
 
-    private static SectionItem ToItem(SectionSkillItem i) => new(
-        i.Id, i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), new CatalogName(i.SkillAreaId, i.SkillAreaCode, i.SkillAreaNameAr, i.SkillAreaNameEn),
-        i.UnitAr is null && i.UnitEn is null ? null : new UnitName(i.UnitAr, i.UnitEn), i.Target, i.Direction?.ToString(), i.Rating, i.Value, i.Note, i.IsNoteInternal);
+    /// <summary>The checklists of the section and the skill areas of their items, with what the answers come to.</summary>
+    private static (IReadOnlyList<SectionChecklistResult> Checklists, IReadOnlyList<SkillAreaResult> SkillAreas) ResultsOf(
+        DiagnosisSection section, int age, IReadOnlyDictionary<Guid, DiagnosisActor> actors)
+    {
+        SectionSkillItem[] items = [.. section.CurrentItems];
+
+        // The line decides the weak points only, which are not shown yet.
+        var results = SectionResults.Calculate([.. items.Select(i => i.ToSkillItem())], weakPointLine: 0, age);
+        var names = items.Where(i => i.ChecklistId is not null).DistinctBy(i => (i.ChecklistId!.Value, i.ChecklistSectionKey!))
+            .ToDictionary(i => (i.ChecklistId!.Value, i.ChecklistSectionKey!), i => SectionNameOf(i)!);
+        ILookup<Guid, ChecklistSectionResult> sections = results.ChecklistSections
+            .ToLookup(p => p.ChecklistId, p => new ChecklistSectionResult(names[(p.ChecklistId, p.Section)], p.Percentage));
+        var areas = items.DistinctBy(i => i.SkillAreaId).ToDictionary(i => i.SkillAreaId, SkillAreaOf);
+        return (
+            [
+                .. section.Checklists.OrderBy(c => c.AddedAt).ThenBy(c => c.Id).Select(c => new SectionChecklistResult(
+                    c.ChecklistId, new ChecklistName(c.NameAr, c.NameEn), c.VersionNumber, actors[c.AddedBy], c.AddedAt, [.. sections[c.ChecklistId]])),
+            ],
+            [.. results.SkillAreas.Select(a => new SkillAreaResult(areas[a.SkillAreaId], a.Percentage))]);
+    }
+
+    private static CatalogName SkillAreaOf(SectionSkillItem i) => new(i.SkillAreaId, i.SkillAreaCode, i.SkillAreaNameAr, i.SkillAreaNameEn);
+
+    private static ChecklistName? SectionNameOf(SectionSkillItem i) =>
+        i.ChecklistId is null ? null : new ChecklistName(i.ChecklistSectionAr!, i.ChecklistSectionEn!);
+
+    private static SectionItem ToItem(SectionSkillItem i, int age) => new(
+        i.Id, i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), SkillAreaOf(i),
+        i.UnitAr is null && i.UnitEn is null ? null : new UnitName(i.UnitAr, i.UnitEn), i.Target, i.Direction?.ToString(), i.Rating, i.Value,
+        i.YesNo?.ToString(), i.Note, i.IsNoteInternal, i.AgeFromMonths, i.AgeToMonths, i.ToSkillItem().IsAbove(age), i.ChecklistId, SectionNameOf(i));
 
     /// <summary>Those that are not signed and whose assignee is no longer on the care team.</summary>
     private async Task<IReadOnlySet<Guid>> ToReassignAsync(IReadOnlyCollection<FoundSection> sections, CancellationToken ct)

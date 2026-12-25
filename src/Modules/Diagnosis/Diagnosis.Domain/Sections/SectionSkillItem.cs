@@ -35,6 +35,7 @@ internal sealed class SectionSkillItem : IAuditable
     public const int LowestRating = 0;
     public const int HighestRating = 10;
     public const int UnitMaxLength = 50;
+    public const int ChecklistSectionMaxLength = 200;
 
     private SectionSkillItem()
     {
@@ -61,6 +62,15 @@ internal sealed class SectionSkillItem : IAuditable
     public int? AgeFromMonths { get; private set; }
     public int? AgeToMonths { get; private set; }
 
+    // Where it is on its checklist; all null on an item that came from none.
+    public Guid? ChecklistId { get; private set; }
+    public string? ChecklistSectionAr { get; private set; }
+    public string? ChecklistSectionEn { get; private set; }
+
+    /// <summary>What tells the sections of one checklist apart: both names together. With the length of the first, two names
+    /// never read like two others.</summary>
+    public string? ChecklistSectionKey => ChecklistSectionAr is null ? null : $"{ChecklistSectionAr.Length}:{ChecklistSectionAr}{ChecklistSectionEn}";
+
     /// <summary>From 0 to 10, on a rating item only.</summary>
     [AuditIgnore]
     public int? Rating { get; private set; }
@@ -69,6 +79,11 @@ internal sealed class SectionSkillItem : IAuditable
     [AuditIgnore]
     public decimal? Value { get; private set; }
 
+    /// <summary>On a yes or no item only.</summary>
+    [AuditIgnore]
+    public YesNoAnswer? YesNo { get; private set; }
+
+    /// <summary>Always there on an item that is not assessed: it says why.</summary>
     [AuditIgnore]
     public string? Note { get; private set; }
 
@@ -104,11 +119,21 @@ internal sealed class SectionSkillItem : IAuditable
         AddedAt = now,
     };
 
+    /// <summary>Gives it its place on a checklist. What it asks and its answer stay.</summary>
+    public void PlaceOn(Guid checklistId, string sectionAr, string sectionEn, int position)
+    {
+        ChecklistId = checklistId;
+        ChecklistSectionAr = sectionAr;
+        ChecklistSectionEn = sectionEn;
+        Position = position;
+    }
+
     /// <summary>Replaces the answer and its note; nulls empty them. <paramref name="rating"/> is as it was sent, so that half a
     /// point is refused and not rounded.</summary>
-    public Result Answer(decimal? rating, decimal? value, string? note, bool isNoteInternal)
+    public Result Answer(decimal? rating, decimal? value, YesNoAnswer? yesNo, string? note, bool isNoteInternal)
     {
-        if (rating is not null && Type != SkillItemType.Rating || value is not null && Type != SkillItemType.Quantity)
+        if (rating is not null && Type != SkillItemType.Rating || value is not null && Type != SkillItemType.Quantity
+            || yesNo is not null && Type != SkillItemType.YesNo)
         {
             return DiagnosisErrors.AnswerDoesNotFit;
         }
@@ -118,12 +143,29 @@ internal sealed class SectionSkillItem : IAuditable
             return DiagnosisErrors.RatingOutOfRange;
         }
 
+        if (yesNo == YesNoAnswer.NotAssessed && OptionalText.Clean(note) is null)
+        {
+            return DiagnosisErrors.NotAssessedNeedsNote;
+        }
+
         Rating = (int?)rating;
         Value = value;
+        YesNo = yesNo;
         Note = OptionalText.Clean(note);
         IsNoteInternal = isNoteInternal;
         return Result.Success();
     }
+
+    /// <summary>As the section results read it.</summary>
+    public SkillItem ToSkillItem() => new(
+        SkillItemId,
+        Type switch
+        {
+            SkillItemType.Rating => new SkillItemAnswer.Rating(Rating),
+            SkillItemType.Quantity => new SkillItemAnswer.Quantity(Target!.Value, Direction == QuantityDirection.HigherIsBetter, Value),
+            _ => new SkillItemAnswer.YesNo(YesNo),
+        },
+        AgeFromMonths, AgeToMonths, ChecklistId is { } checklist ? new ChecklistPlace(checklist, ChecklistSectionKey!, SkillAreaId) : null);
 
     public void Remove(Guid by, DateTimeOffset now)
     {

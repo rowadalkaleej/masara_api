@@ -12,6 +12,7 @@ internal sealed record SkillItem(
 /// <param name="Section">What tells the sections of the checklist apart.</param>
 internal sealed record ChecklistPlace(Guid ChecklistId, string Section, Guid SkillAreaId);
 
+/// <summary>Stored by name.</summary>
 internal enum YesNoAnswer
 {
     Yes,
