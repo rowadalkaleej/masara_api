@@ -2,7 +2,9 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
+using Catalog.Application.Features.AgeRanges;
 using Catalog.Contracts;
+using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +36,7 @@ internal sealed class ListSkillItemObjectivesHandler(CatalogDbContext db)
         Dictionary<Guid, ReferenceDefinition> domains = await ByIdAsync(goals.Values.Select(g => g.ParentId!.Value), ct);
         Dictionary<Guid, ReferenceDefinition> strategies = await ByIdAsync(objectives.Select(o => IdOf(o.Attributes, "suggestedStrategy")).OfType<Guid>(), ct);
         Dictionary<Guid, decimal> ownTargets = await OwnTargetsAsync(query.SkillItemId, objectives, ct);
+        ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, objectives.Select(o => o.Row.Id), ct);
 
         return Result.Success<IReadOnlyList<SkillItemObjective>>(
         [
@@ -53,7 +56,8 @@ internal sealed class ListSkillItemObjectivesHandler(CatalogDbContext db)
                     o.Attributes["masteryRule"].Deserialize<MasteryRule>(JsonSerializerOptions.Web),
                     strategy is { IsActive: true } ? Name(strategy) : null,
                     Text(o.Attributes, "suggestedFamilyActivity"),
-                    o.Row.ReviewedAt is not null);
+                    o.Row.ReviewedAt is not null,
+                    [.. ageRanges[o.Row.Id]]);
             }),
         ]);
     }

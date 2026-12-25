@@ -83,6 +83,10 @@ public sealed record LinkSpec(string Name, string TargetType)
 
     public bool IsInverse => InverseOf is not null;
 
+    /// <summary>The rows of the type's list name the linked definitions too, not only the definition itself. For a set the
+    /// type owns.</summary>
+    public bool InLists { get; init; }
+
     public static LinkSpec To(string name, string targetType) => new(name, targetType);
 
     /// <summary>Links owned by <paramref name="sourceType"/>'s <paramref name="sourceName"/> set that point here,

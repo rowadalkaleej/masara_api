@@ -94,7 +94,7 @@ public sealed class ObjectiveCatalogTests(ApiFactory factory) : ObjectiveTestBas
         await SendAsync(layla, HttpMethod.Put, $"{Objectives}/{objective}", Objective("OBJ", place.Goal, []), HttpStatusCode.BadRequest);
         JsonElement kept = await SendAsync(layla, HttpMethod.Put, $"{Objectives}/{objective}",
             Named("OBJ", parentId: place.Goal, attributes: Wording()), HttpStatusCode.OK);
-        Assert.Equal(["skillItems"], kept.GetProperty("links").EnumerateObject().Select(l => l.Name));
+        Assert.Equal(["ageRanges", "skillItems"], kept.GetProperty("links").EnumerateObject().Select(l => l.Name).Order(StringComparer.Ordinal));
         Assert.Equal(item, Id(Assert.Single(kept.GetProperty("links").GetProperty("skillItems").EnumerateArray())));
     }
 

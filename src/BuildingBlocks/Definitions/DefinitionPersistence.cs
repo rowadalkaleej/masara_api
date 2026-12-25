@@ -42,6 +42,7 @@ public static class DefinitionModelConfiguration
             b.Property(l => l.SourceType).HasMaxLength(60).IsRequired();
             b.Property(l => l.Name).HasMaxLength(60).IsRequired();
             b.Property(l => l.TargetType).HasMaxLength(60).IsRequired();
+            b.Property(l => l.Number).UseIdentityByDefaultColumn();
             b.HasIndex(l => l.TargetId).HasDatabaseName("ix_definition_links_target");
         });
 

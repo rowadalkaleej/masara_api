@@ -2,8 +2,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
+using Catalog.Application.Features.AgeRanges;
 using Catalog.Application.Features.MedicalLinks;
 using Catalog.Contracts;
+using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.SessionForms;
 using Catalog.Infrastructure.Persistence;
@@ -32,16 +34,17 @@ internal sealed class ListFittingSessionFormsHandler(CatalogDbContext db) : IQue
         Dictionary<Guid, EntryName> linked = await db.Definitions.AsNoTracking()
             .Where(d => db.DefinitionLinks.Any(l => l.TargetId == d.Id && ids.Contains(l.SourceId)))
             .ToDictionaryAsync(d => d.Id, d => new EntryName(d.Id, d.Code, d.NameAr, d.NameEn), ct);
-        return Result.Success<IReadOnlyList<SessionForm>>([.. forms.Select(f => Read(f, linked)).OrderByDescending(f => f.IsSharedDefault)]);
+        ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, ids, ct);
+        return Result.Success<IReadOnlyList<SessionForm>>([.. forms.Select(f => Read(f, linked, [.. ageRanges[f.Id]])).OrderByDescending(f => f.IsSharedDefault)]);
     }
 
-    private static SessionForm Read(ReferenceDefinition form, Dictionary<Guid, EntryName> linked)
+    private static SessionForm Read(ReferenceDefinition form, Dictionary<Guid, EntryName> linked, IReadOnlyList<LinkedAgeRange> ageRanges)
     {
         JsonObject attributes = DefinitionAttributes.Parse(form.Attributes);
         EntryName? discipline = Linked("discipline");
         return new SessionForm(
             form.Id, form.Code, form.NameAr, form.NameEn, discipline is null, discipline, Linked("category"), Linked("diagnosis"),
-            List<SessionFormQuestion>("questions"), List<RequiredAttachment>("requiredAttachments"), form.ReviewedAt is not null);
+            List<SessionFormQuestion>("questions"), List<RequiredAttachment>("requiredAttachments"), form.ReviewedAt is not null, ageRanges);
 
         EntryName? Linked(string name) => attributes[name]?.GetValue<string>() is { } id ? linked[Guid.Parse(id)] : null;
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BuildingBlocks.Messaging;
+using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 
 namespace Catalog.Contracts.Offer;
@@ -13,8 +14,11 @@ namespace Catalog.Contracts.Offer;
 public sealed record GetOfferQuery(string Type, IReadOnlyCollection<Guid> DiagnosisIds, Guid? CategoryId) : IQuery<IReadOnlyList<OfferedEntry>>;
 
 /// <param name="IsLinked">Linked to one of the diagnoses or to a category; false when it comes from the standard set only.</param>
+/// <param name="AgeRanges">The Age ranges it is linked to, from the youngest, for the step to narrow the list to the student's.
+/// None: it fits every age. A skill item is never linked to one, its own months are among its attributes.</param>
 public sealed record OfferedEntry(
-    Guid Id, string Code, string NameAr, string NameEn, Guid? ParentId, bool IsReviewed, JsonElement Attributes, bool IsLinked);
+    Guid Id, string Code, string NameAr, string NameEn, Guid? ParentId, bool IsReviewed, JsonElement Attributes, bool IsLinked,
+    IReadOnlyList<LinkedAgeRange> AgeRanges);
 
 /// <summary>The active specializations the diagnoses, their categories and the given category require, each once, by code.
 /// Information only: it limits no choice of people.</summary>

@@ -1,8 +1,10 @@
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
+using Catalog.Application.Features.AgeRanges;
 using Catalog.Application.Features.MedicalLinks;
 using Catalog.Application.Features.StandardSet;
 using Catalog.Contracts;
+using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
 using Catalog.Contracts.StandardSet;
@@ -30,10 +32,11 @@ internal sealed class GetOfferHandler(CatalogDbContext db) : IQueryHandler<GetOf
         Guid[] ids = [.. linked];
         ILookup<string, StandardEntry> entries = await StandardEntries.ReadAsync(db, db.Definitions.AsNoTracking()
             .Where(d => d.Type == query.Type && (ids.Contains(d.Id) || db.StandardSetEntries.Any(e => e.DefinitionId == d.Id))), ct);
+        ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, entries[query.Type].Select(e => e.Id), ct);
         return Result.Success<IReadOnlyList<OfferedEntry>>(
         [
             .. entries[query.Type].Where(e => e.IsEffectivelyActive).OrderByDescending(e => linked.Contains(e.Id))
-                .Select(e => new OfferedEntry(e.Id, e.Code, e.NameAr, e.NameEn, e.ParentId, e.IsReviewed, e.Attributes, linked.Contains(e.Id))),
+                .Select(e => new OfferedEntry(e.Id, e.Code, e.NameAr, e.NameEn, e.ParentId, e.IsReviewed, e.Attributes, linked.Contains(e.Id), [.. ageRanges[e.Id]])),
         ]);
     }
 }

@@ -71,7 +71,7 @@ public sealed class ServiceCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         Guid id = Id(await SendAsync(layla, HttpMethod.Post, Services, Service("GROUP", "Group"), HttpStatusCode.Created));
         JsonElement saved = await GetAsync(layla, $"{Services}/{id}");
         Assert.Equal(["mode", "sessionMinutes", "sessionsPerWeek"], AttributeNames(saved));
-        Assert.Equal(["assistiveTools", "planTypes"], saved.GetProperty("links").EnumerateObject().Select(l => l.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["ageRanges", "assistiveTools", "planTypes"], saved.GetProperty("links").EnumerateObject().Select(l => l.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -172,6 +172,10 @@ public sealed class DefinitionLink
     public Guid TargetId { get; private set; }
     public string TargetType { get; private set; } = string.Empty;
 
+    /// <summary>Given by the database and higher on every new link: the order in which the links of one target were made. A
+    /// link removed and made again comes last.</summary>
+    public long Number { get; private set; }
+
     public static DefinitionLink Create(Guid sourceId, string sourceType, string name, Guid targetId, string targetType) => new()
     {
         SourceId = sourceId,
