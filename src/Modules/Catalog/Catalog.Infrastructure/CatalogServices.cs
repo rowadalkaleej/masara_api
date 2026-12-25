@@ -1,4 +1,5 @@
 using BuildingBlocks.Definitions;
+using Catalog.Contracts;
 using Catalog.Contracts.Services;
 using Catalog.Domain.Services;
 using Catalog.Infrastructure.Persistence;
@@ -6,11 +7,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Infrastructure;
 
-/// <summary>Branch service selections that refer to a definition (FR-DEF-04/07).</summary>
+/// <summary>Branch service selections that refer to a definition (FR-DEF-04/07), and the checklists a skill item is on now.</summary>
 internal sealed class CatalogUsageProvider(CatalogDbContext db) : IDefinitionUsageProvider
 {
     public async Task<IReadOnlyList<UsageCount>> CountAsync(Guid definitionId, string type, CancellationToken ct = default) =>
-        [new("catalog.branch_services", await db.BranchServices.CountAsync(s => s.DefinitionId == definitionId && s.Status != ServiceStatus.Discontinued, ct))];
+    [
+        new("catalog.branch_services", await db.BranchServices.CountAsync(s => s.DefinitionId == definitionId && s.Status != ServiceStatus.Discontinued, ct)),
+        new("catalog.checklist.items", type == CatalogDefinitions.SkillItem ? await db.CurrentChecklistVersionsWith(definitionId).CountAsync(ct) : 0),
+    ];
 }
 
 internal sealed class BranchServiceDirectory(CatalogDbContext db) : IBranchServiceDirectory

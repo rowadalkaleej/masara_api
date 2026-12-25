@@ -775,13 +775,18 @@ internal sealed partial class StructureService(
 /// <summary>Reads shared with the directory source, which must not depend on the directory itself.</summary>
 internal static class StructureReads
 {
-    /// <summary>Summaries of any Education definitions among <paramref name="ids"/>, with effective status.</summary>
+    /// <summary>Summaries of any Education definitions among <paramref name="ids"/>, with effective status. The stages of the
+    /// grades come in the same query.</summary>
     public static async Task<IReadOnlyList<DefinitionSummary>> SummariesAsync(EducationDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct)
     {
         Guid[] wanted = [.. ids];
-        List<EducationDefinition> rows = await db.Structure.AsNoTracking().Where(d => wanted.Contains(d.Id)).ToListAsync(ct);
-        IReadOnlyDictionary<Guid, bool> effective = await EffectiveAsync(db, rows, ct);
-        return [.. rows.Select(r => StructureService.Summary(r, effective[r.Id]))];
+        List<EducationDefinition> rows = await db.Structure.AsNoTracking()
+            .Where(d => wanted.Contains(d.Id) || db.Grades.Any(g => wanted.Contains(g.Id) && g.StageId == d.Id)).ToListAsync(ct);
+        HashSet<Guid> inactiveStages = [.. rows.OfType<Stage>().Where(s => !s.IsActive).Select(s => s.Id)];
+        return
+        [
+            .. rows.Where(r => wanted.Contains(r.Id)).Select(r => StructureService.Summary(r, !(r is Grade g && inactiveStages.Contains(g.StageId)))),
+        ];
     }
 
     /// <summary>Effective status (FR-DEF-03): a grade is inactive when its stage is.</summary>
@@ -802,4 +807,10 @@ internal sealed class EducationDefinitionSource(EducationDbContext db) : IDefini
 
     public Task<IReadOnlyList<DefinitionSummary>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
         StructureReads.SummariesAsync(db, ids, ct);
+
+    public async Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default)
+    {
+        Guid[] ids = await db.Structure.Where(d => d.Code == code).Select(d => d.Id).ToArrayAsync(ct);
+        return (await GetManyAsync(ids, ct)).SingleOrDefault(d => d.Type == type);
+    }
 }

@@ -54,7 +54,7 @@ internal sealed class ListBranchSettingsHandler(ConfigurationDbContext db, Setti
     }
 }
 
-/// <summary>The web shell's language, time zone and date settings for the caller's active scope. Only the
+/// <summary>The settings the web shell follows, for the caller's active scope. Only the
 /// allow-listed <see cref="ConfigurationSettings.ShellKeys"/>, so no other setting can be read through it.</summary>
 internal sealed class GetEffectiveSettingsHandler(ISettingsReader settings, IScopeContext scope)
     : IQueryHandler<GetEffectiveSettingsQuery, IReadOnlyDictionary<string, JsonElement>>

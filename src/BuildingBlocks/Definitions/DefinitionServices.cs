@@ -13,6 +13,9 @@ public interface IDefinitionDirectory
 
     async Task<DefinitionSummary?> GetAsync(Guid id, CancellationToken ct = default) =>
         await GetManyAsync([id], ct) is [var first, ..] ? first : null;
+
+    /// <summary>The definition of <paramref name="type"/> with this code, for a seed that names one of another module.</summary>
+    Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default);
 }
 
 /// <summary>One module's definitions, for <see cref="IDefinitionDirectory"/>.</summary>
@@ -22,6 +25,8 @@ public interface IDefinitionSource
     string Module { get; }
 
     Task<IReadOnlyList<DefinitionSummary>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default);
 }
 
 internal sealed class CompositeDefinitionDirectory(IEnumerable<IDefinitionSource> sources) : IDefinitionDirectory
@@ -48,6 +53,11 @@ internal sealed class CompositeDefinitionDirectory(IEnumerable<IDefinitionSource
 
         return found;
     }
+
+    public async Task<DefinitionSummary?> FindAsync(string type, string code, CancellationToken ct = default) =>
+        sources.FirstOrDefault(s => type.StartsWith($"{s.Module}.", StringComparison.Ordinal)) is { } source
+            ? await source.FindAsync(type, code, ct)
+            : null;
 }
 
 /// <summary>
@@ -68,7 +78,25 @@ public interface IDefinitionRule
     /// <summary>The type key the rule applies to.</summary>
     string Type { get; }
 
+    /// <summary>Whether the definition may be saved like this. It may complete the attributes of the definition itself, and
+    /// changes nothing else: another check can still refuse the change.</summary>
     Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default);
+
+    /// <summary>What the change brings with it elsewhere (a neighbour that moves along). Called once every check has passed,
+    /// and saved with the definition.</summary>
+    Task ApplyAsync(DefinitionRuleContext context, CancellationToken ct = default) => Task.CompletedTask;
+
+    /// <summary>Whether the definition may be activated or deactivated, asked only when its state would change. Null: it
+    /// may.</summary>
+    Task<Error?> CheckStatusAsync(ReferenceDefinition definition, bool active, CancellationToken ct = default) => Task.FromResult<Error?>(null);
+}
+
+/// <summary>What is missing on a saved definition without stopping it from being used: a link it should have. Returned with
+/// the definition, after every save and on every read.</summary>
+public interface IDefinitionWarnings
+{
+    /// <summary>The names of the gaps the screens translate. Empty for a type the module has no warning for.</summary>
+    Task<IReadOnlyList<string>> FindAsync(Guid definitionId, string type, CancellationToken ct = default);
 }
 
 /// <summary>What a rule sees. <see cref="Existing"/> is null on create. <see cref="Links"/> holds the link sets after

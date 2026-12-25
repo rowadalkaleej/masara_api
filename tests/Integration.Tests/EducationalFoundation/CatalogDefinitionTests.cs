@@ -20,17 +20,24 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
 
     internal static Guid Id(JsonElement e) => e.GetProperty("id").GetGuid();
 
+    /// <summary>Layla, the only one who edits the domains.</summary>
+    private async Task<HttpClient> HeadSupervisorAsync()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await CreateUserAsync(ahmed, "layla", "special_education_supervisor");
+        return await SignInNewUserAsync("layla");
+    }
     [Fact]
     public async Task DomainsCategoriesAndSkills_FormATree_WithRevisionsReviewAndUsage()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        JsonElement domain = await CreateAsync(ahmed, "domains", new { code = "comm", nameAr = "التواصل", nameEn = "Communication" });
+        using HttpClient layla = await HeadSupervisorAsync();
+        JsonElement domain = await CreateAsync(layla, "domains", new { code = "comm", nameAr = "التواصل", nameEn = "Communication" });
         Assert.Equal("COMM", domain.GetProperty("code").GetString());
-        JsonElement category = await CreateAsync(ahmed, "skill-categories", new { code = "EXP", nameAr = "اللغة التعبيرية", nameEn = "Expressive language", parentId = Id(domain) });
-        JsonElement sub = await CreateAsync(ahmed, "skill-categories", new { code = "EXP-REQ", nameAr = "الطلب", nameEn = "Requesting", parentId = Id(category) });
-        JsonElement level = await CreateAsync(ahmed, "developmental-levels", new { code = "L1", nameAr = "المستوى الأول", nameEn = "Level 1", parentId = Id(domain) });
+        JsonElement category = await CreateAsync(layla, "skill-categories", new { code = "EXP", nameAr = "اللغة التعبيرية", nameEn = "Expressive language", parentId = Id(domain) });
+        JsonElement sub = await CreateAsync(layla, "skill-categories", new { code = "EXP-REQ", nameAr = "الطلب", nameEn = "Requesting", parentId = Id(category) });
+        JsonElement level = await CreateAsync(layla, "developmental-levels", new { code = "L1", nameAr = "المستوى الأول", nameEn = "Level 1", parentId = Id(domain) });
 
-        JsonElement skill = await CreateAsync(ahmed, "skills", new
+        JsonElement skill = await CreateAsync(layla, "skills", new
         {
             code = "REQ-01", nameAr = "يطلب شيئاً مرغوباً", nameEn = "Requests a preferred item", parentId = Id(sub),
             attributes = new
@@ -46,10 +53,10 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
         Assert.Equal(Id(domain), skill.GetProperty("ancestors")[0].GetProperty("id").GetGuid());
 
         // Review, then a content change clears it and makes revision 2 (D3, D8).
-        HttpResponseMessage reviewed = await ahmed.PostAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/review"), null);
+        HttpResponseMessage reviewed = await layla.PostAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/review"), null);
         Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
         Assert.NotNull((await reviewed.ReadAsync<JsonElement>()).GetProperty("reviewedAt").GetString());
-        HttpResponseMessage updated = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/skills/{Id(skill)}"), new
+        HttpResponseMessage updated = await layla.PutAsJsonAsync(TestApi.Url($"{Api}/skills/{Id(skill)}"), new
         {
             nameAr = "يطلب شيئاً مرغوباً", nameEn = "Requests a preferred item", parentId = Id(sub), changeNote = "9 of 10",
             attributes = new { observableBehavior = new { en = "Asks with a word or a sign" }, developmentalLevel = Id(level).ToString(), mastery = new { text = new { en = "9 of 10" } } },
@@ -57,50 +64,50 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
         JsonElement revised = await updated.ReadAsync<JsonElement>();
         Assert.Equal(2, revised.GetProperty("revision").GetInt32());
         Assert.Equal(JsonValueKind.Null, revised.GetProperty("reviewedAt").ValueKind);
-        JsonElement revisions = await (await ahmed.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/revisions"))).ReadAsync<JsonElement>();
+        JsonElement revisions = await (await layla.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/revisions"))).ReadAsync<JsonElement>();
         Assert.Equal(2, revisions.GetArrayLength());
-        Assert.Equal("4 of 5 opportunities", (await (await ahmed.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/revisions/1"))).ReadAsync<JsonElement>())
+        Assert.Equal("4 of 5 opportunities", (await (await layla.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/revisions/1"))).ReadAsync<JsonElement>())
             .GetProperty("content").GetProperty("attributes").GetProperty("mastery").GetProperty("text").GetProperty("en").GetString());
 
         // The code is immutable (D2).
-        HttpResponseMessage recode = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/domains/{Id(domain)}"), new { code = "OTHER", nameAr = "التواصل", nameEn = "Communication" });
+        HttpResponseMessage recode = await layla.PutAsJsonAsync(TestApi.Url($"{Api}/domains/{Id(domain)}"), new { code = "OTHER", nameAr = "التواصل", nameEn = "Communication" });
         Assert.Equal(HttpStatusCode.BadRequest, recode.StatusCode);
 
         // Used definitions cannot be deleted (D7); usage says why.
-        HttpResponseMessage delete = await ahmed.DeleteAsync(TestApi.Url($"{Api}/developmental-levels/{Id(level)}"));
+        HttpResponseMessage delete = await layla.DeleteAsync(TestApi.Url($"{Api}/developmental-levels/{Id(level)}"));
         Assert.Equal(HttpStatusCode.Conflict, delete.StatusCode);
         Assert.Equal("catalog.developmental_levels.in_use", await delete.CodeAsync());
-        JsonElement usage = await (await ahmed.GetAsync(TestApi.Url($"{Api}/domains/{Id(domain)}/usage"))).ReadAsync<JsonElement>();
+        JsonElement usage = await (await layla.GetAsync(TestApi.Url($"{Api}/domains/{Id(domain)}/usage"))).ReadAsync<JsonElement>();
         Assert.Contains(usage.EnumerateArray(), u => u.GetProperty("kind").GetString() == "catalog.skill_category");
 
         // Deactivating the domain makes the skill effectively inactive (FR-DEF-03): pickers stop offering it.
-        Assert.Equal(HttpStatusCode.OK, (await ahmed.PostAsync(TestApi.Url($"{Api}/domains/{Id(domain)}/deactivate"), null)).StatusCode);
-        JsonElement picker = await (await ahmed.GetAsync(TestApi.Url($"{Api}/skills/lookup"))).ReadAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.OK, (await layla.PostAsync(TestApi.Url($"{Api}/domains/{Id(domain)}/deactivate"), null)).StatusCode);
+        JsonElement picker = await (await layla.GetAsync(TestApi.Url($"{Api}/skills/lookup"))).ReadAsync<JsonElement>();
         Assert.Equal(0, picker.GetArrayLength());
-        JsonElement still = await (await ahmed.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}"))).ReadAsync<JsonElement>();
+        JsonElement still = await (await layla.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}"))).ReadAsync<JsonElement>();
         Assert.True(still.GetProperty("isActive").GetBoolean());
         Assert.False(still.GetProperty("isEffectivelyActive").GetBoolean());
 
         // A new category under an inactive domain is refused.
-        HttpResponseMessage underInactive = await ahmed.PostAsJsonAsync(TestApi.Url($"{Api}/skill-categories"), new { code = "X1", nameAr = "س", nameEn = "X", parentId = Id(domain) });
+        HttpResponseMessage underInactive = await layla.PostAsJsonAsync(TestApi.Url($"{Api}/skill-categories"), new { code = "X1", nameAr = "س", nameEn = "X", parentId = Id(domain) });
         Assert.Equal(HttpStatusCode.BadRequest, underInactive.StatusCode);
     }
 
     [Fact]
     public async Task Prerequisites_NeverFormACycle()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid domain = Id(await CreateAsync(ahmed, "domains", new { code = "MOT", nameAr = "الحركة", nameEn = "Motor" }));
-        Guid category = Id(await CreateAsync(ahmed, "skill-categories", new { code = "FINE", nameAr = "الدقيقة", nameEn = "Fine motor", parentId = domain }));
+        using HttpClient layla = await HeadSupervisorAsync();
+        Guid domain = Id(await CreateAsync(layla, "domains", new { code = "MOT", nameAr = "الحركة", nameEn = "Motor" }));
+        Guid category = Id(await CreateAsync(layla, "skill-categories", new { code = "FINE", nameAr = "الدقيقة", nameEn = "Fine motor", parentId = domain }));
         object Skill(string code, params Guid[] prerequisites) => new
         {
             code, nameAr = $"مهارة {code}", nameEn = $"Skill {code}", parentId = category,
             attributes = new { observableBehavior = new { en = "Does it" } },
             links = new { prerequisites },
         };
-        Guid a = Id(await CreateAsync(ahmed, "skills", Skill("A1")));
-        Guid b = Id(await CreateAsync(ahmed, "skills", Skill("B1", a)));
-        HttpResponseMessage cycle = await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/skills/{a}"), Skill("A1", b));
+        Guid a = Id(await CreateAsync(layla, "skills", Skill("A1")));
+        Guid b = Id(await CreateAsync(layla, "skills", Skill("B1", a)));
+        HttpResponseMessage cycle = await layla.PutAsJsonAsync(TestApi.Url($"{Api}/skills/{a}"), Skill("A1", b));
         Assert.Equal(HttpStatusCode.BadRequest, cycle.StatusCode);
         Assert.Contains("catalog.skills.prerequisite_cycle", await cycle.Content.ReadAsStringAsync());
     }
@@ -140,24 +147,25 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
     }
 
     [Fact]
-    public async Task PlanTypeInterventionLinks_AreOneRelation_EditableFromBothSides()
+    public async Task PlanTypeServiceLinks_AreOneRelation_EditableFromBothSides()
     {
         using HttpClient ahmed = await AhmedAsync();
-        JsonElement intervention = await CreateAsync(ahmed, "intervention-types",
-            new { code = "SPEECH", nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { deliveryMethod = "Both" } });
+        using HttpClient layla = await HeadSupervisorAsync();
+        JsonElement service = await CreateAsync(layla, "services",
+            new { code = "SPEECH", nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 } });
         JsonElement plan = await CreateAsync(ahmed, "plan-types", new
         {
             code = "IEP", nameAr = "الخطة الفردية", nameEn = "IEP", attributes = new { role = "Overarching" },
-            links = new { interventions = new[] { Id(intervention) } },
+            links = new { interventions = new[] { Id(service) } },
         });
 
-        JsonElement seen = await (await ahmed.GetAsync(TestApi.Url($"{Api}/intervention-types/{Id(intervention)}"))).ReadAsync<JsonElement>();
+        JsonElement seen = await (await ahmed.GetAsync(TestApi.Url($"{Api}/services/{Id(service)}"))).ReadAsync<JsonElement>();
         Assert.Equal(Id(plan), seen.GetProperty("links").GetProperty("planTypes")[0].GetProperty("id").GetGuid());
 
-        // Removing it from the intervention's side removes it from the plan type.
-        await ahmed.PutAsJsonAsync(TestApi.Url($"{Api}/intervention-types/{Id(intervention)}"), new
+        // Removing it from the service's side removes it from the plan type.
+        await layla.PutAsJsonAsync(TestApi.Url($"{Api}/services/{Id(service)}"), new
         {
-            nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { deliveryMethod = "Both" }, links = new { planTypes = Array.Empty<Guid>() },
+            nameAr = "علاج النطق", nameEn = "Speech therapy", attributes = new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 }, links = new { planTypes = Array.Empty<Guid>() },
         });
         JsonElement after = await (await ahmed.GetAsync(TestApi.Url($"{Api}/plan-types/{Id(plan)}"))).ReadAsync<JsonElement>();
         Assert.Equal(0, after.GetProperty("links").GetProperty("interventions").GetArrayLength());
@@ -166,8 +174,8 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
     [Fact]
     public async Task BranchUsers_ReadButNeverWriteGlobalDefinitions()
     {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid domain = Id(await CreateAsync(ahmed, "domains", new { code = "SOC", nameAr = "الاجتماعي", nameEn = "Social" }));
+        using HttpClient layla = await HeadSupervisorAsync();
+        Guid domain = Id(await CreateAsync(layla, "domains", new { code = "SOC", nameAr = "الاجتماعي", nameEn = "Social" }));
         using HttpClient sara = await SaraAsync();
         Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Api}/domains"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await sara.PostAsJsonAsync(TestApi.Url($"{Api}/domains"), new { code = "X2", nameAr = "س", nameEn = "X" })).StatusCode);

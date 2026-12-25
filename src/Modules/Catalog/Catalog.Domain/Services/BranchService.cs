@@ -6,7 +6,7 @@ internal enum ServiceKind
 {
     AssessmentType = 0,
     PlanType = 1,
-    InterventionType = 2,
+    Service = 2,
     Specialization = 3,
     AssistiveToolCategory = 4,
     AssistiveTool = 5,
@@ -56,10 +56,4 @@ internal sealed class BranchService : IAuditable
         UpdatedAt = now;
         UpdatedBy = by;
     }
-}
-
-internal static class CatalogErrors
-{
-    public static readonly Error ServiceDefinitionInvalid = Error.BadRequest("catalog.branch_services.definition_invalid", "The definition does not exist or is not of that kind.");
-    public static readonly Error ServiceDefinitionInactive = Error.BadRequest("catalog.branch_services.definition_inactive", "Only active definitions can be selected.");
 }

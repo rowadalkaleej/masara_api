@@ -33,6 +33,29 @@ public abstract class LookupDefinitionsHandler<TModule, TContext>(DefinitionEngi
         engine.LookupAsync(new(query.Type, query.Search, query.ParentId, query.AncestorId, query.IncludeInactive, query.Ids, query.Limit), ct);
 }
 
+/// <summary>Bounds the ids for every module, wherever it stores its definitions.</summary>
+public abstract class NameDefinitionsHandler<TModule> : IQueryHandler<NameDefinitionsQuery<TModule>, IReadOnlyList<DefinitionSummary>>
+{
+    private const int MaxIds = 100;
+
+    public async Task<Result<IReadOnlyList<DefinitionSummary>>> HandleAsync(NameDefinitionsQuery<TModule> query, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. query.Ids.Distinct()];
+        return ids.Length > MaxIds
+            ? new ValidationError([new FieldError("ids", "validation.invalid", $"A list of at most {MaxIds}.")])
+            : Result.Success(ids.Length == 0 ? [] : await FindAsync(ids, ct));
+    }
+
+    /// <summary>In one query.</summary>
+    protected abstract Task<IReadOnlyList<DefinitionSummary>> FindAsync(Guid[] ids, CancellationToken ct);
+}
+
+public abstract class NameDefinitionsHandler<TModule, TContext>(DefinitionEngine<TModule, TContext> engine) : NameDefinitionsHandler<TModule>
+    where TContext : DbContext
+{
+    protected override Task<IReadOnlyList<DefinitionSummary>> FindAsync(Guid[] ids, CancellationToken ct) => engine.NameAsync(ids, ct);
+}
+
 public abstract class DefinitionUsageHandler<TModule, TContext>(DefinitionEngine<TModule, TContext> engine)
     : IQueryHandler<DefinitionUsageQuery<TModule>, IReadOnlyList<UsageCount>>
     where TContext : DbContext

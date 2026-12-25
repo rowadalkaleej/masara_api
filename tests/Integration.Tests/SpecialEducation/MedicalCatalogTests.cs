@@ -137,8 +137,9 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
         string[] segments =
         [
             "medical-categories", "medical-diagnoses", "support-levels", "specializations", "domains", "skill-categories", "developmental-levels",
-            "evaluation-scales", "measurement-methods", "skills", "assessment-types", "plan-types", "intervention-types", "teaching-strategies",
+            "evaluation-scales", "measurement-methods", "skills", "assessment-types", "plan-types", "services", "teaching-strategies",
             "assistive-tool-categories", "assistive-tools",
+            "disciplines", "skill-areas", "skill-items", "rating-meanings", "accommodations", "tools",
         ];
         string[] reads =
         [
@@ -307,14 +308,26 @@ public sealed class MedicalCatalogTests(ApiFactory factory) : AcceptanceBase(fac
             Assert.NotEmpty(ofCategory[Id(c)]);
         }
 
-        // A diagnosis lists its category's specializations again, so its own list is the full one.
+        // A diagnosis has its category's specializations by inheritance, and holds only what it adds: taken from the
+        // category, one is gone from the diagnosis too.
         foreach (JsonElement d in diagnoses)
         {
             JsonElement details = await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/{Id(d)}", null, HttpStatusCode.OK);
-            Assert.Empty(ofCategory[d.GetProperty("parentId").GetGuid()].Except(Specializations(details)));
+            string[] inherited = ofCategory[d.GetProperty("parentId").GetGuid()];
+            Assert.Empty(inherited.Intersect(Specializations(details)));
+            JsonElement page = await SendAsync(layla, HttpMethod.Get, $"{Diagnoses}/{Id(d)}/links", null, HttpStatusCode.OK);
+            JsonElement[] required = [.. page.GetProperty("kinds").EnumerateArray()
+                .Single(k => k.GetProperty("segment").GetString() == "specializations").GetProperty("entries").EnumerateArray()];
+            Assert.Equal(inherited, Codes(required.Where(r => r.GetProperty("isInherited").GetBoolean())));
+            if (d.GetProperty("code").GetString() == "CP")
+            {
+                Assert.Equal(["OT", "PT"], inherited);
+                Assert.Equal(["SET", "SLP"], Specializations(details));
+            }
+
             if (d.GetProperty("code").GetString() == "ASD")
             {
-                Assert.Equal(["AUT", "BEH", "OT", "PSY", "SET", "SLP"], Specializations(details));
+                Assert.Equal(["AUT", "BEH", "OT", "PSY", "SET", "SLP"], Codes(required));
                 Assert.Equal("اضطراب طيف التوحد", details.GetProperty("nameAr").GetString());
                 JsonElement attributes = details.GetProperty("attributes");
                 Assert.Equal("F84.0, F84.1, F84.5, F84.9", attributes.GetProperty("icd10").GetString());

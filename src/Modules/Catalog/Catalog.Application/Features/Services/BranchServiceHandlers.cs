@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
 using Catalog.Contracts;
 using Catalog.Contracts.Services;
+using Catalog.Domain;
 using Catalog.Domain.Services;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -111,7 +112,7 @@ internal static class BranchServices
     {
         ServiceKind.AssessmentType => CatalogDefinitions.AssessmentType,
         ServiceKind.PlanType => CatalogDefinitions.PlanType,
-        ServiceKind.InterventionType => CatalogDefinitions.InterventionType,
+        ServiceKind.Service => CatalogDefinitions.Service,
         ServiceKind.Specialization => CatalogDefinitions.Specialization,
         ServiceKind.AssistiveToolCategory => CatalogDefinitions.AssistiveToolCategory,
         _ => CatalogDefinitions.AssistiveTool,

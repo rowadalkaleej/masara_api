@@ -44,12 +44,12 @@ public sealed class StarterSeedTests(ApiFactory factory) : AcceptanceBase(factor
         Assert.Equal(8, skillsAfter.GetProperty("totalCount").GetInt32());
     }
 
-    internal static async Task SeedStarterAsync(ApiFactory factory)
+    internal static async Task SeedStarterAsync(ApiFactory factory, bool education = true)
     {
         IConfiguration enabled = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Seed:CatalogStarter"] = "true",
-            ["Seed:EducationStarter"] = "true",
+            ["Seed:EducationStarter"] = education ? "true" : "false",
         }).Build();
         IReadOnlyList<IModule> modules = ModuleDiscovery.DiscoverModules(
             [Assembly.Load("Catalog.Infrastructure"), Assembly.Load("Education.Infrastructure")]);

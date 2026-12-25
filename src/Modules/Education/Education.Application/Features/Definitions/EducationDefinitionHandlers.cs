@@ -2,6 +2,7 @@ using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using Education.Contracts;
+using Education.Infrastructure.Persistence;
 using Education.Infrastructure.Structure;
 using SharedKernel;
 
@@ -25,6 +26,11 @@ internal sealed class LookupEducationDefinitions(StructureService s) : IQueryHan
 {
     public Task<Result<IReadOnlyList<DefinitionSummary>>> HandleAsync(LookupDefinitionsQuery<EducationDefinitions> query, CancellationToken ct = default) =>
         s.LookupAsync(query.Type, query.Search, query.ParentId, query.AncestorId, query.IncludeInactive, query.Ids, query.Limit, ct);
+}
+
+internal sealed class NameEducationDefinitions(EducationDbContext db) : NameDefinitionsHandler<EducationDefinitions>
+{
+    protected override Task<IReadOnlyList<DefinitionSummary>> FindAsync(Guid[] ids, CancellationToken ct) => StructureReads.SummariesAsync(db, ids, ct);
 }
 
 internal sealed class EducationDefinitionUsage(StructureService s) : IQueryHandler<DefinitionUsageQuery<EducationDefinitions>, IReadOnlyList<UsageCount>>
