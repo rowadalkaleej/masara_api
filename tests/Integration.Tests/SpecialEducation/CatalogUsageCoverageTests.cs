@@ -37,6 +37,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["diagnosis.medical_diagnoses.DiagnosisId"] = ["CategoryId"],
         ["diagnosis.medical_diagnoses.CategoryId"] = ["DiagnosisId"],
         ["diagnosis.sections.DisciplineId"] = [],
+        ["diagnosis.section_checklists.ChecklistId"] = [],
         ["diagnosis.section_items.SkillItemId"] = ["SkillAreaId"],
         ["diagnosis.section_items.SkillAreaId"] = ["SkillItemId"],
         ["diagnosis.section_tool_results.ToolId"] = [],
@@ -51,6 +52,8 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "catalog.definitions.Links", "education.groups.Domains", "education.programs.Links",
         // What a version was at the time, for the history. Its items are counted.
         "catalog.checklist_versions.Content",
+        // The checklist of an item is on its section too, where it is counted.
+        "diagnosis.section_items.ChecklistId",
         // No entries of the catalog.
         "diagnosis.section_tool_results.Scores",
         "configuration.setting_changes.NewValue", "configuration.setting_changes.OldValue", "configuration.setting_values.Value",
