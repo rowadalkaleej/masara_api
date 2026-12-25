@@ -31,6 +31,7 @@ internal sealed class CatalogModule : IModule
         services.AddModuleIntegrationEvents<CatalogDbContext>(application);
         services.AddScoped<IDefinitionUsageProvider, CatalogUsageProvider>();
         services.AddScoped<Contracts.Services.IBranchServiceDirectory, BranchServiceDirectory>();
+        services.AddScoped<Contracts.MedicalDiagnoses.IMedicalDiagnosisDirectory, MedicalDiagnosisDirectory>();
 
         return services;
     }

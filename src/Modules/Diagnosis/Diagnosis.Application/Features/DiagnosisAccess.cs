@@ -1,18 +1,58 @@
 using BuildingBlocks;
 using BuildingBlocks.Scope;
 using Diagnosis.Contracts;
+using Identity.Contracts.Users;
 using Students.Contracts;
 
 namespace Diagnosis.Application.Features;
+
+/// <summary>What the caller may do with the diagnosis of one student.</summary>
+internal enum StudentAccess
+{
+    /// <summary>The student does not exist for them (404).</summary>
+    None,
+
+    /// <summary>They read it; a change is refused (403).</summary>
+    Read,
+
+    Change,
+}
 
 /// <summary>
 /// The one place for the Diagnosis access rules. A Supervisor acts on the students of their branches, a Head Supervisor
 /// on every student; both by the student's branch now. Outside that a record does not exist for the caller (404).
 /// </summary>
 internal sealed class DiagnosisAccess(
-    IStudentDirectory students, ISpecialEducationSupervision supervision, IScopeContext scope, ICurrentUser currentUser)
+    IStudentDirectory students, ISpecialEducationSupervision supervision, IUserDirectory users, IScopeContext scope, ICurrentUser currentUser)
 {
     public Guid UserId => currentUser.UserId ?? Guid.Empty;
+
+    /// <summary>
+    /// The medical diagnoses and the student-level facts. The Supervisors change them. The Branch Managers and Academic
+    /// Coordinators of the student's branch read them, and the Organization Administrators those of every branch. It goes by
+    /// the staff roles held, as in Conversations, never by a permission: so the Platform Administrator, and a guardian who
+    /// is also staff elsewhere, get nothing from what their other roles allow.
+    /// </summary>
+    public async Task<StudentAccess> ToStudentAsync(Guid studentId, CancellationToken ct)
+    {
+        if (await SupervisesAsync(studentId, ct))
+        {
+            return StudentAccess.Change;
+        }
+
+        if ((await students.GetAsync([studentId], ct)).SingleOrDefault() is not { } student)
+        {
+            return StudentAccess.None;
+        }
+
+        // The Organization Administrators read a deactivated branch too; for its own readers it is out of reach.
+        bool readsAll = (await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId);
+        return readsAll || await ReadsBranchAsync(student.BranchId, ct) ? StudentAccess.Read : StudentAccess.None;
+    }
+
+    private async Task<bool> ReadsBranchAsync(Guid branchId, CancellationToken ct) =>
+        await scope.CanAccessBranchAsync(branchId, StudentsPermissions.StudentsView, ct)
+            && (await users.GetManagersAndCoordinatorsOfBranchAsync(branchId, ct)).Contains(UserId);
 
     /// <summary>The student, when the caller may send a referral for them; whether they can open the student's file
     /// does not matter.</summary>
