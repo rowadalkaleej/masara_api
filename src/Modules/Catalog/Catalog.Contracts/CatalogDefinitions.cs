@@ -267,20 +267,21 @@ public sealed class CatalogDefinitions
             ],
             FilterAttributes = [A.Type, A.Discipline],
         },
-        // Always active: the 0 to 10 scale has no missing part.
+        // Always active and never deleted: the 0 to 10 scale has no missing part.
         SpecialEducation(RatingMeaning, "rating-meanings") with
         {
-            HasStatusRoutes = false,
+            HasStatusRoutes = false, HasDeleteRoute = false,
             Attributes = [AttributeSpec.Whole(A.From, LowestRating, HighestRating), AttributeSpec.Whole(A.To, LowestRating, HighestRating)],
         },
-        // The defaults pre-fill the service in an IEP. "Group" only says that it can be given to a group.
+        // The defaults pre-fill the service in an IEP. A support service given without sessions has none. "Group" only says
+        // that it can be given to a group.
         SpecialEducation(Service, "services") with
         {
             Attributes =
             [
                 AttributeSpec.OneOf("mode", ServiceModes, required: true),
-                AttributeSpec.Whole("sessionMinutes", 5, 240, required: true),
-                AttributeSpec.Whole("sessionsPerWeek", 1, MaxSessionsPerWeek, required: true),
+                AttributeSpec.Whole("sessionMinutes", 5, 240),
+                AttributeSpec.Whole("sessionsPerWeek", 1, MaxSessionsPerWeek),
             ],
             // The same rows as the "interventions" of a plan type and the "interventionTypes" of an assistive tool.
             Links =
@@ -343,11 +344,9 @@ public sealed class CatalogDefinitions
             Links = [ToAgeRanges],
             FilterAttributes = [A.Discipline, A.Category, A.Diagnosis],
         },
-        // From the first month up to the end, which is the first month of the next range when the two touch. The only kind
-        // that is deleted: a range nobody used is a slip on the ruler.
+        // From the first month up to the end, which is the first month of the next range when the two touch.
         SpecialEducation(AgeRange, "age-ranges") with
         {
-            HasDeleteRoute = true,
             Attributes =
             [
                 AttributeSpec.Whole(A.StartMonths, 0, MaxAgeMonths, required: true),
@@ -411,13 +410,17 @@ public sealed class CatalogDefinitions
     private const int ReferenceCodesMaxLength = 200;
 
     /// <summary>An entry kind of the special education catalog. Every kind made here has the same life: a maintainer
-    /// deactivates and reactivates an entry, never deletes it, and marks a seeded or loaded one reviewed.</summary>
+    /// deactivates and reactivates an entry, deletes one that nothing uses, and marks a seeded or loaded one reviewed.</summary>
     private static DefinitionTypeSpec SpecialEducation(string key, string segment) =>
         new(key, segment, CatalogPermissions.View, CatalogPermissions.SpecialEducationManage)
         {
-            ReviewPermission = CatalogPermissions.SpecialEducationManage, ReviewsImportsOnly = true, HasDeleteRoute = false,
+            ReviewPermission = CatalogPermissions.SpecialEducationManage, ReviewsImportsOnly = true,
         };
 
+    /// <summary>A list that administrators maintain too. Only the Head Supervisor deletes from it.</summary>
     private static DefinitionTypeSpec Spec(string key, string segment, string manage) =>
-        new(key, segment, CatalogPermissions.View, manage) { ReviewPermission = CatalogPermissions.DefinitionsReview };
+        new(key, segment, CatalogPermissions.View, manage)
+        {
+            ReviewPermission = CatalogPermissions.DefinitionsReview, DeletePermission = CatalogPermissions.SpecialEducationManage,
+        };
 }

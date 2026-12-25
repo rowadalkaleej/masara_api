@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace BuildingBlocks.Definitions;
@@ -61,13 +62,16 @@ public sealed class DefinitionBatch(DefinitionOrigin origin)
         }
     }
 
-    /// <summary>The directory, asked once for each definition.</summary>
-    internal sealed class Directory(DefinitionBatch batch, IDefinitionDirectory inner) : IDefinitionDirectory
+    /// <summary>The directory, asked once for each definition. What it finds in <paramref name="db"/> is not deleted before
+    /// the batch is saved.</summary>
+    internal sealed class Directory(DefinitionBatch batch, IDefinitionDirectory inner, DbContext db) : IDefinitionDirectory
     {
         public async Task<IReadOnlyList<DefinitionSummary>> GetManyAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
         {
             Guid[] wanted = [.. ids.Distinct()];
-            foreach (DefinitionSummary found in await inner.GetManyAsync(wanted.Where(id => !batch.Known.ContainsKey(id)), ct))
+            Guid[] unknown = [.. wanted.Where(id => !batch.Known.ContainsKey(id))];
+            await db.KeepDefinitionsAsync(unknown, ct);
+            foreach (DefinitionSummary found in await inner.GetManyAsync(unknown, ct))
             {
                 batch.Known[found.Id] = found;
             }

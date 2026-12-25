@@ -30,6 +30,10 @@ public sealed record SeedDefinition(string Type, string Code, string NameAr, str
     public JsonObject? Attributes { get; init; }
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? Links { get; init; }
 
+    /// <summary>It is not created when none of the definitions its <see cref="Links"/> name exists: without them it is of no
+    /// use.</summary>
+    public bool RequiresLinks { get; init; }
+
     /// <summary>False creates it inactive. Read by <see cref="DefinitionSeeder"/> only.</summary>
     public bool IsActive { get; init; } = true;
 }
@@ -64,6 +68,11 @@ public static class DefinitionSeeder
             DefinitionTypeSpec spec = registry.Get(item.Type);
             Guid? parentId = item.Parent is { } p && ids.TryGetValue((item.ParentType ?? item.Type, p), out Guid pid) ? pid : null;
             if (item.Parent is not null && parentId is null)
+            {
+                continue;
+            }
+
+            if (item.RequiresLinks && item.Links?.Any(l => l.Value.Any(code => ids.ContainsKey((spec.Link(l.Key)!.TargetType, code)))) != true)
             {
                 continue;
             }

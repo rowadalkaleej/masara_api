@@ -61,6 +61,7 @@ internal sealed class SetBranchServiceHandler(CatalogDbContext db, IDefinitionDi
             return new ValidationError(errors);
         }
 
+        await db.KeepDefinitionsAsync([input.DefinitionId], ct);
         DefinitionSummary? definition = await directory.GetAsync(input.DefinitionId, ct);
         if (definition is null || definition.Type != BranchServices.TypeOf(kind))
         {

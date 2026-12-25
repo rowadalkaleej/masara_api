@@ -233,6 +233,133 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Logout_WithAnExpiredAccessToken_EndsTheSessionOfTheCookie()
+    {
+        using HttpClient client = factory.CreateClient();
+        factory.Clock.Advance(TimeSpan.FromMinutes(-20));
+        HttpResponseMessage login = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        AuthBody body = (await login.Content.ReadFromJsonAsync<AuthBody>())!;
+        factory.Clock.Advance(TimeSpan.FromMinutes(20));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri(Me, UriKind.Relative))).StatusCode);
+
+        HttpResponseMessage logout = await LogoutAsync(client, RefreshCookieOf(login));
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        Assert.Contains(logout.Headers.GetValues("Set-Cookie"), c => c.StartsWith("masara_refresh=;", StringComparison.Ordinal));
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(login))));
+        EventRow signedOut = Assert.Single(await EventsAsync(), e => e.Type == "LoggedOut");
+        Assert.Equal(body.User.Id, signedOut.ActorUserId);
+        Assert.Equal(body.User.Id, signedOut.TargetUserId);
+    }
+
+    [Fact]
+    public async Task Logout_WithTheCookieJustRotatedOut_EndsTheSession()
+    {
+        using HttpClient client = factory.CreateClient();
+        string first = RefreshCookieOf(await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword));
+        // The browser never got this answer, so it still sends the first cookie.
+        string second = RefreshCookieOf(await RefreshAsync(client, first));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, first)).StatusCode);
+
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, second)));
+    }
+
+    [Fact]
+    public async Task Logout_AtTheSameMomentAsARefresh_EndsTheSession()
+    {
+        using HttpClient client = factory.CreateClient();
+        for (int round = 0; round < 10; round++)
+        {
+            string cookie = RefreshCookieOf(await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword));
+
+            Task<HttpResponseMessage> refresh = RefreshAsync(client, cookie);
+            Task<HttpResponseMessage> logout = LogoutAsync(client, cookie);
+            await Task.WhenAll(refresh, logout);
+
+            Assert.Equal(HttpStatusCode.NoContent, (await logout).StatusCode);
+            Assert.Equal(0L, await ScalarAsync("select count(*) from identity.user_sessions where \"RevokedAt\" is null"));
+        }
+    }
+
+    [Fact]
+    public async Task Logout_WithTheTokenOfOneSessionAndTheCookieOfAnother_EndsThoseTwoOnly()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage firstTab = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        HttpResponseMessage secondTab = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        HttpResponseMessage phone = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        AuthBody body = (await firstTab.Content.ReadFromJsonAsync<AuthBody>())!;
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, RefreshCookieOf(secondTab))).StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(firstTab))));
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(secondTab))));
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, RefreshCookieOf(phone))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_WithATokenWhoseSessionEnded_StillEndsTheSessionOfTheCookie()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage firstTab = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        string cookie = RefreshCookieOf(await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword));
+        AuthBody body = (await firstTab.Content.ReadFromJsonAsync<AuthBody>())!;
+        await LogoutAsync(client, RefreshCookieOf(firstTab));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, cookie)).StatusCode);
+
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, cookie)));
+    }
+
+    [Fact]
+    public async Task Logout_InABranchTheUserCannotWorkIn_EndsTheSession()
+    {
+        using HttpClient client = factory.CreateClient();
+        HttpResponseMessage login = await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        AuthBody body = (await login.Content.ReadFromJsonAsync<AuthBody>())!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.AccessToken);
+        // The web app sends the active branch with every request, also after the user lost it.
+        client.DefaultRequestHeaders.Add("X-Branch-Id", Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(new Uri(Me, UriKind.Relative))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, RefreshCookieOf(login))).StatusCode);
+
+        Assert.Equal("auth.session_expired", await CodeAsync(await RefreshAsync(client, RefreshCookieOf(login))));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("unknown")]
+    public async Task Logout_WithNothingToEnd_Succeeds_AndChangesNothing(string? cookie)
+    {
+        using HttpClient client = factory.CreateClient();
+        string other = RefreshCookieOf(await LoginAsync(client, ApiFactory.AdminEmail, ApiFactory.AdminPassword));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, cookie)).StatusCode);
+
+        Assert.DoesNotContain("LoggedOut", await EventTypesAsync());
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, other)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_SharesTheLimitOfTheRefresh_NotTheStrictOne()
+    {
+        using WebApplicationFactory<Program> limited = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("RateLimiting:AuthSession:PermitLimit", "1")
+            .UseSetting("RateLimiting:AuthRefresh:PermitLimit", "2"));
+        using HttpClient client = limited.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await LogoutAsync(client, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await LogoutAsync(client, null)).StatusCode);
+    }
+
+    [Fact]
     public async Task SignIns_DoNotWriteAuditRows_ForCountersAndTimestamps()
     {
         using HttpClient client = factory.CreateClient();
@@ -284,10 +411,20 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
         client.PostAsJsonAsync(new Uri(Login, UriKind.Relative), new { email, password });
 
     /// <summary>The cookie is Secure, so the test client (plain http) will not send it on its own.</summary>
-    private static async Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refreshToken)
+    private static Task<HttpResponseMessage> RefreshAsync(HttpClient client, string refreshToken) =>
+        PostWithCookieAsync(client, Refresh, refreshToken);
+
+    private static Task<HttpResponseMessage> LogoutAsync(HttpClient client, string? refreshToken) =>
+        PostWithCookieAsync(client, Logout, refreshToken);
+
+    private static async Task<HttpResponseMessage> PostWithCookieAsync(HttpClient client, string path, string? refreshToken)
     {
-        using HttpRequestMessage request = new(HttpMethod.Post, new Uri(Refresh, UriKind.Relative));
-        request.Headers.Add("Cookie", $"masara_refresh={refreshToken}");
+        using HttpRequestMessage request = new(HttpMethod.Post, new Uri(path, UriKind.Relative));
+        if (refreshToken is not null)
+        {
+            request.Headers.Add("Cookie", $"masara_refresh={refreshToken}");
+        }
+
         return await client.SendAsync(request);
     }
 

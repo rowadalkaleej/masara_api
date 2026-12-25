@@ -12,10 +12,10 @@ public static class RateLimitPolicies
     /// account; this stops one client trying many.</summary>
     public const string AuthLogin = "auth-login";
 
-    /// <summary>Token refresh/revoke: keyed by client IP with a generous default. Refresh tokens are
+    /// <summary>Token refresh and logout: keyed by client IP with a generous default. Refresh tokens are
     /// random, so this is a flood limit, not a guessing defence.</summary>
     public const string AuthRefresh = "auth-refresh";
 
-    /// <summary>Change-password/logout: keyed by the signed-in user, falling back to client IP.</summary>
+    /// <summary>Change-password: keyed by the signed-in user, falling back to client IP.</summary>
     public const string AuthSession = "auth-session";
 }

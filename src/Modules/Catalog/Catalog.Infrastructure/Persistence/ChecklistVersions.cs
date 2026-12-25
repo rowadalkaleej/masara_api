@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Infrastructure.Persistence;
 
-/// <summary>Reads of the current version of a checklist, the one with the highest number.</summary>
+/// <summary>Reads of the versions of checklists. The current one of a checklist has the highest number.</summary>
 internal static class ChecklistVersions
 {
     public static IQueryable<ChecklistVersion> CurrentChecklistVersions(this CatalogDbContext db) =>
@@ -15,5 +15,16 @@ internal static class ChecklistVersions
     {
         string item = JsonSerializer.Serialize(new[] { new { skillItem = skillItemId } });
         return db.CurrentChecklistVersions().Where(v => EF.Functions.JsonContains(v.Items, item));
+    }
+
+    /// <summary>How many checklists have the skill item or the objective in any version, an older one included: a diagnosis
+    /// may have used that one, and it can still be read.</summary>
+    public static Task<int> CountChecklistsEverWithAsync(this CatalogDbContext db, Guid id, CancellationToken ct)
+    {
+        string skillItem = JsonSerializer.Serialize(new[] { new { skillItem = id } });
+        string objective = JsonSerializer.Serialize(new[] { new { objective = id } });
+        return db.ChecklistVersions
+            .Where(v => EF.Functions.JsonContains(v.Items, skillItem) || EF.Functions.JsonContains(v.Items, objective))
+            .Select(v => v.ChecklistId).Distinct().CountAsync(ct);
     }
 }

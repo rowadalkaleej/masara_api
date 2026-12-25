@@ -8,7 +8,7 @@ namespace Integration.Tests.SpecialEducation;
 
 /// <summary>
 /// The life every entry of the special education catalog has after it is saved: active or inactive, reviewed or not,
-/// never deleted, every change audited. Layla is the Head Supervisor, the only catalog maintainer; Huda is a Supervisor
+/// deleted only while nothing uses it, every change audited. Layla is the Head Supervisor, the only catalog maintainer; Huda is a Supervisor
 /// in Riyadh and Mohamed a specialist (a care team member).
 /// </summary>
 public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AgeRangeTestBase(factory)
@@ -300,7 +300,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AgeRangeTest
     }
 
     [Fact]
-    public async Task EveryEntryKind_HasTheStateAndReviewActions_AndNoDelete()
+    public async Task EveryEntryKind_HasTheStateReviewAndDeleteActions_ForTheHeadSupervisorOnly()
     {
         using HttpClient layla = await LaylaAsync();
         using HttpClient ahmed = await AhmedAsync();
@@ -316,28 +316,45 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AgeRangeTest
                 await PostAsync(ahmed, $"{url}/{action}", HttpStatusCode.Forbidden);
             }
 
-            // An Age range nobody used is the one entry that is deleted.
-            Assert.Equal(kind.Key == CatalogDefinitions.AgeRange, kind.HasDeleteRoute);
+            // The rating scale has no missing part.
+            Assert.Equal(kind.Key != CatalogDefinitions.RatingMeaning, kind.HasDeleteRoute);
             await SendAsync(layla, HttpMethod.Delete, url, null, kind.HasDeleteRoute ? HttpStatusCode.NotFound : HttpStatusCode.MethodNotAllowed);
+            await SendAsync(ahmed, HttpMethod.Delete, url, null, kind.HasDeleteRoute ? HttpStatusCode.Forbidden : HttpStatusCode.MethodNotAllowed);
         }
     }
 
     [Fact]
-    public async Task AnEntry_IsNeverDeleted_UsedOrNot()
+    public async Task AnEntry_IsDeleted_OnlyWhileNothingUsesIt_WhateverItsState()
     {
         using HttpClient layla = await LaylaAsync();
         World w = await CreateWorldAsync(layla);
-        Guid unused = await CreateAsync(layla, Categories, Named("UNUSED"));
+        (string List, Guid Id)[] unused = [(Diagnoses, w.Diagnosis), (Objectives, w.Objective), (Checklists, w.Checklist)];
 
-        // The category is used by its diagnosis; the diagnosis and the other category by nothing.
-        foreach ((string list, Guid id) in w.Entries.Append((Categories, unused)))
+        foreach ((string list, Guid id) in w.Entries.Except(unused))
         {
             foreach (string action in new[] { "deactivate", "activate" })
             {
                 await PostAsync(layla, $"{list}/{id}/{action}");
-                await SendAsync(layla, HttpMethod.Delete, $"{list}/{id}", null, HttpStatusCode.MethodNotAllowed);
+                JsonElement refused = await SendAsync(layla, HttpMethod.Delete, $"{list}/{id}", null, HttpStatusCode.Conflict);
+                Assert.EndsWith(".in_use", refused.GetProperty("code").GetString(), StringComparison.Ordinal);
                 await GetAsync(layla, $"{list}/{id}");
             }
+        }
+
+        // The entries that use the others go first. Then nothing uses those, down to the first one made.
+        (string, Guid)[] order =
+        [
+            .. unused, (Categories, w.Category), (Goals, w.Goal), (SkillItems, w.SkillItem), (SkillAreas, w.SkillArea), (Domains, w.Domain),
+            (Services, w.Service), (Accommodations, w.Accommodation), (Tools, w.Tool), (Disciplines, w.Discipline),
+        ];
+        Assert.Empty(w.Entries.Except(order));
+        foreach ((string list, Guid id) in order)
+        {
+            await SendAsync(layla, HttpMethod.Delete, $"{list}/{id}", null, HttpStatusCode.NoContent);
+            await SendAsync(layla, HttpMethod.Get, $"{list}/{id}", null, HttpStatusCode.NotFound);
+            JsonElement deleted = Assert.Single(await ItemsAsync(layla, $"/api/v1/audit?module=catalog&entity=ReferenceDefinition&entityId={id}"),
+                r => r.GetProperty("action").GetString() == "Delete");
+            Assert.Equal(id.ToString(), deleted.GetProperty("entityId").GetString());
         }
     }
 

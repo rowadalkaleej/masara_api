@@ -376,6 +376,20 @@ internal sealed class AssessmentTypeRule : IDefinitionRule
     }
 }
 
+/// <summary>The two session defaults of a service pre-fill the IEP together, so it has both or neither.</summary>
+internal sealed class ServiceRule : IDefinitionRule
+{
+    public string Type => CatalogDefinitions.Service;
+
+    public Task<DefinitionRuleResult> ValidateAsync(DefinitionRuleContext context, CancellationToken ct = default)
+    {
+        bool hasMinutes = context.Attributes["sessionMinutes"] is not null;
+        bool hasPerWeek = context.Attributes["sessionsPerWeek"] is not null;
+        return Task.FromResult(hasMinutes == hasPerWeek ? DefinitionRuleResult.Ok : DefinitionRuleResult.Field(
+            $"attributes.{(hasMinutes ? "sessionsPerWeek" : "sessionMinutes")}", "validation.required", "Give both session defaults, or neither."));
+    }
+}
+
 /// <summary>A skill category stays in its domain's tree: a category may move to another domain only while no skill
 /// below it is used elsewhere (FR-SEC-050).</summary>
 internal sealed class SkillCategoryRule(CatalogDbContext db, IEnumerable<IDefinitionUsageProvider> usage) : IDefinitionRule

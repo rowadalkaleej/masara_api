@@ -36,17 +36,51 @@ public sealed class ServiceCatalogTests(ApiFactory factory) : MedicalLinkTestBas
     }
 
     [Fact]
-    public async Task AService_OfAnyOtherMode_OrWithoutItsDefaults_IsRefused()
+    public async Task AService_OfAnyOtherMode_OrWithADefaultOutOfRange_IsRefused()
     {
         using HttpClient layla = await LaylaAsync();
 
         await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Remote", sessionMinutes = 45, sessionsPerWeek = 2 }), "attributes.mode");
         await AssertInvalidAsync(layla, Services, Entry("S1", new { sessionMinutes = 45, sessionsPerWeek = 2 }), "attributes.mode");
-        await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionsPerWeek = 2 }), "attributes.sessionMinutes");
-        await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionMinutes = 45 }), "attributes.sessionsPerWeek");
         await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionMinutes = 0, sessionsPerWeek = 2 }), "attributes.sessionMinutes");
         await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 0 }), "attributes.sessionsPerWeek");
         Assert.Empty(await ItemsAsync(layla, Services));
+    }
+
+    [Fact]
+    public async Task AService_WithOnlyOneOfTheTwoSessionDefaults_IsRefused_NamingTheMissingOne()
+    {
+        using HttpClient layla = await LaylaAsync();
+
+        await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionMinutes = 45 }), "attributes.sessionsPerWeek");
+        await AssertInvalidAsync(layla, Services, Entry("S1", new { mode = "Both", sessionsPerWeek = 2 }), "attributes.sessionMinutes");
+        Assert.Empty(await ItemsAsync(layla, Services));
+    }
+
+    [Fact]
+    public async Task AService_IsNotLeftWithOneSessionDefault_ByAnEdit()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Guid id = await CreateAsync(layla, Services, Service("SPEECH"));
+
+        JsonElement refused = await SendAsync(layla, HttpMethod.Put, $"{Services}/{id}", Entry("SPEECH", new { mode = "Both", sessionMinutes = 30 }), HttpStatusCode.BadRequest);
+        JsonElement error = Assert.Single(refused.GetProperty("errors").EnumerateArray());
+        Assert.Equal(("attributes.sessionsPerWeek", "validation.required"), (error.GetProperty("field").GetString(), error.GetProperty("code").GetString()));
+        AssertService(await GetAsync(layla, $"{Services}/{id}"), "Entry SPEECH", "Both", 45, 2);
+    }
+
+    [Fact]
+    public async Task ASupportServiceGivenWithoutSessions_IsSaved_AndHasNoDefaults()
+    {
+        using HttpClient layla = await LaylaAsync();
+
+        Guid id = await CreateAsync(layla, Services, Entry("TRANSPORT", new { mode = "Individual" }));
+        Assert.Equal(["mode"], AttributeNames(await GetAsync(layla, $"{Services}/{id}")));
+
+        // One that had sessions stops having them.
+        Guid speech = await CreateAsync(layla, Services, Service("SPEECH"));
+        await SendAsync(layla, HttpMethod.Put, $"{Services}/{speech}", Entry("SPEECH", new { mode = "Both" }), HttpStatusCode.OK);
+        Assert.Equal(["mode"], AttributeNames(await GetAsync(layla, $"{Services}/{speech}")));
     }
 
     [Fact]

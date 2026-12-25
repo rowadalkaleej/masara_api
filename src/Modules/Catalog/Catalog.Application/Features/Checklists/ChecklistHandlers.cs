@@ -171,7 +171,7 @@ internal static class ChecklistPages
     /// <summary>One change of a checklist at a time: of two edits, or of an edit and a diagnosis that starts, the second
     /// sees what the first did.</summary>
     public static Task LockAsync(CatalogDbContext db, Guid checklistId, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"SELECT 1 FROM catalog.definitions WHERE \"Id\" = {checklistId} FOR UPDATE", ct);
+        db.LockDefinitionAsync(checklistId, ct);
 
     public static async Task<ChecklistDetails> ReadAsync(CatalogDbContext db, DefinitionDetails entry, CancellationToken ct)
     {

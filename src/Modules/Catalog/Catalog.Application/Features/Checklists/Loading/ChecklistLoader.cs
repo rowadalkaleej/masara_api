@@ -101,7 +101,7 @@ internal sealed class ChecklistLoader(
         return entry.IsSuccess ? new Target(entry.Value!, ChecklistChange.Of(entry.Value!, before.Value), current.Number + 1, known) : entry.Error;
     }
 
-    /// <summary>The items of the versions, the newest first. One that only an earlier version has may be deleted since.</summary>
+    /// <summary>The items of the versions, the newest first. One that is no longer in the catalog is left out.</summary>
     private async Task<IReadOnlyList<ChecklistItem>> KnownAsync(List<ChecklistVersion> versions, CancellationToken ct)
     {
         ChecklistItemRef[] all = [.. versions.SelectMany(ChecklistReads.ItemsOf).DistinctBy(i => i.SkillItem)];
