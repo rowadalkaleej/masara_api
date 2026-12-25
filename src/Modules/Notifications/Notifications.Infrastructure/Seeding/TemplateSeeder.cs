@@ -93,6 +93,17 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.SectionsToReassign, "أقسام بانتظار الإسناد", "Sections to give to someone else",
             "غادر أحد أعضاء فريق رعاية الطالب {student} وله أقسام تشخيص غير موقّعة. أسندوها إلى غيره.",
             "A member left the care team of {student} with diagnosis sections that are not signed. Give them to someone else.") { InAppOnly = true },
+        new(NotificationTemplateKeys.EducationalDiagnosisApproved, "اعتماد التشخيص التربوي", "Educational diagnosis approved",
+            "اعتُمد التشخيص التربوي للطالب {student}. افتحوه لقراءته.", "The educational diagnosis of {student} was approved. Open it to read it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReviewDateReached, "حان موعد المراجعة", "Review date reached",
+            "حلّ موعد المراجعة المحدد في التشخيص التربوي للطالب {student}.",
+            "The review date set in the educational diagnosis of {student} has come.") { InAppOnly = true },
+        new(NotificationTemplateKeys.EducationalDiagnosisToRead, "جديد للاطلاع", "Something new to read",
+            "اعتُمد التشخيص التربوي للطالب {student}، ويمكنكم الاطلاع عليه.", "The educational diagnosis of {student} was approved. You can read it now.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.EducationalDiagnosisToRead, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.OwnTextWaiting, "نص خاص بانتظار قراركم", "Own text waits for your decision",
             "اعتُمد هدف كتبه فريق الرعاية بكلماته، وهو بانتظار قراركم بضمّه إلى الدليل.",
             "An objective a care team wrote in its own words was approved and waits for your decision to join the catalog.") { InAppOnly = true },

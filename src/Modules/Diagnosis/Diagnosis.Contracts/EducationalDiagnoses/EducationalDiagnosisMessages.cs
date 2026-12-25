@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Contracts.Sections;
 
 namespace Diagnosis.Contracts.EducationalDiagnoses;
@@ -7,10 +8,17 @@ namespace Diagnosis.Contracts.EducationalDiagnoses;
 public sealed record ConsentOnFileItem(
     DateOnly ConsentDate, string FileName, string ContentType, long SizeBytes, DiagnosisActor RecordedBy, DateTimeOffset RecordedAt);
 
+/// <summary>What a Supervisor recorded when they approved. <see cref="Degree"/>: <c>Mild</c>, <c>Moderate</c>, <c>Severe</c>,
+/// <c>Profound</c> or null. <see cref="Outcome"/>: <c>Eligible</c>, <c>NotEligible</c> or <c>UnderObservation</c>, the only one
+/// with a <see cref="ReviewDate"/>.</summary>
+public sealed record DiagnosisResult(
+    CatalogName Category, string? Degree, string? Recommendations, string Outcome, DateOnly? ReviewDate, DiagnosisActor ApprovedBy, DateTimeOffset ApprovedAt);
+
 /// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>. <see cref="State"/>: <c>InProgress</c>, <c>Submitted</c> while every
-/// section is signed, or <c>Cancelled</c>. <see cref="TellGuardian"/> is null until the Supervisor has chosen.
+/// section is signed, <c>Approved</c> or <c>Cancelled</c>. <see cref="TellGuardian"/> is null until the Supervisor has chosen.
 /// <see cref="Version"/> is the <c>If-Match</c> token; saving the consent and picking a section change it too.
-/// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is not cancelled.
+/// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is neither approved nor cancelled.
+/// <see cref="CanApprove"/>: the caller is a Supervisor and it is Submitted. <see cref="Result"/>: once it is Approved.
 /// <see cref="WeakPointLine"/>: the one in force, that of the school unless <see cref="IsLineOverridden"/>.
 /// <see cref="Sections"/>: in the order they were picked.</summary>
 public sealed record EducationalDiagnosisItem(
@@ -33,6 +41,8 @@ public sealed record EducationalDiagnosisItem(
     bool IsLineOverridden,
     IReadOnlyList<SectionSummary> Sections,
     bool CanEdit,
+    bool CanApprove,
+    DiagnosisResult? Result,
     uint Version);
 
 public sealed record EducationalDiagnosisSummary(Guid Id, string Purpose, string State, DateTimeOffset StartedAt, DiagnosisActor StartedBy);

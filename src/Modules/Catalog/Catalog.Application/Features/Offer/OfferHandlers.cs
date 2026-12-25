@@ -56,18 +56,18 @@ internal sealed class ListRequiredSpecializationsHandler(CatalogDbContext db) : 
     }
 }
 
-/// <summary>The rule of <see cref="ListRequiredSpecializationsQuery"/>, kept apart for each diagnosis.</summary>
+/// <summary>The rule of <see cref="ListRequiredSpecializationsQuery"/>, kept apart for each diagnosis and category.</summary>
 internal sealed class RequiredSpecializationDirectory(CatalogDbContext db) : IRequiredSpecializationDirectory
 {
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> diagnosisIds, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> medicalIds, CancellationToken ct = default)
     {
-        Guid[] ids = [.. diagnosisIds.Distinct()];
-        List<ReferenceDefinition> diagnoses = await db.Definitions.AsNoTracking()
-            .Where(d => ids.Contains(d.Id) && d.Type == CatalogDefinitions.MedicalDiagnosis).ToListAsync(ct);
-        IReadOnlyList<MedicalLink> links = await MedicalLinkReader.LinksAsync(db, [.. diagnoses.SelectMany(MedicalLinkReader.WithCategory).Distinct()], ct);
+        Guid[] ids = [.. medicalIds.Distinct()];
+        List<ReferenceDefinition> medical = await db.Definitions.AsNoTracking()
+            .Where(d => ids.Contains(d.Id) && (d.Type == CatalogDefinitions.MedicalDiagnosis || d.Type == CatalogDefinitions.MedicalCategory)).ToListAsync(ct);
+        IReadOnlyList<MedicalLink> links = await MedicalLinkReader.LinksAsync(db, [.. medical.SelectMany(MedicalLinkReader.WithCategory).Distinct()], ct);
         List<EntryName> specializations = await ActiveAsync(db, links.Select(l => l.EntryId), ct);
         ILookup<Guid, Guid> linked = links.ToLookup(l => l.MedicalId, l => l.EntryId);
-        return diagnoses.ToDictionary(d => d.Id, d =>
+        return medical.ToDictionary(d => d.Id, d =>
         {
             HashSet<Guid> required = [.. MedicalLinkReader.WithCategory(d).SelectMany(id => linked[id])];
             return (IReadOnlyList<EntryName>)[.. specializations.Where(s => required.Contains(s.Id))];

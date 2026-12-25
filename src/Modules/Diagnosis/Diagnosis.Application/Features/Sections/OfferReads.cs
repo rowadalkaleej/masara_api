@@ -5,18 +5,16 @@ using Catalog.Contracts;
 using Catalog.Contracts.Offer;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Sections;
-using Diagnosis.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Diagnosis.Application.Features.Sections;
 
-/// <summary>What the catalog offers for a student now. Only the Current medical diagnoses count. It is asked when something is
-/// picked and never again for what a section holds.</summary>
+/// <summary>What the catalog offers for a student now. It is asked when something is picked and never again for what a section
+/// holds.</summary>
 internal sealed class OfferReads(
-    DiagnosisDbContext db, IQueryHandler<GetOfferQuery, IReadOnlyList<OfferedEntry>> offer, IPickedEntryDirectory picked, IDefinitionDirectory definitions)
+    CatalogBasisReads basis, IQueryHandler<GetOfferQuery, IReadOnlyList<OfferedEntry>> offer, IPickedEntryDirectory picked, IDefinitionDirectory definitions)
 {
-    /// <summary>The ones linked to a medical diagnosis first.</summary>
+    /// <summary>The linked ones first.</summary>
     public Task<IReadOnlyList<OfferedEntry>> DisciplinesAsync(Guid studentId, CancellationToken ct) =>
         OfAsync(CatalogDefinitions.Discipline, studentId, ct);
 
@@ -42,11 +40,10 @@ internal sealed class OfferReads(
 
     private async Task<IReadOnlyList<OfferedEntry>> OfAsync(string type, Guid studentId, CancellationToken ct)
     {
-        List<Guid> current = await db.MedicalDiagnoses.AsNoTracking()
-            .Where(d => d.StudentId == studentId && d.State == MedicalDiagnosisState.Current).Select(d => d.DiagnosisId).Distinct().ToListAsync(ct);
-        Result<IReadOnlyList<OfferedEntry>> offered = await offer.HandleAsync(new GetOfferQuery(type, current, null), ct);
+        CatalogBasis counts = (await basis.OfAsync([studentId], ct))[studentId];
+        Result<IReadOnlyList<OfferedEntry>> offered = await offer.HandleAsync(new GetOfferQuery(type, counts.DiagnosisIds, counts.CategoryId), ct);
 
-        // The catalog refuses only ids it does not know, and it deletes no medical diagnosis that is on a record.
+        // The catalog refuses only ids it does not know, and it deletes no medical diagnosis or category that is on a record.
         return offered.IsSuccess ? offered.Value! : throw new InvalidOperationException($"No offer: {offered.Error.Code}");
     }
 

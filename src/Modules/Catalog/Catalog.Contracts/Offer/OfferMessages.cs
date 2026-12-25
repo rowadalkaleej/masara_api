@@ -27,7 +27,7 @@ public sealed record ListRequiredSpecializationsQuery(IReadOnlyCollection<Guid> 
 /// <summary>The same for a module that asks about many students at once.</summary>
 public interface IRequiredSpecializationDirectory
 {
-    /// <summary>For each of these medical diagnoses, active or not, the active specializations it and its category require, by
-    /// code. An id that is no medical diagnosis is absent.</summary>
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> diagnosisIds, CancellationToken ct = default);
+    /// <summary>For each of these medical diagnoses and medical categories, active or not, the active specializations it
+    /// requires, by code; a diagnosis with those of its category. An id that is neither is absent.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> medicalIds, CancellationToken ct = default);
 }

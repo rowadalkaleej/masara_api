@@ -1,3 +1,4 @@
+using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Sections;
 using SharedKernel;
 
@@ -9,7 +10,7 @@ internal enum EducationalDiagnosisPurpose
     FirstDiagnosis,
 }
 
-/// <summary>Stored by name. The spec's Approved comes later.</summary>
+/// <summary>Stored by name. The audit log shows the numbers, so a new one goes last.</summary>
 internal enum EducationalDiagnosisState
 {
     InProgress,
@@ -19,15 +20,41 @@ internal enum EducationalDiagnosisState
 
     /// <summary>Final. The diagnosis stays as history.</summary>
     Cancelled,
+
+    /// <summary>Final. A Supervisor confirmed the decisions and recorded the result.</summary>
+    Approved,
 }
+
+/// <summary>How severe the Supervisor finds the condition; not the severity as written on a report.</summary>
+internal enum DiagnosisDegree
+{
+    Mild,
+    Moderate,
+    Severe,
+    Profound,
+}
+
+/// <summary>Whether the student is eligible for special education.</summary>
+internal enum EligibilityOutcome
+{
+    Eligible,
+    NotEligible,
+    UnderObservation,
+}
+
+/// <summary>What the Supervisor records when they approve. The category is one of the catalog's.</summary>
+internal sealed record DiagnosisFindings(
+    PickedEntry Category, DiagnosisDegree? Degree, string? Recommendations, EligibilityOutcome Outcome, DateOnly? ReviewDate);
 
 /// <summary>
 /// The school team's assessment of a student (glossary: Educational diagnosis, التشخيص التربوي). It starts from an accepted
 /// referral and holds the guardian choice; the consent is a record of its own, which no step checks, and so is each section.
+/// The audit log tells who approved it and the result, without the recommendations.
 /// </summary>
 internal sealed class EducationalDiagnosis : IAuditable
 {
     public const int CancelReasonMaxLength = 1000;
+    public const int RecommendationsMaxLength = 8000;
 
     /// <summary>The weak-point line of the whole school.</summary>
     public const int SchoolWideWeakPointLine = 7;
@@ -63,7 +90,34 @@ internal sealed class EducationalDiagnosis : IAuditable
 
     [AuditIgnore]
     public string? CancelReason { get; private set; }
+
+    // The result. All of it is null until the diagnosis is approved; then the category, the outcome and the last three are there.
+    public Guid? CategoryId { get; private set; }
+    public string? CategoryCode { get; private set; }
+    public string? CategoryNameAr { get; private set; }
+    public string? CategoryNameEn { get; private set; }
+
+    /// <summary>The name of a <see cref="DiagnosisDegree"/>. A text, because the audit log shows an enum as a number.</summary>
+    public string? Degree { get; private set; }
+
+    [AuditIgnore]
+    public string? Recommendations { get; private set; }
+
+    /// <summary>The name of an <see cref="EligibilityOutcome"/>.</summary>
+    public string? Outcome { get; private set; }
+
+    /// <summary>Only with Under observation: when the Supervisors are reminded to decide.</summary>
+    public DateOnly? ReviewDate { get; private set; }
+    public Guid? ApprovedBy { get; private set; }
+    public DateTimeOffset? ApprovedAt { get; private set; }
+
+    /// <summary>The student's age the approved weak points were worked out with. Kept, so that a birth date corrected later
+    /// changes nothing in an approved diagnosis.</summary>
+    public int? ApprovedAgeInMonths { get; private set; }
     public uint Version { get; private set; }
+
+    /// <summary>As the catalog named it at the approval.</summary>
+    public PickedEntry? Category => CategoryId is { } id ? new PickedEntry(id, CategoryCode!, CategoryNameAr!, CategoryNameEn!) : null;
 
     /// <summary>Whether anything in it may still change. A student has one open diagnosis at a time.</summary>
     public bool IsOpen => State is EducationalDiagnosisState.InProgress or EducationalDiagnosisState.Submitted;
@@ -131,6 +185,24 @@ internal sealed class EducationalDiagnosis : IAuditable
         CancelReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         CancelledBy = by;
         CancelledAt = now;
+    }
+
+    /// <summary>Of a Submitted diagnosis, once its decisions are confirmed.</summary>
+    /// <param name="ageInMonths">The student's age its weak points were worked out with.</param>
+    public void Approve(DiagnosisFindings findings, int ageInMonths, Guid by, DateTimeOffset now)
+    {
+        State = EducationalDiagnosisState.Approved;
+        CategoryId = findings.Category.Id;
+        CategoryCode = findings.Category.Code;
+        CategoryNameAr = findings.Category.NameAr;
+        CategoryNameEn = findings.Category.NameEn;
+        Degree = findings.Degree?.ToString();
+        Recommendations = OptionalText.Clean(findings.Recommendations);
+        Outcome = findings.Outcome.ToString();
+        ReviewDate = findings.ReviewDate;
+        ApprovedBy = by;
+        ApprovedAt = now;
+        ApprovedAgeInMonths = ageInMonths;
     }
 }
 

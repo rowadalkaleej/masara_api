@@ -39,18 +39,35 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
     /// command, so what is read here is still true when it is saved.</summary>
     public async Task<Result<EducationalDiagnosis>> FindToChangeAsync(Guid id, uint? expectedVersion, Error supervisorOnly, CancellationToken ct)
     {
+        Result<EducationalDiagnosis> found = await FindLockedAsync(id, supervisorOnly, ct);
+        return found.IsFailure ? found.Error
+            : !found.Value!.IsOpen ? DiagnosisErrors.DiagnosisNotOpen
+            : expectedVersion is { } expected && expected != found.Value.Version ? ConcurrencyErrors.Conflict
+            : found;
+    }
+
+    /// <summary>For the approval, which is final: only the version that was reviewed is approved. Someone who reviewed an
+    /// older one is told that, also when the diagnosis is no longer Submitted by now.</summary>
+    public async Task<Result<EducationalDiagnosis>> FindToApproveAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        Result<EducationalDiagnosis> found = await FindLockedAsync(id, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
+        return found.IsFailure ? found.Error
+            : expectedVersion is { } expected && expected != found.Value!.Version ? ConcurrencyErrors.Conflict
+            : found.Value!.State != EducationalDiagnosisState.Submitted ? DiagnosisErrors.DiagnosisNotSubmitted
+            : expectedVersion is null ? ConcurrencyErrors.Conflict
+            : found;
+    }
+
+    private async Task<Result<EducationalDiagnosis>> FindLockedAsync(Guid id, Error supervisorOnly, CancellationToken ct)
+    {
         Result<EducationalDiagnosis> found = await FindAsSupervisorAsync(id, supervisorOnly, ct);
-        if (found.IsFailure)
+        if (found.IsSuccess)
         {
-            return found.Error;
+            await db.LockDiagnosisAsync(id, ct);
+            await db.Entry(found.Value!).ReloadAsync(ct);
         }
 
-        EducationalDiagnosis diagnosis = found.Value!;
-        await db.LockDiagnosisAsync(id, ct);
-        await db.Entry(diagnosis).ReloadAsync(ct);
-        return !diagnosis.IsOpen ? DiagnosisErrors.DiagnosisNotOpen
-            : expectedVersion is { } expected && expected != diagnosis.Version ? ConcurrencyErrors.Conflict
-            : diagnosis;
+        return found;
     }
 
     /// <summary>As shown to a Supervisor after a change.</summary>
@@ -62,7 +79,7 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
         EducationalDiagnosis d = found.Diagnosis;
         ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == d.Id, ct);
         DiagnosisStudent student = (await people.StudentsAsync([d.StudentId], ct))[d.StudentId];
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, consent?.RecordedBy], ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, d.ApprovedBy, consent?.RecordedBy], ct);
         return new EducationalDiagnosisItem(
             d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, actors[d.StartedBy], d.StartedAt,
             consent is null ? null : new ConsentOnFileItem(
@@ -70,8 +87,13 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
             d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
             d.WeakPointLine, d.WeakPointLineOverride is not null,
-            await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen, d.Version);
+            await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen,
+            found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors), d.Version);
     }
+
+    private static DiagnosisResult? ResultOf(EducationalDiagnosis d, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
+        d.Category is not { } category ? null : new DiagnosisResult(
+            SectionReads.NameOf(category), d.Degree, d.Recommendations, d.Outcome!, d.ReviewDate, actors[d.ApprovedBy!.Value], d.ApprovedAt!.Value);
 }
 
 internal sealed class GetEducationalDiagnosisHandler(EducationalDiagnosisReads reads) : IQueryHandler<GetEducationalDiagnosisQuery, EducationalDiagnosisItem>

@@ -39,7 +39,8 @@ public sealed record UnitName(string? Ar, string? En);
 /// others and counts in no percentage. <see cref="ChecklistSection"/>, null on an item that came from no checklist, is one of
 /// the sections of that checklist in <see cref="SectionDetails.Checklists"/>. <see cref="IsWeakPoint"/>: worked out from the
 /// saved answer and the line in force, never stored. <see cref="Proposal"/>: of the last signature, also while the section is
-/// returned; null on a weak point that came only with a later change of the line.</summary>
+/// returned; null on a weak point that came only with a later change of the line. <see cref="Decision"/>: once the diagnosis is
+/// approved, beside the proposal, which stays as it was.</summary>
 public sealed record SectionItem(
     Guid Id,
     Guid SkillItemId,
@@ -61,11 +62,16 @@ public sealed record SectionItem(
     Guid? ChecklistId,
     ChecklistName? ChecklistSection,
     bool IsWeakPoint,
-    Proposal? Proposal);
+    Proposal? Proposal,
+    ConfirmedDecision? Decision);
 
 /// <summary>What the signer of the section proposed for an item. <see cref="Decision"/>: <c>AddToIep</c>, <c>Monitor</c> or
 /// <c>NoAction</c>. <see cref="Priority"/>: 1 comes first; null only for a strength.</summary>
 public sealed record Proposal(string Decision, int? Priority, string? Note, bool IsNoteInternal, DiagnosisActor ProposedBy, DateTimeOffset ProposedAt);
+
+/// <summary>What the Supervisor confirmed for an item when they approved the diagnosis. <see cref="Decision"/>: <c>AddToIep</c>,
+/// <c>Monitor</c> or <c>NoAction</c>. <see cref="Priority"/>: null only for a strength, and where nothing is done.</summary>
+public sealed record ConfirmedDecision(string Decision, int? Priority, string? Note, bool IsNoteInternal, DiagnosisActor ConfirmedBy, DateTimeOffset ConfirmedAt);
 
 /// <summary>What the form starts with for a weak point that came from a checklist. <see cref="Decision"/>: <c>AddToIep</c> or
 /// <c>Monitor</c>. <see cref="Priority"/>: the place of its skill area, 1 for the lowest percentage.</summary>
@@ -127,7 +133,8 @@ public sealed record SectionDetails(
     bool CanOpenOutsideReport,
     uint Version);
 
-/// <param name="IsSuggested">Linked to a Current medical diagnosis of the student.</param>
+/// <param name="IsSuggested">Linked to a Current medical diagnosis of the student, or to the category of their latest approved
+/// diagnosis.</param>
 public sealed record SectionOption(CatalogName Discipline, bool IsSuggested);
 
 /// <param name="Matches">One of their specializations is among those the student requires.</param>

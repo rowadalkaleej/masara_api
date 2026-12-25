@@ -19,6 +19,8 @@ namespace Diagnosis.Application.Features.Sections;
 
 internal sealed class SignSectionValidator : AbstractValidator<SignSectionCommand>
 {
+    public static readonly string PriorityMessage = $"A priority is a whole number from {ItemProposal.LowestPriority} to {ItemProposal.HighestPriority}.";
+
     public SignSectionValidator()
     {
         RuleFor(c => c.Proposals).NotNull();
@@ -32,6 +34,11 @@ internal sealed class SignSectionValidator : AbstractValidator<SignSectionComman
         return items.Distinct().Count() == items.Length;
     }
 
+    /// <summary>One that fits, or none.</summary>
+    public static bool IsPriority(decimal? sent) =>
+        sent is not { } priority
+            || priority is >= ItemProposal.LowestPriority and <= ItemProposal.HighestPriority && decimal.Truncate(priority) == priority;
+
     private sealed class ProposalValidator : AbstractValidator<ProposalInput>
     {
         public ProposalValidator()
@@ -39,14 +46,10 @@ internal sealed class SignSectionValidator : AbstractValidator<SignSectionComman
             RuleFor(p => p.ItemId).NotEmpty();
             RuleFor(p => p.Decision).NotNull().Must(EnumNames.Has<ProposedDecision>).WithErrorCode(ValidationErrorCodes.Invalid);
             RuleFor(p => p.Priority).Must(IsPriority).WithErrorCode(ValidationErrorCodes.Range)
-                .WithMessage($"A priority is a whole number from {ItemProposal.LowestPriority} to {ItemProposal.HighestPriority}.");
+                .WithMessage(PriorityMessage);
             RuleFor(p => p.Note).MaximumLength(DiagnosisSection.NoteMaxLength);
             RuleFor(p => p.IsNoteInternal).NotNull();
         }
-
-        private static bool IsPriority(decimal? sent) =>
-            sent is not { } priority
-                || priority is >= ItemProposal.LowestPriority and <= ItemProposal.HighestPriority && decimal.Truncate(priority) == priority;
     }
 }
 

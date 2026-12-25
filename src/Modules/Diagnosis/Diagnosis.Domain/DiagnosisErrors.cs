@@ -59,6 +59,24 @@ internal static class DiagnosisErrors
         Error.Conflict("diagnosis.educational_diagnoses.not_open", "The educational diagnosis is no longer open, so nothing in it changes.");
     public static readonly Error LineOutOfRange =
         Error.BadRequest("diagnosis.educational_diagnoses.line_out_of_range", "The weak-point line is a whole number from 0 to 10.");
+    public static readonly Error DiagnosisNotSubmitted = Error.Conflict(
+        "diagnosis.educational_diagnoses.not_submitted", "Only a diagnosis whose sections are all signed is reviewed and approved, and only once.");
+    public static readonly Error CategoryRequired =
+        Error.BadRequest("diagnosis.educational_diagnoses.category_required", "Choose the category of the diagnosis.");
+    public static readonly Error CategoryNotOffered =
+        Error.BadRequest("diagnosis.educational_diagnoses.category_not_offered", "Choose an active medical category of the catalog.");
+    public static readonly Error OutcomeRequired =
+        Error.BadRequest("diagnosis.educational_diagnoses.outcome_required", "Record the outcome of the diagnosis.");
+    public static readonly Error ReviewDateNotAllowed = Error.BadRequest(
+        "diagnosis.educational_diagnoses.review_date_not_allowed", "A review date is set only with the outcome Under observation.");
+    public static readonly Error ReviewDateInPast =
+        Error.BadRequest("diagnosis.educational_diagnoses.review_date_in_past", "The review date is today or later.");
+    public static readonly Error DecisionsIncomplete = Error.BadRequest(
+        "diagnosis.educational_diagnoses.decisions_incomplete", "Give one decision for each item of the review, and for no other.");
+    public static readonly Error DecisionNotAllowed = Error.BadRequest(
+        "diagnosis.educational_diagnoses.decision_not_allowed", "A strength is added to the IEP or nothing is done about it.");
+    public static readonly Error DecisionPriorityRequired = Error.BadRequest(
+        "diagnosis.educational_diagnoses.priority_required", "Give every weak point a priority, unless nothing is done about it.");
 
     public static readonly Error SectionNotFound = Error.NotFound("diagnosis.sections.not_found", "The diagnosis section was not found.");
     public static readonly Error DisciplineNotOffered =

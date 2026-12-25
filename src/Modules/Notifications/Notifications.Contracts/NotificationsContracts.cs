@@ -86,6 +86,15 @@ public static class NotificationTemplateKeys
     public const string EducationalDiagnosisSubmitted = "diagnosis.educational_diagnosis_submitted";
     public const string SectionsToReassign = "diagnosis.sections_to_reassign";
 
+    /// <summary>To the care team, in the app only.</summary>
+    public const string EducationalDiagnosisApproved = "diagnosis.educational_diagnosis_approved";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: an Under observation outcome is to be decided.</summary>
+    public const string ReviewDateReached = "diagnosis.review_date_reached";
+
+    /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
+    public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
+
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
@@ -98,8 +107,12 @@ public static class NotificationTemplateKeys
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue,
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
         SectionAssigned, SectionReturned, EducationalDiagnosisSubmitted, SectionsToReassign,
-        ReportUploaded, ReportUploadAccepted,
+        ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
     ];
+
+    /// <summary>Those that tell the guardians of something new they can see. Together they come with at most one link for each
+    /// student and day on the main channel.</summary>
+    public static IReadOnlyList<string> NewlyShown { get; } = [EducationalDiagnosisToRead];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
@@ -111,6 +124,12 @@ public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
         CancellationToken ct = default);
+
+    /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
+    /// guardian gets one link a day for each student, by the clock of the branch. What is shown later that day is in the app
+    /// only.</summary>
+    Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId, Guid branchId,
+        string link, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,

@@ -241,12 +241,4 @@ public sealed class SectionSigningTests(ApiFactory factory) : SectionTestBase(fa
     }
 
     private static (string? State, bool CanEdit) StateOf(JsonElement diagnosis) => (Text(diagnosis, "state"), Is(diagnosis, "canEdit"));
-
-    private Task<Guid> HudaIdAsync() => Factory.UserIdAsync("huda@masara.test");
-
-    private static async Task<HttpResponseMessage> TryConsentAsync(HttpClient client, Guid diagnosis)
-    {
-        using MultipartFormDataContent form = new() { { new StringContent("2026-10-01"), "consentDate" }, { new ByteArrayContent(Pdf), "file", "consent.pdf" } };
-        return await client.PutAsync(TestApi.Url($"{DiagnosisUrl(diagnosis)}/consent"), form);
-    }
 }

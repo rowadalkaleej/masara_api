@@ -46,6 +46,16 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new CancelEducationalDiagnosisCommand(id, body.Reason, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.CancelEducationalDiagnosis");
 
+        g.MapGet("/review", async (Guid id, HttpContext http, IQueryHandler<GetDiagnosisReviewQuery, DiagnosisReview> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetDiagnosisReviewQuery(id), ct), r => r.Version))
+            .WithName("Diagnosis.GetDiagnosisReview");
+
+        g.MapPost("/approve", async (Guid id, [FromBody] ApprovalRequest body, HttpContext http,
+                ICommandHandler<ApproveEducationalDiagnosisCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ApproveEducationalDiagnosisCommand(
+                    id, body.CategoryId, body.Degree, body.Recommendations, body.Outcome, body.ReviewDate, body.Decisions, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.ApproveEducationalDiagnosis");
+
         g.MapPut("/consent", SaveConsentAsync)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(SaveConsentCommand.MaxBytes + 1024 * 1024))
@@ -80,4 +90,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
     internal sealed record WeakPointLineRequest(decimal? Line);
 
     internal sealed record CancelRequest(string? Reason);
+
+    internal sealed record ApprovalRequest(
+        Guid? CategoryId, string? Degree, string? Recommendations, string? Outcome, DateOnly? ReviewDate, IReadOnlyList<DecisionInput>? Decisions);
 }

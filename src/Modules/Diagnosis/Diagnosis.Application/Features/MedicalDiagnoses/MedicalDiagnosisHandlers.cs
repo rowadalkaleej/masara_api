@@ -1,8 +1,10 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using Catalog.Contracts.MedicalDiagnoses;
+using Diagnosis.Application.Features.Sections;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
+using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -24,9 +26,13 @@ internal sealed class GetStudentDiagnosisPageHandler(
 
         List<MedicalDiagnosis> records = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.StudentId == query.StudentId)
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
+        EducationalDiagnosis? latest = await db.EducationalDiagnoses.AsNoTracking()
+            .Where(d => d.StudentId == query.StudentId && d.State == EducationalDiagnosisState.Approved)
+            .OrderByDescending(d => d.ApprovedAt).ThenByDescending(d => d.Id).FirstOrDefaultAsync(ct);
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
-            may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct));
+            may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct),
+            latest is null ? null : new CurrentDiagnosis(SectionReads.NameOf(latest.Category!), latest.Degree, latest.Id, latest.ApprovedAt!.Value));
     }
 }
 
