@@ -17,8 +17,8 @@ internal sealed class GetStudentDiagnosisPageHandler(
 {
     public async Task<Result<StudentDiagnosisPage>> HandleAsync(GetStudentDiagnosisPageQuery query, CancellationToken ct = default)
     {
-        StudentAccess may = await access.ToStudentAsync(query.StudentId, ct);
-        if (may == StudentAccess.None)
+        MedicalRights may = await access.ToMedicalDiagnosesAsync(query.StudentId, ct);
+        if (may.Access == StudentAccess.None)
         {
             return DiagnosisErrors.StudentNotFound;
         }
@@ -26,8 +26,8 @@ internal sealed class GetStudentDiagnosisPageHandler(
         List<MedicalDiagnosis> records = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.StudentId == query.StudentId)
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
         return new StudentDiagnosisPage(
-            (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may == StudentAccess.Change,
-            await access.AddsMedicalDiagnosesAsync(query.StudentId, may, ct), await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, ct));
+            (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
+            await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct));
     }
 }
 
@@ -38,13 +38,13 @@ internal sealed class AddMedicalDiagnosisHandler(
 {
     public async Task<Result<MedicalDiagnosisItem>> HandleAsync(AddMedicalDiagnosisCommand command, CancellationToken ct = default)
     {
-        StudentAccess may = await access.ToStudentAsync(command.StudentId, ct);
-        if (may == StudentAccess.None)
+        MedicalRights may = await access.ToMedicalDiagnosesAsync(command.StudentId, ct);
+        if (may.Access == StudentAccess.None)
         {
             return DiagnosisErrors.StudentNotFound;
         }
 
-        if (!await access.AddsMedicalDiagnosesAsync(command.StudentId, may, ct))
+        if (!may.MayAdd)
         {
             return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
@@ -74,7 +74,7 @@ internal sealed class AddMedicalDiagnosisHandler(
             access.UserId, clock.GetUtcNow());
         db.MedicalDiagnoses.Add(record);
         await db.SaveChangesAsync(ct);
-        return await reads.ItemAsync(record, ct);
+        return await reads.ItemAsync(record, may.MayOpenFiles, ct);
     }
 
     /// <summary>The name was checked by the validator.</summary>
@@ -101,7 +101,7 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
                 return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
 
-        // Before the version: marking is the only change there is, so a client that knows an older one is told what happened.
+        // Before the version: it is marked once, so a client that knows an older one is told what happened.
         Result marked = record.MarkNoLongerApplies(access.UserId, clock.GetUtcNow());
         if (marked.IsFailure)
         {
@@ -114,6 +114,6 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
         }
 
         await db.SaveChangesAsync(ct);
-        return await reads.ItemAsync(record, ct);
+        return await reads.ItemForSupervisorAsync(record, ct);
     }
 }

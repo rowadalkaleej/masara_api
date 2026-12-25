@@ -12,6 +12,11 @@ public sealed record ReferralAccepted(Guid EventId, DateTimeOffset OccurredAtUtc
 
 public sealed record ReferralDeclined(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReferralId, Guid StudentId, Guid SentBy) : IIntegrationEvent;
 
+/// <summary>The date the report of a medical diagnosis was expected on has come, and the report has not. Raised once for each
+/// date.</summary>
+public sealed record ReportExpectedDateReached(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid MedicalDiagnosisId, Guid StudentId) : IIntegrationEvent;
+
 /// <summary>The Supervisor chose to tell the guardian that an educational diagnosis has started. Raised only on "yes",
 /// once per diagnosis.</summary>
 public sealed record GuardianToldOfEducationalDiagnosis(

@@ -20,6 +20,10 @@ internal enum StudentAccess
     Change,
 }
 
+/// <summary>What the caller may do with the medical diagnoses of one student. <see cref="MayAdd"/>: add a record, and attach
+/// a file to one. <see cref="MayOpenFiles"/>: list and open the files.</summary>
+internal sealed record MedicalRights(StudentAccess Access, bool MayAdd, bool MayOpenFiles);
+
 /// <summary>Whom the caller may add to a student's care team.</summary>
 internal enum CareTeamAdding
 {
@@ -51,13 +55,33 @@ internal sealed class DiagnosisAccess(
     /// </summary>
     public async Task<StudentAccess> ToStudentAsync(Guid studentId, CancellationToken ct) =>
         await SupervisesAsync(studentId, ct) ? StudentAccess.Change
-            : (await OnlyReadableAsync([studentId], null, ct)).Count > 0 ? StudentAccess.Read
+            : (await ReadersAsync([studentId], null, ct)).Count > 0 ? StudentAccess.Read
             : StudentAccess.None;
 
-    /// <summary>Whether the caller, whose access to the student is known, adds a medical diagnosis: a Supervisor, and a care
-    /// team member who is a specialist. Nobody but a Supervisor changes one.</summary>
-    public async Task<bool> AddsMedicalDiagnosesAsync(Guid studentId, StudentAccess access, CancellationToken ct) =>
-        access == StudentAccess.Change || (await CareTeamsOfCallerAsync([studentId], ct)).GetValueOrDefault(studentId) is { IsSpecialist: true };
+    /// <summary>
+    /// The same access, with what else it allows on the medical diagnoses. The Supervisors and the care team members who are
+    /// specialists add a record and attach files; nobody but a Supervisor changes a record. The files are listed and opened by
+    /// those two, the Branch Managers and the Organization Administrators: not by the Academic Coordinators, nor by a care
+    /// team member who is a teacher.
+    /// </summary>
+    public async Task<MedicalRights> ToMedicalDiagnosesAsync(Guid studentId, CancellationToken ct)
+    {
+        if (await SupervisesAsync(studentId, ct))
+        {
+            return new MedicalRights(StudentAccess.Change, MayAdd: true, MayOpenFiles: true);
+        }
+
+        if (!(await ReadersAsync([studentId], null, ct)).TryGetValue(studentId, out Reader? reader))
+        {
+            return new MedicalRights(StudentAccess.None, MayAdd: false, MayOpenFiles: false);
+        }
+
+        // A teacher on the care team may hold one of the other roles as well.
+        bool mayOpenFiles = reader.As is ReadsAs.CareTeamSpecialist or ReadsAs.OrganizationAdministrator
+            || (await ManagedBranchesAsync(ct)).Contains(reader.BranchId)
+            || reader.As == ReadsAs.CareTeamTeacher && await IsOrganizationAdministratorAsync(ct);
+        return new MedicalRights(StudentAccess.Read, MayAdd: reader.As == ReadsAs.CareTeamSpecialist, MayOpenFiles: mayOpenFiles);
+    }
 
     /// <summary>Whom the caller, whose access to the student is known, adds to the care team of a student in the branch.</summary>
     public async Task<CareTeamAdding> CareTeamAddingAsync(Guid branchId, StudentAccess access, CancellationToken ct) =>
@@ -73,51 +97,73 @@ internal sealed class DiagnosisAccess(
     /// Those of <paramref name="studentIds"/> whose care team the caller is on, with what they are in the student's branch.
     /// Being on it counts while they still work as a teacher or specialist in the branch the student is in now.
     /// </summary>
-    public async Task<IReadOnlyDictionary<Guid, TeacherOrSpecialist>> CareTeamsOfCallerAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, TeacherOrSpecialist>> CareTeamsOfCallerAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct) =>
+        await CareTeamsOfCallerAsync(await students.GetAsync(studentIds, ct), ct);
+
+    private async Task<IReadOnlyDictionary<Guid, TeacherOrSpecialist>> CareTeamsOfCallerAsync(IReadOnlyCollection<StudentSummary> asked, CancellationToken ct)
     {
         Guid me = UserId;
-        List<Guid> on = await db.CareTeamMembers.AsNoTracking()
-            .Where(m => m.UserId == me && m.RemovedAt == null && studentIds.Contains(m.StudentId)).Select(m => m.StudentId).ToListAsync(ct);
+        Guid[] ids = [.. asked.Select(s => s.Id)];
+        List<Guid> on = ids.Length == 0 ? [] : await db.CareTeamMembers.AsNoTracking()
+            .Where(m => m.UserId == me && m.RemovedAt == null && ids.Contains(m.StudentId)).Select(m => m.StudentId).ToListAsync(ct);
         if (on.Count == 0)
         {
             return new Dictionary<Guid, TeacherOrSpecialist>();
         }
 
-        IReadOnlyList<StudentSummary> mine = await students.GetAsync(on, ct);
+        StudentSummary[] mine = [.. asked.Where(s => on.Contains(s.Id))];
         var work = (await users.GetTeachersAndSpecialistsAsync(await InReachAsync(mine.Select(s => s.BranchId), ct), [me], ct)).ToDictionary(w => w.BranchId);
         return mine.Where(s => work.ContainsKey(s.BranchId)).ToDictionary(s => s.Id, s => work[s.BranchId]);
     }
 
     /// <summary>Those of <paramref name="studentIds"/> whose diagnosis the caller reads, optionally in one branch only.</summary>
     public async Task<IReadOnlySet<Guid>> ReadableAsync(IReadOnlyCollection<Guid> studentIds, Guid? branchId, CancellationToken ct) =>
-        new HashSet<Guid>([.. await SupervisedAsync(studentIds, branchId, ct), .. await OnlyReadableAsync(studentIds, branchId, ct)]);
+        new HashSet<Guid>([.. await SupervisedAsync(studentIds, branchId, ct), .. (await ReadersAsync(studentIds, branchId, ct)).Keys]);
 
-    /// <summary>The readers who are not there as Supervisor.</summary>
-    private async Task<IReadOnlyList<Guid>> OnlyReadableAsync(IReadOnlyCollection<Guid> studentIds, Guid? branchId, CancellationToken ct)
+    /// <summary>What lets a caller read who is not there as Supervisor: the first that applies, in this order.</summary>
+    private enum ReadsAs
+    {
+        CareTeamSpecialist,
+        CareTeamTeacher,
+        OrganizationAdministrator,
+
+        /// <summary>A Branch Manager or an Academic Coordinator.</summary>
+        StaffOfBranch,
+    }
+
+    private sealed record Reader(ReadsAs As, Guid BranchId);
+
+    /// <summary>The students the caller reads without being their Supervisor, and as what.</summary>
+    private async Task<IReadOnlyDictionary<Guid, Reader>> ReadersAsync(IReadOnlyCollection<Guid> studentIds, Guid? branchId, CancellationToken ct)
     {
         StudentSummary[] asked = [.. (await students.GetAsync(studentIds, ct)).Where(s => branchId is null || s.BranchId == branchId)];
-        if (asked.Length == 0)
+        var readers = (await CareTeamsOfCallerAsync(asked, ct)).ToDictionary(
+            on => on.Key, on => new Reader(on.Value.IsSpecialist ? ReadsAs.CareTeamSpecialist : ReadsAs.CareTeamTeacher, on.Value.BranchId));
+        StudentSummary[] others = [.. asked.Where(s => !readers.ContainsKey(s.Id))];
+        if (others.Length == 0)
         {
-            return [];
+            return readers;
         }
 
         // The Organization Administrators read a deactivated branch too; for its own readers it is out of reach.
-        if ((await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId))
+        bool administrator = await IsOrganizationAdministratorAsync(ct);
+        foreach (IGrouping<Guid, StudentSummary> branch in others.GroupBy(s => s.BranchId))
         {
-            return [.. asked.Select(s => s.Id)];
-        }
-
-        HashSet<Guid> readable = [.. (await CareTeamsOfCallerAsync([.. asked.Select(s => s.Id)], ct)).Keys];
-        foreach (IGrouping<Guid, StudentSummary> branch in asked.GroupBy(s => s.BranchId))
-        {
-            if (await ReadsBranchAsync(branch.Key, ct))
+            if (administrator || await ReadsBranchAsync(branch.Key, ct))
             {
-                readable.UnionWith(branch.Select(s => s.Id));
+                Reader reader = new(administrator ? ReadsAs.OrganizationAdministrator : ReadsAs.StaffOfBranch, branch.Key);
+                foreach (StudentSummary student in branch)
+                {
+                    readers.Add(student.Id, reader);
+                }
             }
         }
 
-        return [.. readable];
+        return readers;
     }
+
+    private async Task<bool> IsOrganizationAdministratorAsync(CancellationToken ct) =>
+        (await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId);
 
     private async Task<bool> ReadsBranchAsync(Guid branchId, CancellationToken ct) =>
         await scope.CanAccessBranchAsync(branchId, StudentsPermissions.StudentsView, ct)

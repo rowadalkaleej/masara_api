@@ -1,18 +1,28 @@
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain.MedicalDiagnoses;
+using Diagnosis.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 /// <summary>Medical diagnoses as the API shows them.</summary>
-internal sealed class MedicalDiagnosisReads(PeopleReads people)
+internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads people)
 {
-    public async Task<MedicalDiagnosisItem> ItemAsync(MedicalDiagnosis record, CancellationToken ct) => (await ItemsAsync([record], ct))[0];
+    public async Task<MedicalDiagnosisItem> ItemAsync(MedicalDiagnosis record, bool mayOpenFiles, CancellationToken ct) =>
+        (await ItemsAsync([record], mayOpenFiles, ct))[0];
 
-    public async Task<IReadOnlyList<MedicalDiagnosisItem>> ItemsAsync(IReadOnlyList<MedicalDiagnosis> records, CancellationToken ct)
+    /// <summary>As shown to a Supervisor after a change; they open the files.</summary>
+    public Task<MedicalDiagnosisItem> ItemForSupervisorAsync(MedicalDiagnosis record, CancellationToken ct) => ItemAsync(record, mayOpenFiles: true, ct);
+
+    /// <summary>The records, with their files only when the caller may open those.</summary>
+    public async Task<IReadOnlyList<MedicalDiagnosisItem>> ItemsAsync(IReadOnlyList<MedicalDiagnosis> records, bool mayOpenFiles, CancellationToken ct)
     {
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors =
-            await people.ActorsAsync(records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), ct);
+        Guid[] ids = [.. records.Select(r => r.Id)];
+        ILookup<Guid, MedicalFile> files = (await db.MedicalFiles.AsNoTracking().Where(f => ids.Contains(f.MedicalDiagnosisId))
+            .OrderBy(f => f.AttachedAt).ThenBy(f => f.Id).ToListAsync(ct)).ToLookup(f => f.MedicalDiagnosisId);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
+            [.. records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), .. files.SelectMany(g => g).Select(f => (Guid?)f.AttachedBy)], ct);
         return [.. records.Select(r => new MedicalDiagnosisItem(
             r.Id,
             new CatalogName(r.DiagnosisId, r.DiagnosisCode, r.DiagnosisNameAr, r.DiagnosisNameEn),
@@ -20,6 +30,14 @@ internal sealed class MedicalDiagnosisReads(PeopleReads people)
             r.SubtypeCode is { } code ? new SubtypeName(code, r.SubtypeNameAr!, r.SubtypeNameEn!) : null,
             r.Severity?.ToString(), r.ReportCode, r.DiagnosedOn, r.BodyType?.ToString(), r.BodyName, r.ProfessionalName, r.ReportNumber, r.ReportDate,
             r.Recommendations, r.Notes, r.State.ToString(), actors[r.EnteredBy], r.EnteredAt,
-            r.NoLongerAppliesBy is { } by ? actors[by] : null, r.NoLongerAppliesAt, r.Version))];
+            r.NoLongerAppliesBy is { } by ? actors[by] : null, r.NoLongerAppliesAt,
+            HasReport(r) ? "OnFile" : r.ReportNotRequired ? "NotRequired" : "Missing", HasReport(r) ? null : r.ReportExpectedOn,
+            mayOpenFiles
+                ? [.. files[r.Id].Select(f => new MedicalFileItem(
+                    f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes, actors[f.AttachedBy], f.AttachedAt))]
+                : null,
+            r.Version))];
+
+        bool HasReport(MedicalDiagnosis r) => files[r.Id].Any(f => f.Kind == MedicalFileKind.Report);
     }
 }

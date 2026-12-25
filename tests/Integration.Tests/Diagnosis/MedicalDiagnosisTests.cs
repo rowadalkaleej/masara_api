@@ -71,8 +71,8 @@ public sealed class MedicalDiagnosisTests(ApiFactory factory) : DiagnosisTestBas
 
         JsonElement record = Assert.Single(Records(await PageAsync(w.Huda, w.Student)));
         Assert.Equal(
-            "bodyName bodyType category diagnosedOn diagnosis enteredAt enteredBy id noLongerAppliesAt noLongerAppliesBy "
-                + "notes professionalName recommendations reportCode reportDate reportNumber severity state subtype version",
+            "bodyName bodyType category diagnosedOn diagnosis enteredAt enteredBy files id noLongerAppliesAt noLongerAppliesBy "
+                + "notes professionalName recommendations report reportCode reportDate reportExpectedOn reportNumber severity state subtype version",
             string.Join(' ', record.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
         Assert.Equal(("CLASSIC", "التوحد التقليدي", "Classic autism"),
             (Text(record.GetProperty("subtype"), "code"), Text(record.GetProperty("subtype"), "nameAr"), Text(record.GetProperty("subtype"), "nameEn")));
@@ -93,7 +93,8 @@ public sealed class MedicalDiagnosisTests(ApiFactory factory) : DiagnosisTestBas
     public async Task WithoutADiagnosis_OrWithAnInvalidField_NothingIsSaved()
     {
         using DiagnosisWorld w = await WorldAsync();
-        string tomorrow = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        // Tomorrow in Riyadh, three hours ahead of UTC.
+        string tomorrow = DateTime.UtcNow.AddHours(3).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Guid diagnosisId = w.Catalog.Autism;
 
         foreach ((string field, object body) in new (string, object)[]
@@ -117,6 +118,24 @@ public sealed class MedicalDiagnosisTests(ApiFactory factory) : DiagnosisTestBas
         }
 
         Assert.Empty(Records(await PageAsync(w.Huda, w.Student)));
+    }
+
+    [Fact]
+    public async Task AtOneInTheMorningInRiyadh_TodayIsTheDateOfTheSchool_NotTheOneOfUtc()
+    {
+        // 22:00 of the day before in UTC.
+        DateTime inRiyadh = DateTime.UtcNow.AddHours(3);
+        Factory.Clock.Advance(inRiyadh.Date.AddDays(1).AddHours(1) - inRiyadh);
+        string today = inRiyadh.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string tomorrow = inRiyadh.AddDays(2).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        using DiagnosisWorld w = await WorldAsync();
+
+        JsonElement added = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism, diagnosedOn = today, reportDate = today });
+
+        Assert.Equal((today, today), (Text(added, "diagnosedOn"), Text(added, "reportDate")));
+        JsonElement refused = await SendAsync(w.Huda, HttpMethod.Post, RecordsOf(w.Student),
+            new { diagnosisId = w.Catalog.Autism, diagnosedOn = tomorrow }, HttpStatusCode.BadRequest);
+        Assert.Equal("diagnosedOn", Text(Assert.Single(refused.GetProperty("errors").EnumerateArray()), "field"));
     }
 
     [Fact]
@@ -494,23 +513,6 @@ public sealed class MedicalDiagnosisTests(ApiFactory factory) : DiagnosisTestBas
             await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.medical_diagnoses.not_found", MarkAsync(client, known));
         }
     }
-
-    private static string Marking(Guid record) => $"{Diagnosis}/medical-diagnoses/{record}/no-longer-applies";
-
-    private static Task<HttpResponseMessage> MarkAsync(HttpClient client, JsonElement record) =>
-        SendVersionedAsync(client, HttpMethod.Post, Marking(Id(record)), null, Version(record));
-
-    private static uint Version(JsonElement item) => item.GetProperty("version").GetUInt32();
-
-    private static string RecordsOf(Guid student) => $"{Diagnosis}/students/{student}/medical-diagnoses";
-
-    private static Task<JsonElement> AddAsync(HttpClient client, Guid student, object body) =>
-        SendAsync(client, HttpMethod.Post, RecordsOf(student), body, HttpStatusCode.Created);
-
-    private static Task<JsonElement> PageAsync(HttpClient client, Guid student) =>
-        SendAsync(client, HttpMethod.Get, RecordsOf(student), null, HttpStatusCode.OK);
-
-    private static JsonElement[] Records(JsonElement page) => [.. page.GetProperty("medicalDiagnoses").EnumerateArray()];
 
     private static (Guid Id, string? Code, string? NameAr, string? NameEn) Name(JsonElement record, string property) =>
         record.GetProperty(property) is var name ? (Id(name), Text(name, "code"), Text(name, "nameAr"), Text(name, "nameEn")) : default;

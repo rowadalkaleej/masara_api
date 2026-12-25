@@ -70,6 +70,9 @@ public static class NotificationTemplateKeys
     public const string ReferralAccepted = "diagnosis.referral_accepted";
     public const string ReferralDeclined = "diagnosis.referral_declined";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: the report of a medical diagnosis is due.</summary>
+    public const string ReportExpected = "diagnosis.report_expected";
+
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
@@ -80,7 +83,7 @@ public static class NotificationTemplateKeys
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue,
-        ReferralSubmitted, ReferralAccepted, ReferralDeclined, EducationalDiagnosisStarted, OwnTextWaiting,
+        ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
     ];
 }
 

@@ -33,6 +33,18 @@ internal sealed class MedicalDiagnosisEndpoints : IEndpoint
                     R.OkWithETag(http, await h.HandleAsync(new MarkNoLongerAppliesCommand(id, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.MarkNoLongerApplies");
 
+        g.MapPut("/medical-diagnoses/{id:guid}/report-expectation",
+                async (Guid id, [FromBody] ReportExpectationRequest body, HttpContext http,
+                    ICommandHandler<SetReportExpectationCommand, MedicalDiagnosisItem> h, CancellationToken ct) =>
+                    R.OkWithETag(http, await h.HandleAsync(
+                        new SetReportExpectationCommand(id, body.ExpectedOn, body.NotRequired, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.SetReportExpectation");
+
+        g.MapGet("/students/{studentId:guid}/report-mark",
+                async (Guid studentId, IQueryHandler<GetReportMarkQuery, ReportMark> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new GetReportMarkQuery(studentId), ct)))
+            .WithName("Diagnosis.GetReportMark");
+
         g.MapPut("/students/{studentId:guid}/facts",
                 async (Guid studentId, [FromBody] FactsRequest body, HttpContext http,
                     ICommandHandler<SaveStudentFactsCommand, StudentFactsItem> h, CancellationToken ct) =>
@@ -40,6 +52,8 @@ internal sealed class MedicalDiagnosisEndpoints : IEndpoint
                         studentId, body.NoorCategory, body.DisabilityCardNumber, body.DisabilityCardExpiry, IfMatch.Read(http.Request)), ct), f => f.Version!.Value))
             .WithName("Diagnosis.SaveStudentFacts");
     }
+
+    internal sealed record ReportExpectationRequest(DateOnly? ExpectedOn, bool? NotRequired);
 
     internal sealed record FactsRequest(string? NoorCategory, string? DisabilityCardNumber, DateOnly? DisabilityCardExpiry);
 }

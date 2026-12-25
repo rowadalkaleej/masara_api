@@ -91,6 +91,23 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
         Assert.Equal(code, JsonElement.Parse(text).GetProperty("code").GetString());
     }
 
+    protected static uint Version(JsonElement item) => item.GetProperty("version").GetUInt32();
+
+    protected static string RecordsOf(Guid student) => $"{Diagnosis}/students/{student}/medical-diagnoses";
+
+    protected static Task<JsonElement> AddAsync(HttpClient client, Guid student, object body) =>
+        SendAsync(client, HttpMethod.Post, RecordsOf(student), body, HttpStatusCode.Created);
+
+    protected static Task<JsonElement> PageAsync(HttpClient client, Guid student) =>
+        SendAsync(client, HttpMethod.Get, RecordsOf(student), null, HttpStatusCode.OK);
+
+    protected static JsonElement[] Records(JsonElement page) => [.. page.GetProperty("medicalDiagnoses").EnumerateArray()];
+
+    protected static string Marking(Guid record) => $"{Diagnosis}/medical-diagnoses/{record}/no-longer-applies";
+
+    protected static Task<HttpResponseMessage> MarkAsync(HttpClient client, JsonElement record) =>
+        SendVersionedAsync(client, HttpMethod.Post, Marking(Id(record)), null, Version(record));
+
     protected static Guid Id(JsonElement item) => item.GetProperty("id").GetGuid();
 
     protected static string? Text(JsonElement item, string property) => item.GetProperty(property).GetString();

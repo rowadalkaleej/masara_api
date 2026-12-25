@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225173108_CareTeam";
+    public override string LastMigrationId => "20261225182222_CareTeam";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -420,6 +420,12 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly?>("ReportDate")
                     .HasColumnType("date");
 
+                b.Property<DateOnly?>("ReportExpectedOn")
+                    .HasColumnType("date");
+
+                b.Property<bool>("ReportNotRequired")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("ReportNumber")
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
@@ -463,6 +469,87 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("StudentId", "EnteredAt");
 
                 b.ToTable("medical_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AttachedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AttachedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("MedicalDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MedicalDiagnosisId");
+
+                b.ToTable("medical_files", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalFileOpening", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MedicalFileId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OpenedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MedicalFileId", "OpenedAt");
+
+                b.ToTable("medical_file_openings", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.ReportReminder", b =>
+            {
+                b.Property<Guid>("MedicalDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("ExpectedOn")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("RemindedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("MedicalDiagnosisId", "ExpectedOn");
+
+                b.ToTable("report_reminders", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.StudentFacts", b =>
@@ -563,6 +650,33 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Diagnosis.Domain.Referrals.Referral", null)
                     .WithOne()
                     .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", "ReferralId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", b =>
+            {
+                b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("MedicalDiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalFileOpening", b =>
+            {
+                b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", null)
+                    .WithMany()
+                    .HasForeignKey("MedicalFileId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.ReportReminder", b =>
+            {
+                b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("MedicalDiagnosisId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

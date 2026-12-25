@@ -44,14 +44,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
         g.MapGet("/consent/file", async (Guid id, HttpContext http, IQueryHandler<GetConsentFileQuery, ConsentFile> h, CancellationToken ct) =>
             {
                 Result<ConsentFile> result = await h.HandleAsync(new GetConsentFileQuery(id), ct);
-                if (result.IsFailure)
-                {
-                    return result.ToProblem();
-                }
-
-                http.Response.Headers.CacheControl = "private, no-cache";
-                http.Response.Headers.XContentTypeOptions = "nosniff";
-                return TypedResults.Stream(result.Value!.Content, result.Value.ContentType, result.Value.FileName);
+                return result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
             })
             .WithName("Diagnosis.GetConsentFile");
     }
@@ -66,13 +59,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
             return Result.Failure(DiagnosisErrors.ConsentFileTooLarge).ToProblem();
         }
 
-        byte[] content = new byte[file?.Length ?? 0];
-        if (file is not null)
-        {
-            await using Stream stream = file.OpenReadStream();
-            await stream.ReadExactlyAsync(content, ct);
-        }
-
+        byte[] content = await R.ReadAsync(file, ct);
         DateOnly? date = DateOnly.TryParseExact(consentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed) ? parsed : null;
         return R.OkWithETag(http,
             await handler.HandleAsync(new SaveConsentCommand(id, date, file?.FileName, content, IfMatch.Read(http.Request)), ct), d => d.Version);

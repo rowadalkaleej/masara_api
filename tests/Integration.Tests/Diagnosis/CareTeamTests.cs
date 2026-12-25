@@ -604,8 +604,6 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
 
     private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
 
-    private static string RecordsOf(Guid student) => $"{Diagnosis}/students/{student}/medical-diagnoses";
-
     private static string TeamOf(Guid student) => $"{Diagnosis}/students/{student}/care-team";
 
     private static Task<JsonElement> GetAsync(HttpClient client, string url) => SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);

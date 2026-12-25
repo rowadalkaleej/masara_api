@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using BuildingBlocks.Files;
 
 namespace BuildingBlocks.UnitTests;
@@ -54,6 +56,46 @@ public sealed class FileStorageTests : IDisposable
         Assert.Null(MediaContentSniffer.Detect([], ".mp3"));
     }
 
+    [Fact]
+    public void WorkbookSniffer_GoesByTheTypeOfTheMainPart_HoweverThePackageStatesIt()
+    {
+        const string workbook = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+        const string document = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
+        const string transitional = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
+        const string strict = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
+
+        Assert.True(WorkbookContentSniffer.IsWorkbook(Package($"""<Override PartName="/xl/workbook.xml" ContentType="{workbook}"/>""", transitional)));
+        Assert.True(WorkbookContentSniffer.IsWorkbook(Package($"""<Default Extension="xml" ContentType="{workbook}"/>""", strict, "/xl/workbook.xml")));
+
+        Assert.False(WorkbookContentSniffer.IsWorkbook(Package($"""<Override PartName="/xl/workbook.xml" ContentType="{document}"/>""", transitional)));
+        Assert.False(WorkbookContentSniffer.IsWorkbook(Package($"""<Override PartName="/xl/other.xml" ContentType="{workbook}"/>""", transitional)));
+        Assert.False(WorkbookContentSniffer.IsWorkbook(Package($"""<Override PartName="/xl/gone.xml" ContentType="{workbook}"/>""", transitional, "xl/gone.xml")));
+        Assert.False(WorkbookContentSniffer.IsWorkbook(Package("<!not xml", transitional)));
+        Assert.False(WorkbookContentSniffer.IsWorkbook("PK\x03\x04 and nothing of a zip file"u8.ToArray()));
+        Assert.False(WorkbookContentSniffer.IsWorkbook([]));
+    }
+
+    /// <summary>A package whose one part is <c>xl/workbook.xml</c>.</summary>
+    private static byte[] Package(string types, string relationship, string main = "xl/workbook.xml")
+    {
+        using MemoryStream file = new();
+        using (ZipArchive zip = new(file, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach ((string name, string text) in new[]
+            {
+                ("[Content_Types].xml", $"""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">{types}</Types>"""),
+                ("_rels/.rels", $"""<Relationships><Relationship Id="rId1" Type="{relationship}" Target="{main}"/></Relationships>"""),
+                ("xl/workbook.xml", "<workbook/>"),
+            })
+            {
+                using Stream part = zip.CreateEntry(name).Open();
+                part.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+
+        return file.ToArray();
+    }
+
     [Theory]
     [InlineData(MediaContentSniffer.Mp3)]
     [InlineData(MediaContentSniffer.M4a)]
@@ -63,6 +105,7 @@ public sealed class FileStorageTests : IDisposable
     [InlineData(MediaContentSniffer.Mp4)]
     [InlineData(MediaContentSniffer.QuickTime)]
     [InlineData(MediaContentSniffer.WebM)]
+    [InlineData(WorkbookContentSniffer.Xlsx)]
     public async Task SavedMedia_IsReadBackWithItsContentType(string contentType)
     {
         LocalDiskFileStorage storage = new(root, TimeProvider.System);
