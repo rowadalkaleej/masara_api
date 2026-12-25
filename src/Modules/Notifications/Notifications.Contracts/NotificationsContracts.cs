@@ -107,6 +107,8 @@ public static class NotificationsErrors
 
 // ---------------------------------------------------------------- in-app (any signed-in user)
 
+/// <summary><see cref="Portal"/>: the portal of the reader the link belongs to, as things are now; null without a link.
+/// It says where the link leads, whatever roles the reader holds.</summary>
 public sealed record NotificationItem(
     Guid Id, string TemplateKey, string TitleAr, string TitleEn, string BodyAr, string BodyEn, string? Link, Guid? StudentId, DateTimeOffset CreatedAt,
     DateTimeOffset? ReadAt, Portal? Portal);
