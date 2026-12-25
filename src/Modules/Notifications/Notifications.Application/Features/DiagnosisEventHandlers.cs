@@ -11,12 +11,13 @@ namespace Notifications.Application.Features;
 /// reason or anything from a diagnosis; the reader opens the link for that.</summary>
 internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirectory users, INotificationSender sender)
 {
-    /// <summary>To the Supervisors of the student's branch.</summary>
-    public async Task ToSupervisorsAsync(Guid studentId, string templateKey, string link, CancellationToken ct)
+    /// <summary>To the Supervisors of the student's branch, without the one who acted.</summary>
+    public async Task ToSupervisorsAsync(Guid studentId, string templateKey, string link, CancellationToken ct, Guid? actedBy = null)
     {
         if (await StudentAsync(studentId, ct) is { } student)
         {
-            await SendAsync(await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), student, templateKey, link, ct);
+            IReadOnlyCollection<Guid> supervisors = await users.GetSupervisorsOfBranchAsync(student.BranchId, ct);
+            await SendAsync([.. supervisors.Where(id => id != actedBy)], student, templateKey, link, ct);
         }
     }
 
@@ -33,6 +34,15 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
         if (await StudentAsync(studentId, ct) is { } student)
         {
             await SendAsync(await students.GetGuardianUsersAsync(studentId, ct), student, templateKey, $"/my-children/{studentId}", ct);
+        }
+    }
+
+    /// <summary>To one guardian, while the student is still among their children.</summary>
+    public async Task ToGuardianAsync(Guid userId, Guid studentId, string templateKey, CancellationToken ct)
+    {
+        if ((await students.GetGuardiansSeeingAsync(studentId, ct)).Contains(userId))
+        {
+            await ToUserAsync(userId, studentId, templateKey, $"/my-children/{studentId}", ct);
         }
     }
 
@@ -69,6 +79,18 @@ internal sealed class ReportExpectedNotification(DiagnosisMessages messages) : I
 {
     public Task HandleAsync(ReportExpectedDateReached e, CancellationToken ct) =>
         messages.ToSupervisorsAsync(e.StudentId, K.ReportExpected, $"/diagnosis/students/{e.StudentId}", ct);
+}
+
+internal sealed class ReportUploadedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<GuardianReportUploaded>
+{
+    public Task HandleAsync(GuardianReportUploaded e, CancellationToken ct) =>
+        messages.ToSupervisorsAsync(e.StudentId, K.ReportUploaded, $"/diagnosis/students/{e.StudentId}", ct, actedBy: e.UploadedBy);
+}
+
+internal sealed class ReportUploadAcceptedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<GuardianReportAccepted>
+{
+    public Task HandleAsync(GuardianReportAccepted e, CancellationToken ct) =>
+        messages.ToGuardianAsync(e.UploadedBy, e.StudentId, K.ReportUploadAccepted, ct);
 }
 
 internal sealed class EducationalDiagnosisStartedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<GuardianToldOfEducationalDiagnosis>

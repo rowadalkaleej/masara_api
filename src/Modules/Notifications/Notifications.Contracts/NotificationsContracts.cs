@@ -73,6 +73,12 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch, in the app only: the report of a medical diagnosis is due.</summary>
     public const string ReportExpected = "diagnosis.report_expected";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: a guardian's report waits for them.</summary>
+    public const string ReportUploaded = "diagnosis.report_uploaded";
+
+    /// <summary>To the guardian who uploaded the report; outside the app it carries the link only.</summary>
+    public const string ReportUploadAccepted = "diagnosis.report_upload_accepted";
+
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
@@ -84,6 +90,7 @@ public static class NotificationTemplateKeys
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue,
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
+        ReportUploaded, ReportUploadAccepted,
     ];
 }
 

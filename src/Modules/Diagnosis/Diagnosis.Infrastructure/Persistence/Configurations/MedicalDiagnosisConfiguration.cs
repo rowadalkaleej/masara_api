@@ -58,11 +58,14 @@ internal sealed class MedicalFileOpeningConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<MedicalFileOpening> b)
     {
-        b.ToTable("medical_file_openings");
+        b.ToTable("medical_file_openings", t => t.HasCheckConstraint(
+            "CK_medical_file_openings_one_file", "num_nonnulls(\"MedicalFileId\", \"GuardianUploadId\") = 1"));
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
         b.HasIndex(o => new { o.MedicalFileId, o.OpenedAt });
+        b.HasIndex(o => new { o.GuardianUploadId, o.OpenedAt });
         b.HasOne<MedicalFile>().WithMany().HasForeignKey(o => o.MedicalFileId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<GuardianUpload>().WithMany().HasForeignKey(o => o.GuardianUploadId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

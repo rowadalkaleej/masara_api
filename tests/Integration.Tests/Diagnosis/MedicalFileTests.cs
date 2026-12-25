@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using BuildingBlocks.Files;
 using BuildingBlocks.Jobs;
@@ -90,7 +88,7 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     {
         using DiagnosisWorld w = await WorldAsync();
         JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
-        byte[] workbook = Package("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml");
+        byte[] workbook = Workbook();
 
         foreach (string kind in new[] { "Report", "ScoreSheet", "Audiogram", "EyeReport", "GeneticTest", "Translation", "Other" })
         {
@@ -604,7 +602,7 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         Assert.Empty(await RemindersAsync("omar", Jeddah));
         Assert.Empty(await RemindersAsync("layla", null));
         using HttpClient ahmed = await AhmedAsync();
-        Assert.Empty(await ToldAsync(ahmed));
+        Assert.Empty(await ToldAsync(ahmed, "diagnosis.report_expected"));
         Assert.DoesNotContain(Factory.Console.Lines, l => l.Contains("[notifications:console]", StringComparison.Ordinal));
     }
 
@@ -674,14 +672,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     private static (bool Add, bool OpenFiles, bool Edit) May(JsonElement page) =>
         (page.GetProperty("canAdd").GetBoolean(), page.GetProperty("canOpenFiles").GetBoolean(), page.GetProperty("canEdit").GetBoolean());
 
-    /// <summary>Huda puts them on Salem's care team.</summary>
-    private async Task<Guid> JoinCareTeamAsync(DiagnosisWorld w, string email)
-    {
-        Guid userId = await Factory.UserIdAsync(email);
-        await SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team", new { userId }, HttpStatusCode.Created);
-        return userId;
-    }
-
     private static Task LeaveCareTeamAsync(DiagnosisWorld w, Guid member) =>
         SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team/{member}/remove", null, HttpStatusCode.OK);
 
@@ -696,11 +686,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         await AssertFileHiddenAsync(client, file);
         await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.medical_diagnoses.not_found", PostFileAsync(client, record, "Report", Pdf));
     }
-
-    private static string MarkOf(Guid student) => $"{Diagnosis}/students/{student}/report-mark";
-
-    private static async Task<bool> IsReportMissingAsync(HttpClient client, Guid student) =>
-        (await SendAsync(client, HttpMethod.Get, MarkOf(student), null, HttpStatusCode.OK)).GetProperty("medicalReportMissing").GetBoolean();
 
     private static Task<HttpResponseMessage> ExpectAsync(HttpClient client, JsonElement record, string? expectedOn, bool? notRequired) =>
         SendVersionedAsync(client, HttpMethod.Put, $"{Diagnosis}/medical-diagnoses/{Id(record)}/report-expectation", new { expectedOn, notRequired }, Version(record));
@@ -732,34 +717,14 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
             await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "diagnosis.report-reminders").RunAsync(CancellationToken.None);
         }
 
-        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where processed_utc is null") > 0; i++)
-        {
-            Assert.True(i < 20, "The outbox was not delivered.");
-            await Factory.ProcessOutboxAsync();
-        }
+        await DrainOutboxAsync();
     }
 
     private async Task<JsonElement[]> RemindersAsync(string name, Guid? branch)
     {
         using HttpClient client = await Factory.SignInAsync($"{name}@masara.test", NewPassword, branch);
-        return await ToldAsync(client);
+        return await ToldAsync(client, "diagnosis.report_expected");
     }
-
-    private static async Task<JsonElement[]> ToldAsync(HttpClient client) =>
-        [.. (await SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me", null, HttpStatusCode.OK)).GetProperty("page").GetProperty("items")
-            .EnumerateArray().Where(n => Text(n, "templateKey") == "diagnosis.report_expected")];
-
-    private static string FileUrl(Guid file) => $"{Diagnosis}/medical-files/{file}";
-
-    private static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Guid file)
-    {
-        HttpResponseMessage response = await client.GetAsync(TestApi.Url(FileUrl(file)));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return response;
-    }
-
-    private static async Task<JsonElement[]> OpeningsAsync(HttpClient client, Guid file) =>
-        [.. (await SendAsync(client, HttpMethod.Get, $"{FileUrl(file)}/openings", null, HttpStatusCode.OK)).EnumerateArray()];
 
     /// <summary>The emails of those who opened it, in order of the alphabet.</summary>
     private async Task<string[]> OpenedByAsync(HttpClient client, Guid file)
@@ -773,10 +738,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         return [.. emails.Order(StringComparer.Ordinal)];
     }
 
-    private static async Task<JsonElement[]> AuditAsync(HttpClient client, string entity, Guid id) =>
-        [.. (await SendAsync(client, HttpMethod.Get, $"/api/v1/audit?entity={entity}&entityId={id}", null, HttpStatusCode.OK))
-            .GetProperty("items").EnumerateArray()];
-
     /// <summary>Neither the file nor its log exists for them.</summary>
     private static async Task AssertFileHiddenAsync(HttpClient client, Guid file)
     {
@@ -784,54 +745,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         {
             await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.medical_files.not_found", client.GetAsync(TestApi.Url(url)));
         }
-    }
-
-    private static async Task AssertInvalidAsync(string field, Task<HttpResponseMessage> request)
-    {
-        HttpResponseMessage refused = await request;
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        JsonElement errors = (await refused.ReadAsync<JsonElement>()).GetProperty("errors");
-        Assert.All(errors.EnumerateArray(), e => Assert.Equal(field, Text(e, "field")));
-        Assert.NotEqual(0, errors.GetArrayLength());
-    }
-
-    /// <summary>Makes the database refuse every new row of the table meanwhile.</summary>
-    private async Task WhileNoRowCanBeAddedAsync(string table, Func<Task> act)
-    {
-        await Factory.ExecuteAsync($"alter table diagnosis.{table} add constraint no_new_rows check (false) not valid");
-        try
-        {
-            await act();
-        }
-        finally
-        {
-            await Factory.ExecuteAsync($"alter table diagnosis.{table} drop constraint no_new_rows");
-        }
-    }
-
-    /// <summary>An Office file with nothing in it: the part that is its main one, and the type it states for it.</summary>
-    private static byte[] Package(string mainPart, string type) => Zip(
-        ("[Content_Types].xml", $"""
-            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/{mainPart}" ContentType="{type}"/></Types>
-            """),
-        ("_rels/.rels", $"""
-            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="{mainPart}"/></Relationships>
-            """),
-        (mainPart, "<main/>"));
-
-    private static byte[] Zip(params (string Name, string Text)[] parts)
-    {
-        using MemoryStream file = new();
-        using (ZipArchive zip = new(file, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            foreach ((string name, string text) in parts)
-            {
-                using Stream part = zip.CreateEntry(name).Open();
-                part.Write(Encoding.UTF8.GetBytes(text));
-            }
-        }
-
-        return file.ToArray();
     }
 
     private static string FilesOf(JsonElement record) => $"{Diagnosis}/medical-diagnoses/{Id(record)}/files";
@@ -860,6 +773,4 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         return await response.ReadAsync<JsonElement>();
     }
-
-    private static JsonElement[] Files(JsonElement record) => [.. record.GetProperty("files").EnumerateArray()];
 }
