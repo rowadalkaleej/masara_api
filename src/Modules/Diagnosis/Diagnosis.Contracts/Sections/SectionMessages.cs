@@ -1,0 +1,177 @@
+using BuildingBlocks.Messaging;
+using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.MedicalDiagnoses;
+
+namespace Diagnosis.Contracts.Sections;
+
+/// <summary>A diagnosis section on the page of its educational diagnosis. <see cref="State"/>: <c>Open</c>, <c>Returned</c>
+/// or <c>Signed</c>. <see cref="Assignee"/> null: the Supervisors fill it. <see cref="NeedsReassign"/>: it is not signed, the
+/// diagnosis is open and the assignee is no longer on the care team. <see cref="CanFill"/>: the caller may fill and sign it
+/// now. A note on an item is not an answer. <see cref="ReturnReason"/> is there while it is Returned.</summary>
+public sealed record SectionSummary(
+    Guid Id,
+    CatalogName Discipline,
+    string State,
+    DiagnosisActor? Assignee,
+    bool NeedsReassign,
+    bool IsFromOutsideReport,
+    int Answered,
+    int ItemCount,
+    string? ReturnReason,
+    DiagnosisActor? SignedBy,
+    DateTimeOffset? SignedAt,
+    bool CanFill);
+
+public sealed record SectionOutsideReport(
+    string CentreName, string FileName, string ContentType, long SizeBytes, DiagnosisActor AddedBy, DateTimeOffset AddedAt);
+
+public sealed record ToolScoreItem(string Name, string Value);
+
+/// <summary>A tool applied on a date. Evidence only: nothing is computed from its scores.</summary>
+public sealed record ToolResultItem(CatalogName Tool, DateOnly AppliedOn, IReadOnlyList<ToolScoreItem> Scores);
+
+public sealed record UnitName(string? Ar, string? En);
+
+/// <summary>A skill item as the catalog had it when it was put on the section, with its answer. <see cref="Type"/>:
+/// <c>Rating</c>, <c>Quantity</c> or <c>YesNo</c>. <see cref="Direction"/>: <c>HigherIsBetter</c>, <c>LowerIsBetter</c> or
+/// null.</summary>
+public sealed record SectionItem(
+    Guid Id,
+    Guid SkillItemId,
+    string NameAr,
+    string NameEn,
+    string Type,
+    CatalogName SkillArea,
+    UnitName? Unit,
+    decimal? Target,
+    string? Direction,
+    int? Rating,
+    decimal? Value,
+    string? Note,
+    bool IsNoteInternal);
+
+/// <summary>What the ratings <see cref="From"/> to <see cref="To"/> mean, as the catalog says now.</summary>
+public sealed record SectionRatingMeaning(int From, int To, string NameAr, string NameEn);
+
+/// <summary>A diagnosis section with everything written in it. The return fields are there while it is <c>Returned</c>.
+/// <see cref="Version"/> is the <c>If-Match</c> token.</summary>
+public sealed record SectionDetails(
+    Guid Id,
+    Guid EducationalDiagnosisId,
+    string DiagnosisState,
+    DiagnosisStudent Student,
+    CatalogName Discipline,
+    string State,
+    DiagnosisActor? Assignee,
+    DateTimeOffset? AssignedAt,
+    bool NeedsReassign,
+    string? ReturnReason,
+    DiagnosisActor? ReturnedBy,
+    DateTimeOffset? ReturnedAt,
+    DiagnosisActor? SignedBy,
+    DateTimeOffset? SignedAt,
+    SectionOutsideReport? OutsideReport,
+    string? Observations,
+    string? Strengths,
+    string? Needs,
+    string? Note,
+    bool IsNoteInternal,
+    IReadOnlyList<ToolResultItem> Tools,
+    IReadOnlyList<SectionItem> Items,
+    IReadOnlyList<SectionRatingMeaning> RatingMeanings,
+    bool CanFill,
+    bool CanEditItems,
+    bool CanReturn,
+    bool CanAssign,
+    bool CanCompleteFromOutsideReport,
+    bool CanOpenOutsideReport,
+    uint Version);
+
+/// <param name="IsSuggested">Linked to a Current medical diagnosis of the student.</param>
+public sealed record SectionOption(CatalogName Discipline, bool IsSuggested);
+
+/// <param name="Matches">One of their specializations is among those the student requires.</param>
+/// <param name="IsMember">Already on the care team.</param>
+public sealed record SectionAssignee(DiagnosisActor User, IReadOnlyList<CatalogName> Specializations, bool Matches, bool IsMember);
+
+public sealed record SectionItemOption(Guid SkillItemId, string NameAr, string NameEn, string Type, CatalogName SkillArea);
+
+/// <param name="Since">When it was given to the caller or returned, whichever was last.</param>
+public sealed record MySection(
+    Guid SectionId, Guid EducationalDiagnosisId, CatalogName Discipline, DiagnosisStudent Student, string State, string? ReturnReason, DateTimeOffset Since);
+
+public sealed record SectionToReassign(
+    Guid SectionId, Guid EducationalDiagnosisId, CatalogName Discipline, DiagnosisStudent Student, DiagnosisActor FormerAssignee);
+
+/// <summary>A file opened for reading; the endpoint disposes the stream.</summary>
+public sealed record OutsideReportContent(Stream Content, string ContentType, string FileName);
+
+/// <summary>The offered disciplines that have no section yet, the suggested ones first.</summary>
+public sealed record ListSectionOptionsQuery(Guid EducationalDiagnosisId) : IQuery<IReadOnlyList<SectionOption>>;
+
+/// <summary>Whom a section can be given to: as the candidates of the care team, with those who are on it.</summary>
+public sealed record ListSectionAssigneesQuery(Guid EducationalDiagnosisId, string? Search) : IQuery<IReadOnlyList<SectionAssignee>>;
+
+/// <param name="AssigneeId">Null keeps it for the Supervisors.</param>
+public sealed record PickSectionCommand(Guid EducationalDiagnosisId, Guid? DisciplineId, Guid? AssigneeId, uint? ExpectedVersion)
+    : ICommand<EducationalDiagnosisItem>;
+
+public sealed record GetSectionQuery(Guid Id) : IQuery<SectionDetails>;
+
+/// <param name="AssigneeId">Null keeps it for the Supervisors.</param>
+public sealed record AssignSectionCommand(Guid Id, Guid? AssigneeId, uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+public sealed record ToolScoreInput(string? Name, string? Value);
+
+public sealed record ToolResultInput(Guid? ToolId, DateOnly? AppliedOn, IReadOnlyList<ToolScoreInput>? Scores);
+
+/// <param name="Rating">As it was sent: half a point is refused, not rounded.</param>
+public sealed record AnswerInput(Guid? ItemId, decimal? Rating, decimal? Value, string? Note, bool? IsNoteInternal);
+
+/// <summary>Saves the whole form: the texts and the tools replace what is there, and an item that is not among the answers
+/// keeps its answer.</summary>
+public sealed record SaveSectionCommand(
+    Guid Id,
+    string? Observations,
+    string? Strengths,
+    string? Needs,
+    string? Note,
+    bool? IsNoteInternal,
+    IReadOnlyList<ToolResultInput>? Tools,
+    IReadOnlyList<AnswerInput>? Answers,
+    uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+public sealed record ListToolOptionsQuery(Guid Id) : IQuery<IReadOnlyList<CatalogName>>;
+
+public sealed record ListItemOptionsQuery(Guid Id) : IQuery<IReadOnlyList<SectionItemOption>>;
+
+public sealed record AddSectionItemsCommand(Guid Id, IReadOnlyList<Guid>? SkillItemIds, uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+public sealed record RemoveSectionItemCommand(Guid Id, Guid ItemId, uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+/// <param name="Content">Null when no file was sent: the report keeps the one it has.</param>
+public sealed record SaveOutsideReportCommand(Guid Id, string? CentreName, string? FileName, byte[]? Content, uint? ExpectedVersion) : ICommand<SectionDetails>
+{
+    public const int MaxBytes = 10 * 1024 * 1024;
+}
+
+/// <summary>A command, because each opening is logged.</summary>
+public sealed record OpenOutsideReportCommand(Guid Id) : ICommand<OutsideReportContent>;
+
+public sealed record SignSectionCommand(Guid Id, uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+public sealed record ReturnSectionCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<SectionDetails>;
+
+/// <summary>What the caller has to fill: the returned ones first, then the oldest.</summary>
+public sealed record ListMySectionsQuery : IQuery<IReadOnlyList<MySection>>;
+
+/// <summary>The unsigned sections of the caller's students whose assignee is no longer on the care team, for a Supervisor;
+/// empty for everyone else.</summary>
+public sealed record ListSectionsToReassignQuery : IQuery<IReadOnlyList<SectionToReassign>>;
+
+/// <summary>For the message to the one who signed a returned section. The event does not carry the reason.</summary>
+public interface ISectionReturnReasons
+{
+    /// <summary>Why the section was last returned; null when it never was.</summary>
+    Task<string?> GetAsync(Guid sectionId, CancellationToken ct = default);
+}

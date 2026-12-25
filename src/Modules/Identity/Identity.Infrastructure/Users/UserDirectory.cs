@@ -173,6 +173,35 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
                 && db.Users.Any(u => u.Id == a.UserId && u.IsActive))
             .Select(a => a.UserId).Distinct().ToListAsync(ct);
 
+    public async Task<IReadOnlySet<Guid>> GetBranchesManagedByAsync(Guid userId, CancellationToken ct = default) =>
+        (await db.Assignments.AsNoTracking()
+            .Where(a => a.UserId == userId && a.ScopeType == ScopeType.Branch && a.ScopeId != null
+                && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager)
+                && db.Users.Any(u => u.Id == userId && u.IsActive))
+            .Select(a => a.ScopeId!.Value).ToListAsync(ct)).ToHashSet();
+
+    public async Task<IReadOnlyList<TeacherOrSpecialist>> GetTeachersAndSpecialistsAsync(
+        IEnumerable<Guid> branchIds, IEnumerable<Guid>? userIds = null, CancellationToken ct = default)
+    {
+        Guid?[] branches = [.. branchIds.Distinct().Select(id => (Guid?)id)];
+        IQueryable<UserRoleAssignment> assignments = db.Assignments.AsNoTracking()
+            .Where(a => a.ScopeType == ScopeType.Branch && branches.Contains(a.ScopeId) && db.Users.Any(u => u.Id == a.UserId && u.IsActive));
+        if (userIds is not null)
+        {
+            Guid[] among = [.. userIds.Distinct()];
+            assignments = assignments.Where(a => among.Contains(a.UserId));
+        }
+
+        var held = await (
+            from a in assignments
+            join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+            where r.IsActive && (r.SystemKey == SystemRoleKeys.Teacher || r.SystemKey == SystemRoleKeys.Specialist)
+            select new { BranchId = a.ScopeId!.Value, a.UserId, r.SystemKey })
+            .ToListAsync(ct);
+        return [.. held.GroupBy(h => (h.BranchId, h.UserId))
+            .Select(g => new TeacherOrSpecialist(g.Key.BranchId, g.Key.UserId, g.Any(h => h.SystemKey == SystemRoleKeys.Specialist)))];
+    }
+
     public Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default) =>
         GetHoldersAsync(SystemRoleKeys.HeadSpecialEducationSupervisor, ct);
 

@@ -14,11 +14,12 @@ internal sealed class EducationalDiagnosisConfiguration : IEntityTypeConfigurati
         b.Property(d => d.Id).ValueGeneratedNever();
         b.Property(d => d.Purpose).HasConversion<string>().HasMaxLength(20);
         b.Property(d => d.State).HasConversion<string>().HasMaxLength(20);
+        b.Property(d => d.CancelReason).HasMaxLength(EducationalDiagnosis.CancelReasonMaxLength);
         b.Property(d => d.Version).IsRowVersion();
         b.HasOne<Referral>().WithOne().HasForeignKey<EducationalDiagnosis>(d => d.ReferralId).OnDelete(DeleteBehavior.Restrict);
 
         // One open diagnosis per student, also when two referrals are accepted at the same time.
-        b.HasIndex(d => d.StudentId).IsUnique().HasFilter("\"State\" = 'InProgress'").HasDatabaseName("IX_educational_diagnoses_one_open");
+        b.HasIndex(d => d.StudentId).IsUnique().HasFilter("\"State\" IN ('InProgress', 'Submitted')").HasDatabaseName("IX_educational_diagnoses_one_open");
     }
 }
 

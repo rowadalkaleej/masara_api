@@ -36,6 +36,10 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["education.teacher_specializations.SpecializationId"] = [],
         ["diagnosis.medical_diagnoses.DiagnosisId"] = ["CategoryId"],
         ["diagnosis.medical_diagnoses.CategoryId"] = ["DiagnosisId"],
+        ["diagnosis.sections.DisciplineId"] = [],
+        ["diagnosis.section_items.SkillItemId"] = ["SkillAreaId"],
+        ["diagnosis.section_items.SkillAreaId"] = ["SkillItemId"],
+        ["diagnosis.section_tool_results.ToolId"] = [],
     };
 
     /// <summary>Columns that keep no entry: they go with it, copy what is counted elsewhere, or hold other things.</summary>
@@ -48,6 +52,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         // What a version was at the time, for the history. Its items are counted.
         "catalog.checklist_versions.Content",
         // No entries of the catalog.
+        "diagnosis.section_tool_results.Scores",
         "configuration.setting_changes.NewValue", "configuration.setting_changes.OldValue", "configuration.setting_values.Value",
         "configuration.setting_definitions.Constraints", "configuration.setting_definitions.DefaultValue", "identity.security_events.Details",
         "shared.audit_logs.changed_columns", "shared.audit_logs.new_values", "shared.audit_logs.old_values", "shared.outbox_messages.content",
@@ -58,7 +63,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
     private static readonly HashSet<string> OtherIds =
     [
         "BranchId", "ScopeId",
-        "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "SessionId", "FamilyId", "AccessStamp",
+        "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "SessionId", "FamilyId", "AccessStamp",
         "StudentId", "NationalityId", "EducationLevelId",
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",
         "IepId",

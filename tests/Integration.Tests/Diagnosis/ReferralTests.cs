@@ -276,7 +276,10 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
             await AssertHiddenAsync(sender, other);
         }
 
-        await AssertHiddenAsync(sara, bySpecialist);
+        // The Branch Manager reads everything of the student's diagnosis and decides nothing.
+        Assert.Equal(Report, Text(await GetAsync(sara, $"{Referrals}/{bySpecialist}"), "report"));
+        Assert.Equal("diagnosis.referrals.supervisor_only", await PostCodeAsync(sara, $"{Referrals}/{bySpecialist}/accept"));
+        Assert.Equal("diagnosis.referrals.supervisor_only", await PostCodeAsync(sara, $"{Referrals}/{bySpecialist}/decline", new { reason = Reason }));
         Assert.Equal("Submitted", Text(await GetAsync(mohamed, $"{Referrals}/{bySpecialist}"), "state"));
     }
 
@@ -291,7 +294,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
             .Select(p => Text(p, "code")).Where(c => c.StartsWith("diagnosis.", StringComparison.Ordinal))];
-        Assert.Equal(["diagnosis.referrals.send"], diagnosis);
+        Assert.Equal(["diagnosis.items.edit", "diagnosis.referrals.send"], diagnosis.Order(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.NotFound,
             (await ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/diagnosis/students/{student}/diagnoses"), new { status = "Suspected" })).StatusCode);
 

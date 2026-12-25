@@ -38,8 +38,8 @@ internal sealed class SendReferralHandler(DiagnosisDbContext db, DiagnosisAccess
     }
 }
 
-/// <summary>The referral, tracked, for the user who decides it: 404 for those who may not see it, 403 for its sender,
-/// who sees it and is not a Supervisor of the student.</summary>
+/// <summary>The referral, tracked, for the user who decides it: 404 for those who may not see it, 403 for its sender and
+/// for a reader of the student, who see it and are not a Supervisor of the student.</summary>
 internal sealed class ReferralDecisionAccess(DiagnosisDbContext db, DiagnosisAccess access)
 {
     public async Task<Result<Referral>> FindAsync(Guid id, CancellationToken ct)
@@ -49,12 +49,13 @@ internal sealed class ReferralDecisionAccess(DiagnosisDbContext db, DiagnosisAcc
             return DiagnosisErrors.ReferralNotFound;
         }
 
-        if (await access.SupervisesAsync(referral.StudentId, ct))
+        StudentAccess may = await access.ToStudentAsync(referral.StudentId, ct);
+        if (may == StudentAccess.Change)
         {
             return referral;
         }
 
-        return referral.SentBy == access.UserId ? DiagnosisErrors.ReferralSupervisorOnly : DiagnosisErrors.ReferralNotFound;
+        return may == StudentAccess.Read || referral.SentBy == access.UserId ? DiagnosisErrors.ReferralSupervisorOnly : DiagnosisErrors.ReferralNotFound;
     }
 }
 
@@ -85,7 +86,7 @@ internal sealed class AcceptReferralHandler(
             return DiagnosisErrors.ReferralStudentLeft;
         }
 
-        if (await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId && d.State == EducationalDiagnosisState.InProgress, ct))
+        if (await db.OpenEducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId, ct))
         {
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
@@ -132,12 +133,12 @@ internal sealed class DeclineReferralHandler(
     }
 }
 
-/// <summary>One referral, for its sender and for the Supervisors of the student.</summary>
+/// <summary>One referral, for its sender and for everyone who reads the student's diagnosis.</summary>
 internal sealed class GetReferralHandler(DiagnosisDbContext db, DiagnosisAccess access, ReferralReads reads) : IQueryHandler<GetReferralQuery, ReferralItem>
 {
     public async Task<Result<ReferralItem>> HandleAsync(GetReferralQuery query, CancellationToken ct = default) =>
         await db.Referrals.AsNoTracking().SingleOrDefaultAsync(r => r.Id == query.Id, ct) is { } referral
-            && (referral.SentBy == access.UserId || await access.SupervisesAsync(referral.StudentId, ct))
+            && (referral.SentBy == access.UserId || await access.ToStudentAsync(referral.StudentId, ct) != StudentAccess.None)
             ? await reads.ItemAsync(referral, ct)
             : DiagnosisErrors.ReferralNotFound;
 }
@@ -152,8 +153,10 @@ internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAcces
         // The student's branch is the Students module's, so it is asked now instead of kept on the referral: a
         // student who moves comes under the new branch's Supervisors at once.
         List<Guid> referred = await rows.Select(r => r.StudentId).Distinct().ToListAsync(ct);
-        IReadOnlyList<Guid> supervised = await access.SupervisedAsync(referred, query.BranchId, ct);
-        return await reads.PageAsync(rows.Where(r => supervised.Contains(r.StudentId)), query.Page, query.PageSize, ct);
+        Guid[] shown = query.StudentId is null
+            ? [.. await access.SupervisedAsync(referred, query.BranchId, ct)]
+            : [.. await access.ReadableAsync(referred, query.BranchId, ct)];
+        return await reads.PageAsync(rows.Where(r => shown.Contains(r.StudentId)), query.Page, query.PageSize, ct);
     }
 }
 

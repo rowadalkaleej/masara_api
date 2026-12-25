@@ -1,0 +1,170 @@
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
+using Catalog.Contracts.Offer;
+using Diagnosis.Application.Features.CareTeam;
+using Diagnosis.Application.Features.EducationalDiagnoses;
+using Diagnosis.Contracts;
+using Diagnosis.Contracts.CareTeam;
+using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.MedicalDiagnoses;
+using Diagnosis.Contracts.Sections;
+using Diagnosis.Domain;
+using Diagnosis.Domain.EducationalDiagnoses;
+using Diagnosis.Domain.Sections;
+using Diagnosis.Infrastructure.Persistence;
+using FluentValidation;
+using Identity.Contracts.Users;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+using Students.Contracts;
+
+namespace Diagnosis.Application.Features.Sections;
+
+internal sealed class ListSectionOptionsHandler(DiagnosisDbContext db, EducationalDiagnosisReads diagnoses, OfferReads offer)
+    : IQueryHandler<ListSectionOptionsQuery, IReadOnlyList<SectionOption>>
+{
+    public async Task<Result<IReadOnlyList<SectionOption>>> HandleAsync(ListSectionOptionsQuery query, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await diagnoses.FindAsSupervisorAsync(query.EducationalDiagnosisId, DiagnosisErrors.SectionSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        List<Guid> picked = await db.Sections.Where(s => s.EducationalDiagnosisId == query.EducationalDiagnosisId).Select(s => s.DisciplineId).ToListAsync(ct);
+        return Result.Success<IReadOnlyList<SectionOption>>(
+        [
+            .. (await offer.DisciplinesAsync(found.Value!.StudentId, ct)).Where(d => !picked.Contains(d.Id))
+                .Select(d => new SectionOption(new CatalogName(d.Id, d.Code, d.NameAr, d.NameEn), d.IsLinked)),
+        ]);
+    }
+}
+
+internal sealed class ListSectionAssigneesHandler(EducationalDiagnosisReads diagnoses, IStudentDirectory students, CareTeamReads careTeam)
+    : IQueryHandler<ListSectionAssigneesQuery, IReadOnlyList<SectionAssignee>>
+{
+    public async Task<Result<IReadOnlyList<SectionAssignee>>> HandleAsync(ListSectionAssigneesQuery query, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await diagnoses.FindAsSupervisorAsync(query.EducationalDiagnosisId, DiagnosisErrors.SectionSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        StudentSummary student = (await students.GetAsync([found.Value!.StudentId], ct)).Single();
+        IReadOnlyList<Guid> members = await careTeam.MemberIdsAsync(student.Id, ct);
+        IReadOnlyList<CareTeamCandidate> staff = await careTeam.StaffAsync(student, query.Search, [], ct);
+        return Result.Success<IReadOnlyList<SectionAssignee>>(
+            [.. staff.Select(s => new SectionAssignee(s.User, s.Specializations, s.Matches, members.Contains(s.User.Id)))]);
+    }
+}
+
+/// <summary>Gives sections to people. Someone who gets one is on the care team from then on.</summary>
+internal sealed class SectionAssignmentWrites(
+    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamWrites careTeam, TimeProvider clock)
+{
+    /// <summary>Gives the section to an active teacher or specialist of the student's branch, or with null keeps it for the
+    /// Supervisors. The handler saves.</summary>
+    public async Task<Result> GiveAsync(DiagnosisSection section, Guid studentId, Guid? assigneeId, CancellationToken ct)
+    {
+        DateTimeOffset now = clock.GetUtcNow();
+        if (assigneeId is not { } assignee)
+        {
+            section.GiveTo(null, now);
+            return Result.Success();
+        }
+
+        StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
+        if ((await users.GetTeachersAndSpecialistsAsync([student.BranchId], [assignee], ct)).Count == 0)
+        {
+            return DiagnosisErrors.AssigneeNotStaffOfBranch;
+        }
+
+        // Someone who had it and left the care team gets it again.
+        bool joined = await careTeam.JoinAsync(studentId, assignee, ct);
+        if (joined || section.AssigneeId != assignee)
+        {
+            section.GiveTo(assignee, now);
+            if (assignee != access.UserId)
+            {
+                db.Outbox().Enqueue(new SectionAssigned(Guid.CreateVersion7(), now, section.Id, studentId, assignee));
+            }
+        }
+
+        return Result.Success();
+    }
+}
+
+internal sealed class PickSectionValidator : AbstractValidator<PickSectionCommand>
+{
+    public PickSectionValidator() => RuleFor(c => c.DisciplineId).NotEmpty();
+}
+
+/// <summary>A new section starts with the offered items of its discipline: those of the standard set and those linked to a
+/// medical diagnosis, each once.</summary>
+internal sealed class PickSectionHandler(
+    DiagnosisDbContext db, EducationalDiagnosisReads diagnoses, OfferReads offer, SectionAssignmentWrites assignment, DiagnosisAccess access, TimeProvider clock)
+    : ICommandHandler<PickSectionCommand, EducationalDiagnosisItem>
+{
+    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(PickSectionCommand command, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await diagnoses.FindToChangeAsync(
+            command.EducationalDiagnosisId, command.ExpectedVersion, DiagnosisErrors.SectionSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        EducationalDiagnosis diagnosis = found.Value!;
+        Guid disciplineId = command.DisciplineId!.Value;
+        if (await db.Sections.AnyAsync(s => s.EducationalDiagnosisId == diagnosis.Id && s.DisciplineId == disciplineId, ct))
+        {
+            return DiagnosisErrors.SectionAlreadyPicked;
+        }
+
+        OfferedEntry? discipline = (await offer.DisciplinesAsync(diagnosis.StudentId, ct)).SingleOrDefault(d => d.Id == disciplineId);
+        IReadOnlyList<PickedSkillItem> items = discipline is null ? [] : await offer.ItemsAsync(diagnosis.StudentId, disciplineId, ct);
+        IReadOnlySet<Guid> kept = await offer.KeepAsync([disciplineId, .. items.Select(i => i.Id), .. items.Select(i => i.SkillArea.Id)], ct);
+        if (discipline is null || !kept.Contains(disciplineId))
+        {
+            return DiagnosisErrors.DisciplineNotOffered;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        var section = DiagnosisSection.Pick(
+            diagnosis.Id, OfferReads.NameOf(discipline), items.Where(i => kept.Contains(i.Id) && kept.Contains(i.SkillArea.Id)), access.UserId, now);
+        db.Sections.Add(section);
+        Result given = await assignment.GiveAsync(section, diagnosis.StudentId, command.AssigneeId, ct);
+        if (given.IsFailure)
+        {
+            return given.Error;
+        }
+
+        diagnosis.FollowSections(allSigned: false, now);
+        await db.SaveChangesAsync(ct);
+        await db.RenewVersionAsync(diagnosis, ct);
+        return await diagnoses.ItemAsync(diagnosis, ct);
+    }
+}
+
+internal sealed class AssignSectionHandler(DiagnosisDbContext db, SectionReads sections, SectionAssignmentWrites assignment)
+    : ICommandHandler<AssignSectionCommand, SectionDetails>
+{
+    public async Task<Result<SectionDetails>> HandleAsync(AssignSectionCommand command, CancellationToken ct = default)
+    {
+        Result<FoundSection> found = await sections.FindToChangeAsync(command.Id, SectionRight.Supervise, command.ExpectedVersion, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        Result given = await assignment.GiveAsync(found.Value!.Section, found.Value.Diagnosis.StudentId, command.AssigneeId, ct);
+        if (given.IsFailure)
+        {
+            return given.Error;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await sections.DetailsAsync(found.Value, ct);
+    }
+}

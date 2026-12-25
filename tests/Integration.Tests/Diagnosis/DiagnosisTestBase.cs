@@ -1,6 +1,8 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
@@ -91,9 +93,123 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
         Assert.Equal(code, JsonElement.Parse(text).GetProperty("code").GetString());
     }
 
+    protected static uint Version(JsonElement item) => item.GetProperty("version").GetUInt32();
+
+    protected static string RecordsOf(Guid student) => $"{Diagnosis}/students/{student}/medical-diagnoses";
+
+    protected static Task<JsonElement> AddAsync(HttpClient client, Guid student, object body) =>
+        SendAsync(client, HttpMethod.Post, RecordsOf(student), body, HttpStatusCode.Created);
+
+    protected static Task<JsonElement> PageAsync(HttpClient client, Guid student) =>
+        SendAsync(client, HttpMethod.Get, RecordsOf(student), null, HttpStatusCode.OK);
+
+    protected static JsonElement[] Records(JsonElement page) => [.. page.GetProperty("medicalDiagnoses").EnumerateArray()];
+
+    protected static string Marking(Guid record) => $"{Diagnosis}/medical-diagnoses/{record}/no-longer-applies";
+
+    protected static Task<HttpResponseMessage> MarkAsync(HttpClient client, JsonElement record) =>
+        SendVersionedAsync(client, HttpMethod.Post, Marking(Id(record)), null, Version(record));
+
     protected static Guid Id(JsonElement item) => item.GetProperty("id").GetGuid();
 
     protected static string? Text(JsonElement item, string property) => item.GetProperty(property).GetString();
+
+    // ---- medical files and what counts, shared by the tests of the files and of the guardian uploads
+
+    /// <summary>Huda puts them on Salem's care team.</summary>
+    internal async Task<Guid> JoinCareTeamAsync(DiagnosisWorld w, string email)
+    {
+        Guid userId = await Factory.UserIdAsync(email);
+        await SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team", new { userId }, HttpStatusCode.Created);
+        return userId;
+    }
+
+    protected static string MarkOf(Guid student) => $"{Diagnosis}/students/{student}/report-mark";
+
+    protected static async Task<bool> IsReportMissingAsync(HttpClient client, Guid student) =>
+        (await SendAsync(client, HttpMethod.Get, MarkOf(student), null, HttpStatusCode.OK)).GetProperty("medicalReportMissing").GetBoolean();
+
+    protected async Task DrainOutboxAsync()
+    {
+        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where processed_utc is null") > 0; i++)
+        {
+            Assert.True(i < 20, "The outbox was not delivered.");
+            await Factory.ProcessOutboxAsync();
+        }
+    }
+
+    /// <summary>The notifications of the one signed in, from one template.</summary>
+    protected static async Task<JsonElement[]> ToldAsync(HttpClient client, string templateKey) =>
+        [.. (await SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me", null, HttpStatusCode.OK)).GetProperty("page").GetProperty("items")
+            .EnumerateArray().Where(n => Text(n, "templateKey") == templateKey)];
+
+    protected static string FileUrl(Guid file) => $"{Diagnosis}/medical-files/{file}";
+
+    protected static async Task<HttpResponseMessage> OpenAsync(HttpClient client, Guid file)
+    {
+        HttpResponseMessage response = await client.GetAsync(TestApi.Url(FileUrl(file)));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return response;
+    }
+
+    protected static async Task<JsonElement[]> OpeningsAsync(HttpClient client, Guid file) =>
+        [.. (await SendAsync(client, HttpMethod.Get, $"{FileUrl(file)}/openings", null, HttpStatusCode.OK)).EnumerateArray()];
+
+    protected static async Task<JsonElement[]> AuditAsync(HttpClient client, string entity, Guid id) =>
+        [.. (await SendAsync(client, HttpMethod.Get, $"/api/v1/audit?entity={entity}&entityId={id}", null, HttpStatusCode.OK))
+            .GetProperty("items").EnumerateArray()];
+
+    protected static async Task AssertInvalidAsync(string field, Task<HttpResponseMessage> request)
+    {
+        HttpResponseMessage refused = await request;
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        JsonElement errors = (await refused.ReadAsync<JsonElement>()).GetProperty("errors");
+        Assert.All(errors.EnumerateArray(), e => Assert.Equal(field, Text(e, "field")));
+        Assert.NotEqual(0, errors.GetArrayLength());
+    }
+
+    /// <summary>Makes the database refuse every new row of the table meanwhile.</summary>
+    protected async Task WhileNoRowCanBeAddedAsync(string table, Func<Task> act)
+    {
+        await Factory.ExecuteAsync($"alter table diagnosis.{table} add constraint no_new_rows check (false) not valid");
+        try
+        {
+            await act();
+        }
+        finally
+        {
+            await Factory.ExecuteAsync($"alter table diagnosis.{table} drop constraint no_new_rows");
+        }
+    }
+
+    protected static byte[] Workbook() => Package("xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml");
+
+    /// <summary>An Office file with nothing in it: the part that is its main one, and the type it states for it.</summary>
+    protected static byte[] Package(string mainPart, string type) => Zip(
+        ("[Content_Types].xml", $"""
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/{mainPart}" ContentType="{type}"/></Types>
+            """),
+        ("_rels/.rels", $"""
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="{mainPart}"/></Relationships>
+            """),
+        (mainPart, "<main/>"));
+
+    protected static byte[] Zip(params (string Name, string Text)[] parts)
+    {
+        using MemoryStream file = new();
+        using (ZipArchive zip = new(file, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach ((string name, string text) in parts)
+            {
+                using Stream part = zip.CreateEntry(name).Open();
+                part.Write(Encoding.UTF8.GetBytes(text));
+            }
+        }
+
+        return file.ToArray();
+    }
+
+    protected static JsonElement[] Files(JsonElement record) => [.. record.GetProperty("files").EnumerateArray()];
 
     /// <summary>Two categories. Autism and ADHD are in the first, hearing loss is in the second; autism and hearing loss
     /// have sub-types of their own.</summary>

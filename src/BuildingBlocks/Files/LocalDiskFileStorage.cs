@@ -60,6 +60,6 @@ public sealed partial class LocalDiskFileStorage(string rootPath, TimeProvider t
 
     private string PathFor(string key) => Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar));
 
-    [GeneratedRegex(@"^\d{4}/\d{2}/[0-9a-f]{32}\.(png|jpg|webp|pdf|mp3|m4a|wav|ogg|weba|mp4|mov|webm)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\d{4}/\d{2}/[0-9a-f]{32}\.(png|jpg|webp|pdf|xlsx|mp3|m4a|wav|ogg|weba|mp4|mov|webm)$", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();
 }

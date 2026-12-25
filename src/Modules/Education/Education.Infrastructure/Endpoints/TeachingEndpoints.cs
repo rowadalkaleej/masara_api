@@ -66,6 +66,27 @@ internal sealed class TeacherEndpoints : IEndpoint
         bool? SendInvitation);
 }
 
+/// <summary>The specialists of a branch and their professional specializations. They need not be teachers.</summary>
+internal sealed class SpecialistEndpoints : IEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder g = app.MapGroup("/api/v1/education/branches/{branchId:guid}/specialists").WithTags("Education: specialists");
+
+        g.MapGet("/", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListSpecialistsQuery, PageResponse<SpecialistItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListSpecialistsQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
+            .RequireBranchPermission(EducationPermissions.TeachersView).WithName("Education.ListSpecialists");
+
+        g.MapPut("/{userId:guid}/specializations", async (Guid branchId, Guid userId, [FromBody] SetSpecializationsRequest body,
+                ICommandHandler<SetSpecialistSpecializationsCommand, SpecialistItem> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SetSpecialistSpecializationsCommand(branchId, userId, body.SpecializationIds), ct)))
+            .RequireBranchPermission(EducationPermissions.TeachersManage).WithName("Education.SetSpecialistSpecializations");
+    }
+
+    internal sealed record SetSpecializationsRequest(IReadOnlyList<Guid>? SpecializationIds);
+}
+
 /// <summary>Teaching assignments (teachers plan T3): who teaches which grade subject or group, term by term.</summary>
 internal sealed class TeachingAssignmentEndpoints : IEndpoint
 {

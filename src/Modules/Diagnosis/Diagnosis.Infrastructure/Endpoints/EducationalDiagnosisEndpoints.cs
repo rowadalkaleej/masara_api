@@ -13,11 +13,17 @@ using SharedKernel;
 namespace Diagnosis.Infrastructure.Endpoints;
 
 /// <summary>The educational diagnosis a referral started: its consent on file and the guardian choice. A sign-in only on
-/// the route; the handlers answer 404 to anyone who does not supervise the student.</summary>
+/// the route; the handlers answer 404 to anyone who does not read the student's diagnosis, and 403 to a reader who changes
+/// something without supervising the student.</summary>
 internal sealed class EducationalDiagnosisEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/v1/diagnosis/students/{studentId:guid}/educational-diagnoses",
+                async (Guid studentId, IQueryHandler<ListEducationalDiagnosesQuery, IReadOnlyList<EducationalDiagnosisSummary>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListEducationalDiagnosesQuery(studentId), ct)))
+            .WithTags("Diagnosis: educational diagnoses").RequireAuthorization().WithName("Diagnosis.ListEducationalDiagnoses");
+
         RouteGroupBuilder g = app.MapGroup("/api/v1/diagnosis/educational-diagnoses/{id:guid}")
             .WithTags("Diagnosis: educational diagnoses").RequireAuthorization();
 
@@ -30,6 +36,11 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.ChooseTellGuardian");
 
+        g.MapPost("/cancel", async (Guid id, [FromBody] CancelRequest body, HttpContext http,
+                ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new CancelEducationalDiagnosisCommand(id, body.Reason, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.CancelEducationalDiagnosis");
+
         g.MapPut("/consent", SaveConsentAsync)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(SaveConsentCommand.MaxBytes + 1024 * 1024))
@@ -38,14 +49,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
         g.MapGet("/consent/file", async (Guid id, HttpContext http, IQueryHandler<GetConsentFileQuery, ConsentFile> h, CancellationToken ct) =>
             {
                 Result<ConsentFile> result = await h.HandleAsync(new GetConsentFileQuery(id), ct);
-                if (result.IsFailure)
-                {
-                    return result.ToProblem();
-                }
-
-                http.Response.Headers.CacheControl = "private, no-cache";
-                http.Response.Headers.XContentTypeOptions = "nosniff";
-                return TypedResults.Stream(result.Value!.Content, result.Value.ContentType, result.Value.FileName);
+                return result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
             })
             .WithName("Diagnosis.GetConsentFile");
     }
@@ -60,17 +64,13 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
             return Result.Failure(DiagnosisErrors.ConsentFileTooLarge).ToProblem();
         }
 
-        byte[] content = new byte[file?.Length ?? 0];
-        if (file is not null)
-        {
-            await using Stream stream = file.OpenReadStream();
-            await stream.ReadExactlyAsync(content, ct);
-        }
-
+        byte[] content = await R.ReadAsync(file, ct);
         DateOnly? date = DateOnly.TryParseExact(consentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed) ? parsed : null;
         return R.OkWithETag(http,
             await handler.HandleAsync(new SaveConsentCommand(id, date, file?.FileName, content, IfMatch.Read(http.Request)), ct), d => d.Version);
     }
 
     internal sealed record TellGuardianRequest(bool? TellGuardian);
+
+    internal sealed record CancelRequest(string? Reason);
 }

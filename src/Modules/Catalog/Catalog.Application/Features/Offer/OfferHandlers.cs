@@ -51,8 +51,34 @@ internal sealed class ListRequiredSpecializationsHandler(CatalogDbContext db) : 
             return error;
         }
 
-        Guid[] ids = [.. await MedicalLinkReader.LinkedToAsync(db, query.DiagnosisIds, query.CategoryId, ct)];
-        return await db.Definitions.AsNoTracking()
+        return await RequiredSpecializationDirectory.ActiveAsync(
+            db, await MedicalLinkReader.LinkedToAsync(db, query.DiagnosisIds, query.CategoryId, ct), ct);
+    }
+}
+
+/// <summary>The rule of <see cref="ListRequiredSpecializationsQuery"/>, kept apart for each diagnosis.</summary>
+internal sealed class RequiredSpecializationDirectory(CatalogDbContext db) : IRequiredSpecializationDirectory
+{
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> diagnosisIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. diagnosisIds.Distinct()];
+        List<ReferenceDefinition> diagnoses = await db.Definitions.AsNoTracking()
+            .Where(d => ids.Contains(d.Id) && d.Type == CatalogDefinitions.MedicalDiagnosis).ToListAsync(ct);
+        IReadOnlyList<MedicalLink> links = await MedicalLinkReader.LinksAsync(db, [.. diagnoses.SelectMany(MedicalLinkReader.WithCategory).Distinct()], ct);
+        List<EntryName> specializations = await ActiveAsync(db, links.Select(l => l.EntryId), ct);
+        ILookup<Guid, Guid> linked = links.ToLookup(l => l.MedicalId, l => l.EntryId);
+        return diagnoses.ToDictionary(d => d.Id, d =>
+        {
+            HashSet<Guid> required = [.. MedicalLinkReader.WithCategory(d).SelectMany(id => linked[id])];
+            return (IReadOnlyList<EntryName>)[.. specializations.Where(s => required.Contains(s.Id))];
+        });
+    }
+
+    /// <summary>The active specializations among the linked entries, by code.</summary>
+    public static Task<List<EntryName>> ActiveAsync(CatalogDbContext db, IEnumerable<Guid> linked, CancellationToken ct)
+    {
+        Guid[] ids = [.. linked.Distinct()];
+        return db.Definitions.AsNoTracking()
             .Where(d => d.Type == CatalogDefinitions.Specialization && d.Status == DefinitionStatus.Active && ids.Contains(d.Id))
             .OrderBy(d => d.Code).Select(d => new EntryName(d.Id, d.Code, d.NameAr, d.NameEn)).ToListAsync(ct);
     }

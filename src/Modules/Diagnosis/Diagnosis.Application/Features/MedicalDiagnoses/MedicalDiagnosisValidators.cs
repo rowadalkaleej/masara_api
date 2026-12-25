@@ -7,24 +7,39 @@ namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 internal sealed class AddMedicalDiagnosisValidator : AbstractValidator<AddMedicalDiagnosisCommand>
 {
-    public AddMedicalDiagnosisValidator(TimeProvider clock)
+    // The input is the whole body, so its fields are named without a prefix.
+    public AddMedicalDiagnosisValidator(TodayReads today) =>
+        RuleFor(c => c.Input).SetValidator(c => MedicalDiagnosisInputRules.Validator(ct => today.ForStudentAsync(c.StudentId, ct)))
+            .OverridePropertyName(string.Empty);
+}
+
+internal static class MedicalDiagnosisInputRules
+{
+    /// <summary>The checks of what is entered for a medical diagnosis, on its own or with a guardian's upload.
+    /// <paramref name="today"/> gives the date at the school of the student.</summary>
+    public static IValidator<MedicalDiagnosisInput> Validator(Func<CancellationToken, Task<DateOnly>> today)
     {
-        RuleFor(c => c.Input.DiagnosisId).NotEmpty().OverridePropertyName("diagnosisId");
-        RuleFor(c => c.Input.Severity).Must(IsNameOf<SeverityAsWritten>).WithErrorCode(ValidationErrorCodes.Invalid).OverridePropertyName("severity");
-        RuleFor(c => c.Input.ReportCode).MaximumLength(MedicalDiagnosis.ReportCodeMaxLength).OverridePropertyName("reportCode");
-        RuleFor(c => c.Input.DiagnosedOn).Must(NotInTheFuture).WithErrorCode(ValidationErrorCodes.Range).OverridePropertyName("diagnosedOn");
-        RuleFor(c => c.Input.BodyType).Must(IsNameOf<DiagnosingBodyType>).WithErrorCode(ValidationErrorCodes.Invalid).OverridePropertyName("bodyType");
-        RuleFor(c => c.Input.BodyName).MaximumLength(MedicalDiagnosis.NameMaxLength).OverridePropertyName("bodyName");
-        RuleFor(c => c.Input.ProfessionalName).MaximumLength(MedicalDiagnosis.NameMaxLength).OverridePropertyName("professionalName");
-        RuleFor(c => c.Input.ReportNumber).MaximumLength(MedicalDiagnosis.ReportNumberMaxLength).OverridePropertyName("reportNumber");
-        RuleFor(c => c.Input.ReportDate).Must(NotInTheFuture).WithErrorCode(ValidationErrorCodes.Range).OverridePropertyName("reportDate");
-        RuleFor(c => c.Input.Recommendations).MaximumLength(MedicalDiagnosis.TextMaxLength).OverridePropertyName("recommendations");
-        RuleFor(c => c.Input.Notes).MaximumLength(MedicalDiagnosis.TextMaxLength).OverridePropertyName("notes");
+        InlineValidator<MedicalDiagnosisInput> v = [];
+        v.RuleFor(i => i.DiagnosisId).NotEmpty();
+        v.RuleFor(i => i.Severity).Must(EnumNames.Has<SeverityAsWritten>).WithErrorCode(ValidationErrorCodes.Invalid);
+        v.RuleFor(i => i.ReportCode).MaximumLength(MedicalDiagnosis.ReportCodeMaxLength);
+        v.RuleFor(i => i.DiagnosedOn).MustAsync(NotInTheFutureAsync).WithErrorCode(ValidationErrorCodes.Range);
+        v.RuleFor(i => i.BodyType).Must(EnumNames.Has<DiagnosingBodyType>).WithErrorCode(ValidationErrorCodes.Invalid);
+        v.RuleFor(i => i.BodyName).MaximumLength(MedicalDiagnosis.NameMaxLength);
+        v.RuleFor(i => i.ProfessionalName).MaximumLength(MedicalDiagnosis.NameMaxLength);
+        v.RuleFor(i => i.ReportNumber).MaximumLength(MedicalDiagnosis.ReportNumberMaxLength);
+        v.RuleFor(i => i.ReportDate).MustAsync(NotInTheFutureAsync).WithErrorCode(ValidationErrorCodes.Range);
+        v.RuleFor(i => i.Recommendations).MaximumLength(MedicalDiagnosis.TextMaxLength);
+        v.RuleFor(i => i.Notes).MaximumLength(MedicalDiagnosis.TextMaxLength);
+        return v;
 
-        bool NotInTheFuture(DateOnly? date) => date is null || date <= DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        async Task<bool> NotInTheFutureAsync(DateOnly? date, CancellationToken ct) => date is null || date <= await today(ct);
     }
+}
 
+internal static class EnumNames
+{
     /// <summary>One of the names (a number is not one), or nothing.</summary>
-    private static bool IsNameOf<TEnum>(string? value) where TEnum : struct, Enum =>
+    public static bool Has<TEnum>(string? value) where TEnum : struct, Enum =>
         value is null || Enum.GetNames<TEnum>().Contains(value, StringComparer.Ordinal);
 }

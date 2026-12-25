@@ -12,7 +12,34 @@ public sealed record ReferralAccepted(Guid EventId, DateTimeOffset OccurredAtUtc
 
 public sealed record ReferralDeclined(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReferralId, Guid StudentId, Guid SentBy) : IIntegrationEvent;
 
+/// <summary>The date the report of a medical diagnosis was expected on has come, and the report has not. Raised once for each
+/// date.</summary>
+public sealed record ReportExpectedDateReached(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid MedicalDiagnosisId, Guid StudentId) : IIntegrationEvent;
+
+/// <summary>A guardian uploaded a report, and it waits for a Supervisor.</summary>
+public sealed record GuardianReportUploaded(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid UploadId, Guid StudentId, Guid UploadedBy) : IIntegrationEvent;
+
+/// <summary>A Supervisor accepted the report a guardian uploaded.</summary>
+public sealed record GuardianReportAccepted(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid UploadId, Guid StudentId, Guid UploadedBy) : IIntegrationEvent;
+
 /// <summary>The Supervisor chose to tell the guardian that an educational diagnosis has started. Raised only on "yes",
 /// once per diagnosis.</summary>
 public sealed record GuardianToldOfEducationalDiagnosis(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;
+
+/// <summary>A diagnosis section was given to someone other than the one who gave it.</summary>
+public sealed record SectionAssigned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid AssigneeId) : IIntegrationEvent;
+
+/// <summary>A signed section was sent back to the one who signed it, who may still fill it. The reason is asked of
+/// <see cref="Sections.ISectionReturnReasons"/>.</summary>
+public sealed record SectionReturned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid SignedBy) : IIntegrationEvent;
+
+/// <summary>Every section is signed. <see cref="By"/> signed the last one.</summary>
+public sealed record EducationalDiagnosisSubmitted(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, Guid By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> took someone off the care team who was to fill a section of the student that is not signed.</summary>
+public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;

@@ -1,0 +1,167 @@
+using Diagnosis.Domain.MedicalDiagnoses;
+using SharedKernel;
+
+namespace Diagnosis.Domain.Sections;
+
+/// <summary>Stored by name.</summary>
+internal enum SectionState
+{
+    Open,
+
+    /// <summary>Open again: a Supervisor sent it back with a reason.</summary>
+    Returned,
+    Signed,
+}
+
+/// <summary>What is written in a section, besides its items and tools.</summary>
+internal sealed record SectionTexts(string? Observations, string? Strengths, string? Needs, string? Note, bool IsNoteInternal);
+
+/// <summary>
+/// The part of an educational diagnosis that one discipline fills and signs (glossary: Diagnosis section). The names stay as
+/// the catalog had them when it was picked. The audit log says who changed what and when, without the texts.
+/// </summary>
+internal sealed class DiagnosisSection : IAuditable
+{
+    public const int TextMaxLength = 8000;
+    public const int NoteMaxLength = 2000;
+    public const int ReasonMaxLength = 1000;
+
+    private readonly List<SectionSkillItem> items = [];
+    private readonly List<ToolResult> tools = [];
+
+    private DiagnosisSection()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid EducationalDiagnosisId { get; private set; }
+    public Guid DisciplineId { get; private set; }
+    public string DisciplineCode { get; private set; } = string.Empty;
+    public string DisciplineNameAr { get; private set; } = string.Empty;
+    public string DisciplineNameEn { get; private set; } = string.Empty;
+    public SectionState State { get; private set; }
+    public Guid PickedBy { get; private set; }
+    public DateTimeOffset PickedAt { get; private set; }
+
+    /// <summary>Null: the Supervisors fill it. Someone who leaves the care team stays named here until it is given to
+    /// somebody else.</summary>
+    public Guid? AssigneeId { get; private set; }
+    public DateTimeOffset? AssignedAt { get; private set; }
+
+    [AuditIgnore]
+    public string? Observations { get; private set; }
+
+    [AuditIgnore]
+    public string? Strengths { get; private set; }
+
+    [AuditIgnore]
+    public string? Needs { get; private set; }
+
+    [AuditIgnore]
+    public string? Note { get; private set; }
+
+    /// <summary>The note is for the school only.</summary>
+    public bool IsNoteInternal { get; private set; }
+
+    /// <summary>Why it was last returned, kept after it is signed again.</summary>
+    [AuditIgnore]
+    public string? ReturnReason { get; private set; }
+    public Guid? ReturnedBy { get; private set; }
+    public DateTimeOffset? ReturnedAt { get; private set; }
+
+    /// <summary>Who signed it under their own account; null while it is not signed.</summary>
+    public Guid? SignedBy { get; private set; }
+    public DateTimeOffset? SignedAt { get; private set; }
+    public uint Version { get; private set; }
+
+    /// <summary>The removed ones too, when they are loaded.</summary>
+    public IReadOnlyList<SectionSkillItem> Items => items;
+
+    /// <summary>The removed ones too, when they are loaded.</summary>
+    public IReadOnlyList<ToolResult> Tools => tools;
+
+    public IEnumerable<SectionSkillItem> CurrentItems => items.Where(i => i.RemovedAt is null).OrderBy(i => i.Position);
+
+    public IEnumerable<ToolResult> CurrentTools => tools.Where(t => t.RemovedAt is null).OrderBy(t => t.Position);
+
+    public static DiagnosisSection Pick(Guid educationalDiagnosisId, PickedEntry discipline, IEnumerable<PickedSkillItem> skillItems, Guid by, DateTimeOffset now)
+    {
+        DiagnosisSection section = new()
+        {
+            Id = Guid.CreateVersion7(),
+            EducationalDiagnosisId = educationalDiagnosisId,
+            DisciplineId = discipline.Id,
+            DisciplineCode = discipline.Code,
+            DisciplineNameAr = discipline.NameAr,
+            DisciplineNameEn = discipline.NameEn,
+            State = SectionState.Open,
+            PickedBy = by,
+            PickedAt = now,
+        };
+        section.Put(skillItems, by, now);
+        return section;
+    }
+
+    /// <summary>To a member of the care team, or null to keep it for the Supervisors.</summary>
+    public void GiveTo(Guid? assignee, DateTimeOffset now)
+    {
+        AssigneeId = assignee;
+        AssignedAt = assignee is null ? null : now;
+    }
+
+    public void Write(SectionTexts texts)
+    {
+        Observations = OptionalText.Clean(texts.Observations);
+        Strengths = OptionalText.Clean(texts.Strengths);
+        Needs = OptionalText.Clean(texts.Needs);
+        Note = OptionalText.Clean(texts.Note);
+        IsNoteInternal = texts.IsNoteInternal;
+    }
+
+    /// <summary>Makes these the tool results, in this order. A result is known by its tool and date: one that is still there
+    /// stays, one that is gone is kept as removed.</summary>
+    public void Record(IReadOnlyList<RecordedTool> results, Guid by, DateTimeOffset now)
+    {
+        List<ToolResult> left = [.. CurrentTools];
+        for (int position = 0; position < results.Count; position++)
+        {
+            RecordedTool sent = results[position];
+            if (left.Find(t => t.ToolId == sent.Tool.Id && t.AppliedOn == sent.AppliedOn) is { } known)
+            {
+                left.Remove(known);
+                known.Change(position, sent.Scores);
+            }
+            else
+            {
+                tools.Add(ToolResult.Record(Id, position, sent, by, now));
+            }
+        }
+
+        left.ForEach(t => t.Remove(by, now));
+    }
+
+    /// <summary>Puts the items after the ones that are there. An item that was removed before comes as a new one, without its
+    /// old answer.</summary>
+    public void Put(IEnumerable<PickedSkillItem> skillItems, Guid by, DateTimeOffset now)
+    {
+        int position = CurrentItems.LastOrDefault()?.Position + 1 ?? 0;
+        items.AddRange(skillItems.Select(i => SectionSkillItem.Put(Id, position++, i, by, now)));
+    }
+
+    public void Sign(Guid by, DateTimeOffset now)
+    {
+        State = SectionState.Signed;
+        SignedBy = by;
+        SignedAt = now;
+    }
+
+    public void Return(string reason, Guid by, DateTimeOffset now)
+    {
+        State = SectionState.Returned;
+        SignedBy = null;
+        SignedAt = null;
+        ReturnReason = reason.Trim();
+        ReturnedBy = by;
+        ReturnedAt = now;
+    }
+}
