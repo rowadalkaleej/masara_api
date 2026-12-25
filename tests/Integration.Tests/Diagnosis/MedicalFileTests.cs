@@ -218,6 +218,88 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     }
 
     [Fact]
+    public async Task ASpecialistOnTheCareTeam_AttachesAndOpensFiles_WithEachOpeningLogged_UntilTheyLeaveIt()
+    {
+        using DiagnosisWorld w = await WorldAsync();
+        JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
+        Guid hudas = Id(Files(await AttachAsync(w.Huda, record, "Other", Pdf))[0]);
+        using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
+        await AssertFileHiddenAsync(mohamed, hudas);
+        Guid member = await JoinCareTeamAsync(w, ApiFactory.Mohamed);
+
+        JsonElement page = await PageAsync(mohamed, w.Student);
+        Assert.Equal((true, true, false), May(page));
+        Assert.Equal(hudas, Id(Assert.Single(Files(Assert.Single(Records(page))))));
+        Assert.True(await IsReportMissingAsync(mohamed, w.Student));
+
+        JsonElement[] files = Files(await AttachAsync(mohamed, record, "Report", Pdf));
+        Assert.Equal(["huda", "Mohamed Al-Otaibi"], files.Select(f => Text(f.GetProperty("attachedBy"), "fullName")));
+        Assert.False(await IsReportMissingAsync(mohamed, w.Student));
+        Guid his = Id(files[1]);
+        foreach (Guid file in new[] { hudas, his, his })
+        {
+            Assert.Equal(Pdf, await (await OpenAsync(mohamed, file)).Content.ReadAsByteArrayAsync());
+        }
+
+        Assert.Equal([ApiFactory.Mohamed], await OpenedByAsync(w.Huda, hudas));
+        Assert.Equal([ApiFactory.Mohamed, ApiFactory.Mohamed], await OpenedByAsync(w.Huda, his));
+
+        // A record of his own shows its files to him as well, none so far.
+        JsonElement added = await AddAsync(mohamed, w.Student, new { diagnosisId = w.Catalog.Adhd });
+        Assert.Empty(Files(added));
+
+        // What is expected of a report, and the log, stay with the Supervisors.
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "diagnosis.medical_diagnoses.supervisor_only", ExpectAsync(mohamed, added, null, true));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.medical_files.not_found", mohamed.GetAsync(TestApi.Url($"{FileUrl(his)}/openings")));
+
+        await LeaveCareTeamAsync(w, member);
+        await AssertNothingLeftAsync(mohamed, w.Student, record, his);
+        Assert.Equal(2, (await OpeningsAsync(w.Huda, his)).Length);
+    }
+
+    [Fact]
+    public async Task ATeacherOnTheCareTeam_SeesTheMedicalDiagnosesWithoutTheirFiles_UntilTheyLeaveIt()
+    {
+        using DiagnosisWorld w = await WorldAsync();
+        JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
+        Guid file = Id(Files(await AttachAsync(w.Huda, record, "Other", Pdf))[0]);
+        using HttpClient teacher = await StaffAsync(w.Ahmed, "teacher", "teacher", Riyadh);
+        Guid member = await JoinCareTeamAsync(w, "teacher@masara.test");
+
+        JsonElement page = await PageAsync(teacher, w.Student);
+        Assert.Equal((false, false, false), May(page));
+        JsonElement shown = Assert.Single(Records(page));
+        Assert.Equal((Id(record), "Missing", JsonValueKind.Null), (Id(shown), Text(shown, "report"), shown.GetProperty("files").ValueKind));
+        Assert.True(await IsReportMissingAsync(teacher, w.Student));
+
+        await AssertFileHiddenAsync(teacher, file);
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "diagnosis.medical_diagnoses.supervisor_only", PostFileAsync(teacher, record, "Report", Pdf));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "diagnosis.medical_diagnoses.supervisor_only", ExpectAsync(teacher, record, null, true));
+        Assert.Empty(await OpeningsAsync(w.Huda, file));
+
+        await LeaveCareTeamAsync(w, member);
+        await AssertNothingLeftAsync(teacher, w.Student, record, file);
+    }
+
+    [Fact]
+    public async Task ATeacherOnTheCareTeam_WhoIsAlsoTheBranchManager_OpensTheFilesAsThat()
+    {
+        using DiagnosisWorld w = await WorldAsync();
+        JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
+        Guid file = Id(Files(await AttachAsync(w.Huda, record, "Report", Pdf))[0]);
+        using HttpClient both = await StaffAsync(w.Ahmed, "both", "teacher", Riyadh);
+        await JoinCareTeamAsync(w, "both@masara.test");
+        await AssertFileHiddenAsync(both, file);
+
+        Guid user = await Factory.UserIdAsync("both@masara.test");
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(w.Ahmed, user, await Factory.RoleIdAsync(BranchManager), Riyadh)).StatusCode);
+
+        Assert.Equal((false, true, false), May(await PageAsync(both, w.Student)));
+        await OpenAsync(both, file);
+        Assert.Equal(["both@masara.test"], await OpenedByAsync(w.Huda, file));
+    }
+
+    [Fact]
     public async Task EveryOpening_IsLoggedWithWhoAndWhen_TheNewestFirst_AndEachFileHasItsOwnLog()
     {
         using DiagnosisWorld w = await WorldAsync();
@@ -587,6 +669,32 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         MoveTo(0, 19);
         await RunRemindersAsync();
         Assert.Single(await RemindersAsync("huda", Riyadh));
+    }
+
+    private static (bool Add, bool OpenFiles, bool Edit) May(JsonElement page) =>
+        (page.GetProperty("canAdd").GetBoolean(), page.GetProperty("canOpenFiles").GetBoolean(), page.GetProperty("canEdit").GetBoolean());
+
+    /// <summary>Huda puts them on Salem's care team.</summary>
+    private async Task<Guid> JoinCareTeamAsync(DiagnosisWorld w, string email)
+    {
+        Guid userId = await Factory.UserIdAsync(email);
+        await SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team", new { userId }, HttpStatusCode.Created);
+        return userId;
+    }
+
+    private static Task LeaveCareTeamAsync(DiagnosisWorld w, Guid member) =>
+        SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team/{member}/remove", null, HttpStatusCode.OK);
+
+    /// <summary>The page, the mark, the file, its log and attaching: for them none of it exists any more.</summary>
+    private static async Task AssertNothingLeftAsync(HttpClient client, Guid student, JsonElement record, Guid file)
+    {
+        foreach (string url in new[] { RecordsOf(student), MarkOf(student) })
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.students.not_found", client.GetAsync(TestApi.Url(url)));
+        }
+
+        await AssertFileHiddenAsync(client, file);
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.medical_diagnoses.not_found", PostFileAsync(client, record, "Report", Pdf));
     }
 
     private static string MarkOf(Guid student) => $"{Diagnosis}/students/{student}/report-mark";

@@ -13,16 +13,35 @@ using SharedKernel;
 
 namespace Diagnosis.Application.Features.EducationalDiagnoses;
 
-/// <summary>Reads shared by the handlers. Only the student's Supervisors reach an educational diagnosis for now.</summary>
+/// <summary>An educational diagnosis, tracked, and what the caller may do with it.</summary>
+internal sealed record FoundDiagnosis(EducationalDiagnosis Diagnosis, StudentAccess May);
+
+/// <summary>Reads shared by the handlers. Everyone who reads the student's diagnosis reads it; the Supervisors change it.</summary>
 internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
 {
-    /// <summary>The diagnosis, tracked, when the caller supervises its student.</summary>
-    public async Task<EducationalDiagnosis?> FindAsync(Guid id, CancellationToken ct) =>
+    /// <summary>For a reader: 404 for everyone else.</summary>
+    public async Task<Result<FoundDiagnosis>> FindAsync(Guid id, CancellationToken ct) =>
         await db.EducationalDiagnoses.SingleOrDefaultAsync(d => d.Id == id, ct) is { } diagnosis
-            && await access.SupervisesAsync(diagnosis.StudentId, ct) ? diagnosis : null;
+            && await access.ToStudentAsync(diagnosis.StudentId, ct) is var may and not StudentAccess.None
+                ? new FoundDiagnosis(diagnosis, may)
+                : DiagnosisErrors.DiagnosisNotFound;
 
-    public async Task<EducationalDiagnosisItem> ItemAsync(EducationalDiagnosis d, CancellationToken ct)
+    /// <summary>For a change: 403 for a reader who is not a Supervisor of the student.</summary>
+    public async Task<Result<EducationalDiagnosis>> FindToChangeAsync(Guid id, CancellationToken ct)
     {
+        Result<FoundDiagnosis> found = await FindAsync(id, ct);
+        return found.IsFailure ? found.Error
+            : found.Value!.May == StudentAccess.Change ? found.Value.Diagnosis
+            : DiagnosisErrors.DiagnosisSupervisorOnly;
+    }
+
+    /// <summary>As shown to a Supervisor after a change.</summary>
+    public Task<EducationalDiagnosisItem> ItemAsync(EducationalDiagnosis diagnosis, CancellationToken ct) =>
+        ItemAsync(new FoundDiagnosis(diagnosis, StudentAccess.Change), ct);
+
+    public async Task<EducationalDiagnosisItem> ItemAsync(FoundDiagnosis found, CancellationToken ct)
+    {
+        EducationalDiagnosis d = found.Diagnosis;
         ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == d.Id, ct);
         DiagnosisStudent student = (await people.StudentsAsync([d.StudentId], ct))[d.StudentId];
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, consent?.RecordedBy], ct);
@@ -30,14 +49,36 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
             d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, actors[d.StartedBy], d.StartedAt,
             consent is null ? null : new ConsentOnFileItem(
                 consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
-            d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt, d.Version);
+            d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
+            found.May == StudentAccess.Change, d.Version);
     }
 }
 
 internal sealed class GetEducationalDiagnosisHandler(EducationalDiagnosisReads reads) : IQueryHandler<GetEducationalDiagnosisQuery, EducationalDiagnosisItem>
 {
-    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(GetEducationalDiagnosisQuery query, CancellationToken ct = default) =>
-        await reads.FindAsync(query.Id, ct) is { } diagnosis ? await reads.ItemAsync(diagnosis, ct) : DiagnosisErrors.DiagnosisNotFound;
+    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(GetEducationalDiagnosisQuery query, CancellationToken ct = default)
+    {
+        Result<FoundDiagnosis> found = await reads.FindAsync(query.Id, ct);
+        return found.IsFailure ? found.Error : await reads.ItemAsync(found.Value!, ct);
+    }
+}
+
+internal sealed class ListEducationalDiagnosesHandler(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+    : IQueryHandler<ListEducationalDiagnosesQuery, IReadOnlyList<EducationalDiagnosisSummary>>
+{
+    public async Task<Result<IReadOnlyList<EducationalDiagnosisSummary>>> HandleAsync(ListEducationalDiagnosesQuery query, CancellationToken ct = default)
+    {
+        if (await access.ToStudentAsync(query.StudentId, ct) == StudentAccess.None)
+        {
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        List<EducationalDiagnosis> diagnoses = await db.EducationalDiagnoses.AsNoTracking().Where(d => d.StudentId == query.StudentId)
+            .OrderByDescending(d => d.StartedAt).ThenByDescending(d => d.Id).ToListAsync(ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(diagnoses.Select(d => (Guid?)d.StartedBy), ct);
+        return Result.Success<IReadOnlyList<EducationalDiagnosisSummary>>(
+            [.. diagnoses.Select(d => new EducationalDiagnosisSummary(d.Id, d.Purpose.ToString(), d.State.ToString(), d.StartedAt, actors[d.StartedBy]))]);
+    }
 }
 
 internal sealed class SaveConsentValidator : AbstractValidator<SaveConsentCommand>
@@ -57,11 +98,13 @@ internal sealed class SaveConsentHandler(
 {
     public async Task<Result<EducationalDiagnosisItem>> HandleAsync(SaveConsentCommand command, CancellationToken ct = default)
     {
-        if (await reads.FindAsync(command.Id, ct) is not { } diagnosis)
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, ct);
+        if (found.IsFailure)
         {
-            return DiagnosisErrors.DiagnosisNotFound;
+            return found.Error;
         }
 
+        EducationalDiagnosis diagnosis = found.Value!;
         if (command.ExpectedVersion is { } expected && expected != diagnosis.Version)
         {
             return ConcurrencyErrors.Conflict;
@@ -106,12 +149,13 @@ internal sealed class GetConsentFileHandler(DiagnosisDbContext db, EducationalDi
 {
     public async Task<Result<ConsentFile>> HandleAsync(GetConsentFileQuery query, CancellationToken ct = default)
     {
-        if (await reads.FindAsync(query.Id, ct) is not { } diagnosis)
+        Result<FoundDiagnosis> found = await reads.FindAsync(query.Id, ct);
+        if (found.IsFailure)
         {
-            return DiagnosisErrors.DiagnosisNotFound;
+            return found.Error;
         }
 
-        ConsentOnFile? consent = await db.Consents.AsNoTracking().SingleOrDefaultAsync(c => c.EducationalDiagnosisId == diagnosis.Id, ct);
+        ConsentOnFile? consent = await db.Consents.AsNoTracking().SingleOrDefaultAsync(c => c.EducationalDiagnosisId == query.Id, ct);
         return consent is not null && await files.OpenReadAsync(consent.StorageKey, ct) is { } stored
             ? new ConsentFile(stored.Content, consent.ContentType, consent.FileName)
             : DiagnosisErrors.ConsentNotFound;
@@ -129,11 +173,13 @@ internal sealed class ChooseTellGuardianHandler(DiagnosisDbContext db, Education
 {
     public async Task<Result<EducationalDiagnosisItem>> HandleAsync(ChooseTellGuardianCommand command, CancellationToken ct = default)
     {
-        if (await reads.FindAsync(command.Id, ct) is not { } diagnosis)
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, ct);
+        if (found.IsFailure)
         {
-            return DiagnosisErrors.DiagnosisNotFound;
+            return found.Error;
         }
 
+        EducationalDiagnosis diagnosis = found.Value!;
         if (command.ExpectedVersion is { } expected && expected != diagnosis.Version)
         {
             return ConcurrencyErrors.Conflict;

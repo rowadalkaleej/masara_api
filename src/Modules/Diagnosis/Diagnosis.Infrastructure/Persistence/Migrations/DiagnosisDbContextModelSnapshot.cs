@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225174901_MedicalFiles";
+    public override string LastMigrationId => "20261225182222_CareTeam";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -195,6 +195,48 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     {
                         t.ExcludeFromMigrations();
                     });
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.CareTeam.CareTeamMember", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("RemovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RemovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("UserId")
+                    .HasFilter("\"RemovedAt\" IS NULL");
+
+                b.HasIndex("StudentId", "UserId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_student_care_team_members_one_active")
+                    .HasFilter("\"RemovedAt\" IS NULL");
+
+                b.ToTable("student_care_team_members", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", b =>

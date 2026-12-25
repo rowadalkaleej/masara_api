@@ -4,7 +4,7 @@ using BuildingBlocks.Pagination;
 namespace Diagnosis.Contracts.Referrals;
 
 /// <summary>A referral. <see cref="State"/>: <c>Submitted</c>, <c>Accepted</c> or <c>Declined</c>.
-/// <see cref="EducationalDiagnosisId"/> is given to Supervisors only, who are the ones who can open it.
+/// <see cref="EducationalDiagnosisId"/> is given to those who can open it: everyone who reads the student's diagnosis.
 /// <see cref="CanDecide"/>: the caller may accept or decline it now.</summary>
 public sealed record ReferralItem(
     Guid Id,
@@ -28,7 +28,8 @@ public sealed record DeclineReferralCommand(Guid Id, string? Reason) : ICommand<
 
 public sealed record GetReferralQuery(Guid Id) : IQuery<ReferralItem>;
 
-/// <summary>The referrals of the students the caller supervises, newest first; empty for everyone else.</summary>
+/// <summary>The referrals of the students the caller supervises, newest first; empty for everyone else. With
+/// <see cref="StudentId"/>, those of that student for everyone who reads the student's diagnosis.</summary>
 public sealed record ListReferralsQuery(string? State, Guid? BranchId, Guid? StudentId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<ReferralItem>>;
 
 /// <summary>The referrals the caller sent, newest first.</summary>

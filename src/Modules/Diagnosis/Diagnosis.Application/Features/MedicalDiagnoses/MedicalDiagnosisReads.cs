@@ -7,10 +7,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 /// <summary>Medical diagnoses as the API shows them.</summary>
-internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads people)
 {
-    public async Task<MedicalDiagnosisItem> ItemAsync(MedicalDiagnosis record, CancellationToken ct) =>
-        (await ItemsAsync([record], await access.MayOpenFilesAsync(record.StudentId, ct), ct))[0];
+    public async Task<MedicalDiagnosisItem> ItemAsync(MedicalDiagnosis record, bool mayOpenFiles, CancellationToken ct) =>
+        (await ItemsAsync([record], mayOpenFiles, ct))[0];
+
+    /// <summary>As shown to a Supervisor after a change; they open the files.</summary>
+    public Task<MedicalDiagnosisItem> ItemForSupervisorAsync(MedicalDiagnosis record, CancellationToken ct) => ItemAsync(record, mayOpenFiles: true, ct);
 
     /// <summary>The records, with their files only when the caller may open those.</summary>
     public async Task<IReadOnlyList<MedicalDiagnosisItem>> ItemsAsync(IReadOnlyList<MedicalDiagnosis> records, bool mayOpenFiles, CancellationToken ct)

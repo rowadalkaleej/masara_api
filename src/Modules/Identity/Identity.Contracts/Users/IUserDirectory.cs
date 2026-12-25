@@ -67,7 +67,18 @@ public interface IUserDirectory
 
     /// <summary>The active users who hold the active Branch Manager or Academic Coordinator role in that branch.</summary>
     Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
+
+    /// <summary>The branches where the active user holds the active Branch Manager role.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesManagedByAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>The active users who hold the active Teacher or Specialist system role in one of the branches, once for each
+    /// branch; with <paramref name="userIds"/> only those of them. A custom role does not count, whatever it is called.</summary>
+    Task<IReadOnlyList<TeacherOrSpecialist>> GetTeachersAndSpecialistsAsync(
+        IEnumerable<Guid> branchIds, IEnumerable<Guid>? userIds = null, CancellationToken ct = default);
 }
+
+/// <summary>Someone who holds both roles in the branch is a specialist there.</summary>
+public sealed record TeacherOrSpecialist(Guid BranchId, Guid UserId, bool IsSpecialist);
 
 /// <summary>Head Supervisor: every branch. Supervisor: the branches listed.</summary>
 public sealed record SpecialEducationScope(bool IsHeadSupervisor, IReadOnlySet<Guid> SupervisorBranchIds);

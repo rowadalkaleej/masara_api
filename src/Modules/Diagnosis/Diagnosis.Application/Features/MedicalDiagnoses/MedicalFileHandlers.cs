@@ -30,12 +30,12 @@ internal sealed class AttachMedicalFileHandler(
     public async Task<Result<MedicalDiagnosisItem>> HandleAsync(AttachMedicalFileCommand command, CancellationToken ct = default)
     {
         if (await db.MedicalDiagnoses.AsNoTracking().SingleOrDefaultAsync(d => d.Id == command.MedicalDiagnosisId, ct) is not { } record
-            || await access.ToStudentAsync(record.StudentId, ct) == StudentAccess.None)
+            || await access.ToMedicalDiagnosesAsync(record.StudentId, ct) is not { Access: not StudentAccess.None } may)
         {
             return DiagnosisErrors.MedicalDiagnosisNotFound;
         }
 
-        if (!await access.MayAddAsync(record.StudentId, ct))
+        if (!may.MayAdd)
         {
             return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
@@ -59,7 +59,7 @@ internal sealed class AttachMedicalFileHandler(
         string name = Uploads.NameOf(command.FileName, "file", MedicalFile.FileNameMaxLength);
         await db.SaveWithFileAsync(files, command.Content, contentType, key => db.MedicalFiles.Add(MedicalFile.Attach(
             record.Id, kind, name, contentType, command.Content.LongLength, key, access.UserId, clock.GetUtcNow())), ct);
-        return await reads.ItemAsync(record, ct);
+        return await reads.ItemAsync(record, may.MayOpenFiles, ct);
     }
 
     private static string? TypeOf(byte[] content) =>
@@ -77,7 +77,7 @@ internal sealed class OpenMedicalFileHandler(DiagnosisDbContext db, DiagnosisAcc
         var found = await db.MedicalFiles.AsNoTracking().Where(f => f.Id == command.FileId)
             .Join(db.MedicalDiagnoses, f => f.MedicalDiagnosisId, d => d.Id, (f, d) => new { File = f, d.StudentId })
             .SingleOrDefaultAsync(ct);
-        if (found is null || !await access.MayOpenFilesAsync(found.StudentId, ct))
+        if (found is null || !(await access.ToMedicalDiagnosesAsync(found.StudentId, ct)).MayOpenFiles)
         {
             return DiagnosisErrors.MedicalFileNotFound;
         }

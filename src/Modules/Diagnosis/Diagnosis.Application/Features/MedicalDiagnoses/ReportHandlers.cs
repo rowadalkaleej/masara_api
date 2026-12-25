@@ -77,6 +77,6 @@ internal sealed class SetReportExpectationHandler(DiagnosisDbContext db, Diagnos
 
         record.ExpectReport(command.ExpectedOn, command.NotRequired!.Value);
         await db.SaveChangesAsync(ct);
-        return await reads.ItemAsync(record, ct);
+        return await reads.ItemForSupervisorAsync(record, ct);
     }
 }

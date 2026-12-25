@@ -55,8 +55,9 @@ public sealed record MedicalDiagnosisInput(
     string? Notes);
 
 /// <summary>The student's diagnosis page. The records are in the order they were entered, the newest first.
-/// <see cref="CanEdit"/>: whether the caller may change the facts and the records. <see cref="CanAdd"/>: whether they may add
-/// a record and attach files. <see cref="CanOpenFiles"/>: whether they may list and open the files.</summary>
+/// <see cref="CanEdit"/>: whether the caller may change what is there: the facts, "no longer applies" and what is expected of a
+/// report (Supervisors). <see cref="CanAdd"/>: whether they may add a medical diagnosis and attach files (Supervisors, and the
+/// specialists on the care team). <see cref="CanOpenFiles"/>: whether they may list and open the files.</summary>
 public sealed record StudentDiagnosisPage(
     DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, StudentFactsItem Facts,
     IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses);
