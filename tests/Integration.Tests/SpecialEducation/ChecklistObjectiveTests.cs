@@ -242,6 +242,30 @@ public sealed class ChecklistObjectiveTests(ApiFactory factory) : ChecklistTestB
     }
 
     [Fact]
+    public async Task AGoal_ForAnItemWhoseSkillAreaWasDeleted_IsRefused()
+    {
+        using HttpClient layla = await LaylaAsync();
+        Place place = await PlaceAsync(layla);
+        CheckItem points = Item(place, "Points");
+        JsonElement created = await SendAsync(layla, HttpMethod.Post, Checklists, Checklist(place, points), HttpStatusCode.Created);
+        Guid item = Id(Assert.Single(ItemsOf(created)));
+
+        // A diagnosis keeps the version as it was, with the skill area the item had.
+        await StartDiagnosisAsync(Id(created), 1);
+        Guid second = await CreateAsync(layla, SkillAreas, Named("AREA-2", parentId: place.Domain));
+        await SendAsync(layla, HttpMethod.Put, $"{SkillItems}/{item}", new
+        {
+            nameAr = "نص Points",
+            nameEn = "Points",
+            parentId = second,
+            attributes = new { type = "YesNo", discipline = place.Discipline },
+        }, HttpStatusCode.OK);
+        await SendAsync(layla, HttpMethod.Delete, $"{SkillAreas}/{place.SkillArea}", null, HttpStatusCode.NoContent);
+
+        await AssertRefusedAsync(layla, Id(created), place, "items[0].skillArea", points with { Id = item, Goal = Text("Understands") });
+    }
+
+    [Fact]
     public async Task AGoalInTheAcademicDomain_NamesItsSubject()
     {
         using HttpClient layla = await LaylaAsync();

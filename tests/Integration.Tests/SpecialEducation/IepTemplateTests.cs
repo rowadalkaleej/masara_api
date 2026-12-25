@@ -193,7 +193,8 @@ public sealed class IepTemplateTests(ApiFactory factory) : AgeRangeTestBase(fact
 
         JsonElement refused = await SendAsync(layla, HttpMethod.Post, $"{url}/deactivate", null, HttpStatusCode.Conflict);
         Assert.Equal("catalog.iep_templates.standard_always_active", refused.GetProperty("code").GetString());
-        await SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.MethodNotAllowed);
+        JsonElement kept = await SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.Conflict);
+        Assert.Equal("catalog.iep_templates.standard_not_deleted", kept.GetProperty("code").GetString());
         JsonElement unlinked = await LinkToRangesAsync(layla, url, HttpStatusCode.BadRequest, range);
         Assert.Equal("links.ageRanges", unlinked.GetProperty("errors")[0].GetProperty("field").GetString());
         Assert.Equal(edited, (await GetAsync(layla, url)).GetRawText());
@@ -203,7 +204,7 @@ public sealed class IepTemplateTests(ApiFactory factory) : AgeRangeTestBase(fact
     }
 
     [Fact]
-    public async Task AnotherTemplate_IsDeactivated_AndMadeActiveAgain_AndNeverDeleted()
+    public async Task AnotherTemplate_IsDeactivated_AndMadeActiveAgain_AndDeletedWhenNothingUsesIt()
     {
         using HttpClient layla = await LaylaAsync();
         using HttpClient mohamed = await MohamedAsync();
@@ -211,9 +212,12 @@ public sealed class IepTemplateTests(ApiFactory factory) : AgeRangeTestBase(fact
 
         await SetStateAsync(layla, url, false);
         Assert.Equal(["STANDARD"], Codes(await ItemsAsync(mohamed, $"{Templates}?status=active")));
-        await SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.MethodNotAllowed);
         await SetStateAsync(layla, url, true);
         Assert.Equal(["FAMILY", "STANDARD"], Codes(await ItemsAsync(mohamed, $"{Templates}?status=active")));
+
+        await SendAsync(mohamed, HttpMethod.Delete, url, null, HttpStatusCode.Forbidden);
+        await SendAsync(layla, HttpMethod.Delete, url, null, HttpStatusCode.NoContent);
+        Assert.Equal(["STANDARD"], Codes(await ItemsAsync(mohamed, Templates)));
     }
 
     [Fact]

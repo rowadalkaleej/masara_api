@@ -179,8 +179,15 @@ internal sealed class ChecklistItemWriter(
         Guid[] ids = [.. writes.Select(w => w.Current?.ObjectiveId).OfType<Guid>()];
         string[] codes = [.. writes.Where(w => w.Current is { ObjectiveId: null }).Select(w => ObjectiveCode(list.ChecklistId, w.Current!.Id))];
         bool any = writes.Exists(w => w.Current is not null && (Texts.Clean(w.Item.Goal) is null ? w.Current.ObjectiveId is not null : ChangeOf(list, w).Any));
-        List<ReferenceDefinition> stored = !any ? [] : await db.Definitions
-            .Where(d => d.Type == CatalogDefinitions.Objective && (ids.Contains(d.Id) || codes.Contains(d.Code))).ToListAsync(ct);
+        IQueryable<ReferenceDefinition> objectives = db.Definitions
+            .Where(d => d.Type == CatalogDefinitions.Objective && (ids.Contains(d.Id) || codes.Contains(d.Code)));
+        if (any && codes.Length > 0)
+        {
+            // One that is taken back is on no checklist, so nothing else keeps it.
+            await db.KeepDefinitionsAsync(await objectives.Select(d => d.Id).ToListAsync(ct), ct);
+        }
+
+        List<ReferenceDefinition> stored = any ? await objectives.ToListAsync(ct) : [];
         var byId = stored.ToDictionary(o => o.Id);
         var byCode = stored.ToDictionary(o => o.Code, StringComparer.Ordinal);
         foreach (Write w in writes.Where(w => w.SkillItem is not null))
@@ -292,7 +299,7 @@ internal sealed class ChecklistItemWriter(
 
         if (!domains.TryGetValue(skillArea, out Guid? domain))
         {
-            domains[skillArea] = domain = await db.Definitions.Where(d => d.Id == skillArea).Select(d => d.ParentId).FirstAsync(ct);
+            domains[skillArea] = domain = await db.Definitions.Where(d => d.Id == skillArea).Select(d => d.ParentId).FirstOrDefaultAsync(ct);
         }
 
         DefinitionInput input = new()
@@ -337,6 +344,7 @@ internal sealed class PickedItems
             return picked;
         }
 
+        await db.KeepDefinitionsAsync(ids, ct);
         List<ReferenceDefinition> rows = await db.Definitions.AsNoTracking().Where(d => ids.Contains(d.Id) && d.Type == CatalogDefinitions.SkillItem).ToListAsync(ct);
         IReadOnlyDictionary<Guid, bool> effective = await EffectiveStatus.ComputeAsync(db.Definitions, rows, ct);
         foreach (ReferenceDefinition row in rows)

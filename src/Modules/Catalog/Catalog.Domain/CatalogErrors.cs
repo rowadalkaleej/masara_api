@@ -26,6 +26,9 @@ internal static class CatalogErrors
     public static readonly Error TemplateNotLinked = Error.Conflict("catalog.age_ranges.template_not_linked", "Choose an active IEP template that is linked to this Age range.");
     public static readonly Error StandardTemplateAlwaysActive = Error.Conflict("catalog.iep_templates.standard_always_active", "The standard template is always active: every IEP falls back on it.");
 
+    public static readonly Error StandardTemplateNotDeleted = Error.Conflict("catalog.iep_templates.standard_not_deleted", "The standard template cannot be deleted: every IEP falls back on it.");
+    public static readonly Error SharedDefaultFormNotDeleted = Error.Conflict("catalog.session_forms.shared_default_not_deleted", "The shared default form cannot be deleted. Deactivate it instead.");
+
     public static readonly Error ChecklistNotFound = Error.NotFound("catalog.checklists.not_found", "The checklist was not found.");
     public static readonly Error ChecklistVersionNotFound = Error.NotFound("catalog.checklists.version_not_found", "The checklist has no version with this number.");
     public static readonly Error ChecklistFileHasErrors = Error.BadRequest("catalog.checklists.file_has_errors", "The file has errors, so nothing was saved.");

@@ -89,6 +89,13 @@ public interface IDefinitionRule
     /// <summary>Whether the definition may be activated or deactivated, asked only when its state would change. Null: it
     /// may.</summary>
     Task<Error?> CheckStatusAsync(ReferenceDefinition definition, bool active, CancellationToken ct = default) => Task.FromResult<Error?>(null);
+
+    /// <summary>Whether the definition may be deleted once nothing uses it. Null: it may.</summary>
+    Error? CheckDelete(ReferenceDefinition definition) => null;
+
+    /// <summary>Removes what the module keeps of a definition outside it. Called once every check has passed, and saved with
+    /// the delete.</summary>
+    Task ApplyDeleteAsync(ReferenceDefinition definition, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>What is missing on a saved definition without stopping it from being used: a link it should have. Returned with

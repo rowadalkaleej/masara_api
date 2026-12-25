@@ -11,7 +11,8 @@ namespace Catalog.Application.Features.Definitions;
 
 /// <summary>
 /// IEP templates: a length in months says how many, and one to the end of the academic year does not. The standard template
-/// is edited like the others, and stays active and linked to no Age range, because every IEP falls back on it.
+/// is edited like the others, and stays active and linked to no Age range, because every IEP falls back on it. It is never
+/// deleted.
 /// A template unlinked from an Age range is no longer marked as its default: the mark goes with the edit.
 /// </summary>
 internal sealed class IepTemplateRule(CatalogDbContext db) : IDefinitionRule
@@ -56,6 +57,8 @@ internal sealed class IepTemplateRule(CatalogDbContext db) : IDefinitionRule
         Task.FromResult(!active && IsStandard(definition)
             ? CatalogErrors.StandardTemplateAlwaysActive
             : null);
+
+    public Error? CheckDelete(ReferenceDefinition definition) => IsStandard(definition) ? CatalogErrors.StandardTemplateNotDeleted : null;
 
     private static IReadOnlyList<Guid> AgeRangesOf(DefinitionRuleContext context) => context.Links.GetValueOrDefault(CatalogDefinitions.AgeRangeLinks) ?? [];
 
