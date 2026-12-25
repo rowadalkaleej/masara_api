@@ -235,6 +235,9 @@ internal sealed class DiagnosisAccess(
         (await students.GetAsync([studentId], ct)).SingleOrDefault() is { } student
             && await scope.CanAccessBranchAsync(student.BranchId, DiagnosisPermissions.ReferralsSend, ct) ? student : null;
 
+    /// <summary>Whether the student is the caller's own child, by the rule of the parent area. It opens nothing else here.</summary>
+    public async Task<bool> IsOwnChildAsync(Guid studentId, CancellationToken ct) => (await students.GetChildrenAsync(UserId, ct)).Contains(studentId);
+
     /// <summary>Whether the caller acts as Supervisor for the student, in a branch they may work in.</summary>
     public async Task<bool> SupervisesAsync(Guid studentId, CancellationToken ct) =>
         await supervision.CanActAsSupervisorAsync(UserId, studentId, ct)

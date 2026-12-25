@@ -68,6 +68,15 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ReportExpected, "حان موعد التقرير الطبي", "Medical report due",
             "حلّ الموعد المتوقع لتقرير طبي للطالب {student}، ولم يُرفق التقرير بعد.",
             "The expected date of a medical report of {student} has come, and the report is not attached yet.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReportUploaded, "تقرير من ولي الأمر", "Report from a guardian",
+            "رفع ولي أمر الطالب {student} تقريراً، وهو بانتظار قبولكم.",
+            "A guardian of {student} uploaded a report. It waits for you to accept it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReportUploadAccepted, "قبول التقرير", "Report accepted",
+            "قبلت المدرسة التقرير الذي رفعتموه للطالب {student}.", "The school accepted the report you uploaded for {student}.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ReportUploadAccepted, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.EducationalDiagnosisStarted, "بدء التشخيص التربوي", "Educational diagnosis started",
             "بدأ التشخيص التربوي للطالب {student}.", "An educational diagnosis has started for {student}.")
         {

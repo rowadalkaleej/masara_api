@@ -30,6 +30,8 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
 
     public DbSet<MedicalFileOpening> MedicalFileOpenings => Set<MedicalFileOpening>();
 
+    public DbSet<GuardianUpload> GuardianUploads => Set<GuardianUpload>();
+
     public DbSet<ReportReminder> ReportReminders => Set<ReportReminder>();
 
     public DbSet<StudentFacts> StudentFacts => Set<StudentFacts>();

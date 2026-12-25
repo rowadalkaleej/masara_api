@@ -17,6 +17,14 @@ public sealed record ReferralDeclined(Guid EventId, DateTimeOffset OccurredAtUtc
 public sealed record ReportExpectedDateReached(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid MedicalDiagnosisId, Guid StudentId) : IIntegrationEvent;
 
+/// <summary>A guardian uploaded a report, and it waits for a Supervisor.</summary>
+public sealed record GuardianReportUploaded(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid UploadId, Guid StudentId, Guid UploadedBy) : IIntegrationEvent;
+
+/// <summary>A Supervisor accepted the report a guardian uploaded.</summary>
+public sealed record GuardianReportAccepted(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid UploadId, Guid StudentId, Guid UploadedBy) : IIntegrationEvent;
+
 /// <summary>The Supervisor chose to tell the guardian that an educational diagnosis has started. Raised only on "yes",
 /// once per diagnosis.</summary>
 public sealed record GuardianToldOfEducationalDiagnosis(

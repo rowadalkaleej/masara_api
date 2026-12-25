@@ -57,9 +57,10 @@ public sealed record MedicalDiagnosisInput(
 /// <summary>The student's diagnosis page. The records are in the order they were entered, the newest first.
 /// <see cref="CanEdit"/>: whether the caller may change what is there: the facts, "no longer applies" and what is expected of a
 /// report (Supervisors). <see cref="CanAdd"/>: whether they may add a medical diagnosis and attach files (Supervisors, and the
-/// specialists on the care team). <see cref="CanOpenFiles"/>: whether they may list and open the files.</summary>
+/// specialists on the care team). <see cref="CanOpenFiles"/>: whether they may list and open the files.
+/// <see cref="CanAcceptUploads"/>: whether they may see and accept what the guardians sent (Supervisors).</summary>
 public sealed record StudentDiagnosisPage(
-    DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, StudentFactsItem Facts,
+    DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, bool CanAcceptUploads, StudentFactsItem Facts,
     IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses);
 
 /// <summary>What is kept once for the student. <see cref="Version"/> is the <c>If-Match</c> token, null while nothing was

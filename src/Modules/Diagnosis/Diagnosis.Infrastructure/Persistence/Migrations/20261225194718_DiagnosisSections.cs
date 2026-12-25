@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Diagnosis.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261225193811_DiagnosisSections : Migration
+internal partial class _20261225194718_DiagnosisSections : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

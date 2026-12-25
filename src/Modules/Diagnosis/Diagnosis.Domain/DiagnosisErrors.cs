@@ -34,6 +34,11 @@ internal static class DiagnosisErrors
     public static readonly Error ExcelOnlyForAssessmentReport =
         Error.BadRequest("diagnosis.medical_files.excel_only_for_assessment_report", "An Excel file is attached only as an assessment report.");
 
+    public static readonly Error UploadNotFound = Error.NotFound("diagnosis.report_uploads.not_found", "The upload was not found.");
+    public static readonly Error UploadAlreadyAccepted = Error.Conflict("diagnosis.report_uploads.already_accepted", "The upload was already accepted.");
+    public static readonly Error UploadChooseRecord = Error.BadRequest(
+        "diagnosis.report_uploads.choose_record", "Choose a medical diagnosis of the student, or enter a new one, not both.");
+
     public static readonly Error ReferralNotFound = Error.NotFound("diagnosis.referrals.not_found", "The referral was not found.");
     public static readonly Error ReferralStudentLeft =
         Error.Conflict("diagnosis.referrals.student_left", "A referral is sent for an applicant or an enrolled student.");

@@ -59,7 +59,9 @@ internal sealed class MedicalFile : IAuditable
     };
 }
 
-/// <summary>Somebody opened a medical file. A log: a row is added each time the file is served, and never changed.</summary>
+/// <summary>Somebody opened a medical file, or a guardian's upload that waits to become one. A log: a row is added each time
+/// the file is served, and never changed. It names one of the two; the log of a file that was an upload has the rows of
+/// both.</summary>
 internal sealed class MedicalFileOpening
 {
     private MedicalFileOpening()
@@ -67,7 +69,8 @@ internal sealed class MedicalFileOpening
     }
 
     public Guid Id { get; private set; }
-    public Guid MedicalFileId { get; private set; }
+    public Guid? MedicalFileId { get; private set; }
+    public Guid? GuardianUploadId { get; private set; }
     public Guid OpenedBy { get; private set; }
     public DateTimeOffset OpenedAt { get; private set; }
 
@@ -75,6 +78,14 @@ internal sealed class MedicalFileOpening
     {
         Id = Guid.CreateVersion7(),
         MedicalFileId = medicalFileId,
+        OpenedBy = by,
+        OpenedAt = now,
+    };
+
+    public static MedicalFileOpening OfUpload(Guid guardianUploadId, Guid by, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        GuardianUploadId = guardianUploadId,
         OpenedBy = by,
         OpenedAt = now,
     };

@@ -21,8 +21,14 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
         Guid[] ids = [.. records.Select(r => r.Id)];
         ILookup<Guid, MedicalFile> files = (await db.MedicalFiles.AsNoTracking().Where(f => ids.Contains(f.MedicalDiagnosisId))
             .OrderBy(f => f.AttachedAt).ThenBy(f => f.Id).ToListAsync(ct)).ToLookup(f => f.MedicalDiagnosisId);
+        Guid[] fileIds = mayOpenFiles ? [.. files.SelectMany(g => g).Select(f => f.Id)] : [];
+        Dictionary<Guid, GuardianUpload> uploads = fileIds.Length == 0 ? [] : await db.GuardianUploads.AsNoTracking()
+            .Where(u => u.MedicalFileId != null && fileIds.Contains(u.MedicalFileId.Value)).ToDictionaryAsync(u => u.MedicalFileId!.Value, ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
-            [.. records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), .. files.SelectMany(g => g).Select(f => (Guid?)f.AttachedBy)], ct);
+            [
+                .. records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), .. files.SelectMany(g => g).Select(f => (Guid?)f.AttachedBy),
+                .. uploads.Values.SelectMany(u => new[] { u.UploadedBy, u.AcceptedBy }),
+            ], ct);
         return [.. records.Select(r => new MedicalDiagnosisItem(
             r.Id,
             new CatalogName(r.DiagnosisId, r.DiagnosisCode, r.DiagnosisNameAr, r.DiagnosisNameEn),
@@ -34,7 +40,9 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
             HasReport(r) ? "OnFile" : r.ReportNotRequired ? "NotRequired" : "Missing", HasReport(r) ? null : r.ReportExpectedOn,
             mayOpenFiles
                 ? [.. files[r.Id].Select(f => new MedicalFileItem(
-                    f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes, actors[f.AttachedBy], f.AttachedAt))]
+                    f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes, actors[f.AttachedBy], f.AttachedAt,
+                    uploads.TryGetValue(f.Id, out GuardianUpload? u)
+                        ? new AcceptedGuardianUpload(actors[u.UploadedBy], u.UploadedAt, actors[u.AcceptedBy!.Value], u.AcceptedAt!.Value) : null))]
                 : null,
             r.Version))];
 

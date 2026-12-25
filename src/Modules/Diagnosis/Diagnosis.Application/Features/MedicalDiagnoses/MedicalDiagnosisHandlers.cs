@@ -1,7 +1,6 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using Catalog.Contracts.MedicalDiagnoses;
-using Catalog.Contracts.Objectives;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.MedicalDiagnoses;
@@ -27,7 +26,7 @@ internal sealed class GetStudentDiagnosisPageHandler(
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
-            await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct));
+            may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct));
     }
 }
 
@@ -49,38 +48,16 @@ internal sealed class AddMedicalDiagnosisHandler(
             return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
 
-        MedicalDiagnosisInput input = command.Input;
-        if ((await catalog.KeepOfferedAsync([input.DiagnosisId!.Value], ct)).SingleOrDefault() is not { } offered)
+        Result<MedicalDiagnosis> entered = await catalog.EnterAsync(command.StudentId, command.Input, access.UserId, clock.GetUtcNow(), ct);
+        if (entered.IsFailure)
         {
-            return DiagnosisErrors.MedicalDiagnosisNotOffered;
+            return entered.Error;
         }
 
-        MedicalSubtype? subtype = null;
-        if (!string.IsNullOrWhiteSpace(input.SubtypeCode))
-        {
-            subtype = offered.Subtypes.SingleOrDefault(s => s.Code == input.SubtypeCode);
-            if (subtype is null)
-            {
-                return DiagnosisErrors.SubtypeNotOfDiagnosis;
-            }
-        }
-
-        var record = MedicalDiagnosis.Enter(
-            command.StudentId, Picked(offered.Diagnosis), Picked(offered.Category),
-            subtype is null ? null : new PickedSubtype(subtype.Code, subtype.NameAr, subtype.NameEn),
-            new ReportDetails(
-                Named<SeverityAsWritten>(input.Severity), input.ReportCode, input.DiagnosedOn, Named<DiagnosingBodyType>(input.BodyType), input.BodyName,
-                input.ProfessionalName, input.ReportNumber, input.ReportDate, input.Recommendations, input.Notes),
-            access.UserId, clock.GetUtcNow());
-        db.MedicalDiagnoses.Add(record);
+        db.MedicalDiagnoses.Add(entered.Value!);
         await db.SaveChangesAsync(ct);
-        return await reads.ItemAsync(record, may.MayOpenFiles, ct);
+        return await reads.ItemAsync(entered.Value!, may.MayOpenFiles, ct);
     }
-
-    /// <summary>The name was checked by the validator.</summary>
-    private static TEnum? Named<TEnum>(string? name) where TEnum : struct, Enum => name is null ? null : Enum.Parse<TEnum>(name);
-
-    private static PickedEntry Picked(EntryName entry) => new(entry.Id, entry.Code, entry.NameAr, entry.NameEn);
 }
 
 internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, TimeProvider clock)

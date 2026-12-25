@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Diagnosis.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(DiagnosisDbContext))]
-[Migration("20261225193811_DiagnosisSections")]
-partial class _20261225193811_DiagnosisSections
+[Migration("20261225190757_GuardianUploads")]
+partial class _20261225190757_GuardianUploads
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -285,16 +285,6 @@ partial class _20261225193811_DiagnosisSections
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<string>("CancelReason")
-                    .HasMaxLength(1000)
-                    .HasColumnType("character varying(1000)");
-
-                b.Property<DateTimeOffset?>("CancelledAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("CancelledBy")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("Purpose")
                     .IsRequired()
                     .HasMaxLength(20)
@@ -316,9 +306,6 @@ partial class _20261225193811_DiagnosisSections
 
                 b.Property<Guid>("StudentId")
                     .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("SubmittedAt")
-                    .HasColumnType("timestamp with time zone");
 
                 b.Property<bool?>("TellGuardian")
                     .HasColumnType("boolean");
@@ -343,9 +330,66 @@ partial class _20261225193811_DiagnosisSections
                 b.HasIndex("StudentId")
                     .IsUnique()
                     .HasDatabaseName("IX_educational_diagnoses_one_open")
-                    .HasFilter("\"State\" IN ('InProgress', 'Submitted')");
+                    .HasFilter("\"State\" = 'InProgress'");
 
                 b.ToTable("educational_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.GuardianUpload", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AcceptedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid?>("MedicalFileId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("UploadedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UploadedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MedicalFileId")
+                    .IsUnique();
+
+                b.HasIndex("StudentId", "UploadedAt");
+
+                b.ToTable("guardian_uploads", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalDiagnosis", b =>
@@ -531,7 +575,10 @@ partial class _20261225193811_DiagnosisSections
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("MedicalFileId")
+                b.Property<Guid?>("GuardianUploadId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("MedicalFileId")
                     .HasColumnType("uuid");
 
                 b.Property<DateTimeOffset>("OpenedAt")
@@ -542,9 +589,14 @@ partial class _20261225193811_DiagnosisSections
 
                 b.HasKey("Id");
 
+                b.HasIndex("GuardianUploadId", "OpenedAt");
+
                 b.HasIndex("MedicalFileId", "OpenedAt");
 
-                b.ToTable("medical_file_openings", "diagnosis");
+                b.ToTable("medical_file_openings", "diagnosis", t =>
+                    {
+                        t.HasCheckConstraint("CK_medical_file_openings_one_file", "num_nonnulls(\"MedicalFileId\", \"GuardianUploadId\") = 1");
+                    });
             });
 
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.ReportReminder", b =>
@@ -647,337 +699,6 @@ partial class _20261225193811_DiagnosisSections
                 b.ToTable("referrals", "diagnosis");
             });
 
-        modelBuilder.Entity("Diagnosis.Domain.Sections.DiagnosisSection", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("AssignedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("AssigneeId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("DisciplineCode")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("DisciplineId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("DisciplineNameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("DisciplineNameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<Guid>("EducationalDiagnosisId")
-                    .HasColumnType("uuid");
-
-                b.Property<bool>("IsNoteInternal")
-                    .HasColumnType("boolean");
-
-                b.Property<string>("Needs")
-                    .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
-
-                b.Property<string>("Note")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<string>("Observations")
-                    .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
-
-                b.Property<DateTimeOffset>("PickedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("PickedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ReturnReason")
-                    .HasMaxLength(1000)
-                    .HasColumnType("character varying(1000)");
-
-                b.Property<DateTimeOffset?>("ReturnedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("ReturnedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("SignedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("SignedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("State")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
-
-                b.Property<string>("Strengths")
-                    .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
-
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin");
-
-                b.HasKey("Id");
-
-                b.HasIndex("AssigneeId");
-
-                b.HasIndex("DisciplineId");
-
-                b.HasIndex("EducationalDiagnosisId", "DisciplineId")
-                    .IsUnique();
-
-                b.ToTable("sections", "diagnosis");
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.OutsideReport", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset>("AddedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("AddedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("CentreName")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("ContentType")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("character varying(100)");
-
-                b.Property<string>("FileName")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<DateTimeOffset?>("ReplacedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("SectionId")
-                    .HasColumnType("uuid");
-
-                b.Property<long>("SizeBytes")
-                    .HasColumnType("bigint");
-
-                b.Property<string>("StorageKey")
-                    .IsRequired()
-                    .HasMaxLength(300)
-                    .HasColumnType("character varying(300)");
-
-                b.HasKey("Id");
-
-                b.HasIndex("SectionId")
-                    .IsUnique()
-                    .HasDatabaseName("IX_outside_reports_one_current")
-                    .HasFilter("\"ReplacedAt\" IS NULL");
-
-                b.ToTable("outside_reports", "diagnosis");
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.OutsideReportOpening", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset>("OpenedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("OpenedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("OutsideReportId")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("OutsideReportId");
-
-                b.ToTable("outside_report_openings", "diagnosis");
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset>("AddedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("AddedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<int?>("AgeFromMonths")
-                    .HasColumnType("integer");
-
-                b.Property<int?>("AgeToMonths")
-                    .HasColumnType("integer");
-
-                b.Property<string>("Direction")
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
-
-                b.Property<bool>("IsNoteInternal")
-                    .HasColumnType("boolean");
-
-                b.Property<string>("NameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("NameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("Note")
-                    .HasMaxLength(2000)
-                    .HasColumnType("character varying(2000)");
-
-                b.Property<int>("Position")
-                    .HasColumnType("integer");
-
-                b.Property<int?>("Rating")
-                    .HasColumnType("integer");
-
-                b.Property<DateTimeOffset?>("RemovedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("RemovedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("SectionId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("SkillAreaCode")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("SkillAreaId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("SkillAreaNameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("SkillAreaNameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<Guid>("SkillItemId")
-                    .HasColumnType("uuid");
-
-                b.Property<decimal?>("Target")
-                    .HasColumnType("numeric");
-
-                b.Property<string>("Type")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
-
-                b.Property<string>("UnitAr")
-                    .HasMaxLength(50)
-                    .HasColumnType("character varying(50)");
-
-                b.Property<string>("UnitEn")
-                    .HasMaxLength(50)
-                    .HasColumnType("character varying(50)");
-
-                b.Property<decimal?>("Value")
-                    .HasColumnType("numeric");
-
-                b.HasKey("Id");
-
-                b.HasIndex("SkillAreaId");
-
-                b.HasIndex("SkillItemId");
-
-                b.HasIndex("SectionId", "SkillItemId")
-                    .IsUnique()
-                    .HasDatabaseName("IX_section_items_one_current")
-                    .HasFilter("\"RemovedAt\" IS NULL");
-
-                b.ToTable("section_items", "diagnosis");
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.ToolResult", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset>("AddedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("AddedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<DateOnly>("AppliedOn")
-                    .HasColumnType("date");
-
-                b.Property<int>("Position")
-                    .HasColumnType("integer");
-
-                b.Property<DateTimeOffset?>("RemovedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("RemovedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Scores")
-                    .IsRequired()
-                    .HasColumnType("jsonb");
-
-                b.Property<Guid>("SectionId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ToolCode")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("ToolId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ToolNameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("ToolNameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.HasKey("Id");
-
-                b.HasIndex("SectionId");
-
-                b.HasIndex("ToolId");
-
-                b.ToTable("section_tool_results", "diagnosis");
-            });
-
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", b =>
             {
                 b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
@@ -996,6 +717,14 @@ partial class _20261225193811_DiagnosisSections
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.GuardianUpload", b =>
+            {
+                b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", null)
+                    .WithOne()
+                    .HasForeignKey("Diagnosis.Domain.MedicalDiagnoses.GuardianUpload", "MedicalFileId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", b =>
             {
                 b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalDiagnosis", null)
@@ -1007,11 +736,15 @@ partial class _20261225193811_DiagnosisSections
 
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.MedicalFileOpening", b =>
             {
+                b.HasOne("Diagnosis.Domain.MedicalDiagnoses.GuardianUpload", null)
+                    .WithMany()
+                    .HasForeignKey("GuardianUploadId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", null)
                     .WithMany()
                     .HasForeignKey("MedicalFileId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.ReportReminder", b =>
@@ -1021,58 +754,6 @@ partial class _20261225193811_DiagnosisSections
                     .HasForeignKey("MedicalDiagnosisId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.DiagnosisSection", b =>
-            {
-                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
-                    .WithMany()
-                    .HasForeignKey("EducationalDiagnosisId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.OutsideReport", b =>
-            {
-                b.HasOne("Diagnosis.Domain.Sections.DiagnosisSection", null)
-                    .WithMany()
-                    .HasForeignKey("SectionId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.OutsideReportOpening", b =>
-            {
-                b.HasOne("Diagnosis.Domain.Sections.OutsideReport", null)
-                    .WithMany()
-                    .HasForeignKey("OutsideReportId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
-            {
-                b.HasOne("Diagnosis.Domain.Sections.DiagnosisSection", null)
-                    .WithMany("Items")
-                    .HasForeignKey("SectionId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.ToolResult", b =>
-            {
-                b.HasOne("Diagnosis.Domain.Sections.DiagnosisSection", null)
-                    .WithMany("Tools")
-                    .HasForeignKey("SectionId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Diagnosis.Domain.Sections.DiagnosisSection", b =>
-            {
-                b.Navigation("Items");
-
-                b.Navigation("Tools");
             });
 #pragma warning restore 612, 618
     }

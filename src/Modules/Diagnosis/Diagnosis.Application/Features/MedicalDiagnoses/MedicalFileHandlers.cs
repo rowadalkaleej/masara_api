@@ -1,6 +1,5 @@
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
-using BuildingBlocks.Validation;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
@@ -16,9 +15,8 @@ internal sealed class AttachMedicalFileValidator : AbstractValidator<AttachMedic
 {
     public AttachMedicalFileValidator()
     {
-        RuleFor(c => c.Kind).NotEmpty();
-        RuleFor(c => c.Kind).Must(EnumNames.Has<MedicalFileKind>).WithErrorCode(ValidationErrorCodes.Invalid);
-        RuleFor(c => c.Content).NotEmpty().OverridePropertyName("file");
+        RuleFor(c => c.Kind).IsMedicalFileKind();
+        RuleFor(c => c.Content).IsUploadedFile();
     }
 }
 
@@ -40,35 +38,21 @@ internal sealed class AttachMedicalFileHandler(
             return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
 
-        if (command.Content.Length > AttachMedicalFileCommand.MaxBytes)
-        {
-            return DiagnosisErrors.MedicalFileTooLarge;
-        }
-
         MedicalFileKind kind = Enum.Parse<MedicalFileKind>(command.Kind!);
-        if (TypeOf(command.Content) is not { } contentType)
+        Result<string> type = MedicalFileRules.TypeOf(command.Content, kind);
+        if (type.IsFailure)
         {
-            return DiagnosisErrors.MedicalFileType;
+            return type.Error;
         }
 
-        if (contentType == WorkbookContentSniffer.Xlsx && kind != MedicalFileKind.AssessmentReport)
-        {
-            return DiagnosisErrors.ExcelOnlyForAssessmentReport;
-        }
-
-        string name = Uploads.NameOf(command.FileName, "file", MedicalFile.FileNameMaxLength);
-        await db.SaveWithFileAsync(files, command.Content, contentType, key => db.MedicalFiles.Add(MedicalFile.Attach(
-            record.Id, kind, name, contentType, command.Content.LongLength, key, access.UserId, clock.GetUtcNow())), ct);
+        string name = Uploads.NameOf(command.FileName, MedicalFileRules.Unnamed, MedicalFile.FileNameMaxLength);
+        await db.SaveWithFileAsync(files, command.Content, type.Value!, key => db.MedicalFiles.Add(MedicalFile.Attach(
+            record.Id, kind, name, type.Value!, command.Content.LongLength, key, access.UserId, clock.GetUtcNow())), ct);
         return await reads.ItemAsync(record, may.MayOpenFiles, ct);
     }
-
-    private static string? TypeOf(byte[] content) =>
-        DocumentContentSniffer.Detect(content.AsSpan(0, Math.Min(content.Length, DocumentContentSniffer.HeaderLength)))
-            ?? (WorkbookContentSniffer.IsWorkbook(content) ? WorkbookContentSniffer.Xlsx : null);
 }
 
-/// <summary>Serves a file and logs who opened it. The log is written first: without it nothing is served. When the file turns
-/// out not to be in the storage, the failure takes the log entry back with the transaction.</summary>
+/// <summary>Serves a file and logs who opened it.</summary>
 internal sealed class OpenMedicalFileHandler(DiagnosisDbContext db, DiagnosisAccess access, IFileStorage files, TimeProvider clock)
     : ICommandHandler<OpenMedicalFileCommand, MedicalFileContent>
 {
@@ -82,16 +66,14 @@ internal sealed class OpenMedicalFileHandler(DiagnosisDbContext db, DiagnosisAcc
             return DiagnosisErrors.MedicalFileNotFound;
         }
 
-        db.MedicalFileOpenings.Add(MedicalFileOpening.Of(found.File.Id, access.UserId, clock.GetUtcNow()));
-        await db.SaveChangesAsync(ct);
-        return await files.OpenReadAsync(found.File.StorageKey, ct) is { } stored
-            ? new MedicalFileContent(stored.Content, found.File.ContentType, found.File.FileName)
-            : DiagnosisErrors.MedicalFileNotFound;
+        return await db.OpenLoggedAsync(
+            files, MedicalFileOpening.Of(found.File.Id, access.UserId, clock.GetUtcNow()), found.File.StorageKey, found.File.ContentType, found.File.FileName, ct)
+            is { } content ? content : DiagnosisErrors.MedicalFileNotFound;
     }
 }
 
-/// <summary>Who opened a file, for the student's Supervisors. For anyone else, also who may open the file, there is no such
-/// log.</summary>
+/// <summary>Who opened a file, for the student's Supervisors, also from the time it was a guardian's upload that waited. For
+/// anyone else, also who may open the file, there is no such log.</summary>
 internal sealed class ListMedicalFileOpeningsHandler(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
     : IQueryHandler<ListMedicalFileOpeningsQuery, IReadOnlyList<MedicalFileOpeningItem>>
 {
@@ -104,7 +86,9 @@ internal sealed class ListMedicalFileOpeningsHandler(DiagnosisDbContext db, Diag
             return DiagnosisErrors.MedicalFileNotFound;
         }
 
-        List<MedicalFileOpening> openings = await db.MedicalFileOpenings.AsNoTracking().Where(o => o.MedicalFileId == query.FileId)
+        Guid? upload = await db.GuardianUploads.Where(u => u.MedicalFileId == query.FileId).Select(u => (Guid?)u.Id).SingleOrDefaultAsync(ct);
+        List<MedicalFileOpening> openings = await db.MedicalFileOpenings.AsNoTracking()
+            .Where(o => o.MedicalFileId == query.FileId || upload != null && o.GuardianUploadId == upload)
             .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(openings.Select(o => (Guid?)o.OpenedBy), ct);
         return openings.ConvertAll(o => new MedicalFileOpeningItem(actors[o.OpenedBy], o.OpenedAt));
