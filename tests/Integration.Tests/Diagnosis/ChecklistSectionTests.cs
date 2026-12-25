@@ -339,8 +339,6 @@ public sealed class ChecklistSectionTests(ApiFactory factory) : SectionTestBase(
     private Task<long> StartedMessagesAsync() =>
         Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where type like '%DiagnosisStartedWithChecklist%'");
 
-    private static JsonElement ItemNamed(JsonElement section, string nameEn) => ItemsOf(section).Single(i => Text(i, "nameEn") == nameEn);
-
     private static (string?, decimal?)[] SectionPercentages(JsonElement section) =>
     [
         .. Assert.Single(section.GetProperty("checklists").EnumerateArray()).GetProperty("sections").EnumerateArray()
@@ -355,38 +353,8 @@ public sealed class ChecklistSectionTests(ApiFactory factory) : SectionTestBase(
 
     private static string[] PropertiesOf(JsonElement element) => [.. element.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)];
 
-    /// <summary>An item as the checklist form sends it, with its section in both languages.</summary>
-    private sealed record CheckItem(object Name, object Section, Guid SkillArea, string Type = "YesNo")
-    {
-        public Guid? Id { get; init; }
-        public object? Unit { get; init; }
-        public decimal? Target { get; init; }
-        public string? Direction { get; init; }
-        public int? AgeFromMonths { get; init; }
-        public int? AgeToMonths { get; init; }
-    }
-
-    private const string Checklists = $"{Catalog}/checklists";
-
-    private static CheckItem Item(string name, string section, Guid skillArea, int? from = null) =>
-        new(new { ar = $"بند {name}", en = name }, new { ar = $"قسم {section}", en = section }, skillArea) { AgeFromMonths = from, AgeToMonths = from + 11 };
-
-    private static object Checklist(string code, Guid discipline, CheckItem[]? items, string? name = null) => new
-    {
-        code, nameAr = $"قائمة {name ?? code}", nameEn = name ?? $"Checklist {code}",
-        attributes = new { discipline, masteryRule = new { percent = 80, sessions = 3, consecutive = true } }, items,
-    };
-
-    private static async Task<Guid> CreateChecklistAsync(SectionWorld w, string code, Guid discipline, params CheckItem[] items) =>
-        Id(await SendAsync(w.Layla, HttpMethod.Post, Checklists, Checklist(code, discipline, items), HttpStatusCode.Created));
-
     private static string OptionsOf(JsonElement section) => $"{SectionUrl(Id(section))}/checklist-options";
-
-    private static Task<HttpResponseMessage> TryAddChecklistAsync(HttpClient client, JsonElement section, Guid? checklistId, uint? version = null) =>
-        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(Id(section))}/checklists", new { checklistId }, version);
 
     /// <summary>The section of the checklist the item is on, null for none.</summary>
     private static string? SectionNameOf(JsonElement item) => IsNull(item, "checklistSection") ? null : Text(item.GetProperty("checklistSection"), "en");
-
-    private static object YesNo(Guid itemId, string? answer, string? note = null) => new { itemId, answer, note, isNoteInternal = false };
 }

@@ -96,8 +96,8 @@ internal sealed class SectionEndpoints : IEndpoint
             .WithName("Diagnosis.OpenOutsideReport");
 
         g.MapPost("/sections/{id:guid}/sign",
-                async (Guid id, HttpContext http, ICommandHandler<SignSectionCommand, SectionDetails> h, CancellationToken ct) =>
-                    R.OkWithETag(http, await h.HandleAsync(new SignSectionCommand(id, IfMatch.Read(http.Request)), ct), s => s.Version))
+                async (Guid id, [FromBody] SignRequest body, HttpContext http, ICommandHandler<SignSectionCommand, SectionDetails> h, CancellationToken ct) =>
+                    R.OkWithETag(http, await h.HandleAsync(new SignSectionCommand(id, body.Proposals, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Diagnosis.SignSection");
 
         g.MapPost("/sections/{id:guid}/return",
@@ -136,6 +136,8 @@ internal sealed class SectionEndpoints : IEndpoint
     internal sealed record AddItemsRequest(IReadOnlyList<Guid>? SkillItemIds);
 
     internal sealed record AddChecklistRequest(Guid? ChecklistId);
+
+    internal sealed record SignRequest(IReadOnlyList<ProposalInput>? Proposals);
 
     internal sealed record ReturnRequest(string? Reason);
 

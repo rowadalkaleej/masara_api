@@ -1,3 +1,4 @@
+using Diagnosis.Domain.Sections;
 using SharedKernel;
 
 namespace Diagnosis.Domain.EducationalDiagnoses;
@@ -28,6 +29,9 @@ internal sealed class EducationalDiagnosis : IAuditable
 {
     public const int CancelReasonMaxLength = 1000;
 
+    /// <summary>The weak-point line of the whole school.</summary>
+    public const int SchoolWideWeakPointLine = 7;
+
     private EducationalDiagnosis()
     {
     }
@@ -45,6 +49,12 @@ internal sealed class EducationalDiagnosis : IAuditable
 
     public Guid? TellGuardianBy { get; private set; }
     public DateTimeOffset? TellGuardianAt { get; private set; }
+
+    /// <summary>The line of this diagnosis alone; null while it has that of the school.</summary>
+    public int? WeakPointLineOverride { get; private set; }
+
+    /// <summary>A rating below it is a weak point.</summary>
+    public int WeakPointLine => WeakPointLineOverride ?? SchoolWideWeakPointLine;
 
     /// <summary>When the last section was signed; null while one is not.</summary>
     public DateTimeOffset? SubmittedAt { get; private set; }
@@ -80,6 +90,19 @@ internal sealed class EducationalDiagnosis : IAuditable
         TellGuardian = tell;
         TellGuardianBy = by;
         TellGuardianAt = now;
+        return Result.Success();
+    }
+
+    /// <summary>Null goes back to the line of the school. The state and the signed sections stay as they are.</summary>
+    /// <param name="line">As it was sent, so that half a point is refused and not rounded.</param>
+    public Result OverrideWeakPointLine(decimal? line)
+    {
+        if (line is { } sent && (sent is < SectionSkillItem.LowestRating or > SectionSkillItem.HighestRating || decimal.Truncate(sent) != sent))
+        {
+            return DiagnosisErrors.LineOutOfRange;
+        }
+
+        WeakPointLineOverride = (int?)line;
         return Result.Success();
     }
 

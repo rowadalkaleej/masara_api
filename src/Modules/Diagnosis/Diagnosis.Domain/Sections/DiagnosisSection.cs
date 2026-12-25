@@ -170,8 +170,57 @@ internal sealed class DiagnosisSection : IAuditable
         }
     }
 
-    public void Sign(Guid by, DateTimeOffset now)
+    /// <summary>What the answers it has now come to.</summary>
+    public SectionResults Results(int weakPointLine, int studentAgeInMonths) =>
+        SectionResults.Calculate([.. CurrentItems.Select(i => i.ToSkillItem())], weakPointLine, studentAgeInMonths);
+
+    /// <summary>Whether it can be signed with these proposals, at most one for each item: every weak point has one with a
+    /// priority, and a strength can have one for the IEP. The weak points are those of the answers it has now.</summary>
+    public Result CheckProposals(IReadOnlyList<ProposedItem> proposed, int weakPointLine, int studentAgeInMonths)
     {
+        SectionResults results = Results(weakPointLine, studentAgeInMonths);
+        HashSet<Guid> undecided = [.. results.WeakPoints];
+        var items = CurrentItems.ToDictionary(i => i.Id, i => i.SkillItemId);
+        foreach (ProposedItem proposal in proposed)
+        {
+            if (!items.TryGetValue(proposal.ItemId, out Guid skillItemId))
+            {
+                return DiagnosisErrors.ItemNotOnSection;
+            }
+
+            if (undecided.Remove(skillItemId))
+            {
+                if (proposal.Priority is null)
+                {
+                    return DiagnosisErrors.PriorityRequired;
+                }
+            }
+            else if (proposal.Decision != ProposedDecision.AddToIep || !results.Strengths.Contains(skillItemId))
+            {
+                return DiagnosisErrors.ProposalNotAllowed;
+            }
+        }
+
+        return undecided.Count > 0 ? DiagnosisErrors.WeakPointsUndecided : Result.Success();
+    }
+
+    /// <summary>Makes the proposals of the signature before this one history.</summary>
+    public void ReplaceProposals(DateTimeOffset now)
+    {
+        foreach (SectionSkillItem item in CurrentItems)
+        {
+            item.Proposal?.Replace(now);
+        }
+    }
+
+    /// <param name="proposed">Checked with <see cref="CheckProposals"/>.</param>
+    public void Sign(IReadOnlyList<ProposedItem> proposed, Guid by, DateTimeOffset now)
+    {
+        foreach (ProposedItem proposal in proposed)
+        {
+            items.Single(i => i.Id == proposal.ItemId).Propose(proposal, by, now);
+        }
+
         State = SectionState.Signed;
         SignedBy = by;
         SignedAt = now;

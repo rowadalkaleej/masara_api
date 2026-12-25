@@ -61,11 +61,26 @@ internal sealed class SectionSkillItemConfiguration : IEntityTypeConfiguration<S
         b.Property(i => i.ChecklistSectionEn).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
         b.Property(i => i.YesNo).HasConversion<string>().HasMaxLength(20);
         b.Property(i => i.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
+        b.Ignore(i => i.Proposal);
+        b.HasMany(i => i.Proposals).WithOne().HasForeignKey(p => p.SectionItemId).OnDelete(DeleteBehavior.Restrict);
 
         // On the section once at a time; a removed one stays beside it as history.
         b.HasIndex(i => new { i.SectionId, i.SkillItemId }).IsUnique().HasFilter("\"RemovedAt\" IS NULL").HasDatabaseName("IX_section_items_one_current");
         b.HasIndex(i => i.SkillItemId);
         b.HasIndex(i => i.SkillAreaId);
+    }
+}
+
+internal sealed class ItemProposalConfiguration : IEntityTypeConfiguration<ItemProposal>
+{
+    public void Configure(EntityTypeBuilder<ItemProposal> b)
+    {
+        b.ToTable("item_proposals");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Id).ValueGeneratedNever();
+        b.Property(p => p.Decision).HasMaxLength(20);
+        b.Property(p => p.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
+        b.HasIndex(p => p.SectionItemId).IsUnique().HasFilter("\"ReplacedAt\" IS NULL").HasDatabaseName("IX_item_proposals_one_current");
     }
 }
 

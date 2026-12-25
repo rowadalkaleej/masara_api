@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225195508_SectionChecklists";
+    public override string LastMigrationId => "20261225202947_WeakPoints";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -336,6 +336,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("xid")
                     .HasColumnName("xmin");
+
+                b.Property<int?>("WeakPointLineOverride")
+                    .HasColumnType("integer");
 
                 b.HasKey("Id");
 
@@ -810,6 +813,48 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("sections", "diagnosis");
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Sections.ItemProposal", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Decision")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<bool>("IsNoteInternal")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<int?>("Priority")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("ProposedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ProposedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ReplacedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("SectionItemId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SectionItemId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_item_proposals_one_current")
+                    .HasFilter("\"ReplacedAt\" IS NULL");
+
+                b.ToTable("item_proposals", "diagnosis");
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Sections.OutsideReport", b =>
             {
                 b.Property<Guid>("Id")
@@ -1166,6 +1211,15 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Sections.ItemProposal", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Sections.SectionSkillItem", null)
+                    .WithMany("Proposals")
+                    .HasForeignKey("SectionItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Sections.OutsideReport", b =>
             {
                 b.HasOne("Diagnosis.Domain.Sections.DiagnosisSection", null)
@@ -1218,6 +1272,11 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Items");
 
                 b.Navigation("Tools");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
+            {
+                b.Navigation("Proposals");
             });
 #pragma warning restore 612, 618
     }

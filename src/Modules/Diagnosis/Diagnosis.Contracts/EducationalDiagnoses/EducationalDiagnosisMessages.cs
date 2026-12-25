@@ -11,6 +11,7 @@ public sealed record ConsentOnFileItem(
 /// section is signed, or <c>Cancelled</c>. <see cref="TellGuardian"/> is null until the Supervisor has chosen.
 /// <see cref="Version"/> is the <c>If-Match</c> token; saving the consent and picking a section change it too.
 /// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is not cancelled.
+/// <see cref="WeakPointLine"/>: the one in force, that of the school unless <see cref="IsLineOverridden"/>.
 /// <see cref="Sections"/>: in the order they were picked.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
@@ -28,6 +29,8 @@ public sealed record EducationalDiagnosisItem(
     DiagnosisActor? CancelledBy,
     DateTimeOffset? CancelledAt,
     string? CancelReason,
+    int WeakPointLine,
+    bool IsLineOverridden,
     IReadOnlyList<SectionSummary> Sections,
     bool CanEdit,
     uint Version);
@@ -51,6 +54,9 @@ public sealed record SaveConsentCommand(Guid Id, DateOnly? ConsentDate, string? 
 public sealed record GetConsentFileQuery(Guid Id) : IQuery<ConsentFile>;
 
 public sealed record ChooseTellGuardianCommand(Guid Id, bool? TellGuardian, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;
+
+/// <param name="Line">From 0 to 10, as it was sent; null goes back to the line of the school.</param>
+public sealed record SetWeakPointLineCommand(Guid Id, decimal? Line, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;
 
 /// <summary>Final: nothing in the diagnosis changes after it, and the student can be given a new one.</summary>
 public sealed record CancelEducationalDiagnosisCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;

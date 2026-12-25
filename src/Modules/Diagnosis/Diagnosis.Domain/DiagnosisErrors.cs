@@ -57,6 +57,8 @@ internal static class DiagnosisErrors
 
     public static readonly Error DiagnosisNotOpen =
         Error.Conflict("diagnosis.educational_diagnoses.not_open", "The educational diagnosis is no longer open, so nothing in it changes.");
+    public static readonly Error LineOutOfRange =
+        Error.BadRequest("diagnosis.educational_diagnoses.line_out_of_range", "The weak-point line is a whole number from 0 to 10.");
 
     public static readonly Error SectionNotFound = Error.NotFound("diagnosis.sections.not_found", "The diagnosis section was not found.");
     public static readonly Error DisciplineNotOffered =
@@ -84,6 +86,11 @@ internal static class DiagnosisErrors
     public static readonly Error ChecklistAlreadyAdded = Error.Conflict("diagnosis.sections.checklist_already_added", "The checklist is already on the section.");
     public static readonly Error NotAssessedNeedsNote =
         Error.BadRequest("diagnosis.sections.not_assessed_needs_note", "Say in the note why the item could not be assessed.");
+    public static readonly Error WeakPointsUndecided =
+        Error.BadRequest("diagnosis.sections.weak_points_undecided", "Propose a decision for every weak point of the section.");
+    public static readonly Error ProposalNotAllowed = Error.BadRequest(
+        "diagnosis.sections.proposal_not_allowed", "A strength is proposed only for the IEP, and an item without an answer that counts not at all.");
+    public static readonly Error PriorityRequired = Error.BadRequest("diagnosis.sections.priority_required", "Give every weak point a priority.");
     public static readonly Error ReturnReasonRequired = Error.BadRequest("diagnosis.sections.return_reason_required", "Give the reason for returning the section.");
     public static readonly Error OutsideCentreRequired = Error.BadRequest("diagnosis.sections.outside_centre_required", "Give the name of the outside centre.");
     public static readonly Error OutsideReportRequired = Error.BadRequest("diagnosis.sections.outside_report_required", "Attach the report of the outside centre.");

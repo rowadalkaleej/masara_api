@@ -493,6 +493,8 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
             await AddStudentAsync(await RegisterAsync(w.Ahmed, Riyadh, idNumber));
         }
 
+        // Once before it counts: the check of her session is cached for a few seconds only.
+        await UncoveredAsync(sara);
         queries.Reset();
         Assert.Equal(4, (await UncoveredAsync(sara)).Length);
         Assert.Equal(forOne, queries.Count);
