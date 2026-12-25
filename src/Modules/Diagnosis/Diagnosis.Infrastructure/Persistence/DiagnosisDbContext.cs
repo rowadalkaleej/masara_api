@@ -1,5 +1,6 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
+using Diagnosis.Domain.CareTeam;
 using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Referrals;
@@ -25,6 +26,8 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
     public DbSet<MedicalDiagnosis> MedicalDiagnoses => Set<MedicalDiagnosis>();
 
     public DbSet<StudentFacts> StudentFacts => Set<StudentFacts>();
+
+    public DbSet<CareTeamMember> CareTeamMembers => Set<CareTeamMember>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

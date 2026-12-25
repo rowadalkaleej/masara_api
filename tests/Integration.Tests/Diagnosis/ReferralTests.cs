@@ -276,7 +276,10 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
             await AssertHiddenAsync(sender, other);
         }
 
-        await AssertHiddenAsync(sara, bySpecialist);
+        // The Branch Manager reads everything of the student's diagnosis and decides nothing.
+        Assert.Equal(Report, Text(await GetAsync(sara, $"{Referrals}/{bySpecialist}"), "report"));
+        Assert.Equal("diagnosis.referrals.supervisor_only", await PostCodeAsync(sara, $"{Referrals}/{bySpecialist}/accept"));
+        Assert.Equal("diagnosis.referrals.supervisor_only", await PostCodeAsync(sara, $"{Referrals}/{bySpecialist}/decline", new { reason = Reason }));
         Assert.Equal("Submitted", Text(await GetAsync(mohamed, $"{Referrals}/{bySpecialist}"), "state"));
     }
 

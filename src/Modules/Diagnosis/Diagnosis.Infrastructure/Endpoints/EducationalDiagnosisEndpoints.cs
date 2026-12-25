@@ -13,11 +13,17 @@ using SharedKernel;
 namespace Diagnosis.Infrastructure.Endpoints;
 
 /// <summary>The educational diagnosis a referral started: its consent on file and the guardian choice. A sign-in only on
-/// the route; the handlers answer 404 to anyone who does not supervise the student.</summary>
+/// the route; the handlers answer 404 to anyone who does not read the student's diagnosis, and 403 to a reader who changes
+/// something without supervising the student.</summary>
 internal sealed class EducationalDiagnosisEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/v1/diagnosis/students/{studentId:guid}/educational-diagnoses",
+                async (Guid studentId, IQueryHandler<ListEducationalDiagnosesQuery, IReadOnlyList<EducationalDiagnosisSummary>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListEducationalDiagnosesQuery(studentId), ct)))
+            .WithTags("Diagnosis: educational diagnoses").RequireAuthorization().WithName("Diagnosis.ListEducationalDiagnoses");
+
         RouteGroupBuilder g = app.MapGroup("/api/v1/diagnosis/educational-diagnoses/{id:guid}")
             .WithTags("Diagnosis: educational diagnoses").RequireAuthorization();
 

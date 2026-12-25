@@ -49,9 +49,10 @@ public sealed record MedicalDiagnosisInput(
     string? Notes);
 
 /// <summary>The student's diagnosis page. The records are in the order they were entered, the newest first.
-/// <see cref="CanEdit"/>: whether the caller may add and change, or only reads.</summary>
+/// <see cref="CanEdit"/>: whether the caller may change what is there (Supervisors). <see cref="CanAdd"/>: whether they may
+/// add a medical diagnosis (Supervisors, and the specialists on the care team).</summary>
 public sealed record StudentDiagnosisPage(
-    DiagnosisStudent Student, bool CanEdit, StudentFactsItem Facts, IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses);
+    DiagnosisStudent Student, bool CanEdit, bool CanAdd, StudentFactsItem Facts, IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses);
 
 /// <summary>What is kept once for the student. <see cref="Version"/> is the <c>If-Match</c> token, null while nothing was
 /// saved.</summary>

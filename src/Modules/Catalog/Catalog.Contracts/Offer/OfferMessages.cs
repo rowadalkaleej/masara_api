@@ -23,3 +23,11 @@ public sealed record OfferedEntry(
 /// <summary>The active specializations the diagnoses, their categories and the given category require, each once, by code.
 /// Information only: it limits no choice of people.</summary>
 public sealed record ListRequiredSpecializationsQuery(IReadOnlyCollection<Guid> DiagnosisIds, Guid? CategoryId) : IQuery<IReadOnlyList<EntryName>>;
+
+/// <summary>The same for a module that asks about many students at once.</summary>
+public interface IRequiredSpecializationDirectory
+{
+    /// <summary>For each of these medical diagnoses, active or not, the active specializations it and its category require, by
+    /// code. An id that is no medical diagnosis is absent.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> diagnosisIds, CancellationToken ct = default);
+}

@@ -27,7 +27,7 @@ internal sealed class GetStudentDiagnosisPageHandler(
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may == StudentAccess.Change,
-            await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, ct));
+            await access.AddsMedicalDiagnosesAsync(query.StudentId, may, ct), await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, ct));
     }
 }
 
@@ -38,12 +38,15 @@ internal sealed class AddMedicalDiagnosisHandler(
 {
     public async Task<Result<MedicalDiagnosisItem>> HandleAsync(AddMedicalDiagnosisCommand command, CancellationToken ct = default)
     {
-        switch (await access.ToStudentAsync(command.StudentId, ct))
+        StudentAccess may = await access.ToStudentAsync(command.StudentId, ct);
+        if (may == StudentAccess.None)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.StudentNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return DiagnosisErrors.StudentNotFound;
+        }
+
+        if (!await access.AddsMedicalDiagnosesAsync(command.StudentId, may, ct))
+        {
+            return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
         }
 
         MedicalDiagnosisInput input = command.Input;

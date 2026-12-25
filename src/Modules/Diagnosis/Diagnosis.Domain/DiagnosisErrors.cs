@@ -17,6 +17,14 @@ internal static class DiagnosisErrors
     public static readonly Error SubtypeNotOfDiagnosis =
         Error.BadRequest("diagnosis.medical_diagnoses.subtype_not_of_diagnosis", "The sub-type is not one of the chosen diagnosis.");
 
+    public static readonly Error CareTeamNotStaffOfBranch =
+        Error.BadRequest("diagnosis.care_team.not_staff_of_branch", "Choose an active teacher or specialist of the student's branch.");
+    public static readonly Error CareTeamAlreadyMember = Error.Conflict("diagnosis.care_team.already_member", "This person is already on the care team.");
+    public static readonly Error CareTeamNotMember = Error.NotFound("diagnosis.care_team.not_member", "This person is not on the care team.");
+    public static readonly Error CareTeamOutsideSpecialization = Error.Forbidden(
+        "diagnosis.care_team.outside_specialization", "A Branch Manager adds only staff who hold a specialization the student requires.");
+    public static readonly Error CareTeamNotAllowed = Error.Forbidden("diagnosis.care_team.not_allowed", "You may not make this change to the care team.");
+
     public static readonly Error ReferralNotFound = Error.NotFound("diagnosis.referrals.not_found", "The referral was not found.");
     public static readonly Error ReferralStudentLeft =
         Error.Conflict("diagnosis.referrals.student_left", "A referral is sent for an applicant or an enrolled student.");
@@ -26,6 +34,8 @@ internal static class DiagnosisErrors
 
     public static readonly Error DiagnosisNotFound =
         Error.NotFound("diagnosis.educational_diagnoses.not_found", "The educational diagnosis was not found.");
+    public static readonly Error DiagnosisSupervisorOnly =
+        Error.Forbidden("diagnosis.educational_diagnoses.supervisor_only", "Only a Supervisor changes an educational diagnosis.");
     public static readonly Error DiagnosisAlreadyOpen =
         Error.Conflict("diagnosis.educational_diagnoses.already_open", "The student already has an educational diagnosis in progress.");
     public static readonly Error GuardianAlreadyTold =
