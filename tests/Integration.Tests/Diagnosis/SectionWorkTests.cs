@@ -297,7 +297,7 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
         byte[] second = [.. Pdf, 1, 2, 3];
         JsonElement replaced = (await ReadAsync(TryOutsideReportAsync(w.Huda, Id(section), Centre, second, "second.pdf"))).GetProperty("outsideReport");
         Assert.Equal("second.pdf", Text(replaced, "fileName"));
-        HttpResponseMessage opened = await OpenAsync(w.Huda, Id(section));
+        HttpResponseMessage opened = await OpenOutsideReportAsync(w.Huda, Id(section));
         Assert.Equal(second, await opened.Content.ReadAsByteArrayAsync());
         Assert.Equal(2, await Factory.ScalarAsync<long>("select count(*) from diagnosis.outside_reports"));
 
@@ -314,13 +314,13 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
         using HttpClient teacher = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
         Guid teacherId = await Factory.UserIdAsync("rami@masara.test");
         Guid section = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, teacherId));
-        await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, OpenAsync(w.Huda, section));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, OpenOutsideReportAsync(w.Huda, section));
         await ReadAsync(TryOutsideReportAsync(w.Huda, section, Centre, Pdf));
 
         foreach (HttpClient reader in new[] { w.Huda, w.Layla, w.Ahmed, manager, teacher })
         {
             Assert.True(Is(await GetAsync(reader, SectionUrl(section)), "canOpenOutsideReport"));
-            HttpResponseMessage opened = await OpenAsync(reader, section);
+            HttpResponseMessage opened = await OpenOutsideReportAsync(reader, section);
             Assert.Equal((HttpStatusCode.OK, "application/pdf"), (opened.StatusCode, opened.Content.Headers.ContentType!.MediaType));
             Assert.True(opened.Headers.CacheControl is { Private: true, NoCache: true });
             Assert.Equal("nosniff", Assert.Single(opened.Headers.GetValues("X-Content-Type-Options")));
@@ -335,12 +335,12 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
         Assert.False(Is(await GetAsync(teacher, SectionUrl(section)), "canOpenOutsideReport"));
         foreach (HttpClient other in new[] { coordinator, teacher, w.Omar, w.Mohamed })
         {
-            await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, OpenAsync(other, section));
+            await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, OpenOutsideReportAsync(other, section));
         }
 
         Assert.Equal(5, await Factory.ScalarAsync<long>("select count(*) from diagnosis.outside_report_openings"));
     }
 
-    private static Task<HttpResponseMessage> OpenAsync(HttpClient client, Guid section) =>
+    private static Task<HttpResponseMessage> OpenOutsideReportAsync(HttpClient client, Guid section) =>
         client.GetAsync(TestApi.Url($"{SectionUrl(section)}/outside-report/file"));
 }

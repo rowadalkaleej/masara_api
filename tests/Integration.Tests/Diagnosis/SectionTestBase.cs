@@ -222,10 +222,6 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         throw new InvalidOperationException("The outbox was not delivered.");
     }
 
-    protected static async Task<JsonElement[]> ToldAsync(HttpClient client, string templateKey) =>
-        [.. (await GetAsync(client, "/api/v1/notifications/me")).GetProperty("page").GetProperty("items").EnumerateArray()
-            .Where(n => Text(n, "templateKey") == templateKey)];
-
     /// <summary>Sends the requests while the diagnosis is locked by someone else, and lets them all go once each one waits.</summary>
     protected async Task<HttpResponseMessage[]> SendTogetherAsync(Guid diagnosis, params Func<Task<HttpResponseMessage>>[] requests)
     {
