@@ -158,9 +158,12 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         await StartForNewStudentAsync("1800000002");
         await StartForNewStudentAsync("1800000003");
 
+        // Each list once before it counts: the check of the session is cached for a few seconds only.
+        await ListAsync(w.Mohamed, Mine);
         queries.Reset();
         Assert.Equal(3, (await ListAsync(w.Mohamed, Mine)).Length);
         Assert.Equal(mineForOne, queries.Count);
+        await ListAsync(w.Huda, ToReassign);
         queries.Reset();
         Assert.Equal(3, (await ListAsync(w.Huda, ToReassign)).Length);
         Assert.Equal(toReassignForOne, queries.Count);
