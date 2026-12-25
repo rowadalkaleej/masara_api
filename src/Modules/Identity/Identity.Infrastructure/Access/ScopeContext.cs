@@ -25,13 +25,13 @@ internal sealed class ScopeContext(
 {
     private static readonly TimeSpan GrantCacheDuration = TimeSpan.FromMinutes(10);
 
-    private UserGrants? grants;
+    private PortalGrants? grants;
     private Dictionary<Guid, BranchSummary>? allBranches;
 
-    // Effective sets of this request, by branch (Guid.Empty: organization-wide). A request asks several times
-    // (endpoint permission, scope decorator, visibility, delegation), and a list over branches asks once
-    // per branch, so each set is built once. Read-only once built.
-    private readonly Dictionary<Guid, HashSet<string>> effective = [];
+    // Effective sets of this request, by portal (null: all roles) and branch (Guid.Empty: organization-wide). A
+    // request asks several times (endpoint permission, scope decorator, visibility, delegation), and a list over
+    // branches asks once per branch, so each set is built once. Read-only once built.
+    private readonly Dictionary<(Portal? Portal, Guid Branch), HashSet<string>> effective = [];
     private bool loaded;
 
     public Guid? ActiveBranchId { get; private set; }
@@ -54,10 +54,21 @@ internal sealed class ScopeContext(
         return Result.Success();
     }
 
-    public async Task<IReadOnlySet<string>> GetPermissionsAsync(CancellationToken ct = default)
+    public Task<IReadOnlySet<string>> GetPermissionsAsync(CancellationToken ct = default) => GetPermissionsAsync(null, ct);
+
+    /// <summary>The permissions of one portal in the active branch, or of all roles without one (for
+    /// <c>me/permissions</c>; access checks never ask by portal).</summary>
+    public async Task<IReadOnlySet<string>> GetPermissionsAsync(Portal? portal, CancellationToken ct = default)
     {
         await EnsureLoadedAsync(ct);
-        return grants is null ? new HashSet<string>() : Effective(ActiveBranchId);
+        return grants is null ? new HashSet<string>() : Effective(portal, ActiveBranchId);
+    }
+
+    /// <summary>The portals the user holds, and the one that answers when <paramref name="requested"/> is asked for.</summary>
+    public async Task<(Portal? Portal, IReadOnlyList<Portal> Held)> ResolvePortalAsync(Portal? requested, CancellationToken ct = default)
+    {
+        await EnsureLoadedAsync(ct);
+        return grants is null ? (null, []) : (grants.Resolve(requested), grants.Portals);
     }
 
     public async Task<bool> CanAccessBranchAsync(Guid branchId, string? permission, CancellationToken ct = default)
@@ -68,7 +79,7 @@ internal sealed class ScopeContext(
             return false;
         }
 
-        return Allows(grants, branch, permission);
+        return Allows(null, branch, permission);
     }
 
     public async Task<IReadOnlySet<Guid>> GetAccessibleBranchIdsAsync(string permission, CancellationToken ct = default)
@@ -79,13 +90,13 @@ internal sealed class ScopeContext(
             return new HashSet<Guid>();
         }
 
-        UserGrants g = grants;
-        return (await BranchesAsync(ct)).Values.Where(b => Allows(g, b, permission)).Select(b => b.Id).ToHashSet();
+        return (await BranchesAsync(ct)).Values.Where(b => Allows(null, b, permission)).Select(b => b.Id).ToHashSet();
     }
 
-    /// <summary>Every branch the user may work in, with the effective permissions there (for
-    /// <c>me/branches</c>).</summary>
-    public async Task<IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)>> GetWorkableBranchesAsync(CancellationToken ct = default)
+    /// <summary>Every branch the user may work in, with the effective permissions there, by the roles of one portal or
+    /// by all of them without one (for <c>me/branches</c>).</summary>
+    public async Task<IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)>> GetWorkableBranchesAsync(
+        Portal? portal, CancellationToken ct = default)
     {
         await EnsureLoadedAsync(ct);
         if (grants is null)
@@ -93,11 +104,10 @@ internal sealed class ScopeContext(
             return [];
         }
 
-        UserGrants g = grants;
         return [.. (await BranchesAsync(ct)).Values
-            .Where(b => Allows(g, b, null))
+            .Where(b => Allows(portal, b, null))
             .OrderBy(b => b.Code, StringComparer.Ordinal)
-            .Select(b => (b, (IReadOnlySet<string>)Effective(b.Id)))];
+            .Select(b => (b, (IReadOnlySet<string>)Effective(portal, b.Id)))];
     }
 
     /// <summary>The caller's permissions at an exact scope, for delegation checks (BR-014): Platform scope
@@ -112,9 +122,9 @@ internal sealed class ScopeContext(
 
         return scope switch
         {
-            Domain.Access.ScopeType.Platform => new HashSet<string>(grants.Platform, StringComparer.Ordinal),
+            Domain.Access.ScopeType.Platform => new HashSet<string>(grants.All.Platform, StringComparer.Ordinal),
             _ => branchId is { } id && await CanAccessBranchAsync(id, null, ct)
-                ? Effective(id)
+                ? Effective(null, id)
                 : new HashSet<string>(),
         };
     }
@@ -130,14 +140,14 @@ internal sealed class ScopeContext(
         return grants is not null && (await BranchesAsync(ct)).TryGetValue(branchId, out BranchSummary? branch) && branch.IsActive;
     }
 
-    private bool Allows(UserGrants g, BranchSummary branch, string? permission)
+    private bool Allows(Portal? portal, BranchSummary branch, string? permission)
     {
-        if (!g.Covers(branch.Id))
+        if (!grants!.Of(portal).Covers(branch.Id))
         {
             return false;
         }
 
-        HashSet<string> held = Effective(branch.Id);
+        HashSet<string> held = Effective(portal, branch.Id);
         if (!branch.IsActive && !held.Contains(OrganizationPermissions.BranchesManage))
         {
             return false;
@@ -146,12 +156,12 @@ internal sealed class ScopeContext(
         return permission is null || held.Contains(permission);
     }
 
-    private HashSet<string> Effective(Guid? branchId)
+    private HashSet<string> Effective(Portal? portal, Guid? branchId)
     {
-        Guid key = branchId ?? Guid.Empty;
+        (Portal?, Guid) key = (portal, branchId ?? Guid.Empty);
         if (!effective.TryGetValue(key, out HashSet<string>? set))
         {
-            set = grants!.EffectiveAt(branchId);
+            set = grants!.Of(portal).EffectiveAt(branchId);
             effective[key] = set;
         }
 
@@ -193,20 +203,20 @@ internal sealed class ScopeContext(
             });
     }
 
-    private async Task<UserGrants> LoadGrantsAsync(Guid userId, CancellationToken ct)
+    private async Task<PortalGrants> LoadGrantsAsync(Guid userId, CancellationToken ct)
     {
         var rows = await (
             from a in db.Assignments.AsNoTracking()
             join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
             where a.UserId == userId && r.IsActive
             from p in db.RolePermissions.AsNoTracking().Where(p => p.RoleId == r.Id).DefaultIfEmpty()
-            select new { a.ScopeType, a.ScopeId, Code = (string?)p!.PermissionCode })
+            select new { r.SystemKey, a.ScopeType, a.ScopeId, Code = (string?)p!.PermissionCode })
             .ToListAsync(ct);
 
-        UserGrants result = new();
+        PortalGrants result = new();
         foreach (var row in rows)
         {
-            result.Add(row.ScopeType, row.ScopeId, row.Code);
+            result.Add(row.SystemKey, row.ScopeType, row.ScopeId, row.Code);
         }
 
         return result;

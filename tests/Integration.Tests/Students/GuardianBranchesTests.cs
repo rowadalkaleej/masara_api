@@ -160,7 +160,7 @@ public sealed class GuardianBranchesTests(ApiFactory factory) : AcceptanceBase(f
     }
 
     /// <summary>Registers a student in the branch with a new guardian, who signs in with <see cref="GuardianAsync"/>.</summary>
-    private static async Task<(Guid Child, Guid Guardian)> ChildOfNewGuardianAsync(HttpClient client, Guid branchId)
+    internal static async Task<(Guid Child, Guid Guardian)> ChildOfNewGuardianAsync(HttpClient client, Guid branchId)
     {
         Guid child = await RegisterAsync(client, branchId, "1200000701");
         JsonElement link = await FamilyTests.AddGuardianAsync(client, child,
@@ -169,7 +169,7 @@ public sealed class GuardianBranchesTests(ApiFactory factory) : AcceptanceBase(f
     }
 
     /// <summary>Registers a student in the branch with an existing user as the guardian.</summary>
-    private static async Task ChildOfAsync(HttpClient client, Guid branchId, string idNumber, Guid guardianId) =>
+    internal static async Task ChildOfAsync(HttpClient client, Guid branchId, string idNumber, Guid guardianId) =>
         await LinkAsync(client, await RegisterAsync(client, branchId, idNumber), guardianId);
 
     private static async Task<Guid> RegisterAsync(HttpClient client, Guid branchId, string idNumber) =>
@@ -179,15 +179,17 @@ public sealed class GuardianBranchesTests(ApiFactory factory) : AcceptanceBase(f
     private static Task LinkAsync(HttpClient client, Guid studentId, Guid guardianId) =>
         FamilyTests.AddGuardianAsync(client, studentId, new { userId = guardianId, link = new { relation = "Father", hasAccess = true } });
 
-    private static Task DeactivateAsync(HttpClient client, Guid branchId) =>
+    internal static Task DeactivateAsync(HttpClient client, Guid branchId) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"/api/v1/organization/branches/{branchId}/deactivate", null, HttpStatusCode.OK);
 
+    private Task<HttpClient> GuardianAsync() => SignInGuardianAsync(Factory);
+
     /// <summary>The guardian signs in with a code sent to their phone.</summary>
-    private async Task<HttpClient> GuardianAsync()
+    internal static async Task<HttpClient> SignInGuardianAsync(ApiFactory factory)
     {
-        HttpClient client = Factory.CreateClient();
+        HttpClient client = factory.CreateClient();
         await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Identity}/auth/login/phone/code", new { phone = GuardianPhone }, HttpStatusCode.Accepted);
-        string code = await Factory.Console.WaitForCodeAsync(GuardianPhone[^2..]);
+        string code = await factory.Console.WaitForCodeAsync(GuardianPhone[^2..]);
         JsonElement session = await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Identity}/auth/login/phone/verify",
             new { phone = GuardianPhone, code }, HttpStatusCode.OK);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
@@ -202,8 +204,8 @@ public sealed class GuardianBranchesTests(ApiFactory factory) : AcceptanceBase(f
     private static async Task<bool> IsGuardianAsync(HttpClient client) =>
         (await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Identity}/me/permissions", null, HttpStatusCode.OK)).GetProperty("isGuardian").GetBoolean();
 
-    private static string Code(JsonElement branch) => branch.GetProperty("code").GetString()!;
+    internal static string Code(JsonElement branch) => branch.GetProperty("code").GetString()!;
 
-    private static string[] RoleKeys(JsonElement branch) =>
+    internal static string[] RoleKeys(JsonElement branch) =>
         [.. branch.GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("systemKey").GetString()!)];
 }
