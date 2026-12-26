@@ -25,14 +25,17 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
     public async Task<TermSummary?> CurrentTermAsync(CancellationToken ct) =>
         await education.GetCurrentYearAsync(ct) is { } year ? CurrentTerm(await TermsAsync(year, ct)) : null;
 
-    /// <summary>Checks the target of an enrolment and gives the programme to use (the group's when none is given).</summary>
+    /// <summary>See <see cref="IEducationDirectory.KeepYearAsync"/>.</summary>
+    public Task<bool> KeepYearAsync(Guid yearId, CancellationToken ct) => education.KeepYearAsync(yearId, ct);
+
+    /// <summary>The year of an enrolment, which never changes: the only thing that is read before the lock of the year. Not the
+    /// enrolment itself, because a tracked row stays as it was read first.</summary>
+    public Task<Guid?> YearOfAsync(Guid enrolmentId, CancellationToken ct) =>
+        db.Enrolments.Where(e => e.Id == enrolmentId).Select(e => (Guid?)e.AcademicYearId).FirstOrDefaultAsync(ct);
+
+    /// <summary>Checks the target of an enrolment in an open year and gives the programme to use (the group's when none is given).</summary>
     public async Task<Result<Guid?>> CheckTargetAsync(Guid branchId, Guid yearId, Guid gradeId, Guid groupId, Guid? programId, CancellationToken ct)
     {
-        if (!await education.IsYearOpenAsync(yearId, ct))
-        {
-            return StudentsErrors.YearClosed;
-        }
-
         GroupSummary? group = (await education.GetGroupsAsync([groupId], ct)).SingleOrDefault();
         if (group is null || group.BranchId != branchId || group.AcademicYearId != yearId || group.Status == "Closed")
         {

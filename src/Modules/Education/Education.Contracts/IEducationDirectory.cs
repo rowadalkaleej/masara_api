@@ -11,6 +11,13 @@ public interface IEducationDirectory
     /// (one calendar for every branch).</summary>
     Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default);
 
+    /// <summary>For a command of another module that saves something in the year: from here to the end of the command's
+    /// transaction the year and its terms stay as they are. Such commands do not wait for each other, only for changes of the
+    /// year. Taken before any other lock; everything that the command decides on is read after this. A query does not call it.
+    /// </summary>
+    /// <returns>Whether the year is open, as <see cref="IsYearOpenAsync"/> says.</returns>
+    Task<bool> KeepYearAsync(Guid academicYearId, CancellationToken ct = default);
+
     /// <summary>The current academic year of every branch (the one active year), if any.</summary>
     Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default);
 

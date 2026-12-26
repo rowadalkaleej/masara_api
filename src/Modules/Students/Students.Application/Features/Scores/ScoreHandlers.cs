@@ -69,6 +69,7 @@ internal sealed class SaveScoreSheetHandler(StudentsDbContext db, ScoreSheets sh
 {
     public async Task<Result<ScoreSheet>> HandleAsync(SaveScoreSheetCommand command, CancellationToken ct = default)
     {
+        await sheets.KeepYearAsync(command.GroupId, ct);
         Result<SheetContext> loaded = await sheets.LoadAsync(command.GroupId, command.TermId, command.GradeSubjectId, ct);
         if (!loaded.IsSuccess)
         {

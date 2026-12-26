@@ -1,4 +1,5 @@
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Education.Domain.Calendar;
 using Education.Domain.Operations;
@@ -38,6 +39,14 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
 {
     public Task<bool> IsYearOpenAsync(Guid academicYearId, CancellationToken ct = default) =>
         db.AcademicYears.AsNoTracking().AnyAsync(y => y.Id == academicYearId && (y.Status == AcademicYearStatus.Planned || y.Status == AcademicYearStatus.Active), ct);
+
+    public async Task<bool> KeepYearAsync(Guid academicYearId, CancellationToken ct = default)
+    {
+        // The command runs on another module's context. Without its transaction, the lock would end at once.
+        await AmbientTransactions.EnlistAsync(db, ct);
+        await db.KeepYearAsync(academicYearId, ct);
+        return await IsYearOpenAsync(academicYearId, ct);
+    }
 
     public Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default) => CurrentYear.GetAsync(db, ct);
 
