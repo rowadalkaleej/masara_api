@@ -42,7 +42,8 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
 
     public async Task<bool> KeepYearAsync(Guid academicYearId, CancellationToken ct = default)
     {
-        // The command runs on another module's context. Without its transaction, the lock would end at once.
+        // The lock lasts as long as the command's transaction. Every context of a request shares the connection that has it
+        // (ScopedDbConnection); this one joins the transaction by itself only when it saves, and here it only reads.
         await AmbientTransactions.EnlistAsync(db, ct);
         await db.KeepYearAsync(academicYearId, ct);
         return await IsYearOpenAsync(academicYearId, ct);
