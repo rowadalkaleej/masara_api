@@ -27,9 +27,10 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         w.MoveTo(DayOfWeek.Tuesday, 11);
         await RunAsync();
         string[] sent = MainChannel(id);
-        Assert.Equal(2, sent.Length);
+        Assert.Equal(3, sent.Length);
         Assert.Single(sent, l => l.Contains("Email to h***@masara.test ", StringComparison.Ordinal));
         Assert.Single(sent, l => l.Contains("Email to o***@masara.test ", StringComparison.Ordinal));
+        Assert.Single(sent, l => l.Contains("Email to h***@demo.masara.local ", StringComparison.Ordinal));
         Assert.All(sent, l =>
         {
             Assert.Matches($"https?://[^ ]+/conversations/{id}", l);
@@ -38,12 +39,12 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
 
         // Not when the job runs again, nor on another day.
         await RunAsync();
-        Assert.Equal(2, MainChannel(id).Length);
+        Assert.Equal(3, MainChannel(id).Length);
         w.MoveTo(DayOfWeek.Monday, 11);
         await RunAsync();
         Assert.Empty(MainChannel(id));
 
-        foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync() })
+        foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.HessaAsync() })
         {
             JsonElement reminder = Assert.Single(await ToldAsync(supervisor, Overdue));
             Assert.Equal($"/conversations/{id}", Text(reminder, "link"));
@@ -210,7 +211,7 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
 
         await SchoolWorld.SendAsync(await w.AhmedAsync(), HttpMethod.Post, $"{branch}/activate", null, HttpStatusCode.OK);
         await RunAsync();
-        Assert.Equal(2, MainChannel(id).Length);
+        Assert.Equal(3, MainChannel(id).Length);
     });
 
     [Fact]
@@ -331,18 +332,19 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
     private async Task NobodyIsRemindedAsync(ConversationWorld w, Guid conversation)
     {
         Assert.Empty(MainChannel(conversation));
-        foreach (HttpClient person in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.AhmedAsync() })
+        foreach (HttpClient person in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.HessaAsync(), await w.AhmedAsync() })
         {
             Assert.Empty(await ToldAsync(person, Overdue));
         }
     }
 
-    /// <summary>Both Supervisors of the branch, in the app and by email, and not the Organization Administrator.</summary>
+    /// <summary>The three Supervisors of the branch, in the app and by email, and not the Organization Administrator.</summary>
     private async Task EachIsRemindedOnceAsync(ConversationWorld w, Guid conversation)
     {
-        Assert.Equal(2, MainChannel(conversation).Length);
+        Assert.Equal(3, MainChannel(conversation).Length);
         Assert.Single(await ToldAsync(await w.HudaAsync(), Overdue));
         Assert.Single(await ToldAsync(await w.OmarAsync(), Overdue));
+        Assert.Single(await ToldAsync(await w.HessaAsync(), Overdue));
         Assert.Empty(await ToldAsync(await w.AhmedAsync(), Overdue));
     }
 

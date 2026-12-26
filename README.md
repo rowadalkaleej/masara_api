@@ -20,8 +20,8 @@ src/
 tests/
   Architecture.Tests        module boundary and layering rules
   BuildingBlocks.UnitTests  decorators, authorization handlers, problem details, file storage
-  Integration.Tests         boots the real host
-  Modules/<Module>.{UnitTests,Application.Tests,Infrastructure.Tests}
+  Integration.Tests         boots the real host; handlers are tested here
+  Modules/                  unit tests per module, for the modules that have any
 ```
 
 Modules: **Identity** (`identity` schema), **Organization** (`organization`), **Configuration**
@@ -50,7 +50,8 @@ dotnet run --project src/Api          # migrates and seeds the platform administ
 ```
 
 In Development the company, three demo branches (RUH, JED, DMM) and, when `MASARA_SEED_DEMO_PASSWORD` is set,
-the BRD demo users (`ahmed@`, `sara@`, `mohamed@demo.masara.local`) are seeded too.
+the BRD demo users (`ahmed@`, `sara@`, `mohamed@demo.masara.local`) and a special education Supervisor of RUH who is
+not from the BRD (`hessa@demo.masara.local`) are seeded too.
 
 The administrator is created once (an existing account with that email is left alone). Production refuses to
 start without both `MASARA_SEED_ADMIN_*` values; elsewhere seeding is skipped with a warning.

@@ -13,7 +13,6 @@
     <InternalsVisibleTo Include="Identity.Application" />
     <InternalsVisibleTo Include="Identity.Infrastructure" />
     <InternalsVisibleTo Include="Identity.UnitTests" />
-    <InternalsVisibleTo Include="Identity.Application.Tests" />
     <InternalsVisibleTo Include="Identity.Infrastructure.Tests" />
   </ItemGroup>
 

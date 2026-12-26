@@ -79,13 +79,8 @@
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/Identity.UnitTests/Identity.UnitTests.csproj" />
-    <Project Path="tests/Modules/Identity.Application.Tests/Identity.Application.Tests.csproj" />
     <Project Path="tests/Modules/Identity.Infrastructure.Tests/Identity.Infrastructure.Tests.csproj" />
     <Project Path="tests/Modules/Organization.UnitTests/Organization.UnitTests.csproj" />
-    <Project Path="tests/Modules/Organization.Application.Tests/Organization.Application.Tests.csproj" />
-    <Project Path="tests/Modules/Organization.Infrastructure.Tests/Organization.Infrastructure.Tests.csproj" />
-    <Project Path="tests/Modules/Configuration.UnitTests/Configuration.UnitTests.csproj" />
-    <Project Path="tests/Modules/Configuration.Application.Tests/Configuration.Application.Tests.csproj" />
     <Project Path="tests/Modules/Configuration.Infrastructure.Tests/Configuration.Infrastructure.Tests.csproj" />
     <Project Path="tests/Modules/Catalog/Catalog.UnitTests/Catalog.UnitTests.csproj" />
     <Project Path="tests/Modules/Diagnosis/Diagnosis.UnitTests/Diagnosis.UnitTests.csproj" />

@@ -19,8 +19,4 @@
     <ProjectReference Include="..\Configuration.Infrastructure\Configuration.Infrastructure.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="Configuration.Application.Tests" />
-  </ItemGroup>
-
 </Project>

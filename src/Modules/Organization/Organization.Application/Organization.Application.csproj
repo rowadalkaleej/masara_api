@@ -18,8 +18,4 @@
     <ProjectReference Include="..\Organization.Infrastructure\Organization.Infrastructure.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="Organization.Application.Tests" />
-  </ItemGroup>
-
 </Project>

@@ -25,7 +25,6 @@
   <ItemGroup>
     <!-- Identity.Application uses this module's internal DbContext directly. -->
     <InternalsVisibleTo Include="Identity.Application" />
-    <InternalsVisibleTo Include="Identity.Application.Tests" />
     <InternalsVisibleTo Include="Identity.Infrastructure.Tests" />
   </ItemGroup>
 

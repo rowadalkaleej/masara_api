@@ -14,7 +14,7 @@ namespace Integration.Tests.SpecialEducation;
 
 /// <summary>
 /// What a branch's schedule needs before any week is built: school days, days off, school day length, Rooms and
-/// absences of teachers and specialists. Huda is the Supervisor of Riyadh, Layla the Head Supervisor, Noura a teacher in
+/// absences of teachers and specialists. Huda is a Supervisor of Riyadh, Layla the Head Supervisor, Noura a teacher in
 /// Riyadh, Mohamed a specialist in Riyadh and Dammam.
 /// </summary>
 public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : AcceptanceBase(factory)
@@ -871,7 +871,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Equal(name, problem.GetProperty("roomName").GetString());
     }
 
-    /// <summary>Huda, signed in as the Supervisor of Riyadh.</summary>
+    /// <summary>Huda, signed in as a Supervisor of Riyadh.</summary>
     private async Task<HttpClient> HudaAsync()
     {
         using HttpClient ahmed = await AhmedAsync();

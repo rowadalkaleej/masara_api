@@ -8,8 +8,8 @@ namespace Integration.Tests.Conversations;
 
 /// <summary>
 /// The people the conversation tests need, around one student (Salem) in Riyadh. Guardians: Khaled (father) and Hind
-/// (aunt) with access, and Maryam (mother) without; Maryam has access to another child, so she can sign in. Huda and
-/// Omar are Supervisors in Riyadh, Reem in Jeddah, Layla is the Head Supervisor and Sara manages Riyadh,
+/// (aunt) with access, and Maryam (mother) without; Maryam has access to another child, so she can sign in. Huda,
+/// Omar and the demo user Hessa are Supervisors in Riyadh, Reem in Jeddah, Layla is the Head Supervisor and Sara manages Riyadh,
 /// where Nora is the Academic Coordinator. Ahmed is the Organization Administrator. Each person signs in the first time
 /// a test asks for them. All values are made up.
 /// </summary>
@@ -90,6 +90,10 @@ internal sealed class ConversationWorld : IDisposable
     public Task<HttpClient> HudaAsync() => StaffAsync("huda");
 
     public Task<HttpClient> OmarAsync() => StaffAsync("omar");
+
+    /// <summary>The demo Supervisor of Riyadh, there in every test.</summary>
+    public Task<HttpClient> HessaAsync() =>
+        OnceAsync("hessa", () => factory.SignInAsync(ApiFactory.Hessa, ApiFactory.DemoPassword, Riyadh));
 
     /// <summary>A Supervisor in Jeddah, not in the student's branch.</summary>
     public Task<HttpClient> ReemAsync() => StaffAsync("reem");

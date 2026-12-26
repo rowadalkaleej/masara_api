@@ -17,8 +17,4 @@
     <ProjectReference Include="..\Identity.Infrastructure\Identity.Infrastructure.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <InternalsVisibleTo Include="Identity.Application.Tests" />
-  </ItemGroup>
-
 </Project>
