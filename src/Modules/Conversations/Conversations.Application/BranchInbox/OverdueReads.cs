@@ -21,7 +21,7 @@ internal sealed class OverdueReads(
     public async Task<IReadOnlyList<OverdueConversation>> GetAsync(Guid branchId, CancellationToken ct = default)
     {
         Guid[] inBranch = [.. await students.GetIdsInBranchAsync(branchId, ct)];
-        var waiting = await db.Conversations.AsNoTracking().Where(c => inBranch.Contains(c.StudentId))
+        var waiting = await db.Conversations.AsNoTracking().Where(c => c.HiddenAt == null && inBranch.Contains(c.StudentId))
             .Join(db.InboxEntries.Where(e => e.Status == ConversationStatus.WaitingForSupervisor), c => c.Id, e => e.ConversationId,
                 (c, e) => new { c.Id, c.StudentId, c.Title, e.WaitingSince })
             .OrderBy(c => c.WaitingSince).ThenBy(c => c.Id).ToListAsync(ct);

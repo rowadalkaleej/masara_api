@@ -25,6 +25,12 @@ internal sealed class SupervisorsSource(
         && (await students.GetAsync([studentId], ct)).SingleOrDefault() is { } student
         && await scope.CanAccessBranchAsync(student.BranchId, StudentsPermissions.StudentsView, ct);
 
+    /// <summary>The Head Supervisor, where they take part.</summary>
+    public async Task<bool> MayActOnHistoryAsync(Guid studentId, CancellationToken ct) =>
+        currentUser.UserId is { } me
+        && await users.GetSpecialEducationScopeAsync(me, ct) is { IsHeadSupervisor: true }
+        && await IncludesCallerAsync(studentId, ct);
+
     /// <summary>Always: a branch they cannot write in is out of their reach.</summary>
     public Task<Result> MayWriteAsync(Guid studentId, CancellationToken ct) => Task.FromResult(Result.Success());
 

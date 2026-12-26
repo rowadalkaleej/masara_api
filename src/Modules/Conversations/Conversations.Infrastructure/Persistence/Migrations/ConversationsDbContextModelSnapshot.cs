@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226142650_CareTeamMembersTakePart";
+    public override string LastMigrationId => "20261226151018_HistoryActions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -287,6 +287,9 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("HiddenAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<DateTimeOffset>("LastMessageAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -330,7 +333,10 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
-                b.Property<Guid>("MessageId")
+                b.Property<Guid?>("FromStudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("MessageId")
                     .HasColumnType("uuid");
 
                 b.Property<string>("NewText")
@@ -345,6 +351,9 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Reason")
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)");
+
+                b.Property<Guid?>("ToStudentId")
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("UserId")
                     .HasColumnType("uuid");
@@ -530,8 +539,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Conversations.Domain.Core.Message", null)
                     .WithMany()
                     .HasForeignKey("MessageId")
-                    .OnDelete(DeleteBehavior.Restrict)
-                    .IsRequired();
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Conversations.Domain.Core.Message", b =>

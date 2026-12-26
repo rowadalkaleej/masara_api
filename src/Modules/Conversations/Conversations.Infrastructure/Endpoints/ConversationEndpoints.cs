@@ -154,6 +154,18 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.NoContent(await h.HandleAsync(new RemoveMemberCommand(id, userId), ct)))
             .WithName("Conversations.RemoveMember");
 
+        g.MapPost("/{id:guid}/hide", async (Guid id, [FromBody] HideRequest body, ICommandHandler<HideConversationCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new HideConversationCommand(id, body.Reason?.Trim() ?? string.Empty), ct)))
+            .WithName("Conversations.Hide");
+
+        g.MapGet("/{id:guid}/move/candidates", async (Guid id, IQueryHandler<ListMoveCandidatesQuery, ConversationStudent[]> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListMoveCandidatesQuery(id), ct)))
+            .WithName("Conversations.ListMoveCandidates");
+
+        g.MapPost("/{id:guid}/move", async (Guid id, [FromBody] MoveRequest body, ICommandHandler<MoveConversationCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new MoveConversationCommand(id, body.StudentId, body.Reason?.Trim() ?? string.Empty), ct)))
+            .WithName("Conversations.Move");
+
         // No route permission here either: it goes by who the caller is, and the Platform Administrator holds every code.
         g.MapGet("/response-time", async (HttpContext http, IQueryHandler<GetResponseTimeQuery, ResponseTime> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new GetResponseTimeQuery(), ct), t => t.Version))
@@ -184,6 +196,10 @@ internal sealed class ConversationEndpoints : IEndpoint
     internal sealed record AddMemberRequest(Guid? UserId, string? Permission);
 
     internal sealed record MemberPermissionRequest(string? Permission);
+
+    internal sealed record HideRequest(string? Reason);
+
+    internal sealed record MoveRequest(Guid StudentId, string? Reason);
 
     internal sealed record ReadRequest(Guid? MessageId);
 

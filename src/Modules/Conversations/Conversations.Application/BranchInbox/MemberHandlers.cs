@@ -145,7 +145,7 @@ internal sealed class ListAddedConversationsHandler(ConversationsDbContext db, C
         Guid[] about = await db.Conversations.Where(c => c.Participants.Any(p => p.UserId == me && p.RemovedAt == null))
             .Select(c => c.StudentId).Distinct().ToArrayAsync(ct);
         return await reads.PageAsync(
-            new ParticipantPeople(ParticipantSources.CareTeamMembers, me), await careTeam.StudentsOfCallerAsync(about, ct), overdueInBranch: null,
+            new ParticipantPeople(ParticipantSources.CareTeamMembers, me), await careTeam.StudentsOfCallerAsync(about, ct), overdueInBranch: null, withHidden: false,
             query.Page, query.PageSize, ct);
     }
 }

@@ -15,6 +15,9 @@ internal sealed class LiveReads(ConversationAccess access, PresenceReads presenc
             ConversationChange c => await access.FindAsync(c.ConversationId, ct) is { } found ? c.EventFor(found.Caller)
                 : c.OnLeaving is { } left && left.UserId == currentUser.UserId ? left.Event
                 : null,
+            ReachChange r => currentUser.UserId is { } me && r.Before.Contains(me) ? r.Gone
+                : r.Gained is not null && await access.FindAsync(r.ConversationId, ct) is not null ? r.Gained
+                : null,
             PresenceChange p => await PresenceAsync(p, ct),
             _ => throw new ArgumentOutOfRangeException(nameof(change), change, null),
         };

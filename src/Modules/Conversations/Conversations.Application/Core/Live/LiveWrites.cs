@@ -21,22 +21,26 @@ internal sealed partial class LiveWrites(
 
     /// <param name="onLeaving">For someone who takes no part any more because of this change.</param>
     public void TellAfterCommit(Conversation conversation, Func<Participant, LiveEvent?> eventFor, ToldOnLeaving? onLeaving = null) =>
-        afterCommit.Add(async () =>
+        AfterCommitOrClose(() =>
+            TellAsync(conversation.StudentId, conversation.TakingPart().Select(p => p.People()), new ConversationChange(conversation.Id, eventFor, onLeaving),
+                CancellationToken.None));
+
+    /// <summary>For a change of who can reach the conversation at all. <paramref name="before"/> is who took part until then, and
+    /// <paramref name="gained"/> is for those who could not reach it (see <see cref="ReachChange"/>).</summary>
+    public void TellReachAfterCommit(Conversation conversation, TookPart before, LiveEvent? gained = null) => AfterCommitOrClose(async () =>
+    {
+        if (connections.All.Count == 0)
         {
-            try
-            {
-                ConversationChange change = new(conversation.Id, eventFor, onLeaving);
-                await TellAsync(conversation.StudentId, conversation.TakingPart().Select(p => p.People()), change, CancellationToken.None);
-            }
-            catch (Exception ex)
-            {
-                LogTellingFailed(logger, ex);
-                foreach (LiveConnection connection in connections.All)
-                {
-                    connections.Close(connection);
-                }
-            }
-        });
+            return;
+        }
+
+        HashSet<Guid> had = await PeopleAsync(before.StudentId, before.People, CancellationToken.None);
+        HashSet<Guid> told = gained is null
+            ? had
+            : await PeopleAsync(conversation.StudentId, conversation.TakingPart().Select(p => p.People()), CancellationToken.None);
+        LiveEvent gone = new(LiveEventNames.ConversationGone, new LiveConversationGone(conversation.Id));
+        connections.Send(told.Union(had), new ReachChange(conversation.Id, had, gone, gained));
+    });
 
     /// <summary>Tells the others who write in the conversation: not the people of <paramref name="self"/>, nor of a participant
     /// who only reads or is one added person. They are not even handed it, unless they are among the people of another participant too.</summary>
@@ -55,6 +59,33 @@ internal sealed partial class LiveWrites(
             return;
         }
 
+        HashSet<Guid> people = await PeopleAsync(studentId, readers, ct);
+        if (change is ConversationChange { OnLeaving: { } left })
+        {
+            people.Add(left.UserId);
+        }
+
+        connections.Send(people, change);
+    }
+
+    private void AfterCommitOrClose(Func<Task> tell) => afterCommit.Add(async () =>
+    {
+        try
+        {
+            await tell();
+        }
+        catch (Exception ex)
+        {
+            LogTellingFailed(logger, ex);
+            foreach (LiveConnection connection in connections.All)
+            {
+                connections.Close(connection);
+            }
+        }
+    });
+
+    private async Task<HashSet<Guid>> PeopleAsync(Guid studentId, IEnumerable<ParticipantPeople> readers, CancellationToken ct)
+    {
         HashSet<Guid> people = [];
         foreach (ParticipantPeople reader in readers)
         {
@@ -70,14 +101,15 @@ internal sealed partial class LiveWrites(
             people.UnionWith(reader.Among(found));
         }
 
-        if (change is ConversationChange { OnLeaving: { } left })
-        {
-            people.Add(left.UserId);
-        }
-
-        connections.Send(people, change);
+        return people;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Whom to tell of a saved change could not be found out; every live connection is closed, so that clients read again.")]
     private static partial void LogTellingFailed(ILogger logger, Exception ex);
+}
+
+/// <summary>Who took part in a conversation, noted before a change of it.</summary>
+internal sealed record TookPart(Guid StudentId, IReadOnlyList<ParticipantPeople> People)
+{
+    public static TookPart In(Conversation conversation) => new(conversation.StudentId, [.. conversation.TakingPart().Select(p => p.People())]);
 }

@@ -35,6 +35,9 @@ public static class LiveEventNames
     /// <summary><see cref="LiveMembersChanged"/></summary>
     public const string MembersChanged = "membersChanged";
 
+    /// <summary><see cref="LiveConversationGone"/></summary>
+    public const string ConversationGone = "conversationGone";
+
     /// <summary><see cref="LiveTyping"/></summary>
     public const string Typing = "typing";
 
@@ -87,6 +90,11 @@ public sealed record LiveConversationOverdue(Guid ConversationId);
 /// <summary>A care team member was added or removed, or got another permission. Also told to the one who was removed: reading
 /// the conversation then says that it is not theirs any more.</summary>
 public sealed record LiveMembersChanged(Guid ConversationId);
+
+/// <summary>The whole conversation was hidden, or moved to another student. Told to everyone who had it: for
+/// most of them, reading it now says that it is not there; whoever still has it, as the Head Supervisor has, reads it again. Those who get a moved one
+/// are told as if it were opened: <see cref="LiveConversationOpened"/>.</summary>
+public sealed record LiveConversationGone(Guid ConversationId);
 
 /// <summary>Somebody on the other side is writing, for <see cref="ForSeconds"/> unless it is said again; 0 when they stopped.
 /// <see cref="Role"/> is <c>Guardian</c> or <c>Supervisor</c>. Who it is, is there only when the reader may know: a guardian

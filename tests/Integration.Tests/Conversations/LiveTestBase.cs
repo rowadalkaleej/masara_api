@@ -127,6 +127,6 @@ public abstract class LiveTestBase(ApiFactory factory) : ConversationTestBase(fa
 
     internal static string[] Properties(JsonElement element) => [.. element.EnumerateObject().Select(p => p.Name)];
 
-    private static Task SetLinkAsync(HttpClient client, Guid student, Guid user, object link) =>
+    protected static Task SetLinkAsync(HttpClient client, Guid student, Guid user, object link) =>
         SchoolWorld.SendAsync(client, HttpMethod.Put, $"/api/v1/students/{student}/parents/{user}", new { link }, HttpStatusCode.OK);
 }

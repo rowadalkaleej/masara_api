@@ -40,19 +40,23 @@ public sealed record ConversationMessageItem(
     IReadOnlyList<ConversationAttachment> Attachments,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationReader>? ReadBy);
 
-/// <summary>One edit, delete or hide of a message. <see cref="Action"/> is <c>Edited</c>, <c>Deleted</c> or
-/// <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text after an edit.
-/// <see cref="FileNames"/> are the names of the files it had.</summary>
+/// <summary>One edit, delete or hide of a message, or what was done to the whole conversation. <see cref="Action"/> is
+/// <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text
+/// after an edit. <see cref="FileNames"/> are the names of the files it had. For the whole conversation it is
+/// <c>ConversationHidden</c> or <c>ConversationMoved</c>: there is a <see cref="Reason"/>, no message, and the old text is
+/// empty. <see cref="FromStudent"/> and <see cref="ToStudent"/> are there for a move.</summary>
 public sealed record ConversationAuditItem(
     Guid Id,
-    Guid MessageId,
+    Guid? MessageId,
     string Action,
     ConversationPerson By,
     DateTimeOffset At,
     string OldText,
     string? NewText,
     IReadOnlyList<string> FileNames,
-    string? Reason);
+    string? Reason,
+    ConversationStudent? FromStudent,
+    ConversationStudent? ToStudent);
 
 /// <summary>A file sent with a message. The name is the sender's; what the file is follows from its content.</summary>
 public sealed record AttachmentUpload(string FileName, long Size, Stream Content);
@@ -67,7 +71,9 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// <see cref="CanClose"/> and <see cref="Presence"/> are there for the Supervisors: whether there is something to close, and
 /// every guardian with access. They are absent from what a guardian gets. <see cref="Members"/> are the care team members who
 /// are in it now, for those with <see cref="CanManageMembers"/>, and null for the others. <see cref="Lines"/> are there for
-/// everyone, the oldest first.</summary>
+/// everyone, the oldest first. <see cref="CanActOnHistory"/> is there for the Head Supervisor, who may hide the conversation or move it. Only
+/// they still read it when <see cref="IsHidden"/>, and nobody does anything in it then: every flag but
+/// <see cref="CanReadAudit"/> is false.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -85,7 +91,9 @@ public sealed record ConversationDetails(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationPresence>? Presence,
     bool CanManageMembers,
     IReadOnlyList<ConversationMember>? Members,
-    IReadOnlyList<ConversationLine> Lines);
+    IReadOnlyList<ConversationLine> Lines,
+    bool CanActOnHistory,
+    bool IsHidden);
 
 /// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
 /// <c>ReadAndWrite</c>.</summary>
@@ -98,7 +106,8 @@ public sealed record ConversationLine(string Id, string Kind, ConversationPerson
 
 /// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors and the Organization
 /// Administrator, in the branch inbox: whether it has waited for a Supervisor longer than the response time, at any hour. It
-/// is a mark and not a status, and absent from what a guardian gets.</summary>
+/// is a mark and not a status, and absent from what a guardian gets. <see cref="IsHidden"/> is there for the Head Supervisor,
+/// in the branch inbox: nobody else is given a hidden one.</summary>
 public sealed record ConversationItem(
     Guid Id,
     string Kind,
@@ -107,7 +116,8 @@ public sealed record ConversationItem(
     string Status,
     DateTimeOffset OpenedAt,
     DateTimeOffset LastMessageAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsOverdue);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsOverdue,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsHidden);
 
 /// <summary>The conversations about the signed-in guardian's own children, the one written in last first.</summary>
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
@@ -140,8 +150,9 @@ public sealed record HideMessageCommand(Guid ConversationId, Guid MessageId) : I
 /// <summary>Opens a file of a message, for the people who take part in the conversation; 404 for anyone else.</summary>
 public sealed record GetAttachmentQuery(Guid ConversationId, Guid AttachmentId) : IQuery<AttachmentContent>;
 
-/// <summary>What was edited, deleted and hidden in the conversation, oldest first. For the Supervisors of the branch and
-/// the Head Supervisor; 403 for a guardian, 404 for anyone who takes no part.</summary>
+/// <summary>What was edited, deleted and hidden in the conversation, and what was done to the whole of it, oldest first. For the
+/// Supervisors of the branch, the Head Supervisor and the Organization Administrators; 403 for the
+/// others who take part, 404 for anyone who takes no part.</summary>
 public sealed record GetConversationAuditQuery(Guid ConversationId) : IQuery<IReadOnlyList<ConversationAuditItem>>;
 
 /// <summary>For the people who take part in it; 404 for anyone else.</summary>

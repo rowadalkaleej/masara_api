@@ -16,6 +16,14 @@ internal interface IParticipantSource
     /// <summary>Whether the signed-in user is one of them, in a conversation about this student.</summary>
     Task<bool> IncludesCallerAsync(Guid studentId, CancellationToken ct);
 
+    /// <summary>Whether the signed-in user still reads the conversations about this student, without being one of them any
+    /// more.</summary>
+    Task<bool> StillReadsAsync(Guid studentId, CancellationToken ct) => Task.FromResult(false);
+
+    /// <summary>Whether the signed-in user is the one of them who may act on the history of a conversation about this student: hide
+    /// all of it, and still read it then. Asked whichever participant they are placed as.</summary>
+    Task<bool> MayActOnHistoryAsync(Guid studentId, CancellationToken ct) => Task.FromResult(false);
+
     /// <summary>Whether they can write now in a conversation about this student, and edit and delete what they wrote; the
     /// error says why not. Asked about a student the caller is known to reach.</summary>
     Task<Result> MayWriteAsync(Guid studentId, CancellationToken ct);

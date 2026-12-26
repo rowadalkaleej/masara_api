@@ -10,7 +10,7 @@ using Students.Contracts;
 namespace Conversations.Application.BranchInbox;
 
 /// <summary>Reminds the Supervisors who are told about a message too (see <see cref="SupervisorsSource"/>), also on the main
-/// channel, unless the conversation was answered or closed by then.</summary>
+/// channel, unless the conversation was answered or closed by then, or hidden.</summary>
 internal sealed class ConversationOverdueHandler(
     ConversationsDbContext db, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
     : IIntegrationEventHandler<ConversationOverdue>
@@ -18,9 +18,9 @@ internal sealed class ConversationOverdueHandler(
     public async Task HandleAsync(ConversationOverdue e, CancellationToken ct)
     {
         var overdue = await db.Conversations.AsNoTracking().Where(c => c.Id == e.ConversationId)
-            .Join(db.InboxEntries, c => c.Id, i => i.ConversationId, (c, i) => new { c.StudentId, c.Title, i.IsOverdueTold })
+            .Join(db.InboxEntries, c => c.Id, i => i.ConversationId, (c, i) => new { c.StudentId, c.Title, i.IsOverdueTold, IsHidden = c.HiddenAt != null })
             .SingleAsync(ct);
-        if (!overdue.IsOverdueTold || (await students.GetAsync([overdue.StudentId], ct)).SingleOrDefault() is not { } student)
+        if (overdue.IsHidden || !overdue.IsOverdueTold || (await students.GetAsync([overdue.StudentId], ct)).SingleOrDefault() is not { } student)
         {
             return;
         }

@@ -11,7 +11,7 @@ namespace Conversations.Application.Core;
 /// <summary>Tells the other participants about a message, each the way its row says. The participant the author wrote as
 /// is not told; someone in it who is also found in another is told as the other. Those who are told of replies only
 /// (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it. The author is never told.
-/// Nobody is told about a message deleted or hidden by then.</summary>
+/// Nobody is told about a message deleted or hidden by then, nor about any in a conversation hidden by then.</summary>
 internal sealed class MessagePostedHandler(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
     : IIntegrationEventHandler<MessagePosted>
@@ -25,7 +25,7 @@ internal sealed class MessagePostedHandler(
         }
 
         Conversation conversation = await db.Conversations.AsNoTracking().Include(c => c.Participants).SingleAsync(c => c.Id == e.ConversationId, ct);
-        if ((await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is not { } student)
+        if (conversation.IsHidden || (await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is not { } student)
         {
             return;
         }

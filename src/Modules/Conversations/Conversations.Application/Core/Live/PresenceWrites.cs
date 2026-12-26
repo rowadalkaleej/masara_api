@@ -70,7 +70,7 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
             if (studentIds.Length > 0)
             {
                 seenIn.AddRange(await db.Conversations.AsNoTracking()
-                    .Where(c => studentIds.Contains(c.StudentId)
+                    .Where(c => c.HiddenAt == null && studentIds.Contains(c.StudentId)
                         && c.Participants.Any(p => p.Source == source.Key && p.RemovedAt == null && p.Visibility.HasFlag(ParticipantVisibility.PresenceIsSeen)))
                     .SelectMany(c => c.Participants.Where(p => p.RemovedAt == null && p.Visibility.HasFlag(ParticipantVisibility.SeesPresence)),
                         (c, p) => new { c.Id, c.StudentId, c.LastMessageAt, p.Source, p.UserId })

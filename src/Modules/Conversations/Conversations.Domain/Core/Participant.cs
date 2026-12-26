@@ -124,6 +124,23 @@ internal sealed class Participant
         return participant;
     }
 
+    /// <summary>The same participant for someone who only reads, with no more than this of what it sees and does otherwise. Not
+    /// a row of its own: it is never saved.</summary>
+    public Participant AsReader(ParticipantModeration moderation, ParticipantVisibility visibility) => new()
+    {
+        Id = Id,
+        ConversationId = ConversationId,
+        Position = Position,
+        Source = Source,
+        Permission = ParticipantPermission.Read,
+        Notification = Notification,
+        Moderation = Moderation & moderation,
+        Visibility = Visibility & visibility,
+        UserId = UserId,
+        AddedBy = AddedBy,
+        AddedAt = AddedAt,
+    };
+
     public ParticipantPeople People() => new(Source, UserId);
 
     /// <summary>False when it is the permission they have.</summary>
