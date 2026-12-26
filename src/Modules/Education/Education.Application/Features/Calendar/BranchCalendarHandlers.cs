@@ -99,7 +99,7 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
         DateOnly end = command.EndDate ?? start;
 
         // Two requests for one branch are checked one after the other: left to the constraint alone, they can deadlock.
-        await db.Database.LockAsync(command.BranchId, ct);
+        await db.Database.LockAsync("education.days_off", command.BranchId, ct);
         if (await db.DaysOff.AnyAsync(d => d.BranchId == command.BranchId && d.StartDate <= end && d.EndDate >= start, ct))
         {
             return EducationErrors.DayOffOverlap;

@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
@@ -6,18 +9,34 @@ namespace BuildingBlocks.Persistence;
 /// <summary>
 /// Makes commands about the same thing, or the same two things such as a branch and a person in it, run one after the other
 /// from here to the end of the transaction. It holds nothing outside a transaction; the command decorator opens one for
-/// every command.
+/// every command. Everything that the command decides on is read after the lock.
+/// <para>The purpose says what the lock protects, for example <c>education.days_off</c>: commands with the same ids and
+/// another purpose do not wait for each other.</para>
 /// </summary>
 public static class AdvisoryLocks
 {
-    /// <summary>Lock keys are shared by the whole database: two pairs that happen to get one key only wait for each
-    /// other.</summary>
-    public static Task LockPairAsync(this DatabaseFacade database, Guid first, Guid second, CancellationToken ct)
+    /// <summary>For commands about one thing, for example a branch.</summary>
+    public static Task LockAsync(this DatabaseFacade database, string purpose, Guid id, CancellationToken ct) =>
+        LockAsync(database, Key(purpose, id), ct);
+
+    /// <summary>For commands about two things together. Every command with this purpose gives them in the same order.</summary>
+    public static Task LockPairAsync(this DatabaseFacade database, string purpose, Guid first, Guid second, CancellationToken ct) =>
+        LockAsync(database, Key(purpose, first, second), ct);
+
+    /// <summary>The number that PostgreSQL locks. All locks share one set of numbers in the whole database: two that happen
+    /// to get the same one only wait for each other.</summary>
+    public static long Key(string purpose, params ReadOnlySpan<Guid> ids)
     {
-        long key = BitConverter.ToInt64(first.ToByteArray(), 0) ^ BitConverter.ToInt64(second.ToByteArray(), 8);
-        return database.ExecuteSqlAsync($"select pg_advisory_xact_lock({key})", ct);
+        // The zero byte ends the purpose. Not string.GetHashCode, which differs in every process.
+        List<byte> of = [.. Encoding.UTF8.GetBytes(purpose), 0];
+        foreach (Guid id in ids)
+        {
+            of.AddRange(id.ToByteArray(bigEndian: true));
+        }
+
+        return BinaryPrimitives.ReadInt64BigEndian(SHA256.HashData([.. of]));
     }
 
-    /// <summary>The same for commands about one thing, for example a branch.</summary>
-    public static Task LockAsync(this DatabaseFacade database, Guid id, CancellationToken ct) => database.LockPairAsync(id, id, ct);
+    private static Task<int> LockAsync(DatabaseFacade database, long key, CancellationToken ct) =>
+        database.ExecuteSqlAsync($"select pg_advisory_xact_lock({key})", ct);
 }

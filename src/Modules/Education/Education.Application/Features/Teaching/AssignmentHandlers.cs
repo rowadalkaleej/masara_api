@@ -185,7 +185,8 @@ internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads,
     }
 
     /// <summary>Serializes lead checks of one branch year until the transaction ends.</summary>
-    public Task LockSlotsAsync(Guid branchId, Guid yearId, CancellationToken ct) => db.Database.LockPairAsync(branchId, yearId, ct);
+    public Task LockSlotsAsync(Guid branchId, Guid yearId, CancellationToken ct) =>
+        db.Database.LockPairAsync("education.assignments", branchId, yearId, ct);
 
     /// <summary>A completed or archived year is closed for every branch (one calendar).</summary>
     public async Task<Error?> YearBlockedAsync(Guid yearId, CancellationToken ct)

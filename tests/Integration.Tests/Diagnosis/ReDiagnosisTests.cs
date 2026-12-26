@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using BuildingBlocks.Persistence;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -262,8 +263,8 @@ public sealed class ReDiagnosisTests(ApiFactory factory) : ReDiagnosisTestBase(f
         await ApproveAsync(await SubmitAsync(w));
         await DrainOutboxAsync();
 
-        // Held as for every change of one person on one care team (AdvisoryLocks.LockPairAsync).
-        long pair = BitConverter.ToInt64(w.Student.ToByteArray(), 0) ^ BitConverter.ToInt64(w.MohamedId.ToByteArray(), 8);
+        // Held as for every change of one person on one care team (CareTeamWrites).
+        long pair = AdvisoryLocks.Key("diagnosis.care_team", w.Student, w.MohamedId);
         HttpResponseMessage answer = await Factory.SendWhileAnotherCommitsAsync(
             """
             select pg_advisory_xact_lock(@pair);
