@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using FluentValidation;
+using Identity.Application.Features.Users;
 using Identity.Contracts.Auth;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
@@ -31,14 +32,15 @@ internal sealed class ResetPasswordHandler(
     {
         DateTimeOffset now = clock.GetUtcNow();
         byte[] hash = RefreshTokens.Hash(command.Token);
-        PasswordResetToken? token = await db.PasswordResetTokens.SingleOrDefaultAsync(t => t.TokenHash == hash, ct);
-        if (token is null || !token.IsUsableAt(now))
+        Guid? owner = await db.PasswordResetTokens.Where(t => t.TokenHash == hash).Select(t => (Guid?)t.UserId).SingleOrDefaultAsync(ct);
+        if (owner is not { } userId || await UserLock.LockAsync(db, userId, ct) is not { } user)
         {
             return IdentityErrors.InvalidResetToken;
         }
 
-        ApplicationUser user = await db.Users.SingleAsync(u => u.Id == token.UserId, ct);
-        if (!user.IsActive)
+        // After the lock: of two requests with the same link, the second finds it used.
+        PasswordResetToken token = await db.PasswordResetTokens.SingleAsync(t => t.TokenHash == hash, ct);
+        if (!token.IsUsableAt(now) || !user.IsActive)
         {
             return IdentityErrors.InvalidResetToken;
         }
@@ -76,7 +78,14 @@ internal sealed class ChangePasswordHandler(
             return IdentityErrors.SessionExpired;
         }
 
-        ApplicationUser user = await db.Users.SingleAsync(u => u.Id == userId, ct);
+        // The session may have ended while this waited for the lock: a deactivation or a reset by an administrator.
+        ApplicationUser? user = await UserLock.LockAsync(db, userId, ct);
+        UserSession? current = await db.Sessions.SingleOrDefaultAsync(s => s.Id == sessionId, ct);
+        if (user is null || current is null or { IsRevoked: true })
+        {
+            return IdentityErrors.SessionExpired;
+        }
+
         if (user.PasswordHash is null
             || hasher.VerifyHashedPassword(user, user.PasswordHash, command.CurrentPassword) == PasswordVerificationResult.Failed)
         {
@@ -90,7 +99,6 @@ internal sealed class ChangePasswordHandler(
         }
 
         user.ChangePassword(hasher.HashPassword(user, command.NewPassword));
-        UserSession current = await db.Sessions.SingleAsync(s => s.Id == sessionId, ct);
         current.AdoptSecurityStamp(user.SecurityStamp!);
         sessionCache.Evict(sessionId);
         await sessions.RevokeAllAsync(userId, userId, SessionRevokeReason.PasswordChanged, sessionId, ct);
