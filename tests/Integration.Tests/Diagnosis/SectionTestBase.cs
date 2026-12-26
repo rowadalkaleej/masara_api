@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace Integration.Tests.Diagnosis;
@@ -10,8 +9,6 @@ namespace Integration.Tests.Diagnosis;
 /// </summary>
 public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(factory)
 {
-    protected const string Teacher = "teacher";
-    protected const string Specialist = "specialist";
     protected const string Sections = $"{Diagnosis}/sections";
     protected const string NotFoundCode = "diagnosis.sections.not_found";
     protected const string NotYours = "diagnosis.sections.not_yours";
@@ -20,22 +17,13 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
     protected const string IsSigned = "diagnosis.sections.signed";
     protected const string Conflict = "common.concurrency_conflict";
     protected const string ReturnReason = "أكمل الملاحظات عن النطق.";
-    protected static readonly byte[] Pdf = "%PDF-1.7 made up"u8.ToArray();
 
     internal async Task<SectionWorld> SectionWorldAsync()
     {
         DiagnosisWorld w = await WorldAsync();
         await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
         return new SectionWorld(w, await StartAsync(w.Huda, w.Student), await CreateSectionCatalogAsync(w),
-            await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh), await Factory.UserIdAsync(ApiFactory.Mohamed));
-    }
-
-    /// <summary>A referral for the student, accepted: the educational diagnosis it started.</summary>
-    protected static async Task<Guid> StartAsync(HttpClient supervisor, Guid student)
-    {
-        Guid referral = Id(await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/referrals", new { studentId = student, report = "لا يتابع الدرس." }, HttpStatusCode.Created));
-        return (await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/referrals/{referral}/accept", null, HttpStatusCode.OK))
-            .GetProperty("educationalDiagnosisId").GetGuid();
+            await MohamedAsync(), await Factory.UserIdAsync(ApiFactory.Mohamed));
     }
 
     /// <summary>
@@ -77,20 +65,7 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         return new SectionCatalog(speech, psychology, vision, area, eye, words, name, hidden, focus, articulation, notOffered, iq);
     }
 
-    protected static string DiagnosisUrl(Guid id) => $"{Diagnosis}/educational-diagnoses/{id}";
-
     protected static string SectionUrl(Guid id) => $"{Sections}/{id}";
-
-    protected static Task<JsonElement> GetAsync(HttpClient client, string url) => SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);
-
-    /// <summary>The body of the answer, which must have this status.</summary>
-    protected static async Task<JsonElement> ReadAsync(Task<HttpResponseMessage> request, HttpStatusCode expected = HttpStatusCode.OK)
-    {
-        HttpResponseMessage response = await request;
-        string text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == expected, $"{(int)response.StatusCode} {text}");
-        return JsonElement.Parse(text);
-    }
 
     protected static Task<HttpResponseMessage> TryPickAsync(HttpClient client, Guid diagnosis, Guid discipline, Guid? assignee, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{DiagnosisUrl(diagnosis)}/sections", new { disciplineId = discipline, assigneeId = assignee }, version);
@@ -107,7 +82,10 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         SendVersionedAsync(client, HttpMethod.Put, $"{SectionUrl(section)}/assignee", new { assigneeId = assignee }, version);
 
     protected static Task<HttpResponseMessage> TrySignAsync(HttpClient client, Guid section, uint? version = null) =>
-        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/sign", null, version);
+        TrySignWithAsync(client, section, [], version);
+
+    protected static Task<HttpResponseMessage> TrySignWithAsync(HttpClient client, Guid section, object[]? proposals, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/sign", new { proposals }, version);
 
     protected static Task<HttpResponseMessage> TryReturnAsync(HttpClient client, Guid section, string? reason = ReturnReason, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/return", new { reason }, version);
@@ -121,12 +99,21 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
     protected static Task<HttpResponseMessage> TryRemoveItemAsync(HttpClient client, Guid section, Guid item) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/items/{item}/remove", null, null);
 
-    /// <summary>Saves the form. What is left out is empty; a tool is recorded without its scores being of interest.</summary>
-    protected static Task<HttpResponseMessage> TrySaveAsync(
+    /// <summary>Saves the form, over the version the section has now when none is given. What is left out is empty; a tool is
+    /// recorded without its scores being of interest.</summary>
+    protected static async Task<HttpResponseMessage> TrySaveAsync(
         HttpClient client, Guid section, object[]? answers = null, object[]? tools = null, string? observations = null, string? strengths = null,
         string? needs = null, string? note = null, bool isNoteInternal = false, uint? version = null) =>
-        SendVersionedAsync(client, HttpMethod.Put, SectionUrl(section),
-            new { observations, strengths, needs, note, isNoteInternal, tools = tools ?? [], answers = answers ?? [] }, version);
+        await SendVersionedAsync(client, HttpMethod.Put, SectionUrl(section),
+            new { observations, strengths, needs, note, isNoteInternal, tools = tools ?? [], answers = answers ?? [] },
+            version ?? await VersionOfSectionAsync(client, section));
+
+    /// <summary>The version a reader sees; one who cannot read it sends one that does not matter.</summary>
+    private static async Task<uint> VersionOfSectionAsync(HttpClient client, Guid section)
+    {
+        HttpResponseMessage response = await client.GetAsync(TestApi.Url(SectionUrl(section)));
+        return response.StatusCode == HttpStatusCode.OK ? Version(await response.ReadAsync<JsonElement>()) : 1;
+    }
 
     protected static object Answer(Guid itemId, object? rating = null, object? value = null, string? note = null, bool isNoteInternal = false) =>
         new { itemId, rating, value, note, isNoteInternal };
@@ -159,6 +146,40 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         return await client.SendAsync(request);
     }
 
+    // ---- checklists
+
+    /// <summary>An item as the checklist form sends it, with its section in both languages.</summary>
+    internal sealed record CheckItem(object Name, object Section, Guid SkillArea, string Type = "YesNo")
+    {
+        public Guid? Id { get; init; }
+        public object? Unit { get; init; }
+        public decimal? Target { get; init; }
+        public string? Direction { get; init; }
+        public int? AgeFromMonths { get; init; }
+        public int? AgeToMonths { get; init; }
+    }
+
+    protected const string Checklists = $"{Catalog}/checklists";
+
+    internal static CheckItem Item(string name, string section, Guid skillArea, int? from = null) =>
+        new(new { ar = $"بند {name}", en = name }, new { ar = $"قسم {section}", en = section }, skillArea) { AgeFromMonths = from, AgeToMonths = from + 11 };
+
+    internal static object Checklist(string code, Guid discipline, CheckItem[]? items, string? name = null) => new
+    {
+        code, nameAr = $"قائمة {name ?? code}", nameEn = name ?? $"Checklist {code}",
+        attributes = new { discipline, masteryRule = new { percent = 80, sessions = 3, consecutive = true } }, items,
+    };
+
+    internal static async Task<Guid> CreateChecklistAsync(SectionWorld w, string code, Guid discipline, params CheckItem[] items) =>
+        Id(await SendAsync(w.Layla, HttpMethod.Post, Checklists, Checklist(code, discipline, items), HttpStatusCode.Created));
+
+    protected static Task<HttpResponseMessage> TryAddChecklistAsync(HttpClient client, JsonElement section, Guid? checklistId, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(Id(section))}/checklists", new { checklistId }, version);
+
+    protected static JsonElement ItemNamed(JsonElement section, string nameEn) => ItemsOf(section).Single(i => Text(i, "nameEn") == nameEn);
+
+    protected static object YesNo(Guid itemId, string? answer, string? note = null) => new { itemId, answer, note, isNoteInternal = false };
+
     protected static JsonElement[] SectionsOf(JsonElement diagnosis) => [.. diagnosis.GetProperty("sections").EnumerateArray()];
 
     protected static JsonElement[] ItemsOf(JsonElement section) => [.. section.GetProperty("items").EnumerateArray()];
@@ -170,28 +191,10 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
 
     protected static bool IsNull(JsonElement element, string property) => element.GetProperty(property).ValueKind == JsonValueKind.Null;
 
-    protected static string TeamOf(Guid student) => $"{Diagnosis}/students/{student}/care-team";
-
     protected static async Task<Guid[]> MembersAsync(HttpClient client, Guid student) =>
         [.. (await GetAsync(client, TeamOf(student))).GetProperty("members").EnumerateArray().Select(m => Id(m.GetProperty("user")))];
 
-    protected static Task RemoveMemberAsync(HttpClient client, Guid student, Guid user) =>
-        SendAsync(client, HttpMethod.Post, $"{TeamOf(student)}/{user}/remove", null, HttpStatusCode.OK);
-
     protected static async Task<JsonElement[]> ListAsync(HttpClient client, string url) => [.. (await GetAsync(client, url)).EnumerateArray()];
-
-    protected static async Task<JsonElement[]> AuditAsync(HttpClient client, string entity, Guid? id = null) =>
-        [.. (await GetAsync(client, $"/api/v1/audit?entity={entity}{(id is null ? string.Empty : $"&entityId={id}")}&pageSize=100"))
-            .GetProperty("items").EnumerateArray()];
-
-    /// <summary>The answer is <c>validation.failed</c> and names exactly these fields.</summary>
-    protected static async Task AssertInvalidAsync(Task<HttpResponseMessage> request, params string[] fields)
-    {
-        JsonElement refused = await ReadAsync(request, HttpStatusCode.BadRequest);
-        Assert.Equal("validation.failed", Text(refused, "code"));
-        Assert.Equal(fields.Order(StringComparer.Ordinal),
-            refused.GetProperty("errors").EnumerateArray().Select(e => Text(e, "field")!).Distinct().Order(StringComparer.Ordinal));
-    }
 
     protected static void AssertNow(JsonElement element, string property) =>
         Assert.InRange(element.GetProperty(property).GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(5));
@@ -206,21 +209,23 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
 
     protected static readonly string[] ItemsEdit = ["diagnosis.items.edit"];
 
-    protected async Task DeliverAsync()
+    /// <summary>Mohamed's section of Speech with a weak point of each type: EYE, NAME and WORDS.</summary>
+    internal static async Task<JsonElement> ThreeWeakPointsAsync(SectionWorld w)
     {
-        for (int i = 0; i < 20; i++)
-        {
-            await Factory.ProcessOutboxAsync();
-            if (await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where processed_utc is null") == 0)
-            {
-                return;
-            }
-
-            await Task.Delay(50);
-        }
-
-        throw new InvalidOperationException("The outbox was not delivered.");
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        return await ReadAsync(TrySaveAsync(w.Mohamed, Id(section),
+        [
+            Answer(Id(ItemOf(section, w.Entries.Eye)), rating: 6), Answer(Id(ItemOf(section, w.Entries.Words)), value: 19), YesNo(Id(ItemOf(section, w.Entries.Name)), "No"),
+        ]));
     }
+
+    protected static object Propose(Guid itemId, string? decision, object? priority = null, string? note = null, bool isNoteInternal = false) =>
+        new { itemId, decision, priority, note, isNoteInternal };
+
+    protected static Task<HttpResponseMessage> TrySetLineAsync(HttpClient client, Guid diagnosis, object? line, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, $"{DiagnosisUrl(diagnosis)}/weak-point-line", new { line }, version);
+
+    protected Task<Guid> HudaIdAsync() => Factory.UserIdAsync("huda@masara.test");
 
     /// <summary>Sends the requests while the diagnosis is locked by someone else, and lets them all go once each one waits.</summary>
     protected async Task<HttpResponseMessage[]> SendTogetherAsync(Guid diagnosis, params Func<Task<HttpResponseMessage>>[] requests)

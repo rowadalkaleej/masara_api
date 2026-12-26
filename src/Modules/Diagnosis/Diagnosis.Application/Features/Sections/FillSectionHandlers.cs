@@ -1,5 +1,7 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
+using Diagnosis.Application.Features.MedicalDiagnoses;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
@@ -32,14 +34,8 @@ internal sealed class SaveSectionValidator : AbstractValidator<SaveSectionComman
         RuleFor(c => c.Tools).NotNull();
         RuleForEach(c => c.Tools).NotNull().SetValidator(new ToolValidator());
         RuleFor(c => c.Answers).NotNull();
-        RuleFor(c => c.Answers).Must(OncePerItem).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Answer each item once.");
+        RuleFor(c => c.Answers).Must(a => ItemRules.OncePerItem(a?.Select(x => x?.ItemId))).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Answer each item once.");
         RuleForEach(c => c.Answers).NotNull().SetValidator(new AnswerValidator());
-    }
-
-    private static bool OncePerItem(IReadOnlyList<AnswerInput>? answers)
-    {
-        Guid[] items = [.. (answers ?? []).Select(a => a?.ItemId).OfType<Guid>()];
-        return items.Distinct().Count() == items.Length;
     }
 
     private sealed class ToolValidator : AbstractValidator<ToolResultInput>
@@ -69,14 +65,15 @@ internal sealed class SaveSectionValidator : AbstractValidator<SaveSectionComman
         public AnswerValidator()
         {
             RuleFor(a => a.ItemId).NotEmpty();
+            RuleFor(a => a.Answer).Must(EnumNames.Has<YesNoAnswer>).WithErrorCode(ValidationErrorCodes.Invalid);
             RuleFor(a => a.Note).MaximumLength(DiagnosisSection.NoteMaxLength);
             RuleFor(a => a.IsNoteInternal).NotNull();
         }
     }
 }
 
-/// <summary>Saves the form. A tool is checked against the offer when it comes onto the section; one that is there already
-/// stays, whatever the catalog offers since.</summary>
+/// <summary>Saves the form, only over the version it was read in, because it replaces every text. A tool is checked against the
+/// offer when it comes onto the section; one that is there already stays, whatever the catalog offers since.</summary>
 internal sealed class SaveSectionHandler(
     DiagnosisDbContext db, SectionReads sections, OfferReads offer, DiagnosisAccess access, TodayReads today, TimeProvider clock)
     : ICommandHandler<SaveSectionCommand, SectionDetails>
@@ -89,6 +86,11 @@ internal sealed class SaveSectionHandler(
             return found.Error;
         }
 
+        if (command.ExpectedVersion is null)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
         (DiagnosisSection section, Guid studentId) = (found.Value!.Section, found.Value.Diagnosis.StudentId);
         var items = section.CurrentItems.ToDictionary(i => i.Id);
         foreach (AnswerInput answer in command.Answers!)
@@ -98,7 +100,8 @@ internal sealed class SaveSectionHandler(
                 return DiagnosisErrors.ItemNotOnSection;
             }
 
-            Result answered = item.Answer(answer.Rating, answer.Value, answer.Note, answer.IsNoteInternal!.Value);
+            YesNoAnswer? yesNo = answer.Answer is { } name ? Enum.Parse<YesNoAnswer>(name) : null;
+            Result answered = item.Answer(answer.Rating, answer.Value, yesNo, answer.Note, answer.IsNoteInternal!.Value);
             if (answered.IsFailure)
             {
                 return answered.Error;
@@ -111,8 +114,13 @@ internal sealed class SaveSectionHandler(
             return tools.Error;
         }
 
-        section.Write(new SectionTexts(command.Observations, command.Strengths, command.Needs, command.Note, command.IsNoteInternal!.Value));
-        section.Record(tools.Value!, access.UserId, clock.GetUtcNow());
+        Result written = section.Write(new SectionTexts(command.Observations, command.Strengths, command.Needs, command.Note, command.IsNoteInternal!.Value));
+        Result recorded = written.IsSuccess ? section.Record(tools.Value!, access.UserId, clock.GetUtcNow()) : written;
+        if (recorded.IsFailure)
+        {
+            return recorded.Error;
+        }
+
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(section, ct);
         return await sections.DetailsAsync(found.Value, ct);

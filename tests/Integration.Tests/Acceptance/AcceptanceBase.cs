@@ -85,6 +85,21 @@ public abstract class AcceptanceBase(ApiFactory factory) : IAsyncLifetime
 
     private readonly Dictionary<string, string> temporaryPasswords = [];
 
+    /// <summary>Creates a staff user with the role in the branch (none: organization-wide) and signs them in there.</summary>
+    protected async Task<HttpClient> StaffAsync(HttpClient ahmed, string name, string role, Guid? branch = null)
+    {
+        await CreateUserAsync(ahmed, name, role, branch is { } id ? [id] : []);
+        return await SignInNewUserAsync(name, branch);
+    }
+
+    protected static async Task AssertRefusedAsync(HttpStatusCode status, string code, Task<HttpResponseMessage> request)
+    {
+        HttpResponseMessage response = await request;
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == status, $"{(int)response.StatusCode} {text}");
+        Assert.Equal(code, JsonElement.Parse(text).GetProperty("code").GetString());
+    }
+
     /// <summary>Signs in a user made by <see cref="CreateUserAsync"/>, changing the temporary password first.</summary>
     protected async Task<HttpClient> SignInNewUserAsync(string name, Guid? branchId = null)
     {

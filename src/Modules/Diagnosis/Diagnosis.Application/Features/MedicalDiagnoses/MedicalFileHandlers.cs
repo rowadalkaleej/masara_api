@@ -66,9 +66,9 @@ internal sealed class OpenMedicalFileHandler(DiagnosisDbContext db, DiagnosisAcc
             return DiagnosisErrors.MedicalFileNotFound;
         }
 
-        return await db.OpenLoggedAsync(
-            files, MedicalFileOpening.Of(found.File.Id, access.UserId, clock.GetUtcNow()), found.File.StorageKey, found.File.ContentType, found.File.FileName, ct)
-            is { } content ? content : DiagnosisErrors.MedicalFileNotFound;
+        return await db.OpenLoggedAsync(files, MedicalFileOpening.Of(found.File.Id, access.UserId, clock.GetUtcNow()), found.File.StorageKey, ct) is { } content
+            ? new MedicalFileContent(content, found.File.ContentType, found.File.FileName)
+            : DiagnosisErrors.MedicalFileNotFound;
     }
 }
 
@@ -87,9 +87,10 @@ internal sealed class ListMedicalFileOpeningsHandler(DiagnosisDbContext db, Diag
         }
 
         Guid? upload = await db.GuardianUploads.Where(u => u.MedicalFileId == query.FileId).Select(u => (Guid?)u.Id).SingleOrDefaultAsync(ct);
-        List<MedicalFileOpening> openings = await db.MedicalFileOpenings.AsNoTracking()
+        var openings = await db.MedicalFileOpenings.AsNoTracking()
             .Where(o => o.MedicalFileId == query.FileId || upload != null && o.GuardianUploadId == upload)
-            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id).ToListAsync(ct);
+            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id)
+            .Select(o => new { o.OpenedBy, o.OpenedAt }).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(openings.Select(o => (Guid?)o.OpenedBy), ct);
         return openings.ConvertAll(o => new MedicalFileOpeningItem(actors[o.OpenedBy], o.OpenedAt));
     }

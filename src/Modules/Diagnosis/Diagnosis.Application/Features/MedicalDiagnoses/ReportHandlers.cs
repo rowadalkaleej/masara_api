@@ -11,8 +11,8 @@ using SharedKernel;
 
 namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
-/// <summary>The mark on the student's profile: one access check and one query, because every opening of the student file asks
-/// for it.</summary>
+/// <summary>The mark on the student's profile. Every opening of the student file asks for it, so beside the access check there is
+/// one query.</summary>
 internal sealed class GetReportMarkHandler(DiagnosisDbContext db, DiagnosisAccess access) : IQueryHandler<GetReportMarkQuery, ReportMark>
 {
     public async Task<Result<ReportMark>> HandleAsync(GetReportMarkQuery query, CancellationToken ct = default)
@@ -50,18 +50,21 @@ internal sealed class SetReportExpectationHandler(DiagnosisDbContext db, Diagnos
             return DiagnosisErrors.MedicalDiagnosisNotFound;
         }
 
-        switch (await access.ToStudentAsync(record.StudentId, ct))
+        if (await access.RefusalAsync(record.StudentId, DiagnosisErrors.MedicalDiagnosisNotFound, DiagnosisErrors.MedicalDiagnosisSupervisorOnly, ct)
+            is { } refusal)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.MedicalDiagnosisNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return refusal;
         }
 
         // Not in the validator, which does not know the student and so not the school's date.
         if (command.ExpectedOn is { } expectedOn && expectedOn < await today.ForStudentAsync(record.StudentId, ct))
         {
             return new ValidationError([new FieldError("expectedOn", ValidationErrorCodes.Range, "The expected date is today or later.")]);
+        }
+
+        if (record.State != MedicalDiagnosisState.Current)
+        {
+            return DiagnosisErrors.AlreadyNoLongerApplies;
         }
 
         // Before the version: attaching a file does not change it, so the client may not know that the report has come.

@@ -20,6 +20,9 @@ internal sealed class MedicalDiagnosisDirectory(CatalogDbContext db) : IMedicalD
             .Select(d => new OfferedMedicalDiagnosis(Name(d), Name(categories[d.ParentId!.Value]), Subtypes(d)))];
     }
 
+    public async Task<IReadOnlyList<EntryName>> KeepOfferedCategoriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default) =>
+        [.. (await KeepActiveAsync(ids, CatalogDefinitions.MedicalCategory, ct)).Select(Name)];
+
     private async Task<List<ReferenceDefinition>> KeepActiveAsync(IReadOnlyCollection<Guid> ids, string type, CancellationToken ct)
     {
         Guid[] wanted = [.. ids.Distinct()];

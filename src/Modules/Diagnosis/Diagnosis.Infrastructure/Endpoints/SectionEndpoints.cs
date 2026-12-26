@@ -72,6 +72,16 @@ internal sealed class SectionEndpoints : IEndpoint
                     R.OkWithETag(http, await h.HandleAsync(new RemoveSectionItemCommand(id, itemId, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Diagnosis.RemoveSectionItem");
 
+        g.MapGet("/sections/{id:guid}/checklist-options",
+                async (Guid id, IQueryHandler<ListChecklistOptionsQuery, IReadOnlyList<SectionChecklistOption>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListChecklistOptionsQuery(id), ct)))
+            .WithName("Diagnosis.ListChecklistOptions");
+
+        g.MapPost("/sections/{id:guid}/checklists",
+                async (Guid id, [FromBody] AddChecklistRequest body, HttpContext http, ICommandHandler<AddSectionChecklistCommand, SectionDetails> h, CancellationToken ct) =>
+                    R.OkWithETag(http, await h.HandleAsync(new AddSectionChecklistCommand(id, body.ChecklistId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Diagnosis.AddSectionChecklist");
+
         g.MapPut("/sections/{id:guid}/outside-report", SaveOutsideReportAsync)
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(SaveOutsideReportCommand.MaxBytes + 1024 * 1024))
@@ -85,9 +95,14 @@ internal sealed class SectionEndpoints : IEndpoint
                 })
             .WithName("Diagnosis.OpenOutsideReport");
 
+        g.MapGet("/sections/{id:guid}/outside-report/openings",
+                async (Guid id, IQueryHandler<ListOutsideReportOpeningsQuery, IReadOnlyList<MedicalFileOpeningItem>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListOutsideReportOpeningsQuery(id), ct)))
+            .WithName("Diagnosis.ListOutsideReportOpenings");
+
         g.MapPost("/sections/{id:guid}/sign",
-                async (Guid id, HttpContext http, ICommandHandler<SignSectionCommand, SectionDetails> h, CancellationToken ct) =>
-                    R.OkWithETag(http, await h.HandleAsync(new SignSectionCommand(id, IfMatch.Read(http.Request)), ct), s => s.Version))
+                async (Guid id, [FromBody] SignRequest body, HttpContext http, ICommandHandler<SignSectionCommand, SectionDetails> h, CancellationToken ct) =>
+                    R.OkWithETag(http, await h.HandleAsync(new SignSectionCommand(id, body.Proposals, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Diagnosis.SignSection");
 
         g.MapPost("/sections/{id:guid}/return",
@@ -124,6 +139,10 @@ internal sealed class SectionEndpoints : IEndpoint
     internal sealed record AssignRequest(Guid? AssigneeId);
 
     internal sealed record AddItemsRequest(IReadOnlyList<Guid>? SkillItemIds);
+
+    internal sealed record AddChecklistRequest(Guid? ChecklistId);
+
+    internal sealed record SignRequest(IReadOnlyList<DecisionInput>? Proposals);
 
     internal sealed record ReturnRequest(string? Reason);
 

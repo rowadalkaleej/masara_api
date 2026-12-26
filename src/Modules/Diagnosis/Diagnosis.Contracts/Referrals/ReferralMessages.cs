@@ -5,7 +5,9 @@ namespace Diagnosis.Contracts.Referrals;
 
 /// <summary>A referral. <see cref="State"/>: <c>Submitted</c>, <c>Accepted</c> or <c>Declined</c>.
 /// <see cref="EducationalDiagnosisId"/> is given to those who can open it: everyone who reads the student's diagnosis.
-/// <see cref="CanDecide"/>: the caller may accept or decline it now.</summary>
+/// <see cref="CanDecide"/>: the caller may accept or decline it now. <see cref="StartsReDiagnosis"/>: it is Submitted and the
+/// student has an approved diagnosis, so accepting it starts a re-diagnosis; false for a sender who does not read the student's
+/// diagnosis.</summary>
 public sealed record ReferralItem(
     Guid Id,
     DiagnosisStudent Student,
@@ -17,12 +19,15 @@ public sealed record ReferralItem(
     DateTimeOffset? DecidedAt,
     string? DeclineReason,
     Guid? EducationalDiagnosisId,
-    bool CanDecide);
+    bool CanDecide,
+    bool StartsReDiagnosis);
 
 public sealed record SendReferralCommand(Guid StudentId, string? Report) : ICommand<ReferralItem>;
 
-/// <summary>Accepting starts the student's educational diagnosis.</summary>
-public sealed record AcceptReferralCommand(Guid Id) : ICommand<ReferralItem>;
+/// <summary>Accepting starts the student's educational diagnosis: a re-diagnosis when they have an approved one, otherwise a
+/// first diagnosis.</summary>
+/// <param name="UseNewVersionOf">As on <see cref="EducationalDiagnoses.StartReDiagnosisCommand"/>; null for none.</param>
+public sealed record AcceptReferralCommand(Guid Id, IReadOnlyList<Guid>? UseNewVersionOf) : ICommand<ReferralItem>;
 
 public sealed record DeclineReferralCommand(Guid Id, string? Reason) : ICommand<ReferralItem>;
 

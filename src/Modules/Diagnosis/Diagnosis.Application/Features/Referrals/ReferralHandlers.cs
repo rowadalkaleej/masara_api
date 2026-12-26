@@ -1,6 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
+using Diagnosis.Application.Features.EducationalDiagnoses;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.Referrals;
 using Diagnosis.Domain;
@@ -26,13 +27,13 @@ internal sealed class SendReferralHandler(DiagnosisDbContext db, DiagnosisAccess
 
         if (!student.IsApplicantOrEnrolled)
         {
-            return DiagnosisErrors.ReferralStudentLeft;
+            return DiagnosisErrors.StudentLeft;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
         var referral = Referral.Send(student.Id, command.Report!, access.UserId, now);
         db.Referrals.Add(referral);
-        db.Outbox().Enqueue(new ReferralSubmitted(Guid.CreateVersion7(), now, referral.Id, student.Id));
+        db.Outbox().Enqueue(new ReferralSubmitted(Guid.CreateVersion7(), now, referral.Id, student.Id, access.UserId));
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(referral, ct);
     }
@@ -59,10 +60,11 @@ internal sealed class ReferralDecisionAccess(DiagnosisDbContext db, DiagnosisAcc
     }
 }
 
-/// <summary>Accepts the referral and starts the student's first educational diagnosis with it.</summary>
+/// <summary>Accepts the referral and starts an educational diagnosis with it: a re-diagnosis when the student has an approved one,
+/// otherwise a first diagnosis.</summary>
 internal sealed class AcceptReferralHandler(
-    DiagnosisDbContext db, ReferralDecisionAccess decisions, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads, TimeProvider clock)
-    : ICommandHandler<AcceptReferralCommand, ReferralItem>
+    DiagnosisDbContext db, ReferralDecisionAccess decisions, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads,
+    ReDiagnosisWrites reDiagnoses, TimeProvider clock) : ICommandHandler<AcceptReferralCommand, ReferralItem>
 {
     public async Task<Result<ReferralItem>> HandleAsync(AcceptReferralCommand command, CancellationToken ct = default)
     {
@@ -83,7 +85,7 @@ internal sealed class AcceptReferralHandler(
         // The student may have left since the referral was sent; it stays Submitted and can still be declined.
         if ((await students.GetAsync([referral.StudentId], ct)).SingleOrDefault() is not { IsApplicantOrEnrolled: true })
         {
-            return DiagnosisErrors.ReferralStudentLeft;
+            return DiagnosisErrors.StudentLeft;
         }
 
         if (await db.OpenEducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId, ct))
@@ -91,7 +93,24 @@ internal sealed class AcceptReferralHandler(
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 
-        db.EducationalDiagnoses.Add(EducationalDiagnosis.StartFirst(referral.StudentId, referral.Id, access.UserId, now));
+        IReadOnlyList<Guid> useNewVersionOf = command.UseNewVersionOf ?? [];
+        if (await db.LatestApprovedDiagnoses.AsNoTracking().SingleOrDefaultAsync(d => d.StudentId == referral.StudentId, ct) is { } last)
+        {
+            Result<EducationalDiagnosis> started = await reDiagnoses.StartAsync(last, referral.Id, useNewVersionOf, ct);
+            if (started.IsFailure)
+            {
+                return started.Error;
+            }
+        }
+        else if (useNewVersionOf.Count > 0)
+        {
+            return DiagnosisErrors.ChecklistNotUsed;
+        }
+        else
+        {
+            db.EducationalDiagnoses.Add(EducationalDiagnosis.StartFirst(referral.StudentId, referral.Id, access.UserId, now));
+        }
+
         db.Outbox().Enqueue(new ReferralAccepted(Guid.CreateVersion7(), now, referral.Id, referral.StudentId, referral.SentBy));
         try
         {
@@ -99,7 +118,7 @@ internal sealed class AcceptReferralHandler(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Another referral of the student was accepted at the same moment.
+            // Another diagnosis of the student was started at the same moment.
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 
@@ -143,7 +162,7 @@ internal sealed class GetReferralHandler(DiagnosisDbContext db, DiagnosisAccess 
             : DiagnosisErrors.ReferralNotFound;
 }
 
-internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAccess access, ReferralReads reads)
+internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads)
     : IQueryHandler<ListReferralsQuery, PageResponse<ReferralItem>>
 {
     public async Task<Result<PageResponse<ReferralItem>>> HandleAsync(ListReferralsQuery query, CancellationToken ct = default)
@@ -154,8 +173,9 @@ internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAcces
         // student who moves comes under the new branch's Supervisors at once.
         List<Guid> referred = await rows.Select(r => r.StudentId).Distinct().ToListAsync(ct);
         Guid[] shown = query.StudentId is null
-            ? [.. await access.SupervisedAsync(referred, query.BranchId, ct)]
-            : [.. await access.ReadableAsync(referred, query.BranchId, ct)];
+            ? [.. (await access.SupervisedAsync(referred, query.BranchId, ct)).Select(s => s.Id)]
+            : [.. (await access.ReadableAsync(
+                [.. (await students.GetAsync(referred, ct)).Where(s => query.BranchId is null || s.BranchId == query.BranchId)], ct)).Readable];
         return await reads.PageAsync(rows.Where(r => shown.Contains(r.StudentId)), query.Page, query.PageSize, ct);
     }
 }

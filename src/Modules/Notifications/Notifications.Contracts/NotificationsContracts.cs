@@ -80,11 +80,34 @@ public static class NotificationTemplateKeys
     public const string ReportUploadAccepted = "diagnosis.report_upload_accepted";
 
     // The diagnosis sections, to staff, in the app only. To the one who gets a section, and to the one who signed it when it
-    // is returned; the other two to the Supervisors of the student's branch.
+    // is returned; to the one who returned it when it is signed again; the other two to the Supervisors of the student's branch.
     public const string SectionAssigned = "diagnosis.section_to_fill";
     public const string SectionReturned = "diagnosis.section_sent_back";
+    public const string SectionSignedAgain = "diagnosis.section_signed_again";
     public const string EducationalDiagnosisSubmitted = "diagnosis.educational_diagnosis_submitted";
     public const string SectionsToReassign = "diagnosis.sections_to_reassign";
+
+    /// <summary>To the care team, in the app only.</summary>
+    public const string EducationalDiagnosisApproved = "diagnosis.educational_diagnosis_approved";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: an Under observation outcome is to be decided.</summary>
+    public const string ReviewDateReached = "diagnosis.review_date_reached";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: the due date of a re-diagnosis has come.</summary>
+    public const string ReDiagnosisDue = "diagnosis.re_diagnosis_due";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a medical diagnosis came after the approval.</summary>
+    public const string MedicalDiagnosisAdded = "diagnosis.medical_diagnosis_added";
+
+    /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
+    public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
+
+    /// <summary>To the guardians when a part of the diagnosis that was hidden is shown; outside the app it carries the link
+    /// only.</summary>
+    public const string DiagnosisPartShown = "diagnosis.part_shown";
+
+    /// <summary>To the guardians when a Supervisor asks them about their child; outside the app it carries the link only.</summary>
+    public const string QuestionsFromSchool = "diagnosis.questions_from_school";
 
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
@@ -97,9 +120,15 @@ public static class NotificationTemplateKeys
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue,
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
-        SectionAssigned, SectionReturned, EducationalDiagnosisSubmitted, SectionsToReassign,
-        ReportUploaded, ReportUploadAccepted,
+        SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
+        ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
+        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool,
     ];
+
+    /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it
+    /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
+    public static IReadOnlyList<string> NewlyShown { get; } =
+        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
@@ -111,6 +140,12 @@ public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
         CancellationToken ct = default);
+
+    /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
+    /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
+    /// only.</summary>
+    Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId, Guid branchId,
+        string link, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,

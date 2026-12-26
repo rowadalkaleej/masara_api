@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using BuildingBlocks.OneTimeCodes;
+using Configuration.Contracts;
 using Configuration.Contracts.Settings;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
@@ -24,16 +25,43 @@ internal sealed partial class NotificationSender(
     NotificationsDbContext db, IParentAccounts accounts, ISettingsReader settings, IEnumerable<IChannelSender> senders, TimeProvider clock,
     IConfiguration cfg, ILogger<NotificationSender> logger) : INotificationSender
 {
+    private static readonly string DefaultTimeZone =
+        new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
+
     public Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
         CancellationToken ct = default) =>
-        SendAsync(userIds, templateKey, data, studentId, link, inAppOnly: false, ct);
+        SendAsync(userIds, templateKey, data, studentId, link, _ => true, ct);
 
     public Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
         CancellationToken ct = default) =>
-        SendAsync(userIds, templateKey, data, studentId, link, inAppOnly: true, ct);
+        SendAsync(userIds, templateKey, data, studentId, link, _ => false, ct);
+
+    public async Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId,
+        Guid branchId, string link, CancellationToken ct = default)
+    {
+        DateTimeOffset today = await StartOfTodayAsync(branchId, ct);
+        List<Guid> hadALink = await db.Deliveries.AsNoTracking()
+            .Where(d => d.CreatedAt >= today && d.Channel != Channel.InApp && d.Status != DeliveryStatus.Failed)
+            .Join(db.Notifications.Where(n => n.StudentId == studentId && userIds.Contains(n.UserId) && NotificationTemplateKeys.NewlyShown.Contains(n.TemplateKey)),
+                d => d.NotificationId, n => n.Id, (_, n) => n.UserId)
+            .Distinct().ToListAsync(ct);
+        await SendAsync(userIds, templateKey, data, studentId, link, user => !hadALink.Contains(user), ct);
+    }
+
+    /// <summary>Midnight on the clock of the branch. A stored time zone that this host does not know gives the default of the
+    /// setting.</summary>
+    private async Task<DateTimeOffset> StartOfTodayAsync(Guid branchId, CancellationToken ct)
+    {
+        TimeZoneInfo zone = TimeZoneInfo.TryFindSystemTimeZoneById(
+            await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct), out TimeZoneInfo? known)
+                ? known
+                : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
+        DateTime midnight = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).Date;
+        return new DateTimeOffset(midnight, zone.GetUtcOffset(midnight)).ToUniversalTime();
+    }
 
     private async Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        bool inAppOnly, CancellationToken ct)
+        Func<Guid, bool> alsoOutside, CancellationToken ct)
     {
         if (userIds.Count == 0)
         {
@@ -53,7 +81,7 @@ internal sealed partial class NotificationSender(
             return;
         }
 
-        Template? outside = !inAppOnly && primary is { } p ? templates.SingleOrDefault(t => t.Channel == p) : null;
+        Template? outside = primary is { } p ? templates.SingleOrDefault(t => t.Channel == p) : null;
         DateTimeOffset now = clock.GetUtcNow();
         List<(Delivery Delivery, Channel Channel)> toSend = [];
         foreach (ParentAccount user in await accounts.GetManyAsync(userIds, ct))
@@ -66,7 +94,7 @@ internal sealed partial class NotificationSender(
             shown.Sent(null, now);
             db.Deliveries.Add(shown);
 
-            if (outside is not null)
+            if (outside is not null && alsoOutside(user.Id))
             {
                 bool arabic = user.PreferredLanguage is null or "ar";
                 string? destination = outside.Channel == Channel.Email ? user.Email : user.Phone;

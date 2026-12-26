@@ -1,6 +1,5 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
-using Catalog.Contracts.Offer;
 using Diagnosis.Application.Features.CareTeam;
 using Diagnosis.Application.Features.EducationalDiagnoses;
 using Diagnosis.Contracts;
@@ -59,7 +58,7 @@ internal sealed class ListSectionAssigneesHandler(EducationalDiagnosisReads diag
     }
 }
 
-/// <summary>Gives sections to people. Someone who gets one is on the care team from then on.</summary>
+/// <summary>Gives sections to people. Someone a Supervisor gives one to is on the care team from then on.</summary>
 internal sealed class SectionAssignmentWrites(
     DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamWrites careTeam, TimeProvider clock)
 {
@@ -70,8 +69,7 @@ internal sealed class SectionAssignmentWrites(
         DateTimeOffset now = clock.GetUtcNow();
         if (assigneeId is not { } assignee)
         {
-            section.GiveTo(null, now);
-            return Result.Success();
+            return section.GiveTo(null, now);
         }
 
         StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
@@ -82,16 +80,40 @@ internal sealed class SectionAssignmentWrites(
 
         // Someone who had it and left the care team gets it again.
         bool joined = await careTeam.JoinAsync(studentId, assignee, ct);
-        if (joined || section.AssigneeId != assignee)
+        return joined || section.AssigneeId != assignee ? Give(section, studentId, assignee, now) : Result.Success();
+    }
+
+    /// <summary>Gives the sections of a re-diagnosis to those who had them. It puts nobody on the care team: who is no longer on
+    /// it gets none, and the Supervisors fill it. The handler saves.</summary>
+    public async Task GiveAgainAsync(IReadOnlyCollection<(DiagnosisSection Section, Guid? Had)> sections, Guid studentId, CancellationToken ct)
+    {
+        // Locked before it is asked, so nobody leaves the care team in between.
+        Guid[] had = [.. sections.Select(s => s.Had).OfType<Guid>().Distinct().Order()];
+        foreach (Guid user in had)
         {
-            section.GiveTo(assignee, now);
-            if (assignee != access.UserId)
-            {
-                db.Outbox().Enqueue(new SectionAssigned(Guid.CreateVersion7(), now, section.Id, studentId, assignee));
-            }
+            await careTeam.LockAsync(studentId, user, ct);
         }
 
-        return Result.Success();
+        IReadOnlySet<(Guid Student, Guid User)> there = await access.OnCareTeamsAsync([.. had.Select(u => (studentId, u))], ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        foreach ((DiagnosisSection section, Guid? user) in sections)
+        {
+            if (user is { } assignee && there.Contains((studentId, assignee)))
+            {
+                Give(section, studentId, assignee, now);
+            }
+        }
+    }
+
+    private Result Give(DiagnosisSection section, Guid studentId, Guid assignee, DateTimeOffset now)
+    {
+        Result given = section.GiveTo(assignee, now);
+        if (given.IsSuccess && assignee != access.UserId)
+        {
+            db.Outbox().Enqueue(new SectionAssigned(Guid.CreateVersion7(), now, section.Id, studentId, assignee));
+        }
+
+        return given;
     }
 }
 
@@ -122,25 +144,28 @@ internal sealed class PickSectionHandler(
             return DiagnosisErrors.SectionAlreadyPicked;
         }
 
-        OfferedEntry? discipline = (await offer.DisciplinesAsync(diagnosis.StudentId, ct)).SingleOrDefault(d => d.Id == disciplineId);
-        IReadOnlyList<PickedSkillItem> items = discipline is null ? [] : await offer.ItemsAsync(diagnosis.StudentId, disciplineId, ct);
+        if (await offer.DisciplineAsync(diagnosis.StudentId, disciplineId, ct) is not var (discipline, items))
+        {
+            return DiagnosisErrors.DisciplineNotOffered;
+        }
+
         IReadOnlySet<Guid> kept = await offer.KeepAsync([disciplineId, .. items.Select(i => i.Id), .. items.Select(i => i.SkillArea.Id)], ct);
-        if (discipline is null || !kept.Contains(disciplineId))
+        if (!kept.Contains(disciplineId))
         {
             return DiagnosisErrors.DisciplineNotOffered;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
         var section = DiagnosisSection.Pick(
-            diagnosis.Id, OfferReads.NameOf(discipline), items.Where(i => kept.Contains(i.Id) && kept.Contains(i.SkillArea.Id)), access.UserId, now);
+            diagnosis.Id, discipline, items.Where(i => kept.Contains(i.Id) && kept.Contains(i.SkillArea.Id)), access.UserId, now);
         db.Sections.Add(section);
         Result given = await assignment.GiveAsync(section, diagnosis.StudentId, command.AssigneeId, ct);
-        if (given.IsFailure)
+        Result reopened = given.IsSuccess ? diagnosis.FollowSections(allSigned: false, now) : given;
+        if (reopened.IsFailure)
         {
-            return given.Error;
+            return reopened.Error;
         }
 
-        diagnosis.FollowSections(allSigned: false, now);
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(diagnosis, ct);
         return await diagnoses.ItemAsync(diagnosis, ct);

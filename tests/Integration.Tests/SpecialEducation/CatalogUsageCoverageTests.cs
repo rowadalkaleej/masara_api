@@ -36,7 +36,9 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["education.teacher_specializations.SpecializationId"] = [],
         ["diagnosis.medical_diagnoses.DiagnosisId"] = ["CategoryId"],
         ["diagnosis.medical_diagnoses.CategoryId"] = ["DiagnosisId"],
+        ["diagnosis.educational_diagnoses.CategoryId"] = [],
         ["diagnosis.sections.DisciplineId"] = [],
+        ["diagnosis.section_checklists.ChecklistId"] = [],
         ["diagnosis.section_items.SkillItemId"] = ["SkillAreaId"],
         ["diagnosis.section_items.SkillAreaId"] = ["SkillItemId"],
         ["diagnosis.section_tool_results.ToolId"] = [],
@@ -51,8 +53,10 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "catalog.definitions.Links", "education.groups.Domains", "education.programs.Links",
         // What a version was at the time, for the history. Its items are counted.
         "catalog.checklist_versions.Content",
+        // The checklist of an item is on its section too, where it is counted.
+        "diagnosis.section_item_places.ChecklistId",
         // No entries of the catalog.
-        "diagnosis.section_tool_results.Scores",
+        "diagnosis.section_tool_results.Scores", "diagnosis.sections.RatingMeanings", // the wording of the rating scale at signing
         "configuration.setting_changes.NewValue", "configuration.setting_changes.OldValue", "configuration.setting_values.Value",
         "configuration.setting_definitions.Constraints", "configuration.setting_definitions.DefaultValue", "identity.security_events.Details",
         "shared.audit_logs.changed_columns", "shared.audit_logs.new_values", "shared.audit_logs.old_values", "shared.outbox_messages.content",

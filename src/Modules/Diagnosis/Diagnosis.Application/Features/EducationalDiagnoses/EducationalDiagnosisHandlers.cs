@@ -18,7 +18,8 @@ namespace Diagnosis.Application.Features.EducationalDiagnoses;
 internal sealed record FoundDiagnosis(EducationalDiagnosis Diagnosis, StudentAccess May);
 
 /// <summary>Reads shared by the handlers. Everyone who reads the student's diagnosis reads it; the Supervisors change it.</summary>
-internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, SectionReads sections)
+internal sealed class EducationalDiagnosisReads(
+    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, SectionReads sections, NewlyLinkedReads newlyLinked)
 {
     /// <summary>For a reader: 404 for everyone else.</summary>
     public async Task<Result<FoundDiagnosis>> FindAsync(Guid id, CancellationToken ct) =>
@@ -39,18 +40,30 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
     /// command, so what is read here is still true when it is saved.</summary>
     public async Task<Result<EducationalDiagnosis>> FindToChangeAsync(Guid id, uint? expectedVersion, Error supervisorOnly, CancellationToken ct)
     {
-        Result<EducationalDiagnosis> found = await FindAsSupervisorAsync(id, supervisorOnly, ct);
-        if (found.IsFailure)
-        {
-            return found.Error;
-        }
+        Result<EducationalDiagnosis> found = await FindLockedAsync(id, supervisorOnly, ct);
+        return found.IsFailure ? found.Error
+            : !found.Value!.IsOpen ? DiagnosisErrors.DiagnosisNotOpen
+            : expectedVersion is { } expected && expected != found.Value.Version ? ConcurrencyErrors.Conflict
+            : found;
+    }
 
-        EducationalDiagnosis diagnosis = found.Value!;
+    /// <summary>For the approval, which is final: only the version that was reviewed is approved. Someone who reviewed an
+    /// older one is told that, also when the diagnosis is no longer Submitted by now.</summary>
+    public async Task<Result<EducationalDiagnosis>> FindToApproveAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        Result<EducationalDiagnosis> found = await FindLockedAsync(id, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
+        return found.IsFailure ? found.Error
+            : expectedVersion is { } expected && expected != found.Value!.Version ? ConcurrencyErrors.Conflict
+            : found.Value!.State != EducationalDiagnosisState.Submitted ? DiagnosisErrors.DiagnosisNotSubmitted
+            : expectedVersion is null ? ConcurrencyErrors.Conflict
+            : found;
+    }
+
+    private async Task<Result<EducationalDiagnosis>> FindLockedAsync(Guid id, Error supervisorOnly, CancellationToken ct)
+    {
+        // The lock first: a right that is lost before it is held does not count any more.
         await db.LockDiagnosisAsync(id, ct);
-        await db.Entry(diagnosis).ReloadAsync(ct);
-        return !diagnosis.IsOpen ? DiagnosisErrors.DiagnosisNotOpen
-            : expectedVersion is { } expected && expected != diagnosis.Version ? ConcurrencyErrors.Conflict
-            : diagnosis;
+        return await FindAsSupervisorAsync(id, supervisorOnly, ct);
     }
 
     /// <summary>As shown to a Supervisor after a change.</summary>
@@ -62,15 +75,23 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
         EducationalDiagnosis d = found.Diagnosis;
         ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == d.Id, ct);
         DiagnosisStudent student = (await people.StudentsAsync([d.StudentId], ct))[d.StudentId];
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, consent?.RecordedBy], ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, d.ApprovedBy, consent?.RecordedBy], ct);
         return new EducationalDiagnosisItem(
-            d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, actors[d.StartedBy], d.StartedAt,
+            d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, d.PreviousDiagnosisId, actors[d.StartedBy], d.StartedAt,
             consent is null ? null : new ConsentOnFileItem(
                 consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
             d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
-            await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen, d.Version);
+            d.WeakPointLine, d.WeakPointLineOverride is not null,
+            await sections.SummariesAsync(d, found.May, ct), found.May == StudentAccess.Change && d.IsOpen,
+            found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors),
+            found.May == StudentAccess.Change && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null,
+            (await db.HiddenAsync([d.Id], ct)).Count > 0, CanHide: found.May == StudentAccess.Change, d.Version);
     }
+
+    private static DiagnosisResult? ResultOf(EducationalDiagnosis d, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
+        d.Category is not { } category ? null : new DiagnosisResult(
+            SectionReads.NameOf(category), d.Degree, d.Recommendations, d.Outcome!, d.ReviewDate, actors[d.ApprovedBy!.Value], d.ApprovedAt!.Value);
 }
 
 internal sealed class GetEducationalDiagnosisHandler(EducationalDiagnosisReads reads) : IQueryHandler<GetEducationalDiagnosisQuery, EducationalDiagnosisItem>
@@ -202,5 +223,64 @@ internal sealed class ChooseTellGuardianHandler(DiagnosisDbContext db, Education
 
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(diagnosis, ct);
+    }
+}
+
+/// <summary>The weak-point line of this diagnosis alone. The weak points follow it at the next read, also in a signed section;
+/// its proposals stay as they were signed.</summary>
+internal sealed class SetWeakPointLineHandler(DiagnosisDbContext db, EducationalDiagnosisReads reads)
+    : ICommandHandler<SetWeakPointLineCommand, EducationalDiagnosisItem>
+{
+    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(SetWeakPointLineCommand command, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        Result changed = found.Value!.OverrideWeakPointLine(command.Line);
+        if (changed.IsFailure)
+        {
+            return changed.Error;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(found.Value, ct);
+    }
+}
+
+internal sealed class CancelEducationalDiagnosisValidator : AbstractValidator<CancelEducationalDiagnosisCommand>
+{
+    public CancelEducationalDiagnosisValidator() => RuleFor(c => c.Reason).MaximumLength(EducationalDiagnosis.CancelReasonMaxLength);
+}
+
+/// <summary>The due date that the start of this diagnosis cleared comes back, unless a Supervisor changed it since.</summary>
+internal sealed class CancelEducationalDiagnosisHandler(
+    DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, TimeProvider clock)
+    : ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem>
+{
+    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(CancelEducationalDiagnosisCommand command, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Result cancelled = found.Value!.Cancel(command.Reason, access.UserId, now);
+        if (cancelled.IsFailure)
+        {
+            return cancelled.Error;
+        }
+
+        if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.ClearedForDiagnosisId == command.Id, ct) is { } due)
+        {
+            due.BringBack(access.UserId, now);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(found.Value, ct);
     }
 }

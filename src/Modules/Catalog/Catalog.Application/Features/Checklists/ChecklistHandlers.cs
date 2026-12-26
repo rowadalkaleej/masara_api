@@ -148,22 +148,11 @@ internal sealed class ListChecklistVersionsHandler(CatalogDbContext db, IUserNam
     }
 }
 
-internal sealed class GetChecklistVersionHandler(CatalogDbContext db) : IQueryHandler<GetChecklistVersionQuery, ChecklistVersionDetails>
+internal sealed class GetChecklistVersionHandler(IChecklistDirectory checklists) : IQueryHandler<GetChecklistVersionQuery, ChecklistVersionDetails>
 {
-    public async Task<Result<ChecklistVersionDetails>> HandleAsync(GetChecklistVersionQuery query, CancellationToken ct = default)
-    {
-        if (await db.ChecklistVersions.AsNoTracking().FirstOrDefaultAsync(v => v.ChecklistId == query.Id && v.Number == query.Number, ct) is not { } version)
-        {
-            return CatalogErrors.ChecklistVersionNotFound;
-        }
-
-        ChecklistSnapshot content = await ChecklistReads.SnapshotAsync(db, version, ct);
-        bool isCurrent = !await db.ChecklistVersions.AnyAsync(v => v.ChecklistId == query.Id && v.Number > query.Number, ct);
-        return new ChecklistVersionDetails(
-            version.ChecklistId, version.Number, isCurrent, version.UsedAt is not null, version.CreatedAt,
-            content.NameAr, content.NameEn, content.DescriptionAr, content.DescriptionEn, content.Discipline, content.MasteryRule,
-            ChecklistReads.Sections(content.Items));
-    }
+    public async Task<Result<ChecklistVersionDetails>> HandleAsync(GetChecklistVersionQuery query, CancellationToken ct = default) =>
+        (await checklists.GetVersionsAsync(new Dictionary<Guid, int> { [query.Id] = query.Number }, ct)).SingleOrDefault() is { } version
+            ? version : CatalogErrors.ChecklistVersionNotFound;
 }
 
 internal static class ChecklistPages

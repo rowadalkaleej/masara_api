@@ -35,6 +35,10 @@ internal sealed class SectionSkillItem : IAuditable
     public const int LowestRating = 0;
     public const int HighestRating = 10;
     public const int UnitMaxLength = 50;
+    public const int ChecklistSectionMaxLength = 200;
+
+    private readonly List<SectionItemPlace> places = [];
+    private readonly List<ItemProposal> proposals = [];
 
     private SectionSkillItem()
     {
@@ -61,6 +65,16 @@ internal sealed class SectionSkillItem : IAuditable
     public int? AgeFromMonths { get; private set; }
     public int? AgeToMonths { get; private set; }
 
+    /// <summary>Whether it was offered with the discipline or added by hand. False when only a checklist brought it: then it goes
+    /// with the last version that has it.</summary>
+    public bool IsByItself { get; private set; }
+
+    /// <summary>One for each checklist it is on; none on an item that came from no checklist.</summary>
+    public IReadOnlyList<SectionItemPlace> Places => places;
+
+    /// <summary>The one it is shown at: that of the checklist added last.</summary>
+    public SectionItemPlace? Place => places.MaxBy(p => p.Position);
+
     /// <summary>From 0 to 10, on a rating item only.</summary>
     [AuditIgnore]
     public int? Rating { get; private set; }
@@ -69,6 +83,11 @@ internal sealed class SectionSkillItem : IAuditable
     [AuditIgnore]
     public decimal? Value { get; private set; }
 
+    /// <summary>On a yes or no item only.</summary>
+    [AuditIgnore]
+    public YesNoAnswer? YesNo { get; private set; }
+
+    /// <summary>Always there on an item that is not assessed: it says why.</summary>
     [AuditIgnore]
     public string? Note { get; private set; }
 
@@ -81,7 +100,16 @@ internal sealed class SectionSkillItem : IAuditable
     /// <summary>Null while it is on the section.</summary>
     public DateTimeOffset? RemovedAt { get; private set; }
 
-    public static SectionSkillItem Put(Guid sectionId, int position, PickedSkillItem item, Guid by, DateTimeOffset now) => new()
+    /// <summary>The replaced ones too, when they are loaded.</summary>
+    public IReadOnlyList<ItemProposal> Proposals => proposals;
+
+    /// <summary>What was proposed when the section was last signed. It stays when the section is returned.</summary>
+    public ItemProposal? Proposal => proposals.SingleOrDefault(p => p.ReplacedAt is null);
+
+    /// <summary>What the Supervisor confirmed at the approval; null on an item they had nothing to decide about.</summary>
+    public ItemDecision? Decision { get; private set; }
+
+    public static SectionSkillItem Put(Guid sectionId, int position, PickedSkillItem item, bool isByItself, Guid by, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         SectionId = sectionId,
@@ -100,15 +128,55 @@ internal sealed class SectionSkillItem : IAuditable
         SkillAreaNameEn = item.SkillArea.NameEn,
         AgeFromMonths = item.AgeFromMonths,
         AgeToMonths = item.AgeToMonths,
+        IsByItself = isByItself,
         AddedBy = by,
         AddedAt = now,
     };
 
+    /// <summary>The same item for a section of a later diagnosis: what it asks and its places on the checklists that
+    /// <paramref name="isKept"/> names, without the answer.</summary>
+    /// <param name="asksNow">What it asks from now on, null for the same as here.</param>
+    public SectionSkillItem CopyTo(Guid sectionId, PickedSkillItem? asksNow, Func<Guid, bool> isKept, Guid by, DateTimeOffset now)
+    {
+        SectionSkillItem copy = Put(sectionId, Position, asksNow ?? ToPicked(), IsByItself, by, now);
+        copy.PlaceOn(places.Where(p => isKept(p.ChecklistId)));
+        return copy;
+    }
+
+    /// <summary>Gives it its place on a checklist, beside those it has. What it asks and its answer stay.</summary>
+    public void PlaceOn(Guid checklistId, string sectionAr, string sectionEn, int position)
+    {
+        places.Add(SectionItemPlace.On(Id, checklistId, sectionAr, sectionEn, position));
+        Position = position;
+    }
+
+    /// <summary>Makes it the one of a checklist that was taken off the section: with its places, and by itself only if that one
+    /// was.</summary>
+    public void PlaceAs(SectionSkillItem removed)
+    {
+        IsByItself = removed.IsByItself;
+        PlaceOn(removed.places);
+    }
+
+    private void PlaceOn(IEnumerable<SectionItemPlace> known)
+    {
+        foreach (SectionItemPlace place in known.OrderBy(p => p.Position))
+        {
+            PlaceOn(place.ChecklistId, place.SectionAr, place.SectionEn, place.Position);
+        }
+    }
+
+    /// <summary>What it asks, to put it on the section again.</summary>
+    public PickedSkillItem ToPicked() => new(
+        SkillItemId, NameAr, NameEn, Type, Type == SkillItemType.Quantity ? new QuantityMeasure(UnitAr, UnitEn, Target!.Value, Direction!.Value) : null,
+        new PickedEntry(SkillAreaId, SkillAreaCode, SkillAreaNameAr, SkillAreaNameEn), AgeFromMonths, AgeToMonths);
+
     /// <summary>Replaces the answer and its note; nulls empty them. <paramref name="rating"/> is as it was sent, so that half a
     /// point is refused and not rounded.</summary>
-    public Result Answer(decimal? rating, decimal? value, string? note, bool isNoteInternal)
+    public Result Answer(decimal? rating, decimal? value, YesNoAnswer? yesNo, string? note, bool isNoteInternal)
     {
-        if (rating is not null && Type != SkillItemType.Rating || value is not null && Type != SkillItemType.Quantity)
+        if (rating is not null && Type != SkillItemType.Rating || value is not null && Type != SkillItemType.Quantity
+            || yesNo is not null && Type != SkillItemType.YesNo)
         {
             return DiagnosisErrors.AnswerDoesNotFit;
         }
@@ -118,12 +186,33 @@ internal sealed class SectionSkillItem : IAuditable
             return DiagnosisErrors.RatingOutOfRange;
         }
 
+        if (yesNo == YesNoAnswer.NotAssessed && OptionalText.Clean(note) is null)
+        {
+            return DiagnosisErrors.NotAssessedNeedsNote;
+        }
+
         Rating = (int?)rating;
         Value = value;
+        YesNo = yesNo;
         Note = OptionalText.Clean(note);
         IsNoteInternal = isNoteInternal;
         return Result.Success();
     }
+
+    /// <summary>As the section results read it.</summary>
+    public SkillItem ToSkillItem() => new(
+        SkillItemId,
+        Type switch
+        {
+            SkillItemType.Rating => new SkillItemAnswer.Rating(Rating),
+            SkillItemType.Quantity => new SkillItemAnswer.Quantity(Target!.Value, Direction == QuantityDirection.HigherIsBetter, Value),
+            _ => new SkillItemAnswer.YesNo(YesNo),
+        },
+        AgeFromMonths, AgeToMonths, [.. places.Select(p => new ChecklistPlace(p.ChecklistId, p.SectionKey, SkillAreaId, p.Position))]);
+
+    public void Propose(DecidedItem proposed, Guid by, DateTimeOffset now) => proposals.Add(ItemProposal.Of(proposed, by, now));
+
+    public void Confirm(DecidedItem decided, Guid by, DateTimeOffset now) => Decision = ItemDecision.Of(decided, by, now);
 
     public void Remove(Guid by, DateTimeOffset now)
     {

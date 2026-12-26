@@ -16,8 +16,8 @@ namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 internal static class GuardianUploadItems
 {
-    public static GuardianUploadItem ForGuardian(GuardianUpload upload) => new(
-        upload.Id, upload.FileName, upload.SizeBytes, upload.UploadedAt, upload.AcceptedAt is null ? "Waiting" : "Accepted", upload.AcceptedAt);
+    public static GuardianUploadItem ForGuardian(Guid id, string fileName, long sizeBytes, DateTimeOffset uploadedAt, DateTimeOffset? acceptedAt) =>
+        new(id, fileName, sizeBytes, uploadedAt, acceptedAt is null ? "Waiting" : "Accepted", acceptedAt);
 }
 
 internal sealed class SendGuardianUploadValidator : AbstractValidator<SendGuardianUploadCommand>
@@ -50,7 +50,7 @@ internal sealed class SendGuardianUploadHandler(DiagnosisDbContext db, Diagnosis
             db.GuardianUploads.Add(upload);
             db.Outbox().Enqueue(new GuardianReportUploaded(Guid.CreateVersion7(), now, upload.Id, upload.StudentId, upload.UploadedBy));
         }, ct);
-        return GuardianUploadItems.ForGuardian(upload!);
+        return GuardianUploadItems.ForGuardian(upload!.Id, upload.FileName, upload.SizeBytes, upload.UploadedAt, upload.AcceptedAt);
     }
 }
 
@@ -65,9 +65,9 @@ internal sealed class ListMyGuardianUploadsHandler(DiagnosisDbContext db, Diagno
         }
 
         Guid me = access.UserId;
-        List<GuardianUpload> sent = await db.GuardianUploads.AsNoTracking().Where(u => u.StudentId == query.StudentId && u.UploadedBy == me)
-            .OrderByDescending(u => u.UploadedAt).ThenByDescending(u => u.Id).ToListAsync(ct);
-        return sent.ConvertAll(GuardianUploadItems.ForGuardian);
+        return await db.GuardianUploads.Where(u => u.StudentId == query.StudentId && u.UploadedBy == me)
+            .OrderByDescending(u => u.UploadedAt).ThenByDescending(u => u.Id)
+            .Select(u => GuardianUploadItems.ForGuardian(u.Id, u.FileName, u.SizeBytes, u.UploadedAt, u.AcceptedAt)).ToListAsync(ct);
     }
 }
 
@@ -82,12 +82,8 @@ internal sealed class GuardianUploadAccess(DiagnosisDbContext db, DiagnosisAcces
             return DiagnosisErrors.UploadNotFound;
         }
 
-        return await access.ToStudentAsync(upload.StudentId, ct) switch
-        {
-            StudentAccess.Change => upload,
-            StudentAccess.Read => DiagnosisErrors.MedicalDiagnosisSupervisorOnly,
-            _ => DiagnosisErrors.UploadNotFound,
-        };
+        return await access.RefusalAsync(upload.StudentId, DiagnosisErrors.UploadNotFound, DiagnosisErrors.MedicalDiagnosisSupervisorOnly, ct) is { } refusal
+            ? refusal : upload;
     }
 }
 
@@ -96,16 +92,14 @@ internal sealed class ListWaitingUploadsHandler(DiagnosisDbContext db, Diagnosis
 {
     public async Task<Result<IReadOnlyList<WaitingUploadItem>>> HandleAsync(ListWaitingUploadsQuery query, CancellationToken ct = default)
     {
-        switch (await access.ToStudentAsync(query.StudentId, ct))
+        if (await access.RefusalAsync(query.StudentId, DiagnosisErrors.StudentNotFound, DiagnosisErrors.MedicalDiagnosisSupervisorOnly, ct) is { } refusal)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.StudentNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return refusal;
         }
 
-        List<GuardianUpload> waiting = await db.GuardianUploads.AsNoTracking().Where(u => u.StudentId == query.StudentId && u.AcceptedAt == null)
-            .OrderBy(u => u.UploadedAt).ThenBy(u => u.Id).ToListAsync(ct);
+        var waiting = await db.GuardianUploads.Where(u => u.StudentId == query.StudentId && u.AcceptedAt == null)
+            .OrderBy(u => u.UploadedAt).ThenBy(u => u.Id)
+            .Select(u => new { u.Id, u.FileName, u.ContentType, u.SizeBytes, u.UploadedBy, u.UploadedAt, u.Version }).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(waiting.Select(u => (Guid?)u.UploadedBy), ct);
         return waiting.ConvertAll(u => new WaitingUploadItem(
             u.Id, u.FileName, u.ContentType, u.SizeBytes, actors[u.UploadedBy], u.UploadedAt, u.Version));
@@ -127,9 +121,9 @@ internal sealed class OpenGuardianUploadHandler(
         }
 
         GuardianUpload upload = found.Value!;
-        return await db.OpenLoggedAsync(
-            files, MedicalFileOpening.OfUpload(upload.Id, access.UserId, clock.GetUtcNow()), upload.StorageKey, upload.ContentType, upload.FileName, ct)
-            is { } content ? content : DiagnosisErrors.UploadNotFound;
+        return await db.OpenLoggedAsync(files, MedicalFileOpening.OfUpload(upload.Id, access.UserId, clock.GetUtcNow()), upload.StorageKey, ct) is { } content
+            ? new MedicalFileContent(content, upload.ContentType, upload.FileName)
+            : DiagnosisErrors.UploadNotFound;
     }
 }
 
@@ -197,7 +191,7 @@ internal sealed class AcceptGuardianUploadHandler(
 
         if (command.NewMedicalDiagnosis is not null)
         {
-            db.MedicalDiagnoses.Add(record);
+            await db.AddRecordAsync(record, ct);
         }
 
         db.MedicalFiles.Add(accepted.Value!);
@@ -208,7 +202,7 @@ internal sealed class AcceptGuardianUploadHandler(
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Another Supervisor accepted it at the same moment. The upload is the only row this changes.
+            // Another Supervisor accepted it at the same moment. The upload is the only row this save changes.
             return DiagnosisErrors.UploadAlreadyAccepted;
         }
 

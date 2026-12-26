@@ -75,8 +75,7 @@ public abstract class ChecklistTestBase(ApiFactory factory) : ObjectiveTestBase(
     protected static async Task<JsonElement> OnlyObjectiveAsync(HttpClient client, JsonElement item) =>
         Assert.Single((await GetAsync(client, $"{SkillItems}/{Id(item)}/objectives")).EnumerateArray());
 
-    /// <summary>No module starts a diagnosis with a checklist yet, so the tests tell the catalog themselves, the way that
-    /// module will: on the outbox.</summary>
+    /// <summary>Tells the catalog the way Diagnosis does, on the outbox, without a diagnosis.</summary>
     protected async Task StartDiagnosisAsync(Guid checklist, int version)
     {
         using (IServiceScope scope = Factory.Services.CreateScope())

@@ -5,6 +5,9 @@ using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Diagnosis.Contracts;
+using Diagnosis.Contracts.CareTeam;
+using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.GuardianView;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -14,7 +17,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Diagnosis.Infrastructure;
 
 /// <summary>The Diagnosis module's registration, discovered by the host through <see cref="ModuleDiscovery"/>. Its jobs remind
-/// of reports that are expected, and delete the files the module's retired first design left behind.</summary>
+/// of reports that are expected, of review dates and of re-diagnoses that are due, and delete the files the module's retired
+/// first design left behind.</summary>
 internal sealed class DiagnosisModule : IModule
 {
     public string Name => "Diagnosis";
@@ -25,6 +29,8 @@ internal sealed class DiagnosisModule : IModule
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, DiagnosisPermissions.All));
         services.AddScoped<IDefinitionUsageProvider, DiagnosisUsageProvider>();
         services.AddScoped<ISectionReturnReasons, SectionReturnReasons>();
+        services.AddScoped<ICareTeamDirectory, CareTeamDirectory>();
+        services.AddScoped<IGuardianVisibility, GuardianVisibility>();
 
         var application = Assembly.Load("Diagnosis.Application");
         services.AddModuleCqrs<DiagnosisDbContext>(application);
@@ -32,6 +38,9 @@ internal sealed class DiagnosisModule : IModule
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<IApprovedDiagnosisDirectory>(), publicOnly: false)
+            .As<IApprovedDiagnosisDirectory>()
             .WithScopedLifetime()
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
                 || t.Name.EndsWith("Reads", StringComparison.Ordinal)

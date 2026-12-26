@@ -37,12 +37,9 @@ internal sealed class SaveStudentFactsHandler(DiagnosisDbContext db, DiagnosisAc
 {
     public async Task<Result<StudentFactsItem>> HandleAsync(SaveStudentFactsCommand command, CancellationToken ct = default)
     {
-        switch (await access.ToStudentAsync(command.StudentId, ct))
+        if (await access.RefusalAsync(command.StudentId, DiagnosisErrors.StudentNotFound, DiagnosisErrors.MedicalDiagnosisSupervisorOnly, ct) is { } refusal)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.StudentNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return refusal;
         }
 
         // No version means the client saw that nothing was saved yet. If something was since, it must not be lost.

@@ -15,8 +15,7 @@ public sealed record GetChecklistQuery(Guid Id) : IQuery<ChecklistDetails>;
 /// <summary>Every version of a checklist, the newest first.</summary>
 public sealed record ListChecklistVersionsQuery(Guid Id) : IQuery<IReadOnlyList<ChecklistVersionSummary>>;
 
-/// <summary>One version by its number, the current one or an earlier one: what a diagnosis that started with it reads, and
-/// a re-diagnosis that uses the same.</summary>
+/// <summary>One version by its number, the current one or an earlier one.</summary>
 public sealed record GetChecklistVersionQuery(Guid Id, int Number) : IQuery<ChecklistVersionDetails>;
 
 /// <summary>

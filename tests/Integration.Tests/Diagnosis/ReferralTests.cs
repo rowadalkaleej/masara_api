@@ -1,9 +1,6 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
-using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
 
 namespace Integration.Tests.Diagnosis;
@@ -13,11 +10,8 @@ namespace Integration.Tests.Diagnosis;
 /// the student's first educational diagnosis with its consent on file and the choice to tell the guardian. Mohamed is a
 /// specialist in Riyadh, Huda a Supervisor there, Omar a Supervisor in Jeddah, Layla the Head Supervisor.
 /// </summary>
-public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
+public sealed class ReferralTests(ApiFactory factory) : DiagnosisTestBase(factory)
 {
-    private const string Supervisor = "branch_special_education_supervisor";
-    private const string HeadSupervisor = "special_education_supervisor";
-    private const string Students = "/api/v1/students";
     private const string Referrals = "/api/v1/diagnosis/referrals";
     private const string Diagnoses = "/api/v1/diagnosis/educational-diagnoses";
     private const string Report = "لا يتابع الدرس مع زملائه منذ بداية الفصل.";
@@ -25,15 +19,13 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     private const string NotFoundCode = "diagnosis.referrals.not_found";
     private const string StartedKey = "diagnosis.educational_diagnosis_started";
 
-    private static readonly byte[] Pdf = Encoding.ASCII.GetBytes("%PDF-1.7 consent");
-
     [Fact]
     public async Task ASpecialist_SendsAReferralForAnApplicant_AndTheBranchSupervisorSeesTheReportAndTheSender()
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000001");
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
 
         JsonElement sent = await SendReferralAsync(mohamed, student);
 
@@ -50,9 +42,24 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(Report, Text(await GetAsync(huda, $"{Referrals}/{Id(sent)}"), "report"));
 
         await DrainOutboxAsync();
-        JsonElement told = Assert.Single(await NotificationsAsync(huda, "diagnosis.referral_submitted"));
+        JsonElement told = Assert.Single(await ToldAsync(huda, "diagnosis.referral_submitted"));
         Assert.Equal($"/diagnosis/referrals/{Id(sent)}", Text(told, "link"));
         Assert.DoesNotContain(Report, Text(told, "bodyAr"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ASupervisorWhoSendsAReferral_IsNotToldOfIt_AndTheOthersOfTheBranchAre()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, Riyadh, "1800000001");
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient reem = await StaffAsync(ahmed, "reem", Supervisor, Riyadh);
+
+        JsonElement sent = await SendReferralAsync(huda, student);
+
+        await DrainOutboxAsync();
+        Assert.Equal($"/diagnosis/referrals/{Id(sent)}", Text(Assert.Single(await ToldAsync(reem, "diagnosis.referral_submitted")), "link"));
+        Assert.Empty(await ToldAsync(huda, "diagnosis.referral_submitted"));
     }
 
     [Fact]
@@ -96,7 +103,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid child = await RegisterAsync(ahmed, Riyadh, "1800000006");
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/{left}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient guardian = await GuardianAsync("0580000006", "06");
+        using HttpClient guardian = await GuardianAsync("0580000006");
 
         Assert.Equal("diagnosis.students.not_found", await PostCodeAsync(mohamed, Referrals, new { studentId = inJeddah, report = Report }));
         Assert.Equal("diagnosis.students.not_found", await PostCodeAsync(mohamed, Referrals, new { studentId = Guid.CreateVersion7(), report = Report }));
@@ -117,7 +124,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000029");
         using HttpClient admin = await AdminAsync();
         using HttpClient sara = await SaraAsync();
-        using HttpClient coordinator = await UserAsync(ahmed, "coordinator", "academic_coordinator", Riyadh);
+        using HttpClient coordinator = await StaffAsync(ahmed, "coordinator", "academic_coordinator", Riyadh);
 
         foreach (HttpClient refused in new[] { admin, ahmed, coordinator })
         {
@@ -138,7 +145,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         using HttpClient ahmed = await AhmedAsync();
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000007");
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         Guid referral = Id(await SendReferralAsync(mohamed, student));
 
         JsonElement accepted = await PostAsync(huda, $"{Referrals}/{referral}/accept");
@@ -159,7 +166,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(JsonValueKind.Null, mine.GetProperty("educationalDiagnosisId").ValueKind);
         Assert.Equal(HttpStatusCode.NotFound, (await mohamed.GetAsync(TestApi.Url($"{Diagnoses}/{Id(diagnosis)}"))).StatusCode);
         await DrainOutboxAsync();
-        Assert.Single(await NotificationsAsync(mohamed, "diagnosis.referral_accepted"));
+        Assert.Single(await ToldAsync(mohamed, "diagnosis.referral_accepted"));
 
         // One diagnosis in progress at a time.
         Guid second = Id(await SendReferralAsync(mohamed, student));
@@ -173,7 +180,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         using HttpClient ahmed = await AhmedAsync();
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000008");
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         Guid referral = Id(await SendReferralAsync(mohamed, student));
 
         foreach (string? empty in new[] { null, "", "  " })
@@ -190,7 +197,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(Reason, Text(mine, "declineReason"));
         Assert.Equal(0L, await Factory.ScalarAsync<long>("select count(*) from diagnosis.educational_diagnoses"));
         await DrainOutboxAsync();
-        JsonElement told = Assert.Single(await NotificationsAsync(mohamed, "diagnosis.referral_declined"));
+        JsonElement told = Assert.Single(await ToldAsync(mohamed, "diagnosis.referral_declined"));
         Assert.DoesNotContain(Reason, Text(told, "bodyAr"), StringComparison.Ordinal);
     }
 
@@ -199,7 +206,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         Guid accepted = Id(await SendReferralAsync(mohamed, await RegisterAsync(ahmed, Riyadh, "1800000009")));
         Guid declined = Id(await SendReferralAsync(mohamed, await RegisterAsync(ahmed, Riyadh, "1800000010")));
         await PostAsync(huda, $"{Referrals}/{accepted}/accept");
@@ -226,8 +233,8 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000011");
         await EnrolAsync(ahmed, world, student);
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
-        using HttpClient omar = await UserAsync(ahmed, "omar", Supervisor, Jeddah);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient omar = await StaffAsync(ahmed, "omar", Supervisor, Jeddah);
         Guid referral = Id(await SendReferralAsync(mohamed, student));
 
         await AssertHiddenAsync(omar, referral);
@@ -245,7 +252,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     public async Task TheHeadSupervisor_AcceptsAndDeclinesInAnyBranch()
     {
         using HttpClient ahmed = await AhmedAsync();
-        using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", HeadSupervisor);
         Guid riyadh = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Riyadh, "1800000012")));
         Guid jeddah = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Jeddah, "1800000013")));
 
@@ -261,7 +268,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         using HttpClient ahmed = await AhmedAsync();
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000014");
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient teacher = await UserAsync(ahmed, "teacher", "teacher", Riyadh);
+        using HttpClient teacher = await StaffAsync(ahmed, "teacher", "teacher", Riyadh);
         using HttpClient sara = await SaraAsync();
         Guid bySpecialist = Id(await SendReferralAsync(mohamed, student));
         Guid byTeacher = Id(await SendReferralAsync(teacher, student));
@@ -293,7 +300,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         string[] diagnosis = [.. catalog.GetProperty("modules").EnumerateArray()
             .SelectMany(m => m.GetProperty("groups").EnumerateArray())
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
-            .Select(p => Text(p, "code")).Where(c => c.StartsWith("diagnosis.", StringComparison.Ordinal))];
+            .Select(p => Text(p, "code")!).Where(c => c.StartsWith("diagnosis.", StringComparison.Ordinal))];
         Assert.Equal(["diagnosis.items.edit", "diagnosis.referrals.send"], diagnosis.Order(StringComparer.Ordinal));
         Assert.Equal(HttpStatusCode.NotFound,
             (await ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/diagnosis/students/{student}/diagnoses"), new { status = "Suspected" })).StatusCode);
@@ -308,8 +315,8 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     public async Task ConsentOnFile_IsOptional_AndASupervisorSavesItsDateAndAttachment()
     {
         using HttpClient ahmed = await AhmedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
-        using HttpClient omar = await UserAsync(ahmed, "omar", Supervisor, Jeddah);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient omar = await StaffAsync(ahmed, "omar", Supervisor, Jeddah);
         string url = await StartDiagnosisAsync(ahmed, huda, "1800000016");
 
         // Without it the diagnosis runs and its next step is open.
@@ -344,27 +351,27 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     public async Task TheGuardianIsTold_OnlyWhenTheSupervisorChoosesYes_AndOnlyThatADiagnosisStarted()
     {
         using HttpClient ahmed = await AhmedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         string url = await StartDiagnosisAsync(ahmed, huda, "1800000017");
-        using HttpClient guardian = await GuardianAsync("0580000017", "17");
+        using HttpClient guardian = await GuardianAsync("0580000017");
         await DrainOutboxAsync();
         Factory.Console.Clear();
 
         // Not chosen yet, then "no": nothing is sent, on any channel.
         Assert.Equal(JsonValueKind.Null, (await GetAsync(huda, url)).GetProperty("tellGuardian").ValueKind);
-        Assert.Empty(await NotificationsAsync(guardian, StartedKey));
+        Assert.Empty(await ToldAsync(guardian, StartedKey));
         Assert.Equal(HttpStatusCode.BadRequest, (await huda.PutAsJsonAsync(TestApi.Url($"{url}/tell-guardian"), new { })).StatusCode);
         JsonElement no = await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{url}/tell-guardian", new { tellGuardian = false }, HttpStatusCode.OK);
         Assert.False(no.GetProperty("tellGuardian").GetBoolean());
         await DrainOutboxAsync();
-        Assert.Empty(await NotificationsAsync(guardian, StartedKey));
+        Assert.Empty(await ToldAsync(guardian, StartedKey));
         Assert.Empty(Factory.Console.Lines);
 
         JsonElement yes = await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{url}/tell-guardian", new { tellGuardian = true }, HttpStatusCode.OK);
         Assert.Equal(await Factory.UserIdAsync("huda@masara.test"), Id(yes.GetProperty("tellGuardianBy")));
         await DrainOutboxAsync();
 
-        JsonElement told = Assert.Single(await NotificationsAsync(guardian, StartedKey));
+        JsonElement told = Assert.Single(await ToldAsync(guardian, StartedKey));
         string link = $"/my-children/{Id(yes.GetProperty("student"))}";
         Assert.Equal("بدأ التشخيص التربوي للطالب سالم خالد محمد التجريبي.", Text(told, "bodyAr"));
         Assert.Equal(link, Text(told, "link"));
@@ -384,8 +391,8 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
-        using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", HeadSupervisor);
         Guid accepted = Id(await SendReferralAsync(mohamed, await RegisterAsync(ahmed, Riyadh, "1800000018")));
         Guid declined = Id(await SendReferralAsync(mohamed, await RegisterAsync(ahmed, Riyadh, "1800000019")));
         Guid diagnosis = (await PostAsync(huda, $"{Referrals}/{accepted}/accept")).GetProperty("educationalDiagnosisId").GetGuid();
@@ -403,7 +410,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         const string reason = "Follow up in class first";
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000020");
         Guid referral = Id(await SchoolWorld.SendAsync(mohamed, HttpMethod.Post, Referrals, new { studentId = student, report }, HttpStatusCode.Created));
         await PostAsync(huda, $"{Referrals}/{referral}/decline", new { reason });
@@ -434,7 +441,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000022");
         Guid referral = Id(await SendReferralAsync(mohamed, student));
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/{student}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
@@ -452,7 +459,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient mohamed = await MohamedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
         Guid student = await RegisterAsync(ahmed, Riyadh, "1800000023");
         Guid first = Id(await SendReferralAsync(mohamed, student));
         Guid second = Id(await SendReferralAsync(mohamed, student));
@@ -475,8 +482,8 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     public async Task ASupervisorWithAStaleVersion_NeitherReplacesTheConsentNorChoosesForTheGuardian()
     {
         using HttpClient ahmed = await AhmedAsync();
-        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
-        using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient huda = await StaffAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", HeadSupervisor);
         string url = await StartDiagnosisAsync(ahmed, huda, "1800000024");
         HttpResponseMessage opened = await layla.GetAsync(TestApi.Url(url));
         string stale = opened.Headers.ETag!.Tag;
@@ -516,7 +523,7 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         using HttpClient ahmed = await AhmedAsync();
         await CreateUserAsync(ahmed, "huda", Supervisor, Riyadh, Dammam);
-        using HttpClient layla = await UserAsync(ahmed, "layla", HeadSupervisor);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", HeadSupervisor);
         using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
         Guid riyadh = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Riyadh, "1800000025")));
         Guid riyadhToo = Id(await SendReferralAsync(layla, await RegisterAsync(ahmed, Riyadh, "1800000026")));
@@ -535,28 +542,6 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         request.Headers.TryAddWithoutValidation("If-Match", version);
         return await client.SendAsync(request);
     }
-
-    private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
-
-    private async Task<HttpClient> UserAsync(HttpClient ahmed, string name, string role, Guid? branch = null)
-    {
-        await CreateUserAsync(ahmed, name, role, branch is { } id ? [id] : []);
-        return await SignInNewUserAsync(name, branch);
-    }
-
-    private async Task<HttpClient> GuardianAsync(string phone, string lastTwo)
-    {
-        const string auth = "/api/v1/identity/auth/login/phone";
-        HttpClient client = Factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(TestApi.Url($"{auth}/code"), new { phone })).StatusCode);
-        string code = await Factory.Console.WaitForCodeAsync(lastTwo);
-        JsonElement session = await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{auth}/verify", new { phone, code }, HttpStatusCode.OK);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Text(session, "accessToken"));
-        return client;
-    }
-
-    private static async Task<Guid> RegisterAsync(HttpClient client, Guid branch, string idNumber) =>
-        Id(await StudentFileTests.RegisterWithGuardianAsync(client, branch, await StudentFileTests.SaudiAsync(client), idNumber));
 
     private static Task<JsonElement> EnrolAsync(HttpClient client, SchoolWorld world, Guid student) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Students}/{student}/enrolments",
@@ -602,42 +587,13 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(NotFoundCode, await PostCodeAsync(client, $"{Referrals}/{referral}/decline", new { reason = Reason }));
     }
 
-    private async Task DrainOutboxAsync()
-    {
-        for (int i = 0; i < 20; i++)
-        {
-            await Factory.ProcessOutboxAsync();
-            if (await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where processed_utc is null") == 0)
-            {
-                return;
-            }
-
-            await Task.Delay(50);
-        }
-
-        throw new InvalidOperationException("The outbox was not delivered.");
-    }
-
-    private static async Task<JsonElement[]> NotificationsAsync(HttpClient client, string key) =>
-        [.. (await GetAsync(client, "/api/v1/notifications/me")).GetProperty("page").GetProperty("items").EnumerateArray()
-            .Where(n => Text(n, "templateKey") == key)];
-
-    private static async Task<(string Action, string User)[]> HistoryAsync(HttpClient client, string entity, Guid id) =>
+    private static async Task<(string? Action, string? User)[]> HistoryAsync(HttpClient client, string entity, Guid id) =>
         [.. (await ItemsAsync(client, $"/api/v1/audit?entity={entity}&entityId={id}"))
             .Select(r => (Text(r, "action"), Text(r, "userEmail"))).OrderBy(r => r.Item1, StringComparer.Ordinal)];
-
-    private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
-        [.. (await GetAsync(client, url)).GetProperty("items").EnumerateArray()];
-
-    private static Task<JsonElement> GetAsync(HttpClient client, string url) => SchoolWorld.SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);
 
     private static Task<JsonElement> PostAsync(HttpClient client, string url, object? body = null) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, url, body, HttpStatusCode.OK);
 
     private static async Task<string?> PostCodeAsync(HttpClient client, string url, object? body = null) =>
         await (await client.PostAsync(TestApi.Url(url), body is null ? null : JsonContent.Create(body))).CodeAsync();
-
-    private static Guid Id(JsonElement item) => item.GetProperty("id").GetGuid();
-
-    private static string Text(JsonElement item, string property) => item.GetProperty(property).GetString()!;
 }

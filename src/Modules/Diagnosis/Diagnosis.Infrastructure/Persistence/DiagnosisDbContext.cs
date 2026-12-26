@@ -2,6 +2,7 @@ using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Diagnosis.Domain.CareTeam;
 using Diagnosis.Domain.EducationalDiagnoses;
+using Diagnosis.Domain.GuardianView;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Referrals;
 using Diagnosis.Domain.Sections;
@@ -24,6 +25,12 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
 
     public DbSet<ConsentOnFile> Consents => Set<ConsentOnFile>();
 
+    public DbSet<ReviewReminder> ReviewReminders => Set<ReviewReminder>();
+
+    public DbSet<ReDiagnosisDueDate> ReDiagnosisDueDates => Set<ReDiagnosisDueDate>();
+
+    public DbSet<ReDiagnosisReminder> ReDiagnosisReminders => Set<ReDiagnosisReminder>();
+
     public DbSet<MedicalDiagnosis> MedicalDiagnoses => Set<MedicalDiagnosis>();
 
     public DbSet<MedicalFile> MedicalFiles => Set<MedicalFile>();
@@ -42,15 +49,29 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
 
     public DbSet<SectionSkillItem> SectionItems => Set<SectionSkillItem>();
 
+    public DbSet<SectionChecklist> SectionChecklists => Set<SectionChecklist>();
+
     public DbSet<ToolResult> ToolResults => Set<ToolResult>();
 
     public DbSet<OutsideReport> OutsideReports => Set<OutsideReport>();
 
     public DbSet<OutsideReportOpening> OutsideReportOpenings => Set<OutsideReportOpening>();
 
+    public DbSet<HiddenPart> HiddenParts => Set<HiddenPart>();
+
+    public DbSet<ParentItemsRequest> ParentItemsRequests => Set<ParentItemsRequest>();
+
+    public DbSet<ParentItem> ParentItems => Set<ParentItem>();
+
     /// <summary>The rule of <see cref="EducationalDiagnosis.IsOpen"/> for a query.</summary>
     public IQueryable<EducationalDiagnosis> OpenEducationalDiagnoses =>
         EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.InProgress || d.State == EducationalDiagnosisState.Submitted);
+
+    /// <summary>The approved diagnosis that counts for each student: the one approved last.</summary>
+    public IQueryable<EducationalDiagnosis> LatestApprovedDiagnoses =>
+        EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.Approved && !EducationalDiagnoses.Any(
+            later => later.StudentId == d.StudentId && later.State == EducationalDiagnosisState.Approved
+                && (later.ApprovedAt > d.ApprovedAt || later.ApprovedAt == d.ApprovedAt && later.Id > d.Id)));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
