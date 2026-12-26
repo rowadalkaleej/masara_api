@@ -132,7 +132,7 @@ internal sealed class ReportUploadedNotification(SupervisorWorkMessages messages
 {
     public Task HandleAsync(GuardianReportUploaded e, CancellationToken ct) =>
         messages.TellAsync(
-            e.StudentId, new WaitingWork(SupervisorWorkKind.ReportUpload, e.UploadId), $"/diagnosis/students/{e.StudentId}", ct, e.UploadedBy);
+            e.StudentId, new WaitingWork(SupervisorWorkKind.GuardianUpload, e.UploadId), $"/diagnosis/students/{e.StudentId}", ct, e.UploadedBy);
 }
 
 internal sealed class ReportUploadAcceptedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<GuardianReportAccepted>

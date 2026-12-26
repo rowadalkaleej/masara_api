@@ -18,7 +18,7 @@ internal sealed class ReportRemindersJob(DiagnosisDbContext db, TodayReads today
     {
         DateTimeOffset now = clock.GetUtcNow();
         DateOnly latest = today.LatestAnywhere;
-        List<DueReminder> due = await db.MedicalDiagnosesWithoutReport.AsNoTracking()
+        List<DueReminder> due = await db.MedicalDiagnosesMissingReport.AsNoTracking()
             .Where(d => d.ReportExpectedOn <= latest
                 && !db.ReportReminders.Any(r => r.MedicalDiagnosisId == d.Id && r.ExpectedOn == d.ReportExpectedOn))
             .Select(d => new DueReminder(d.Id, d.StudentId, d.ReportExpectedOn!.Value))

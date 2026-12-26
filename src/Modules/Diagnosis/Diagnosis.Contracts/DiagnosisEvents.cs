@@ -89,6 +89,6 @@ public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset Occurre
 /// access, by no longer working in the student's branch: they are still on the care team.</summary>
 public sealed record CareTeamMemberLeft(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid UserId, Guid By) : IIntegrationEvent;
 
-/// <summary>Something about the student may not wait for the Supervisors any more: one of them dealt with it. What still waits is
+/// <summary>Something about the student may not wait for the Supervisors any more: somebody dealt with it. What still waits is
 /// asked of <see cref="SupervisorWork.ISupervisorWork"/>. Raised also when nothing was waiting.</summary>
 public sealed record SupervisorWorkChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;

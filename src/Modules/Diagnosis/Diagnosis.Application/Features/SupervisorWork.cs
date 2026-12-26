@@ -13,13 +13,13 @@ internal sealed class SupervisorWork(DiagnosisDbContext db, DiagnosisAccess acce
     {
         List<Guid> referrals = await db.Referrals.Where(r => r.StudentId == studentId && r.State == ReferralState.Submitted).Select(r => r.Id).ToListAsync(ct);
         List<Guid> uploads = await db.GuardianUploads.Where(u => u.StudentId == studentId && u.AcceptedAt == null).Select(u => u.Id).ToListAsync(ct);
-        List<Guid> reports = await db.MedicalDiagnosesWithoutReport
+        List<Guid> reports = await db.MedicalDiagnosesMissingReport
             .Where(d => d.StudentId == studentId && db.ReportReminders.Any(r => r.MedicalDiagnosisId == d.Id && r.ExpectedOn == d.ReportExpectedOn))
             .Select(d => d.Id).ToListAsync(ct);
         return
         [
             .. referrals.Select(id => new WaitingWork(SupervisorWorkKind.Referral, id)),
-            .. uploads.Select(id => new WaitingWork(SupervisorWorkKind.ReportUpload, id)),
+            .. uploads.Select(id => new WaitingWork(SupervisorWorkKind.GuardianUpload, id)),
             .. reports.Select(id => new WaitingWork(SupervisorWorkKind.ExpectedReport, id)),
             .. await db.OpenEducationalDiagnoses.AsNoTracking().SingleOrDefaultAsync(d => d.StudentId == studentId, ct) is { } open
                 ? await OfOpenAsync(open, ct) : await ToStartAgainAsync(studentId, ct),

@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Diagnosis.Infrastructure.Persistence;
 
+/// <summary>A section somebody was given to fill, with the student it is about.</summary>
 internal sealed class GivenSection
 {
     public required DiagnosisSection Section { get; init; }
@@ -82,7 +83,7 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
                 && (later.ApprovedAt > d.ApprovedAt || later.ApprovedAt == d.ApprovedAt && later.Id > d.Id)));
 
     /// <summary>The Current medical diagnoses whose report is still owed.</summary>
-    public IQueryable<MedicalDiagnosis> MedicalDiagnosesWithoutReport =>
+    public IQueryable<MedicalDiagnosis> MedicalDiagnosesMissingReport =>
         MedicalDiagnoses.Where(d => d.State == MedicalDiagnosisState.Current && !d.ReportNotRequired
             && !MedicalFiles.Any(f => f.MedicalDiagnosisId == d.Id && f.Kind == MedicalFileKind.Report));
 

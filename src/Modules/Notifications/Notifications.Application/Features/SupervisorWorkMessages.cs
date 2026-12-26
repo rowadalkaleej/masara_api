@@ -16,7 +16,7 @@ internal sealed class SupervisorWorkMessages(NotificationsDbContext db, Diagnosi
     private static readonly IReadOnlyDictionary<SupervisorWorkKind, string> Keys = new Dictionary<SupervisorWorkKind, string>
     {
         [SupervisorWorkKind.Referral] = K.ReferralSubmitted,
-        [SupervisorWorkKind.ReportUpload] = K.ReportUploaded,
+        [SupervisorWorkKind.GuardianUpload] = K.ReportUploaded,
         [SupervisorWorkKind.SubmittedDiagnosis] = K.EducationalDiagnosisSubmitted,
         [SupervisorWorkKind.ExpectedReport] = K.ReportExpected,
         [SupervisorWorkKind.ReviewDate] = K.ReviewDateReached,
@@ -36,12 +36,13 @@ internal sealed class SupervisorWorkMessages(NotificationsDbContext db, Diagnosi
     }
 
     /// <summary>Marks what they were told about the student and does not wait any more as handled. For everyone who was told: the
-    /// student may have moved to another branch since.</summary>
+    /// student may have moved to another branch since. Of one without a subject, sent before they were kept, nobody can tell what it
+    /// is about: it stays as it is.</summary>
     public async Task MarkHandledAsync(Guid studentId, CancellationToken ct)
     {
         await AmbientTransactions.EnlistAsync(db, ct);
         string[] keys = [.. Keys.Values];
-        var told = await db.Notifications.Where(n => n.StudentId == studentId && n.HandledAt == null && keys.Contains(n.TemplateKey))
+        var told = await db.Notifications.Where(n => n.StudentId == studentId && n.SubjectId != null && n.HandledAt == null && keys.Contains(n.TemplateKey))
             .Select(n => new { n.Id, n.TemplateKey, n.SubjectId }).ToListAsync(ct);
         if (told.Count == 0)
         {

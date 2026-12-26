@@ -7,7 +7,7 @@ public enum SupervisorWorkKind
     Referral,
 
     /// <summary>A report that a guardian uploaded, to accept.</summary>
-    ReportUpload,
+    GuardianUpload,
 
     /// <summary>A Submitted educational diagnosis, to approve or to return a section of.</summary>
     SubmittedDiagnosis,
