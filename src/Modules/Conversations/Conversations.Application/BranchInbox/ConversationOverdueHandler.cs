@@ -34,6 +34,6 @@ internal sealed class ConversationOverdueHandler(
         };
         IParticipantSource supervisors = sources.Single(s => s.Key == ParticipantSources.Supervisors);
         await sender.SendAsync(await supervisors.GetUsersToTellAsync(student, ct), NotificationTemplateKeys.ConversationOverdue, data,
-            student.Id, $"/conversations/{e.ConversationId}", ct);
+            student.Id, $"/conversations/{e.ConversationId}", ct: ct);
     }
 }

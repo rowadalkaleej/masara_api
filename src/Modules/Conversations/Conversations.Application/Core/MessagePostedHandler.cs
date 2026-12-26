@@ -1,6 +1,7 @@
 using BuildingBlocks.Events;
 using Conversations.Contracts;
 using Conversations.Domain.Core;
+using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -13,7 +14,8 @@ namespace Conversations.Application.Core;
 /// (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it. The author is never told.
 /// Nobody is told about a message deleted or hidden by then, nor about any in a conversation hidden by then.</summary>
 internal sealed class MessagePostedHandler(
-    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender,
+    IEnumerable<IAfterMessageTold> afterTold)
     : IIntegrationEventHandler<MessagePosted>
 {
     public async Task HandleAsync(MessagePosted e, CancellationToken ct)
@@ -58,14 +60,19 @@ internal sealed class MessagePostedHandler(
             await TellAsync(authors, authors.People().Among([.. await FollowersAsync(sources.Single(s => s.Key == authors.Source))]));
         }
 
+        foreach (IAfterMessageTold after in afterTold)
+        {
+            await after.HandleAsync(message, conversation.Participants.Single(p => p.Id == message.ParticipantId), ct);
+        }
+
         async Task<IEnumerable<Guid>> FollowersAsync(IParticipantSource source) => (await source.GetUsersToTellOfRepliesAsync(ct)).Intersect(wroteBefore);
 
         async Task TellAsync(Participant participant, IEnumerable<Guid> found)
         {
             Guid[] users = [.. found.Where(told.Add)];
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
-                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct)
-                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct));
+                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.Id, ct)
+                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.Id, ct));
         }
     }
 }

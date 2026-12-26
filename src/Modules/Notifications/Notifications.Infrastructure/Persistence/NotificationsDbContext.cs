@@ -39,7 +39,8 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         b.Property(n => n.BodyEn).HasMaxLength(Notification.BodyMaxLength);
         b.Property(n => n.Link).HasMaxLength(300);
         b.HasIndex(n => new { n.UserId, n.CreatedAt });
-        b.HasIndex(n => n.UserId).HasFilter("\"ReadAt\" IS NULL").HasDatabaseName("ix_notifications_unread");
+        b.HasIndex(n => n.UserId).HasFilter("\"ReadAt\" IS NULL AND \"HandledAt\" IS NULL").HasDatabaseName("ix_notifications_unread");
+        b.HasIndex(n => new { n.Link, n.UserId });
     }
 }
 

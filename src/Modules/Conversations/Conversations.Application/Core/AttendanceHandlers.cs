@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
@@ -45,7 +46,9 @@ internal sealed class ReadConversationValidator : AbstractValidator<ReadConversa
     public ReadConversationValidator() => RuleFor(c => c.MessageId).NotEmpty();
 }
 
-internal sealed class ReadConversationHandler(ConversationsDbContext db, ConversationAccess access, ReadMarkWrites marks) : ICommandHandler<ReadConversationCommand>
+internal sealed class ReadConversationHandler(
+    ConversationsDbContext db, ConversationAccess access, ReadMarkWrites marks, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<ReadConversationCommand>
 {
     public async Task<Result> HandleAsync(ReadConversationCommand command, CancellationToken ct = default)
     {
@@ -55,17 +58,16 @@ internal sealed class ReadConversationHandler(ConversationsDbContext db, Convers
         }
 
         // Accepted, so a client needs no rule of its own about whose reading counts.
-        if (!caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded))
+        if (caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded)
+            && await marks.ReadUpToAsync(conversation.Id, command.MessageId, ct) is { IsFailure: true } refused)
         {
-            return Result.Success();
+            return refused;
         }
 
-        Result read = await marks.ReadUpToAsync(conversation.Id, command.MessageId, ct);
-        if (read.IsSuccess)
-        {
-            await db.SaveChangesAsync(ct);
-        }
-
-        return read;
+        // Also when they were shown as much before: they may have been told of it only since then.
+        db.Outbox().Enqueue(new ConversationRead(
+            Guid.CreateVersion7(), clock.GetUtcNow(), conversation.Id, currentUser.UserId ?? Guid.Empty, command.MessageId));
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
     }
 }

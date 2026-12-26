@@ -9,7 +9,8 @@ using SharedKernel;
 
 namespace Conversations.Application.BranchInbox;
 
-internal sealed class CloseConversationHandler(ConversationsDbContext db, ConversationAccess access, BranchInboxWrites inbox) : ICommandHandler<CloseConversationCommand>
+internal sealed class CloseConversationHandler(ConversationsDbContext db, ConversationAccess access, BranchInboxWrites inbox, TimeProvider clock)
+    : ICommandHandler<CloseConversationCommand>
 {
     public async Task<Result> HandleAsync(CloseConversationCommand command, CancellationToken ct = default)
     {
@@ -25,7 +26,7 @@ internal sealed class CloseConversationHandler(ConversationsDbContext db, Conver
             return ConversationsErrors.ClosingNotAllowed;
         }
 
-        await inbox.ChangeLockedAsync(conversation, entry => entry.Close(), ct);
+        await inbox.ChangeLockedAsync(conversation, entry => entry.Close(clock.GetUtcNow()), ct);
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }

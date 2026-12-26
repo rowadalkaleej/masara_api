@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using SharedKernel;
 
 namespace Notifications.Domain;
@@ -30,6 +31,9 @@ internal sealed class Notification
     public const int TitleMaxLength = 200;
     public const int BodyMaxLength = 2000;
 
+    /// <summary>What still asks for the user's attention. The index of the unread count has the same condition.</summary>
+    public static readonly Expression<Func<Notification, bool>> IsUnread = n => n.ReadAt == null && n.HandledAt == null;
+
     private Notification()
     {
     }
@@ -43,11 +47,19 @@ internal sealed class Notification
     public string BodyEn { get; private set; } = string.Empty;
     public string? Link { get; private set; }
     public Guid? StudentId { get; private set; }
+
+    /// <summary>The one thing it is about, by its id in the module that sent it. Null when it names none.</summary>
+    public Guid? SubjectId { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
 
+    /// <summary>When somebody dealt with it, so that it does not wait for the user any more. Apart from whether they read
+    /// it.</summary>
+    public DateTimeOffset? HandledAt { get; private set; }
+
     public static Notification Create(Guid userId, string templateKey, string titleAr, string titleEn, string bodyAr, string bodyEn, string? link,
-        Guid? studentId, DateTimeOffset now) => new()
+        Guid? studentId, Guid? subjectId, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         UserId = userId,
@@ -58,6 +70,7 @@ internal sealed class Notification
         BodyEn = Cut(bodyEn, BodyMaxLength),
         Link = link,
         StudentId = studentId,
+        SubjectId = subjectId,
         CreatedAt = now,
     };
 
