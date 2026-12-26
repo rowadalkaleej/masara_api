@@ -38,7 +38,7 @@ Modules: **Identity** (`identity` schema), **Organization** (`organization`), **
 ## Commands
 
 ```
-docker compose up -d                  # PostgreSQL on :5433, Mailpit on :1025 (UI :8025)
+docker compose up -d                  # PostgreSQL on :5432, Mailpit on :1025 (UI :8025)
 dotnet tool restore                   # dotnet-ef
 dotnet build Masara.slnx
 dotnet test Masara.slnx               # needs Docker (Testcontainers), or MASARA_TEST_CONNECTION

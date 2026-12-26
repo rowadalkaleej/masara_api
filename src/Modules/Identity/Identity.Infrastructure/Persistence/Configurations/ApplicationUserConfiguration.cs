@@ -13,6 +13,14 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
     public void Configure(EntityTypeBuilder<ApplicationUser> builder)
     {
         builder.ToTable("users");
+        // What a sign-in writes has its own table, so that a sign-in does not change the version (xmin) of the user: it would
+        // refuse an administrator who opened the user before it. UserLock keeps the sign-ins of one user apart.
+        builder.SplitToTable("user_sign_ins", t =>
+        {
+            t.Property(u => u.AccessFailedCount);
+            t.Property(u => u.LockoutEnd);
+            t.Property(u => u.LastSignInAt);
+        });
 
         builder.Property(u => u.FullName).HasMaxLength(ApplicationUser.FullNameMaxLength).IsRequired();
         builder.Property(u => u.Email).HasMaxLength(ApplicationUser.EmailMaxLength).IsRequired();

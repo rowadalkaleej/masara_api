@@ -20,4 +20,5 @@ When the change has:
 | a handler, an event or a background job | `building-blocks.md` |
 | a call to another module, or a new project | `module-anatomy.md`, `solution-structure.md` |
 | tests, or behaviour without one | `testing.md` |
+| a lock | `data-and-persistence.md`, "Refusing overlapping periods"; `../masara_docs/reviewing.md`, "Locks" |
 | sign-in, sign-out, a session or a token | `../masara_docs/reviewing.md` |

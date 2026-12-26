@@ -62,7 +62,7 @@ internal sealed class MarkTeacherAbsentHandler(IepDbContext db, IUserDirectory u
         }
 
         // Two requests for one person are checked one after the other: left to the constraint alone, they can deadlock.
-        await db.Database.LockPairAsync(command.BranchId, command.TeacherId, ct);
+        await db.Database.LockPairAsync("iep.absences", command.BranchId, command.TeacherId, ct);
         if (await db.TeacherAbsences.AnyAsync(
             a => a.BranchId == command.BranchId && a.TeacherId == command.TeacherId && a.StartDate <= end && a.EndDate >= start, ct))
         {

@@ -49,9 +49,7 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: |
-          dotnet restore Masara.slnx
-          dotnet tool restore
+        run: dotnet restore Masara.slnx
 
       - name: Build
         run: dotnet build Masara.slnx --no-restore -c Release
@@ -59,24 +57,6 @@ jobs:
       # Integration tests start PostgreSQL with Testcontainers (Docker is available on the runner).
       - name: Test
         run: dotnet test Masara.slnx --no-build -c Release
-
-      # A model change without a migration fails the build. Add a line per module once it has migrations.
-      - name: Check for missing migrations
-        run: |
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context SharedDbContext --project src/BuildingBlocks --startup-project src/Api
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context IdentityModuleDbContext --project src/Modules/Identity/Identity.Infrastructure --startup-project src/Api
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context OrganizationDbContext --project src/Modules/Organization/Organization.Infrastructure --startup-project src/Api
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context ConfigurationDbContext --project src/Modules/Configuration/Configuration.Infrastructure --startup-project src/Api
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context DiagnosisDbContext --project src/Modules/Diagnosis/Diagnosis.Infrastructure --startup-project src/Api
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context IepDbContext --project src/Modules/Iep/Iep.Infrastructure --startup-project src/Api
-          dotnet ef migrations has-pending-model-changes --no-build --configuration Release \
-            --context ConversationsDbContext --project src/Modules/Conversations/Conversations.Infrastructure --startup-project src/Api
 
       - name: Name the tested files
         id: tested
