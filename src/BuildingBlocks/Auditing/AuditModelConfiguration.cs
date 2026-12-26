@@ -25,7 +25,7 @@ public static class AuditModelConfiguration
     /// <para><b>No foreign key on <c>user_id</c>.</b> Two independent reasons: <c>shared</c> migrates
     /// before <c>identity</c>, so the constraint is structurally impossible; and an audit row must
     /// outlive its subject — a <c>RESTRICT</c> FK would make deleting a user fail *because* that user
-    /// did something auditable, which is backwards. <c>Rule9CrossSchemaForeignKeyTests</c> asserts the
+    /// did something auditable, which is backwards. <c>SchemaBoundaryTests</c> asserts the
     /// absence rather than leaving it to be noticed.</para>
     /// </summary>
     public static void ConfigureAudit(this ModelBuilder modelBuilder, bool ownsMigration) => modelBuilder.Entity<AuditLog>(b =>
