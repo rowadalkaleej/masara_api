@@ -30,6 +30,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string Ahmed = "ahmed@demo.masara.local";
     public const string Sara = "sara@demo.masara.local";
     public const string Mohamed = "mohamed@demo.masara.local";
+    public const string Hessa = "hessa@demo.masara.local";
 
     /// <summary>The host's clock. Tests move it (lockout, expiry); <see cref="ResetDatabaseAsync"/> puts it
     /// back to the real time, because the JWT handler validates lifetimes against the real clock.</summary>

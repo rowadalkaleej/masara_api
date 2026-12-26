@@ -58,7 +58,7 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
 
         async Task RemindedAsync(int times)
         {
-            foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync() })
+            foreach (HttpClient supervisor in new[] { await w.HudaAsync(), await w.OmarAsync(), await w.HessaAsync() })
             {
                 Assert.Equal(times, (await ToldAsync(supervisor, Overdue)).Length);
             }
