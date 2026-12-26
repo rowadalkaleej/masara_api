@@ -7,6 +7,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Configuration.Contracts.Settings;
+using Education.Application.Features.Calendar;
 using Education.Contracts;
 using Education.Contracts.Operations;
 using Education.Domain;
@@ -109,6 +110,7 @@ internal sealed class CreateGroupHandler(
             return new ValidationError([new("academicYearId", "validation.required", "This field is required.")]);
         }
 
+        await db.KeepYearAsync(yearId, ct);
         if (await GroupWrites.YearBlockedAsync(db, yearId, ct) is { } blocked)
         {
             return blocked;
@@ -146,6 +148,14 @@ internal sealed class SetGroupStatusHandler(EducationDbContext db) : ICommandHan
 {
     public async Task<Result<GroupDetails>> HandleAsync(SetGroupStatusCommand command, CancellationToken ct = default)
     {
+        // Only the year, which never changes, is read before the lock.
+        if (await db.Groups.Where(g => g.Id == command.Id && g.BranchId == command.BranchId)
+                .Select(g => (Guid?)g.AcademicYearId).FirstOrDefaultAsync(ct) is not { } yearId)
+        {
+            return EducationErrors.GroupNotFound;
+        }
+
+        await db.KeepYearAsync(yearId, ct);
         if (await db.Groups.FirstOrDefaultAsync(g => g.Id == command.Id && g.BranchId == command.BranchId, ct) is not { } group)
         {
             return EducationErrors.GroupNotFound;
@@ -157,7 +167,7 @@ internal sealed class SetGroupStatusHandler(EducationDbContext db) : ICommandHan
         }
 
         if (group.Status == GroupStatus.Closed && status != GroupStatus.Closed
-            && await GroupWrites.YearBlockedAsync(db, group.AcademicYearId, ct) is { } blocked)
+            && await GroupWrites.YearBlockedAsync(db, yearId, ct) is { } blocked)
         {
             return blocked;
         }
@@ -177,6 +187,7 @@ internal sealed class CopyGroupsHandler(EducationDbContext db, IDefinitionDirect
     public async Task<Result<CopyGroupsResult>> HandleAsync(CopyGroupsCommand command, CancellationToken ct = default)
     {
         Guid targetYear = command.TargetAcademicYearId;
+        await db.KeepYearAsync(targetYear, ct);
         if (await GroupWrites.YearBlockedAsync(db, targetYear, ct) is { } blocked)
         {
             return blocked;
