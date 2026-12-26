@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225133237_RoomNamesAndAbsenceOverlap";
+    public override string LastMigrationId => "20261226212647_StudentIeps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -231,6 +231,493 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepGoal", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DomainCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DomainId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DomainNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("DomainNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SubjectCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid?>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("SubjectNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("SubjectNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DomainId");
+
+                b.HasIndex("SubjectId");
+
+                var index = b.HasIndex("IepId", "DomainId", "SubjectId")
+                    .IsUnique();
+
+                NpgsqlIndexBuilderExtensions.AreNullsDistinct(index, false);
+
+                b.ToTable("iep_goals", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepHistoryEntry", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Changes")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset>("DoneAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("DoneBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId", "DoneAt");
+
+                b.ToTable("iep_history", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Baseline")
+                    .HasColumnType("numeric");
+
+                b.Property<DateOnly?>("BaselineOn")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("CatalogObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ConditionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("ConditionEn")
+                    .HasColumnType("text");
+
+                b.Property<string>("CriterionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("CriterionEn")
+                    .HasColumnType("text");
+
+                b.Property<string>("Direction")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("FamilyActivityAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("FamilyActivityEn")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("GoalId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("MasteryConsecutive")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("MasterySessions")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MeasurementType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("PerformanceAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("PerformanceEn")
+                    .HasColumnType("text");
+
+                b.Property<int?>("Priority")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("ResponsibleId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StrategyCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid?>("StrategyId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StrategyNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("StrategyNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<decimal?>("Target")
+                    .HasColumnType("numeric");
+
+                b.Property<string>("UnitAr")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<string>("UnitEn")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CatalogObjectiveId");
+
+                b.HasIndex("GoalId");
+
+                b.HasIndex("StrategyId");
+
+                b.HasIndex("IepId", "CatalogObjectiveId")
+                    .IsUnique();
+
+                b.ToTable("iep_objectives", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepPoint", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AuthorId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Direction")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("GoalId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsStrength")
+                    .HasColumnType("boolean");
+
+                b.Property<bool?>("IsYes")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid?>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Priority")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("Rating")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly?>("ScoredOn")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("SkillItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Target")
+                    .HasColumnType("numeric");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("UnitAr")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<string>("UnitEn")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<decimal?>("Value")
+                    .HasColumnType("numeric");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GoalId");
+
+                b.HasIndex("ObjectiveId");
+
+                b.HasIndex("SkillItemId");
+
+                b.HasIndex("IepId", "SkillItemId")
+                    .IsUnique();
+
+                b.ToTable("iep_points", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("ActivateBy")
+                    .HasColumnType("date");
+
+                b.Property<int>("AgeInMonths")
+                    .HasColumnType("integer");
+
+                b.Property<string>("AgeRangeCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<int?>("AgeRangeEndMonths")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("AgeRangeId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AgeRangeNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("AgeRangeNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<int?>("AgeRangeStartMonths")
+                    .HasColumnType("integer");
+
+                b.Property<string>("BehaviourPlan")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<string>("Consultation")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("DaysWithoutSession")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("EducationalDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("FamilyPriorities")
+                    .HasColumnType("text");
+
+                b.Property<string>("FamilyRole")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<int?>("FollowUpCheckDays")
+                    .HasColumnType("integer");
+
+                b.Property<int>("GraceDays")
+                    .HasColumnType("integer");
+
+                b.PrimitiveCollection<string[]>("GuardianSees")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<bool>("IsAgeRangeChosen")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Length")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<int?>("LengthMonths")
+                    .HasColumnType("integer");
+
+                b.Property<bool>("MasteryConsecutive")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("MasterySessions")
+                    .HasColumnType("integer");
+
+                b.Property<int>("NoticeDays")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("SessionsWithoutImprovement")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("SetUpAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("SetUpBy")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<string[]>("SettingsChangedByHand")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StudentViews")
+                    .HasColumnType("text");
+
+                b.Property<string>("TemplateCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("TemplateId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("TemplateNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("TemplateNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("TransitionPlan")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.HasKey("Id");
+
+                b.HasIndex("AgeRangeId");
+
+                b.HasIndex("EducationalDiagnosisId");
+
+                b.HasIndex("TemplateId");
+
+                b.HasIndex("StudentId", "CreatedAt");
+
+                b.HasIndex(new[] { "StudentId" }, "ux_ieps_one_active")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Active'");
+
+                b.HasIndex(new[] { "StudentId" }, "ux_ieps_one_draft")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Draft'");
+
+                b.ToTable("ieps", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DomainCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DomainId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DomainNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("DomainNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("NeedsAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("NeedsEn")
+                    .HasColumnType("text");
+
+                b.Property<string>("StrengthsAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("StrengthsEn")
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DomainId");
+
+                b.HasIndex("IepId", "DomainId")
+                    .IsUnique();
+
+                b.ToTable("iep_present_levels", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Rooms.Room", b =>
             {
                 b.Property<Guid>("Id")
@@ -265,6 +752,79 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId");
 
                 b.ToTable("rooms", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepGoal", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("Goals")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepHistoryEntry", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepGoal", null)
+                    .WithMany()
+                    .HasForeignKey("GoalId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("Objectives")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepPoint", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepGoal", null)
+                    .WithMany()
+                    .HasForeignKey("GoalId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("Points")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("PresentLevels")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>
+            {
+                b.Navigation("Goals");
+
+                b.Navigation("Objectives");
+
+                b.Navigation("Points");
+
+                b.Navigation("PresentLevels");
             });
 #pragma warning restore 612, 618
     }

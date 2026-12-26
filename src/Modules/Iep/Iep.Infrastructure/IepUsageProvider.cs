@@ -1,0 +1,20 @@
+using BuildingBlocks.Definitions;
+using Iep.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Iep.Infrastructure;
+
+/// <summary>The IEPs that hold an entry of the catalog, or an Education subject, whatever their status: each IEP once, also when
+/// it has the entry in several places.</summary>
+internal sealed class IepUsageProvider(IepDbContext db) : IDefinitionUsageProvider
+{
+    public async Task<IReadOnlyList<UsageCount>> CountAsync(Guid definitionId, string type, CancellationToken ct = default) =>
+    [
+        new("iep.ieps", await db.Ieps.Where(i => i.AgeRangeId == definitionId || i.TemplateId == definitionId).Select(i => i.Id)
+            .Union(db.Goals.Where(g => g.DomainId == definitionId || g.SubjectId == definitionId).Select(g => g.IepId))
+            .Union(db.Points.Where(p => p.SkillItemId == definitionId).Select(p => p.IepId))
+            .Union(db.Objectives.Where(o => o.CatalogObjectiveId == definitionId || o.StrategyId == definitionId).Select(o => o.IepId))
+            .Union(db.PresentLevels.Where(l => l.DomainId == definitionId).Select(l => l.IepId))
+            .CountAsync(ct)),
+    ];
+}

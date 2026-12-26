@@ -130,6 +130,9 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.OwnTextWaiting, "نص خاص بانتظار قراركم", "Own text waits for your decision",
             "اعتُمد هدف كتبه فريق الرعاية بكلماته، وهو بانتظار قراركم بضمّه إلى الدليل.",
             "An objective a care team wrote in its own words was approved and waits for your decision to join the catalog.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepDraftCreated, "مسودة خطة فردية جديدة", "New Draft IEP",
+            "أُنشئت مسودة الخطة التربوية الفردية للطالب {student} من تشخيصه المعتمد. افتحوها لاستكمالها.",
+            "A Draft IEP of {student} was made from the approved diagnosis. Open it to finish it.") { InAppOnly = true },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

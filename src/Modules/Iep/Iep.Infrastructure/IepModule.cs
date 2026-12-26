@@ -1,5 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Definitions;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Iep.Contracts;
 using Iep.Infrastructure.Persistence;
@@ -9,8 +11,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Iep.Infrastructure;
 
-/// <summary>The Iep module's registration, discovered by the host through <see cref="ModuleDiscovery"/>: the Rooms of a
-/// branch and the absences of its teachers and specialists.</summary>
+/// <summary>The Iep module's registration, discovered by the host through <see cref="ModuleDiscovery"/>: the IEPs of the
+/// students, the Rooms of a branch and the absences of its teachers and specialists.</summary>
 internal sealed class IepModule : IModule
 {
     public string Name => "Iep";
@@ -20,7 +22,17 @@ internal sealed class IepModule : IModule
         services.AddModuleDbContext<IepDbContext>(cfg);
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, IepPermissions.All));
         services.AddScoped<IBranchResources, BranchResources>();
-        services.AddModuleCqrs<IepDbContext>(Assembly.Load("Iep.Application"));
+        services.AddScoped<IDefinitionUsageProvider, IepUsageProvider>();
+
+        var application = Assembly.Load("Iep.Application");
+        services.AddModuleCqrs<IepDbContext>(application);
+        services.AddModuleIntegrationEvents<IepDbContext>(application);
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
+                || t.Name.EndsWith("Reads", StringComparison.Ordinal)
+                || t.Name.EndsWith("Writes", StringComparison.Ordinal)), publicOnly: false)
+            .AsSelf()
+            .WithScopedLifetime());
 
         return services;
     }

@@ -1,0 +1,150 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Integration.Tests.Diagnosis;
+
+namespace Integration.Tests.Iep;
+
+/// <summary>
+/// What the tests of the IEPs share. A test starts with <see cref="SectionTestBase.SectionWorldAsync"/>: Salem in Riyadh with
+/// autism on file and a started educational diagnosis. Huda is the Supervisor in Riyadh and Omar the one in Jeddah, Layla is the
+/// Head Supervisor and Mohamed a specialist. The test adds what the catalog links (<see cref="ObjectiveAsync"/>), and then
+/// <see cref="DraftAsync"/> gives Salem a care team, an approved Eligible diagnosis and the Draft IEP that comes of it.
+/// </summary>
+public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory)
+{
+    protected const string IepNotFound = "iep.ieps.not_found";
+    protected const string StudentIepsNotFound = "iep.students.not_found";
+    protected const string DraftCreatedKey = "iep.draft_created";
+
+    private static readonly string[] ProgressOnly = ["Progress"];
+
+    protected static string IepsOf(Guid student) => $"/api/v1/iep/students/{student}/ieps";
+
+    protected static string IepUrl(Guid iep) => $"/api/v1/iep/ieps/{iep}";
+
+    // ---- the catalog, by Layla
+
+    /// <summary>An entry with the names "مدخل CODE" and "Entry CODE".</summary>
+    internal static async Task<Guid> EntryAsync(SectionWorld w, string list, string code, Guid? parentId = null, object? attributes = null, object? links = null) =>
+        Id(await SendAsync(w.Layla, HttpMethod.Post, $"{Catalog}/{list}",
+            new { code, nameAr = $"مدخل {code}", nameEn = $"Entry {code}", parentId, attributes, links }, HttpStatusCode.Created));
+
+    /// <summary>The domain COM, which EYE, WORDS and NAME belong to.</summary>
+    internal static async Task<Guid> DomainAsync(SectionWorld w) =>
+        (await GetAsync(w.Layla, $"{Catalog}/skill-areas/{w.Entries.SkillArea}")).GetProperty("parentId").GetGuid();
+
+    internal static async Task<Guid> GoalAsync(SectionWorld w, string code = "GOAL") => await EntryAsync(w, "goals", code, await DomainAsync(w));
+
+    /// <summary>An objective linked to these skill items, with the wording "في الفصل" / "In class" and "8 من 10" / "8 of 10".</summary>
+    /// <param name="change">Adds to its attributes, or changes them.</param>
+    internal static Task<Guid> ObjectiveAsync(SectionWorld w, string code, Guid goal, Guid[] skillItems, Action<JsonObject>? change = null)
+    {
+        JsonObject attributes = new()
+        {
+            ["condition"] = new JsonObject { ["ar"] = "في الفصل", ["en"] = "In class" },
+            ["criterion"] = new JsonObject { ["ar"] = "8 من 10", ["en"] = "8 of 10" },
+        };
+        change?.Invoke(attributes);
+        return EntryAsync(w, "objectives", code, goal, attributes, new { skillItems });
+    }
+
+    /// <summary>Saves an entry as its edit form does: as it is, but for its attributes, its names or the Age ranges it is linked
+    /// to.</summary>
+    internal static async Task EditEntryAsync(
+        SectionWorld w, string url, Action<JsonObject>? change = null, string? nameEn = null, Guid[]? ageRanges = null)
+    {
+        JsonElement entry = await GetAsync(w.Layla, url);
+        JsonObject attributes = JsonNode.Parse(entry.GetProperty("attributes").GetRawText())!.AsObject();
+        change?.Invoke(attributes);
+        await SendAsync(w.Layla, HttpMethod.Put, url, new
+        {
+            nameAr = Text(entry, "nameAr"),
+            nameEn = nameEn ?? Text(entry, "nameEn"),
+            parentId = entry.GetProperty("parentId").Deserialize<Guid?>(),
+            attributes,
+            links = ageRanges is null ? null : new { ageRanges },
+        }, HttpStatusCode.OK);
+    }
+
+    internal static Task<Guid> AgeRangeAsync(SectionWorld w, string code, int startMonths, int endMonths) =>
+        EntryAsync(w, "age-ranges", code, attributes: new { startMonths, endMonths });
+
+    /// <summary>A template that differs from the standard one in every setting.</summary>
+    internal static async Task<Guid> TemplateAsync(SectionWorld w, string code, params Guid[] ageRanges)
+    {
+        Guid template = await EntryAsync(w, "iep-templates", code, attributes: new
+        {
+            length = "Months", lengthMonths = 6, noticeDays = 10, graceDays = 3,
+            behaviourPlan = "Shown", transitionPlan = "Hidden", familyRole = "Required", consultation = "Shown",
+            sessionsWithoutImprovement = 5, daysWithoutSession = 15, followUpCheckDays = 40,
+            masteryRule = new { sessions = 2, consecutive = false }, guardianSees = ProgressOnly,
+        });
+        if (ageRanges.Length > 0)
+        {
+            await EditEntryAsync(w, $"{Catalog}/iep-templates/{template}", ageRanges: ageRanges);
+        }
+
+        return template;
+    }
+
+    // ---- the diagnosis and the draft that comes of it
+
+    /// <summary>Huda approves what Mohamed signed as Eligible, with every weak point for the IEP: NAME (No) first, then EYE (6 of
+    /// 10) and WORDS (19 of 20). Nothing is delivered yet.</summary>
+    internal static async Task ApproveForIepAsync(SectionWorld w, HttpClient? supervisor = null)
+    {
+        Submitted s = await SubmitAsync(w);
+        await ReadAsync(TryApproveAsync(supervisor ?? w.Huda, w.Diagnosis, Approval(
+            w.World.Catalog.Developmental, [Propose(s.Name, "AddToIep", 1), Propose(s.Eye, "AddToIep", 2), Propose(s.Words, "AddToIep", 3)])));
+    }
+
+    /// <summary>The Draft IEP of Salem as Huda reads it, once <see cref="ApproveForIepAsync"/> is delivered.</summary>
+    internal async Task<JsonElement> DraftAsync(SectionWorld w)
+    {
+        await ApproveForIepAsync(w);
+        await DrainOutboxAsync();
+        return await OnlyIepAsync(w.Huda, w.Student);
+    }
+
+    /// <summary>Huda fills, signs and approves the section of Speech with these ratings, all for the IEP, the first one first.</summary>
+    internal async Task<JsonElement> DraftWithRatingsAsync(SectionWorld w, params (Guid SkillItem, int Rating)[] ratings)
+    {
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech);
+        await ReadAsync(TrySaveAsync(w.Huda, Id(section), [.. ratings.Select(r => Answer(Id(ItemOf(section, r.SkillItem)), rating: r.Rating))]));
+        object[] decisions = [.. ratings.Select((r, i) => Propose(Id(ItemOf(section, r.SkillItem)), "AddToIep", i + 1))];
+        await ReadAsync(TrySignWithAsync(w.Huda, Id(section), decisions));
+        await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, decisions)));
+        await DrainOutboxAsync();
+        return await OnlyIepAsync(w.Huda, w.Student);
+    }
+
+    protected static Task<JsonElement[]> ListIepsAsync(HttpClient client, Guid student) => ListAsync(client, IepsOf(student));
+
+    /// <summary>The one IEP of the student.</summary>
+    protected static async Task<JsonElement> OnlyIepAsync(HttpClient client, Guid student) =>
+        await GetAsync(client, IepUrl(Id(Assert.Single(await ListIepsAsync(client, student)))));
+
+    // ---- reading an IEP
+
+    protected static JsonElement[] Services(JsonElement iep, string kind = "skillServices") => [.. iep.GetProperty(kind).EnumerateArray()];
+
+    protected static JsonElement[] ObjectivesOf(JsonElement iep) =>
+        [.. Services(iep, "academicServices").Concat(Services(iep)).SelectMany(g => g.GetProperty("objectives").EnumerateArray())];
+
+    protected static string[] Points(JsonElement of, string property = "points") => [.. of.GetProperty(property).EnumerateArray().Select(p => Text(p, "nameEn")!)];
+
+    /// <summary>The names of the points without an objective.</summary>
+    protected static string[] Uncovered(JsonElement iep) =>
+        [.. Services(iep, "academicServices").Concat(Services(iep)).SelectMany(g => Points(g, "pointsWithoutObjective"))];
+
+    protected static (string? Ar, string? En) Both(JsonElement text) => (Text(text, "ar"), Text(text, "en"));
+
+    protected static (int Sessions, bool Consecutive) MasteryOf(JsonElement of) =>
+        (of.GetProperty("masteryRule").GetProperty("sessions").GetInt32(), of.GetProperty("masteryRule").GetProperty("consecutive").GetBoolean());
+
+    /// <summary>Moves the clock on to this moment in Riyadh. Whoever signed in before has to sign in again.</summary>
+    protected void MoveToDate(string date, int hour) => Factory.Clock.Advance(
+        new DateTimeOffset(DateTime.Parse(date, CultureInfo.InvariantCulture).AddHours(hour), TimeSpan.FromHours(3)) - Factory.Clock.GetUtcNow());
+}

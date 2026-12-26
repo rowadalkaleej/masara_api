@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Iep.Domain.Absences;
+using Iep.Domain.Ieps;
 using Iep.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,12 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
 
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<TeacherAbsence> TeacherAbsences => Set<TeacherAbsence>();
+    public DbSet<IndividualPlan> Ieps => Set<IndividualPlan>();
+    public DbSet<IepGoal> Goals => Set<IepGoal>();
+    public DbSet<IepPoint> Points => Set<IepPoint>();
+    public DbSet<IepObjective> Objectives => Set<IepObjective>();
+    public DbSet<PresentLevel> PresentLevels => Set<PresentLevel>();
+    public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

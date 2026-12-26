@@ -7,10 +7,16 @@ namespace Diagnosis.Contracts.EducationalDiagnoses;
 /// <see cref="Answer"/> are as on a <see cref="SectionItem"/>. <see cref="ScoredAt"/>: when the section was signed, null
 /// without an answer that is a score. An item not assessed, above the student's age or without an answer is neither
 /// <see cref="IsWeakPoint"/> nor <see cref="IsStrength"/>. <see cref="Decision"/>, <c>AddToIep</c>, <c>Monitor</c> or
-/// <c>NoAction</c>, is the confirmed one; null on an item nothing was to be decided about.</summary>
+/// <c>NoAction</c>, is the confirmed one; null on an item nothing was to be decided about.
+/// <see cref="Checklist"/> is the one it came from, the last added when it is on several; null on an item that came from
+/// none.</summary>
 public sealed record ApprovedItem(
     Guid SkillItemId, string NameAr, string NameEn, string Type, CatalogName SkillArea, UnitName? Unit, decimal? Target, string? Direction, int? Rating,
-    decimal? Value, string? Answer, DateTimeOffset? ScoredAt, bool IsWeakPoint, bool IsStrength, string? Decision, int? Priority);
+    decimal? Value, string? Answer, DateTimeOffset? ScoredAt, bool IsWeakPoint, bool IsStrength, string? Decision, int? Priority,
+    ApprovedChecklist? Checklist);
+
+/// <summary>A checklist in the version the diagnosis used.</summary>
+public sealed record ApprovedChecklist(Guid Id, int VersionNumber);
 
 /// <param name="AuthorId">The user who signed it.</param>
 /// <param name="Items">In the order of the section, with those nothing was decided about.</param>

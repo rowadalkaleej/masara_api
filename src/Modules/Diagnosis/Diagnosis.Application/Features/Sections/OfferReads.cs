@@ -2,6 +2,7 @@ using System.Text.Json;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Contracts.Offer;
+using Diagnosis.Contracts.EducationalDiagnoses;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Sections;
 

@@ -82,7 +82,7 @@ internal sealed class CareTeamReads(
     /// <summary>What each student requires, by code; absent when nothing is.</summary>
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<CatalogName>>> RequiredAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
     {
-        var counting = (await basis.OfAsync(studentIds, ct))
+        var counting = (await basis.GetAsync(studentIds, ct))
             .Select(b => (Student: b.Key, Ids: b.Value.CategoryId is { } category ? [.. b.Value.DiagnosisIds, category] : b.Value.DiagnosisIds))
             .Where(b => b.Ids.Count > 0).ToList();
         IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>> byEntry = await catalog.GetManyAsync([.. counting.SelectMany(c => c.Ids).Distinct()], ct);

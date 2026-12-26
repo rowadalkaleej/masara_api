@@ -102,6 +102,9 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch, in the app only: a medical diagnosis came after the approval.</summary>
     public const string MedicalDiagnosisAdded = "diagnosis.medical_diagnosis_added";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: an approved diagnosis gave the student a Draft IEP.</summary>
+    public const string IepDraftCreated = "iep.draft_created";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -125,7 +128,7 @@ public static class NotificationTemplateKeys
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
-        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool,
+        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -133,7 +136,7 @@ public static class NotificationTemplateKeys
     [
         ConversationMemberAdded, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, ReportUploaded,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
-        EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting,
+        EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it

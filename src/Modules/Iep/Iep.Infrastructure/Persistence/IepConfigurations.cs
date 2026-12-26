@@ -1,0 +1,146 @@
+using BuildingBlocks.Auditing;
+using BuildingBlocks.Definitions;
+using Iep.Domain.Ieps;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Iep.Infrastructure.Persistence;
+
+/// <summary>The student and the diagnosis live in other schemas: referenced by id, checked in code. The ids of catalog entries
+/// are counted by <see cref="IepUsageProvider"/>.</summary>
+internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<IndividualPlan>
+{
+    private const int CatalogValueMaxLength = 30;
+
+    public void Configure(EntityTypeBuilder<IndividualPlan> b)
+    {
+        b.ToTable("ieps");
+        b.HasKey(i => i.Id);
+        b.Property(i => i.Id).ValueGeneratedNever();
+        b.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+        b.Ignore(i => i.AgeRange);
+        b.Ignore(i => i.Template);
+        b.Property(i => i.AgeRangeCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(i => i.AgeRangeNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(i => i.AgeRangeNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(i => i.TemplateCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(i => i.TemplateNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(i => i.TemplateNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(i => i.Length).HasMaxLength(CatalogValueMaxLength);
+        b.Property(i => i.BehaviourPlan).HasMaxLength(CatalogValueMaxLength);
+        b.Property(i => i.TransitionPlan).HasMaxLength(CatalogValueMaxLength);
+        b.Property(i => i.FamilyRole).HasMaxLength(CatalogValueMaxLength);
+        b.Property(i => i.Consultation).HasMaxLength(CatalogValueMaxLength);
+        b.Property(i => i.Version).IsRowVersion().IsNotAudited();
+
+        // One of each per student, also when two are made at the same time.
+        b.HasIndex(i => i.StudentId, "ux_ieps_one_draft").IsUnique().HasFilter("\"Status\" = 'Draft'");
+        b.HasIndex(i => i.StudentId, "ux_ieps_one_active").IsUnique().HasFilter("\"Status\" = 'Active'");
+        b.HasIndex(i => new { i.StudentId, i.CreatedAt });
+        b.HasIndex(i => i.EducationalDiagnosisId);
+        b.HasIndex(i => i.AgeRangeId);
+        b.HasIndex(i => i.TemplateId);
+
+        b.HasMany(i => i.Goals).WithOne().HasForeignKey(g => g.IepId);
+        b.HasMany(i => i.Points).WithOne().HasForeignKey(p => p.IepId);
+        b.HasMany(i => i.Objectives).WithOne().HasForeignKey(o => o.IepId);
+        b.HasMany(i => i.PresentLevels).WithOne().HasForeignKey(l => l.IepId);
+    }
+}
+
+internal sealed class IepGoalConfiguration : IEntityTypeConfiguration<IepGoal>
+{
+    public void Configure(EntityTypeBuilder<IepGoal> b)
+    {
+        b.ToTable("iep_goals");
+        b.HasKey(g => g.Id);
+        b.Property(g => g.Id).ValueGeneratedNever();
+        b.Ignore(g => g.Domain);
+        b.Ignore(g => g.Subject);
+        b.Property(g => g.DomainCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(g => g.DomainNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(g => g.DomainNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(g => g.SubjectCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(g => g.SubjectNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(g => g.SubjectNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+
+        // One goal for a domain, or for a domain and a subject.
+        b.HasIndex(g => new { g.IepId, g.DomainId, g.SubjectId }).IsUnique().AreNullsDistinct(false);
+        b.HasIndex(g => g.DomainId);
+        b.HasIndex(g => g.SubjectId);
+    }
+}
+
+internal sealed class IepPointConfiguration : IEntityTypeConfiguration<IepPoint>
+{
+    public void Configure(EntityTypeBuilder<IepPoint> b)
+    {
+        b.ToTable("iep_points");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Id).ValueGeneratedNever();
+        b.Property(p => p.NameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(p => p.NameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(p => p.Type).HasConversion<string>().HasMaxLength(20);
+        b.Property(p => p.UnitAr).HasMaxLength(50);
+        b.Property(p => p.UnitEn).HasMaxLength(50);
+        b.Property(p => p.Direction).HasMaxLength(20);
+        b.HasOne<IepGoal>().WithMany().HasForeignKey(p => p.GoalId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<IepObjective>().WithMany().HasForeignKey(p => p.ObjectiveId).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(p => new { p.IepId, p.SkillItemId }).IsUnique();
+        b.HasIndex(p => p.SkillItemId);
+    }
+}
+
+internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepObjective>
+{
+    public void Configure(EntityTypeBuilder<IepObjective> b)
+    {
+        b.ToTable("iep_objectives");
+        b.HasKey(o => o.Id);
+        b.Property(o => o.Id).ValueGeneratedNever();
+        b.Ignore(o => o.Strategy);
+        b.Property(o => o.MeasurementType).HasConversion<string>().HasMaxLength(20);
+        b.Property(o => o.UnitAr).HasMaxLength(50);
+        b.Property(o => o.UnitEn).HasMaxLength(50);
+        b.Property(o => o.Direction).HasMaxLength(20);
+        b.Property(o => o.StrategyCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(o => o.StrategyNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(o => o.StrategyNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.HasOne<IepGoal>().WithMany().HasForeignKey(o => o.GoalId).OnDelete(DeleteBehavior.NoAction);
+
+        // An objective is on an IEP once.
+        b.HasIndex(o => new { o.IepId, o.CatalogObjectiveId }).IsUnique();
+        b.HasIndex(o => o.CatalogObjectiveId);
+        b.HasIndex(o => o.StrategyId);
+    }
+}
+
+internal sealed class PresentLevelConfiguration : IEntityTypeConfiguration<PresentLevel>
+{
+    public void Configure(EntityTypeBuilder<PresentLevel> b)
+    {
+        b.ToTable("iep_present_levels");
+        b.HasKey(l => l.Id);
+        b.Property(l => l.Id).ValueGeneratedNever();
+        b.Ignore(l => l.Domain);
+        b.Property(l => l.DomainCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(l => l.DomainNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(l => l.DomainNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.HasIndex(l => new { l.IepId, l.DomainId }).IsUnique();
+        b.HasIndex(l => l.DomainId);
+    }
+}
+
+internal sealed class IepHistoryEntryConfiguration : IEntityTypeConfiguration<IepHistoryEntry>
+{
+    public void Configure(EntityTypeBuilder<IepHistoryEntry> b)
+    {
+        b.ToTable("iep_history");
+        b.HasKey(h => h.Id);
+        b.Property(h => h.Id).ValueGeneratedNever();
+        b.Property(h => h.Kind).HasConversion<string>().HasMaxLength(40);
+        b.Property(h => h.Changes).HasColumnType("jsonb");
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(h => h.IepId);
+        b.HasIndex(h => new { h.IepId, h.DoneAt });
+    }
+}

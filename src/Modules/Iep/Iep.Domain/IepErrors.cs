@@ -4,6 +4,8 @@ namespace Iep.Domain;
 
 internal static class IepErrors
 {
+    public static readonly Error StudentNotFound = Error.NotFound("iep.students.not_found", "The student was not found.");
+    public static readonly Error IepNotFound = Error.NotFound("iep.ieps.not_found", "The IEP was not found.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");

@@ -39,7 +39,12 @@ internal sealed class ApprovedDiagnosisDirectory(DiagnosisDbContext db) : IAppro
                 .. s.CurrentItems.Select(i => new ApprovedItem(
                     i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), SectionReads.SkillAreaOf(i), SectionReads.UnitOf(i), i.Target, i.Direction?.ToString(),
                     i.Rating, i.Value, i.YesNo?.ToString(), i.ToSkillItem().Answer.Percentage is null ? null : s.SignedAt,
-                    weakPoints.Contains(i.SkillItemId), strengths.Contains(i.SkillItemId), i.Decision?.Decision.ToString(), i.Decision?.Priority)),
+                    weakPoints.Contains(i.SkillItemId), strengths.Contains(i.SkillItemId), i.Decision?.Decision.ToString(), i.Decision?.Priority,
+                    ChecklistOf(i, s))),
             ]);
     }
+
+    private static ApprovedChecklist? ChecklistOf(SectionSkillItem item, DiagnosisSection section) =>
+        item.Place?.ChecklistId is not Guid checklist ? null
+            : new ApprovedChecklist(checklist, section.Checklists.Single(c => c.ChecklistId == checklist).VersionNumber);
 }

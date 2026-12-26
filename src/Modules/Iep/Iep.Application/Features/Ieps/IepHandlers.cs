@@ -1,0 +1,61 @@
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
+using Iep.Contracts.Ieps;
+using Iep.Domain;
+using Iep.Domain.Ieps;
+using Iep.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+
+namespace Iep.Application.Features.Ieps;
+
+internal sealed class ListStudentIepsHandler(IepDbContext db, IepAccess access) : IQueryHandler<ListStudentIepsQuery, IReadOnlyList<IepSummary>>
+{
+    public async Task<Result<IReadOnlyList<IepSummary>>> HandleAsync(ListStudentIepsQuery query, CancellationToken ct = default)
+    {
+        if ((await access.ToStudentAsync(query.StudentId, ct)).Right == IepRight.None)
+        {
+            return IepErrors.StudentNotFound;
+        }
+
+        List<IndividualPlan> ieps = await db.Ieps.AsNoTracking().Where(i => i.StudentId == query.StudentId)
+            .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).ToListAsync(ct);
+        return ieps.ConvertAll(IepReads.SummaryOf);
+    }
+}
+
+internal sealed class GetIepHandler(IepAccess access, IepReads ieps) : IQueryHandler<GetIepQuery, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(GetIepQuery query, CancellationToken ct = default) =>
+        await access.ToIepAsync(query.Id, ct) is { Right: not IepRight.None } may ? await ieps.ItemAsync(query.Id, may, ct) : IepErrors.IepNotFound;
+}
+
+internal sealed class GetIepHistoryHandler(IepDbContext db, IepAccess access, IepReads ieps) : IQueryHandler<GetIepHistoryQuery, PageResponse<IepHistoryItem>>
+{
+    public async Task<Result<PageResponse<IepHistoryItem>>> HandleAsync(GetIepHistoryQuery query, CancellationToken ct = default)
+    {
+        if ((await access.ToIepAsync(query.Id, ct)).Right == IepRight.None)
+        {
+            return IepErrors.IepNotFound;
+        }
+
+        (int page, int size) = PageResponse<IepHistoryItem>.Normalize(query.Page, query.PageSize);
+        IQueryable<IepHistoryEntry> history = db.History.AsNoTracking().Where(h => h.IepId == query.Id);
+        int total = await history.CountAsync(ct);
+        if (!PageWindow.TrySkip(page, size, out int skip))
+        {
+            return PageResponse<IepHistoryItem>.Empty(page, size, total);
+        }
+
+        List<IepHistoryEntry> entries = await history.OrderByDescending(h => h.DoneAt).ThenByDescending(h => h.Id).Skip(skip).Take(size).ToListAsync(ct);
+        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(entries.Select(h => h.DoneBy), ct);
+        return new PageResponse<IepHistoryItem>(
+        [
+            .. entries.Select(h => new IepHistoryItem(
+                h.Id, h.Kind.ToString(), people[h.DoneBy], h.DoneAt,
+                [.. h.ReadChanges().Select(c => new IepHistoryChange(c.Field, ValueOf(c.Before), ValueOf(c.After)))])),
+        ], page, size, total);
+    }
+
+    private static IepHistoryValue? ValueOf(IepValue? value) => value is null ? null : new IepHistoryValue(value.Value, value.Ar, value.En);
+}
