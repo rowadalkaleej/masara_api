@@ -68,7 +68,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
     [
         "BranchId", "ScopeId",
         "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "SessionId", "FamilyId", "AccessStamp",
-        "StudentId", "NationalityId", "EducationLevelId",
+        "StudentId", "FromStudentId", "ToStudentId", "NationalityId", "EducationLevelId",
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",
         "IepId",
         "event_id",

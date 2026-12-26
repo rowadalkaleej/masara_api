@@ -28,7 +28,8 @@ internal sealed class ListMyConversationsHandler(IStudentDirectory students, Con
 {
     public async Task<Result<PageResponse<ConversationItem>>> HandleAsync(ListMyConversationsQuery query, CancellationToken ct = default) =>
         await reads.PageAsync(
-            ParticipantSources.Guardians, await students.GetChildrenAsync(currentUser.UserId ?? Guid.Empty, ct), overdueInBranch: null, query.Page, query.PageSize, ct);
+            new ParticipantPeople(ParticipantSources.Guardians, UserId: null), await students.GetStudentsWithAccessAsync(currentUser.UserId ?? Guid.Empty, ct),
+            overdueInBranch: null, withHidden: false, query.Page, query.PageSize, ct);
 }
 
 internal sealed class GetBranchInboxHandler(
@@ -44,8 +45,9 @@ internal sealed class GetBranchInboxHandler(
             : null;
         return source is not null
             ? await reads.PageAsync(
-                source, await students.GetIdsInBranchAsync(query.BranchId, ct),
-                overdueInBranch: source == ParticipantSources.BranchReaders ? null : query.BranchId, query.Page, query.PageSize, ct)
+                new ParticipantPeople(source, UserId: null), await students.GetIdsInBranchAsync(query.BranchId, ct),
+                overdueInBranch: source == ParticipantSources.BranchReaders ? null : query.BranchId,
+                withHidden: source == ParticipantSources.Supervisors && await supervisors.IsHeadSupervisorAsync(ct), query.Page, query.PageSize, ct)
             : ScopeErrors.NotFound;
     }
 }
@@ -61,23 +63,33 @@ internal sealed class WriteMessageValidator : AbstractValidator<WriteMessageComm
 }
 
 internal sealed class WriteMessageHandler(
-    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, MessageReads reads, BranchInboxWrites inbox)
+    ConversationsDbContext db, ConversationAccess access, AttachmentWrites attachments, ConversationWrites writes, MessageReads reads,
+    BranchInboxWrites inbox)
     : ICommandHandler<WriteMessageCommand, ConversationMessageItem>
 {
     public async Task<Result<ConversationMessageItem>> HandleAsync(WriteMessageCommand command, CancellationToken ct = default)
     {
-        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
+        Result<(Conversation, Participant)> writer = await WriterAsync(await access.FindToChangeAsync(command.ConversationId, ct), ct);
+        if (writer.IsFailure)
         {
-            return ConversationsErrors.ConversationNotFound;
+            return writer.Error;
         }
 
-        Result allowed = await access.MayWriteAsync(conversation, caller, ct);
-        if (allowed.IsFailure)
+        // Before the lock: storing a film takes a while.
+        Result<AttachmentFile[]> stored = await attachments.StoreAsync(command.Files, ct);
+        if (stored.IsFailure)
         {
-            return allowed.Error;
+            return stored.Error;
         }
 
-        Result<Message> written = await writes.WriteInOpenAsync(conversation, caller, command.Text, command.Files, ct);
+        writer = await WriterAsync(await access.OpenFoundAsync(command.ConversationId, ct), ct);
+        if (writer.IsFailure)
+        {
+            return writer.Error;
+        }
+
+        (Conversation conversation, Participant caller) = writer.Value;
+        Result<Message> written = writes.Write(conversation, caller, command.Text, stored.Value!);
         if (written.IsFailure)
         {
             return written.Error;
@@ -87,4 +99,7 @@ internal sealed class WriteMessageHandler(
         await db.SaveChangesAsync(ct);
         return await reads.OneAsync(written.Value!.Id, caller, ct);
     }
+
+    private async Task<Result<(Conversation, Participant)>> WriterAsync(Result<(Conversation Conversation, Participant Caller)> found, CancellationToken ct) =>
+        found.IsSuccess && await access.MayWriteAsync(found.Value.Conversation, found.Value.Caller, ct) is { IsFailure: true } refused ? refused.Error : found;
 }

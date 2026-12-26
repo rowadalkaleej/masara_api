@@ -59,8 +59,8 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
         }
     }
 
-    /// <summary>Tells everyone who sees the user's presence. For each student and each source that sees it, one conversation
-    /// stands for all: who the people of a source are depends on the student, not on the conversation.</summary>
+    /// <summary>Tells everyone who sees the user's presence. For each student and each group or added person
+    /// that sees it, one conversation stands for all: who they are depends on the student, not on the conversation.</summary>
     private async Task TellAsync(Guid userId, CancellationToken ct)
     {
         List<SeenIn> seenIn = [];
@@ -70,19 +70,19 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
             if (studentIds.Length > 0)
             {
                 seenIn.AddRange(await db.Conversations.AsNoTracking()
-                    .Where(c => studentIds.Contains(c.StudentId)
-                        && c.Participants.Any(p => p.Source == source.Key && p.Visibility.HasFlag(ParticipantVisibility.PresenceIsSeen)))
-                    .SelectMany(c => c.Participants.Where(p => p.Visibility.HasFlag(ParticipantVisibility.SeesPresence)),
-                        (c, p) => new { c.Id, c.StudentId, c.LastMessageAt, p.Source })
-                    .GroupBy(c => new { c.StudentId, c.Source })
-                    .Select(g => new SeenIn(g.OrderByDescending(c => c.LastMessageAt).First().Id, g.Key.StudentId, g.Key.Source))
+                    .Where(c => c.HiddenAt == null && studentIds.Contains(c.StudentId)
+                        && c.Participants.Any(p => p.Source == source.Key && p.RemovedAt == null && p.Visibility.HasFlag(ParticipantVisibility.PresenceIsSeen)))
+                    .SelectMany(c => c.Participants.Where(p => p.RemovedAt == null && p.Visibility.HasFlag(ParticipantVisibility.SeesPresence)),
+                        (c, p) => new { c.Id, c.StudentId, c.LastMessageAt, p.Source, p.UserId })
+                    .GroupBy(c => new { c.StudentId, c.Source, c.UserId })
+                    .Select(g => new SeenIn(g.OrderByDescending(c => c.LastMessageAt).First().Id, g.Key.StudentId, g.Key.Source, g.Key.UserId))
                     .ToListAsync(ct));
             }
         }
 
         foreach (IGrouping<Guid, SeenIn> about in seenIn.GroupBy(c => c.StudentId))
         {
-            await live.TellAsync(about.Key, about.Select(c => c.Reader).Distinct(),
+            await live.TellAsync(about.Key, about.Select(c => new ParticipantPeople(c.Source, c.UserId)).Distinct(),
                 new PresenceChange(userId, [.. about.Select(c => c.ConversationId).Distinct()]), ct);
         }
     }
@@ -108,5 +108,5 @@ internal sealed class PresenceWrites(ConversationsDbContext db, ILiveConnections
         }
     }
 
-    private sealed record SeenIn(Guid ConversationId, Guid StudentId, string Reader);
+    private sealed record SeenIn(Guid ConversationId, Guid StudentId, string Source, Guid? UserId);
 }

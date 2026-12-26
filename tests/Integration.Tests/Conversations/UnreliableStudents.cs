@@ -21,6 +21,12 @@ internal sealed class UnreliableStudents(IStudentDirectory real, StudentsTrouble
         return await real.GetChildrenAsync(guardianUserId, ct);
     }
 
+    public async Task<IReadOnlySet<Guid>> GetStudentsWithAccessAsync(Guid guardianUserId, CancellationToken ct = default)
+    {
+        await trouble.WhenAskedAbout(guardianUserId);
+        return await real.GetStudentsWithAccessAsync(guardianUserId, ct);
+    }
+
     public async Task<IReadOnlySet<Guid>> GetGuardiansAmongAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. userIds];
@@ -34,7 +40,11 @@ internal sealed class UnreliableStudents(IStudentDirectory real, StudentsTrouble
 
     public Task<IReadOnlyList<StudentSummary>> GetAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default) => real.GetAsync(studentIds, ct);
 
-    public Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default) => real.GetGuardianUsersAsync(studentId, ct);
+    public async Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default)
+    {
+        await trouble.WhenAskedWhoSees(studentId);
+        return await real.GetGuardianUsersAsync(studentId, ct);
+    }
 
     public async Task<IReadOnlyList<Guid>> GetGuardiansSeeingAsync(Guid studentId, CancellationToken ct = default)
     {

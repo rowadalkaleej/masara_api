@@ -56,6 +56,8 @@ internal sealed class ConversationWorld : IDisposable
 
     public Guid OmarId { get; private set; }
 
+    public Guid CareTeamMemberId { get; private set; }
+
     public static async Task<ConversationWorld> CreateAsync(ApiFactory factory, Guid riyadh, Guid jeddah)
     {
         ConversationWorld w = new(factory, riyadh, jeddah);
@@ -75,8 +77,8 @@ internal sealed class ConversationWorld : IDisposable
         await w.AddStaffAsync("reem", Supervisor, jeddah);
         await w.AddStaffAsync("layla", HeadSupervisor);
         await w.AddStaffAsync("nora", AcademicCoordinator, riyadh);
-        // Care teams are not built yet: a teacher of the student's branch stands in for the care team member.
-        await w.AddStaffAsync("care-team-member", "teacher", riyadh);
+        // Works with the student, and is on the care team in the tests that put them there (JoinCareTeamAsync).
+        w.CareTeamMemberId = await w.AddStaffAsync("care-team-member", "teacher", riyadh);
         return w;
     }
 
@@ -105,6 +107,13 @@ internal sealed class ConversationWorld : IDisposable
     public Task<HttpClient> NoraAsync() => StaffAsync("nora");
 
     public Task<HttpClient> CareTeamMemberAsync() => StaffAsync("care-team-member");
+
+    /// <summary>The Head Supervisor puts them on the student's care team.</summary>
+    public async Task JoinCareTeamAsync(Guid student, Guid userId) =>
+        await SchoolWorld.SendAsync(await LaylaAsync(), HttpMethod.Post, $"/api/v1/diagnosis/students/{student}/care-team", new { userId }, HttpStatusCode.Created);
+
+    public async Task LeaveCareTeamAsync(Guid student, Guid userId) =>
+        await SchoolWorld.SendAsync(await LaylaAsync(), HttpMethod.Post, $"/api/v1/diagnosis/students/{student}/care-team/{userId}/remove", null, HttpStatusCode.OK);
 
     /// <summary>The Branch Manager of Riyadh.</summary>
     public Task<HttpClient> SaraAsync() =>

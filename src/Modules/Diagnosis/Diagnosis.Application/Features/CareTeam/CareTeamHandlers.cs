@@ -103,7 +103,8 @@ internal sealed class AddCareTeamMemberHandler(
 }
 
 /// <summary>Ends the membership. The row stays, with who removed them and when. The sections they were to fill keep their name
-/// and wait for somebody else; the Supervisors are told when there are any.</summary>
+/// and wait for somebody else; the Supervisors are told when there are any. The conversations they were added to end for
+/// them too.</summary>
 internal sealed class RemoveCareTeamMemberHandler(
     DiagnosisDbContext db, DiagnosisAccess access, CareTeamReads reads, CareTeamWrites writes, TimeProvider clock)
     : ICommandHandler<RemoveCareTeamMemberCommand, CareTeamPage>
@@ -131,6 +132,7 @@ internal sealed class RemoveCareTeamMemberHandler(
 
         DateTimeOffset now = clock.GetUtcNow();
         member.Remove(access.UserId, now);
+        db.Outbox().Enqueue(new CareTeamMemberLeft(Guid.CreateVersion7(), now, command.StudentId, command.UserId, access.UserId));
         if (await db.OpenEducationalDiagnoses.Where(d => d.StudentId == command.StudentId)
             .AnyAsync(d => db.Sections.Any(s => s.EducationalDiagnosisId == d.Id && s.AssigneeId == command.UserId && s.State != SectionState.Signed), ct))
         {

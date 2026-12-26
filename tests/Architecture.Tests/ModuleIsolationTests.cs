@@ -78,7 +78,7 @@ public class ModuleIsolationTests
     }
 
     /// <summary>The conversation core (participants, messages, notifications) knows nothing of the kinds, the branch
-    /// inbox and the status rule built on it.</summary>
+    /// inbox, the status rule and the care team built on it.</summary>
     [Theory]
     [InlineData("Conversations.Domain")]
     [InlineData("Conversations.Application")]
@@ -88,7 +88,7 @@ public class ModuleIsolationTests
         PredicateList core = Types.InAssembly(assembly).That().ResideInNamespace($"{layer}.Core");
         Assert.NotEmpty(core.GetTypes());
 
-        ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox").GetResult());
+        ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox", "Diagnosis.Contracts").GetResult());
     }
 
     /// <summary>The audit of a conversation is append-only: once made, an entry offers nothing but its values.</summary>

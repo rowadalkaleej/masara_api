@@ -10,17 +10,21 @@ namespace Conversations.Application.BranchInbox;
 
 /// <summary>Changes what the branch inbox knows of a conversation, and tells the live connections when that changes its
 /// status. The handler saves.</summary>
-internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationWrites writes, LiveWrites live)
+internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationAccess access, LiveWrites live)
 {
-    /// <summary>A change without a message. It comes after a message that is being written now.</summary>
+    /// <summary>A change that nobody asked for, by the conversation as it is now: it comes after a message that is being written.
+    /// Does nothing to a hidden conversation, which changes no more.</summary>
     public async Task ChangeAsync(Conversation conversation, Action<InboxEntry> change, CancellationToken ct)
     {
-        await writes.LockAsync(conversation, ct);
+        await access.LockAsync(conversation.Id, ct);
         await db.Entry(conversation).ReloadAsync(ct);
-        await ChangeLockedAsync(conversation, change, ct);
+        if (!conversation.IsHidden)
+        {
+            await ChangeLockedAsync(conversation, change, ct);
+        }
     }
 
-    /// <summary>For a command that has locked the conversation: the entry is read here, as the last change left it.</summary>
+    /// <summary>For a command that has opened the conversation: the entry is read here, as the last change left it.</summary>
     public async Task ChangeLockedAsync(Conversation conversation, Action<InboxEntry> change, CancellationToken ct)
     {
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
