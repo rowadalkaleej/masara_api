@@ -61,12 +61,23 @@ internal sealed class ConsentOnFileConfiguration : IEntityTypeConfiguration<Cons
     public void Configure(EntityTypeBuilder<ConsentOnFile> b)
     {
         b.ToTable("consents_on_file");
-        b.HasKey(c => c.EducationalDiagnosisId);
-        b.Property(c => c.EducationalDiagnosisId).ValueGeneratedNever();
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Id).ValueGeneratedNever();
         b.Property(c => c.FileName).HasMaxLength(ConsentOnFile.FileNameMaxLength);
         b.Property(c => c.ContentType).HasMaxLength(100);
         b.Property(c => c.StorageKey).HasMaxLength(300);
-        b.Property(c => c.Version).IsRowVersion();
-        b.HasOne<EducationalDiagnosis>().WithOne().HasForeignKey<ConsentOnFile>(c => c.EducationalDiagnosisId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<EducationalDiagnosis>().WithMany().HasForeignKey(c => c.EducationalDiagnosisId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(c => c.EducationalDiagnosisId).IsUnique().HasFilter("\"ReplacedAt\" IS NULL").HasDatabaseName("IX_consents_on_file_one_current");
+    }
+}
+
+internal sealed class ConsentOpeningConfiguration : IEntityTypeConfiguration<ConsentOpening>
+{
+    public void Configure(EntityTypeBuilder<ConsentOpening> b)
+    {
+        b.ToTable("consent_openings");
+        b.HasKey(o => o.Id);
+        b.Property(o => o.Id).ValueGeneratedNever();
+        b.HasOne<ConsentOnFile>().WithMany().HasForeignKey(o => o.ConsentId).OnDelete(DeleteBehavior.Restrict);
     }
 }

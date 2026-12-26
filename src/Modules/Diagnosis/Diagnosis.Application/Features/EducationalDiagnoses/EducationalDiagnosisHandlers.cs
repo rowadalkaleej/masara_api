@@ -5,6 +5,7 @@ using BuildingBlocks.Outbox;
 using Diagnosis.Application.Features.Sections;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Infrastructure.Persistence;
@@ -73,21 +74,29 @@ internal sealed class EducationalDiagnosisReads(
     public async Task<EducationalDiagnosisItem> ItemAsync(FoundDiagnosis found, CancellationToken ct)
     {
         EducationalDiagnosis d = found.Diagnosis;
-        ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == d.Id, ct);
+        bool supervises = found.May == StudentAccess.Change;
+        List<ConsentOnFile> consents = await db.Consents.AsNoTracking()
+            .Where(c => c.EducationalDiagnosisId == d.Id && (supervises || c.ReplacedAt == null))
+            .OrderByDescending(c => c.RecordedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
+        ConsentOnFile? consent = consents.SingleOrDefault(c => c.ReplacedAt is null);
         DiagnosisStudent student = (await people.StudentsAsync([d.StudentId], ct))[d.StudentId];
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, d.ApprovedBy, consent?.RecordedBy], ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
+            [d.StartedBy, d.TellGuardianBy, d.CancelledBy, d.ApprovedBy, .. consents.Select(c => (Guid?)c.RecordedBy)], ct);
         return new EducationalDiagnosisItem(
             d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, d.PreviousDiagnosisId, actors[d.StartedBy], d.StartedAt,
-            consent is null ? null : new ConsentOnFileItem(
-                consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
+            consent is null ? null : ConsentOf(consent, actors),
+            supervises ? [.. consents.Where(c => c.ReplacedAt is not null).Select(c => new EarlierConsentItem(ConsentOf(c, actors), c.ReplacedAt!.Value))] : null,
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
             d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
             d.WeakPointLine, d.WeakPointLineOverride is not null,
-            await sections.SummariesAsync(d, found.May, ct), found.May == StudentAccess.Change && d.IsOpen,
-            found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors),
-            found.May == StudentAccess.Change && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null,
-            (await db.HiddenAsync([d.Id], ct)).Count > 0, CanHide: found.May == StudentAccess.Change, d.Version);
+            await sections.SummariesAsync(d, found.May, ct), supervises && d.IsOpen,
+            supervises && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors),
+            supervises && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null,
+            (await db.HiddenAsync([d.Id], ct)).Count > 0, CanHide: supervises, d.Version);
     }
+
+    private static ConsentOnFileItem ConsentOf(ConsentOnFile c, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
+        new(c.Id, c.ConsentDate, c.FileName, c.ContentType, c.SizeBytes, actors[c.RecordedBy], c.RecordedAt);
 
     private static DiagnosisResult? ResultOf(EducationalDiagnosis d, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
         d.Category is not { } category ? null : new DiagnosisResult(
@@ -131,7 +140,7 @@ internal sealed class SaveConsentValidator : AbstractValidator<SaveConsentComman
 }
 
 /// <summary>The type is read from the content, never from the file name, and the file is kept through
-/// <see cref="IFileStorage"/> like every other upload.</summary>
+/// <see cref="IFileStorage"/> like every other upload. The consent there is stays as history.</summary>
 internal sealed class SaveConsentHandler(
     DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, IFileStorage files, TimeProvider clock)
     : ICommandHandler<SaveConsentCommand, EducationalDiagnosisItem>
@@ -158,35 +167,65 @@ internal sealed class SaveConsentHandler(
 
         // The consent is a row of its own, but the client holds the version of the diagnosis.
         await db.RenewVersionAsync(diagnosis, ct);
-        ConsentOnFile? consent = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == diagnosis.Id, ct);
-        if (consent is null)
-        {
-            consent = ConsentOnFile.For(diagnosis.Id);
-            db.Consents.Add(consent);
-        }
 
+        // Saved first, because a diagnosis has one current consent at a time.
+        DateTimeOffset now = clock.GetUtcNow();
+        ConsentOnFile? current = await db.Consents.SingleOrDefaultAsync(c => c.EducationalDiagnosisId == diagnosis.Id && c.ReplacedAt == null, ct);
+        current?.Replace(now);
+        await db.SaveChangesAsync(ct);
         string name = Uploads.NameOf(command.FileName, "consent", ConsentOnFile.FileNameMaxLength);
-        await db.SaveWithFileAsync(files, command.Content, contentType, key => consent.Record(
-            command.ConsentDate!.Value, name, contentType, command.Content.LongLength, key, access.UserId, clock.GetUtcNow()), ct);
+        await db.SaveWithFileAsync(files, command.Content, contentType, key => db.Consents.Add(ConsentOnFile.Record(
+            diagnosis.Id, command.ConsentDate!.Value, name, contentType, command.Content.LongLength, key, access.UserId, now)), ct);
         return await reads.ItemAsync(diagnosis, ct);
     }
 }
 
-internal sealed class GetConsentFileHandler(DiagnosisDbContext db, EducationalDiagnosisReads reads, IFileStorage files)
-    : IQueryHandler<GetConsentFileQuery, ConsentFile>
+/// <summary>Serves the file and logs who opened it, the log first, as for a medical file. Every reader opens the consent the
+/// diagnosis has now; for anyone but the student's Supervisors there is no earlier one.</summary>
+internal sealed class OpenConsentFileHandler(
+    DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, IFileStorage files, TimeProvider clock)
+    : ICommandHandler<OpenConsentFileCommand, ConsentFile>
 {
-    public async Task<Result<ConsentFile>> HandleAsync(GetConsentFileQuery query, CancellationToken ct = default)
+    public async Task<Result<ConsentFile>> HandleAsync(OpenConsentFileCommand command, CancellationToken ct = default)
     {
-        Result<FoundDiagnosis> found = await reads.FindAsync(query.Id, ct);
+        Result<FoundDiagnosis> found = await reads.FindAsync(command.Id, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        ConsentOnFile? consent = await db.Consents.AsNoTracking().SingleOrDefaultAsync(c => c.EducationalDiagnosisId == query.Id, ct);
-        return consent is not null && await files.OpenReadAsync(consent.StorageKey, ct) is { } stored
-            ? new ConsentFile(stored.Content, consent.ContentType, consent.FileName)
-            : DiagnosisErrors.ConsentNotFound;
+        bool supervises = found.Value!.May == StudentAccess.Change;
+        ConsentOnFile? consent = await db.Consents.AsNoTracking().SingleOrDefaultAsync(
+            c => c.Id == command.ConsentId && c.EducationalDiagnosisId == command.Id && (supervises || c.ReplacedAt == null), ct);
+        return consent is not null
+            && await db.OpenLoggedAsync(files, ConsentOpening.Of(consent.Id, access.UserId, clock.GetUtcNow()), consent.StorageKey, ct) is { } content
+                ? new ConsentFile(content, consent.ContentType, consent.FileName)
+                : DiagnosisErrors.ConsentNotFound;
+    }
+}
+
+/// <summary>For any reader but the student's Supervisors, also who may open the file, there is no such log.</summary>
+internal sealed class ListConsentOpeningsHandler(DiagnosisDbContext db, EducationalDiagnosisReads reads, PeopleReads people)
+    : IQueryHandler<ListConsentOpeningsQuery, IReadOnlyList<MedicalFileOpeningItem>>
+{
+    public async Task<Result<IReadOnlyList<MedicalFileOpeningItem>>> HandleAsync(ListConsentOpeningsQuery query, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await reads.FindAsSupervisorAsync(query.Id, DiagnosisErrors.ConsentNotFound, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        if (!await db.Consents.AnyAsync(c => c.Id == query.ConsentId && c.EducationalDiagnosisId == query.Id, ct))
+        {
+            return DiagnosisErrors.ConsentNotFound;
+        }
+
+        var openings = await db.ConsentOpenings.AsNoTracking().Where(o => o.ConsentId == query.ConsentId)
+            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id)
+            .Select(o => new { o.OpenedBy, o.OpenedAt }).ToListAsync(ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(openings.Select(o => (Guid?)o.OpenedBy), ct);
+        return openings.ConvertAll(o => new MedicalFileOpeningItem(actors[o.OpenedBy], o.OpenedAt));
     }
 }
 

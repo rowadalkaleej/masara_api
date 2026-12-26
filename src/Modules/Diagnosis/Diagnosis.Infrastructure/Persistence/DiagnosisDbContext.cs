@@ -25,6 +25,8 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
 
     public DbSet<ConsentOnFile> Consents => Set<ConsentOnFile>();
 
+    public DbSet<ConsentOpening> ConsentOpenings => Set<ConsentOpening>();
+
     public DbSet<ReviewReminder> ReviewReminders => Set<ReviewReminder>();
 
     public DbSet<ReDiagnosisDueDate> ReDiagnosisDueDates => Set<ReDiagnosisDueDate>();

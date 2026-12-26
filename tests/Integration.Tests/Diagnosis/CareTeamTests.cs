@@ -255,7 +255,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     {
         using DiagnosisWorld w = await WorldAsync();
         (Guid referral, Guid diagnosis) = await StartWithReferralAsync(w.Huda, w.Student);
-        Assert.Equal(HttpStatusCode.OK, (await TryConsentAsync(w.Huda, diagnosis)).StatusCode);
+        Guid consent = Id((await ReadAsync(TryConsentAsync(w.Huda, diagnosis))).GetProperty("consent"));
         using HttpClient mohamed = await MohamedAsync();
         using HttpClient teacher = await StaffAsync(w.Ahmed, "teacher", Teacher, Riyadh);
         using HttpClient sara = await SaraAsync();
@@ -285,7 +285,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
 
             string url = $"{Diagnosis}/educational-diagnoses/{diagnosis}";
             Assert.False((await GetAsync(reader, url)).GetProperty("canEdit").GetBoolean());
-            Assert.Equal(Pdf, await (await reader.GetAsync(TestApi.Url($"{url}/consent/file"))).Content.ReadAsByteArrayAsync());
+            Assert.Equal(Pdf, await (await reader.GetAsync(TestApi.Url($"{url}/consents/{consent}/file"))).Content.ReadAsByteArrayAsync());
             const string supervisorOnly = "diagnosis.educational_diagnoses.supervisor_only";
             await AssertRefusedAsync(HttpStatusCode.Forbidden, supervisorOnly,
                 SendVersionedAsync(reader, HttpMethod.Put, $"{url}/tell-guardian", new { tellGuardian = false }, null));
@@ -519,7 +519,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         {
             (RecordsOf(student), NoStudent), (EducationalOf(student), NoStudent), ($"{Diagnosis}/referrals/{referral}", "diagnosis.referrals.not_found"),
             ($"{Diagnosis}/educational-diagnoses/{diagnosis}", "diagnosis.educational_diagnoses.not_found"),
-            ($"{Diagnosis}/educational-diagnoses/{diagnosis}/consent/file", "diagnosis.educational_diagnoses.not_found"),
+            ($"{Diagnosis}/educational-diagnoses/{diagnosis}/consents/{Guid.CreateVersion7()}/file", "diagnosis.educational_diagnoses.not_found"),
         })
         {
             await AssertRefusedAsync(HttpStatusCode.NotFound, code, client.GetAsync(TestApi.Url(url)));
