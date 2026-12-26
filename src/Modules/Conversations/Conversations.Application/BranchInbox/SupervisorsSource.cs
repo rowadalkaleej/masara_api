@@ -10,8 +10,8 @@ namespace Conversations.Application.BranchInbox;
 
 /// <summary>The Supervisors of the branch the student is in now, and the Head Supervisor.</summary>
 internal sealed class SupervisorsSource(
-    ISpecialEducationSupervision supervision, IStudentDirectory students, IUserDirectory users, IScopeContext scope,
-    ICurrentUser currentUser) : IParticipantSource
+    ISpecialEducationSupervision supervision, IStudentDirectory students, IUserDirectory users, SupervisorAccess supervisors,
+    IScopeContext scope, ICurrentUser currentUser) : IParticipantSource
 {
     public string Key => ParticipantSources.Supervisors;
 
@@ -27,9 +27,7 @@ internal sealed class SupervisorsSource(
 
     /// <summary>The Head Supervisor, where they take part.</summary>
     public async Task<bool> MayActOnHistoryAsync(Guid studentId, CancellationToken ct) =>
-        currentUser.UserId is { } me
-        && await users.GetSpecialEducationScopeAsync(me, ct) is { IsHeadSupervisor: true }
-        && await IncludesCallerAsync(studentId, ct);
+        await supervisors.IsHeadSupervisorAsync(ct) && await IncludesCallerAsync(studentId, ct);
 
     /// <summary>Always: a branch they cannot write in is out of their reach.</summary>
     public Task<Result> MayWriteAsync(Guid studentId, CancellationToken ct) => Task.FromResult(Result.Success());

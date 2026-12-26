@@ -78,7 +78,7 @@ internal sealed class AddMemberHandler(
         db.Outbox().Enqueue(new ConversationMemberAdded(Guid.CreateVersion7(), now, conversation.Id, added.Value!.Id));
         members.TellAfterCommit(conversation);
         await db.SaveChangesAsync(ct);
-        return await reads.OneAsync(added.Value, ct);
+        return await reads.OneAsync(conversation, added.Value, ct);
     }
 }
 
@@ -109,7 +109,7 @@ internal sealed class SetMemberPermissionHandler(ConversationsDbContext db, Memb
             await db.SaveChangesAsync(ct);
         }
 
-        return await reads.OneAsync(member, ct);
+        return await reads.OneAsync(opened.Value, member, ct);
     }
 }
 

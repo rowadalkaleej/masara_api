@@ -8,7 +8,11 @@ namespace Students.Contracts;
 public sealed record StudentRegistered(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid BranchId) : IIntegrationEvent;
 
 /// <summary>Personal data, photo, status or previous schools changed; <see cref="What"/> names the part.</summary>
-public sealed record StudentFileChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, string What) : IIntegrationEvent;
+public sealed record StudentFileChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, string What) : IIntegrationEvent
+{
+    /// <summary>The <see cref="What"/> of a change of the status.</summary>
+    public const string Status = "status";
+}
 
 /// <summary>The ID number (and so the student number) changed after an SMS code check (G3).</summary>
 public sealed record StudentIdChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;

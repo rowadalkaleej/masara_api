@@ -6,23 +6,18 @@ using Students.Contracts;
 namespace Conversations.Application.BranchInbox;
 
 /// <summary>The care team members of a conversation as they are returned.</summary>
-internal sealed class MemberReads(CareTeamReads careTeam, PeopleReads people)
+internal sealed class MemberReads(CareTeamReads careTeam, IStudentDirectory students, PeopleReads people)
 {
-    /// <summary>Those who are in it now, the one added first at the top. One without access now is not, and is again when they get
-    /// it back.</summary>
+    /// <summary>Those who were added and not removed, the one added first at the top. Also those without access now, so that they
+    /// can be removed: they have it again once they are back.</summary>
     public async Task<ConversationMember[]> InAsync(Conversation conversation, StudentSummary student, CancellationToken ct)
     {
         Participant[] added = [.. conversation.Participants.Where(p => p.UserId is not null && p.RemovedAt is null).OrderBy(p => p.Position)];
-        if (added.Length == 0)
-        {
-            return [];
-        }
-
-        IReadOnlySet<Guid> onTeam = await careTeam.OfAsync(student, ct);
-        return await ItemsAsync([.. added.Where(p => onTeam.Contains(p.UserId!.Value))], ct);
+        return await ItemsAsync(added, student, ct);
     }
 
-    public async Task<ConversationMember> OneAsync(Participant member, CancellationToken ct) => (await ItemsAsync([member], ct)).Single();
+    public async Task<ConversationMember> OneAsync(Conversation conversation, Participant member, CancellationToken ct) =>
+        (await ItemsAsync([member], (await students.GetAsync([conversation.StudentId], ct)).Single(), ct)).Single();
 
     /// <summary>A line for each time a member was added and removed, the oldest first.</summary>
     public async Task<ConversationLine[]> LinesAsync(Conversation conversation, CancellationToken ct)
@@ -38,10 +33,20 @@ internal sealed class MemberReads(CareTeamReads careTeam, PeopleReads people)
         ];
     }
 
-    private async Task<ConversationMember[]> ItemsAsync(Participant[] members, CancellationToken ct)
+    private async Task<ConversationMember[]> ItemsAsync(Participant[] members, StudentSummary student, CancellationToken ct)
     {
+        if (members.Length == 0)
+        {
+            return [];
+        }
+
+        IReadOnlySet<Guid> onTeam = await careTeam.OfAsync(student, ct);
         Dictionary<Guid, ConversationPerson> named = await NamesAsync(members, ct);
-        return [.. members.Select(p => new ConversationMember(named[p.UserId!.Value], p.Permission.ToString(), named[p.AddedBy!.Value], p.AddedAt!.Value))];
+        return
+        [
+            .. members.Select(p => new ConversationMember(
+                named[p.UserId!.Value], p.Permission.ToString(), named[p.AddedBy!.Value], p.AddedAt!.Value, onTeam.Contains(p.UserId.Value))),
+        ];
     }
 
     private async Task<Dictionary<Guid, ConversationPerson>> NamesAsync(Participant[] added, CancellationToken ct) =>

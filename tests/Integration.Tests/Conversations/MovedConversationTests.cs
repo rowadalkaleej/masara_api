@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Integration.Tests.Students;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Integration.Tests.Conversations;
 
@@ -227,6 +229,78 @@ public sealed class MovedConversationTests(ApiFactory factory) : LiveTestBase(fa
         {
             Assert.Equal(next, (await live.NextAsync("conversationOpened")).Guid("conversationId"));
         }
+    }
+
+    [Fact]
+    public async Task AChangeUnderWay_WhenItIsMoved_IsRefusedToThoseWhoLoseIt()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient layla = await w.LaylaAsync();
+        Guid nephew = await w.AddKhaledsNephewInJeddahAsync();
+        StudentsTrouble trouble = new();
+        await using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        using HttpClient hind = On(host, await w.HindAsync());
+
+        // The first question after who they are is answered, and the conversation is moved before anything is changed.
+        foreach (Func<Guid, Guid, Task> change in new Func<Guid, Guid, Task>[]
+        {
+            (id, _) => WriteAsync(hind, id, "سؤال", HttpStatusCode.NotFound),
+            (id, message) => EditAsync(hind, id, message, "نص جديد", HttpStatusCode.NotFound),
+            (id, message) => DeleteAsync(hind, id, message, HttpStatusCode.NotFound),
+            (id, message) => ReadUpToAsync(hind, id, message, HttpStatusCode.NotFound),
+        })
+        {
+            Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+            Guid message = Id(await WriteAsync(await w.HindAsync(), id, "نص"));
+            int asked = 0;
+            trouble.WhenAskedAbout = _ => Interlocked.Increment(ref asked) == 1 ? MoveAsync(layla, id, nephew) : Task.CompletedTask;
+
+            await change(id, message);
+
+            Assert.True(asked > 0);
+            Assert.Equal(["كيف نساعده في المنزل؟", "نص"], Messages(await ReadConversationAsync(layla, id)).Select(m => Text(m, "text")));
+            Assert.Single((await AuditAsync(layla, id)).EnumerateArray());
+        }
+    }
+
+    [Fact]
+    public async Task AMessageThatWaitsForTheMove_IsRefusedToThoseWhoLoseIt()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid nephew = await w.AddKhaledsNephewInJeddahAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        HttpClient hind = await w.HindAsync();
+
+        HttpResponseMessage written = await Factory.SendWhileAnotherCommitsAsync(
+            "update conversations.conversations set \"StudentId\" = @to where \"Id\" = @id", [("to", nephew), ("id", id)],
+            () => hind.PostAsJsonAsync(TestApi.Url($"{Conversations}/{id}/messages"), new { text = "سؤال" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, written.StatusCode);
+        Assert.Single(Messages(await ReadConversationAsync(await w.LaylaAsync(), id)));
+    }
+
+    [Fact]
+    public async Task WhoeverReadsItWhileItIsMoved_IsToldNothingOfTheOtherStudent()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient layla = await w.LaylaAsync();
+        Guid nephew = await w.AddKhaledsNephewInJeddahAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        int asked = 0;
+        StudentsTrouble trouble = new()
+        {
+            WhenAskedAbout = _ => Interlocked.Increment(ref asked) == 1 ? MoveAsync(layla, id, nephew) : Task.CompletedTask,
+        };
+        await using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        using HttpClient hind = On(host, await w.HindAsync());
+
+        // Found to have it, by the student it was about a moment before.
+        JsonElement read = await ReadConversationAsync(hind, id);
+
+        Assert.True(asked > 0);
+        Assert.Equal((w.Student, Riyadh), (Id(read.GetProperty("student")), read.GetProperty("branchId").GetGuid()));
+        Assert.Equal(nephew, Id((await ReadConversationAsync(layla, id)).GetProperty("student")));
+        await ReadConversationAsync(hind, id, HttpStatusCode.NotFound);
     }
 
     /// <summary>Khaled's nephew in Jeddah, whom Maryam has access to as well.</summary>

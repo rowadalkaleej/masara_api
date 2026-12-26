@@ -66,11 +66,11 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 
 /// <summary>A conversation with all its messages, oldest first. <see cref="BranchId"/> is the student's branch now: the
 /// branch inbox it is in. <see cref="CanWrite"/>, <see cref="CanHideMessages"/> and <see cref="CanReadAudit"/> are about
-/// the caller, as the participant they take part as. One who can write may still be refused, while the student's branch is
-/// deactivated. <see cref="Status"/> is <c>WaitingForSupervisor</c>, <c>WaitingForGuardian</c> or <c>Closed</c>.
+/// the caller, as the participant they take part as; the Head Supervisor also reads the audit as a guardian, and an Organization
+/// Administrator as an added member. One who can write may still be refused, while the student's branch is deactivated. <see cref="Status"/> is <c>WaitingForSupervisor</c>, <c>WaitingForGuardian</c> or <c>Closed</c>.
 /// <see cref="CanClose"/> and <see cref="Presence"/> are there for the Supervisors: whether there is something to close, and
 /// every guardian with access. They are absent from what a guardian gets. <see cref="Members"/> are the care team members who
-/// are in it now, for those with <see cref="CanManageMembers"/>, and null for the others. <see cref="Lines"/> are there for
+/// were added and not removed, for those with <see cref="CanManageMembers"/>, and null for the others. <see cref="Lines"/> are there for
 /// everyone, the oldest first. <see cref="CanActOnHistory"/> is there for the Head Supervisor, who may hide the conversation or move it. Only
 /// they still read it when <see cref="IsHidden"/>, and nobody does anything in it then: every flag but
 /// <see cref="CanReadAudit"/> is false.</summary>
@@ -96,8 +96,9 @@ public sealed record ConversationDetails(
     bool IsHidden);
 
 /// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
-/// <c>ReadAndWrite</c>.</summary>
-public sealed record ConversationMember(ConversationPerson User, string Permission, ConversationPerson AddedBy, DateTimeOffset AddedAt);
+/// <c>ReadAndWrite</c>. Without <see cref="HasAccess"/> they have left the care team or the student's branch: they reach the
+/// conversation no more, and do again once they are back, unless they are removed.</summary>
+public sealed record ConversationMember(ConversationPerson User, string Permission, ConversationPerson AddedBy, DateTimeOffset AddedAt, bool HasAccess);
 
 /// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or
 /// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. The id is a text, not

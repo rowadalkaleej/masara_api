@@ -1,6 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Integration.Tests.Students;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Integration.Tests.Conversations;
 
@@ -32,7 +34,8 @@ public sealed class CareTeamMemberTests(ApiFactory factory) : LiveTestBase(facto
         Factory.Clock.Advance(TimeSpan.FromSeconds(1));
         await AddMemberAsync(layla, id, lina);
 
-        Assert.Equal(["user", "permission", "addedBy", "addedAt"], Properties(added));
+        Assert.Equal(["user", "permission", "addedBy", "addedAt", "hasAccess"], Properties(added));
+        Assert.True(Flag(added, "hasAccess"));
         Assert.Equal((member, Read, w.HudaId), (UserOf(added, "user"), Text(added, "permission"), UserOf(added, "addedBy")));
         Assert.Empty((await CandidatesAsync(huda, id)).EnumerateArray());
         JsonElement[] members = [.. (await ReadConversationAsync(layla, id)).GetProperty("members").EnumerateArray()];
@@ -373,7 +376,8 @@ public sealed class CareTeamMemberTests(ApiFactory factory) : LiveTestBase(facto
         await ReadConversationAsync(member, id, leaves == "branch" ? HttpStatusCode.OK : HttpStatusCode.NotFound);
         Assert.Empty(await AddedToAsync(member));
         JsonElement read = await ReadConversationAsync(supervisor, id);
-        Assert.Empty(read.GetProperty("members").EnumerateArray());
+        JsonElement listed = Assert.Single(read.GetProperty("members").EnumerateArray());
+        Assert.Equal((lina, false), (UserOf(listed, "user"), Flag(listed, "hasAccess")));
         Assert.Empty((await CandidatesAsync(supervisor, id)).EnumerateArray());
         Assert.Contains(Messages(read), m => Id(m) == message);
 
@@ -381,6 +385,89 @@ public sealed class CareTeamMemberTests(ApiFactory factory) : LiveTestBase(facto
         await Factory.ProcessOutboxAsync();
         Assert.Empty(await ToldAsync(member));
         Assert.Empty(await ToldAsync(member, "conversations.member_added"));
+
+        // Managed as any other member.
+        JsonElement changed = await SetPermissionAsync(supervisor, id, lina, Read);
+        Assert.Equal((Read, false), (Text(changed, "permission"), Flag(changed, "hasAccess")));
+        await RemoveMemberAsync(supervisor, id, lina);
+        Assert.Empty((await ReadConversationAsync(supervisor, id)).GetProperty("members").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task AMemberWhoComesBackToTheCareTeam_HasTheirConversationsAgain_ButNotOneTheyWereRemovedFrom()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient huda = await w.HudaAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid kept = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid removed = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(huda, kept, w.CareTeamMemberId);
+        await AddMemberAsync(huda, removed, w.CareTeamMemberId);
+        HttpClient member = await w.CareTeamMemberAsync();
+
+        await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await ReadConversationAsync(member, kept, HttpStatusCode.NotFound);
+        await RemoveMemberAsync(huda, removed, w.CareTeamMemberId);
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+
+        Assert.Equal([kept], (await AddedToAsync(member)).Select(Id));
+        await WriteAsync(member, kept, "رد");
+        await ReadConversationAsync(member, removed, HttpStatusCode.NotFound);
+        Assert.True(Flag(Assert.Single((await ReadConversationAsync(huda, kept)).GetProperty("members").EnumerateArray()), "hasAccess"));
+    }
+
+    [Fact]
+    public async Task AMembersMessageThatWaitsForTheirRemoval_IsRefused()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId);
+        HttpClient member = await w.CareTeamMemberAsync();
+
+        HttpResponseMessage written = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            select 1 from conversations.conversations where "Id" = @id for update;
+            update conversations.participants set "RemovedAt" = now(), "RemovedBy" = @by where "ConversationId" = @id and "UserId" = @user
+            """,
+            [("id", id), ("by", w.HudaId), ("user", w.CareTeamMemberId)],
+            () => member.PostAsJsonAsync(TestApi.Url($"{Conversations}/{id}/messages"), new { text = "رد" }));
+
+        Assert.Equal(HttpStatusCode.NotFound, written.StatusCode);
+        Assert.Single(Messages(await ReadConversationAsync(await w.HudaAsync(), id)));
+    }
+
+    [Fact]
+    public async Task AMemberWhoIsRemoved_WhileTheyChangeSomething_IsRefused()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        HttpClient huda = await w.HudaAsync();
+        StudentsTrouble trouble = new();
+        await using WebApplicationFactory<Program> host = HostWithStudents(trouble);
+        using HttpClient member = On(host, await w.CareTeamMemberAsync());
+
+        // The first question after who they are is answered, and they are removed before anything is changed.
+        foreach (Func<Guid, Guid, Task> change in new Func<Guid, Guid, Task>[]
+        {
+            (id, _) => WriteAsync(member, id, "إضافة", HttpStatusCode.NotFound),
+            (id, message) => EditAsync(member, id, message, "نص جديد", HttpStatusCode.NotFound),
+            (id, message) => DeleteAsync(member, id, message, HttpStatusCode.NotFound),
+        })
+        {
+            Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+            await AddMemberAsync(huda, id, w.CareTeamMemberId);
+            Guid message = Id(await WriteAsync(await w.CareTeamMemberAsync(), id, "رد"));
+            int asked = 0;
+            trouble.WhenAskedAbout = _ => Interlocked.Increment(ref asked) == 1 ? RemoveMemberAsync(huda, id, w.CareTeamMemberId) : Task.CompletedTask;
+
+            await change(id, message);
+
+            Assert.True(asked > 0);
+            JsonElement read = await ReadConversationAsync(huda, id);
+            Assert.Equal(["كيف نساعده في المنزل؟", "رد"], Messages(read).Select(m => Text(m, "text")));
+            Assert.Empty((await AuditAsync(huda, id)).EnumerateArray());
+        }
     }
 
     [Fact]

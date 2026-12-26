@@ -161,12 +161,15 @@ public sealed class HiddenConversationTests(ApiFactory factory) : LiveTestBase(f
         await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.Student, new { userId = laylaId, link = new { relation = "Aunt", hasAccess = true } });
         Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
         Assert.Equal("Guardian", Text(await WriteAsync(layla, id, "إضافة"), "authorRole"));
-        Assert.True(Flag(await ReadConversationAsync(layla, id), "canActOnHistory"));
+        await EditAsync(layla, id, Id(await WriteAsync(layla, id, "نص قديم")), "نص جديد");
+        JsonElement read = await ReadConversationAsync(layla, id);
+        Assert.Equal((true, true), (Flag(read, "canActOnHistory"), Flag(read, "canReadAudit")));
+        Assert.Equal("Edited", Text(Assert.Single((await AuditAsync(layla, id)).EnumerateArray()), "action"));
 
         await HideConversationAsync(layla, id);
 
         Assert.True(Flag(await ReadConversationAsync(layla, id), "isHidden"));
-        Assert.Equal("ConversationHidden", Text(Assert.Single((await AuditAsync(layla, id)).EnumerateArray()), "action"));
+        Assert.Equal(["Edited", "ConversationHidden"], (await AuditAsync(layla, id)).EnumerateArray().Select(e => Text(e, "action")));
         Assert.Equal(AlreadyHidden, Text(await WriteAsync(layla, id, "إضافة", HttpStatusCode.Conflict), "code"));
         Assert.Empty(await MyConversationsAsync(layla));
         Assert.True(Flag(Assert.Single(await BranchInboxAsync(layla, Riyadh)), "isHidden"));

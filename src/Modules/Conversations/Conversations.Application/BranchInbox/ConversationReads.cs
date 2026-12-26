@@ -15,29 +15,20 @@ internal sealed class ConversationReads(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, PeopleReads people, MessageReads messages, PresenceReads presence,
     OverdueReads overdue, MemberReads members)
 {
-    /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>.</summary>
+    /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>. About the student they were found to
+    /// have it for: it may have been moved to another one since.</summary>
     public async Task<ConversationDetails> DetailsAsync(Conversation conversation, Participant caller, CancellationToken ct)
     {
         Guid id = conversation.Id;
-        var row = await db.Conversations.AsNoTracking().Where(c => c.Id == id)
-            .Join(db.InboxEntries, c => c.Id, e => e.ConversationId, (c, e) => new
-            {
-                c.StudentId,
-                e.Kind,
-                c.Title,
-                e.Status,
-                c.OpenedBy,
-                c.OpenedAt,
-            })
-            .SingleAsync(ct);
-        StudentSummary student = (await students.GetAsync([row.StudentId], ct)).Single();
-        ConversationPerson openedBy = (await people.GetAsync([row.OpenedBy], ct))[row.OpenedBy];
+        var entry = await db.InboxEntries.AsNoTracking().Where(e => e.ConversationId == id).Select(e => new { e.Kind, e.Status }).SingleAsync(ct);
+        StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
+        ConversationPerson openedBy = (await people.GetAsync([conversation.OpenedBy], ct))[conversation.OpenedBy];
         bool managesMembers = !conversation.IsHidden && CareTeamMember.MayBeManagedBy(caller);
         return new ConversationDetails(
-            id, row.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
-            row.Title, row.Status.ToString(), openedBy, row.OpenedAt,
-            caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit),
-            InboxEntry.MayBeClosedBy(caller) ? !conversation.IsHidden && row.Status != ConversationStatus.Closed : null,
+            id, entry.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
+            conversation.Title, entry.Status.ToString(), openedBy, conversation.OpenedAt,
+            caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), await access.MayReadAuditAsync(conversation, caller, ct),
+            InboxEntry.MayBeClosedBy(caller) ? !conversation.IsHidden && entry.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct),
             managesMembers, managesMembers ? await members.InAsync(conversation, student, ct) : null, await members.LinesAsync(conversation, ct),
             await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden);
