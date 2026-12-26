@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226212647_StudentIeps";
+    public override string LastMigrationId => "20261226221106_SetUpAndEditIeps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -231,6 +231,19 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.ActivationReminder", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("RemindedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("IepId");
+
+                b.ToTable("activation_reminders", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepGoal", b =>
             {
                 b.Property<Guid>("Id")
@@ -354,6 +367,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("GoalId")
                     .HasColumnType("uuid");
+
+                b.Property<bool>("HasDefaultRule")
+                    .HasColumnType("boolean");
 
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
@@ -540,6 +556,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
 
+                b.Property<DateTimeOffset?>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Consultation")
                     .IsRequired()
                     .HasMaxLength(30)
@@ -651,6 +670,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("ActivateBy")
+                    .HasFilter("\"Status\" = 'Draft'");
+
                 b.HasIndex("AgeRangeId");
 
                 b.HasIndex("EducationalDiagnosisId");
@@ -752,6 +774,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId");
 
                 b.ToTable("rooms", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ActivationReminder", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithOne()
+                    .HasForeignKey("Iep.Domain.Ieps.ActivationReminder", "IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepGoal", b =>

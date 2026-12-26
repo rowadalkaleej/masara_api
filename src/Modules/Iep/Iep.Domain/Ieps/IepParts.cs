@@ -179,4 +179,20 @@ internal sealed class PresentLevel : IAuditable
         NeedsAr = needs.Ar,
         NeedsEn = needs.En,
     };
+
+    /// <returns>What changed: nothing when it is as it was.</returns>
+    public IReadOnlyList<IepChange> Change(BilingualText strengths, BilingualText needs)
+    {
+        (string Field, BilingualText Before, BilingualText After)[] texts =
+        [
+            ("strengths", new BilingualText(StrengthsAr, StrengthsEn), strengths),
+            ("needs", new BilingualText(NeedsAr, NeedsEn), needs),
+        ];
+        (StrengthsAr, StrengthsEn, NeedsAr, NeedsEn) = (strengths.Ar, strengths.En, needs.Ar, needs.En);
+        return
+        [
+            .. texts.Where(t => t.Before != t.After)
+                .Select(t => new IepChange(t.Field, IepValue.Of(t.Before), IepValue.Of(t.After), IepValue.Of(Domain))),
+        ];
+    }
 }

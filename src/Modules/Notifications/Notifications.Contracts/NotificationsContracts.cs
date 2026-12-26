@@ -105,6 +105,16 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch, in the app only: an approved diagnosis gave the student a Draft IEP.</summary>
     public const string IepDraftCreated = "iep.draft_created";
 
+    /// <summary>To the care team, in the app only: a Supervisor changed something on the IEP.</summary>
+    public const string IepEdited = "iep.edited";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a Draft IEP should be active in a few days.</summary>
+    public const string IepActivationNear = "iep.activation_near";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: someone who is responsible for objectives of the IEP left
+    /// the care team.</summary>
+    public const string IepObjectivesToReassign = "iep.objectives_to_reassign";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -129,6 +139,7 @@ public static class NotificationTemplateKeys
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
+        IepEdited, IepActivationNear, IepObjectivesToReassign,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -137,6 +148,7 @@ public static class NotificationTemplateKeys
         ConversationMemberAdded, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, ReportUploaded,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
+        IepEdited, IepActivationNear, IepObjectivesToReassign,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it

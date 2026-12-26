@@ -24,6 +24,9 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
 
     protected static string IepUrl(Guid iep) => $"/api/v1/iep/ieps/{iep}";
 
+    /// <summary>Where a notification about the IEP leads.</summary>
+    protected static string IepLink(JsonElement iep) => $"/iep/ieps/{Id(iep)}";
+
     // ---- the catalog, by Layla
 
     /// <summary>An entry with the names "مدخل CODE" and "Entry CODE".</summary>
@@ -119,6 +122,42 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         await DrainOutboxAsync();
         return await OnlyIepAsync(w.Huda, w.Student);
     }
+
+    /// <summary>No route changes the status yet.</summary>
+    protected Task SetStatusAsync(Guid iep, string status) =>
+        Factory.ExecuteAsync("update iep.ieps set \"Status\" = @status where \"Id\" = @id", ("status", status), ("id", iep));
+
+    // ---- editing it
+
+    /// <summary>Changes a part of the IEP, over the version the client knows; null for none.</summary>
+    protected static Task<HttpResponseMessage> TryPutAsync(HttpClient client, JsonElement iep, string part, object body, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, $"{IepUrl(Id(iep))}/{part}", body, version);
+
+    protected static Task<HttpResponseMessage> TryStartIepAsync(HttpClient client, JsonElement iep, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/start", null, version);
+
+    /// <summary>The settings of the IEP as the form sends them, but for what <paramref name="change"/> does.</summary>
+    protected static object SettingsWith(JsonElement iep, Action<JsonObject> change)
+    {
+        JsonObject settings = JsonNode.Parse(iep.GetProperty("settings").GetRawText())!.AsObject();
+        settings.Remove("changedByHand");
+        change(settings);
+        return new { settings };
+    }
+
+    protected static string[] ChangedByHand(JsonElement iep) => Strings(iep.GetProperty("settings"), "changedByHand");
+
+    protected static string[] Strings(JsonElement of, string property) => [.. of.GetProperty(property).EnumerateArray().Select(s => s.GetString()!)];
+
+    // ---- its history
+
+    protected static Task<JsonElement[]> HistoryAsync(HttpClient client, JsonElement iep) => ItemsAsync(client, $"{IepUrl(Id(iep))}/history?pageSize=100");
+
+    /// <summary>The changes of a line by field, each value as the text it has in English or in both languages.</summary>
+    protected static (string? Field, string? Before, string? After)[] ChangesOf(JsonElement line) =>
+        [.. line.GetProperty("changes").EnumerateArray().Select(c => (Text(c, "field"), Shown(c.GetProperty("before")), Shown(c.GetProperty("after"))))];
+
+    private static string? Shown(JsonElement value) => value.ValueKind == JsonValueKind.Null ? null : Text(value, "value") ?? Text(value, "en");
 
     protected static Task<JsonElement[]> ListIepsAsync(HttpClient client, Guid student) => ListAsync(client, IepsOf(student));
 

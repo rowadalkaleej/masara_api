@@ -128,9 +128,12 @@ public sealed record IepItem(
 public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
-public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After);
+/// <param name="Of">The domain of a present level, for its <c>strengths</c> and <c>needs</c>; null for the other fields.</param>
+public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
-/// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis.</param>
+/// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
+/// <c>AgeRangeChosen</c>, <c>TemplateSwitched</c>, <c>SetUp</c>, <c>SettingsChanged</c>, <c>PresentLevelChanged</c>,
+/// <c>FamilyPrioritiesChanged</c> and <c>StudentViewsChanged</c>.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

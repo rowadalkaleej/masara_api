@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {link}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {link}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -133,6 +133,15 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepDraftCreated, "مسودة خطة فردية جديدة", "New Draft IEP",
             "أُنشئت مسودة الخطة التربوية الفردية للطالب {student} من تشخيصه المعتمد. افتحوها لاستكمالها.",
             "A Draft IEP of {student} was made from the approved diagnosis. Open it to finish it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepEdited, "تعديل على الخطة الفردية", "IEP changed",
+            "عُدّلت الخطة التربوية الفردية للطالب {student}. يعرض سجل الخطة ما تغيّر.",
+            "The IEP of {student} was changed. Its history shows what changed.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepActivationNear, "موعد تفعيل الخطة الفردية يقترب", "Draft IEP to activate soon",
+            "ينبغي تفعيل مسودة الخطة التربوية الفردية للطالب {student} قبل نهاية يوم {date}.",
+            "The Draft IEP of {student} should be active by {date}.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepObjectivesToReassign, "أهداف بحاجة إلى مسؤول جديد", "Objectives to reassign",
+            "غادر فريقَ الرعاية شخصٌ مسؤول عن أهداف في الخطة التربوية الفردية للطالب {student}. أسندوها إلى غيره.",
+            "Someone who is responsible for objectives in the IEP of {student} left the care team. Give the objectives to somebody else.") { InAppOnly = true },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

@@ -271,12 +271,6 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
         Assert.Equal(("مدخل ALL", "Entry ALL"), Both(changes[1].GetProperty("after")));
     }
 
-    private static string IepLink(JsonElement iep) => $"/iep/ieps/{Id(iep)}";
-
-    /// <summary>No route changes the status yet.</summary>
-    private Task SetStatusAsync(Guid iep, string status) =>
-        Factory.ExecuteAsync("update iep.ieps set \"Status\" = @status where \"Id\" = @id", ("status", status), ("id", iep));
-
     /// <summary>Delivers the approvals of these diagnoses to the module, each as an event of its own, while somebody else holds the
     /// IEPs of the student: they wait for each other and get them in this order.</summary>
     private async Task DeliverInTurnAsync(Guid student, params Guid[] diagnoses)

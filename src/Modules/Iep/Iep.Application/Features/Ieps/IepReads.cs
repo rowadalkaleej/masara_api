@@ -105,5 +105,5 @@ internal sealed class IepReads(
 
     private static IepText? TextOf(string? ar, string? en) => ar is null && en is null ? null : new IepText(ar, en);
 
-    private static IepEntry Entry(PickedEntry entry) => new(entry.Id, entry.Code, entry.NameAr, entry.NameEn);
+    public static IepEntry Entry(PickedEntry entry) => new(entry.Id, entry.Code, entry.NameAr, entry.NameEn);
 }

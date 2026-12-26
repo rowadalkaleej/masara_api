@@ -1,5 +1,6 @@
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
+using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Checklists;
 using Catalog.Contracts.IepTemplates;
 using Catalog.Contracts.Objectives;
@@ -61,7 +62,7 @@ internal sealed class DraftIepWrites(
         CatalogContent catalog = await KeepAsync(age, diagnosis, added, ct);
 
         var iep = IndividualPlan.Draft(
-            diagnosis.StudentId, diagnosis.Id, BranchDateReads.DateIn(zone, diagnosis.ApprovedAt), age, AgeRangeOf(catalog.Starting),
+            diagnosis.StudentId, diagnosis.Id, BranchDateReads.DateIn(zone, diagnosis.ApprovedAt), age, AgeRangeOf(catalog.Starting.AgeRange),
             TemplateOf(catalog.Starting.Template), by, now);
         await AddPointsAsync(iep, added, catalog, zone, ct);
         await AddObjectivesAsync(iep, added, catalog, student, ct);
@@ -126,14 +127,14 @@ internal sealed class DraftIepWrites(
         {
             Added[] covered = [.. group];
             SkillItemObjective objective = catalog.OnlyObjectiveOf(covered[0].Item.SkillItemId)!;
-            MasteryRule rule = objective.MasteryRule
+            MasteryRule? own = objective.MasteryRule
                 ?? covered.Select(a => a.Item.Checklist).OfType<ApprovedChecklist>().Select(c => checklistRules[c.Id])
-                    .Select(r => new MasteryRule(r.Sessions, r.Consecutive)).FirstOrDefault()
-                ?? catalog.Starting.Template.Settings.MasteryRule;
+                    .Select(r => new MasteryRule(r.Sessions, r.Consecutive)).FirstOrDefault();
+            MasteryRule rule = own ?? catalog.Starting.Template.Settings.MasteryRule;
             iep.AddObjective(
                 new PickedObjective(
                     objective.Id, Text(objective.Performance), Text(objective.Condition), Text(objective.Criterion),
-                    Enum.Parse<MeasurementType>(objective.MeasurementType), objective.Target, rule.Sessions, rule.Consecutive,
+                    Enum.Parse<MeasurementType>(objective.MeasurementType), objective.Target, rule.Sessions, rule.Consecutive, own is null,
                     objective.SuggestedStrategy is { } strategy ? Entry(strategy) : null,
                     objective.SuggestedFamilyActivity is { } activity ? Text(activity) : null),
                 [.. covered.Select(a => points[a.Item.SkillItemId])],
@@ -188,11 +189,11 @@ internal sealed class DraftIepWrites(
             : new BilingualText(string.Join('\n', [.. written, .. listed.Select(i => i.NameAr)]), string.Join('\n', [.. written, .. listed.Select(i => i.NameEn)]));
     }
 
-    private static PickedAgeRange? AgeRangeOf(StartingIepTemplate starting) => starting.AgeRange is { } range
+    public static PickedAgeRange? AgeRangeOf(LinkedAgeRange? found) => found is { } range
         ? new PickedAgeRange(new PickedEntry(range.Id, range.Code, range.NameAr, range.NameEn), range.StartMonths, range.EndMonths)
         : null;
 
-    private static PickedTemplate TemplateOf(IepTemplate template)
+    public static PickedTemplate TemplateOf(IepTemplate template)
     {
         IepTemplateSettings s = template.Settings;
         return new PickedTemplate(

@@ -74,7 +74,8 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Diagnosis.SetWeakPointLine", "Diagnosis.SignSection", "Diagnosis.StartReDiagnosis",
 
         // The IEP goes by who the caller is for the student too.
-        "Iep.GetIep", "Iep.GetIepHistory", "Iep.ListStudentIeps",
+        "Iep.ChangeFamilyPriorities", "Iep.ChangeIepSettings", "Iep.ChangePresentLevel", "Iep.ChangeStudentViews", "Iep.ChooseIepAgeRange",
+        "Iep.GetIep", "Iep.GetIepHistory", "Iep.GetIepSetUpOptions", "Iep.ListStudentIeps", "Iep.StartIep", "Iep.SwitchIepTemplate",
 
         // Conversations go by who the caller is, not by a permission.
         "Conversations.BranchInbox", "Conversations.Close", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",

@@ -7,17 +7,33 @@ internal enum IepHistoryKind
 {
     /// <summary>The system made the Draft when a Supervisor approved the diagnosis.</summary>
     Created,
+    AgeRangeChosen,
+
+    /// <summary>With the settings that the new template changed.</summary>
+    TemplateSwitched,
+
+    /// <summary>A Supervisor pressed start on the first screen.</summary>
+    SetUp,
+    SettingsChanged,
+    PresentLevelChanged,
+    FamilyPrioritiesChanged,
+    StudentViewsChanged,
 }
 
 /// <summary>One value that changed; null for none.</summary>
 /// <param name="Field">A name that the screens translate.</param>
-internal sealed record IepChange(string Field, IepValue? Before, IepValue? After);
+/// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level.</param>
+internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
 
 /// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a
 /// list.</summary>
 internal sealed record IepValue(string? Value, string? Ar, string? En)
 {
     public static IepValue Of(PickedEntry entry) => new(null, entry.NameAr, entry.NameEn);
+
+    public static IepValue? Of(string? value) => value is null ? null : new IepValue(value, null, null);
+
+    public static IepValue? Of(BilingualText text) => text is { Ar: null, En: null } ? null : new IepValue(null, text.Ar, text.En);
 }
 
 /// <summary>A line of the history of an IEP, for its readers. It never changes. The audit log stands beside it.</summary>

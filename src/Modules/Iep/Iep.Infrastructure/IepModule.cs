@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Iep.Contracts;
@@ -28,6 +29,9 @@ internal sealed class IepModule : IModule
         services.AddModuleCqrs<IepDbContext>(application);
         services.AddModuleIntegrationEvents<IepDbContext>(application);
         services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
+            .As<IPeriodicJob>()
+            .WithScopedLifetime()
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
                 || t.Name.EndsWith("Reads", StringComparison.Ordinal)
                 || t.Name.EndsWith("Writes", StringComparison.Ordinal)), publicOnly: false)

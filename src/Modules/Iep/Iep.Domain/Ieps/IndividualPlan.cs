@@ -95,6 +95,10 @@ internal sealed class IndividualPlan : IAuditable
     /// <summary>The Supervisor who approved the diagnosis.</summary>
     public Guid CreatedBy { get; private set; }
 
+    /// <summary>The last edit; null while there is none. It moves the version also when only a part of the IEP changes, which has a
+    /// row of its own.</summary>
+    public DateTimeOffset? ChangedAt { get; private set; }
+
     /// <summary>PostgreSQL <c>xmin</c>.</summary>
     public uint Version { get; private set; }
 
@@ -109,6 +113,10 @@ internal sealed class IndividualPlan : IAuditable
 
     public PickedEntry Template => new(TemplateId, TemplateCode, TemplateNameAr, TemplateNameEn);
 
+    public IepSettings Settings => new(
+        Length, LengthMonths, NoticeDays, GraceDays, BehaviourPlan, TransitionPlan, FamilyRole, Consultation, SessionsWithoutImprovement,
+        DaysWithoutSession, FollowUpCheckDays, MasterySessions, MasteryConsecutive, GuardianSees);
+
     /// <summary>Whether anything in it may still change.</summary>
     public bool IsOpen => Status is IepStatus.Draft or IepStatus.Active;
 
@@ -116,41 +124,155 @@ internal sealed class IndividualPlan : IAuditable
     /// <param name="ageRange">The one that holds the age; null when none does.</param>
     public static IndividualPlan Draft(
         Guid studentId, Guid educationalDiagnosisId, DateOnly approvedOn, int ageInMonths, PickedAgeRange? ageRange, PickedTemplate template, Guid by,
-        DateTimeOffset now) => new()
+        DateTimeOffset now)
     {
-        Id = Guid.CreateVersion7(),
-        StudentId = studentId,
-        EducationalDiagnosisId = educationalDiagnosisId,
-        Status = IepStatus.Draft,
-        ActivateBy = approvedOn.AddDays(DaysToActivate),
-        AgeInMonths = ageInMonths,
-        AgeRangeId = ageRange?.Entry.Id,
-        AgeRangeCode = ageRange?.Entry.Code,
-        AgeRangeNameAr = ageRange?.Entry.NameAr,
-        AgeRangeNameEn = ageRange?.Entry.NameEn,
-        AgeRangeStartMonths = ageRange?.StartMonths,
-        AgeRangeEndMonths = ageRange?.EndMonths,
-        TemplateId = template.Entry.Id,
-        TemplateCode = template.Entry.Code,
-        TemplateNameAr = template.Entry.NameAr,
-        TemplateNameEn = template.Entry.NameEn,
-        Length = template.Settings.Length,
-        LengthMonths = template.Settings.LengthMonths,
-        NoticeDays = template.Settings.NoticeDays,
-        GraceDays = template.Settings.GraceDays,
-        BehaviourPlan = template.Settings.BehaviourPlan,
-        TransitionPlan = template.Settings.TransitionPlan,
-        FamilyRole = template.Settings.FamilyRole,
-        Consultation = template.Settings.Consultation,
-        SessionsWithoutImprovement = template.Settings.SessionsWithoutImprovement,
-        DaysWithoutSession = template.Settings.DaysWithoutSession,
-        FollowUpCheckDays = template.Settings.FollowUpCheckDays,
-        MasterySessions = template.Settings.MasterySessions,
-        MasteryConsecutive = template.Settings.MasteryConsecutive,
-        GuardianSees = [.. template.Settings.GuardianSees],
-        CreatedAt = now,
-        CreatedBy = by,
-    };
+        IndividualPlan draft = new()
+        {
+            Id = Guid.CreateVersion7(),
+            StudentId = studentId,
+            EducationalDiagnosisId = educationalDiagnosisId,
+            Status = IepStatus.Draft,
+            ActivateBy = approvedOn.AddDays(DaysToActivate),
+            AgeInMonths = ageInMonths,
+            CreatedAt = now,
+            CreatedBy = by,
+        };
+        draft.Take(ageRange);
+        draft.Take(template.Entry);
+        draft.Take(template.Settings);
+        return draft;
+    }
+
+    /// <summary>A Supervisor gives it this Age range. The template stays: that is a choice of its own.</summary>
+    /// <returns>What changed, as after each edit: nothing when it is as it was.</returns>
+    public IReadOnlyList<IepChange> ChooseAgeRange(PickedAgeRange chosen, DateTimeOffset now)
+    {
+        if (chosen.Entry.Id == AgeRangeId)
+        {
+            return [];
+        }
+
+        IepChange change = new("ageRange", AgeRange is { } old ? IepValue.Of(old.Entry) : null, IepValue.Of(chosen.Entry));
+        Take(chosen);
+        IsAgeRangeChosen = true;
+        ChangedAt = now;
+        return [change];
+    }
+
+    /// <summary>Only on a Draft. What a person changed stays as it is, and the other settings come from the new template.</summary>
+    public IReadOnlyList<IepChange> SwitchTemplate(PickedTemplate template, DateTimeOffset now)
+    {
+        if (template.Entry.Id == TemplateId)
+        {
+            return [];
+        }
+
+        IepChange change = new("template", IepValue.Of(Template), IepValue.Of(template.Entry));
+        IepSettings next = Settings.ReplacedBy(template.Settings, SettingsChangedByHand);
+        IReadOnlyList<IepChange> settings = Settings.ChangesTo(next).Changes;
+        Take(template.Entry);
+        Take(next);
+        ChangedAt = now;
+        return [change, .. settings];
+    }
+
+    /// <summary>Marks the settings that differ as changed by hand.</summary>
+    public IReadOnlyList<IepChange> ChangeSettings(IepSettings next, DateTimeOffset now)
+    {
+        (IReadOnlyList<string> settings, IReadOnlyList<IepChange> changes) = Settings.ChangesTo(next);
+        if (changes.Count > 0)
+        {
+            Take(next);
+            SettingsChangedByHand = [.. SettingsChangedByHand.Union(settings)];
+            ChangedAt = now;
+        }
+
+        return changes;
+    }
+
+    /// <summary>Ends the first screen of a Draft.</summary>
+    /// <returns>False when a Supervisor pressed start before.</returns>
+    public bool Start(Guid by, DateTimeOffset now)
+    {
+        if (SetUpAt is not null)
+        {
+            return false;
+        }
+
+        (SetUpAt, SetUpBy, ChangedAt) = (now, by, now);
+        return true;
+    }
+
+    public IReadOnlyList<IepChange> ChangePresentLevel(PresentLevel level, BilingualText strengths, BilingualText needs, DateTimeOffset now)
+    {
+        IReadOnlyList<IepChange> changes = level.Change(strengths, needs);
+        ChangedAt = changes.Count > 0 ? now : ChangedAt;
+        return changes;
+    }
+
+    /// <param name="text">Null for none.</param>
+    public IReadOnlyList<IepChange> ChangeFamilyPriorities(string? text, DateTimeOffset now)
+    {
+        IReadOnlyList<IepChange> changes = ChangeOf("familyPriorities", FamilyPriorities, text);
+        (FamilyPriorities, ChangedAt) = (text, changes.Count > 0 ? now : ChangedAt);
+        return changes;
+    }
+
+    /// <param name="text">Null for none.</param>
+    public IReadOnlyList<IepChange> ChangeStudentViews(string? text, DateTimeOffset now)
+    {
+        IReadOnlyList<IepChange> changes = ChangeOf("studentViews", StudentViews, text);
+        (StudentViews, ChangedAt) = (text, changes.Count > 0 ? now : ChangedAt);
+        return changes;
+    }
+
+    private static IReadOnlyList<IepChange> ChangeOf(string field, string? before, string? after) =>
+        before == after ? [] : [new IepChange(field, IepValue.Of(before), IepValue.Of(after))];
+
+    private void Take(PickedAgeRange? range)
+    {
+        AgeRangeId = range?.Entry.Id;
+        AgeRangeCode = range?.Entry.Code;
+        AgeRangeNameAr = range?.Entry.NameAr;
+        AgeRangeNameEn = range?.Entry.NameEn;
+        AgeRangeStartMonths = range?.StartMonths;
+        AgeRangeEndMonths = range?.EndMonths;
+    }
+
+    private void Take(PickedEntry template)
+    {
+        TemplateId = template.Id;
+        TemplateCode = template.Code;
+        TemplateNameAr = template.NameAr;
+        TemplateNameEn = template.NameEn;
+    }
+
+    /// <summary>On a Draft, the objectives without a mastery rule of their own go by the default one. On an Active IEP their rule
+    /// stays, because results are counted by it.</summary>
+    private void Take(IepSettings settings)
+    {
+        Length = settings.Length;
+        LengthMonths = settings.LengthMonths;
+        NoticeDays = settings.NoticeDays;
+        GraceDays = settings.GraceDays;
+        BehaviourPlan = settings.BehaviourPlan;
+        TransitionPlan = settings.TransitionPlan;
+        FamilyRole = settings.FamilyRole;
+        Consultation = settings.Consultation;
+        SessionsWithoutImprovement = settings.SessionsWithoutImprovement;
+        DaysWithoutSession = settings.DaysWithoutSession;
+        FollowUpCheckDays = settings.FollowUpCheckDays;
+        MasterySessions = settings.MasterySessions;
+        MasteryConsecutive = settings.MasteryConsecutive;
+        GuardianSees = [.. settings.GuardianSees];
+        if (Status == IepStatus.Draft)
+        {
+            foreach (IepObjective objective in objectives.Where(o => o.HasDefaultRule))
+            {
+                objective.GoBy(MasterySessions, MasteryConsecutive);
+            }
+        }
+    }
 
     /// <summary>The goal of the domain, and of the subject when it has one: there is one for the two.</summary>
     /// <param name="subject">Of an Academic goal; null while no objective gives it one.</param>

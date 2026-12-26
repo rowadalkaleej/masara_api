@@ -24,6 +24,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepObjective> Objectives => Set<IepObjective>();
     public DbSet<PresentLevel> PresentLevels => Set<PresentLevel>();
     public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
+    public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

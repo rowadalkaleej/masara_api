@@ -13,9 +13,10 @@ internal enum MeasurementType
 
 /// <summary>An objective of the catalog as it is put on an IEP.</summary>
 /// <param name="MasterySessions">With <paramref name="MasteryConsecutive"/>, its mastery rule.</param>
+/// <param name="HasDefaultRule">The rule is the default one of the IEP: neither the objective nor a checklist gives it one.</param>
 internal sealed record PickedObjective(
     Guid Id, BilingualText Performance, BilingualText Condition, BilingualText Criterion, MeasurementType MeasurementType, decimal? Target,
-    int MasterySessions, bool MasteryConsecutive, PickedEntry? Strategy, BilingualText? FamilyActivity);
+    int MasterySessions, bool MasteryConsecutive, bool HasDefaultRule, PickedEntry? Strategy, BilingualText? FamilyActivity);
 
 /// <summary>An objective of an IEP (glossary: Objective), with the wording it had in the catalog when it was picked.</summary>
 internal sealed class IepObjective : IAuditable
@@ -52,6 +53,9 @@ internal sealed class IepObjective : IAuditable
     public decimal? Target { get; private set; }
     public int MasterySessions { get; private set; }
     public bool MasteryConsecutive { get; private set; }
+
+    /// <summary>The mastery rule is the default one of the IEP.</summary>
+    public bool HasDefaultRule { get; private set; }
 
     /// <summary>1 comes first.</summary>
     [AuditIgnore]
@@ -94,6 +98,7 @@ internal sealed class IepObjective : IAuditable
             Target = objective.Target ?? quantity?.Target,
             MasterySessions = objective.MasterySessions,
             MasteryConsecutive = objective.MasteryConsecutive,
+            HasDefaultRule = objective.HasDefaultRule,
             Priority = covered.Min(p => p.Priority),
             ResponsibleId = responsibleId,
             StrategyId = objective.Strategy?.Id,
@@ -104,6 +109,9 @@ internal sealed class IepObjective : IAuditable
             FamilyActivityEn = objective.FamilyActivity?.En,
         };
     }
+
+    public void GoBy(int masterySessions, bool masteryConsecutive) =>
+        (MasterySessions, MasteryConsecutive) = (masterySessions, masteryConsecutive);
 
     /// <summary>The average of the scores that can be read in the measure of the objective: for yes or no items, the share
     /// answered yes. A quantity is read only from those in the unit of <paramref name="quantity"/>, a rating or a percent only

@@ -20,6 +20,7 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
         b.Ignore(i => i.AgeRange);
         b.Ignore(i => i.Template);
+        b.Ignore(i => i.Settings);
         b.Property(i => i.AgeRangeCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(i => i.AgeRangeNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(i => i.AgeRangeNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
@@ -41,10 +42,24 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.HasIndex(i => i.AgeRangeId);
         b.HasIndex(i => i.TemplateId);
 
+        // For the job that reminds of it.
+        b.HasIndex(i => i.ActivateBy).HasFilter("\"Status\" = 'Draft'");
+
         b.HasMany(i => i.Goals).WithOne().HasForeignKey(g => g.IepId);
         b.HasMany(i => i.Points).WithOne().HasForeignKey(p => p.IepId);
         b.HasMany(i => i.Objectives).WithOne().HasForeignKey(o => o.IepId);
         b.HasMany(i => i.PresentLevels).WithOne().HasForeignKey(l => l.IepId);
+    }
+}
+
+internal sealed class ActivationReminderConfiguration : IEntityTypeConfiguration<ActivationReminder>
+{
+    public void Configure(EntityTypeBuilder<ActivationReminder> b)
+    {
+        b.ToTable("activation_reminders");
+        b.HasKey(r => r.IepId);
+        b.Property(r => r.IepId).ValueGeneratedNever();
+        b.HasOne<IndividualPlan>().WithOne().HasForeignKey<ActivationReminder>(r => r.IepId);
     }
 }
 
