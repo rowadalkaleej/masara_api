@@ -80,5 +80,36 @@ public sealed record CorrectBaselineCommand(
 /// <summary>Final. The points can get another objective after it.</summary>
 public sealed record StopIepObjectiveCommand(Guid Id, Guid ObjectiveId, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
 
+/// <summary>What the student does, in which condition, and how well. Each is in Arabic, in English or in both.</summary>
+public sealed record IepObjectiveWording(IepText? Performance, IepText? Condition, IepText? Criterion);
+
+/// <summary>Writes a goal or an objective in own words, which waits for a Supervisor.</summary>
+/// <param name="PointIds">The points of the IEP it is for, none of which has an objective. Empty for one of a domain.</param>
+/// <param name="DomainId">An active domain, for one without points.</param>
+/// <param name="SubjectId">An active subject, only of the Academic domain and required there.</param>
+public sealed record WritePendingObjectiveCommand(
+    Guid Id, IepObjectiveWording? Wording, IReadOnlyList<Guid>? PointIds, Guid? DomainId, Guid? SubjectId, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>Only while it is Pending. One that was rejected is sent again by it.</summary>
+public sealed record RewordPendingObjectiveCommand(Guid Id, Guid ObjectiveId, IepObjectiveWording? Wording, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>For this IEP. Whether it joins the catalog is a separate decision there.</summary>
+public sealed record ApprovePendingObjectiveCommand(Guid Id, Guid ObjectiveId, uint? ExpectedVersion) : ICommand<IepItem>;
+
+public sealed record RejectPendingObjectiveCommand(Guid Id, Guid ObjectiveId, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>Takes it off a Draft. A Pending one is withdrawn by it, also on an Active IEP.</summary>
+public sealed record RemoveIepObjectiveCommand(Guid Id, Guid ObjectiveId, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>A rejected Pending objective that the caller wrote.</summary>
+/// <param name="State">Always <c>Rejected</c>.</param>
+/// <param name="Since">When it was rejected.</param>
+public sealed record MyPendingObjective(
+    Guid ObjectiveId, Guid IepId, IepText Performance, IepStudent Student, string State, string RejectReason, DateTimeOffset Since);
+
+/// <summary>What waits for the caller: the Pending objectives they wrote that were rejected, on the open IEPs of the students they still work
+/// with. The longest ago first.</summary>
+public sealed record ListMyPendingObjectivesQuery : IQuery<IReadOnlyList<MyPendingObjective>>;
+
 /// <summary>For an active domain in which the IEP has no present level.</summary>
 public sealed record AddPresentLevelCommand(Guid Id, Guid? DomainId, IepText? Strengths, IepText? Needs, uint? ExpectedVersion) : ICommand<IepItem>;

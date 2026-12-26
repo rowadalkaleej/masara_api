@@ -23,10 +23,27 @@ internal enum IepObjectiveStatus
     Stopped,
 }
 
+/// <summary>Where an objective in somebody's own words stands. Stored by name.</summary>
+internal enum OwnTextState
+{
+    /// <summary>For a Supervisor's decision.</summary>
+    Waiting,
+
+    /// <summary>It is still a Pending objective: it can be changed and sent again, or withdrawn.</summary>
+    Rejected,
+
+    /// <summary>For this IEP. Final.</summary>
+    Approved,
+}
+
 /// <param name="Direction">As in the catalog.</param>
 internal sealed record QuantityUnit(BilingualText Unit, string Direction);
 
-/// <summary>An objective of the catalog as it is put on an IEP.</summary>
+/// <summary>What the student does, in which condition, and how well.</summary>
+internal sealed record ObjectiveWords(BilingualText Performance, BilingualText Condition, BilingualText Criterion);
+
+/// <summary>An objective as it is put on an IEP.</summary>
+/// <param name="Id">Of the entry of the catalog; null for one in somebody's own words.</param>
 /// <param name="Target">Its own; null for a quantity without one.</param>
 /// <param name="Quantity">What a quantity is counted in when it covers no point that says so.</param>
 /// <param name="QuantityTarget">The target when neither the objective nor such a point has one.</param>
@@ -34,8 +51,7 @@ internal sealed record QuantityUnit(BilingualText Unit, string Direction);
 /// <param name="HasDefaultRule">The rule is the default one of the IEP: neither the objective nor a checklist gives it one.</param>
 /// <param name="Sources">The diagnoses of the student that offer it.</param>
 internal sealed record PickedObjective(
-    Guid Id, BilingualText Performance, BilingualText Condition, BilingualText Criterion, MeasurementType MeasurementType, decimal? Target,
-    QuantityUnit? Quantity, decimal? QuantityTarget, int MasterySessions, bool MasteryConsecutive, bool HasDefaultRule, PickedEntry? Strategy,
+    Guid? Id, ObjectiveWords Wording, MeasurementType MeasurementType, decimal? Target, QuantityUnit? Quantity, decimal? QuantityTarget, int MasterySessions, bool MasteryConsecutive, bool HasDefaultRule, PickedEntry? Strategy,
     BilingualText? FamilyActivity, IReadOnlyList<PickedEntry> Sources);
 
 /// <summary>What a person fills in on an objective.</summary>
@@ -74,7 +90,8 @@ internal sealed class IepObjectiveSource : IAuditable
     };
 }
 
-/// <summary>An objective of an IEP (glossary: Objective), with the wording it had in the catalog when it was picked.</summary>
+/// <summary>An objective of an IEP (glossary: Objective), with the wording it had in the catalog when it was picked, or in somebody's own
+/// words. The latter is a Pending objective until a Supervisor approves it.</summary>
 internal sealed class IepObjective : IAuditable
 {
     /// <summary>With fewer attempts in a session, a percent says too little.</summary>
@@ -90,14 +107,47 @@ internal sealed class IepObjective : IAuditable
     public Guid IepId { get; private set; }
     public Guid GoalId { get; private set; }
 
-    /// <summary>The entry of the catalog. An IEP has it once, beside those that were stopped.</summary>
-    public Guid CatalogObjectiveId { get; private set; }
+    /// <summary>The entry of the catalog. An IEP has it once, beside those that were stopped. Null for one in own words, also after
+    /// that joined the catalog.</summary>
+    public Guid? CatalogObjectiveId { get; private set; }
+
+    // Own words can say something about the student.
+    [AuditIgnore]
     public string? PerformanceAr { get; private set; }
+
+    [AuditIgnore]
     public string? PerformanceEn { get; private set; }
+
+    [AuditIgnore]
     public string? ConditionAr { get; private set; }
+
+    [AuditIgnore]
     public string? ConditionEn { get; private set; }
+
+    [AuditIgnore]
     public string? CriterionAr { get; private set; }
+
+    [AuditIgnore]
     public string? CriterionEn { get; private set; }
+
+    /// <summary>Null for an objective of the catalog, like the author and <see cref="SentAt"/>.</summary>
+    public OwnTextState? OwnText { get; private set; }
+
+    /// <summary>Who wrote it. It stays the same when somebody else changes the wording.</summary>
+    public Guid? AuthorId { get; private set; }
+
+    /// <summary>The last time it was sent for a decision.</summary>
+    public DateTimeOffset? SentAt { get; private set; }
+
+    /// <summary>The last decision; null while it waits.</summary>
+    public DateTimeOffset? DecidedAt { get; private set; }
+    public Guid? DecidedBy { get; private set; }
+
+    /// <summary>Only while it is rejected.</summary>
+    [AuditIgnore]
+    public string? RejectReason { get; private set; }
+
+    /// <summary>Says nothing while <see cref="IsPending"/>.</summary>
     public IepObjectiveStatus Status { get; private set; }
     public MeasurementType MeasurementType { get; private set; }
 
@@ -156,6 +206,10 @@ internal sealed class IepObjective : IAuditable
 
     public BilingualText Performance => new(PerformanceAr, PerformanceEn);
 
+    /// <summary>A Pending objective (glossary): in own words, and no Supervisor has approved it, also when one rejected it. It has no
+    /// status, no session is recorded against it, and it does not count toward the minimum to activate.</summary>
+    public bool IsPending => OwnText is OwnTextState.Waiting or OwnTextState.Rejected;
+
     /// <summary>Nobody works on it any more: it stays for reference.</summary>
     public bool IsReadOnly => Status != IepObjectiveStatus.NotStarted;
 
@@ -172,12 +226,6 @@ internal sealed class IepObjective : IAuditable
             IepId = iepId,
             GoalId = goalId,
             CatalogObjectiveId = objective.Id,
-            PerformanceAr = objective.Performance.Ar,
-            PerformanceEn = objective.Performance.En,
-            ConditionAr = objective.Condition.Ar,
-            ConditionEn = objective.Condition.En,
-            CriterionAr = objective.Criterion.Ar,
-            CriterionEn = objective.Criterion.En,
             MeasurementType = objective.MeasurementType,
             UnitAr = unit?.Unit.Ar,
             UnitEn = unit?.Unit.En,
@@ -192,10 +240,61 @@ internal sealed class IepObjective : IAuditable
             FamilyActivityAr = objective.FamilyActivity?.Ar,
             FamilyActivityEn = objective.FamilyActivity?.En,
         };
+        added.Take(objective.Wording);
         added.Take(objective.Strategy);
         added.TakeBaselineOf(covered);
         added.sources.AddRange(objective.Sources.Select(s => IepObjectiveSource.Of(iepId, added.Id, s)));
         return added;
+    }
+
+    /// <summary>One in own words, which waits for a Supervisor.</summary>
+    public static IepObjective Write(
+        Guid iepId, Guid goalId, PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId, Guid authorId, DateTimeOffset now)
+    {
+        IepObjective written = Of(iepId, goalId, objective, covered, responsibleId);
+        (written.OwnText, written.AuthorId, written.SentAt) = (OwnTextState.Waiting, authorId, now);
+        return written;
+    }
+
+    /// <summary>Changes the wording of a Pending objective. One that was rejected is sent again by it, also with the same wording: what was
+    /// wrong can be another value.</summary>
+    public IReadOnlyList<IepChange> Reword(ObjectiveWords next, DateTimeOffset now)
+    {
+        (string Field, BilingualText Before, BilingualText After)[] texts =
+        [
+            ("performance", Performance, next.Performance),
+            ("condition", new BilingualText(ConditionAr, ConditionEn), next.Condition),
+            ("criterion", new BilingualText(CriterionAr, CriterionEn), next.Criterion),
+        ];
+        Take(next);
+        IepChange[] changes = [.. texts.Where(t => t.Before != t.After).Select(t => ChangeOf(t.Field, IepValue.Of(t.Before), IepValue.Of(t.After)))];
+        if (OwnText != OwnTextState.Rejected)
+        {
+            return changes;
+        }
+
+        (SentAt, DecidedAt, DecidedBy, RejectReason) = (now, null, null, null);
+        return [Become(OwnTextState.Waiting), .. changes];
+    }
+
+    /// <summary>For this IEP.</summary>
+    public IReadOnlyList<IepChange> Approve(Guid by, DateTimeOffset now)
+    {
+        (DecidedAt, DecidedBy) = (now, by);
+        return [Become(OwnTextState.Approved)];
+    }
+
+    public IReadOnlyList<IepChange> Reject(string reason, Guid by, DateTimeOffset now)
+    {
+        (DecidedAt, DecidedBy, RejectReason) = (now, by, reason);
+        return [Become(OwnTextState.Rejected), ChangeOf("reason", null, IepValue.Of(reason))];
+    }
+
+    private IepChange Become(OwnTextState next)
+    {
+        IepChange change = ChangeOf("ownText", IepValue.Of(OwnText.ToString()), IepValue.Of(next.ToString()));
+        OwnText = next;
+        return change;
     }
 
     public void GoBy(int masterySessions, bool masteryConsecutive) =>
@@ -283,6 +382,13 @@ internal sealed class IepObjective : IAuditable
         ("baseline", IepValue.Of(Baseline)),
         ("baselineOn", IepValue.Of(BaselineOn)),
     ];
+
+    private void Take(ObjectiveWords wording)
+    {
+        (PerformanceAr, PerformanceEn) = (wording.Performance.Ar, wording.Performance.En);
+        (ConditionAr, ConditionEn) = (wording.Condition.Ar, wording.Condition.En);
+        (CriterionAr, CriterionEn) = (wording.Criterion.Ar, wording.Criterion.En);
+    }
 
     private void Take(PickedEntry? strategy) =>
         (StrategyId, StrategyCode, StrategyNameAr, StrategyNameEn) = (strategy?.Id, strategy?.Code, strategy?.NameAr, strategy?.NameEn);

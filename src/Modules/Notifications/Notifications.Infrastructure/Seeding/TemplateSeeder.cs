@@ -142,6 +142,12 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepObjectivesToReassign, "أهداف بحاجة إلى مسؤول جديد", "Objectives to reassign",
             "غادر فريقَ الرعاية شخصٌ مسؤول عن أهداف في الخطة التربوية الفردية للطالب {student}. أسندوها إلى غيره.",
             "Someone who is responsible for objectives in the IEP of {student} left the care team. Give the objectives to somebody else.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepPendingObjectiveSent, "هدف بانتظار موافقتكم", "Pending objective to approve",
+            "كُتب هدف بصياغة خاصة في الخطة التربوية الفردية للطالب {student}، وهو بانتظار موافقتكم.",
+            "An objective in own words was written in the IEP of {student}. It waits for your approval.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepPendingObjectiveRejected, "رفض هدف كتبتموه", "Pending objective rejected",
+            "رُفض الهدف الذي كتبتموه في الخطة التربوية الفردية للطالب {student}. السبب: {reason}",
+            "The objective you wrote in the IEP of {student} was rejected. Reason: {reason}") { InAppOnly = true },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

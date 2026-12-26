@@ -209,6 +209,42 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     protected static Task<HttpResponseMessage> TryStopAsync(HttpClient client, JsonElement iep, JsonElement objective, string? reason = "لم يعد مناسبا.") =>
         SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}/stop", new { reason }, null);
 
+    protected static Task<HttpResponseMessage> TryRemoveAsync(HttpClient client, JsonElement iep, JsonElement objective, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Delete, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}", null, version);
+
+    // ---- its Pending objectives
+
+    /// <summary>"Tells a story", in both languages, but for the parts that are given.</summary>
+    protected static object Words(object? performance = null, object? condition = null, object? criterion = null) => new
+    {
+        performance = performance ?? new { ar = "يروي قصة", en = "Tells a story" },
+        condition = condition ?? new { ar = "أمام زملائه", en = "In front of classmates" },
+        criterion = criterion ?? new { ar = "في ٣ من ٤ محاولات", en = "In 3 of 4 tries" },
+    };
+
+    /// <summary>Writes "Tells a story", or the other wording, for the points with these names.</summary>
+    protected static Task<HttpResponseMessage> TryWriteAsync(HttpClient client, JsonElement iep, string[] points, object? wording = null) =>
+        TryWriteForAsync(client, iep, new { wording = wording ?? Words(), pointIds = PointIds(iep, points) });
+
+    protected static Task<HttpResponseMessage> TryWriteForAsync(HttpClient client, JsonElement iep, object body, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/pending-objectives", body, version);
+
+    protected static Task<HttpResponseMessage> TryRewordAsync(HttpClient client, JsonElement iep, JsonElement objective, object? wording = null) =>
+        TryPutAsync(client, iep, $"objectives/{Id(objective)}/wording", new { wording = wording ?? Words() });
+
+    protected static Task<HttpResponseMessage> TryApproveObjectiveAsync(HttpClient client, JsonElement iep, JsonElement objective, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}/approve", null, version);
+
+    protected static Task<HttpResponseMessage> TryRejectObjectiveAsync(
+        HttpClient client, JsonElement iep, JsonElement objective, string? reason = "الهدف واسع جدا.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}/reject", new { reason }, version);
+
+    /// <summary>The objective of the IEP in own words with this performance.</summary>
+    protected static JsonElement Own(JsonElement iep, string performance = "Tells a story") =>
+        ObjectivesOf(iep).Single(o => !IsNull(o, "ownText") && Text(o.GetProperty("performance"), "en") == performance);
+
+    protected static string? StateOf(JsonElement objective) => Text(objective.GetProperty("ownText"), "state");
+
     protected static decimal? NumberOf(JsonElement of, string property) => IsNull(of, property) ? null : of.GetProperty(property).GetDecimal();
 
     // ---- its history

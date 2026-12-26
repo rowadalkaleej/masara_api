@@ -21,6 +21,32 @@ internal sealed class CareTeamReads(ICareTeamDirectory careTeams, IUserDirectory
     }
 }
 
+/// <summary>What a new objective starts with, whether it is picked or written.</summary>
+internal sealed class NewObjectiveReads(CareTeamReads careTeams, ObjectiveOfferReads offers, IApprovedDiagnosisDirectory diagnoses)
+{
+    /// <summary>Who signed the section of a point, when they have access; else the care team member who adds it. Null when a Supervisor
+    /// does.</summary>
+    public async Task<Guid?> ResponsibleAsync(StudentIepRights rights, IReadOnlyList<IepPoint> covered, CancellationToken ct)
+    {
+        IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(rights.Student!, ct);
+        return covered.Select(p => (Guid?)p.AuthorId).FirstOrDefault(a => careTeam.Contains(a!.Value)) ?? rights.MemberId;
+    }
+
+    /// <summary>That of the first point which came from a checklist.</summary>
+    public async Task<MasteryRule?> ChecklistRuleAsync(IndividualPlan iep, IReadOnlyList<IepPoint> covered, CancellationToken ct)
+    {
+        if (covered.Count == 0)
+        {
+            return null;
+        }
+
+        ApprovedDiagnosis diagnosis = (await diagnoses.GetAsync([iep.EducationalDiagnosisId], ct)).Single();
+        IReadOnlyDictionary<Guid, MasteryRule> rules = await offers.ChecklistRulesAsync(
+            diagnosis.Sections.SelectMany(s => s.Items).Where(i => covered.Any(p => p.SkillItemId == i.SkillItemId)), ct);
+        return covered.Select(p => rules.GetValueOrDefault(p.SkillItemId)).FirstOrDefault(r => r is not null);
+    }
+}
+
 /// <summary>What the catalog says about the objectives of a student.</summary>
 internal sealed class ObjectiveOfferReads(ICatalogBasisDirectory basis, IOfferDirectory offer, IChecklistDirectory checklists)
 {
@@ -57,7 +83,7 @@ internal sealed class ObjectiveOfferReads(ICatalogBasisDirectory basis, IOfferDi
         MasteryRule? own = o.MasteryRule ?? checklistRule;
         MasteryRule rule = own ?? defaultRule;
         return new PickedObjective(
-            o.Id, Text(o.Performance), Text(o.Condition), Text(o.Criterion), Enum.Parse<MeasurementType>(o.MeasurementType), o.Target,
+            o.Id, new ObjectiveWords(Text(o.Performance), Text(o.Condition), Text(o.Criterion)), Enum.Parse<MeasurementType>(o.MeasurementType), o.Target,
             offered.Quantity is { } quantity ? new QuantityUnit(Text(quantity.Unit), quantity.Direction) : null, offered.Quantity?.Target,
             rule.Sessions, rule.Consecutive, own is null, o.SuggestedStrategy is { } strategy ? Entry(strategy) : null,
             o.SuggestedFamilyActivity is { } activity ? Text(activity) : null, [.. offered.SourceDiagnoses.Select(Entry)]);

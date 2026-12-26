@@ -280,6 +280,57 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
     }
 
     [Fact]
+    public async Task AWronglyAddedObjective_IsRemovedFromADraft_ByASupervisorOrWhoIsResponsible()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient sara = await SaraAsync();
+        using HttpClient rami = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
+        await JoinCareTeamAsync(w.World, "rami@masara.test");
+        (JsonElement iep, JsonElement looks) = await WithLooksAsync(w);
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, NotYoursObjective, TryRemoveAsync(rami, iep, looks));
+        foreach (HttpClient reader in new[] { sara, w.Ahmed })
+        {
+            await AssertRefusedAsync(HttpStatusCode.Forbidden, IepSupervisorOnly, TryRemoveAsync(reader, iep, looks));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, IepNotFound, TryRemoveAsync(w.Omar, iep, looks));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryRemoveAsync(w.Mohamed, iep, looks, Version(iep) + 1));
+        Assert.Equal("Mohamed, Huda", await WhoMayRemoveAsync());
+
+        iep = await ReadAsync(TryRemoveAsync(w.Mohamed, iep, looks, Version(iep)));
+
+        Assert.Empty(ObjectivesOf(iep));
+        Assert.Equal("Pick", Text(PointNamed(iep, "Entry EYE"), "waitsFor"));
+        JsonElement line = (await HistoryAsync(w.Huda, iep))[0];
+        Assert.Equal(("ObjectiveRemoved", w.MohamedId), (Text(line, "kind"), Id(line.GetProperty("by"))));
+        Assert.Equal([("objective", "Entry LOOKS", null), ("points", "Entry EYE", null)], ChangesOf(line));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, ObjectiveNotFound, TryRemoveAsync(w.Huda, iep, looks));
+        await DrainOutboxAsync();
+        Assert.NotEmpty(await ToldAsync(rami, "iep.edited"));
+
+        // The same one can be added again. On an Active IEP it is stopped instead.
+        iep = await ReadAsync(TryAddObjectiveAsync(w.Mohamed, iep, looks.GetProperty("catalogObjectiveId").GetGuid(), ["Entry EYE"]));
+        await SetStatusAsync(Id(iep), "Active");
+        Assert.Empty(await WhoMayRemoveAsync());
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.remove_draft_only", TryRemoveAsync(w.Huda, iep, ObjectiveNamed(iep, "LOOKS")));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.remove_draft_only", TryRemoveAsync(w.Mohamed, iep, ObjectiveNamed(iep, "LOOKS")));
+
+        async Task<string> WhoMayRemoveAsync()
+        {
+            List<string> may = [];
+            foreach ((string name, HttpClient client) in new[] { ("Mohamed", w.Mohamed), ("Huda", w.Huda), ("Rami", rami), ("Sara", sara) })
+            {
+                if (Is(ObjectiveNamed(await OnlyIepAsync(client, w.Student), "LOOKS"), "canRemove"))
+                {
+                    may.Add(name);
+                }
+            }
+
+            return string.Join(", ", may);
+        }
+    }
+
+    [Fact]
     public async Task AMasteredObjective_IsReadOnly()
     {
         using SectionWorld w = await SectionWorldAsync();

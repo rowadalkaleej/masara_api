@@ -31,7 +31,7 @@ internal sealed class IepReads(
         StudentSummary student = access.Student!;
         Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
         IReadOnlyDictionary<Guid, IepPerson> people = await PeopleAsync(
-            [.. members, .. iep.Points.Select(p => p.AuthorId), .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy }).OfType<Guid>()], ct);
+            [.. members, .. iep.Points.Select(p => p.AuthorId), .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy, o.AuthorId, o.DecidedBy }).OfType<Guid>()], ct);
         Guid[] waiting = [.. iep.Points.Where(p => p.ObjectiveId is null).Select(p => p.SkillItemId)];
         Shown shown = new(
             iep, access, people, (await skillItems.GetObjectivesAsync(waiting, ct)).Where(i => i.Value.Count > 0).Select(i => i.Key).ToHashSet());
@@ -43,13 +43,15 @@ internal sealed class IepReads(
             .ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(shown, g));
         bool canEdit = access.Right == IepRight.Change && iep.IsOpen;
         return new IepItem(
-            iep.Id, new IepStudent(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn), iep.Status.ToString(), iep.EducationalDiagnosisId,
+            iep.Id, StudentOf(student), iep.Status.ToString(), iep.EducationalDiagnosisId,
             iep.CreatedAt, iep.ActivateBy, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt, SettingsOf(iep), [.. goals[true]], [.. goals[false]],
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
             iep.FamilyPriorities, iep.StudentViews, careTeam, required, canEdit, canEdit && iep.Status == IepStatus.Draft,
             access.MayAddObjective && iep.IsOpen, iep.Version);
     }
+
+    public static IepStudent StudentOf(StudentSummary student) => new(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn);
 
     public static IepSummary SummaryOf(IndividualPlan iep) =>
         new(iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, AgeRangeOf(iep), Entry(iep.Template));
@@ -95,10 +97,14 @@ internal sealed class IepReads(
     private static IepObjectiveItem ObjectiveOf(Shown shown, IepObjective o)
     {
         bool isOpen = shown.Iep.IsOpen && !o.IsReadOnly;
+        bool canEdit = isOpen && shown.Access.MayEdit(o);
         bool bySupervisor = isOpen && shown.Access.Right == IepRight.Change;
         return new IepObjectiveItem(
             o.Id, o.CatalogObjectiveId, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn),
-            new IepText(o.CriterionAr, o.CriterionEn), shown.Iep.Status == IepStatus.Draft ? null : o.Status.ToString(),
+            new IepText(o.CriterionAr, o.CriterionEn), shown.Iep.Status == IepStatus.Draft || o.IsPending ? null : o.Status.ToString(), o.IsPending,
+            o.OwnText is { } state
+                ? new IepOwnText(state.ToString(), shown.People[o.AuthorId!.Value], o.SentAt!.Value, o.RejectReason, o.DecidedBy is { } by ? shown.People[by] : null, o.DecidedAt)
+                : null,
             o.StoppedBy is { } stoppedBy ? new IepObjectiveStop(o.StopReason!, shown.People[stoppedBy], o.StoppedAt!.Value) : null,
             [.. o.Sources.OrderBy(s => s.DiagnosisCode, StringComparer.Ordinal).Select(s => Entry(s.Diagnosis))],
             o.MeasurementType.ToString(), TextOf(o.UnitAr, o.UnitEn), o.Direction, o.Trials, o.MinimumAttempts, o.Baseline, o.BaselineOn, o.IsBaselineCorrected,
@@ -106,7 +112,8 @@ internal sealed class IepReads(
             o.ResponsibleId is { } responsible ? shown.People[responsible] : null, o.Strategy is { } strategy ? Entry(strategy) : null,
             TextOf(o.FamilyActivityAr, o.FamilyActivityEn),
             PointsOf(shown, p => o.Status == IepObjectiveStatus.Stopped ? o.StoppedPoints.Contains(p.Id) : p.ObjectiveId == o.Id),
-            isOpen && shown.Access.MayEdit(o), bySupervisor, bySupervisor, bySupervisor && shown.Iep.Status == IepStatus.Active);
+            canEdit, canEdit && o.IsPending, bySupervisor, bySupervisor, bySupervisor && shown.Iep.Status == IepStatus.Active && !o.IsPending,
+            canEdit && shown.Iep.MayRemove(o), bySupervisor && o.OwnText == OwnTextState.Waiting);
     }
 
     private static IepPointItem PointOf(Shown shown, IepPoint p) => new(

@@ -27,6 +27,17 @@ internal enum IepHistoryKind
     /// <summary>With the reason, like the one after it.</summary>
     BaselineCorrected,
     ObjectiveStopped,
+    PendingObjectiveWritten,
+
+    /// <summary>Its wording was changed, or it was sent again after a rejection.</summary>
+    PendingObjectiveChanged,
+    PendingObjectiveApproved,
+
+    /// <summary>With the reason.</summary>
+    PendingObjectiveRejected,
+
+    /// <summary>Taken off a Draft, or a Pending objective that was withdrawn.</summary>
+    ObjectiveRemoved,
 }
 
 /// <summary>One value that changed; null for none.</summary>

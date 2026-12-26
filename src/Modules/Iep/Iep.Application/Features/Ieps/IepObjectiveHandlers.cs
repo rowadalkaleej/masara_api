@@ -5,7 +5,6 @@ using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
-using Diagnosis.Contracts.EducationalDiagnoses;
 using FluentValidation;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -101,8 +100,8 @@ internal sealed class AddIepObjectiveValidator : AbstractValidator<AddIepObjecti
 }
 
 internal sealed class AddIepObjectiveHandler(
-    IepEditWrites edits, ObjectiveOfferReads offers, IPickedEntryDirectory picked, IDefinitionDirectory definitions, CareTeamReads careTeams,
-    IApprovedDiagnosisDirectory diagnoses) : ICommandHandler<AddIepObjectiveCommand, IepItem>
+    IepEditWrites edits, ObjectiveOfferReads offers, IPickedEntryDirectory picked, IDefinitionDirectory definitions, NewObjectiveReads starts)
+    : ICommandHandler<AddIepObjectiveCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(AddIepObjectiveCommand command, CancellationToken ct = default)
     {
@@ -135,10 +134,9 @@ internal sealed class AddIepObjectiveHandler(
             return refusal;
         }
 
-        IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(found.Value.Rights.Student!, ct);
-        Guid? responsible = covered.Select(p => (Guid?)p.AuthorId).FirstOrDefault(a => careTeam.Contains(a!.Value)) ?? found.Value.Rights.MemberId;
+        Guid? responsible = await starts.ResponsibleAsync(found.Value.Rights, covered, ct);
         PickedObjective objective = ObjectiveOfferReads.Picked(
-            offered, await ChecklistRuleAsync(iep, covered, ct), new MasteryRule(iep.MasterySessions, iep.MasteryConsecutive));
+            offered, await starts.ChecklistRuleAsync(iep, covered, ct), new MasteryRule(iep.MasterySessions, iep.MasteryConsecutive));
         ObjectiveGoal goal = offered.Objective.Goal;
         PickedEntry? subject = goal.SubjectId is { } id && await definitions.GetAsync(id, ct) is { } known
             ? new PickedEntry(known.Id, known.Code, known.NameAr, known.NameEn) : null;
@@ -174,20 +172,6 @@ internal sealed class AddIepObjectiveHandler(
 
         IepPoint[] linked = [.. iep.Points.Where(p => offered.SkillItemIds.Contains(p.SkillItemId))];
         return linked.Length == 0 ? null : linked.Any(iep.IsFree) ? IepErrors.ObjectivePointsNeeded : IepErrors.PointHasObjective;
-    }
-
-    /// <summary>That of the first point which came from a checklist.</summary>
-    private async Task<MasteryRule?> ChecklistRuleAsync(IndividualPlan iep, IReadOnlyList<IepPoint> covered, CancellationToken ct)
-    {
-        if (covered.Count == 0)
-        {
-            return null;
-        }
-
-        ApprovedDiagnosis diagnosis = (await diagnoses.GetAsync([iep.EducationalDiagnosisId], ct)).Single();
-        IReadOnlyDictionary<Guid, MasteryRule> rules = await offers.ChecklistRulesAsync(
-            diagnosis.Sections.SelectMany(s => s.Items).Where(i => covered.Any(p => p.SkillItemId == i.SkillItemId)), ct);
-        return covered.Select(p => rules.GetValueOrDefault(p.SkillItemId)).FirstOrDefault(r => r is not null);
     }
 }
 
@@ -268,9 +252,9 @@ internal sealed class ChangeIepObjectiveHandler(
             return points.Error;
         }
 
-        // What it covers already stays, also when the catalog has changed its links since.
+        // What it covers already stays, also when the catalog has changed its links since. One in own words has no links.
         Guid[] added = [.. points.Value!.Where(p => p.ObjectiveId != objective.Id).Select(p => p.SkillItemId)];
-        if (added.Length > 0
+        if (added.Length > 0 && objective.CatalogObjectiveId is not null
             && (await skillItems.GetObjectivesAsync(added, ct)).Count(i => i.Value.Any(o => o.Id == objective.CatalogObjectiveId)) != added.Length)
         {
             return IepErrors.ObjectiveNotForPoints;
@@ -388,6 +372,7 @@ internal sealed class StopIepObjectiveHandler(IepEditWrites edits) : ICommandHan
         Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: true, ct);
         return found.IsFailure ? found.Error
             : found.Value!.Iep.Status != IepStatus.Active ? IepErrors.StopOnActiveOnly
+            : found.Value.Objective.IsPending ? IepErrors.PendingNotStopped
             : await edits.SaveAsync(
                 found.Value.In, IepHistoryKind.ObjectiveStopped,
                 (i, now) => i.StopObjective(found.Value.Objective, command.Reason!.Trim(), edits.UserId, now), ct);

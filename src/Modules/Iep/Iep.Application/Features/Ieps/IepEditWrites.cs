@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
+using BuildingBlocks.Events;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
 using Iep.Contracts.Ieps;
@@ -25,6 +26,9 @@ internal sealed record ObjectiveToChange(IepToChange In, IepObjective Objective)
 internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads ieps, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
+
+    /// <summary>Goes out with the edit that is saved next, for whom it concerns beside the care team.</summary>
+    public void Tell(IIntegrationEvent also) => db.Outbox().Enqueue(also);
 
     /// <summary>The IEP with its parts, read after the lock of its student's IEPs, for who may change any part of it.</summary>
     /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>

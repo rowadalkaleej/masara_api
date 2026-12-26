@@ -314,17 +314,58 @@ internal sealed class IndividualPlan : IAuditable
         }
 
         IepObjective added = AddObjective(objective, covered.Count > 0 ? covered[0].GoalId : GoalOf(domain, subject).Id, covered, responsibleId);
-        ChangedAt = now;
-        return
-        [
-            new IepChange("objective", null, IepValue.Of(added.Performance)),
-            .. covered.Count > 0 ? [added.ChangeOf("points", null, IepPoint.NamesOf(covered))] : Array.Empty<IepChange>(),
-        ];
+        return Changed(AdditionOf(added, covered), now);
     }
 
-    private IepObjective AddObjective(PickedObjective objective, Guid goalId, IReadOnlyList<IepPoint> covered, Guid? responsibleId)
+    /// <summary>A person puts an objective in own words on it, for these points.</summary>
+    /// <param name="covered">At least one, the most important first. Those of the same domain go to the goal of the first.</param>
+    public (IepObjective Written, IReadOnlyList<IepChange> Changes) WriteObjective(
+        PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId, Guid by, DateTimeOffset now)
     {
-        var added = IepObjective.Of(Id, goalId, objective, covered, responsibleId);
+        IepGoal goal = goals.Single(g => g.Id == covered[0].GoalId);
+        MoveTo(goal, covered);
+        return Write(objective, goal, covered, responsibleId, by, now);
+    }
+
+    /// <summary>The same for a domain, and its subject when it is Academic, without points.</summary>
+    public (IepObjective Written, IReadOnlyList<IepChange> Changes) WriteObjective(
+        PickedObjective objective, PickedEntry domain, PickedEntry? subject, Guid? responsibleId, Guid by, DateTimeOffset now) =>
+        Write(objective, GoalOf(domain, subject), [], responsibleId, by, now);
+
+    private (IepObjective Written, IReadOnlyList<IepChange> Changes) Write(
+        PickedObjective objective, IepGoal goal, IReadOnlyList<IepPoint> covered, Guid? responsibleId, Guid by, DateTimeOffset now)
+    {
+        IepObjective written = Add(IepObjective.Write(Id, goal.Id, objective, covered, responsibleId, by, now), covered);
+        return (written, Changed(AdditionOf(written, covered), now));
+    }
+
+    /// <summary>On an Active IEP an objective is stopped instead, but a Pending one was never worked on.</summary>
+    public bool MayRemove(IepObjective objective) => Status == IepStatus.Draft || objective.IsPending;
+
+    /// <summary>Takes an objective off it. Its points wait for one again.</summary>
+    public IReadOnlyList<IepChange> RemoveObjective(IepObjective objective, DateTimeOffset now)
+    {
+        IReadOnlyList<IepPoint> covered = PointsOf(objective);
+        foreach (IepPoint point in covered)
+        {
+            point.CoverWith(null);
+        }
+
+        objectives.Remove(objective);
+        return Changed([.. AdditionOf(objective, covered).Select(c => c with { Before = c.After, After = null })], now);
+    }
+
+    private static IReadOnlyList<IepChange> AdditionOf(IepObjective added, IReadOnlyList<IepPoint> covered) =>
+    [
+        new IepChange("objective", null, IepValue.Of(added.Performance)),
+        .. covered.Count > 0 ? [added.ChangeOf("points", null, IepPoint.NamesOf(covered))] : Array.Empty<IepChange>(),
+    ];
+
+    private IepObjective AddObjective(PickedObjective objective, Guid goalId, IReadOnlyList<IepPoint> covered, Guid? responsibleId) =>
+        Add(IepObjective.Of(Id, goalId, objective, covered, responsibleId), covered);
+
+    private IepObjective Add(IepObjective added, IReadOnlyList<IepPoint> covered)
+    {
         objectives.Add(added);
         foreach (IepPoint point in covered)
         {

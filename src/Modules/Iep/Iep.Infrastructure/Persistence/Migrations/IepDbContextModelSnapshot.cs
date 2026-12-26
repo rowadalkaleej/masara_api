@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226223751_EditIepObjectives";
+    public override string LastMigrationId => "20261226230845_PendingObjectives";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -334,13 +334,16 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("AuthorId")
+                    .HasColumnType("uuid");
+
                 b.Property<decimal?>("Baseline")
                     .HasColumnType("numeric");
 
                 b.Property<DateOnly?>("BaselineOn")
                     .HasColumnType("date");
 
-                b.Property<Guid>("CatalogObjectiveId")
+                b.Property<Guid?>("CatalogObjectiveId")
                     .HasColumnType("uuid");
 
                 b.Property<string>("ConditionAr")
@@ -354,6 +357,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("CriterionEn")
                     .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
 
                 b.Property<string>("Direction")
                     .HasMaxLength(20)
@@ -391,6 +400,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("MinimumAttempts")
                     .HasColumnType("integer");
 
+                b.Property<string>("OwnText")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<string>("PerformanceAr")
                     .HasColumnType("text");
 
@@ -400,8 +413,14 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Priority")
                     .HasColumnType("integer");
 
+                b.Property<string>("RejectReason")
+                    .HasColumnType("text");
+
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("SentAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("Status")
                     .IsRequired()
@@ -452,6 +471,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("AuthorId")
+                    .HasFilter("\"OwnText\" = 'Rejected'");
+
                 b.HasIndex("CatalogObjectiveId");
 
                 b.HasIndex("GoalId");
@@ -462,7 +484,16 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsUnique()
                     .HasFilter("\"Status\" <> 'Stopped'");
 
-                b.ToTable("iep_objectives", "iep");
+                b.ToTable("iep_objectives", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
+
+                        t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
+
+                        t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null) = (\"OwnText\" is not distinct from 'Rejected')");
+
+                        t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
+                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepObjectiveSource", b =>

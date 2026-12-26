@@ -51,7 +51,18 @@ public sealed record IepPointItem(
 /// <summary>Why and by whom an objective was stopped.</summary>
 public sealed record IepObjectiveStop(string Reason, IepPerson By, DateTimeOffset At);
 
-/// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft.</param>
+/// <summary>Where an objective in somebody's own words stands.</summary>
+/// <param name="State"><c>Waiting</c> for a Supervisor, <c>Rejected</c>, or <c>Approved</c> for this IEP.</param>
+/// <param name="SentAt">When it was last sent for a decision.</param>
+/// <param name="RejectReason">Only of a rejected one.</param>
+/// <param name="DecidedBy">Null while it waits, like <paramref name="DecidedAt"/>.</param>
+public sealed record IepOwnText(string State, IepPerson Author, DateTimeOffset SentAt, string? RejectReason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt);
+
+/// <param name="CatalogObjectiveId">Null for one in own words.</param>
+/// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft, and of a Pending
+/// objective.</param>
+/// <param name="IsPending">In own words and not approved, also when it was rejected.</param>
+/// <param name="OwnText">Null for an objective of the catalog.</param>
 /// <param name="Stop">Only of a stopped one.</param>
 /// <param name="SourceDiagnoses">The medical diagnoses of the student that offered it, or the category of their educational diagnosis;
 /// none when it came from the standard set, or from a point, only.</param>
@@ -65,14 +76,19 @@ public sealed record IepObjectiveStop(string Reason, IepPerson By, DateTimeOffse
 /// <param name="Responsible">Null when nobody is.</param>
 /// <param name="Points">What it covers, or covered when it was stopped. None on an objective of a domain without points.</param>
 /// <param name="CanEdit">The caller changes how it is measured, its target, mastery rule, strategy, priority and points.</param>
-/// <param name="CanStop">Only on an Active IEP.</param>
+/// <param name="CanEditWording">Only of a Pending one. Saving the wording of a rejected one sends it again.</param>
+/// <param name="CanStop">Only on an Active IEP, and not a Pending one.</param>
+/// <param name="CanRemove">On a Draft; on an Active IEP only a Pending one.</param>
+/// <param name="CanDecide">The caller approves or rejects it: it waits for a Supervisor.</param>
 public sealed record IepObjectiveItem(
     Guid Id,
-    Guid CatalogObjectiveId,
+    Guid? CatalogObjectiveId,
     IepText Performance,
     IepText Condition,
     IepText Criterion,
     string? Status,
+    bool IsPending,
+    IepOwnText? OwnText,
     IepObjectiveStop? Stop,
     IReadOnlyList<IepEntry> SourceDiagnoses,
     string MeasurementType,
@@ -91,9 +107,12 @@ public sealed record IepObjectiveItem(
     IepText? SuggestedFamilyActivity,
     IReadOnlyList<IepPointItem> Points,
     bool CanEdit,
+    bool CanEditWording,
     bool CanChangeResponsible,
     bool CanCorrectBaseline,
-    bool CanStop);
+    bool CanStop,
+    bool CanRemove,
+    bool CanDecide);
 
 /// <param name="Subject">Only of a goal of the Academic domain; null there while no objective gives it one.</param>
 /// <param name="PointsWithoutObjective">The points of the goal that no objective covers yet.</param>
@@ -126,7 +145,7 @@ public sealed record IepSummary(Guid Id, string Status, DateTimeOffset CreatedAt
 /// <param name="SkillServices">The goals of the other domains, by domain.</param>
 /// <param name="CanEdit">The caller changes this IEP, in the status it has now.</param>
 /// <param name="CanSwitchTemplate">The caller gives it another template: only while it is a Draft.</param>
-/// <param name="CanAddObjective">The caller picks from the objectives that are offered.</param>
+/// <param name="CanAddObjective">The caller picks from the objectives that are offered, or writes one in own words.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -162,7 +181,9 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
 /// <c>AgeRangeChosen</c>, <c>TemplateSwitched</c>, <c>SetUp</c>, <c>SettingsChanged</c>, <c>PresentLevelChanged</c>,
 /// <c>FamilyPrioritiesChanged</c>, <c>StudentViewsChanged</c>, <c>PresentLevelAdded</c>, <c>ObjectiveAdded</c>, <c>ObjectiveChanged</c>,
-/// <c>ResponsibleChanged</c>, <c>BaselineCorrected</c> and <c>ObjectiveStopped</c>, the last two with their <c>reason</c>.</param>
+/// <c>ResponsibleChanged</c>, <c>BaselineCorrected</c>, <c>ObjectiveStopped</c>, <c>PendingObjectiveWritten</c>, <c>PendingObjectiveChanged</c>,
+/// <c>PendingObjectiveApproved</c>, <c>PendingObjectiveRejected</c> and <c>ObjectiveRemoved</c>. A corrected baseline, a stop and a
+/// rejection have their <c>reason</c>.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

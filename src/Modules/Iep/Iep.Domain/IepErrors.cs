@@ -35,6 +35,20 @@ internal static class IepErrors
     public static readonly Error BaselineOutOfRange = Error.BadRequest("iep.objectives.baseline_out_of_range", "The baseline does not fit how the objective is measured.");
     public static readonly Error BaselineInFuture = Error.BadRequest("iep.objectives.baseline_in_future", "The day of a baseline is not after today.");
     public static readonly Error StopOnActiveOnly = Error.Conflict("iep.objectives.stop_active_only", "Only an objective of an Active IEP is stopped.");
+    public static readonly Error RemoveOnDraftOnly = Error.Conflict(
+        "iep.objectives.remove_draft_only", "An objective is removed from a Draft IEP only. On an Active one it is stopped.");
+
+    /// <summary>No session was recorded against it, so there is nothing to stop.</summary>
+    public static readonly Error PendingNotStopped = Error.Conflict(
+        "iep.objectives.pending", "A Pending objective is not stopped: it is rejected or withdrawn.");
+    public static readonly Error ObjectiveNotPending = Error.Conflict("iep.objectives.not_pending", "Only the wording of a Pending objective changes.");
+
+    /// <summary>Also for the second of two Supervisors who decide at once.</summary>
+    public static readonly Error ObjectiveNotWaiting = Error.Conflict("iep.objectives.not_waiting", "The objective does not wait for a decision.");
+    public static readonly Error GoalDomainNotOffered = Error.BadRequest("iep.goals.domain_not_offered", "This is not an active domain.");
+    public static readonly Error GoalSubjectNeeded = Error.BadRequest("iep.goals.subject_needed", "A goal of the Academic domain names a subject.");
+    public static readonly Error GoalSubjectNotOffered = Error.BadRequest(
+        "iep.goals.subject_not_offered", "Only a goal of the Academic domain names a subject, and an active one.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");
