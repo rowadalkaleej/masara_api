@@ -83,7 +83,7 @@ internal static class TestDatabases
         {
             foreach (string name in created)
             {
-                await AttemptAsync($"drop the database {name}", () => ExecuteAsync(server!, $"drop database {name} with (force)"));
+                await DropPartAsync(server!, name, AttemptAsync);
             }
         }
 
@@ -173,12 +173,59 @@ internal static class TestDatabases
         return (int)(await command.ExecuteScalarAsync(ct))!;
     }
 
-    private static async Task ExecuteAsync(string server, string sql)
+    /// <summary>Drops the database of a part, and those that its tests made with <see cref="TestApi.WithOwnDatabaseAsync"/> and
+    /// could not drop. Each step is an <paramref name="attempt"/>, so one that fails does not stop the others.</summary>
+    internal static async Task DropPartAsync(string server, string name, Func<string, Func<Task>, Task> attempt)
     {
-        await using NpgsqlConnection connection = new(new NpgsqlConnectionStringBuilder(server) { Pooling = false }.ConnectionString);
+        // First, because it ends the connections of the part: the server may still be making a database for a test that was
+        // killed, and that one would not be in the list yet.
+        await attempt($"drop the database {name}", () => DropAsync(server, name));
+        List<string> ofTests = [];
+        await attempt($"find the databases that the tests of {name} made", async () => ofTests = await OfTestsAsync(server, name));
+        foreach (string database in ofTests)
+        {
+            await attempt($"drop the database {database}", () => DropAsync(server, database));
+        }
+    }
+
+    internal static async Task DropAsync(string server, string name)
+    {
+        await using NpgsqlConnection connection = await OpenAsync(server);
+        await using NpgsqlCommand drop = new($"drop database if exists {Quoted(name)} with (force)", connection)
+        {
+            // PostgreSQL first writes to disk what waits in memory, also for its other databases. On a busy computer that has
+            // taken 89 seconds, and a command gives up after 30.
+            CommandTimeout = 180,
+        };
+        await drop.ExecuteNonQueryAsync();
+    }
+
+    internal static string Quoted(string name)
+    {
+        using NpgsqlCommandBuilder builder = new();
+        return builder.QuoteIdentifier(name);
+    }
+
+    private static async Task<List<string>> OfTestsAsync(string server, string name)
+    {
+        await using NpgsqlConnection connection = await OpenAsync(server);
+        await using NpgsqlCommand command = new("select datname from pg_database where starts_with(datname, @start)", connection);
+        command.Parameters.AddWithValue("start", $"{name}_");
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+        List<string> names = [];
+        while (await reader.ReadAsync())
+        {
+            names.Add(reader.GetString(0));
+        }
+
+        return names;
+    }
+
+    private static async Task<NpgsqlConnection> OpenAsync(string server)
+    {
+        NpgsqlConnection connection = new(new NpgsqlConnectionStringBuilder(server) { Pooling = false }.ConnectionString);
         await connection.OpenAsync();
-        await using NpgsqlCommand command = new(sql, connection);
-        await command.ExecuteNonQueryAsync();
+        return connection;
     }
 
     /// <summary>Tries again for a while: Windows keeps the files of a process a moment longer than the process.</summary>
