@@ -1,3 +1,4 @@
+using BuildingBlocks.Definitions;
 using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.Referrals;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +16,30 @@ internal sealed class EducationalDiagnosisConfiguration : IEntityTypeConfigurati
         b.Property(d => d.Purpose).HasConversion<string>().HasMaxLength(20);
         b.Property(d => d.State).HasConversion<string>().HasMaxLength(20);
         b.Property(d => d.CancelReason).HasMaxLength(EducationalDiagnosis.CancelReasonMaxLength);
+        b.Ignore(d => d.Category);
+        b.Property(d => d.CategoryCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(d => d.CategoryNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(d => d.CategoryNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(d => d.Degree).HasMaxLength(20);
+        b.Property(d => d.Recommendations).HasMaxLength(EducationalDiagnosis.RecommendationsMaxLength);
+        b.Property(d => d.Outcome).HasMaxLength(20);
         b.Property(d => d.Version).IsRowVersion();
+        b.HasIndex(d => d.CategoryId);
         b.HasOne<Referral>().WithOne().HasForeignKey<EducationalDiagnosis>(d => d.ReferralId).OnDelete(DeleteBehavior.Restrict);
 
         // One open diagnosis per student, also when two referrals are accepted at the same time.
         b.HasIndex(d => d.StudentId).IsUnique().HasFilter("\"State\" IN ('InProgress', 'Submitted')").HasDatabaseName("IX_educational_diagnoses_one_open");
+    }
+}
+
+internal sealed class ReviewReminderConfiguration : IEntityTypeConfiguration<ReviewReminder>
+{
+    public void Configure(EntityTypeBuilder<ReviewReminder> b)
+    {
+        b.ToTable("review_reminders");
+        b.HasKey(r => r.EducationalDiagnosisId);
+        b.Property(r => r.EducationalDiagnosisId).ValueGeneratedNever();
+        b.HasOne<EducationalDiagnosis>().WithOne().HasForeignKey<ReviewReminder>(r => r.EducationalDiagnosisId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

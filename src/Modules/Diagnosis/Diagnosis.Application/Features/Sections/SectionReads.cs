@@ -99,9 +99,14 @@ internal sealed class SectionReads(
         _ => null,
     };
 
+    /// <summary>The sections of these diagnoses with their content, in the order they were picked.</summary>
+    public static IQueryable<DiagnosisSection> OfDiagnoses(IQueryable<DiagnosisSection> sections, IReadOnlyCollection<Guid> diagnosisIds) =>
+        WithContent(sections).Where(s => diagnosisIds.Contains(s.EducationalDiagnosisId)).OrderBy(s => s.PickedAt).ThenBy(s => s.Id);
+
     /// <summary>What was removed from the section, or replaced, stays in the database.</summary>
     private static IQueryable<DiagnosisSection> WithContent(IQueryable<DiagnosisSection> sections) => sections
         .Include(s => s.Items.Where(i => i.RemovedAt == null)).ThenInclude(i => i.Proposals.Where(p => p.ReplacedAt == null))
+        .Include(s => s.Items.Where(i => i.RemovedAt == null)).ThenInclude(i => i.Decision)
         .Include(s => s.Tools.Where(t => t.RemovedAt == null)).Include(s => s.Checklists).AsSplitQuery();
 
     /// <summary>The report the section is completed from now.</summary>
@@ -147,7 +152,7 @@ internal sealed class SectionReads(
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
             [
                 s.AssigneeId, s.ReturnedBy, s.SignedBy, report?.AddedBy, .. s.Checklists.Select(c => (Guid?)c.AddedBy),
-                .. s.CurrentItems.Select(i => i.Proposal?.ProposedBy),
+                .. s.CurrentItems.SelectMany(i => new[] { i.Proposal?.ProposedBy, i.Decision?.ConfirmedBy }),
             ], ct);
         int age = await ages.InMonthsAsync(found.Diagnosis, ct);
         SectionResults results = s.Results(found.Diagnosis.WeakPointLine, age);
@@ -204,16 +209,24 @@ internal sealed class SectionReads(
             [.. results.SkillAreas.Select(a => new SkillAreaResult(areas[a.SkillAreaId], a.Percentage))]);
     }
 
-    private static CatalogName SkillAreaOf(SectionSkillItem i) => new(i.SkillAreaId, i.SkillAreaCode, i.SkillAreaNameAr, i.SkillAreaNameEn);
+    public static CatalogName SkillAreaOf(SectionSkillItem i) => new(i.SkillAreaId, i.SkillAreaCode, i.SkillAreaNameAr, i.SkillAreaNameEn);
+
+    public static UnitName? UnitOf(SectionSkillItem i) => i.UnitAr is null && i.UnitEn is null ? null : new UnitName(i.UnitAr, i.UnitEn);
+
+    public static Proposal? ProposalOf(SectionSkillItem i, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
+        i.Proposal is not { } p ? null : new Proposal(p.Decision, p.Priority, p.Note, p.IsNoteInternal, actors[p.ProposedBy], p.ProposedAt);
+
+    private static ConfirmedDecision? DecisionOf(SectionSkillItem i, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
+        i.Decision is not { } d ? null : new ConfirmedDecision(d.Decision, d.Priority, d.Note, d.IsNoteInternal, actors[d.ConfirmedBy], d.ConfirmedAt);
 
     private static ChecklistName? SectionNameOf(SectionSkillItem i) =>
         i.ChecklistId is null ? null : new ChecklistName(i.ChecklistSectionAr!, i.ChecklistSectionEn!);
 
     private static SectionItem ToItem(SectionSkillItem i, int age, bool isWeakPoint, IReadOnlyDictionary<Guid, DiagnosisActor> actors) => new(
         i.Id, i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), SkillAreaOf(i),
-        i.UnitAr is null && i.UnitEn is null ? null : new UnitName(i.UnitAr, i.UnitEn), i.Target, i.Direction?.ToString(), i.Rating, i.Value,
+        UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value,
         i.YesNo?.ToString(), i.Note, i.IsNoteInternal, i.AgeFromMonths, i.AgeToMonths, i.ToSkillItem().IsAbove(age), i.ChecklistId, SectionNameOf(i),
-        isWeakPoint, i.Proposal is not { } p ? null : new Proposal(p.Decision, p.Priority, p.Note, p.IsNoteInternal, actors[p.ProposedBy], p.ProposedAt));
+        isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors));
 
     /// <summary>Those that are not signed and whose assignee is no longer on the care team.</summary>
     private async Task<IReadOnlySet<Guid>> ToReassignAsync(IReadOnlyCollection<FoundSection> sections, CancellationToken ct)

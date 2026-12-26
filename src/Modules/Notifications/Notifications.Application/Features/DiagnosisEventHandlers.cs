@@ -1,5 +1,6 @@
 using BuildingBlocks.Events;
 using Diagnosis.Contracts;
+using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.Sections;
 using Identity.Contracts.Users;
 using Notifications.Contracts;
@@ -11,7 +12,7 @@ namespace Notifications.Application.Features;
 /// <summary>Messages about the Diagnosis module. The text names the student and what happened, never the report, the
 /// reason or anything from a diagnosis; the reader opens the link for that. Only a returned section comes with its
 /// reason.</summary>
-internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirectory users, INotificationSender sender)
+internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirectory users, ICareTeamDirectory careTeams, INotificationSender sender)
 {
     /// <summary>To the Supervisors of the student's branch, without <paramref name="actor"/>, who knows.</summary>
     public async Task ToSupervisorsAsync(Guid studentId, string templateKey, string link, CancellationToken ct, Guid? actor = null)
@@ -19,6 +20,18 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
         if (await StudentAsync(studentId, ct) is { } student)
         {
             await SendAsync([.. (await users.GetSupervisorsOfBranchAsync(student.BranchId, ct)).Where(s => s != actor)], student, templateKey, link, ct);
+        }
+    }
+
+    /// <summary>To the care team members who still work in the student's branch, without <paramref name="actor"/>, who
+    /// knows.</summary>
+    public async Task ToCareTeamAsync(Guid studentId, string templateKey, string link, Guid actor, CancellationToken ct)
+    {
+        Guid[] members = [.. (await careTeams.GetMembersAsync([studentId], ct)).Select(m => m.UserId).Where(m => m != actor)];
+        if (members.Length > 0 && await StudentAsync(studentId, ct) is { } student)
+        {
+            await SendAsync(
+                [.. (await users.GetTeachersAndSpecialistsAsync([student.BranchId], members, ct)).Select(w => w.UserId)], student, templateKey, link, ct);
         }
     }
 
@@ -47,17 +60,22 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
         }
     }
 
+    /// <summary>To the guardians who see the student among their children: there is something new for them to see.</summary>
+    public async Task ToGuardiansNewlyShownAsync(Guid studentId, string templateKey, string link, CancellationToken ct)
+    {
+        if (await StudentAsync(studentId, ct) is { } student)
+        {
+            await sender.SendNewlyShownAsync(
+                await students.GetGuardiansSeeingAsync(studentId, ct), templateKey, DataOf(student), student.Id, student.BranchId, link, ct);
+        }
+    }
+
     private async Task<StudentSummary?> StudentAsync(Guid id, CancellationToken ct) => (await students.GetAsync([id], ct)).SingleOrDefault();
 
     private Task SendAsync(
         IReadOnlyCollection<Guid> to, StudentSummary student, string templateKey, string link, CancellationToken ct, string? reason = null)
     {
-        Dictionary<string, string> data = new()
-        {
-            ["studentAr"] = student.FullNameAr,
-            ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
-            ["number"] = student.StudentNumber,
-        };
+        Dictionary<string, string> data = DataOf(student);
         if (reason is not null)
         {
             data["reason"] = reason;
@@ -65,6 +83,13 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
 
         return sender.SendAsync(to, templateKey, data, student.Id, link, ct);
     }
+
+    private static Dictionary<string, string> DataOf(StudentSummary student) => new()
+    {
+        ["studentAr"] = student.FullNameAr,
+        ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
+        ["number"] = student.StudentNumber,
+    };
 }
 
 internal sealed class ReferralSubmittedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReferralSubmitted>
@@ -126,6 +151,25 @@ internal sealed class EducationalDiagnosisSubmittedNotification(DiagnosisMessage
 {
     public Task HandleAsync(EducationalDiagnosisSubmitted e, CancellationToken ct) =>
         messages.ToSupervisorsAsync(e.StudentId, K.EducationalDiagnosisSubmitted, $"/diagnosis/educational-diagnoses/{e.EducationalDiagnosisId}", ct, e.By);
+}
+
+/// <summary>The one place that says who is told of an approval. The guardians come last: a message that went out on the main
+/// channel is not taken back when something after it fails.</summary>
+internal sealed class EducationalDiagnosisApprovedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<EducationalDiagnosisApproved>
+{
+    public async Task HandleAsync(EducationalDiagnosisApproved e, CancellationToken ct)
+    {
+        await messages.ToCareTeamAsync(
+            e.StudentId, K.EducationalDiagnosisApproved, $"/diagnosis/educational-diagnoses/{e.EducationalDiagnosisId}", e.ApprovedBy, ct);
+        await messages.ToGuardiansNewlyShownAsync(
+            e.StudentId, K.EducationalDiagnosisToRead, $"/my-children/{e.StudentId}/diagnosis/{e.EducationalDiagnosisId}", ct);
+    }
+}
+
+internal sealed class ReviewDateReachedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReviewDateReached>
+{
+    public Task HandleAsync(ReviewDateReached e, CancellationToken ct) =>
+        messages.ToSupervisorsAsync(e.StudentId, K.ReviewDateReached, $"/diagnosis/educational-diagnoses/{e.EducationalDiagnosisId}", ct);
 }
 
 internal sealed class SectionsLeftToReassignNotification(DiagnosisMessages messages) : IIntegrationEventHandler<SectionsLeftToReassign>

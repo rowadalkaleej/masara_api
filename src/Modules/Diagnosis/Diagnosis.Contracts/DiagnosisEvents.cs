@@ -41,5 +41,15 @@ public sealed record SectionReturned(Guid EventId, DateTimeOffset OccurredAtUtc,
 public sealed record EducationalDiagnosisSubmitted(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, Guid By) : IIntegrationEvent;
 
+/// <summary>A Supervisor approved the diagnosis, with whatever outcome; it never changes again. What was approved is asked of
+/// <see cref="EducationalDiagnoses.IApprovedDiagnosisDirectory"/>.</summary>
+/// <param name="Purpose"><c>FirstDiagnosis</c>.</param>
+/// <param name="Outcome"><c>Eligible</c>, <c>NotEligible</c> or <c>UnderObservation</c>.</param>
+public sealed record EducationalDiagnosisApproved(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, string Purpose, string Outcome, Guid ApprovedBy) : IIntegrationEvent;
+
+/// <summary>The review date of an Under observation outcome has come. Raised once.</summary>
+public sealed record ReviewDateReached(Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;
+
 /// <summary><see cref="By"/> took someone off the care team who was to fill a section of the student that is not signed.</summary>
 public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;

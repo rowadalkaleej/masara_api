@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
@@ -142,6 +143,19 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected static async Task<JsonElement[]> ToldAsync(HttpClient client, string templateKey) =>
         [.. (await SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me", null, HttpStatusCode.OK)).GetProperty("page").GetProperty("items")
             .EnumerateArray().Where(n => Text(n, "templateKey") == templateKey)];
+
+    protected DateTimeOffset InRiyadh => Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3));
+
+    /// <summary>The date in Riyadh so many days from the day the clock is on.</summary>
+    protected string InDays(int days) => InRiyadh.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    /// <summary>Moves the clock on to this hour in Riyadh, so many days from now. Whoever signed in before has to sign in
+    /// again after more than a few minutes.</summary>
+    protected void MoveTo(int days, int hour)
+    {
+        DateTimeOffset now = InRiyadh;
+        Factory.Clock.Advance(new DateTimeOffset(now.Date.AddDays(days).AddHours(hour), now.Offset) - now);
+    }
 
     protected static string FileUrl(Guid file) => $"{Diagnosis}/medical-files/{file}";
 

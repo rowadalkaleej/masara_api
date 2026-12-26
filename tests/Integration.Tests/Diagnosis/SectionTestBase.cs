@@ -243,6 +243,30 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
 
     protected static readonly string[] ItemsEdit = ["diagnosis.items.edit"];
 
+    /// <summary>Mohamed's section of Speech with a weak point of each type: EYE, NAME and WORDS.</summary>
+    internal static async Task<JsonElement> ThreeWeakPointsAsync(SectionWorld w)
+    {
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        return await ReadAsync(TrySaveAsync(w.Mohamed, Id(section),
+        [
+            Answer(Id(ItemOf(section, w.Entries.Eye)), rating: 6), Answer(Id(ItemOf(section, w.Entries.Words)), value: 19), YesNo(Id(ItemOf(section, w.Entries.Name)), "No"),
+        ]));
+    }
+
+    protected static object Propose(Guid itemId, string? decision, object? priority = null, string? note = null, bool isNoteInternal = false) =>
+        new { itemId, decision, priority, note, isNoteInternal };
+
+    protected static Task<HttpResponseMessage> TrySetLineAsync(HttpClient client, Guid diagnosis, object? line, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, $"{DiagnosisUrl(diagnosis)}/weak-point-line", new { line }, version);
+
+    protected Task<Guid> HudaIdAsync() => Factory.UserIdAsync("huda@masara.test");
+
+    protected static async Task<HttpResponseMessage> TryConsentAsync(HttpClient client, Guid diagnosis)
+    {
+        using MultipartFormDataContent form = new() { { new StringContent("2026-10-01"), "consentDate" }, { new ByteArrayContent(Pdf), "file", "consent.pdf" } };
+        return await client.PutAsync(TestApi.Url($"{DiagnosisUrl(diagnosis)}/consent"), form);
+    }
+
     protected async Task DeliverAsync()
     {
         for (int i = 0; i < 20; i++)

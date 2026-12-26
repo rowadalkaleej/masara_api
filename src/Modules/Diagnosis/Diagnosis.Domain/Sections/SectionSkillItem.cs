@@ -104,6 +104,9 @@ internal sealed class SectionSkillItem : IAuditable
     /// <summary>What was proposed when the section was last signed. It stays when the section is returned.</summary>
     public ItemProposal? Proposal => proposals.SingleOrDefault(p => p.ReplacedAt is null);
 
+    /// <summary>What the Supervisor confirmed at the approval; null on an item they had nothing to decide about.</summary>
+    public ItemDecision? Decision { get; private set; }
+
     public static SectionSkillItem Put(Guid sectionId, int position, PickedSkillItem item, Guid by, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
@@ -176,6 +179,8 @@ internal sealed class SectionSkillItem : IAuditable
         AgeFromMonths, AgeToMonths, ChecklistId is { } checklist ? new ChecklistPlace(checklist, ChecklistSectionKey!, SkillAreaId) : null);
 
     public void Propose(ProposedItem proposed, Guid by, DateTimeOffset now) => proposals.Add(ItemProposal.Of(proposed, by, now));
+
+    public void Confirm(DecidedItem decided, Guid by, DateTimeOffset now) => Decision = ItemDecision.Of(decided, by, now);
 
     public void Remove(Guid by, DateTimeOffset now)
     {

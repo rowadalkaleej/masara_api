@@ -8,10 +8,13 @@ public sealed record OfferedMedicalDiagnosis(EntryName Diagnosis, EntryName Cate
 
 public sealed record MedicalSubtype(string Code, string NameAr, string NameEn);
 
-/// <summary>The medical diagnoses a student record can be made with.</summary>
+/// <summary>The medical diagnoses and categories a student record can be made with.</summary>
 public interface IMedicalDiagnosisDirectory
 {
     /// <summary>Those of <paramref name="ids"/> that are active medical diagnoses in an active category. They and their
     /// categories cannot be deleted until the transaction of the calling command ends, so the caller can store their ids.</summary>
     Task<IReadOnlyList<OfferedMedicalDiagnosis>> KeepOfferedAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>The same for the medical categories: those of <paramref name="ids"/> that are active.</summary>
+    Task<IReadOnlyList<EntryName>> KeepOfferedCategoriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Files;
@@ -695,19 +694,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         HttpResponseMessage response = await ExpectAsync(client, record, expectedOn, notRequired);
         Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         return await response.ReadAsync<JsonElement>();
-    }
-
-    private DateTimeOffset InRiyadh => Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3));
-
-    /// <summary>The date in Riyadh so many days from the day the clock is on.</summary>
-    private string InDays(int days) => InRiyadh.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    /// <summary>Moves the clock on to this hour in Riyadh, so many days from now. Whoever signed in before has to sign in
-    /// again after more than a few minutes.</summary>
-    private void MoveTo(int days, int hour)
-    {
-        DateTimeOffset now = InRiyadh;
-        Factory.Clock.Advance(new DateTimeOffset(now.Date.AddDays(days).AddHours(hour), now.Offset) - now);
     }
 
     private async Task RunRemindersAsync()

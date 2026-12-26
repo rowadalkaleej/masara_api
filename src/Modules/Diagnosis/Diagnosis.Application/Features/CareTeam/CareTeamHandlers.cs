@@ -6,7 +6,6 @@ using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.CareTeam;
-using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using FluentValidation;
@@ -167,7 +166,7 @@ internal sealed class ListMyCareTeamStudentsHandler(DiagnosisDbContext db, Diagn
 }
 
 internal sealed class ListUncoveredCareTeamsHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory directory, PeopleReads people, CareTeamReads reads)
+    CatalogBasisReads basis, DiagnosisAccess access, IStudentDirectory directory, PeopleReads people, CareTeamReads reads)
     : IQueryHandler<ListUncoveredCareTeamsQuery, IReadOnlyList<UncoveredCareTeam>>
 {
     public async Task<Result<IReadOnlyList<UncoveredCareTeam>>> HandleAsync(ListUncoveredCareTeamsQuery query, CancellationToken ct = default)
@@ -178,10 +177,8 @@ internal sealed class ListUncoveredCareTeamsHandler(
             return Result.Success<IReadOnlyList<UncoveredCareTeam>>([]);
         }
 
-        // Without a Current medical diagnosis nothing is required.
-        List<Guid> diagnosed = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.State == MedicalDiagnosisState.Current)
-            .Select(d => d.StudentId).Distinct().ToListAsync(ct);
-        IEnumerable<Guid> asked = (await directory.GetAsync(diagnosed, ct))
+        // For everyone else nothing is required.
+        IEnumerable<Guid> asked = (await directory.GetAsync(await basis.StudentsAsync(ct), ct))
             .Where(s => branches.Contains(s.BranchId) && s.IsApplicantOrEnrolled).Select(s => s.Id);
         DiagnosisStudent[] students =
             [.. (await people.StudentsAsync(asked, ct)).Values.OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id)];

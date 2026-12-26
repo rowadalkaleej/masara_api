@@ -374,22 +374,9 @@ public sealed class WeakPointTests(ApiFactory factory) : SectionTestBase(factory
     private const string Undecided = "diagnosis.sections.weak_points_undecided";
     private const string NotAllowed = "diagnosis.sections.proposal_not_allowed";
 
-    /// <summary>Mohamed's section of Speech with a weak point of each type: EYE, NAME and WORDS.</summary>
-    private static async Task<JsonElement> ThreeWeakPointsAsync(SectionWorld w)
-    {
-        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
-        return await ReadAsync(TrySaveAsync(w.Mohamed, Id(section),
-        [
-            Answer(Id(ItemOf(section, w.Entries.Eye)), rating: 6), Answer(Id(ItemOf(section, w.Entries.Words)), value: 19), YesNo(Id(ItemOf(section, w.Entries.Name)), "No"),
-        ]));
-    }
-
     /// <summary>Salem was born on 2016-03-10.</summary>
     private Task StartedAt39MonthsAsync(SectionWorld w) =>
         Factory.ExecuteAsync("update diagnosis.educational_diagnoses set \"StartedAt\" = '2019-06-15T09:00:00Z' where \"Id\" = @id", ("id", w.Diagnosis));
-
-    private static object Propose(Guid itemId, string? decision, object? priority = null, string? note = null, bool isNoteInternal = false) =>
-        new { itemId, decision, priority, note, isNoteInternal };
 
     private static (string Item, string Decision, int? Priority)[] ProposalsOf(JsonElement section) =>
     [
@@ -402,9 +389,6 @@ public sealed class WeakPointTests(ApiFactory factory) : SectionTestBase(factory
         .. section.GetProperty("defaultProposals").EnumerateArray()
             .Select(p => (p.GetProperty("itemId").GetGuid(), Text(p, "decision")!, p.GetProperty("priority").GetInt32())),
     ];
-
-    private static Task<HttpResponseMessage> TrySetLineAsync(HttpClient client, Guid diagnosis, object? line, uint? version = null) =>
-        SendVersionedAsync(client, HttpMethod.Put, $"{DiagnosisUrl(diagnosis)}/weak-point-line", new { line }, version);
 
     private static int Line(JsonElement of) => of.GetProperty("weakPointLine").GetInt32();
 

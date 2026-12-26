@@ -36,6 +36,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["education.teacher_specializations.SpecializationId"] = [],
         ["diagnosis.medical_diagnoses.DiagnosisId"] = ["CategoryId"],
         ["diagnosis.medical_diagnoses.CategoryId"] = ["DiagnosisId"],
+        ["diagnosis.educational_diagnoses.CategoryId"] = [],
         ["diagnosis.sections.DisciplineId"] = [],
         ["diagnosis.section_checklists.ChecklistId"] = [],
         ["diagnosis.section_items.SkillItemId"] = ["SkillAreaId"],

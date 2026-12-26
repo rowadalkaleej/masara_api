@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225202947_WeakPoints";
+    public override string LastMigrationId => "20261225223322_Approval";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -287,6 +287,15 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<int?>("ApprovedAgeInMonths")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ApprovedBy")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("CancelReason")
                     .HasMaxLength(1000)
                     .HasColumnType("character varying(1000)");
@@ -297,13 +306,43 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CancelledBy")
                     .HasColumnType("uuid");
 
+                b.Property<string>("CategoryCode")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid?>("CategoryId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CategoryNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("CategoryNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("Degree")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("Outcome")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<string>("Purpose")
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<string>("Recommendations")
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)");
+
                 b.Property<Guid>("ReferralId")
                     .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("ReviewDate")
+                    .HasColumnType("date");
 
                 b.Property<DateTimeOffset>("StartedAt")
                     .HasColumnType("timestamp with time zone");
@@ -342,6 +381,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("CategoryId");
+
                 b.HasIndex("ReferralId")
                     .IsUnique();
 
@@ -351,6 +392,19 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasFilter("\"State\" IN ('InProgress', 'Submitted')");
 
                 b.ToTable("educational_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReviewReminder", b =>
+            {
+                b.Property<Guid>("EducationalDiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("RemindedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("EducationalDiagnosisId");
+
+                b.ToTable("review_reminders", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.GuardianUpload", b =>
@@ -813,6 +867,37 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("sections", "diagnosis");
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Sections.ItemDecision", b =>
+            {
+                b.Property<Guid>("SectionItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ConfirmedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ConfirmedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Decision")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<bool>("IsNoteInternal")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<int?>("Priority")
+                    .HasColumnType("integer");
+
+                b.HasKey("SectionItemId");
+
+                b.ToTable("item_decisions", "diagnosis");
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Sections.ItemProposal", b =>
             {
                 b.Property<Guid>("Id")
@@ -1163,6 +1248,15 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReviewReminder", b =>
+            {
+                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
+                    .WithOne()
+                    .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.ReviewReminder", "EducationalDiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.MedicalDiagnoses.GuardianUpload", b =>
             {
                 b.HasOne("Diagnosis.Domain.MedicalDiagnoses.MedicalFile", null)
@@ -1207,6 +1301,15 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
                     .WithMany()
                     .HasForeignKey("EducationalDiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.Sections.ItemDecision", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Sections.SectionSkillItem", null)
+                    .WithOne("Decision")
+                    .HasForeignKey("Diagnosis.Domain.Sections.ItemDecision", "SectionItemId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
@@ -1276,6 +1379,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
             {
+                b.Navigation("Decision");
+
                 b.Navigation("Proposals");
             });
 #pragma warning restore 612, 618
