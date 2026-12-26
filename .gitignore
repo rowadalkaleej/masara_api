@@ -490,8 +490,11 @@ $RECYCLE.BIN/
 # Claude Code machine-local tooling state: a session lock holding a live pid, and
 # settings.local.json (the .local.json suffix is itself the "not shared" convention -
 # its permission entries carry machine-absolute paths). Plan and review documents are
-# tracked at the repo root instead, per the H1-04 precedent.
-.claude/
+# tracked at the repo root instead, per the H1-04 precedent. The two exceptions are shared:
+# the hook that runs when a session starts.
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 
 # DEP-1: the VPS secrets file never belongs in git.
 deploy/.env
