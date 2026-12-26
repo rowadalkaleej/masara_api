@@ -17,7 +17,8 @@ internal sealed class SetGuardianVisibilityValidator : AbstractValidator<SetGuar
 }
 
 /// <summary>Hides a part from the guardians or shows it again, in whatever state it is. The part itself is not written, so
-/// nobody who has it open is in conflict. The guardians are told of what is shown only when they see it now.</summary>
+/// nobody who has it open is in conflict. The guardians are told of what is shown only when they see it now, and of the parent
+/// items in it when they are asked them now and nobody answered.</summary>
 internal sealed class SetGuardianVisibilityHandler(DiagnosisDbContext db, DiagnosisAccess access, IGuardianVisibility visibility, TimeProvider clock)
     : ICommandHandler<SetGuardianVisibilityCommand>
 {
@@ -74,6 +75,15 @@ internal sealed class SetGuardianVisibilityHandler(DiagnosisDbContext db, Diagno
         if ((await visibility.GetShownAsync([command.Id], ct)).Count > 0)
         {
             db.Outbox().Enqueue(new HiddenPartShown(Guid.CreateVersion7(), now, command.Id, place.StudentId, place.EducationalDiagnosisId, access.UserId));
+            await db.SaveChangesAsync(ct);
+        }
+
+        // A section or a diagnosis; of a diagnosis every item was hidden until now.
+        if (place.EducationalDiagnosisId is { } shownIn
+            && await db.AskedItems().AnyAsync(i => i.AnsweredBy == null && i.EducationalDiagnosisId == shownIn
+                && (command.Id == shownIn || db.SectionItems.Any(s => s.Id == i.SectionItemId && s.SectionId == command.Id)), ct))
+        {
+            db.Outbox().Enqueue(new GuardiansAskedQuestions(Guid.CreateVersion7(), now, shownIn, place.StudentId, access.UserId));
             await db.SaveChangesAsync(ct);
         }
 

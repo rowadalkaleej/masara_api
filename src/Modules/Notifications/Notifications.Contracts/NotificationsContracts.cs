@@ -105,6 +105,9 @@ public static class NotificationTemplateKeys
     /// only.</summary>
     public const string DiagnosisPartShown = "diagnosis.part_shown";
 
+    /// <summary>To the guardians when a Supervisor asks them about their child; outside the app it carries the link only.</summary>
+    public const string QuestionsFromSchool = "diagnosis.questions_from_school";
+
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
@@ -118,12 +121,12 @@ public static class NotificationTemplateKeys
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
         SectionAssigned, SectionReturned, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
-        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown,
+        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool,
     ];
 
     /// <summary>Those that tell the guardians of something new they can see. Together they come with at most one link for each
     /// student and day on the main channel.</summary>
-    public static IReadOnlyList<string> NewlyShown { get; } = [EducationalDiagnosisToRead, DiagnosisPartShown];
+    public static IReadOnlyList<string> NewlyShown { get; } = [EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the

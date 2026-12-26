@@ -238,7 +238,7 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
         Assert.Equal(("UnderObservation", today), (Text(approved.GetProperty("result"), "outcome"), Text(approved.GetProperty("result"), "reviewDate")));
 
         Guid next = await StartAsync(w.Huda, w.Student);
-        await ApproveEmptyAsync(w, next, category, "UnderObservation");
+        await ApproveAgainAsync(w.Huda, next, category, "UnderObservation");
         JsonElement without = (await GetAsync(w.Huda, DiagnosisUrl(next))).GetProperty("result");
         Assert.Equal(("UnderObservation", true, true), (Text(without, "outcome"), IsNull(without, "reviewDate"), IsNull(without, "degree")));
     }

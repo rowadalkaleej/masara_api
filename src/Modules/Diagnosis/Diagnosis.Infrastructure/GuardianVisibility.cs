@@ -15,4 +15,7 @@ internal sealed class GuardianVisibility(DiagnosisDbContext db) : IGuardianVisib
 
     public async Task<bool> IsHiddenAsync(Guid educationalDiagnosisId, CancellationToken ct = default) =>
         (await db.HiddenAsync([educationalDiagnosisId], ct)).Count > 0;
+
+    public Task<bool> AreQuestionsAskedAsync(Guid educationalDiagnosisId, CancellationToken ct = default) =>
+        db.AskedItems().AnyAsync(i => i.EducationalDiagnosisId == educationalDiagnosisId, ct);
 }

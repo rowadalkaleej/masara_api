@@ -15,7 +15,7 @@ public sealed record DiagnosisResult(
     CatalogName Category, string? Degree, string? Recommendations, string Outcome, DateOnly? ReviewDate, DiagnosisActor ApprovedBy, DateTimeOffset ApprovedAt);
 
 /// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>, which a referral started, or <c>ReDiagnosis</c>, which started from
-/// the approved <see cref="PreviousDiagnosisId"/>. <see cref="State"/>: <c>InProgress</c>, <c>Submitted</c> while every
+/// the approved <see cref="PreviousDiagnosisId"/>, with or without a <see cref="ReferralId"/>. <see cref="State"/>: <c>InProgress</c>, <c>Submitted</c> while every
 /// section is signed, <c>Approved</c> or <c>Cancelled</c>. <see cref="TellGuardian"/> is null until the Supervisor has chosen.
 /// <see cref="Version"/> is the <c>If-Match</c> token; saving the consent and picking a section change it too.
 /// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is neither approved nor cancelled.

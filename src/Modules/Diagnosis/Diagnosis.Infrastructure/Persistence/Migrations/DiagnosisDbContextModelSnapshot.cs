@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226021336_ReviewFixes";
+    public override string LastMigrationId => "20261226090342_ClearedReDiagnosisDueDate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -413,6 +413,12 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("StudentId")
                     .HasColumnType("uuid");
 
+                b.Property<DateOnly?>("ClearedDueOn")
+                    .HasColumnType("date");
+
+                b.Property<Guid?>("ClearedForDiagnosisId")
+                    .HasColumnType("uuid");
+
                 b.Property<DateOnly?>("DueOn")
                     .HasColumnType("date");
 
@@ -429,6 +435,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("xmin");
 
                 b.HasKey("StudentId");
+
+                b.HasIndex("ClearedForDiagnosisId");
 
                 b.HasIndex("DueOn")
                     .HasFilter("\"DueOn\" IS NOT NULL");
@@ -1441,6 +1449,14 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Diagnosis.Domain.Referrals.Referral", null)
                     .WithOne()
                     .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", "ReferralId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReDiagnosisDueDate", b =>
+            {
+                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("ClearedForDiagnosisId")
                     .OnDelete(DeleteBehavior.Restrict);
             });
 

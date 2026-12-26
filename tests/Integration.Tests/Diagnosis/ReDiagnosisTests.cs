@@ -403,6 +403,137 @@ public sealed class ReDiagnosisTests(ApiFactory factory) : ReDiagnosisTestBase(f
         Assert.Equal((w.Diagnosis, open), (options.GetProperty("fromDiagnosisId").GetGuid(), options.GetProperty("openDiagnosisId").GetGuid()));
     }
 
+    [Fact]
+    public async Task AReferralAcceptedAfterAnApprovedDiagnosis_StartsAReDiagnosis_AsASupervisorWould()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient rami = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
+        await ApproveAsync(await SubmitAsync(w));
+        string dueDate = $"{Diagnosis}/students/{w.Student}/re-diagnosis-due-date";
+        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Put, dueDate, new { dueOn = InDays(30) }, null));
+        Guid referral = Id(await SendReferralAsync(rami, w.Student));
+        await DrainOutboxAsync();
+        int given = (await ToldAsync(w.Mohamed, "diagnosis.section_to_fill")).Length;
+
+        JsonElement accepted = await ReadAsync(TryAcceptAsync(w.Huda, referral));
+
+        Assert.Equal("Accepted", Text(accepted, "state"));
+        JsonElement started = await GetAsync(w.Huda, DiagnosisUrl(accepted.GetProperty("educationalDiagnosisId").GetGuid()));
+        Assert.Equal(("ReDiagnosis", "InProgress", referral, w.Diagnosis),
+            (Text(started, "purpose"), Text(started, "state"), started.GetProperty("referralId").GetGuid(), started.GetProperty("previousDiagnosisId").GetGuid()));
+        Assert.Equal(await HudaIdAsync(), Id(started.GetProperty("startedBy")));
+        JsonElement section = await SectionOfAsync(w.Mohamed, started, w.Entries.Speech);
+        Assert.Equal(("Open", w.MohamedId), (Text(section, "state"), Id(section.GetProperty("assignee"))));
+        Assert.Equal(["Entry EYE", "Entry NAME", "Entry WORDS"], ItemsOf(section).Select(i => Text(i, "nameEn")).Order(StringComparer.Ordinal));
+        Assert.All(ItemsOf(section), i => Assert.All(["rating", "value", "answer", "proposal"], p => Assert.True(IsNull(i, p), p)));
+        Assert.Equal((6, null, null, true, InDays(0)), EarlierOf(ItemOf(section, w.Entries.Eye)));
+
+        // The one who gets the section and the one who sent the referral are told.
+        await DrainOutboxAsync();
+        JsonElement[] told = await ToldAsync(w.Mohamed, "diagnosis.section_to_fill");
+        Assert.Equal(given + 1, told.Length);
+        Assert.Contains(told, n => Text(n, "link") == $"/diagnosis/sections/{Id(section)}");
+        Assert.Equal($"/diagnosis/referrals/{referral}", Text(Assert.Single(await ToldAsync(rami, "diagnosis.referral_accepted")), "link"));
+
+        // The due date goes with the start, and comes back with the cancelling.
+        Assert.True(IsNull((await PageAsync(w.Huda, w.Student)).GetProperty("reDiagnosis"), "dueOn"));
+        await ReadAsync(TryCancelAsync(w.Huda, Id(started)));
+        Assert.Equal(InDays(30), Text((await PageAsync(w.Huda, w.Student)).GetProperty("reDiagnosis"), "dueOn"));
+    }
+
+    [Fact]
+    public async Task AReferral_TellsThatAcceptingItStartsAReDiagnosis_OnlyWhileItWaits_AndOnlyToAReaderOfTheDiagnosis()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient rami = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
+        await JoinCareTeamAsync(w.World, ApiFactory.Mohamed);
+        Guid referral = Id(await SendReferralAsync(rami, w.Student));
+        await AssertStartsAsync(w.Huda, false);
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+
+        await AssertStartsAsync(w.Huda, true);
+        await AssertStartsAsync(w.Mohamed, true);
+
+        // The sender is not on the care team, and does not learn that there is a diagnosis.
+        await AssertStartsAsync(rami, false);
+        Assert.False(Is(Assert.Single(await ItemsAsync(rami, $"{Diagnosis}/referrals/mine")), "startsReDiagnosis"));
+
+        // Not of a student without an approved one, nor once it is decided.
+        Guid other = await RegisterAsync(w.Ahmed, Riyadh, "1800000045");
+        Assert.False(Is(await SendReferralAsync(w.Huda, other), "startsReDiagnosis"));
+        Assert.Equal([(other, false), (w.Student, true)],
+            (await ItemsAsync(w.Huda, $"{Diagnosis}/referrals?state=Submitted")).Select(r => (Id(r.GetProperty("student")), Is(r, "startsReDiagnosis"))));
+        Assert.False(Is(await ReadAsync(TryAcceptAsync(w.Huda, referral)), "startsReDiagnosis"));
+        await AssertStartsAsync(w.Huda, false);
+
+        async Task AssertStartsAsync(HttpClient client, bool starts) =>
+            Assert.Equal(starts, Is(await GetAsync(client, $"{Diagnosis}/referrals/{referral}"), "startsReDiagnosis"));
+    }
+
+    [Fact]
+    public async Task AcceptingAReferral_TakesTheNewVersionOfTheChosenChecklists_AndWithoutAChoiceKeepsEveryVersion()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid checklist = await CreateChecklistAsync(w, "KEEP", w.Entries.Speech, Item("Points", "First words", w.Entries.SkillArea));
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech);
+        await ReadAsync(TryAddChecklistAsync(w.Huda, section, checklist));
+        await ReadAsync(TrySignAsync(w.Huda, Id(section)));
+        await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [])));
+        await DrainOutboxAsync();
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{checklist}",
+            Checklist("KEEP", w.Entries.Speech, [Item("Nods", "Gestures", w.Entries.SkillArea)], "Second edition"), HttpStatusCode.OK);
+
+        foreach (string? body in new[] { null, "{}", "null", """{"useNewVersionOf":null}""", """{"useNewVersionOf":[]}""" })
+        {
+            JsonElement kept = await AcceptedAsync(TryAcceptAsync(w.Huda, Id(await SendReferralAsync(w.Huda, w.Student)), body));
+            Assert.Equal([(checklist, 1)], VersionsOf(await SectionOfAsync(w.Huda, kept, w.Entries.Speech)));
+            await ReadAsync(TryCancelAsync(w.Huda, Id(kept)));
+        }
+
+        Guid referral = Id(await SendReferralAsync(w.Huda, w.Student));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, NotUsed, TryAcceptAsync(w.Huda, referral, $$"""{"useNewVersionOf":["{{checklist}}","{{Guid.CreateVersion7()}}"]}"""));
+        Assert.Equal("Submitted", Text(await GetAsync(w.Huda, $"{Diagnosis}/referrals/{referral}"), "state"));
+
+        JsonElement renewed = await AcceptedAsync(TryAcceptAsync(w.Huda, referral, $$"""{"useNewVersionOf":["{{checklist}}"]}"""));
+
+        section = await SectionOfAsync(w.Huda, renewed, w.Entries.Speech);
+        Assert.Equal([(checklist, 2)], VersionsOf(section));
+        Assert.Contains("Nods", ItemsOf(section).Select(i => Text(i, "nameEn")));
+
+        async Task<JsonElement> AcceptedAsync(Task<HttpResponseMessage> request) =>
+            await GetAsync(w.Huda, DiagnosisUrl((await ReadAsync(request)).GetProperty("educationalDiagnosisId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task AReferralOfAStudentWithOnlyACancelledDiagnosis_StartsAFirstDiagnosis_AndHasNoChecklistToRenew()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech);
+        await ReadAsync(TryCancelAsync(w.Huda, w.Diagnosis));
+        Guid referral = Id(await SendReferralAsync(w.Huda, w.Student));
+        Assert.False(Is(await GetAsync(w.Huda, $"{Diagnosis}/referrals/{referral}"), "startsReDiagnosis"));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, NotUsed, TryAcceptAsync(w.Huda, referral, $$"""{"useNewVersionOf":["{{Guid.CreateVersion7()}}"]}"""));
+
+        JsonElement accepted = await ReadAsync(TryAcceptAsync(w.Huda, referral, "{}"));
+
+        JsonElement started = await GetAsync(w.Huda, DiagnosisUrl(accepted.GetProperty("educationalDiagnosisId").GetGuid()));
+        Assert.Equal(("FirstDiagnosis", referral), (Text(started, "purpose"), started.GetProperty("referralId").GetGuid()));
+        Assert.True(IsNull(started, "previousDiagnosisId"));
+        Assert.Empty(SectionsOf(started));
+    }
+
+    private const string NotUsed = "diagnosis.educational_diagnoses.checklist_not_used";
+
+    private static Task<JsonElement> SendReferralAsync(HttpClient sender, Guid student) =>
+        SendAsync(sender, HttpMethod.Post, $"{Diagnosis}/referrals", new { studentId = student, report = "لا يتابع الدرس." }, HttpStatusCode.Created);
+
+    /// <param name="body">As it is sent; null for none.</param>
+    private static async Task<HttpResponseMessage> TryAcceptAsync(HttpClient client, Guid referral, string? body = null)
+    {
+        using StringContent? content = body is null ? null : new(body, System.Text.Encoding.UTF8, "application/json");
+        return await client.PostAsync(TestApi.Url($"{Diagnosis}/referrals/{referral}/accept"), content);
+    }
+
     private static (Guid Checklist, int Version)[] VersionsOf(JsonElement section) =>
         [.. section.GetProperty("checklists").EnumerateArray().Select(c => (c.GetProperty("checklistId").GetGuid(), c.GetProperty("versionNumber").GetInt32()))];
 

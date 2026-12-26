@@ -28,6 +28,16 @@ internal static class ShownToGuardian
     public static IQueryable<DiagnosisSection> SectionsNotHidden(this DiagnosisDbContext db) =>
         db.Sections.Where(s => !db.HiddenParts.Any(h => h.ShownAt == null && (h.SectionId == s.Id || h.EducationalDiagnosisId == s.EducationalDiagnosisId)));
 
+    /// <summary>The parent items the guardians are asked now, answered or not: those chosen in an open diagnosis that are still on
+    /// a section, when nothing hides it.</summary>
+    public static IQueryable<ParentItem> AskedItems(this DiagnosisDbContext db)
+    {
+        IQueryable<EducationalDiagnosis> open = db.OpenEducationalDiagnoses;
+        IQueryable<DiagnosisSection> notHidden = db.SectionsNotHidden();
+        return db.ParentItems.Where(i => i.IsChosen && open.Any(d => d.Id == i.EducationalDiagnosisId)
+            && db.SectionItems.Any(s => s.Id == i.SectionItemId && s.RemovedAt == null && notHidden.Any(n => n.Id == s.SectionId)));
+    }
+
     /// <summary>Those of the parts that are hidden themselves. A part of something hidden is not among them for that alone.</summary>
     public static async Task<IReadOnlySet<Guid>> HiddenAsync(this DiagnosisDbContext db, IReadOnlyCollection<Guid> partIds, CancellationToken ct)
     {

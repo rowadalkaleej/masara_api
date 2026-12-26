@@ -255,6 +255,7 @@ internal sealed class CancelEducationalDiagnosisValidator : AbstractValidator<Ca
     public CancelEducationalDiagnosisValidator() => RuleFor(c => c.Reason).MaximumLength(EducationalDiagnosis.CancelReasonMaxLength);
 }
 
+/// <summary>The due date that the start of this diagnosis cleared comes back, unless a Supervisor changed it since.</summary>
 internal sealed class CancelEducationalDiagnosisHandler(
     DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, TimeProvider clock)
     : ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem>
@@ -267,10 +268,16 @@ internal sealed class CancelEducationalDiagnosisHandler(
             return found.Error;
         }
 
-        Result cancelled = found.Value!.Cancel(command.Reason, access.UserId, clock.GetUtcNow());
+        DateTimeOffset now = clock.GetUtcNow();
+        Result cancelled = found.Value!.Cancel(command.Reason, access.UserId, now);
         if (cancelled.IsFailure)
         {
             return cancelled.Error;
+        }
+
+        if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.ClearedForDiagnosisId == command.Id, ct) is { } due)
+        {
+            due.BringBack(access.UserId, now);
         }
 
         await db.SaveChangesAsync(ct);

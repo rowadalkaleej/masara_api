@@ -88,7 +88,7 @@ public sealed class ApprovalNotificationTests(ApiFactory factory) : ApprovalTest
         Factory.Console.Clear();
 
         await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
-        await ApproveEmptyAsync(w, await StartAsync(w.Huda, w.Student), w.World.Catalog.Developmental);
+        await ApproveAgainAsync(w.Huda, await StartAsync(w.Huda, w.Student), w.World.Catalog.Developmental);
         await DrainOutboxAsync();
         Assert.Single(Sent());
 
@@ -100,10 +100,7 @@ public sealed class ApprovalNotificationTests(ApiFactory factory) : ApprovalTest
         // 01:00 of the next day in Riyadh, when it is still the same day in UTC.
         MoveTo(1, 1);
         using HttpClient huda = await Factory.SignInAsync("huda@masara.test", NewPassword, Riyadh);
-        Guid next = await StartAsync(huda, w.Student);
-        JsonElement section = await PickAsync(huda, next, w.Entries.Psychology);
-        await ReadAsync(TrySignAsync(huda, Id(section)));
-        await ReadAsync(TryApproveAsync(huda, next, Approval(w.World.Catalog.Developmental, [])));
+        await ApproveAgainAsync(huda, await StartAsync(huda, w.Student), w.World.Catalog.Developmental);
         await DrainOutboxAsync();
         Assert.Equal(3, Sent().Length);
 

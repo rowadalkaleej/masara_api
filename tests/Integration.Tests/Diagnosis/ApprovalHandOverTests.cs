@@ -103,7 +103,7 @@ public sealed class ApprovalHandOverTests(ApiFactory factory) : ApprovalTestBase
         Guid next = await StartAsync(w.Huda, w.Student);
         Assert.Equal(w.Diagnosis, (await PageAsync(w.Huda, w.Student)).GetProperty("current").GetProperty("educationalDiagnosisId").GetGuid());
 
-        await ApproveEmptyAsync(w, next, w.World.Catalog.Sensory, "NotEligible");
+        await ApproveAgainAsync(w.Huda, next, w.World.Catalog.Sensory, "NotEligible");
         current = (await PageAsync(w.Huda, w.Student)).GetProperty("current");
         Assert.Equal(("SENS", next, true), (Text(current.GetProperty("category"), "code"), current.GetProperty("educationalDiagnosisId").GetGuid(), IsNull(current, "degree")));
     }
@@ -120,8 +120,9 @@ public sealed class ApprovalHandOverTests(ApiFactory factory) : ApprovalTestBase
         // Not while the diagnosis is only Submitted: the category is recorded with the approval.
         await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Sensory);
 
+        // The section of Psychology came along from it, so that discipline is not offered again.
         Guid next = await StartAsync(w.Huda, w.Student);
-        Assert.Equal(["PSYCH", "SPEECH", "VISION"], await OfferedAsync(w, next));
+        Assert.Equal(["SPEECH", "VISION"], await OfferedAsync(w, next));
         JsonElement vision = Assert.Single(await ListAsync(w.Huda, $"{DiagnosisUrl(next)}/section-options"), o => Text(o.GetProperty("discipline"), "code") == "VISION");
         Assert.True(Is(vision, "isSuggested"));
         JsonElement speech = await PickAsync(w.Huda, next, w.Entries.Speech);
@@ -131,10 +132,10 @@ public sealed class ApprovalHandOverTests(ApiFactory factory) : ApprovalTestBase
         Guid others = await StartAsync(w.Huda, await RegisterAsync(w.Ahmed, Riyadh, "1800000033"));
         Assert.Equal(["PSYCH"], await OfferedAsync(w, others));
 
-        // Only the latest approved diagnosis counts.
-        await ReadAsync(TrySignAsync(w.Huda, Id(speech)));
-        await ApproveEmptyAsync(w, next, w.World.Catalog.Developmental);
-        Assert.Equal(["PSYCH", "SPEECH"], await OfferedAsync(w, await StartAsync(w.Huda, w.Student)));
+        // Only the latest approved diagnosis counts. The sections of both other disciplines come along.
+        Assert.Equal(["VISION"], await OfferedAsync(w, next));
+        await ApproveAgainAsync(w.Huda, next, w.World.Catalog.Developmental);
+        Assert.Empty(await OfferedAsync(w, await StartAsync(w.Huda, w.Student)));
     }
 
     [Fact]

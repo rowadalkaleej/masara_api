@@ -56,10 +56,17 @@ public sealed record EducationalDiagnosisApproved(
 public sealed record HiddenPartShown(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid PartId, Guid StudentId, Guid? EducationalDiagnosisId, Guid By) : IIntegrationEvent;
 
+/// <summary>The guardians are asked something they were not asked before: a Supervisor chose more parent items, or showed a part
+/// with chosen ones that nobody answered. Whether anything is still asked is asked of
+/// <see cref="GuardianView.IGuardianVisibility"/>. <see cref="By"/> did it.</summary>
+public sealed record GuardiansAskedQuestions(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, Guid By) : IIntegrationEvent;
+
 /// <summary>The review date of an Under observation outcome has come. Raised once.</summary>
 public sealed record ReviewDateReached(Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;
 
-/// <summary>The date a re-diagnosis of the student is due on has come. Raised once for each date.</summary>
+/// <summary>The date a re-diagnosis of the student is due on has come, and no diagnosis is In progress or Submitted. Raised once
+/// for each date.</summary>
 public sealed record ReDiagnosisDue(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;
 
 /// <summary>A medical diagnosis was added for a student whose educational diagnosis is approved, while none is In progress or

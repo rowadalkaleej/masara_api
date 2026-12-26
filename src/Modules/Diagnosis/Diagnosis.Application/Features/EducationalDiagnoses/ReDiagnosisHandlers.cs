@@ -137,11 +137,10 @@ internal sealed class StartReDiagnosisValidator : AbstractValidator<StartReDiagn
     public StartReDiagnosisValidator() => RuleFor(c => c.UseNewVersionOf).NotNull();
 }
 
-/// <summary>Starts a new diagnosis with the sections of the last approved one, which stays as it is. From here on it is filled,
-/// signed and approved like a first diagnosis.</summary>
+/// <summary>When a Supervisor decides, without a referral.</summary>
 internal sealed class StartReDiagnosisHandler(
-    DiagnosisDbContext db, ReDiagnosisReads reads, EducationalDiagnosisReads diagnoses, ChecklistOfferReads checklists, OfferReads offer,
-    SectionAssignmentWrites assignment, DiagnosisAccess access, TimeProvider clock) : ICommandHandler<StartReDiagnosisCommand, EducationalDiagnosisItem>
+    DiagnosisDbContext db, ReDiagnosisReads reads, EducationalDiagnosisReads diagnoses, ReDiagnosisWrites reDiagnoses)
+    : ICommandHandler<StartReDiagnosisCommand, EducationalDiagnosisItem>
 {
     public async Task<Result<EducationalDiagnosisItem>> HandleAsync(StartReDiagnosisCommand command, CancellationToken ct = default)
     {
@@ -158,28 +157,10 @@ internal sealed class StartReDiagnosisHandler(
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 
-        EducationalDiagnosis last = found.Value!;
-        List<DiagnosisSection> sections = await SectionReads.OfDiagnoses(db.Sections.AsNoTracking(), [last.Id]).ToListAsync(ct);
-        HashSet<Guid> renewed = [.. command.UseNewVersionOf!];
-        if (!renewed.IsSubsetOf(sections.SelectMany(s => s.Checklists).Select(c => c.ChecklistId)))
+        Result<EducationalDiagnosis> started = await reDiagnoses.StartAsync(found.Value!, referralId: null, command.UseNewVersionOf!, ct);
+        if (started.IsFailure)
         {
-            return DiagnosisErrors.ChecklistNotUsed;
-        }
-
-        DateTimeOffset now = clock.GetUtcNow();
-        IReadOnlyDictionary<Guid, PickedChecklist> newVersions = await NewVersionsAsync(sections, renewed, now, ct);
-        var diagnosis = EducationalDiagnosis.StartAgain(last, access.UserId, now);
-        db.EducationalDiagnoses.Add(diagnosis);
-        (DiagnosisSection Copy, Guid? Had)[] copies =
-        [
-            // A moment apart, because sections are shown in the order they were picked.
-            .. sections.Index().Select(s => (s.Item.CopyTo(diagnosis.Id, newVersions, access.UserId, now.AddMicroseconds(s.Index)), s.Item.AssigneeId)),
-        ];
-        db.Sections.AddRange(copies.Select(c => c.Copy));
-        await assignment.GiveAgainAsync(copies, command.StudentId, ct);
-        if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.StudentId == command.StudentId && d.DueOn != null, ct) is { } due)
-        {
-            due.Set(null, access.UserId, now);
+            return started.Error;
         }
 
         try
@@ -192,7 +173,45 @@ internal sealed class StartReDiagnosisHandler(
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 
-        return await diagnoses.ItemAsync(diagnosis, ct);
+        return await diagnoses.ItemAsync(started.Value!, ct);
+    }
+}
+
+/// <summary>Starts a new diagnosis with the sections of the last approved one, which stays as it is. From here on it is filled,
+/// signed and approved like a first diagnosis. The same for a Supervisor who decides so and for an accepted referral.</summary>
+internal sealed class ReDiagnosisWrites(
+    DiagnosisDbContext db, ChecklistOfferReads checklists, OfferReads offer, SectionAssignmentWrites assignment, DiagnosisAccess access, TimeProvider clock)
+{
+    /// <summary>The handler has checked that the student has no open diagnosis, and saves.</summary>
+    /// <param name="referralId">Null without a referral.</param>
+    /// <param name="useNewVersionOf">The checklists to take in the version the catalog has now.</param>
+    public async Task<Result<EducationalDiagnosis>> StartAsync(
+        EducationalDiagnosis last, Guid? referralId, IReadOnlyCollection<Guid> useNewVersionOf, CancellationToken ct)
+    {
+        List<DiagnosisSection> sections = await SectionReads.OfDiagnoses(db.Sections.AsNoTracking(), [last.Id]).ToListAsync(ct);
+        HashSet<Guid> renewed = [.. useNewVersionOf];
+        if (!renewed.IsSubsetOf(sections.SelectMany(s => s.Checklists).Select(c => c.ChecklistId)))
+        {
+            return DiagnosisErrors.ChecklistNotUsed;
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        IReadOnlyDictionary<Guid, PickedChecklist> newVersions = await NewVersionsAsync(sections, renewed, now, ct);
+        var diagnosis = EducationalDiagnosis.StartAgain(last, referralId, access.UserId, now);
+        db.EducationalDiagnoses.Add(diagnosis);
+        (DiagnosisSection Copy, Guid? Had)[] copies =
+        [
+            // A moment apart, because sections are shown in the order they were picked.
+            .. sections.Index().Select(s => (s.Item.CopyTo(diagnosis.Id, newVersions, access.UserId, now.AddMicroseconds(s.Index)), s.Item.AssigneeId)),
+        ];
+        db.Sections.AddRange(copies.Select(c => c.Copy));
+        await assignment.GiveAgainAsync(copies, last.StudentId, ct);
+        if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.StudentId == last.StudentId && d.DueOn != null, ct) is { } due)
+        {
+            due.ClearFor(diagnosis.Id, access.UserId, now);
+        }
+
+        return diagnosis;
     }
 
     /// <summary>Those of the asked checklists that have a newer version. The others stay in the version they had.</summary>

@@ -11,6 +11,7 @@ public sealed class ParentItemsTests(ApiFactory factory) : GuardianViewTestBase(
     private const string Closed = "diagnosis.parent_items.closed";
     private const string NotAsked = "diagnosis.parent_items.item_not_asked";
     private const string ToAnswer = $"{Diagnosis}/my-children/parent-items-to-answer";
+    private const string QuestionsKey = "diagnosis.questions_from_school";
 
     [Fact]
     public async Task ParentItems_AreOffByDefault_AndASupervisorTurnsThemOnByChoosingItems_AndOffAgain()
@@ -428,7 +429,7 @@ public sealed class ParentItemsTests(ApiFactory factory) : GuardianViewTestBase(
     }
 
     [Fact]
-    public async Task TheGuardian_IsToldWhichOfTheirChildrenHaveItemsToAnswer_WithoutAMessage()
+    public async Task TheGuardian_SeesWhichOfTheirChildrenHaveItemsToAnswer_AndAnsweringTellsNobody()
     {
         using SectionWorld w = await SectionWorldAsync();
         using HttpClient guardian = await GuardianAsync(SalemsPhone);
@@ -439,13 +440,13 @@ public sealed class ParentItemsTests(ApiFactory factory) : GuardianViewTestBase(
         Guid focus = Id(ItemsOf(await PickAsync(w.Huda, brothers, w.Entries.Psychology))[0]);
         await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{brother}/parents",
             new { userId = await Factory.UserIdAsync("mother@masara.test"), link = new { relation = "Mother", hasAccess = true } }, HttpStatusCode.Created);
-        await DrainOutboxAsync();
-        Factory.Console.Clear();
-        int told = await MessagesAsync();
         Assert.Empty(await WaitingAsync(mother));
 
         await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, [a.Eye, a.Words, a.Name]));
         await ReadAsync(TryChooseAsync(w.Huda, brothers, [focus]));
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+        int told = await MessagesAsync();
 
         // Counts only: nothing about a diagnosis.
         Assert.Equal("itemCount studentId", Fields((await ListAsync(mother, ToAnswer))[0]));
@@ -473,6 +474,145 @@ public sealed class ParentItemsTests(ApiFactory factory) : GuardianViewTestBase(
             }
 
             return count;
+        }
+    }
+
+    [Fact]
+    public async Task WhenASupervisorAsksQuestions_TheGuardiansAreToldInTheApp_WithOnlyALinkOutsideIt_AndNotTheOneWhoAsked()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient father = await GuardianAsync(SalemsPhone);
+        using HttpClient withoutAccess = await MotherAsync(w.Ahmed, w.Student, hasAccess: false);
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/parents",
+            new { userId = await HudaIdAsync(), link = new { relation = "Mother", hasAccess = true } }, HttpStatusCode.Created);
+        Asked a = await SectionAsync(w);
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, [a.Eye, a.Words]));
+        await DrainOutboxAsync();
+
+        JsonElement told = Assert.Single(await ToldAsync(father, QuestionsKey));
+        Assert.Equal("لديكم أسئلة من المدرسة عن سالم خالد محمد التجريبي. الإجابة عنها اختيارية.", Text(told, "bodyAr"));
+        Assert.Equal("The school has questions for you about Salem Khaled Mohammed Test. Answering them is optional.", Text(told, "bodyEn"));
+        Assert.Equal(($"/my-children/{w.Student}", "guardian"), (Text(told, "link"), Text(told, "portal")));
+        AssertWithout(told, "EYE", "WORDS", "SPEECH", "Autism", "توحد", "تشخيص");
+        string line = Assert.Single(Sent());
+        Assert.Contains("Sms to +9665******01", line, StringComparison.Ordinal);
+        Assert.EndsWith($"| مسارة | http://localhost:4200/my-children/{w.Student}", line.TrimEnd(), StringComparison.Ordinal);
+        foreach (HttpClient other in new[] { w.Huda, withoutAccess, w.Layla, w.Mohamed, w.Ahmed })
+        {
+            Assert.Empty(await ToldAsync(other, QuestionsKey));
+        }
+
+        // Of what someone else asks she is told, as any guardian.
+        await ReadAsync(TryChooseAsync(w.Layla, w.Diagnosis, [a.Eye, a.Words, a.Name]));
+        await DrainOutboxAsync();
+        Assert.Single(await ToldAsync(w.Huda, QuestionsKey));
+    }
+
+    [Fact]
+    public async Task TheGuardians_AreToldOnlyOfAQuestionThatIsNew_WithOneLinkADay()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Asked a = await SectionAsync(w);
+        JsonElement psychology = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology);
+        Guid focus = Id(ItemOf(psychology, w.Entries.Focus));
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        await AssertToldAfterAsync(1, a.Eye);
+        await AssertToldAfterAsync(1, a.Eye);
+        await AssertToldAfterAsync(2, a.Eye, a.Words);
+
+        // Fewer, and none.
+        await AssertToldAfterAsync(2, a.Words);
+        await AssertToldAfterAsync(2);
+
+        // Everything that is new is hidden, and then one that is not.
+        await HideAsync(w.Huda, OfSection, a.Section);
+        await AssertToldAfterAsync(2, a.Eye);
+        await AssertToldAfterAsync(3, a.Eye, a.Name, focus);
+        await HideAsync(w.Huda, OfDiagnosis, w.Diagnosis);
+        await AssertToldAfterAsync(3, a.Eye, a.Name);
+        await AssertToldAfterAsync(3, a.Eye, a.Name, focus);
+        Assert.Single(Sent());
+
+        async Task AssertToldAfterAsync(int times, params Guid[] choice)
+        {
+            await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, choice));
+            await DrainOutboxAsync();
+            Assert.Equal(times, (await ToldAsync(guardian, QuestionsKey)).Length);
+        }
+    }
+
+    [Fact]
+    public async Task ShowingAHiddenPart_TellsTheGuardiansOfItsQuestions_WhenTheySeeThemNow_AndNobodyAnsweredThem()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Asked a = await SectionAsync(w);
+        Guid psychology = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology));
+        await HideAsync(w.Huda, OfSection, a.Section);
+        await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, [a.Eye, a.Words]));
+
+        // A section without questions, and the diagnosis around the hidden section.
+        await AssertToldAfterShowingAsync(0, OfSection, psychology);
+        await AssertToldAfterShowingAsync(0, OfDiagnosis, w.Diagnosis);
+
+        // The section while the diagnosis around it is hidden, and then the diagnosis.
+        await HideAsync(w.Huda, OfDiagnosis, w.Diagnosis);
+        await AssertToldAfterShowingAsync(0, OfSection, a.Section);
+        await AssertToldAfterShowingAsync(1, OfDiagnosis, w.Diagnosis);
+        await ReadAsync(TryAnswerAsync(guardian, w, [Said(a.Eye, rating: 4)]));
+        await AssertToldAfterShowingAsync(2, OfSection, a.Section);
+        await ReadAsync(TryAnswerAsync(guardian, w, [Said(a.Words, value: 12)]));
+        await AssertToldAfterShowingAsync(2, OfSection, a.Section);
+        await AssertToldAfterShowingAsync(2, OfDiagnosis, w.Diagnosis);
+
+        // Nothing can be answered any more once it is closed.
+        await ReadAsync(TryAnswerAsync(guardian, w, [Said(a.Words)]));
+        await ReadAsync(TryCancelAsync(w.Huda, w.Diagnosis));
+        await AssertToldAfterShowingAsync(2, OfSection, a.Section);
+
+        async Task AssertToldAfterShowingAsync(int times, string part, Guid id)
+        {
+            await HideAsync(w.Huda, part, id);
+            await HideAsync(w.Huda, part, id, isHidden: false);
+            await DrainOutboxAsync();
+            Assert.Equal(times, (await ToldAsync(guardian, QuestionsKey)).Length);
+        }
+    }
+
+    [Fact]
+    public async Task QuestionsThatAreGoneBeforeTheMessageIsDue_AreNotTold()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Asked a = await SectionAsync(w);
+
+        await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, [a.Eye]));
+        await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, []));
+        await AssertNotToldAsync();
+
+        await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, [a.Eye]));
+        await HideAsync(w.Huda, OfSection, a.Section);
+        await AssertNotToldAsync();
+
+        await HideAsync(w.Huda, OfSection, a.Section, isHidden: false);
+        await ReadAsync(TryCancelAsync(w.Huda, w.Diagnosis));
+        await AssertNotToldAsync();
+
+        // Each time it was about to be told.
+        Assert.Equal(3, await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where type like '%GuardiansAskedQuestions%'"));
+
+        async Task AssertNotToldAsync()
+        {
+            await DrainOutboxAsync();
+            Assert.Empty(await ToldAsync(guardian, QuestionsKey));
         }
     }
 

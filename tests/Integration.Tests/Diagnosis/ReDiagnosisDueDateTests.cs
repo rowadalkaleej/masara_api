@@ -246,6 +246,190 @@ public sealed class ReDiagnosisDueDateTests(ApiFactory factory) : ReDiagnosisTes
         Assert.True(Is(speech, "canFill"));
     }
 
+    [Fact]
+    public async Task CancellingAReDiagnosis_BringsBackTheDueDateItsStartCleared_EachTime()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(30)));
+
+        foreach (HttpClient supervisor in new[] { w.Layla, w.Huda })
+        {
+            Guid started = Id(await StartAgainAsync(w.Huda, w.Student));
+            AssertNoDate(await ReDiagnosisOfAsync(w.Huda, w.Student), canStart: false);
+
+            await ReadAsync(TryCancelAsync(supervisor, started));
+
+            // Who changed it last is the one who cancelled.
+            JsonElement back = await ReDiagnosisOfAsync(w.Huda, w.Student);
+            Guid by = supervisor == w.Huda ? await HudaIdAsync() : await Factory.UserIdAsync("layla@masara.test");
+            Assert.Equal((true, InDays(30), by), (Is(back, "canStart"), Text(back, "dueOn"), Id(back.GetProperty("setBy"))));
+            AssertNow(back, "setAt");
+        }
+    }
+
+    [Theory]
+    [InlineData(5, false, 5)]
+    [InlineData(5, true, null)]
+    [InlineData(null, true, null)]
+    public async Task ADueDateSetOrTakenBackDuringTheReDiagnosis_Stays_WhenItIsCancelled(int? setTo, bool takenBack, int? left)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(30)));
+        Guid started = Id(await StartAgainAsync(w.Huda, w.Student));
+        if (setTo is { } days)
+        {
+            await SetAsync(InDays(days));
+        }
+
+        if (takenBack)
+        {
+            await SetAsync(null);
+        }
+
+        await ReadAsync(TryCancelAsync(w.Huda, started));
+
+        Assert.Equal(left is { } on ? InDays(on) : null, Text(await ReDiagnosisOfAsync(w.Huda, w.Student), "dueOn"));
+
+        async Task SetAsync(string? dueOn) =>
+            await ReadAsync(TrySetDueAsync(w.Huda, w.Student, dueOn, Version(await ReDiagnosisOfAsync(w.Huda, w.Student))));
+    }
+
+    [Fact]
+    public async Task AfterTheApprovalOfAReDiagnosis_TheDueDateItsStartClearedStaysGone_AlsoWhenTheNextOneIsCancelled()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(30)));
+
+        await ApproveAgainAsync(w.Huda, Id(await StartAgainAsync(w.Huda, w.Student)), w.World.Catalog.Developmental);
+
+        AssertNoDate(await ReDiagnosisOfAsync(w.Huda, w.Student), canStart: true);
+        await ReadAsync(TryCancelAsync(w.Huda, Id(await StartAgainAsync(w.Huda, w.Student))));
+        AssertNoDate(await ReDiagnosisOfAsync(w.Huda, w.Student), canStart: true);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADueDateThatComesBackInThePast_IsToldByTheNextRun_UnlessItWasToldBefore(bool toldBefore)
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        string due = InDays(1);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, due));
+        if (toldBefore)
+        {
+            MoveTo(1, 10);
+            await RunDueAsync();
+        }
+
+        using HttpClient starts = await HudaAgainAsync();
+        Guid started = Id(await StartAgainAsync(starts, w.Student));
+        MoveTo(3, 10);
+        await RunDueAsync();
+        Assert.Equal(toldBefore ? 1 : 0, (await ToldLaterAsync("huda", Riyadh, DueKey)).Length);
+
+        using HttpClient cancels = await HudaAgainAsync();
+        await ReadAsync(TryCancelAsync(cancels, started));
+        Assert.Equal(due, Text(await ReDiagnosisOfAsync(cancels, w.Student), "dueOn"));
+        await RunDueAsync();
+        await RunDueAsync();
+        Assert.Single(await ToldLaterAsync("huda", Riyadh, DueKey));
+    }
+
+    [Fact]
+    public async Task ADueDateSetAtTheMomentOfTheCancelling_IsNotLost()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(30)));
+        Guid started = Id(await StartAgainAsync(w.Huda, w.Student));
+
+        HttpResponseMessage late = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            update diagnosis.re_diagnosis_due_dates set "DueOn" = '2030-01-01' where "StudentId" = @student
+            """, [("student", w.Student)], () => TryCancelAsync(w.Huda, started));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, Task.FromResult(late));
+        Assert.Equal("InProgress", Text(await GetAsync(w.Huda, DiagnosisUrl(started)), "state"));
+        Assert.Equal("2030-01-01", Text(await ReDiagnosisOfAsync(w.Huda, w.Student), "dueOn"));
+    }
+
+    [Fact]
+    public async Task WhileADiagnosisIsInProgressOrSubmitted_NobodyIsReminded_AndOnceItIsCancelledTheNextRunReminds()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        JsonElement started = await StartAgainAsync(w.Huda, w.Student);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(1)));
+
+        MoveTo(1, 12);
+        using HttpClient huda = await HudaAgainAsync();
+        await RunDueAsync();
+        Assert.Empty(await ToldAsync(huda, DueKey));
+        await ReadAsync(TrySignAsync(huda, Id(Assert.Single(SectionsOf(started)))));
+        Assert.Equal("Submitted", Text(await GetAsync(huda, DiagnosisUrl(Id(started))), "state"));
+        await RunDueAsync();
+        Assert.Empty(await ToldAsync(huda, DueKey));
+
+        await ReadAsync(TryCancelAsync(huda, Id(started)));
+        await RunDueAsync();
+        await RunDueAsync();
+        Assert.Single(await ToldAsync(huda, DueKey));
+    }
+
+    [Theory]
+    [InlineData(1, 1, false)]
+    [InlineData(1, 3, false)]
+    [InlineData(2, 1, true)]
+    public async Task AnApproval_ClearsADueDateThatHasComeByThen_SoThatNobodyIsRemindedOfIt_AndLeavesALaterOne(int dueIn, int approvedIn, bool stays)
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        JsonElement started = await StartAgainAsync(w.Huda, w.Student);
+        string due = InDays(dueIn);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, due));
+
+        // 01:00 in Riyadh, when it is still the day before in UTC.
+        MoveTo(approvedIn, 1);
+        using HttpClient huda = await HudaAgainAsync();
+        await ApproveAgainAsync(huda, Id(started), w.World.Catalog.Developmental);
+
+        Assert.Equal(stays ? due : null, Text(await ReDiagnosisOfAsync(huda, w.Student), "dueOn"));
+        MoveTo(1, 12);
+        await RunDueAsync();
+        Assert.Equal(stays ? 1 : 0, (await ToldLaterAsync("huda", Riyadh, DueKey)).Length);
+    }
+
+    [Fact]
+    public async Task ADueDateSetAtTheMomentOfTheApproval_IsNotLost_AndOneSetFromAnOlderPageIsRefused()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        JsonElement started = await StartAgainAsync(w.Huda, w.Student);
+        JsonElement set = await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(0)));
+        await ReadAsync(TrySignAsync(w.Huda, Id(Assert.Single(SectionsOf(started)))));
+        object approval = Approval(w.World.Catalog.Developmental, []);
+
+        HttpResponseMessage late = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            update diagnosis.re_diagnosis_due_dates set "DueOn" = '2030-01-01' where "StudentId" = @student
+            """, [("student", w.Student)], () => TryApproveAsync(w.Huda, Id(started), approval));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, Task.FromResult(late));
+        Assert.Equal("Submitted", Text(await GetAsync(w.Huda, DiagnosisUrl(Id(started))), "state"));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TrySetDueAsync(w.Huda, w.Student, InDays(9), Version(set)));
+        await ReadAsync(TryApproveAsync(w.Huda, Id(started), approval));
+        Assert.Equal("2030-01-01", Text(await ReDiagnosisOfAsync(w.Huda, w.Student), "dueOn"));
+    }
+
+    private Task<HttpClient> HudaAgainAsync() => Factory.SignInAsync("huda@masara.test", NewPassword, Riyadh);
+
     private static Task<HttpResponseMessage> TrySetDueAsync(HttpClient client, Guid student, string? dueOn, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Put, $"{Diagnosis}/students/{student}/re-diagnosis-due-date", new { dueOn }, version);
 

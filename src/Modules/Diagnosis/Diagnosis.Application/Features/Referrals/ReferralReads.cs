@@ -46,10 +46,13 @@ internal sealed class ReferralReads(DiagnosisDbContext db, DiagnosisAccess acces
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(referrals.SelectMany(r => new[] { r.SentBy, r.DecidedBy }), ct);
         Dictionary<Guid, Guid> started = await db.EducationalDiagnoses.AsNoTracking().Where(d => d.ReferralId != null && ids.Contains(d.ReferralId.Value))
             .ToDictionaryAsync(d => d.ReferralId!.Value, d => d.Id, ct);
+        Guid[] waiting = [.. referrals.Where(r => r.State == ReferralState.Submitted && mine.Readable.Contains(r.StudentId)).Select(r => r.StudentId)];
+        List<Guid> approved = await db.LatestApprovedDiagnoses.Where(d => waiting.Contains(d.StudentId)).Select(d => d.StudentId).ToListAsync(ct);
         return [.. referrals.Select(r => new ReferralItem(
             r.Id, PeopleReads.NameOf(students[r.StudentId]), r.Report, r.State.ToString(), actors[r.SentBy], r.SentAt,
             r.DecidedBy is { } by ? actors[by] : null, r.DecidedAt, r.DeclineReason,
             mine.Readable.Contains(r.StudentId) && started.TryGetValue(r.Id, out Guid diagnosis) ? diagnosis : null,
-            mine.Supervised.Contains(r.StudentId) && r.State == ReferralState.Submitted))];
+            mine.Supervised.Contains(r.StudentId) && r.State == ReferralState.Submitted,
+            r.State == ReferralState.Submitted && approved.Contains(r.StudentId)))];
     }
 }

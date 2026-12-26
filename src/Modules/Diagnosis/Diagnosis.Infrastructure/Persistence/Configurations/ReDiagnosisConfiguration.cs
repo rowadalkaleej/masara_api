@@ -12,6 +12,7 @@ internal sealed class ReDiagnosisDueDateConfiguration : IEntityTypeConfiguration
         b.HasKey(d => d.StudentId);
         b.Property(d => d.StudentId).ValueGeneratedNever();
         b.Property(d => d.Version).IsRowVersion();
+        b.HasOne<EducationalDiagnosis>().WithMany().HasForeignKey(d => d.ClearedForDiagnosisId).OnDelete(DeleteBehavior.Restrict);
 
         // For the job that reminds of it.
         b.HasIndex(d => d.DueOn).HasFilter("\"DueOn\" IS NOT NULL");

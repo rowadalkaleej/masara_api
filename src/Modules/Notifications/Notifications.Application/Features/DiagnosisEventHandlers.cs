@@ -195,6 +195,19 @@ internal sealed class HiddenPartShownNotification(DiagnosisMessages messages, IG
     }
 }
 
+/// <summary>Not when nothing is asked any more: turned off, hidden or closed meanwhile.</summary>
+internal sealed class GuardiansAskedQuestionsNotification(DiagnosisMessages messages, IGuardianVisibility visibility)
+    : IIntegrationEventHandler<GuardiansAskedQuestions>
+{
+    public async Task HandleAsync(GuardiansAskedQuestions e, CancellationToken ct)
+    {
+        if (await visibility.AreQuestionsAskedAsync(e.EducationalDiagnosisId, ct))
+        {
+            await messages.ToGuardiansNewlyShownAsync(e.StudentId, K.QuestionsFromSchool, $"/my-children/{e.StudentId}", e.By, ct);
+        }
+    }
+}
+
 internal sealed class ReviewDateReachedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReviewDateReached>
 {
     public Task HandleAsync(ReviewDateReached e, CancellationToken ct) =>

@@ -50,6 +50,17 @@ public abstract class ApprovalTestBase(ApiFactory factory) : SectionTestBase(fac
         await ReadAsync(TryApproveAsync(w.Huda, diagnosis, Approval(category, [], outcome, reviewDate: reviewDate)));
     }
 
+    /// <summary>Signs the sections a re-diagnosis started with, unanswered, and approves it.</summary>
+    internal static async Task ApproveAgainAsync(HttpClient supervisor, Guid diagnosis, Guid category, string outcome = "Eligible")
+    {
+        foreach (JsonElement section in SectionsOf(await GetAsync(supervisor, DiagnosisUrl(diagnosis))).Where(s => Text(s, "state") != "Signed"))
+        {
+            await ReadAsync(TrySignAsync(supervisor, Id(section)));
+        }
+
+        await ReadAsync(TryApproveAsync(supervisor, diagnosis, Approval(category, [], outcome)));
+    }
+
     /// <summary>The version a reader sees; one who cannot read it sends one that does not matter.</summary>
     private static async Task<uint> VersionOfAsync(Guid diagnosis, HttpClient client)
     {

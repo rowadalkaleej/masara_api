@@ -1,5 +1,6 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Validation;
 using Catalog.Contracts.Rating;
 using Diagnosis.Application.Features.EducationalDiagnoses;
@@ -110,7 +111,8 @@ internal sealed class ChooseParentItemsValidator : AbstractValidator<ChooseParen
     public ChooseParentItemsValidator() => RuleFor(c => c.ItemIds).NotNull();
 }
 
-/// <summary>Nobody is told: the guardians see it on their home page.</summary>
+/// <summary>The guardians are told when an item is asked that was not asked before, not of a choice that only takes items out or
+/// that they cannot see.</summary>
 internal sealed class ChooseParentItemsHandler(
     DiagnosisDbContext db, EducationalDiagnosisReads diagnoses, ParentItemsReads reads, DiagnosisAccess access, TimeProvider clock)
     : ICommandHandler<ChooseParentItemsCommand, ParentItems>
@@ -143,6 +145,12 @@ internal sealed class ChooseParentItemsHandler(
             return DiagnosisErrors.ParentItemNotInDiagnosis;
         }
 
+        DateTimeOffset now = clock.GetUtcNow();
+        if (items.Items.Any(i => !i.IsChosen && !i.IsHidden && chosen.Contains(i.Item.Id)))
+        {
+            db.Outbox().Enqueue(new GuardiansAskedQuestions(Guid.CreateVersion7(), now, diagnosis.Id, diagnosis.StudentId, access.UserId));
+        }
+
         ParentItemsRequest? request = items.Request;
         if (request is null && chosen.Count > 0)
         {
@@ -150,7 +158,7 @@ internal sealed class ChooseParentItemsHandler(
             db.ParentItemsRequests.Add(request);
         }
 
-        request?.Choose(chosen, access.UserId, clock.GetUtcNow());
+        request?.Choose(chosen, access.UserId, now);
         await db.SaveChangesAsync(ct);
         return await reads.ForStaffAsync(new FoundDiagnosis(diagnosis, StudentAccess.Change), ct);
     }
@@ -268,11 +276,8 @@ internal sealed class ListChildrenToAnswerForHandler(DiagnosisDbContext db, Diag
     public async Task<Result<IReadOnlyList<ChildToAnswerFor>>> HandleAsync(ListChildrenToAnswerForQuery query, CancellationToken ct = default)
     {
         Guid[] children = [.. await access.OwnChildrenAsync(ct)];
-        IQueryable<DiagnosisSection> notHidden = db.SectionsNotHidden();
-        return await db.ParentItems
-            .Where(i => i.IsChosen && i.AnsweredBy == null
-                && db.SectionItems.Any(s => s.Id == i.SectionItemId && s.RemovedAt == null && notHidden.Any(n => n.Id == s.SectionId)))
-            .Join(db.OpenEducationalDiagnoses.Where(d => children.Contains(d.StudentId)), i => i.EducationalDiagnosisId, d => d.Id, (_, d) => d.StudentId)
+        return await db.AskedItems().Where(i => i.AnsweredBy == null)
+            .Join(db.EducationalDiagnoses.Where(d => children.Contains(d.StudentId)), i => i.EducationalDiagnosisId, d => d.Id, (_, d) => d.StudentId)
             .GroupBy(student => student).OrderBy(g => g.Key).Select(g => new ChildToAnswerFor(g.Key, g.Count())).ToListAsync(ct);
     }
 }

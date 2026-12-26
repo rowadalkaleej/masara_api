@@ -116,4 +116,8 @@ public interface IGuardianVisibility
 
     /// <summary>Whether a Supervisor hides the diagnosis, in whatever state it is.</summary>
     Task<bool> IsHiddenAsync(Guid educationalDiagnosisId, CancellationToken ct = default);
+
+    /// <summary>Whether the guardians are asked any parent item of the diagnosis now: not once it is closed, nor when all of
+    /// them are hidden.</summary>
+    Task<bool> AreQuestionsAskedAsync(Guid educationalDiagnosisId, CancellationToken ct = default);
 }

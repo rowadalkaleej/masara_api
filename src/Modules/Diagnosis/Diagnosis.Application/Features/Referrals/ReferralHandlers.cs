@@ -1,6 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
+using Diagnosis.Application.Features.EducationalDiagnoses;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.Referrals;
 using Diagnosis.Domain;
@@ -59,10 +60,11 @@ internal sealed class ReferralDecisionAccess(DiagnosisDbContext db, DiagnosisAcc
     }
 }
 
-/// <summary>Accepts the referral and starts the student's first educational diagnosis with it.</summary>
+/// <summary>Accepts the referral and starts an educational diagnosis with it: a re-diagnosis when the student has an approved one,
+/// otherwise a first diagnosis.</summary>
 internal sealed class AcceptReferralHandler(
-    DiagnosisDbContext db, ReferralDecisionAccess decisions, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads, TimeProvider clock)
-    : ICommandHandler<AcceptReferralCommand, ReferralItem>
+    DiagnosisDbContext db, ReferralDecisionAccess decisions, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads,
+    ReDiagnosisWrites reDiagnoses, TimeProvider clock) : ICommandHandler<AcceptReferralCommand, ReferralItem>
 {
     public async Task<Result<ReferralItem>> HandleAsync(AcceptReferralCommand command, CancellationToken ct = default)
     {
@@ -91,7 +93,24 @@ internal sealed class AcceptReferralHandler(
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 
-        db.EducationalDiagnoses.Add(EducationalDiagnosis.StartFirst(referral.StudentId, referral.Id, access.UserId, now));
+        IReadOnlyList<Guid> useNewVersionOf = command.UseNewVersionOf ?? [];
+        if (await db.LatestApprovedDiagnoses.AsNoTracking().SingleOrDefaultAsync(d => d.StudentId == referral.StudentId, ct) is { } last)
+        {
+            Result<EducationalDiagnosis> started = await reDiagnoses.StartAsync(last, referral.Id, useNewVersionOf, ct);
+            if (started.IsFailure)
+            {
+                return started.Error;
+            }
+        }
+        else if (useNewVersionOf.Count > 0)
+        {
+            return DiagnosisErrors.ChecklistNotUsed;
+        }
+        else
+        {
+            db.EducationalDiagnoses.Add(EducationalDiagnosis.StartFirst(referral.StudentId, referral.Id, access.UserId, now));
+        }
+
         db.Outbox().Enqueue(new ReferralAccepted(Guid.CreateVersion7(), now, referral.Id, referral.StudentId, referral.SentBy));
         try
         {
@@ -99,7 +118,7 @@ internal sealed class AcceptReferralHandler(
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            // Another referral of the student was accepted at the same moment.
+            // Another diagnosis of the student was started at the same moment.
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 

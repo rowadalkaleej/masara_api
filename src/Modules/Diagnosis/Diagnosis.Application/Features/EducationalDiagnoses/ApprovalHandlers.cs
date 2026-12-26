@@ -77,7 +77,8 @@ internal sealed class ApproveEducationalDiagnosisValidator : AbstractValidator<A
 }
 
 /// <summary>Confirms the decisions and records the result under the caller's own name, all in one transaction. The weak points
-/// are worked out again from the stored answers, so the decisions are checked against what is there now.</summary>
+/// are worked out again from the stored answers, so the decisions are checked against what is there now. A due date of the
+/// re-diagnosis that has come by now is cleared: this diagnosis is what it asked for.</summary>
 internal sealed class ApproveEducationalDiagnosisHandler(
     DiagnosisDbContext db, EducationalDiagnosisReads diagnoses, StudentAgeReads ages, IMedicalDiagnosisDirectory catalog, DiagnosisAccess access,
     TodayReads today, TimeProvider clock)
@@ -106,6 +107,12 @@ internal sealed class ApproveEducationalDiagnosisHandler(
         if (approved.IsFailure)
         {
             return approved.Error;
+        }
+
+        DateOnly date = await today.ForStudentAsync(diagnosis.StudentId, ct);
+        if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.StudentId == diagnosis.StudentId && d.DueOn <= date, ct) is { } due)
+        {
+            due.Set(null, access.UserId, now);
         }
 
         db.Outbox().Enqueue(new EducationalDiagnosisApproved(
