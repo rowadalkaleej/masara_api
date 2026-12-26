@@ -69,16 +69,15 @@ export function readFreeMemory() {
 
 /**
  * Waits until no other process holds the lock `name`, and answers with a function that releases it. The holder listens on
- * a named pipe or a socket, which the system closes when the holder ends, however it ends. The socket is not in `tmpdir()`, which can differ between sessions.
+ * a named pipe or a socket, which the system closes when the holder ends, however it ends. The socket
+ * is not in `tmpdir()`, which can differ between sessions.
  */
 export async function acquireLock(name, { patienceMs = 15 * 60_000, onWait = () => {} } = {}) {
-  const path = WINDOWS ? `\\\\.\\pipe\\${name}` : `/tmp/${name}.sock`;
   const deadline = Date.now() + patienceMs;
   let waiting = false;
   for (;;) {
-    const release = await listen(path);
+    const release = await tryLock(name);
     if (release) return release;
-    if (!WINDOWS && (await removeStale(path))) continue;
     if (Date.now() >= deadline) {
       const minutes = patienceMs / 60_000;
       throw new Error(
@@ -88,6 +87,15 @@ export async function acquireLock(name, { patienceMs = 15 * 60_000, onWait = () 
     if (!waiting) onWait();
     waiting = true;
     await sleep(500);
+  }
+}
+
+/** Takes the lock only if it is free now, and otherwise answers with nothing. */
+export async function tryLock(name) {
+  const path = WINDOWS ? `\\\\.\\pipe\\${name}` : `/tmp/${name}.sock`;
+  for (;;) {
+    const release = await listen(path);
+    if (release || WINDOWS || !(await removeStale(path))) return release;
   }
 }
 
