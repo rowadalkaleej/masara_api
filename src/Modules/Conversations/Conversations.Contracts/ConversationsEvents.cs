@@ -13,10 +13,10 @@ public sealed record ConversationMemberAdded(Guid EventId, DateTimeOffset Occurr
 /// reminded now. Published once for each time it waits, on a working day of the branch from 08:00 and before 20:00.</summary>
 public sealed record ConversationOverdue(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;
 
-/// <summary>The conversation does not wait for the Supervisors any more: one of them or the Head Supervisor replied, or it was
-/// closed or hidden. Published for each reply, also when it did not wait for them before.</summary>
+/// <summary>The Supervisors have dealt with what was written in the conversation so far: one of them or the Head Supervisor wrote, or it
+/// was closed or hidden. Published each time, whether or not it waited for them.</summary>
 public sealed record ConversationAnswered(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;
 
-/// <summary>Someone has been shown the conversation further than before. Of those whose reading is not recorded it is not known
-/// how far they were, so for them it is published each time.</summary>
-public sealed record ConversationRead(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid UserId) : IIntegrationEvent;
+/// <summary>Someone was shown the conversation up to this message. Published each time they are, also when they had read as
+/// far before.</summary>
+public sealed record ConversationRead(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid UserId, Guid MessageId) : IIntegrationEvent;

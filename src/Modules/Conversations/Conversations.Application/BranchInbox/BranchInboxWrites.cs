@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Conversations.Application.BranchInbox;
 
 /// <summary>Changes what the branch inbox knows of a conversation, and tells the live connections when that changes its
-/// status. Says so too when nothing waits for the Supervisors any more. The handler saves.</summary>
+/// status. Says so too when the Supervisors have dealt with what was written. The handler saves.</summary>
 internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationAccess access, LiveWrites live, TimeProvider clock)
 {
     /// <summary>A change that nobody asked for, by the conversation as it is now: it comes after a message that is being written.
@@ -29,7 +29,7 @@ internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationA
     public async Task ChangeLockedAsync(Conversation conversation, Action<InboxEntry> change, CancellationToken ct)
     {
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
-        (ConversationStatus before, DateTimeOffset since) = (entry.Status, entry.WaitingSince);
+        (ConversationStatus before, DateTimeOffset? answered) = (entry.Status, entry.AnsweredAt);
         change(entry);
         if (entry.Status != before)
         {
@@ -37,14 +37,13 @@ internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationA
                 new LiveStatusChanged(conversation.Id, entry.Status.ToString(), conversation.LastMessageAt));
         }
 
-        // Also a second reply, and closing after a reply: a care team member may have written in between.
-        if (entry.Status != ConversationStatus.WaitingForSupervisor && (entry.Status != before || entry.WaitingSince != since))
+        if (entry.AnsweredAt != answered)
         {
             Answered(conversation);
         }
     }
 
-    /// <summary>For a change that is not made here and leaves the Supervisors nothing to answer.</summary>
+    /// <summary>For a change of <see cref="InboxEntry.AnsweredAt"/> that is not made here.</summary>
     public void Answered(Conversation conversation) =>
         db.Outbox().Enqueue(new ConversationAnswered(Guid.CreateVersion7(), clock.GetUtcNow(), conversation.Id));
 }

@@ -64,14 +64,32 @@ public class InboxEntryTests
         entry.MessageWritten(By(guardians), Opened.AddDays(4));
         Assert.False(entry.HasAnswered(By(guardians), Opened.AddDays(4)));
 
-        entry.Close();
+        entry.Close(Opened.AddDays(5));
         Assert.True(entry.HasAnswered(By(guardians), Opened.AddDays(4)));
+        Assert.True(entry.HasAnswered(member, Opened.AddDays(3)));
+
+        // In a closed one, what a member adds waits for the next time.
+        Assert.False(entry.HasAnswered(member, Opened.AddDays(6)));
+        entry.MessageWritten(By(ParticipantSources.Supervisors), Opened.AddDays(7));
+        Assert.True(entry.HasAnswered(member, Opened.AddDays(6)));
+        Assert.False(entry.HasAnswered(member, Opened.AddDays(8)));
+        entry.Close(Opened.AddDays(9));
+        Assert.True(entry.HasAnswered(member, Opened.AddDays(8)));
+
+        // Hiding leaves the status.
+        entry.MessageWritten(By(guardians), Opened.AddDays(10));
+        entry.LeaveNothingToAnswer(Opened.AddDays(11));
+        Assert.True(entry.HasAnswered(By(guardians), Opened.AddDays(10)));
+        Assert.Equal(ConversationStatus.WaitingForSupervisor, entry.Status);
+
+        // A Supervisor's own is no question.
+        Assert.False(entry.HasAnswered(By(ParticipantSources.Supervisors), Opened));
     }
 
     [Fact]
     public void ASupervisorsMessageInAClosedOne_LeavesItClosed()
     {
-        entry.Close();
+        entry.Close(Opened);
 
         entry.MessageWritten(By(ParticipantSources.Supervisors), Opened.AddDays(1));
 
@@ -82,7 +100,7 @@ public class InboxEntryTests
     public void AGuardiansMessage_OpensAClosedOneAgain_AndCountsFromThatMessage()
     {
         Assert.True(entry.TryMarkOverdueTold(Opened));
-        entry.Close();
+        entry.Close(Opened);
 
         entry.MessageWritten(By(ParticipantSources.Guardians), Opened.AddDays(5));
 
@@ -103,7 +121,7 @@ public class InboxEntryTests
         entry.MessageWritten(other, Opened.AddDays(3));
         AssertIs(ConversationStatus.WaitingForGuardian, Opened.AddDays(2), told: false);
 
-        entry.Close();
+        entry.Close(Opened);
         entry.MessageWritten(other, Opened.AddDays(4));
         AssertIs(ConversationStatus.Closed, Opened.AddDays(2), told: false);
     }
@@ -125,7 +143,7 @@ public class InboxEntryTests
         entry.MessageWritten(By(ParticipantSources.Supervisors), Opened.AddDays(1));
         Assert.False(entry.TryMarkOverdueTold(Opened.AddDays(1)));
 
-        entry.Close();
+        entry.Close(Opened);
         Assert.False(entry.TryMarkOverdueTold(Opened.AddDays(1)));
         Assert.False(entry.IsOverdueTold);
     }

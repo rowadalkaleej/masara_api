@@ -574,6 +574,198 @@ public sealed class ConversationNotificationTests(ApiFactory factory) : Conversa
         Assert.Equal(before, await UnreadAsync(await w.HindAsync()));
     }
 
+    [Fact]
+    public async Task ReadingThatIsDealtWithLate_LeavesWhatWasToldMeanwhileUnread()
+    {
+        using ConversationWorld w = await WorldAsync();
+        JsonElement opened = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        Guid id = Id(opened);
+        await Factory.ProcessOutboxAsync();
+        await LiveTestBase.ReadUpToAsync(await w.HudaAsync(), id, Id(Messages(opened)[0]));
+        await PutOffAsync("ConversationRead");
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
+        await Factory.ProcessOutboxAsync();
+
+        await MakeDueAsync("ConversationRead");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([false, true], await ReadAsync(await w.HudaAsync(), id));
+    }
+
+    [Fact]
+    public async Task AMessageReadOnAnOpenPage_BeforeItIsTold_IsRead()
+    {
+        using ConversationWorld w = await WorldAsync();
+        JsonElement opened = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        Guid id = Id(opened);
+        await LiveTestBase.ReadUpToAsync(await w.HudaAsync(), id, Id(Messages(opened)[0]));
+
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true], await ReadAsync(await w.HudaAsync(), id));
+        Assert.Equal([false], await ReadAsync(await w.OmarAsync(), id));
+    }
+
+    [Fact]
+    public async Task AMessageToldOnlyAfterItWasRead_IsRead_WhenTheConversationIsOpenedAgain()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await Factory.ProcessOutboxAsync();
+        Guid reply = Id(await WriteAsync(await w.HudaAsync(), id, "رد"));
+        await PutOffAsync("MessagePosted");
+        await LiveTestBase.ReadUpToAsync(await w.KhaledAsync(), id, reply);
+        await Factory.ProcessOutboxAsync();
+        await MakeDueAsync("MessagePosted");
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal([false], await ReadAsync(await w.KhaledAsync(), id));
+
+        await LiveTestBase.ReadUpToAsync(await w.KhaledAsync(), id, reply);
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true], await ReadAsync(await w.KhaledAsync(), id));
+    }
+
+    [Theory]
+    [InlineData("second answer")]
+    [InlineData("closed")]
+    [InlineData("hidden")]
+    [InlineData("14 days")]
+    [InlineData("student left")]
+    public async Task ASupervisorWhoIsAlsoAGuardian_KeepsTheAnswerToRead_WhateverFollowsIt(string what)
+    {
+        using ConversationWorld w = await WorldAsync();
+        await MakeHudaAGuardianAsync(w);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await WriteAsync(await w.OmarAsync(), id, "رد عمر");
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal([false, true], await HandledAsync(await w.HudaAsync(), id));
+
+        switch (what)
+        {
+            case "second answer":
+                await WriteAsync(await w.OmarAsync(), id, "رد آخر");
+                break;
+            case "closed":
+                await CloseAsync(await w.OmarAsync(), id);
+                break;
+            case "hidden":
+                await HideConversationAsync(await w.LaylaAsync(), id);
+                break;
+            case "14 days":
+                w.MoveOn(TimeSpan.FromDays(14));
+                await RunInboxJobAsync();
+                break;
+            default:
+                await SetStatusAsync(w, w.Student, "Withdrawn");
+                await Factory.ProcessOutboxAsync();
+                break;
+        }
+
+        await Factory.ProcessOutboxAsync();
+
+        bool[] kept = what == "second answer" ? [false, false, true] : [false, true];
+        Assert.Equal(kept, await HandledAsync(await w.HudaAsync(), id));
+        Assert.All(await ReadAsync(await w.HudaAsync(), id), Assert.False);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InAClosedConversation_AMembersMessage_IsHandledByAReply_AndByClosingAgain(bool closes)
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = await ClosedWithMemberAsync(w);
+        await WriteAsync(await w.CareTeamMemberAsync(), id, "ملاحظة");
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal([false, true], await HandledAsync(await w.OmarAsync(), id));
+
+        await AnswerAsync(await w.HudaAsync(), id, closes);
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true, true], await HandledAsync(await w.OmarAsync(), id));
+        Assert.Equal("Closed", Text(await ReadConversationAsync(await w.OmarAsync(), id), "status"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InAClosedConversation_AMembersMessageToldOnlyAfterTheAnswer_IsHandled(bool closes)
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = await ClosedWithMemberAsync(w);
+        await WriteAsync(await w.CareTeamMemberAsync(), id, "ملاحظة");
+        await PutOffAsync("MessagePosted");
+        await AnswerAsync(await w.HudaAsync(), id, closes);
+        await Factory.ProcessOutboxAsync();
+
+        await MakeDueAsync("MessagePosted");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true, true], await HandledAsync(await w.OmarAsync(), id));
+    }
+
+    [Fact]
+    public async Task ASupervisorWhoIsAlsoAGuardian_IsToldOfTheMessageOnlyAfterItsAnswer_AndHasOnlyTheAnswerLeft()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await MakeHudaAGuardianAsync(w);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await PutOffAsync("MessagePosted");
+        await WriteAsync(await w.OmarAsync(), id, "رد عمر");
+        await Factory.ProcessOutboxAsync();
+        await MakeDueAsync("MessagePosted");
+        await Factory.ProcessOutboxAsync();
+
+        // The question was told last, so it is on top.
+        Assert.Equal([true, false], await HandledAsync(await w.HudaAsync(), id));
+    }
+
+    [Fact]
+    public async Task AMessage_ItsAnswer_AndTheNextMessage_AllBeforeAnyoneIsTold_LeaveOnlyTheNextOneWaiting()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([false, true], await HandledAsync(await w.OmarAsync(), id));
+    }
+
+    [Fact]
+    public async Task ClosingByItselfAfter14Days_HandlesWhatAMemberWroteMeanwhile()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId);
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        await WriteAsync(await w.CareTeamMemberAsync(), id, "ملاحظة");
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal([false, true], await HandledAsync(await w.OmarAsync(), id));
+
+        w.MoveOn(TimeSpan.FromDays(14));
+        await RunInboxJobAsync();
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true, true], await HandledAsync(await w.OmarAsync(), id));
+    }
+
+    /// <summary>A closed conversation with the care team member in it, about which everyone has been told.</summary>
+    private async Task<Guid> ClosedWithMemberAsync(ConversationWorld w)
+    {
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId);
+        await CloseAsync(await w.HudaAsync(), id);
+        await Factory.ProcessOutboxAsync();
+        return id;
+    }
+
+    private static Task AnswerAsync(HttpClient supervisor, Guid id, bool closes) =>
+        closes ? CloseAsync(supervisor, id) : WriteAsync(supervisor, id, "رد");
+
     /// <summary>As when handling the event failed: it waits, and those after it go first.</summary>
     private Task PutOffAsync(string @event) => SetNextAttemptAsync(@event, "'infinity'");
 

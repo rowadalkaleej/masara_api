@@ -1,6 +1,7 @@
 using BuildingBlocks.Events;
 using Conversations.Contracts;
 using Conversations.Domain.Core;
+using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -70,8 +71,8 @@ internal sealed class MessagePostedHandler(
         {
             Guid[] users = [.. found.Where(told.Add)];
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
-                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct)
-                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct));
+                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.Id, ct)
+                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.Id, ct));
         }
     }
 }

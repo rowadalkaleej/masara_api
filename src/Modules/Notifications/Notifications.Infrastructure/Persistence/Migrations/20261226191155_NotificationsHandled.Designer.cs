@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Notifications.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(NotificationsDbContext))]
-[Migration("20261226182809_NotificationsHandled")]
-partial class _20261226182809_NotificationsHandled
+[Migration("20261226191155_NotificationsHandled")]
+partial class _20261226191155_NotificationsHandled
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -280,6 +280,9 @@ partial class _20261226182809_NotificationsHandled
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("SubjectId")
                     .HasColumnType("uuid");
 
                 b.Property<string>("TemplateKey")

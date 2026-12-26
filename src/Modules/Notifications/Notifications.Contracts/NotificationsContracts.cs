@@ -141,11 +141,12 @@ public static class NotificationTemplateKeys
 /// caller asks for in-app only or the event has no template outside the app. Values
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
-/// as a full web address.</summary>
+/// as a full web address. <c>subjectId</c> is the id, in the module that sends it, of the one thing it is about, for
+/// <see cref="INotificationMarks"/>.</summary>
 public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default);
+        Guid? subjectId = null, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
     /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
@@ -155,21 +156,23 @@ public interface INotificationSender
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default);
+        Guid? subjectId = null, CancellationToken ct = default);
 }
 
 /// <summary>Says of notifications that were sent before that nothing waits any more: their users do not have to open them. Which ones
-/// is told by the keys and the link they were sent with. Marking twice changes nothing, and the first time is kept. Like
+/// is told by the keys and the link they were sent with, and by their subject: those about one of the <c>subjectIds</c>, and of those
+/// sent without a subject the ones from before <c>othersBefore</c>. Marking twice changes nothing, and the first time is kept. Like
 /// <see cref="INotificationSender"/>, for the handler of an integration event.</summary>
 public interface INotificationMarks
 {
     /// <summary>Somebody dealt with what these users were told: it leaves their unread count and stays in their list as handled,
-    /// also for who had read it. With <paramref name="createdBefore"/>, only what they were told before that.</summary>
-    Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, DateTimeOffset? createdBefore = null,
-        CancellationToken ct = default);
+    /// also for who had read it.</summary>
+    Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
+        DateTimeOffset othersBefore, CancellationToken ct = default);
 
-    /// <summary>The user has seen what the link opens.</summary>
-    Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, CancellationToken ct = default);
+    /// <summary>The user has seen these where the link leads.</summary>
+    Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
+        DateTimeOffset othersBefore, CancellationToken ct = default);
 }
 
 public static class NotificationsErrors

@@ -11,5 +11,5 @@ internal sealed class OwnTextWaitingNotification(IUserDirectory users, INotifica
 {
     public async Task HandleAsync(OwnTextWaiting e, CancellationToken ct) =>
         await sender.SendInAppAsync(await users.GetHeadSupervisorsAsync(ct), NotificationTemplateKeys.OwnTextWaiting,
-            new Dictionary<string, string>(), studentId: null, "/catalog/own-text", ct);
+            new Dictionary<string, string>(), studentId: null, "/catalog/own-text", ct: ct);
 }

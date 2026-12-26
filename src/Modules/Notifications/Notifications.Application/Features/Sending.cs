@@ -29,12 +29,12 @@ internal sealed partial class NotificationSender(
         new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
 
     public Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default) =>
-        SendAsync(userIds, templateKey, data, studentId, link, _ => true, ct);
+        Guid? subjectId = null, CancellationToken ct = default) =>
+        SendAsync(userIds, templateKey, data, studentId, link, subjectId, _ => true, ct);
 
     public Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default) =>
-        SendAsync(userIds, templateKey, data, studentId, link, _ => false, ct);
+        Guid? subjectId = null, CancellationToken ct = default) =>
+        SendAsync(userIds, templateKey, data, studentId, link, subjectId, _ => false, ct);
 
     public async Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId,
         Guid branchId, string link, CancellationToken ct = default)
@@ -45,7 +45,7 @@ internal sealed partial class NotificationSender(
             .Join(db.Notifications.Where(n => n.StudentId == studentId && userIds.Contains(n.UserId) && NotificationTemplateKeys.NewlyShown.Contains(n.TemplateKey)),
                 d => d.NotificationId, n => n.Id, (_, n) => n.UserId)
             .Distinct().ToListAsync(ct);
-        await SendAsync(userIds, templateKey, data, studentId, link, user => !hadALink.Contains(user), ct);
+        await SendAsync(userIds, templateKey, data, studentId, link, null, user => !hadALink.Contains(user), ct);
     }
 
     /// <summary>Midnight on the clock of the branch. A stored time zone that this host does not know gives the default of the
@@ -61,7 +61,7 @@ internal sealed partial class NotificationSender(
     }
 
     private async Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Func<Guid, bool> alsoOutside, CancellationToken ct)
+        Guid? subjectId, Func<Guid, bool> alsoOutside, CancellationToken ct)
     {
         if (userIds.Count == 0)
         {
@@ -88,7 +88,7 @@ internal sealed partial class NotificationSender(
         {
             var notification = Notification.Create(user.Id, templateKey,
                 TemplateText.Render(inApp.TitleAr, data, true), TemplateText.Render(inApp.TitleEn, data, false),
-                TemplateText.Render(inApp.BodyAr, data, true), TemplateText.Render(inApp.BodyEn, data, false), link, studentId, now);
+                TemplateText.Render(inApp.BodyAr, data, true), TemplateText.Render(inApp.BodyEn, data, false), link, studentId, subjectId, now);
             db.Notifications.Add(notification);
             var shown = Delivery.Create(notification.Id, Channel.InApp, null, notification.TitleEn, notification.BodyEn, now);
             shown.Sent(null, now);

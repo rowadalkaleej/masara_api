@@ -46,7 +46,7 @@ internal sealed class HideConversationHandler(
         }
 
         db.AuditEntries.Add(hidden.Value!);
-        inbox.Answered(conversation);
+        await inbox.ChangeLockedAsync(conversation, entry => entry.LeaveNothingToAnswer(clock.GetUtcNow()), ct);
         history.StopTypingAfterCommit(conversation);
         live.TellReachAfterCommit(conversation, before);
         await db.SaveChangesAsync(ct);
@@ -111,7 +111,7 @@ internal sealed class MoveConversationHandler(
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
         if ((await students.GetAsync([command.StudentId], ct)).Single() is { IsApplicantOrEnrolled: false })
         {
-            entry.Close();
+            entry.Close(clock.GetUtcNow());
             inbox.Answered(conversation);
         }
 

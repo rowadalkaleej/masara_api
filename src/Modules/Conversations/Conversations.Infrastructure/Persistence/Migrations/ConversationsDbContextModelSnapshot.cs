@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226151018_HistoryActions";
+    public override string LastMigrationId => "20261226191157_InboxAnswered";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -201,6 +201,9 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<Guid>("ConversationId")
                     .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<bool>("IsOverdueTold")
                     .HasColumnType("boolean");

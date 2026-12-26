@@ -53,8 +53,8 @@ internal sealed class ConversationsModule : IModule
             .WithScopedLifetime());
         // What follows on telling people of a message.
         services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.Where(t => !t.IsAbstract && t.Name.EndsWith("AfterTold", StringComparison.Ordinal)), publicOnly: false)
-            .AsImplementedInterfaces()
+            .AddClasses(classes => classes.AssignableTo<IAfterMessageTold>(), publicOnly: false)
+            .As<IAfterMessageTold>()
             .WithScopedLifetime());
         services.AddModuleIntegrationEvents<ConversationsDbContext>(application);
 

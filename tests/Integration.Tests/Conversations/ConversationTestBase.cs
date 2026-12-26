@@ -159,8 +159,15 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     }
 
     /// <summary>For each of the person's notifications about this conversation, newest first: whether it is handled.</summary>
-    protected static async Task<IEnumerable<bool>> HandledAsync(HttpClient client, Guid id, string templateKey = MessagePosted) =>
-        (await ToldAsync(client, templateKey)).Where(n => Text(n, "link") == $"/conversations/{id}").Select(n => IsSet(n, "handledAt"));
+    protected static Task<IEnumerable<bool>> HandledAsync(HttpClient client, Guid id, string templateKey = MessagePosted) =>
+        AreSetAsync(client, id, templateKey, "handledAt");
+
+    /// <summary>The same: whether they have read it.</summary>
+    protected static Task<IEnumerable<bool>> ReadAsync(HttpClient client, Guid id, string templateKey = MessagePosted) =>
+        AreSetAsync(client, id, templateKey, "readAt");
+
+    private static async Task<IEnumerable<bool>> AreSetAsync(HttpClient client, Guid id, string templateKey, string time) =>
+        (await ToldAsync(client, templateKey)).Where(n => Text(n, "link") == $"/conversations/{id}").Select(n => IsSet(n, time));
 
     /// <summary>The person's unread count. The unread list holds as many.</summary>
     protected static async Task<int> UnreadAsync(HttpClient client)

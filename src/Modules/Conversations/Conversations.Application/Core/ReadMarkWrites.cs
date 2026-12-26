@@ -1,5 +1,4 @@
 using BuildingBlocks;
-using BuildingBlocks.Outbox;
 using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
@@ -15,11 +14,6 @@ namespace Conversations.Application.Core;
 internal sealed class ReadMarkWrites(
     ConversationsDbContext db, ConversationAccess access, PeopleReads people, LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
 {
-    /// <summary>Their notifications of the conversation are read with it. All there is to do for someone whose reading is not
-    /// recorded.</summary>
-    public void TellOwnNotifications(Guid conversationId) =>
-        db.Outbox().Enqueue(new ConversationRead(Guid.CreateVersion7(), clock.GetUtcNow(), conversationId, currentUser.UserId ?? Guid.Empty));
-
     public async Task<Result> ReadUpToAsync(Guid conversationId, Guid messageId, CancellationToken ct)
     {
         var upTo = await db.Messages.AsNoTracking().Where(m => m.Id == messageId && m.ConversationId == conversationId)
@@ -71,7 +65,6 @@ internal sealed class ReadMarkWrites(
             mark.MoveTo(upTo.Id, upTo.SentAt);
         }
 
-        TellOwnNotifications(conversation.Id);
         Guid[] read = await covered.Select(m => m.Id).ToArrayAsync(ct);
         if (read.Length > 0)
         {

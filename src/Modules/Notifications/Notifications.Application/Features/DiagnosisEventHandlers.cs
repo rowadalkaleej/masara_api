@@ -86,7 +86,7 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
             data["reason"] = reason;
         }
 
-        return sender.SendAsync(to, templateKey, data, student.Id, link, ct);
+        return sender.SendAsync(to, templateKey, data, student.Id, link, ct: ct);
     }
 
     /// <summary>For the guardians: at most one link a day outside the app.</summary>

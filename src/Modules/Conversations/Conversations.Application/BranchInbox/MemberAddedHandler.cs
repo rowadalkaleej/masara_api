@@ -29,6 +29,6 @@ internal sealed class MemberAddedHandler(ConversationsDbContext db, CareTeamRead
             ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
             ["title"] = conversation.Title,
         };
-        await sender.SendInAppAsync([userId], NotificationTemplateKeys.ConversationMemberAdded, data, student.Id, $"/conversations/{conversation.Id}", ct);
+        await sender.SendInAppAsync([userId], NotificationTemplateKeys.ConversationMemberAdded, data, student.Id, $"/conversations/{conversation.Id}", ct: ct);
     }
 }
