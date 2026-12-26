@@ -35,7 +35,7 @@ internal sealed class LoginHandler(
     public async Task<Result<IssuedSession>> HandleAsync(LoginCommand command, CancellationToken ct = default)
     {
         string normalizedEmail = ApplicationUser.NormalizeEmail(command.Email);
-        ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
+        ApplicationUser? user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
         return await SignInAsync(user, normalizedEmail, command.Password, null, command.Client, ct);
     }
 
@@ -67,7 +67,7 @@ internal sealed class LoginHandler(
     private async Task<(ApplicationUser? User, string Identifier)> ParentByPhoneAsync(string raw, CancellationToken ct)
     {
         string? phone = SharedKernel.People.PhoneNumbers.Normalize(raw);
-        ApplicationUser? user = phone is null ? null : await db.Users.SingleOrDefaultAsync(u => u.NormalizedPhone == phone, ct);
+        ApplicationUser? user = phone is null ? null : await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedPhone == phone, ct);
         if (user is not null && !await Features.Users.ParentAccounts.IsParentAsync(db, user.Id, ct))
         {
             user = null;
@@ -76,39 +76,63 @@ internal sealed class LoginHandler(
         return (user, "phone:" + SharedKernel.People.PhoneNumbers.Mask(phone ?? raw));
     }
 
+    /// <summary>A user without a password costs the same as a wrong password.</summary>
+    private PasswordVerificationResult CheckPassword(ApplicationUser user, string? password)
+    {
+        if (user.PasswordHash is not null)
+        {
+            return hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? string.Empty);
+        }
+
+        hasher.VerifyHashedPassword(user, DummyHash.Value, password ?? string.Empty);
+        return PasswordVerificationResult.Failed;
+    }
+
     /// <summary>The shared sign-in with a password, or (<paramref name="code"/>) a one-time SMS code;
-    /// <paramref name="identifier"/> is recorded for an unknown user.</summary>
-    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? user, string identifier, string? password, string? code, ClientInfo client, CancellationToken ct)
+    /// <paramref name="identifier"/> is recorded for an unknown user. <paramref name="found"/> is the user as read without a lock.</summary>
+    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? found, string identifier, string? password, string? code, ClientInfo client, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         System.Net.IPAddress? ip = SessionIssuer.ParseIp(client.IpAddress);
         SessionPolicy policy = await SessionPolicy.ReadAsync(settings, ct);
 
-        if (user is null)
+        if (found is null)
         {
             hasher.VerifyHashedPassword(null!, DummyHash.Value, password ?? string.Empty);
             return await FailAsync(null, identifier, LoginFailureReasons.UnknownUser, IdentityErrors.InvalidCredentials);
         }
 
+        if (found.IsLockedOutAt(now))
+        {
+            return await FailAsync(found, null, LoginFailureReasons.LockedOut, IdentityErrors.LockedOut(found.LockoutEnd!.Value - now));
+        }
+
+        // Before the lock, because it is slow on purpose: sign-ins to one account would wait for each other's check.
+        PasswordVerificationResult verification = code is null ? CheckPassword(found, password) : PasswordVerificationResult.Failed;
+
+        // From here to the commit, sign-ins to one account run one after the other, each on what the last one saved. So none
+        // is refused for a stale version, every wrong attempt is counted, and once the limit is reached those still waiting
+        // are locked out, whatever their password.
+        ApplicationUser user = (await Features.Users.UserLock.LockAsync(db, found.Id, ct))!;
         if (user.IsLockedOutAt(now))
         {
             return await FailAsync(user, null, LoginFailureReasons.LockedOut, IdentityErrors.LockedOut(user.LockoutEnd!.Value - now));
         }
 
-        PasswordVerificationResult verification = code is not null
-            ? user.NormalizedPhone is { } phone && await codes.VerifyAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.SignIn, code, ct)
+        if (code is not null)
+        {
+            verification = user.NormalizedPhone is { } phone && await codes.VerifyAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.SignIn, code, ct)
                 ? PasswordVerificationResult.Success
-                : PasswordVerificationResult.Failed
-            : user.PasswordHash is null
-                ? PasswordVerificationResult.Failed
-                : hasher.VerifyHashedPassword(user, user.PasswordHash, password ?? string.Empty);
+                : PasswordVerificationResult.Failed;
+        }
+        else if (user.PasswordHash != found.PasswordHash)
+        {
+            // Changed since it was checked: the old password must not sign in any more.
+            verification = CheckPassword(user, password);
+        }
+
         if (verification == PasswordVerificationResult.Failed)
         {
-            if (user.PasswordHash is null && code is null)
-            {
-                hasher.VerifyHashedPassword(user, DummyHash.Value, password ?? string.Empty);
-            }
-
             bool lockedNow = user.RegisterFailedSignIn(policy.MaxFailedAttempts, policy.LockoutDuration, now);
             Record(SecurityEventType.LoginFailed, user, null, new { reason = LoginFailureReasons.BadPassword });
             if (!lockedNow)

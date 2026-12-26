@@ -216,7 +216,7 @@ internal sealed class DeactivateUserHandler(
 {
     public async Task<Result> HandleAsync(DeactivateUserCommand command, CancellationToken ct = default)
     {
-        ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.Id == command.UserId, ct);
+        ApplicationUser? user = await UserLock.LockAsync(db, command.UserId, ct);
         if (user is null || !await UserVisibility.CanManageAsync(db, scope, user.Id, IdentityPermissions.UsersActivate, ct))
         {
             return IdentityErrors.UserNotFound;
@@ -365,7 +365,7 @@ internal sealed class ResetUserPasswordHandler(
 {
     public async Task<Result<AdminPasswordReset>> HandleAsync(ResetUserPasswordCommand command, CancellationToken ct = default)
     {
-        ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.Id == command.UserId, ct);
+        ApplicationUser? user = await UserLock.LockAsync(db, command.UserId, ct);
         if (user is null || !await UserVisibility.CanManageAsync(db, scope, user.Id, IdentityPermissions.UsersResetPassword, ct))
         {
             return IdentityErrors.UserNotFound;
