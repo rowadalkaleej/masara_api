@@ -11,8 +11,9 @@ The docs, glossaries and issues of this API live in the sibling repository `../m
 - **Adding an endpoint, error code, permission, migration or module:** `../masara_docs/api/README.md` has the rules on one
   page and says which doc covers what.
 - **A change in behaviour** also updates the module's doc, on a branch of `masara_docs`.
-- **Running tests:** `tests/Integration.Tests` is slow as a whole. Filter by class while working
-  (`--filter "FullyQualifiedName~<Class>"`), and run all of it once at the end.
+- **Running tests:** in `tests/Integration.Tests`, run the classes that the change can affect
+  (`--filter "FullyQualifiedName~<Class>"`). CI runs all of it on the pull request, in about 20 minutes. On a computer
+  that other sessions use too, the whole project has taken hours and has brought Docker down.
 - **Reviewing:** `CODING_STANDARDS.md`.
 
 ## Agent skills
