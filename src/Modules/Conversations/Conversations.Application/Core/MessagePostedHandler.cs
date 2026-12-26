@@ -13,7 +13,8 @@ namespace Conversations.Application.Core;
 /// (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it. The author is never told.
 /// Nobody is told about a message deleted or hidden by then, nor about any in a conversation hidden by then.</summary>
 internal sealed class MessagePostedHandler(
-    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender,
+    IEnumerable<IAfterMessageTold> afterTold)
     : IIntegrationEventHandler<MessagePosted>
 {
     public async Task HandleAsync(MessagePosted e, CancellationToken ct)
@@ -56,6 +57,11 @@ internal sealed class MessagePostedHandler(
         if (conversation.TakingPart().SingleOrDefault(p => p.Id == message.ParticipantId) is { } authors)
         {
             await TellAsync(authors, authors.People().Among([.. await FollowersAsync(sources.Single(s => s.Key == authors.Source))]));
+        }
+
+        foreach (IAfterMessageTold after in afterTold)
+        {
+            await after.HandleAsync(message, conversation.Participants.Single(p => p.Id == message.ParticipantId), ct);
         }
 
         async Task<IEnumerable<Guid>> FollowersAsync(IParticipantSource source) => (await source.GetUsersToTellOfRepliesAsync(ct)).Intersect(wroteBefore);

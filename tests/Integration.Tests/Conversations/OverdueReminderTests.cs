@@ -198,6 +198,33 @@ public sealed class OverdueReminderTests(ApiFactory factory) : LiveTestBase(fact
         }
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AnAnswerOrClosing_HandlesTheReminderForTheOtherSupervisors(bool closes) => WithEmailAsync(async w =>
+    {
+        w.MoveTo(DayOfWeek.Sunday, 10);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        w.MoveTo(DayOfWeek.Wednesday, 11);
+        await RunAsync();
+        Assert.Equal([false], await HandledAsync(await w.OmarAsync(), id, Overdue));
+        Assert.Equal(2, await UnreadAsync(await w.OmarAsync()));
+
+        if (closes)
+        {
+            await CloseAsync(await w.HudaAsync(), id);
+        }
+        else
+        {
+            await WriteAsync(await w.HudaAsync(), id, "رد");
+        }
+
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true], await HandledAsync(await w.OmarAsync(), id, Overdue));
+        Assert.Equal(0, await UnreadAsync(await w.OmarAsync()));
+    });
+
     [Fact]
     public Task WhileTheBranchIsDeactivated_NobodyIsRemindedOfWhatTheyCannotOpen() => WithEmailAsync(async w =>
     {

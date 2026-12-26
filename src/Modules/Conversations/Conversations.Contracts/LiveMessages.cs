@@ -119,8 +119,8 @@ public sealed record TypeInConversationCommand(Guid ConversationId) : ICommand;
 /// that saying it again changes nothing. Never true for someone who was not allowed to write there then.</summary>
 public sealed record IsTypingJustToldQuery(Guid ConversationId) : IQuery<bool>;
 
-/// <summary>The caller was shown the conversation up to and including this message. Recorded for guardians; accepted from the
-/// Supervisors, and recorded nowhere.</summary>
+/// <summary>The caller was shown the conversation up to and including this message. Recorded for guardians; accepted from
+/// everyone else, and recorded nowhere. Marks the caller's notifications of the conversation as read.</summary>
 public sealed record ReadConversationCommand(Guid ConversationId, Guid MessageId) : ICommand;
 
 /// <summary>

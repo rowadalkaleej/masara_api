@@ -50,6 +50,25 @@ public class InboxEntryTests
     }
 
     [Fact]
+    public void AMessage_IsAnswered_OnceASupervisorRepliedAfterIt_OrClosed()
+    {
+        const string guardians = ParticipantSources.Guardians;
+        Participant member = conversation.Add(CareTeamMember.Rule(ParticipantPermission.ReadAndWrite), Guid.CreateVersion7(), Guid.CreateVersion7(), Opened).Value!;
+        Assert.False(entry.HasAnswered(By(guardians), Opened));
+
+        entry.MessageWritten(By(ParticipantSources.Supervisors), Opened.AddDays(2));
+        Assert.True(entry.HasAnswered(By(guardians), Opened));
+        Assert.True(entry.HasAnswered(member, Opened.AddDays(1)));
+        Assert.False(entry.HasAnswered(member, Opened.AddDays(3)));
+
+        entry.MessageWritten(By(guardians), Opened.AddDays(4));
+        Assert.False(entry.HasAnswered(By(guardians), Opened.AddDays(4)));
+
+        entry.Close();
+        Assert.True(entry.HasAnswered(By(guardians), Opened.AddDays(4)));
+    }
+
+    [Fact]
     public void ASupervisorsMessageInAClosedOne_LeavesItClosed()
     {
         entry.Close();

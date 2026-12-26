@@ -51,6 +51,11 @@ internal sealed class ConversationsModule : IModule
             .AddClasses(classes => classes.AssignableTo<IOverdueConversations>(), publicOnly: false)
             .As<IOverdueConversations>()
             .WithScopedLifetime());
+        // What follows on telling people of a message.
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.Where(t => !t.IsAbstract && t.Name.EndsWith("AfterTold", StringComparison.Ordinal)), publicOnly: false)
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
         services.AddModuleIntegrationEvents<ConversationsDbContext>(application);
 
         return services;

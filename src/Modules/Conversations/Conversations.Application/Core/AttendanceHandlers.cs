@@ -57,6 +57,8 @@ internal sealed class ReadConversationHandler(ConversationsDbContext db, Convers
         // Accepted, so a client needs no rule of its own about whose reading counts.
         if (!caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded))
         {
+            marks.TellOwnNotifications(conversation.Id);
+            await db.SaveChangesAsync(ct);
             return Result.Success();
         }
 

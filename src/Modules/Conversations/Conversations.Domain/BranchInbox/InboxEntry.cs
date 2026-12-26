@@ -68,6 +68,12 @@ internal sealed class InboxEntry
         }
     }
 
+    /// <summary>Whether a message by this author, sent then, has had its answer: a Supervisor replied after it, or closed the
+    /// conversation. Every message of a guardian has when the conversation does not wait for the Supervisors.</summary>
+    public bool HasAnswered(Participant author, DateTimeOffset sentAt) =>
+        Status != ConversationStatus.WaitingForSupervisor
+        && (author.Source == ParticipantSources.Guardians || Status == ConversationStatus.WaitingForGuardian && sentAt < WaitingSince);
+
     public void Close()
     {
         Status = ConversationStatus.Closed;

@@ -132,6 +132,9 @@ public static class NotificationTemplateKeys
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =
         [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool];
+
+    /// <summary>Those that link to a conversation.</summary>
+    public static IReadOnlyList<string> OfConversations { get; } = [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
@@ -155,6 +158,20 @@ public interface INotificationSender
         CancellationToken ct = default);
 }
 
+/// <summary>Says of notifications that were sent before that nothing waits any more: their users do not have to open them. Which ones
+/// is told by the keys and the link they were sent with. Marking twice changes nothing, and the first time is kept. Like
+/// <see cref="INotificationSender"/>, for the handler of an integration event.</summary>
+public interface INotificationMarks
+{
+    /// <summary>Somebody dealt with what these users were told: it leaves their unread count and stays in their list as handled,
+    /// also for who had read it. With <paramref name="createdBefore"/>, only what they were told before that.</summary>
+    Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, DateTimeOffset? createdBefore = null,
+        CancellationToken ct = default);
+
+    /// <summary>The user has seen what the link opens.</summary>
+    Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, CancellationToken ct = default);
+}
+
 public static class NotificationsErrors
 {
     public static readonly Error CodeRateLimited = Error.Conflict("notifications.codes.rate_limited", "Too many codes were sent to this phone. Try again later.");
@@ -167,11 +184,13 @@ public static class NotificationsErrors
 // ---------------------------------------------------------------- in-app (any signed-in user)
 
 /// <summary><see cref="Portal"/>: the portal of the reader the link belongs to, as things are now; null without a link.
-/// It says where the link leads, whatever roles the reader holds.</summary>
+/// It says where the link leads, whatever roles the reader holds. <see cref="HandledAt"/>: since when nothing waits for the reader,
+/// because somebody dealt with it.</summary>
 public sealed record NotificationItem(
     Guid Id, string TemplateKey, string TitleAr, string TitleEn, string BodyAr, string BodyEn, string? Link, Guid? StudentId, DateTimeOffset CreatedAt,
-    DateTimeOffset? ReadAt, Portal? Portal);
+    DateTimeOffset? ReadAt, DateTimeOffset? HandledAt, Portal? Portal);
 
+/// <summary>What is neither read nor handled is unread.</summary>
 public sealed record MyNotifications(int UnreadCount, PageResponse<NotificationItem> Page);
 
 public sealed record ListMyNotificationsQuery(bool UnreadOnly, int Page = 1, int PageSize = 20) : IQuery<MyNotifications>;

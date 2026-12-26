@@ -22,15 +22,15 @@ internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, IStu
         int page = Math.Max(1, query.Page);
         int size = Math.Clamp(query.PageSize, 1, 100);
         IQueryable<Notification> rows = db.Notifications.AsNoTracking().Where(n => n.UserId == me);
-        int unread = await rows.CountAsync(n => n.ReadAt == null, ct);
+        int unread = await rows.CountAsync(Notification.IsUnread, ct);
         if (query.UnreadOnly)
         {
-            rows = rows.Where(n => n.ReadAt == null);
+            rows = rows.Where(Notification.IsUnread);
         }
 
         int total = await rows.CountAsync(ct);
         List<NotificationItem> items = await rows.OrderByDescending(n => n.CreatedAt).Skip((page - 1) * size).Take(size)
-            .Select(n => new NotificationItem(n.Id, n.TemplateKey, n.TitleAr, n.TitleEn, n.BodyAr, n.BodyEn, n.Link, n.StudentId, n.CreatedAt, n.ReadAt, null))
+            .Select(n => new NotificationItem(n.Id, n.TemplateKey, n.TitleAr, n.TitleEn, n.BodyAr, n.BodyEn, n.Link, n.StudentId, n.CreatedAt, n.ReadAt, n.HandledAt, null))
             .ToListAsync(ct);
 
         // Worked out on every read, because who is whose guardian changes after the notification was sent.
@@ -61,7 +61,7 @@ internal sealed class MarkAllNotificationsReadHandler(NotificationsDbContext db,
     {
         // One UPDATE (review fix): the rows are not audited, so nothing needs them loaded.
         DateTimeOffset now = clock.GetUtcNow();
-        await db.Notifications.Where(n => n.UserId == currentUser.UserId && n.ReadAt == null)
+        await db.Notifications.Where(n => n.UserId == currentUser.UserId).Where(Notification.IsUnread)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
         return Result.Success();
     }
