@@ -272,7 +272,8 @@ internal sealed class EducationalDiagnosis : IAuditable
 
 /// <summary>
 /// The guardian's paper consent, filed with its date and a scan so it can be found later. Optional, and nothing checks
-/// it. Saving again replaces it. The audit log says who and when, without the file name and the storage key.
+/// it. Saving again adds a row and the one before it stays as history, so the log of openings always says which file was
+/// opened. The audit log says who and when, without the file name and the storage key.
 /// </summary>
 internal sealed class ConsentOnFile : IAuditable
 {
@@ -282,6 +283,7 @@ internal sealed class ConsentOnFile : IAuditable
     {
     }
 
+    public Guid Id { get; private set; }
     public Guid EducationalDiagnosisId { get; private set; }
     public DateOnly ConsentDate { get; private set; }
 
@@ -294,18 +296,44 @@ internal sealed class ConsentOnFile : IAuditable
     public string StorageKey { get; private set; } = string.Empty;
     public Guid RecordedBy { get; private set; }
     public DateTimeOffset RecordedAt { get; private set; }
-    public uint Version { get; private set; }
 
-    public static ConsentOnFile For(Guid educationalDiagnosisId) => new() { EducationalDiagnosisId = educationalDiagnosisId };
+    /// <summary>Null for the consent the diagnosis has now.</summary>
+    public DateTimeOffset? ReplacedAt { get; private set; }
 
-    public void Record(DateOnly date, string fileName, string contentType, long sizeBytes, string storageKey, Guid by, DateTimeOffset now)
+    public static ConsentOnFile Record(
+        Guid educationalDiagnosisId, DateOnly date, string fileName, string contentType, long sizeBytes, string storageKey, Guid by, DateTimeOffset now) => new()
     {
-        ConsentDate = date;
-        FileName = fileName;
-        ContentType = contentType;
-        SizeBytes = sizeBytes;
-        StorageKey = storageKey;
-        RecordedBy = by;
-        RecordedAt = now;
+        Id = Guid.CreateVersion7(),
+        EducationalDiagnosisId = educationalDiagnosisId,
+        ConsentDate = date,
+        FileName = fileName,
+        ContentType = contentType,
+        SizeBytes = sizeBytes,
+        StorageKey = storageKey,
+        RecordedBy = by,
+        RecordedAt = now,
+    };
+
+    public void Replace(DateTimeOffset now) => ReplacedAt = now;
+}
+
+/// <summary>Somebody opened the file of a consent. A log, like <see cref="MedicalDiagnoses.MedicalFileOpening"/>.</summary>
+internal sealed class ConsentOpening
+{
+    private ConsentOpening()
+    {
     }
+
+    public Guid Id { get; private set; }
+    public Guid ConsentId { get; private set; }
+    public Guid OpenedBy { get; private set; }
+    public DateTimeOffset OpenedAt { get; private set; }
+
+    public static ConsentOpening Of(Guid consentId, Guid by, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        ConsentId = consentId,
+        OpenedBy = by,
+        OpenedAt = now,
+    };
 }

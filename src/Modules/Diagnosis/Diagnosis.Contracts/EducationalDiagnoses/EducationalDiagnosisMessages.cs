@@ -6,7 +6,10 @@ namespace Diagnosis.Contracts.EducationalDiagnoses;
 
 /// <summary>The guardian's paper consent as the Supervisor filed it. Nothing in the platform checks it.</summary>
 public sealed record ConsentOnFileItem(
-    DateOnly ConsentDate, string FileName, string ContentType, long SizeBytes, DiagnosisActor RecordedBy, DateTimeOffset RecordedAt);
+    Guid Id, DateOnly ConsentDate, string FileName, string ContentType, long SizeBytes, DiagnosisActor RecordedBy, DateTimeOffset RecordedAt);
+
+/// <summary>A consent that a later one replaced.</summary>
+public sealed record EarlierConsentItem(ConsentOnFileItem Consent, DateTimeOffset ReplacedAt);
 
 /// <summary>What a Supervisor recorded when they approved. <see cref="Degree"/>: <c>Mild</c>, <c>Moderate</c>, <c>Severe</c>,
 /// <c>Profound</c> or null. <see cref="Outcome"/>: <c>Eligible</c>, <c>NotEligible</c> or <c>UnderObservation</c>, the only one
@@ -23,7 +26,9 @@ public sealed record DiagnosisResult(
 /// <see cref="WeakPointLine"/>: the one in force, that of the school unless <see cref="IsLineOverridden"/>.
 /// <see cref="Sections"/>: in the order they were picked. <see cref="NewlyLinked"/>: for a Supervisor while it is In progress or
 /// Submitted; null when there is nothing to add. <see cref="IsHiddenFromGuardian"/> hides its sections too, whatever they
-/// say themselves; <see cref="CanHide"/>: the caller is a Supervisor, in whatever state it is.</summary>
+/// say themselves; <see cref="CanHide"/>: the caller is a Supervisor, in whatever state it is.
+/// <see cref="EarlierConsents"/>: the newest first, for a Supervisor in whatever state it is; null for anyone else, who may not
+/// open them and does not read who opened a consent file.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
     DiagnosisStudent Student,
@@ -34,6 +39,7 @@ public sealed record EducationalDiagnosisItem(
     DiagnosisActor StartedBy,
     DateTimeOffset StartedAt,
     ConsentOnFileItem? Consent,
+    IReadOnlyList<EarlierConsentItem>? EarlierConsents,
     bool? TellGuardian,
     DiagnosisActor? TellGuardianBy,
     DateTimeOffset? TellGuardianAt,
@@ -62,13 +68,17 @@ public sealed record GetEducationalDiagnosisQuery(Guid Id) : IQuery<EducationalD
 /// <summary>Every educational diagnosis of the student, the newest first.</summary>
 public sealed record ListEducationalDiagnosesQuery(Guid StudentId) : IQuery<IReadOnlyList<EducationalDiagnosisSummary>>;
 
-/// <summary>Saves the consent on file, replacing an earlier one.</summary>
+/// <summary>Saves the consent on file. One that is there is replaced and stays as history.</summary>
 public sealed record SaveConsentCommand(Guid Id, DateOnly? ConsentDate, string? FileName, byte[] Content, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>
 {
     public const int MaxBytes = 10 * 1024 * 1024;
 }
 
-public sealed record GetConsentFileQuery(Guid Id) : IQuery<ConsentFile>;
+/// <summary>A command, because each opening is logged.</summary>
+public sealed record OpenConsentFileCommand(Guid Id, Guid ConsentId) : ICommand<ConsentFile>;
+
+/// <summary>Who opened the file of this consent, the newest first. For Supervisors.</summary>
+public sealed record ListConsentOpeningsQuery(Guid Id, Guid ConsentId) : IQuery<IReadOnlyList<MedicalFileOpeningItem>>;
 
 public sealed record ChooseTellGuardianCommand(Guid Id, bool? TellGuardian, uint? ExpectedVersion) : ICommand<EducationalDiagnosisItem>;
 

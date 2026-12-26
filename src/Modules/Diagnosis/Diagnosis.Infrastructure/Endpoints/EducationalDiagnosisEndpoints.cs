@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Results;
 using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
 using Microsoft.AspNetCore.Builder;
@@ -62,12 +63,18 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
             .WithMetadata(new RequestSizeLimitAttribute(SaveConsentCommand.MaxBytes + 1024 * 1024))
             .WithName("Diagnosis.SaveConsent");
 
-        g.MapGet("/consent/file", async (Guid id, HttpContext http, IQueryHandler<GetConsentFileQuery, ConsentFile> h, CancellationToken ct) =>
+        g.MapGet("/consents/{consentId:guid}/file", async (Guid id, Guid consentId, HttpContext http,
+                ICommandHandler<OpenConsentFileCommand, ConsentFile> h, CancellationToken ct) =>
             {
-                Result<ConsentFile> result = await h.HandleAsync(new GetConsentFileQuery(id), ct);
+                Result<ConsentFile> result = await h.HandleAsync(new OpenConsentFileCommand(id, consentId), ct);
                 return result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
             })
-            .WithName("Diagnosis.GetConsentFile");
+            .WithName("Diagnosis.OpenConsentFile");
+
+        g.MapGet("/consents/{consentId:guid}/openings", async (Guid id, Guid consentId,
+                IQueryHandler<ListConsentOpeningsQuery, IReadOnlyList<MedicalFileOpeningItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListConsentOpeningsQuery(id, consentId), ct)))
+            .WithName("Diagnosis.ListConsentOpenings");
     }
 
     /// <summary>Multipart form: a file field <c>file</c> and a <c>consentDate</c> field (<c>yyyy-MM-dd</c>).</summary>
