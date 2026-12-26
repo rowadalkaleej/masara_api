@@ -75,6 +75,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     ];
 
     [Fact]
+    [Trait("Category", "Lists")]
     public async Task BothRoles_AreSeeded_WithArabicAndEnglishNames_AndTheHeadAddsTheSharedCatalogAndAppointing()
     {
         using HttpClient ahmed = await AhmedAsync();
@@ -281,6 +282,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     }
 
     [Fact]
+    [Trait("Category", "Lists")]
     public async Task TheHigherRoles_KeepTheirAccess_AndAreNotSupervisors()
     {
         using HttpClient ahmed = await AhmedAsync();
@@ -489,6 +491,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    [Trait("Category", "Lists")]
     public async Task Upgrading_MakesTheHoldersOfTheOldRole_HeadSupervisors(bool someoneHoldsIt)
     {
         Guid oldRole = await Factory.RoleIdAsync(HeadSupervisor);

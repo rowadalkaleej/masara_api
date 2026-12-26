@@ -14,6 +14,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
+    [Trait("Category", "Lists")]
     public async Task Definitions_AreSyncedAtStartUp()
     {
         long count = await factory.ScalarAsync<long>("select count(*) from configuration.setting_definitions where \"IsVisible\"");
@@ -25,6 +26,7 @@ public sealed class SettingsReadTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Category", "Lists")]
     public async Task Categories_AreOnlyThoseWithSettings()
     {
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
