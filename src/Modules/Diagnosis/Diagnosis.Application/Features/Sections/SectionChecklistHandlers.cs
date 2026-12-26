@@ -125,7 +125,12 @@ internal sealed class AddSectionChecklistHandler(
         // An earlier version can name a skill area that is gone since. Its items still come, with the name it had.
         await offer.KeepAsync([.. checklist.Items.Select(i => i.Item.Id), .. checklist.Items.Select(i => i.Item.SkillArea.Id)], ct);
         DateTimeOffset now = clock.GetUtcNow();
-        section.Put(checklist, access.UserId, now);
+        Result put = section.Put(checklist, access.UserId, now);
+        if (put.IsFailure)
+        {
+            return put.Error;
+        }
+
         db.Outbox().Enqueue(new DiagnosisStartedWithChecklist(Guid.CreateVersion7(), now, checklist.Id, checklist.VersionNumber));
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(section, ct);
