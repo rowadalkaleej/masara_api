@@ -65,7 +65,7 @@ internal static class StudentMapping
             new SocialResearchInput(r.LivesWith, r.SiblingOrder, r.PreviousEnvironment, r.CurrentEnvironment, r.HasFriendsOfSameAge,
                 r.LeisureActivities, r.InterestsAndHobbies, r.GuardianObservations, r.SocialWorkerObservations, r.ResearcherName, r.ResearchDate),
             new NoorInput(s.Noor.Username, s.Noor.EducationOffice, s.Noor.StudySystem, s.Noor.FileStatus, s.Noor.RecordStatus),
-            s.FamilyId, s.Status.ToString(), s.Notes, previousSchools, s.CreatedAt, s.Version);
+            s.FamilyId, s.Status.ToString(), s.LeftAt, s.Notes, previousSchools, s.CreatedAt, s.Version);
     }
 
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

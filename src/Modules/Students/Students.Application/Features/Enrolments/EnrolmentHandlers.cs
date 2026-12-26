@@ -69,7 +69,8 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
             return StudentsErrors.EnrolmentOverlap;
         }
 
-        if (student.Status == StudentStatus.Applicant && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        bool becomesActive = student.Status != StudentStatus.Active;
+        if (becomesActive && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
         {
             return StudentsErrors.GuardianRequired;
         }
@@ -77,13 +78,19 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
         DateTimeOffset now = clock.GetUtcNow();
         var enrolment = Enrolment.Start(student.Id, year, student.BranchId, i.GradeId.Value, i.GroupId.Value, program.Value, start.Id, i.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        if (student.Status == StudentStatus.Applicant)
+        if (becomesActive)
         {
-            student.SetStatus(StudentStatus.Active);
+            student.SetStatus(StudentStatus.Active, now);
         }
 
         db.Outbox().Enqueue(new StudentEnrolled(Guid.CreateVersion7(), now, student.Id, enrolment.Id));
         await db.SaveChangesAsync(ct);
+        if (becomesActive)
+        {
+            // The guardians of a student who had left get their sign-in back.
+            await guardians.SyncStudentGuardiansAsync(student.Id, ct);
+        }
+
         return await reads.ItemAsync(enrolment, ct);
     }
 }
@@ -184,8 +191,9 @@ internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAcce
         }
 
         current.End(last.Id, EnrolmentStatus.Withdrawn);
-        student.SetStatus(StudentStatus.Withdrawn);
-        db.Outbox().Enqueue(new StudentWithdrawn(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, current.Id));
+        DateTimeOffset now = clock.GetUtcNow();
+        student.SetStatus(StudentStatus.Withdrawn, now);
+        db.Outbox().Enqueue(new StudentWithdrawn(Guid.CreateVersion7(), now, student.Id, current.Id));
         await db.SaveChangesAsync(ct);
         await guardians.SyncStudentGuardiansAsync(student.Id, ct);
         return await reads.ItemAsync(current, ct);
@@ -261,7 +269,7 @@ internal sealed class TransferStudentHandler(
         db.Enrolments.Add(enrolment);
         if (student.Status != StudentStatus.Active)
         {
-            student.SetStatus(StudentStatus.Active);
+            student.SetStatus(StudentStatus.Active, now);
         }
 
         db.Outbox().Enqueue(new StudentMoved(Guid.CreateVersion7(), now, student.Id, enrolment.Id, fromBranch, command.ToBranchId));
