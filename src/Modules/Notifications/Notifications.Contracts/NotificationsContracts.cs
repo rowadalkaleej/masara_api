@@ -128,6 +128,14 @@ public static class NotificationTemplateKeys
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool,
     ];
 
+    /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
+    public static IReadOnlyList<string> InAppOnly { get; } =
+    [
+        ConversationMemberAdded, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, ReportUploaded,
+        SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
+        EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting,
+    ];
+
     /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =

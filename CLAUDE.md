@@ -14,6 +14,9 @@ The docs, glossaries and issues of this API live in the sibling repository `../m
 - **Running tests:** in `tests/Integration.Tests`, run the classes that the change can affect
   (`--filter "FullyQualifiedName~<Class>"`). CI runs all of it on the pull request, in about 20 minutes. On a computer
   that other sessions use too, the whole project has taken hours and has brought Docker down.
+- **For every change**, also run the tests that a change in any module can break: they keep a list that it may have to
+  extend, such as the routes and the catalog columns, or read the whole database. They take about half a minute after the build:
+  `dotnet test tests/Integration.Tests --filter "Category=Lists"`.
 - **Reviewing:** `CODING_STANDARDS.md`.
 
 ## Agent skills

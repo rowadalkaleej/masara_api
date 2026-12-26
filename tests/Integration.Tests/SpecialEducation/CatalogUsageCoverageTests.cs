@@ -14,6 +14,7 @@ namespace Integration.Tests.SpecialEducation;
 /// named as something else.
 /// </summary>
 [Collection(ApiCollection.Name)]
+[Trait("Category", "Lists")]
 public sealed class CatalogUsageCoverageTests(ApiFactory factory)
 {
     /// <summary>The columns that name a catalog entry in use, and the columns a count of them may filter on.</summary>
