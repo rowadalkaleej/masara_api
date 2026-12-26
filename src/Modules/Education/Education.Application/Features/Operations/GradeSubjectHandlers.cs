@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
+using Education.Application.Features.Calendar;
 using Education.Contracts;
 using Education.Contracts.Operations;
 using Education.Domain;
@@ -261,18 +262,29 @@ internal static class GradeSubjectWrites
             return new ValidationError(errors);
         }
 
+        // The chosen term, or the default one; null without either.
+        DateOnly today = Today(clock);
+        TermRef? TermOf(GradeSubjectTimeline of) =>
+            termId is not { } id ? of.Default(today) : of.Find(id) is { Pickable: true } chosen ? chosen : null;
+
         GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
-        TermRef? term;
-        if (termId is { } id)
+        TermRef? term = TermOf(timeline);
+        if (term is not null)
         {
-            if ((term = timeline.Find(id)) is not { Pickable: true })
+            // Not shared: removing a subject also ends its assignments, and nobody may add one for it meanwhile. Another term
+            // after the wait is refused and not followed: with the lock of a second year, two saves could wait for each other.
+            Guid before = term.Id;
+            await db.LockYearAsync(term.YearId, ct);
+            timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
+            term = TermOf(timeline);
+            if (term?.Id != before)
             {
                 return EducationErrors.GradeSubjectTermInvalid;
             }
         }
-        else
+        else if (termId is not null)
         {
-            term = timeline.Default(Today(clock));
+            return EducationErrors.GradeSubjectTermInvalid;
         }
 
         Guid[] ids = [.. wanted.Keys.SelectMany(k => new[] { k.GradeId, k.SubjectId }).Distinct(), .. programId is { } p ? new[] { p } : []];
