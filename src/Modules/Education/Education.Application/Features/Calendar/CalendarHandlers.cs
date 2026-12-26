@@ -1,7 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
-using BuildingBlocks.Persistence;
+using Education.Contracts;
 using Education.Contracts.Calendar;
 using Education.Domain;
 using Education.Domain.Calendar;
@@ -161,10 +161,10 @@ internal sealed class UpdateTermHandler(EducationDbContext db) : ICommandHandler
             : EducationErrors.TermNotFound;
 }
 
-internal sealed class DeleteTermHandler(EducationDbContext db) : ICommandHandler<DeleteTermCommand>
+internal sealed class DeleteTermHandler(EducationDbContext db, IEnumerable<ITermUsage> usage) : ICommandHandler<DeleteTermCommand>
 {
     public Task<Result> HandleAsync(DeleteTermCommand command, CancellationToken ct = default) =>
-        TermWrites.DeleteAsync(db, command.TermId, ct);
+        TermWrites.DeleteAsync(db, usage, command.TermId, ct);
 }
 
 internal static class CalendarValidation
@@ -232,22 +232,6 @@ internal static class CalendarValidation
 
     public static string Like(string value) => value.Trim().Replace("\\", "\\\\", StringComparison.Ordinal)
         .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
-}
-
-internal static class CalendarLocks
-{
-    private const string Year = "education.academic_year";
-
-    /// <summary>Changes of one year and its terms run one after the other from here on: left to the constraint alone, two
-    /// overlapping terms can deadlock. Everything that the command decides on is read after this.</summary>
-    public static Task LockYearAsync(this EducationDbContext db, Guid yearId, CancellationToken ct) =>
-        db.Database.LockAsync(Year, yearId, ct);
-
-    /// <summary>The year and its terms stay as they are from here on: for commands that save something in the year. They do not
-    /// wait for each other, only for changes of the year. Taken before any other lock, so that no two commands wait for each
-    /// other. Everything that the command decides on is read after this.</summary>
-    public static Task KeepYearAsync(this EducationDbContext db, Guid yearId, CancellationToken ct) =>
-        db.Database.LockSharedAsync(Year, yearId, ct);
 }
 
 internal static class TermWrites
@@ -360,7 +344,7 @@ internal static class TermWrites
         return CalendarMapping.Term(term);
     }
 
-    public static async Task<Result> DeleteAsync(EducationDbContext db, Guid termId, CancellationToken ct)
+    public static async Task<Result> DeleteAsync(EducationDbContext db, IEnumerable<ITermUsage> usage, Guid termId, CancellationToken ct)
     {
         // Only the year, which never changes, is read before the lock.
         if (await db.AcademicTerms.Where(t => t.Id == termId).Select(t => (Guid?)t.AcademicYearId).FirstOrDefaultAsync(ct) is not { } yearId)
@@ -378,6 +362,14 @@ internal static class TermWrites
             || await db.TeachingAssignments.AnyAsync(a => a.StartTermId == termId || a.EndTermId == termId, ct))
         {
             return EducationErrors.TermInUse;
+        }
+
+        foreach (ITermUsage source in usage)
+        {
+            if (await source.IsUsedAsync(termId, ct))
+            {
+                return EducationErrors.TermInUse;
+            }
         }
 
         db.AcademicTerms.Remove(term);

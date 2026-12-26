@@ -2,7 +2,6 @@ using BuildingBlocks;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
-using Education.Application.Features.Calendar;
 using Education.Contracts;
 using Education.Contracts.Operations;
 using Education.Domain;
