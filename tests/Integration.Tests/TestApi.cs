@@ -82,6 +82,11 @@ internal static class TestApi
         return await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>How many requests wait for a lock in this database. Another run of the tests may have a database of its own on
+    /// the same server, so the locks of the whole server say nothing here.</summary>
+    public static Task<long> WaitingRequestsAsync(this ApiFactory factory) => factory.ScalarAsync<long>(
+        "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'");
+
     /// <summary>Sends a request while <paramref name="sql"/> is done but not committed: the request passes the check, waits
     /// on the database, and is answered after the commit.</summary>
     public static async Task<HttpResponseMessage> SendWhileAnotherCommitsAsync(
@@ -101,7 +106,7 @@ internal static class TestApi
         }
 
         Task<HttpResponseMessage> sending = send();
-        for (int i = 0; await factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
+        for (int i = 0; await factory.WaitingRequestsAsync() == 0; i++)
         {
             Assert.True(i < 200 && !sending.IsCompleted, "The request did not wait for the other one.");
             await Task.Delay(50);
