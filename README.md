@@ -20,8 +20,8 @@ src/
 tests/
   Architecture.Tests        module boundary and layering rules
   BuildingBlocks.UnitTests  decorators, authorization handlers, problem details, file storage
-  Integration.Tests         boots the real host
-  Modules/<Module>.{UnitTests,Application.Tests,Infrastructure.Tests}
+  Integration.Tests         boots the real host; handlers are tested here
+  Modules/                  unit tests per module, for the modules that have any
 ```
 
 Modules: **Identity** (`identity` schema), **Organization** (`organization`), **Configuration**

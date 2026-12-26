@@ -1,0 +1,15 @@
+<Project>
+  <!-- A test run that runs no tests fails, instead of passing without a word. -->
+
+  <!-- No test found: the project is empty, or the filter matches nothing. A filter over the whole solution is let through,
+       because it matches nothing in most projects. -->
+  <PropertyGroup Condition="'$(RunSettingsFilePath)' == '' and ('$(VSTestTestCaseFilter)' == '' or '$(BuildingSolutionFile)' != 'true')">
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)tests.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
+  <!-- Never restored, as in a new worktree: the project does not know yet that it is a test project, so "dotnet test" with
+       no-restore or no-build would skip it. -->
+  <Target Name="FailWhenNotRestored" BeforeTargets="VSTest" Condition="'$(IsTestProject)' != 'true'">
+    <Error Text="$(MSBuildProjectName) has never been restored, so none of its tests would run. Build first: dotnet build Masara.slnx" />
+  </Target>
+</Project>
