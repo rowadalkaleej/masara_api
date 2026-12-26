@@ -96,6 +96,7 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
             return ConcurrencyErrors.Conflict;
         }
 
+        await db.RenewOpenDiagnosisAsync(record.StudentId, ct);
         await db.SaveChangesAsync(ct);
         return await reads.ItemForSupervisorAsync(record, ct);
     }
