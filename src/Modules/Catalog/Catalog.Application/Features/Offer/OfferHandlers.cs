@@ -4,6 +4,7 @@ using BuildingBlocks.Messaging;
 using Catalog.Application.Features.AgeRanges;
 using Catalog.Application.Features.Entries;
 using Catalog.Application.Features.MedicalLinks;
+using Catalog.Application.Features.Objectives;
 using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Entries;
@@ -51,6 +52,39 @@ internal sealed class OfferDirectory(CatalogDbContext db) : IOfferDirectory
         [
             .. entries.Where(e => e.IsEffectivelyActive).OrderByDescending(e => linked.Contains(e.Id))
                 .Select(e => new OfferedEntry(e.Id, e.Code, e.NameAr, e.NameEn, e.ParentId, e.IsReviewed, e.Attributes, linked.Contains(e.Id), [.. ageRanges[e.Id]])),
+        ];
+    }
+
+    public async Task<IReadOnlyList<OfferedObjective>> GetObjectivesAsync(
+        IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, IReadOnlyCollection<Guid> skillItemIds, CancellationToken ct = default)
+    {
+        HashSet<Guid> counting = [.. (await GetAsync(CatalogDefinitions.SkillItem, diagnosisIds, categoryId, ct: ct)).Select(i => i.Id), .. skillItemIds];
+        IReadOnlyList<LinkedObjective> objectives = await ObjectiveReader.LinkedToAsync(db, counting, ct);
+        IReadOnlyList<(EntryName Medical, HashSet<Guid> Linked)> sources = await SourcesAsync(diagnosisIds, categoryId, ct);
+        return
+        [
+            .. objectives.Select(o => new OfferedObjective(
+                    o.Objective, o.QuantityOf(), o.SkillItemIds,
+                    [.. sources.Where(s => o.SkillItemIds.Any(i => counting.Contains(i) && s.Linked.Contains(i))).Select(s => s.Medical)]))
+                .OrderByDescending(o => o.SourceDiagnoses.Count > 0),
+        ];
+    }
+
+    /// <summary>What each diagnosis is linked to, itself or through its category. The category comes last, and only when no
+    /// diagnosis stands for it.</summary>
+    private async Task<IReadOnlyList<(EntryName Medical, HashSet<Guid> Linked)>> SourcesAsync(
+        IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, CancellationToken ct)
+    {
+        Guid[] asked = [.. diagnosisIds, .. new[] { categoryId }.OfType<Guid>()];
+        List<ReferenceDefinition> medical = await db.Definitions.AsNoTracking()
+            .Where(d => asked.Contains(d.Id) && (d.Type == CatalogDefinitions.MedicalDiagnosis || d.Type == CatalogDefinitions.MedicalCategory))
+            .OrderBy(d => d.Type == CatalogDefinitions.MedicalCategory).ThenBy(d => d.Code).ToListAsync(ct);
+        ILookup<Guid, Guid> links = (await MedicalLinkReader.LinksAsync(db, [.. medical.SelectMany(MedicalLinkReader.WithCategory).Distinct()], ct))
+            .ToLookup(l => l.MedicalId, l => l.EntryId);
+        return
+        [
+            .. medical.Where(m => !medical.Any(d => d.ParentId == m.Id))
+                .Select(m => (EntryReads.Name(m), MedicalLinkReader.WithCategory(m).SelectMany(id => links[id]).ToHashSet())),
         ];
     }
 }

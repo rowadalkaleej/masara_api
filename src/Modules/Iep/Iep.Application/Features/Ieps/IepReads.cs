@@ -17,27 +17,38 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
-    IRequiredSpecializationDirectory specializations)
+    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems)
 {
+    /// <summary>What the parts of an IEP are shown with.</summary>
+    /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
+    private sealed record Shown(IndividualPlan Iep, StudentIepRights Access, IReadOnlyDictionary<Guid, IepPerson> People, IReadOnlySet<Guid> Linked);
+
     /// <param name="access">The caller's, to the student of the IEP.</param>
     public async Task<IepItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
     {
-        IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Goals).Include(i => i.Points).Include(i => i.Objectives).Include(i => i.PresentLevels)
-            .AsSplitQuery().SingleAsync(i => i.Id == id, ct);
+        IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Goals).Include(i => i.Points)
+            .Include(i => i.Objectives).ThenInclude(o => o.Sources).Include(i => i.PresentLevels).AsSplitQuery().SingleAsync(i => i.Id == id, ct);
         StudentSummary student = access.Student!;
         Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
         IReadOnlyDictionary<Guid, IepPerson> people = await PeopleAsync(
-            [.. members, .. iep.Points.Select(p => p.AuthorId), .. iep.Objectives.Select(o => o.ResponsibleId).OfType<Guid>()], ct);
+            [.. members, .. iep.Points.Select(p => p.AuthorId), .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy }).OfType<Guid>()], ct);
+        Guid[] waiting = [.. iep.Points.Where(p => p.ObjectiveId is null).Select(p => p.SkillItemId)];
+        Shown shown = new(
+            iep, access, people, (await skillItems.GetObjectivesAsync(waiting, ct)).Where(i => i.Value.Count > 0).Select(i => i.Key).ToHashSet());
         (IReadOnlyList<IepCareTeamMember> careTeam, IReadOnlyList<IepRequiredSpecialization> required) = await CareTeamAsync(iep, student, members, people, ct);
-        ILookup<bool, IepGoalItem> goals = iep.Goals.OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null)
-            .ThenBy(g => g.SubjectCode, StringComparer.Ordinal).ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(iep, g, people));
+
+        // An Academic goal is left empty when an objective takes its last point to another subject.
+        ILookup<bool, IepGoalItem> goals = iep.Goals.Where(g => iep.Points.Any(p => p.GoalId == g.Id) || iep.Objectives.Any(o => o.GoalId == g.Id))
+            .OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null).ThenBy(g => g.SubjectCode, StringComparer.Ordinal)
+            .ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(shown, g));
         bool canEdit = access.Right == IepRight.Change && iep.IsOpen;
         return new IepItem(
             iep.Id, new IepStudent(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn), iep.Status.ToString(), iep.EducationalDiagnosisId,
             iep.CreatedAt, iep.ActivateBy, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt, SettingsOf(iep), [.. goals[true]], [.. goals[false]],
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
-            iep.FamilyPriorities, iep.StudentViews, careTeam, required, canEdit, canEdit && iep.Status == IepStatus.Draft, iep.Version);
+            iep.FamilyPriorities, iep.StudentViews, careTeam, required, canEdit, canEdit && iep.Status == IepStatus.Draft,
+            access.MayAddObjective && iep.IsOpen, iep.Version);
     }
 
     public static IepSummary SummaryOf(IndividualPlan iep) =>
@@ -60,7 +71,7 @@ internal sealed class IepReads(
         var withAccess = (await users.GetTeachersAndSpecialistsAsync([student.BranchId], members, ct)).Select(w => w.UserId).ToHashSet();
         ILookup<Guid, Guid> held = (await teachers.GetSpecializationsAsync(members, ct))
             .SelectMany(t => t.SpecializationIds, (t, id) => (t.UserId, Id: id)).ToLookup(t => t.UserId, t => t.Id);
-        ILookup<Guid?, IepObjective> responsible = iep.Objectives.ToLookup(o => o.ResponsibleId);
+        ILookup<Guid?, IepObjective> responsible = iep.Objectives.Where(o => !o.IsReadOnly).ToLookup(o => o.ResponsibleId);
         return (
             [
                 .. members.Select(m => new IepCareTeamMember(
@@ -70,29 +81,37 @@ internal sealed class IepReads(
             [.. required.Select(r => new IepRequiredSpecialization(new IepEntry(r.Id, r.Code, r.NameAr, r.NameEn), withAccess.Any(m => held[m].Contains(r.Id))))]);
     }
 
-    private static IepGoalItem GoalOf(IndividualPlan iep, IepGoal goal, IReadOnlyDictionary<Guid, IepPerson> people)
-    {
-        return new IepGoalItem(
-            goal.Id, Entry(goal.Domain), goal.Subject is { } subject ? Entry(subject) : null,
-            [
-                .. iep.Objectives.Where(o => o.GoalId == goal.Id).OrderBy(o => o.Priority ?? int.MaxValue).ThenBy(o => o.PerformanceEn, StringComparer.Ordinal)
-                    .Select(o => ObjectiveOf(o, PointsOf(p => p.ObjectiveId == o.Id), people)),
-            ],
-            PointsOf(p => p.GoalId == goal.Id && p.ObjectiveId is null));
+    private static IepGoalItem GoalOf(Shown shown, IepGoal goal) => new(
+        goal.Id, Entry(goal.Domain), goal.Subject is { } subject ? Entry(subject) : null,
+        [
+            .. shown.Iep.Objectives.Where(o => o.GoalId == goal.Id).OrderBy(o => o.IsReadOnly).ThenBy(o => o.Priority ?? int.MaxValue)
+                .ThenBy(o => o.PerformanceEn, StringComparer.Ordinal).ThenBy(o => o.Id).Select(o => ObjectiveOf(shown, o)),
+        ],
+        PointsOf(shown, p => p.GoalId == goal.Id && p.ObjectiveId is null));
 
-        IepPointItem[] PointsOf(Func<IepPoint, bool> which) =>
-            [.. iep.Points.Where(which).OrderBy(p => p.Priority ?? int.MaxValue).ThenBy(p => p.NameEn, StringComparer.Ordinal).Select(p => PointOf(p, people))];
+    private static IepPointItem[] PointsOf(Shown shown, Func<IepPoint, bool> which) =>
+        [.. IndividualPlan.InOrder(shown.Iep.Points.Where(which)).Select(p => PointOf(shown, p))];
+
+    private static IepObjectiveItem ObjectiveOf(Shown shown, IepObjective o)
+    {
+        bool isOpen = shown.Iep.IsOpen && !o.IsReadOnly;
+        bool bySupervisor = isOpen && shown.Access.Right == IepRight.Change;
+        return new IepObjectiveItem(
+            o.Id, o.CatalogObjectiveId, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn),
+            new IepText(o.CriterionAr, o.CriterionEn), shown.Iep.Status == IepStatus.Draft ? null : o.Status.ToString(),
+            o.StoppedBy is { } stoppedBy ? new IepObjectiveStop(o.StopReason!, shown.People[stoppedBy], o.StoppedAt!.Value) : null,
+            [.. o.Sources.OrderBy(s => s.DiagnosisCode, StringComparer.Ordinal).Select(s => Entry(s.Diagnosis))],
+            o.MeasurementType.ToString(), TextOf(o.UnitAr, o.UnitEn), o.Direction, o.Trials, o.MinimumAttempts, o.Baseline, o.BaselineOn, o.IsBaselineCorrected,
+            o.Target, new IepMasteryRule(o.MasterySessions, o.MasteryConsecutive), o.Priority,
+            o.ResponsibleId is { } responsible ? shown.People[responsible] : null, o.Strategy is { } strategy ? Entry(strategy) : null,
+            TextOf(o.FamilyActivityAr, o.FamilyActivityEn),
+            PointsOf(shown, p => o.Status == IepObjectiveStatus.Stopped ? o.StoppedPoints.Contains(p.Id) : p.ObjectiveId == o.Id),
+            isOpen && shown.Access.MayEdit(o), bySupervisor, bySupervisor, bySupervisor && shown.Iep.Status == IepStatus.Active);
     }
 
-    private static IepObjectiveItem ObjectiveOf(IepObjective o, IReadOnlyList<IepPointItem> points, IReadOnlyDictionary<Guid, IepPerson> people) => new(
-        o.Id, o.CatalogObjectiveId, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn),
-        new IepText(o.CriterionAr, o.CriterionEn), o.MeasurementType.ToString(), TextOf(o.UnitAr, o.UnitEn), o.Direction, o.Baseline, o.BaselineOn, o.Target,
-        new IepMasteryRule(o.MasterySessions, o.MasteryConsecutive), o.Priority, o.ResponsibleId is { } responsible ? people[responsible] : null,
-        o.Strategy is { } strategy ? Entry(strategy) : null, TextOf(o.FamilyActivityAr, o.FamilyActivityEn), points);
-
-    private static IepPointItem PointOf(IepPoint p, IReadOnlyDictionary<Guid, IepPerson> people) => new(
+    private static IepPointItem PointOf(Shown shown, IepPoint p) => new(
         p.Id, p.SkillItemId, p.NameAr, p.NameEn, p.Type.ToString(), TextOf(p.UnitAr, p.UnitEn), p.Target, p.Direction, p.Rating, p.Value, p.IsYes, p.ScoredOn,
-        p.IsStrength, p.Priority, people[p.AuthorId]);
+        p.IsStrength, p.Priority, shown.People[p.AuthorId], p.ObjectiveId is not null ? null : shown.Linked.Contains(p.SkillItemId) ? "Pick" : "Objective");
 
     private static IepAgeRange? AgeRangeOf(IndividualPlan iep) => iep.AgeRange is { } range
         ? new IepAgeRange(range.Entry.Id, range.Entry.Code, range.Entry.NameAr, range.Entry.NameEn, range.StartMonths, range.EndMonths, iep.IsAgeRangeChosen)

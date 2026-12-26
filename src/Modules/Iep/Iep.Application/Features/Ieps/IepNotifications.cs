@@ -87,7 +87,8 @@ internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICar
     public async Task HandleAsync(CareTeamMemberLeft e, CancellationToken ct)
     {
         Guid[] ieps = await db.Ieps
-            .Where(i => i.StudentId == e.StudentId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active) && i.Objectives.Any(o => o.ResponsibleId == e.UserId))
+            .Where(i => i.StudentId == e.StudentId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active)
+                && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status == IepObjectiveStatus.NotStarted))
             .OrderBy(i => i.CreatedAt).Select(i => i.Id).ToArrayAsync(ct);
         if (ieps.Length == 0 || (await careTeams.GetMembersAsync([e.StudentId], ct)).Any(m => m.UserId == e.UserId))
         {

@@ -22,6 +22,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepGoal> Goals => Set<IepGoal>();
     public DbSet<IepPoint> Points => Set<IepPoint>();
     public DbSet<IepObjective> Objectives => Set<IepObjective>();
+    public DbSet<IepObjectiveSource> ObjectiveSources => Set<IepObjectiveSource>();
     public DbSet<PresentLevel> PresentLevels => Set<PresentLevel>();
     public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
     public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();

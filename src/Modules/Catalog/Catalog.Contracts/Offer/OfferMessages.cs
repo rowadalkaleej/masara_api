@@ -21,7 +21,24 @@ public interface IOfferDirectory
     /// <param name="disciplineId">Only the entries of this discipline, and those of no discipline.</param>
     Task<IReadOnlyList<OfferedEntry>> GetAsync(
         string type, IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, Guid? disciplineId = null, CancellationToken ct = default);
+
+    /// <summary>The active objectives for these diagnoses and this category. An objective is in no standard set and linked to no
+    /// diagnosis itself: it is offered by its skill items. Each once, those with a source diagnosis first, then by code.</summary>
+    /// <param name="skillItemIds">The skill items that count beside the offered ones, active or not: those of an approved
+    /// diagnosis.</param>
+    Task<IReadOnlyList<OfferedObjective>> GetObjectivesAsync(
+        IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, IReadOnlyCollection<Guid> skillItemIds, CancellationToken ct = default);
 }
+
+/// <param name="Objective">With its own target only: null for a quantity without one, whose default is that of
+/// <paramref name="Quantity"/>.</param>
+/// <param name="Quantity">Of the first linked skill item that is a quantity; null when none is.</param>
+/// <param name="SkillItemIds">Every skill item it is linked to, also one that is not offered.</param>
+/// <param name="SourceDiagnoses">The diagnoses that offer it, themselves or through their category, by code. The category that was
+/// asked for comes last, and only when no diagnosis of it was. None: only the standard set or one of the given skill items offers
+/// it.</param>
+public sealed record OfferedObjective(
+    SkillItemObjective Objective, SkillItemQuantity? Quantity, IReadOnlyList<Guid> SkillItemIds, IReadOnlyList<EntryName> SourceDiagnoses);
 
 /// <param name="IsLinked">Linked to one of the diagnoses or to a category; false when it comes from the standard set only.</param>
 /// <param name="AgeRanges">The Age ranges it is linked to, from the youngest, for the step to narrow the list to the student's.

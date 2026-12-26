@@ -1,6 +1,8 @@
+using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
 using Catalog.Contracts;
+using Catalog.Contracts.Offer;
 using FluentValidation;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -70,7 +72,7 @@ internal sealed class ChangeIepSettingsHandler(IepEditWrites edits) : ICommandHa
 internal sealed class ChangePresentLevelValidator : AbstractValidator<ChangePresentLevelCommand>
 {
     /// <summary>More than two whole sections of a diagnosis, and the names of their items, fill in.</summary>
-    private const int MaxLength = 20_000;
+    public const int MaxLength = 20_000;
 
     public ChangePresentLevelValidator()
     {
@@ -96,11 +98,55 @@ internal sealed class ChangePresentLevelHandler(IepEditWrites edits) : ICommandH
         return found.Value!.Iep.PresentLevels.SingleOrDefault(l => l.Id == command.PresentLevelId) is { } level
             ? await edits.SaveAsync(
                 found.Value, IepHistoryKind.PresentLevelChanged,
-                (i, now) => i.ChangePresentLevel(level, Text(command.Strengths!), Text(command.Needs!), now), ct)
+                (i, now) => i.ChangePresentLevel(level, Written.OrNull(command.Strengths!), Written.OrNull(command.Needs!), now), ct)
             : IepErrors.PresentLevelNotFound;
     }
+}
 
-    private static BilingualText Text(IepText text) => new(Written.OrNull(text.Ar), Written.OrNull(text.En));
+internal sealed class AddPresentLevelValidator : AbstractValidator<AddPresentLevelCommand>
+{
+    public AddPresentLevelValidator()
+    {
+        RuleFor(c => c.DomainId).NotNull();
+        RuleFor(c => c.Strengths).NotNull();
+        RuleFor(c => c.Needs).NotNull();
+        When(c => c.Strengths is not null && c.Needs is not null, () =>
+        {
+            RuleFor(c => c.Strengths).Must((c, _) => new[] { c.Strengths!.Ar, c.Strengths.En, c.Needs!.Ar, c.Needs.En }.Any(t => Written.OrNull(t) is not null))
+                .WithErrorCode(ValidationErrorCodes.Required).WithMessage("Write a strength or a need.");
+            RuleFor(c => c.Strengths!.Ar).MaximumLength(ChangePresentLevelValidator.MaxLength);
+            RuleFor(c => c.Strengths!.En).MaximumLength(ChangePresentLevelValidator.MaxLength);
+            RuleFor(c => c.Needs!.Ar).MaximumLength(ChangePresentLevelValidator.MaxLength);
+            RuleFor(c => c.Needs!.En).MaximumLength(ChangePresentLevelValidator.MaxLength);
+        });
+    }
+}
+
+internal sealed class AddPresentLevelHandler(IepEditWrites edits, IPickedEntryDirectory picked, IDefinitionDirectory definitions)
+    : ICommandHandler<AddPresentLevelCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(AddPresentLevelCommand command, CancellationToken ct = default)
+    {
+        Result<IepToChange> found = await edits.FindAsync(command.Id, command.ExpectedVersion, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        Guid id = command.DomainId!.Value;
+        if (found.Value!.Iep.PresentLevels.Any(l => l.DomainId == id))
+        {
+            return IepErrors.PresentLevelAlreadyAdded;
+        }
+
+        await picked.KeepAsync([id], ct);
+        return await definitions.GetAsync(id, ct) is { Type: CatalogDefinitions.Domain, IsActive: true } domain
+            ? await edits.SaveAsync(
+                found.Value, IepHistoryKind.PresentLevelAdded,
+                (i, now) => i.AddPresentLevel(
+                    new PickedEntry(domain.Id, domain.Code, domain.NameAr, domain.NameEn), Written.OrNull(command.Strengths!), Written.OrNull(command.Needs!), now), ct)
+            : IepErrors.DomainNotOffered;
+    }
 }
 
 internal sealed class ChangeFamilyPrioritiesValidator : AbstractValidator<ChangeFamilyPrioritiesCommand>
@@ -142,4 +188,7 @@ internal static class Written
     public const int NoteMaxLength = 2000;
 
     public static string? OrNull(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>The same for each language.</summary>
+    public static BilingualText OrNull(IepText text) => new(OrNull(text.Ar), OrNull(text.En));
 }

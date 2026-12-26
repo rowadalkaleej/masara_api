@@ -135,7 +135,15 @@ internal sealed class IepPoint : IAuditable
         AuthorId = item.AuthorId,
     };
 
-    public void CoverWith(Guid objectiveId) => ObjectiveId = objectiveId;
+    /// <param name="objectiveId">Null when none covers it any more.</param>
+    public void CoverWith(Guid? objectiveId) => ObjectiveId = objectiveId;
+
+    public void MoveTo(IepGoal goal) => GoalId = goal.Id;
+
+    /// <summary>The names, a line for each; null without points.</summary>
+    public static IepValue? NamesOf(IReadOnlyList<IepPoint> points) => points.Count == 0
+        ? null
+        : new IepValue(null, string.Join('\n', points.Select(p => p.NameAr)), string.Join('\n', points.Select(p => p.NameEn)));
 }
 
 /// <summary>What the student can do now in one domain. It starts from the diagnosis.</summary>

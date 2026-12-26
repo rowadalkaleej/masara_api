@@ -1,14 +1,11 @@
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
-using Catalog.Contracts.Checklists;
 using Catalog.Contracts.IepTemplates;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
-using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using Iep.Domain.Ieps;
-using Identity.Contracts.Users;
 using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
@@ -19,8 +16,8 @@ namespace Iep.Application.Features.Ieps;
 /// writes one.
 /// </summary>
 internal sealed class DraftIepWrites(
-    IStudentDirectory students, ICareTeamDirectory careTeams, IUserDirectory users, IIepTemplateDirectory templates, ISkillItemDirectory skillItems,
-    IChecklistDirectory checklists, IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
+    IStudentDirectory students, CareTeamReads careTeams, IIepTemplateDirectory templates, ISkillItemDirectory skillItems, ObjectiveOfferReads offers,
+    IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
 {
     private const string AddToIep = "AddToIep";
 
@@ -29,22 +26,17 @@ internal sealed class DraftIepWrites(
 
     /// <summary>What the catalog says now about the student's age and the items.</summary>
     private sealed record CatalogContent(
-        StartingIepTemplate Starting, IReadOnlyDictionary<Guid, SkillItemPlace> Places, IReadOnlyDictionary<Guid, IReadOnlyList<SkillItemObjective>> Objectives)
+        StartingIepTemplate Starting, IReadOnlyDictionary<Guid, SkillItemPlace> Places, IReadOnlyDictionary<Guid, IReadOnlyList<OfferedObjective>> Objectives)
     {
         /// <summary>The one linked objective of the item; null when there are several or none.</summary>
-        public SkillItemObjective? OnlyObjectiveOf(Guid skillItem) => Objectives[skillItem] is [var only] ? only : null;
+        public OfferedObjective? OnlyObjectiveOf(Guid skillItem) => Objectives[skillItem] is [var only] ? only : null;
 
         /// <summary>The entries that the IEP may store.</summary>
-        public HashSet<Guid> Ids()
-        {
-            SkillItemObjective[] single = [.. Objectives.Keys.Select(OnlyObjectiveOf).OfType<SkillItemObjective>()];
-            Guid?[] ids =
-            [
-                Starting.Template.Id, Starting.AgeRange?.Id, .. Places.Values.Select(p => (Guid?)p.Domain.Id), .. Objectives.Keys.Select(id => (Guid?)id),
-                .. single.Select(o => (Guid?)o.Id), .. single.Select(o => o.SuggestedStrategy?.Id),
-            ];
-            return [.. ids.OfType<Guid>()];
-        }
+        public HashSet<Guid> Ids() =>
+        [
+            Starting.Template.Id, .. new[] { Starting.AgeRange?.Id }.OfType<Guid>(), .. Places.Values.Select(p => p.Domain.Id), .. Objectives.Keys,
+            .. Objectives.Keys.Select(OnlyObjectiveOf).OfType<OfferedObjective>().SelectMany(ObjectiveOfferReads.IdsOf),
+        ];
     }
 
     public async Task<IndividualPlan> WriteAsync(ApprovedDiagnosis diagnosis, Guid by, DateTimeOffset now, CancellationToken ct)
@@ -78,8 +70,10 @@ internal sealed class DraftIepWrites(
         Guid[] toAdd = [.. added.Select(a => a.Item.SkillItemId)];
         while (true)
         {
+            IReadOnlyList<OfferedObjective> offered = await offers.OfAsync(diagnosis.StudentId, toAdd, ct);
             CatalogContent content = new(
-                (await templates.GetStartingAsync([age], ct))[age], await skillItems.GetPlacesAsync(all, ct), await skillItems.GetObjectivesAsync(toAdd, ct));
+                (await templates.GetStartingAsync([age], ct))[age], await skillItems.GetPlacesAsync(all, ct),
+                toAdd.ToDictionary(id => id, id => (IReadOnlyList<OfferedObjective>)[.. offered.Where(o => o.SkillItemIds.Contains(id))]));
             HashSet<Guid> ids = content.Ids();
             if ((await picked.KeepAsync(ids, ct)).Count == ids.Count)
             {
@@ -113,7 +107,7 @@ internal sealed class DraftIepWrites(
             return null;
         }
 
-        Guid?[] linked = [.. catalog.Objectives[skillItem].Select(o => o.Goal.SubjectId).Distinct()];
+        Guid?[] linked = [.. catalog.Objectives[skillItem].Select(o => o.Objective.Goal.SubjectId).Distinct()];
         return linked is [Guid one] ? one : place.SkillAreaSubjectIds is [var ofArea] ? ofArea : null;
     }
 
@@ -121,42 +115,19 @@ internal sealed class DraftIepWrites(
     private async Task AddObjectivesAsync(IndividualPlan iep, IReadOnlyList<Added> added, CatalogContent catalog, StudentSummary student, CancellationToken ct)
     {
         var points = iep.Points.ToDictionary(p => p.SkillItemId);
-        IReadOnlySet<Guid> careTeam = await WithAccessAsync(student, ct);
-        IReadOnlyDictionary<Guid, ChecklistMasteryRule> checklistRules = await ChecklistRulesAsync(added, ct);
-        foreach (IGrouping<Guid?, Added> group in added.GroupBy(a => catalog.OnlyObjectiveOf(a.Item.SkillItemId)?.Id).Where(g => g.Key is not null))
+        IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(student, ct);
+        IReadOnlyDictionary<Guid, MasteryRule> checklistRules = await offers.ChecklistRulesAsync(added.Select(a => a.Item), ct);
+        foreach (IGrouping<Guid?, Added> group in added.GroupBy(a => catalog.OnlyObjectiveOf(a.Item.SkillItemId)?.Objective.Id).Where(g => g.Key is not null))
         {
             Added[] covered = [.. group];
-            SkillItemObjective objective = catalog.OnlyObjectiveOf(covered[0].Item.SkillItemId)!;
-            MasteryRule? own = objective.MasteryRule
-                ?? covered.Select(a => a.Item.Checklist).OfType<ApprovedChecklist>().Select(c => checklistRules[c.Id])
-                    .Select(r => new MasteryRule(r.Sessions, r.Consecutive)).FirstOrDefault();
-            MasteryRule rule = own ?? catalog.Starting.Template.Settings.MasteryRule;
             iep.AddObjective(
-                new PickedObjective(
-                    objective.Id, Text(objective.Performance), Text(objective.Condition), Text(objective.Criterion),
-                    Enum.Parse<MeasurementType>(objective.MeasurementType), objective.Target, rule.Sessions, rule.Consecutive, own is null,
-                    objective.SuggestedStrategy is { } strategy ? Entry(strategy) : null,
-                    objective.SuggestedFamilyActivity is { } activity ? Text(activity) : null),
+                ObjectiveOfferReads.Picked(
+                    catalog.OnlyObjectiveOf(covered[0].Item.SkillItemId)!,
+                    covered.Select(a => checklistRules.GetValueOrDefault(a.Item.SkillItemId)).FirstOrDefault(r => r is not null),
+                    catalog.Starting.Template.Settings.MasteryRule),
                 [.. covered.Select(a => points[a.Item.SkillItemId])],
                 covered.Select(a => (Guid?)a.AuthorId).FirstOrDefault(a => careTeam.Contains(a!.Value)));
         }
-    }
-
-    /// <summary>The mastery rule of each checklist the items came from, in the version the diagnosis used.</summary>
-    private async Task<IReadOnlyDictionary<Guid, ChecklistMasteryRule>> ChecklistRulesAsync(IReadOnlyList<Added> added, CancellationToken ct)
-    {
-        var versions = added.Select(a => a.Item.Checklist).OfType<ApprovedChecklist>().Distinct().ToDictionary(c => c.Id, c => c.VersionNumber);
-        return versions.Count == 0
-            ? new Dictionary<Guid, ChecklistMasteryRule>()
-            : (await checklists.GetVersionsAsync(versions, ct)).ToDictionary(v => v.ChecklistId, v => v.MasteryRule);
-    }
-
-    /// <summary>The care team members who work in the student's branch now: the others have no access, so they cannot be
-    /// responsible.</summary>
-    private async Task<IReadOnlySet<Guid>> WithAccessAsync(StudentSummary student, CancellationToken ct)
-    {
-        Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
-        return (await users.GetTeachersAndSpecialistsAsync([student.BranchId], members, ct)).Select(w => w.UserId).ToHashSet();
     }
 
     /// <summary>
@@ -203,7 +174,5 @@ internal sealed class DraftIepWrites(
                 s.SessionsWithoutImprovement, s.DaysWithoutSession, s.FollowUpCheckDays, s.MasteryRule.Sessions, s.MasteryRule.Consecutive, s.GuardianSees));
     }
 
-    private static PickedEntry Entry(EntryName name) => new(name.Id, name.Code, name.NameAr, name.NameEn);
-
-    private static BilingualText Text(LocalizedText text) => new(text.Ar, text.En);
+    private static PickedEntry Entry(EntryName name) => ObjectiveOfferReads.Entry(name);
 }

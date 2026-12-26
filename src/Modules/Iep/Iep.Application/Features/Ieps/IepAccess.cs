@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Scope;
 using Diagnosis.Contracts.CareTeam;
 using Identity.Contracts.Users;
+using Iep.Domain.Ieps;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Students.Contracts;
@@ -21,17 +22,23 @@ internal enum IepRight
 }
 
 /// <param name="Student">Null when the caller has no access.</param>
-internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student)
+/// <param name="MemberId">The caller, when they read as a care team member with access; null for everyone else.</param>
+internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student, Guid? MemberId = null)
 {
     public static readonly StudentIepRights None = new(IepRight.None, null);
+
+    /// <summary>Whoever works on the IEP picks among the objectives that the catalog offers.</summary>
+    public bool MayAddObjective => Right == IepRight.Change || MemberId is not null;
+
+    public bool MayEdit(IepObjective objective) => Right == IepRight.Change || MemberId is { } member && objective.ResponsibleId == member;
 }
 
 /// <summary>
 /// The one place for who may do what with an IEP, by the branch the student is in now. The Supervisors of that branch and the
-/// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, and so do the
-/// Branch Managers and Academic Coordinators of the branch, and the Organization Administrators in every branch. It goes by the
-/// staff roles held, as in Diagnosis, never by a permission: everyone else gets nothing, the Platform Administrator and the
-/// guardians included.
+/// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, add objectives to it
+/// and change those they are responsible for. The Branch Managers and Academic Coordinators of the branch only read it, and so do the
+/// Organization Administrators in every branch. It goes by the staff roles held, as in Diagnosis, never by a permission: everyone
+/// else gets nothing, the Platform Administrator and the guardians included.
 /// </summary>
 internal sealed class IepAccess(
     IepDbContext db, IStudentDirectory students, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams, IUserDirectory users,
@@ -49,7 +56,8 @@ internal sealed class IepAccess(
         // A deactivated branch is out of reach of its own staff.
         bool inReach = await scope.CanAccessBranchAsync(student.BranchId, null, ct);
         return inReach && await supervision.CanActAsSupervisorAsync(UserId, student.Id, ct) ? new StudentIepRights(IepRight.Change, student)
-            : inReach && await IsOnCareTeamAsync(student, ct) || await ReadsBranchAsync(student.BranchId, ct)
+            : inReach && await IsOnCareTeamAsync(student, ct) ? new StudentIepRights(IepRight.Read, student, UserId)
+            : await ReadsBranchAsync(student.BranchId, ct)
                 || (await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId) ? new StudentIepRights(IepRight.Read, student)
             : StudentIepRights.None;
     }

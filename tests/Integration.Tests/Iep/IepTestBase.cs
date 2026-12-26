@@ -92,6 +92,17 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         return template;
     }
 
+    internal static async Task<Guid> SubjectAsync(SectionWorld w, string code) => Id(await SendAsync(
+        w.Ahmed, HttpMethod.Post, "/api/v1/education/subjects", new { code, nameAr = $"مادة {code}", nameEn = $"Subject {code}" }, HttpStatusCode.Created));
+
+    /// <summary>A skill item of Speech that every student is offered.</summary>
+    internal static async Task<Guid> StandardItemAsync(SectionWorld w, string code, Guid skillArea, string type = "Rating")
+    {
+        Guid item = await EntryAsync(w, "skill-items", code, skillArea, new { type, discipline = w.Entries.Speech });
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Catalog}/standard-set/{item}", null, HttpStatusCode.NoContent);
+        return item;
+    }
+
     // ---- the diagnosis and the draft that comes of it
 
     /// <summary>Huda approves what Mohamed signed as Eligible, with every weak point for the IEP: NAME (No) first, then EYE (6 of
@@ -148,6 +159,57 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     protected static string[] ChangedByHand(JsonElement iep) => Strings(iep.GetProperty("settings"), "changedByHand");
 
     protected static string[] Strings(JsonElement of, string property) => [.. of.GetProperty(property).EnumerateArray().Select(s => s.GetString()!)];
+
+    // ---- its objectives
+
+    /// <summary>The point with this name, whether an objective covers it or not.</summary>
+    protected static JsonElement PointNamed(JsonElement iep, string nameEn) =>
+        Services(iep, "academicServices").Concat(Services(iep)).SelectMany(g => g.GetProperty("pointsWithoutObjective").EnumerateArray())
+            .Concat(ObjectivesOf(iep).SelectMany(o => o.GetProperty("points").EnumerateArray())).First(p => Text(p, "nameEn") == nameEn);
+
+    protected static Guid[] PointIds(JsonElement iep, params string[] names) => [.. names.Select(n => Id(PointNamed(iep, n)))];
+
+    protected static string OfferUrl(JsonElement iep, params string[] points) =>
+        $"{IepUrl(Id(iep))}/objective-offer?{string.Join('&', PointIds(iep, points).Select(p => $"points={p}"))}";
+
+    protected static Task<JsonElement> OfferAsync(HttpClient client, JsonElement iep, params string[] points) => GetAsync(client, OfferUrl(iep, points));
+
+    protected static string[] CodesOf(JsonElement offer, string list = "objectives") => [.. offer.GetProperty(list).EnumerateArray().Select(o => Text(o, "code")!)];
+
+    protected static Task<HttpResponseMessage> TryAddObjectiveAsync(HttpClient client, JsonElement iep, Guid objective, string[] points, uint? version = null) =>
+        SendVersionedAsync(
+            client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives", new { objectiveId = objective, pointIds = PointIds(iep, points) }, version);
+
+    /// <summary>The objective of the IEP that has the wording "Entry CODE" and is not stopped.</summary>
+    protected static JsonElement ObjectiveNamed(JsonElement iep, string code) =>
+        ObjectivesOf(iep).Single(o => Text(o.GetProperty("performance"), "en") == $"Entry {code}" && IsNull(o, "stop"));
+
+    /// <summary>Saves the objective as its form does: as it is, but for what <paramref name="change"/> does.</summary>
+    protected static Task<HttpResponseMessage> TryEditObjectiveAsync(HttpClient client, JsonElement iep, JsonElement objective, Action<JsonObject> change)
+    {
+        JsonObject values = [];
+        foreach (string field in new[] { "measurementType", "unit", "direction", "target", "trials", "minimumAttempts", "masteryRule", "priority" })
+        {
+            values[field] = JsonNode.Parse(objective.GetProperty(field).GetRawText());
+        }
+
+        values["strategyId"] = IsNull(objective, "suggestedStrategy") ? null : Id(objective.GetProperty("suggestedStrategy"));
+        values["pointIds"] = new JsonArray([.. objective.GetProperty("points").EnumerateArray().Select(p => (JsonNode)Id(p))]);
+        change(values);
+        return TryPutAsync(client, iep, $"objectives/{Id(objective)}", new { objective = values });
+    }
+
+    protected static Task<HttpResponseMessage> TryGiveToAsync(HttpClient client, JsonElement iep, JsonElement objective, Guid? user) =>
+        TryPutAsync(client, iep, $"objectives/{Id(objective)}/responsible", new { userId = user });
+
+    protected static Task<HttpResponseMessage> TryCorrectBaselineAsync(
+        HttpClient client, JsonElement iep, JsonElement objective, decimal? baseline, string? on, string? reason = "أعيد القياس.") =>
+        TryPutAsync(client, iep, $"objectives/{Id(objective)}/baseline", new { baseline, baselineOn = on, reason });
+
+    protected static Task<HttpResponseMessage> TryStopAsync(HttpClient client, JsonElement iep, JsonElement objective, string? reason = "لم يعد مناسبا.") =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}/stop", new { reason }, null);
+
+    protected static decimal? NumberOf(JsonElement of, string property) => IsNull(of, property) ? null : of.GetProperty(property).GetDecimal();
 
     // ---- its history
 
