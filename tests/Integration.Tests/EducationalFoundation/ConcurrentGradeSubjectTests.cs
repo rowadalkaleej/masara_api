@@ -94,6 +94,7 @@ public sealed class ConcurrentGradeSubjectTests(ApiFactory factory) : Acceptance
     [Theory]
     [InlineData("create", HttpStatusCode.Conflict, "education.teaching.not_in_term")]
     [InlineData("copy", HttpStatusCode.OK, null)]
+    [InlineData("change", HttpStatusCode.Conflict, "education.teaching.not_in_term")]
     [InlineData("change a version", HttpStatusCode.Conflict, Conflict)]
     [InlineData("end", HttpStatusCode.BadRequest, "education.teaching.term_invalid")]
     public async Task AnAssignmentSavedWhileItsSubjectIsRemoved_DoesNotOutliveIt(string command, HttpStatusCode status, string? code)

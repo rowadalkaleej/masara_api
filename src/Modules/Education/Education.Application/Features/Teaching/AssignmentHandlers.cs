@@ -115,7 +115,7 @@ internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads,
                 return EducationErrors.AssignmentGradeSubjectInvalid;
             }
 
-            if (!await AppliesAsync(gradeSubject, terms, startTermId, endTermId, ct))
+            if (!(terms.Terms.Count == 0 ? gradeSubject.IsActive : await AppliesAsync(gradeSubject.Id, terms, startTermId, endTermId, ct)))
             {
                 return EducationErrors.AssignmentNotInTerm;
             }
@@ -207,15 +207,11 @@ internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads,
         return year.Status is AcademicYearStatus.Completed or AcademicYearStatus.Archived ? EducationErrors.AssignmentYearClosed : null;
     }
 
-    private async Task<bool> AppliesAsync(GradeSubject gradeSubject, YearTerms terms, Guid? startTermId, Guid? endTermId, CancellationToken ct)
+    /// <summary>The grade subject applies in every term of the window. The year has terms.</summary>
+    public async Task<bool> AppliesAsync(Guid gradeSubjectId, YearTerms terms, Guid? startTermId, Guid? endTermId, CancellationToken ct)
     {
-        if (terms.Terms.Count == 0)
-        {
-            return gradeSubject.IsActive;
-        }
-
         GradeSubjectTimeline timeline = await GradeSubjectTimeline.LoadAsync(db, ct);
-        List<GradeSubjectPeriod> periods = await db.GradeSubjectPeriods.AsNoTracking().Where(p => p.GradeSubjectId == gradeSubject.Id).ToListAsync(ct);
+        List<GradeSubjectPeriod> periods = await db.GradeSubjectPeriods.AsNoTracking().Where(p => p.GradeSubjectId == gradeSubjectId).ToListAsync(ct);
         (int start, int end) = terms.Window(startTermId, endTermId);
         return terms.Terms.Skip(start).Take(end - start).All(t => periods.Any(p => timeline.Covers(p, t.StartDate)));
     }
@@ -368,6 +364,14 @@ internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUs
         if (command.EndTermId is { } end && (terms.IndexOf(end) < 0 || terms.IndexOf(end) <= terms.Window(assignment.StartTermId, null).Start))
         {
             return EducationErrors.AssignmentTermInvalid;
+        }
+
+        // Only a later end adds terms, so the other changes stay possible.
+        if (assignment.GradeSubjectId is { } gradeSubjectId
+            && terms.Window(assignment.StartTermId, command.EndTermId).End > terms.Window(assignment.StartTermId, assignment.EndTermId).End
+            && !await rules.AppliesAsync(gradeSubjectId, terms, assignment.StartTermId, command.EndTermId, ct))
+        {
+            return EducationErrors.AssignmentNotInTerm;
         }
 
         if (role == AssignmentRole.Lead && await rules.LeadTakenAsync(command.BranchId, yearId, assignment.Kind,
