@@ -199,6 +199,10 @@ public interface INotificationMarks
     Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
         DateTimeOffset othersBefore, CancellationToken ct = default);
 
+    /// <summary>The same for everyone who was told with this key and link, whoever they were: of all those about a subject, only the ones
+    /// about one of <paramref name="stillWaiting"/> stay. One without a subject stays as it is.</summary>
+    Task MarkHandledExceptAsync(string templateKey, string link, IReadOnlyCollection<Guid> stillWaiting, CancellationToken ct = default);
+
     /// <summary>The user has seen these where the link leads.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
         DateTimeOffset othersBefore, CancellationToken ct = default);

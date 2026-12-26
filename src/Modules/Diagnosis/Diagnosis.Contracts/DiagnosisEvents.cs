@@ -90,5 +90,6 @@ public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset Occurre
 public sealed record CareTeamMemberLeft(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid UserId, Guid By) : IIntegrationEvent;
 
 /// <summary>Something about the student may not wait for the Supervisors any more: somebody dealt with it. What still waits is
-/// asked of <see cref="SupervisorWork.ISupervisorWork"/>. Raised also when nothing was waiting.</summary>
+/// asked of <see cref="SupervisorWork.ISupervisorWork"/>. Raised also when nothing was waiting, and each time someone joins the care team:
+/// the Iep module goes by that.</summary>
 public sealed record SupervisorWorkChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;

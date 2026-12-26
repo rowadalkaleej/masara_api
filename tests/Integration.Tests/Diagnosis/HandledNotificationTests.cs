@@ -325,13 +325,4 @@ public sealed class HandledNotificationTests(ApiFactory factory) : ReDiagnosisTe
     /// <summary>The Head Supervisor sends it, so every Supervisor of the branch is told.</summary>
     private static async Task<Guid> ReferAsync(DiagnosisWorld w, Guid student) => Id(await SendAsync(
         w.Layla, HttpMethod.Post, $"{Diagnosis}/referrals", new { studentId = student, report = "لا يتابع الدرس." }, HttpStatusCode.Created));
-
-    /// <summary>How many of what they were told still wait for them, and how many somebody dealt with. The unread list agrees.</summary>
-    private static async Task AssertWaitingAsync(HttpClient client, string key, int waiting, int handled)
-    {
-        JsonElement[] told = await ToldAsync(client, key);
-        Assert.Equal((waiting, handled), (told.Count(n => IsNull(n, "handledAt")), told.Count(n => !IsNull(n, "handledAt"))));
-        JsonElement unread = await GetAsync(client, "/api/v1/notifications/me?unread=true&pageSize=100");
-        Assert.Equal(waiting, unread.GetProperty("page").GetProperty("items").EnumerateArray().Count(n => Text(n, "templateKey") == key));
-    }
 }

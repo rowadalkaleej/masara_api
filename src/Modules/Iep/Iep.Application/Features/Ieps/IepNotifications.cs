@@ -17,12 +17,16 @@ namespace Iep.Application.Features.Ieps;
 internal sealed class IepMessageWrites(
     IStudentDirectory students, IUserDirectory users, CareTeamReads careTeams, ISpecialEducationSupervision supervision, INotificationSender sender)
 {
+    public static string LinkTo(Guid iepId) => $"/iep/ieps/{iepId}";
+
     /// <param name="except">Who acted; null when nobody did.</param>
-    public async Task ToSupervisorsAsync(Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null)
+    /// <param name="objectiveId">What it is about, when that is one objective and not the whole IEP.</param>
+    public async Task ToSupervisorsAsync(
+        Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? objectiveId = null)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
-            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, ct, date);
+            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, ct, date, objectiveId: objectiveId);
         }
     }
 
@@ -36,20 +40,22 @@ internal sealed class IepMessageWrites(
         }
     }
 
-    /// <summary>One person, while they work on the IEP: as a care team member with access, or as a Supervisor of the student.</summary>
-    public async Task ToOneAsync(Guid userId, Guid studentId, Guid iepId, string key, string reason, CancellationToken ct)
+    /// <summary>One person about one objective, while they work on the IEP: as a care team member with access, or as a Supervisor of the
+    /// student.</summary>
+    public async Task ToOneAsync(Guid userId, Guid studentId, Guid iepId, Guid objectiveId, string key, string reason, CancellationToken ct)
     {
         if (await FindAsync(studentId, ct) is { } student
             && (await supervision.CanActAsSupervisorAsync(userId, student.Id, ct) || (await careTeams.WithAccessAsync(student, ct)).Contains(userId)))
         {
-            await SendAsync(student, iepId, key, [userId], null, ct, reason: reason);
+            await SendAsync(student, iepId, key, [userId], null, ct, reason: reason, objectiveId: objectiveId);
         }
     }
 
     private async Task<StudentSummary?> FindAsync(Guid studentId, CancellationToken ct) => (await students.GetAsync([studentId], ct)).SingleOrDefault();
 
     private Task SendAsync(
-        StudentSummary student, Guid iepId, string key, IEnumerable<Guid> to, Guid? except, CancellationToken ct, DateOnly? date = null, string? reason = null) =>
+        StudentSummary student, Guid iepId, string key, IEnumerable<Guid> to, Guid? except, CancellationToken ct, DateOnly? date = null, string? reason = null,
+        Guid? objectiveId = null) =>
         sender.SendInAppAsync(
             [.. to.Where(u => u != except).Distinct()], key,
             new Dictionary<string, string>
@@ -60,7 +66,7 @@ internal sealed class IepMessageWrites(
                 ["date"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 ["reason"] = reason ?? string.Empty,
             },
-            student.Id, $"/iep/ieps/{iepId}", subjectId: iepId, ct);
+            student.Id, LinkTo(iepId), subjectId: objectiveId ?? iepId, ct);
 }
 
 /// <summary>Tells the Supervisors of the student's branch that there is a Draft to finish. Not the one who approved the diagnosis:
@@ -89,40 +95,52 @@ internal sealed class IepActivationNearNotification(IepDbContext db, IepMessageW
     }
 }
 
-/// <summary>Not when it was decided or withdrawn by now.</summary>
-internal sealed class PendingObjectiveSentNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<PendingObjectiveSent>
+/// <summary>Not when it was decided or withdrawn by now, nor when it was sent again since: that has an event of its own.</summary>
+internal sealed class PendingObjectiveSentNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<PendingObjectiveSent>
 {
     public async Task HandleAsync(PendingObjectiveSent e, CancellationToken ct)
     {
-        if (await db.Objectives.AnyAsync(o => o.Id == e.ObjectiveId && o.OwnText == OwnTextState.Waiting, ct))
+        await work.LockAsync(e.StudentId, ct);
+        if (await db.Objectives.AnyAsync(o => o.Id == e.ObjectiveId && o.OwnText == OwnTextState.Waiting && o.SentAt <= e.OccurredAtUtc, ct))
         {
-            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepPendingObjectiveSent, e.By, ct);
+            await work.MarkPendingObjectivesAsync(e.IepId, OwnTextState.Waiting, e.ObjectiveId, ct);
+            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepPendingObjectiveSent, e.By, ct, objectiveId: e.ObjectiveId);
         }
     }
 }
 
 /// <summary>Tells the author, unless they rejected it themselves or no longer work on the IEP. Not when it was sent again or withdrawn by
-/// now.</summary>
-internal sealed class PendingObjectiveRejectedNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<PendingObjectiveRejected>
+/// now, also when it was rejected once more since.</summary>
+internal sealed class PendingObjectiveRejectedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages)
+    : IIntegrationEventHandler<PendingObjectiveRejected>
 {
     public async Task HandleAsync(PendingObjectiveRejected e, CancellationToken ct)
     {
-        var rejected = await db.Objectives.Where(o => o.Id == e.ObjectiveId && o.OwnText == OwnTextState.Rejected && o.AuthorId != e.By)
+        await work.LockAsync(e.StudentId, ct);
+        var rejected = await db.Objectives.Where(o => o.Id == e.ObjectiveId && o.OwnText == OwnTextState.Rejected && o.DecidedAt <= e.OccurredAtUtc)
             .Select(o => new { AuthorId = o.AuthorId!.Value, Reason = o.RejectReason! }).SingleOrDefaultAsync(ct);
-        if (rejected is not null)
+        if (rejected is null)
         {
-            await messages.ToOneAsync(rejected.AuthorId, e.StudentId, e.IepId, NotificationTemplateKeys.IepPendingObjectiveRejected, rejected.Reason, ct);
+            return;
+        }
+
+        await work.MarkPendingObjectivesAsync(e.IepId, OwnTextState.Rejected, e.ObjectiveId, ct);
+        if (rejected.AuthorId != e.By)
+        {
+            await messages.ToOneAsync(
+                rejected.AuthorId, e.StudentId, e.IepId, e.ObjectiveId, NotificationTemplateKeys.IepPendingObjectiveRejected, rejected.Reason, ct);
         }
     }
 }
 
 /// <summary>Asks the Supervisors to give the objectives of someone who left the care team to somebody else. The objectives keep the
 /// name until then. Not when they are back on the care team by now.</summary>
-internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICareTeamDirectory careTeams, IepMessageWrites messages)
+internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICareTeamDirectory careTeams, IepWorkWrites work, IepMessageWrites messages)
     : IIntegrationEventHandler<CareTeamMemberLeft>
 {
     public async Task HandleAsync(CareTeamMemberLeft e, CancellationToken ct)
     {
+        await work.LockAsync(e.StudentId, ct);
         Guid[] ieps = await db.Ieps
             .Where(i => i.StudentId == e.StudentId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active)
                 && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status == IepObjectiveStatus.NotStarted))

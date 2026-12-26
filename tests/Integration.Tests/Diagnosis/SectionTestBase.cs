@@ -191,6 +191,15 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
 
     protected static bool IsNull(JsonElement element, string property) => element.GetProperty(property).ValueKind == JsonValueKind.Null;
 
+    /// <summary>How many of what they were told still wait for them, and how many somebody dealt with. The unread list agrees.</summary>
+    protected static async Task AssertWaitingAsync(HttpClient client, string key, int waiting, int handled)
+    {
+        JsonElement[] told = await ToldAsync(client, key);
+        Assert.Equal((waiting, handled), (told.Count(n => IsNull(n, "handledAt")), told.Count(n => !IsNull(n, "handledAt"))));
+        JsonElement unread = await GetAsync(client, "/api/v1/notifications/me?unread=true&pageSize=100");
+        Assert.Equal(waiting, unread.GetProperty("page").GetProperty("items").EnumerateArray().Count(n => Text(n, "templateKey") == key));
+    }
+
     protected static async Task<Guid[]> MembersAsync(HttpClient client, Guid student) =>
         [.. (await GetAsync(client, TeamOf(student))).GetProperty("members").EnumerateArray().Select(m => Id(m.GetProperty("user")))];
 
