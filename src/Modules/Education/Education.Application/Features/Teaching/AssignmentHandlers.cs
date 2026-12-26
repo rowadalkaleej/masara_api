@@ -5,6 +5,7 @@ using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
 using Configuration.Contracts.Settings;
+using Education.Application.Features.Calendar;
 using Education.Application.Features.Operations;
 using Education.Contracts;
 using Education.Contracts.Teaching;
@@ -72,15 +73,16 @@ internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads,
             && (role is null || Enum.TryParse(role, true, out r) && Enum.IsDefined(r) && !int.TryParse(role, out _));
     }
 
+    /// <summary>A grade subject for a subject teacher, a group for a class teacher (<c>ck_teaching_assignments_kind</c>).</summary>
+    public static bool Fits(AssignmentKind kind, Guid? gradeSubjectId, Guid? groupId) =>
+        kind == AssignmentKind.Subject ? gradeSubjectId is not null : groupId is not null && gradeSubjectId is null;
+
+    /// <summary>Callers hold <see cref="CalendarLocks.KeepYearAsync"/> and <see cref="LockSlotsAsync"/> first, so that what is
+    /// checked here still holds when they save.</summary>
     public async Task<Result<Planned>> CheckAsync(
         Guid branchId, Guid userId, Guid yearId, AssignmentKind kind, Guid? gradeSubjectId, Guid? groupId, AssignmentRole role,
         Guid? startTermId, Guid? endTermId, CancellationToken ct)
     {
-        if (kind == AssignmentKind.Subject ? gradeSubjectId is null : groupId is null || gradeSubjectId is not null)
-        {
-            return EducationErrors.AssignmentInvalid;
-        }
-
         if (!await reads.IsTeacherAsync(branchId, userId, ct))
         {
             return EducationErrors.NotTeacher;
@@ -184,9 +186,14 @@ internal sealed class AssignmentRules(EducationDbContext db, TeacherReads reads,
         });
     }
 
-    /// <summary>Serializes lead checks of one branch year until the transaction ends.</summary>
+    /// <summary>Serializes lead checks of one branch year until the transaction ends. Taken after
+    /// <see cref="CalendarLocks.KeepYearAsync"/>, never before it.</summary>
     public Task LockSlotsAsync(Guid branchId, Guid yearId, CancellationToken ct) =>
         db.Database.LockPairAsync("education.assignments", branchId, yearId, ct);
+
+    /// <summary>The year of an assignment, which never changes: the only thing that is read before the locks.</summary>
+    public Task<Guid?> YearOfAsync(Guid branchId, Guid id, CancellationToken ct) =>
+        db.TeachingAssignments.Where(a => a.Id == id && a.BranchId == branchId).Select(a => (Guid?)a.AcademicYearId).FirstOrDefaultAsync(ct);
 
     /// <summary>A completed or archived year is closed for every branch (one calendar).</summary>
     public async Task<Error?> YearBlockedAsync(Guid yearId, CancellationToken ct)
@@ -292,11 +299,14 @@ internal sealed class CreateTeachingAssignmentHandler(
         TeachingAssignmentInput input = command.Input;
         if (input.UserId is not { } userId || input.AcademicYearId is not { } yearId
             || !AssignmentRules.TryParse(input.Kind, input.Role, out AssignmentKind kind, out AssignmentRole role)
+            || !AssignmentRules.Fits(kind, input.GradeSubjectId, input.GroupId)
             || input.Note?.Trim().Length > TeachingAssignment.NoteMaxLength)
         {
             return EducationErrors.AssignmentInvalid;
         }
 
+        await db.KeepYearAsync(yearId, ct);
+        await rules.LockSlotsAsync(command.BranchId, yearId, ct);
         Result<AssignmentRules.Planned> planned = await rules.CheckAsync(
             command.BranchId, userId, yearId, kind, input.GradeSubjectId, input.GroupId, role, input.StartTermId, input.EndTermId, ct);
         if (planned.IsFailure)
@@ -305,7 +315,6 @@ internal sealed class CreateTeachingAssignmentHandler(
         }
 
         AssignmentRules.Planned p = planned.Value!;
-        await rules.LockSlotsAsync(command.BranchId, yearId, ct);
         if (role == AssignmentRole.Lead
             && await rules.LeadTakenAsync(command.BranchId, yearId, kind, input.GradeSubjectId, input.GroupId, p.StartTermId, p.EndTermId, null, ct))
         {
@@ -327,6 +336,13 @@ internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUs
 {
     public async Task<Result<TeachingAssignmentItem>> HandleAsync(UpdateTeachingAssignmentCommand command, CancellationToken ct = default)
     {
+        if (await rules.YearOfAsync(command.BranchId, command.Id, ct) is not { } yearId)
+        {
+            return EducationErrors.AssignmentNotFound;
+        }
+
+        await db.KeepYearAsync(yearId, ct);
+        await rules.LockSlotsAsync(command.BranchId, yearId, ct);
         if (await db.TeachingAssignments.FirstOrDefaultAsync(a => a.Id == command.Id && a.BranchId == command.BranchId, ct) is not { } assignment)
         {
             return EducationErrors.AssignmentNotFound;
@@ -343,19 +359,18 @@ internal sealed class UpdateTeachingAssignmentHandler(EducationDbContext db, IUs
             return EducationErrors.AssignmentInvalid;
         }
 
-        if (await rules.YearBlockedAsync(assignment.AcademicYearId, ct) is { } blocked)
+        if (await rules.YearBlockedAsync(yearId, ct) is { } blocked)
         {
             return blocked;
         }
 
-        YearTerms terms = await YearTerms.LoadAsync(db, assignment.AcademicYearId, ct);
+        YearTerms terms = await YearTerms.LoadAsync(db, yearId, ct);
         if (command.EndTermId is { } end && (terms.IndexOf(end) < 0 || terms.IndexOf(end) <= terms.Window(assignment.StartTermId, null).Start))
         {
             return EducationErrors.AssignmentTermInvalid;
         }
 
-        await rules.LockSlotsAsync(command.BranchId, assignment.AcademicYearId, ct);
-        if (role == AssignmentRole.Lead && await rules.LeadTakenAsync(command.BranchId, assignment.AcademicYearId, assignment.Kind,
+        if (role == AssignmentRole.Lead && await rules.LeadTakenAsync(command.BranchId, yearId, assignment.Kind,
                 assignment.GradeSubjectId, assignment.GroupId, assignment.StartTermId, command.EndTermId, assignment.Id, ct))
         {
             return EducationErrors.LeadTaken;
@@ -379,17 +394,23 @@ internal sealed class EndTeachingAssignmentHandler(EducationDbContext db, IUserD
 {
     public async Task<Result<EndTeachingAssignmentResult>> HandleAsync(EndTeachingAssignmentCommand command, CancellationToken ct = default)
     {
+        if (await rules.YearOfAsync(command.BranchId, command.Id, ct) is not { } yearId)
+        {
+            return EducationErrors.AssignmentNotFound;
+        }
+
+        await db.KeepYearAsync(yearId, ct);
         if (await db.TeachingAssignments.FirstOrDefaultAsync(a => a.Id == command.Id && a.BranchId == command.BranchId, ct) is not { } assignment)
         {
             return EducationErrors.AssignmentNotFound;
         }
 
-        if (await rules.YearBlockedAsync(assignment.AcademicYearId, ct) is { } blocked)
+        if (await rules.YearBlockedAsync(yearId, ct) is { } blocked)
         {
             return blocked;
         }
 
-        YearTerms terms = await YearTerms.LoadAsync(db, assignment.AcademicYearId, ct);
+        YearTerms terms = await YearTerms.LoadAsync(db, yearId, ct);
         int at = terms.IndexOf(command.TermId);
         (int start, int end) = terms.Window(assignment.StartTermId, assignment.EndTermId);
         if (at < start || at >= end)
@@ -446,6 +467,8 @@ internal sealed class CopyTeachingAssignmentsHandler(
             return EducationErrors.AssignmentTermInvalid;
         }
 
+        await db.KeepYearAsync(command.ToAcademicYearId, ct);
+        await rules.LockSlotsAsync(command.BranchId, command.ToAcademicYearId, ct);
         if (await rules.YearBlockedAsync(command.ToAcademicYearId, ct) is { } blocked)
         {
             return blocked;
@@ -463,7 +486,6 @@ internal sealed class CopyTeachingAssignmentsHandler(
             .ToDictionaryAsync(g => g.Code, g => g.Id, StringComparer.OrdinalIgnoreCase, ct);
         Guid? firstTerm = (await YearTerms.LoadAsync(db, command.ToAcademicYearId, ct)).Terms.FirstOrDefault()?.Id;
 
-        await rules.LockSlotsAsync(command.BranchId, command.ToAcademicYearId, ct);
         int created = 0;
         List<CopyTeachingAssignmentSkip> skipped = [];
         foreach (TeachingAssignment a in rows)

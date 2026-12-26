@@ -19,6 +19,12 @@ public static class AdvisoryLocks
     public static Task LockAsync(this DatabaseFacade database, string purpose, Guid id, CancellationToken ct) =>
         LockAsync(database, Key(purpose, id), ct);
 
+    /// <summary>For commands that only need the thing to stay as it is: they do not wait for each other. They and the commands
+    /// that take <see cref="LockAsync(DatabaseFacade, string, Guid, CancellationToken)"/> for the same thing do. A command
+    /// takes one of the two, never both for one thing: two that both held this one would wait for each other.</summary>
+    public static Task LockSharedAsync(this DatabaseFacade database, string purpose, Guid id, CancellationToken ct) =>
+        database.ExecuteSqlAsync($"select pg_advisory_xact_lock_shared({Key(purpose, id)})", ct);
+
     /// <summary>For commands about two things together. Every command with this purpose gives them in the same order.</summary>
     public static Task LockPairAsync(this DatabaseFacade database, string purpose, Guid first, Guid second, CancellationToken ct) =>
         LockAsync(database, Key(purpose, first, second), ct);

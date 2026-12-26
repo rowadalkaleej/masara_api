@@ -90,7 +90,13 @@ internal static class TestApi
     /// <summary>Sends a request while <paramref name="sql"/> is done but not committed: the request passes the check, waits
     /// on the database, and is answered after the commit.</summary>
     public static async Task<HttpResponseMessage> SendWhileAnotherCommitsAsync(
-        this ApiFactory factory, string sql, (string Name, object Value)[] parameters, Func<Task<HttpResponseMessage>> send)
+        this ApiFactory factory, string sql, (string Name, object Value)[] parameters, Func<Task<HttpResponseMessage>> send) =>
+        (await factory.SendInTurnWhileAnotherCommitsAsync(sql, parameters, send))[0];
+
+    /// <summary>Sends requests while <paramref name="sql"/> is done but not committed, each once those before it wait. They are
+    /// answered after the commit. Those that wait for the same lock get it in the order they were sent.</summary>
+    public static async Task<HttpResponseMessage[]> SendInTurnWhileAnotherCommitsAsync(
+        this ApiFactory factory, string sql, (string Name, object Value)[] parameters, params Func<Task<HttpResponseMessage>>[] requests)
     {
         await using NpgsqlConnection connection = new(factory.ConnectionString);
         await connection.OpenAsync();
@@ -105,15 +111,19 @@ internal static class TestApi
             await change.ExecuteNonQueryAsync();
         }
 
-        Task<HttpResponseMessage> sending = send();
-        for (int i = 0; await factory.WaitingRequestsAsync() == 0; i++)
+        List<Task<HttpResponseMessage>> sending = [];
+        foreach (Func<Task<HttpResponseMessage>> send in requests)
         {
-            Assert.True(i < 200 && !sending.IsCompleted, "The request did not wait for the other one.");
-            await Task.Delay(50);
+            sending.Add(send());
+            for (int i = 0; await factory.WaitingRequestsAsync() < sending.Count; i++)
+            {
+                Assert.True(i < 200 && !sending[^1].IsCompleted, "The request did not wait for the other one.");
+                await Task.Delay(50);
+            }
         }
 
         await rival.CommitAsync();
-        return await sending;
+        return await Task.WhenAll(sending);
     }
 
     public static async Task<Guid> BranchIdAsync(this ApiFactory factory, string code) =>

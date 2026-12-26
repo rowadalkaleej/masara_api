@@ -236,10 +236,18 @@ internal static class CalendarValidation
 
 internal static class CalendarLocks
 {
+    private const string Year = "education.academic_year";
+
     /// <summary>Changes of one year and its terms run one after the other from here on: left to the constraint alone, two
     /// overlapping terms can deadlock. Everything that the command decides on is read after this.</summary>
     public static Task LockYearAsync(this EducationDbContext db, Guid yearId, CancellationToken ct) =>
-        db.Database.LockAsync("education.academic_year", yearId, ct);
+        db.Database.LockAsync(Year, yearId, ct);
+
+    /// <summary>The year and its terms stay as they are from here on: for commands that save something in the year. They do not
+    /// wait for each other, only for changes of the year. Taken before any other lock, so that no two commands wait for each
+    /// other. Everything that the command decides on is read after this.</summary>
+    public static Task KeepYearAsync(this EducationDbContext db, Guid yearId, CancellationToken ct) =>
+        db.Database.LockSharedAsync(Year, yearId, ct);
 }
 
 internal static class TermWrites
@@ -354,8 +362,14 @@ internal static class TermWrites
 
     public static async Task<Result> DeleteAsync(EducationDbContext db, Guid termId, CancellationToken ct)
     {
-        AcademicTerm? term = await db.AcademicTerms.FirstOrDefaultAsync(t => t.Id == termId, ct);
-        if (term is null)
+        // Only the year, which never changes, is read before the lock.
+        if (await db.AcademicTerms.Where(t => t.Id == termId).Select(t => (Guid?)t.AcademicYearId).FirstOrDefaultAsync(ct) is not { } yearId)
+        {
+            return EducationErrors.TermNotFound;
+        }
+
+        await db.LockYearAsync(yearId, ct);
+        if (await db.AcademicTerms.FirstOrDefaultAsync(t => t.Id == termId, ct) is not { } term)
         {
             return EducationErrors.TermNotFound;
         }
