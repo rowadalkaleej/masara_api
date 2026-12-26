@@ -19,7 +19,6 @@
   <ItemGroup>
     <!-- Configuration.Application uses this module's internal DbContext directly. -->
     <InternalsVisibleTo Include="Configuration.Application" />
-    <InternalsVisibleTo Include="Configuration.Application.Tests" />
     <InternalsVisibleTo Include="Configuration.Infrastructure.Tests" />
   </ItemGroup>
 

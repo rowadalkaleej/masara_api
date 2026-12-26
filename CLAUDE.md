@@ -4,6 +4,8 @@ The docs, glossaries and issues of this API live in the sibling repository `../m
 `rowadalkaleej/masara_docs`).
 
 - **Starting a ticket or a fix, or merging:** "Starting work" and "Merging" in `../masara_docs/docs/agents/issue-tracker.md`.
+- **In a new worktree:** run `dotnet build Masara.slnx` before the tests. A run that prints neither "Passed!" nor "Failed!"
+  has tested nothing.
 - **Changing a module:** read `../masara_docs/api/modules/<module>.md` and the glossary that
   `../masara_docs/GLOSSARY-MAP.md` names for it. Names in code use the glossary's words.
 - **Adding an endpoint, error code, permission, migration or module:** `../masara_docs/api/README.md` has the rules on one

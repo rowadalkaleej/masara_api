@@ -7,8 +7,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Configuration.Application" />
     <InternalsVisibleTo Include="Configuration.Infrastructure" />
-    <InternalsVisibleTo Include="Configuration.UnitTests" />
-    <InternalsVisibleTo Include="Configuration.Application.Tests" />
     <InternalsVisibleTo Include="Configuration.Infrastructure.Tests" />
   </ItemGroup>
 
