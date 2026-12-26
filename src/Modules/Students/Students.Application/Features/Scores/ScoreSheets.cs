@@ -56,6 +56,17 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
             && (e.EndTermId is not { } end || sequence.GetValueOrDefault(end) >= term.Sequence))]);
     }
 
+    /// <summary>For saving the sheet: the year of the group stays as it is to the end of the command
+    /// (<see cref="IEducationDirectory.KeepYearAsync"/>). Only that year, which never changes, is read before the lock; the
+    /// sheet is loaded after this. A group that does not exist has no sheet either.</summary>
+    public async Task KeepYearAsync(Guid groupId, CancellationToken ct)
+    {
+        if ((await education.GetGroupsAsync([groupId], ct)).SingleOrDefault() is { } group)
+        {
+            await education.KeepYearAsync(group.AcademicYearId, ct);
+        }
+    }
+
     /// <summary>The grade subjects that apply to the group's grade in the term: the defaults and the variants of the
     /// programmes its students follow.</summary>
     public async Task<IReadOnlyList<GradeSubjectScale>> SubjectsAsync(GroupSummary group, TermSummary term, IReadOnlyList<Enrolment> rows, CancellationToken ct)

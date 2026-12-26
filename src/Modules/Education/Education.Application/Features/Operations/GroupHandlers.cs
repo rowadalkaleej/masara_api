@@ -7,7 +7,6 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Configuration.Contracts.Settings;
-using Education.Application.Features.Calendar;
 using Education.Contracts;
 using Education.Contracts.Operations;
 using Education.Domain;

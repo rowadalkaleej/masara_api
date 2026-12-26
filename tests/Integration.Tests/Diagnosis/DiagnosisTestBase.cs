@@ -138,9 +138,10 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
         return (referral, accepted.GetProperty("educationalDiagnosisId").GetGuid());
     }
 
-    protected static async Task<HttpResponseMessage> TryConsentAsync(HttpClient client, Guid diagnosis)
+    protected static async Task<HttpResponseMessage> TryConsentAsync(
+        HttpClient client, Guid diagnosis, string date = "2026-10-01", string fileName = "consent.pdf", byte[]? content = null)
     {
-        using MultipartFormDataContent form = new() { { new StringContent("2026-10-01"), "consentDate" }, { new ByteArrayContent(Pdf), "file", "consent.pdf" } };
+        using MultipartFormDataContent form = new() { { new StringContent(date), "consentDate" }, { new ByteArrayContent(content ?? Pdf), "file", fileName } };
         return await client.PutAsync(TestApi.Url($"{DiagnosisUrl(diagnosis)}/consent"), form);
     }
 

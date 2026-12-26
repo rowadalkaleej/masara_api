@@ -38,18 +38,24 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(EnrolStudentCommand command, CancellationToken ct = default)
     {
+        EnrolmentInput i = command.Input;
+        Guid year = i.AcademicYearId!.Value;
+        bool open = await reads.KeepYearAsync(year, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
         }
 
-        EnrolmentInput i = command.Input;
-        Guid year = i.AcademicYearId!.Value;
         IReadOnlyList<TermSummary> terms = await reads.TermsAsync(year, ct);
         TermSummary? start = i.StartTermId is { } s ? terms.SingleOrDefault(t => t.Id == s) : reads.CurrentTerm(terms);
         if (start is null)
         {
             return StudentsErrors.TermInvalid;
+        }
+
+        if (!open)
+        {
+            return StudentsErrors.YearClosed;
         }
 
         Result<Guid?> program = await reads.CheckTargetAsync(student.BranchId, year, i.GradeId!.Value, i.GroupId!.Value, i.ProgramId, ct);
@@ -87,6 +93,12 @@ internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess a
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(MoveEnrolmentCommand command, CancellationToken ct = default)
     {
+        if (await reads.YearOfAsync(command.EnrolmentId, ct) is not { } year)
+        {
+            return StudentsErrors.EnrolmentNotFound;
+        }
+
+        bool open = await reads.KeepYearAsync(year, ct);
         if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
             || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is null)
         {
@@ -104,6 +116,11 @@ internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess a
         if (from is null || first is null || from.Sequence < first.Sequence)
         {
             return StudentsErrors.TermInvalid;
+        }
+
+        if (!open)
+        {
+            return StudentsErrors.YearClosed;
         }
 
         Guid grade = command.GradeId ?? current.GradeId;
@@ -140,6 +157,13 @@ internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAcce
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(WithdrawEnrolmentCommand command, CancellationToken ct = default)
     {
+        if (await reads.YearOfAsync(command.EnrolmentId, ct) is not { } year)
+        {
+            return StudentsErrors.EnrolmentNotFound;
+        }
+
+        // Withdrawing stays possible in a closed year; its last term must stay.
+        await reads.KeepYearAsync(year, ct);
         if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
             || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
         {
@@ -176,6 +200,9 @@ internal sealed class TransferStudentHandler(
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(TransferStudentCommand command, CancellationToken ct = default)
     {
+        // Only which year is current is read before the lock. When that year is still open after it, it is still the current one.
+        Guid? current = await education.GetCurrentYearAsync(ct);
+        bool open = current is { } id && await education.KeepYearAsync(id, ct);
         if (!await scope.HoldsOrganizationWideAsync(StudentsPermissions.Transfer, ct))
         {
             return StudentsErrors.TransferNotAllowed;
@@ -196,7 +223,7 @@ internal sealed class TransferStudentHandler(
             return StudentsErrors.BranchInvalid;
         }
 
-        if (await education.GetCurrentYearAsync(ct) is not { } year)
+        if (current is not { } year || !open)
         {
             return StudentsErrors.YearClosed;
         }

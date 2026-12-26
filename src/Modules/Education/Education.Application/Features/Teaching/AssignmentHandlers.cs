@@ -5,7 +5,6 @@ using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
 using Configuration.Contracts.Settings;
-using Education.Application.Features.Calendar;
 using Education.Application.Features.Operations;
 using Education.Contracts;
 using Education.Contracts.Teaching;
