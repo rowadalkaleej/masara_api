@@ -337,7 +337,8 @@ internal sealed class RevokeUserAccessHandler(
 {
     public async Task<Result> HandleAsync(RevokeUserAccessCommand command, CancellationToken ct = default)
     {
-        ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.Id == command.UserId, ct);
+        // Locked, so that a sign-in on its way is over and its session is among those that end.
+        ApplicationUser? user = await UserLock.LockAsync(db, command.UserId, ct);
         if (user is null || !await UserVisibility.CanManageAsync(db, scope, user.Id, IdentityPermissions.SessionsManage, ct))
         {
             return IdentityErrors.UserNotFound;
