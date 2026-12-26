@@ -105,12 +105,14 @@ public sealed record SkillAreaResult(CatalogName SkillArea, decimal? Percentage)
 public sealed record SectionChecklistResult(
     Guid ChecklistId, ChecklistName Name, int VersionNumber, DiagnosisActor AddedBy, DateTimeOffset AddedAt, IReadOnlyList<ChecklistSectionResult> Sections);
 
-/// <summary>What the ratings <see cref="From"/> to <see cref="To"/> mean, as the catalog says now.</summary>
+/// <summary>What the ratings <see cref="From"/> to <see cref="To"/> mean: of a signed section as the catalog said when it was signed,
+/// otherwise as it says now.</summary>
 public sealed record SectionRatingMeaning(int From, int To, string NameAr, string NameEn);
 
 /// <summary>A diagnosis section with everything written in it. The return fields are there while it is <c>Returned</c>.
 /// <see cref="WeakPointLine"/> is the one in force for the diagnosis. <see cref="Version"/> is the <c>If-Match</c> token; a
-/// change of the line leaves it as it is.</summary>
+/// change of the line leaves it as it is. <see cref="EarlierRatingMeanings"/>: the wording for the <see cref="SectionItem.Earlier"/>
+/// results, that of the same section in the previous diagnosis; null when no item has one.</summary>
 public sealed record SectionDetails(
     Guid Id,
     Guid EducationalDiagnosisId,
@@ -135,6 +137,7 @@ public sealed record SectionDetails(
     IReadOnlyList<ToolResultItem> Tools,
     IReadOnlyList<SectionItem> Items,
     IReadOnlyList<SectionRatingMeaning> RatingMeanings,
+    IReadOnlyList<SectionRatingMeaning>? EarlierRatingMeanings,
     IReadOnlyList<SectionChecklistResult> Checklists,
     IReadOnlyList<SkillAreaResult> SkillAreas,
     int WeakPointLine,

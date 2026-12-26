@@ -24,6 +24,10 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
         }
     }
 
+    /// <summary>Whether they are among those <see cref="ToSupervisorsAsync"/> tells.</summary>
+    public async Task<bool> IsSupervisorToTellAsync(Guid studentId, Guid userId, CancellationToken ct) =>
+        await StudentAsync(studentId, ct) is { } student && (await users.GetSupervisorsOfBranchAsync(student.BranchId, ct)).Contains(userId);
+
     /// <summary>To the care team members who still work in the student's branch, without <paramref name="actor"/>, who
     /// knows.</summary>
     public async Task ToCareTeamAsync(Guid studentId, string templateKey, string link, Guid actor, CancellationToken ct)
@@ -48,16 +52,16 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
     {
         if (await StudentAsync(studentId, ct) is { } student)
         {
-            await SendAsync(await students.GetGuardianUsersAsync(studentId, ct), student, templateKey, $"/my-children/{studentId}", ct);
+            await SendNewlyShownAsync(await students.GetGuardianUsersAsync(studentId, ct), student, templateKey, $"/my-children/{studentId}", ct);
         }
     }
 
     /// <summary>To one guardian, while the student is still among their children.</summary>
     public async Task ToGuardianAsync(Guid userId, Guid studentId, string templateKey, CancellationToken ct)
     {
-        if ((await students.GetGuardiansSeeingAsync(studentId, ct)).Contains(userId))
+        if ((await students.GetGuardiansSeeingAsync(studentId, ct)).Contains(userId) && await StudentAsync(studentId, ct) is { } student)
         {
-            await ToUserAsync(userId, studentId, templateKey, $"/my-children/{studentId}", ct);
+            await SendNewlyShownAsync([userId], student, templateKey, $"/my-children/{studentId}", ct);
         }
     }
 
@@ -67,9 +71,7 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
     {
         if (await StudentAsync(studentId, ct) is { } student)
         {
-            await sender.SendNewlyShownAsync(
-                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != actor)], templateKey, DataOf(student), student.Id, student.BranchId,
-                link, ct);
+            await SendNewlyShownAsync([.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != actor)], student, templateKey, link, ct);
         }
     }
 
@@ -86,6 +88,10 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
 
         return sender.SendAsync(to, templateKey, data, student.Id, link, ct);
     }
+
+    /// <summary>For the guardians: at most one link a day outside the app.</summary>
+    private Task SendNewlyShownAsync(IReadOnlyCollection<Guid> to, StudentSummary student, string templateKey, string link, CancellationToken ct) =>
+        sender.SendNewlyShownAsync(to, templateKey, DataOf(student), student.Id, student.BranchId, link, ct);
 
     private static Dictionary<string, string> DataOf(StudentSummary student) => new()
     {
@@ -156,6 +162,18 @@ internal sealed class SectionReturnedNotification(DiagnosisMessages messages, IS
         await messages.ToUserAsync(
             e.ToldTo, e.StudentId, K.SectionReturned, $"/diagnosis/sections/{e.SectionId}", ct,
             (await reasons.GetManyAsync([e.SectionId], ct)).GetValueOrDefault(e.SectionId, string.Empty));
+}
+
+/// <summary>Not to a Supervisor who is told that the same signature submitted the diagnosis.</summary>
+internal sealed class SectionSignedAgainNotification(DiagnosisMessages messages) : IIntegrationEventHandler<SectionSignedAgain>
+{
+    public async Task HandleAsync(SectionSignedAgain e, CancellationToken ct)
+    {
+        if (e.SubmittedDiagnosisId is null || !await messages.IsSupervisorToTellAsync(e.StudentId, e.ToldTo, ct))
+        {
+            await messages.ToUserAsync(e.ToldTo, e.StudentId, K.SectionSignedAgain, $"/diagnosis/sections/{e.SectionId}", ct);
+        }
+    }
 }
 
 internal sealed class EducationalDiagnosisSubmittedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<EducationalDiagnosisSubmitted>

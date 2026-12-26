@@ -178,8 +178,8 @@ internal sealed class SectionReads(
         HashSet<Guid> weakPoints = [.. results.WeakPoints];
         var itemIds = s.CurrentItems.ToDictionary(i => i.SkillItemId, i => i.Id);
         (IReadOnlyList<SectionChecklistResult> checklists, IReadOnlyList<SkillAreaResult> skillAreas) = PercentagesOf(s, results, actors);
-        IReadOnlyDictionary<Guid, EarlierResult> earlier = await EarlierAsync(found, student.BranchId, ct);
-        IReadOnlyList<RatingMeaning> meanings = (await ratingScale.GetAsync(ct)).Meanings;
+        (IReadOnlyDictionary<Guid, EarlierResult> earlier, IReadOnlyList<SignedRatingMeaning>? earlierMeanings) = await EarlierAsync(found, student.BranchId, ct);
+        IReadOnlyList<SignedRatingMeaning> meaningsNow = await ratingScale.NowAsync(ct);
         return new SectionDetails(
             s.Id, found.Diagnosis.Id, found.Diagnosis.State.ToString(), student, DisciplineOf(s), s.State.ToString(), Actor(actors, s.AssigneeId), s.AssignedAt,
             await IsToReassignAsync(found, ct),
@@ -191,7 +191,8 @@ internal sealed class SectionReads(
             s.Observations, s.Strengths, s.Needs, s.Note, s.IsNoteInternal,
             [.. s.CurrentTools.Select(t => new ToolResultItem(NameOf(t.Tool), t.AppliedOn, [.. t.Scores.Select(x => new ToolScoreItem(x.Name, x.Value))]))],
             [.. s.CurrentItems.Select(i => ToItem(i, age, weakPoints.Contains(i.SkillItemId), earlier.GetValueOrDefault(i.SkillItemId), actors))],
-            [.. meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))],
+            (s.RatingMeanings ?? meaningsNow).ToItems(),
+            itemIds.Keys.Any(earlier.ContainsKey) ? (earlierMeanings ?? meaningsNow).ToItems() : null,
             checklists, skillAreas, found.Diagnosis.WeakPointLine,
             [.. results.DefaultProposals.Select(p => new DefaultItemProposal(itemIds[p.SkillItemId], p.Decision.ToString(), p.Priority))],
             CanFill: found.CanFill,
@@ -250,16 +251,18 @@ internal sealed class SectionReads(
         i.Place?.ChecklistId, i.Place is { } place ? SectionNameOf(place) : null, isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors), earlier);
 
     /// <summary>What the items of a re-diagnosis came to in the same section of the diagnosis it started from. That one is
-    /// approved, so it is read and not copied: an item that is added later has its earlier result too.</summary>
-    private async Task<IReadOnlyDictionary<Guid, EarlierResult>> EarlierAsync(FoundSection found, Guid branchId, CancellationToken ct)
+    /// approved, so it is read and not copied: an item that is added later has its earlier result too. With the wording of the
+    /// ratings that section was signed with.</summary>
+    private async Task<(IReadOnlyDictionary<Guid, EarlierResult> Results, IReadOnlyList<SignedRatingMeaning>? Meanings)> EarlierAsync(
+        FoundSection found, Guid branchId, CancellationToken ct)
     {
         if (found.Diagnosis.PreviousDiagnosisId is not { } previousId
             || await db.Sections.Where(s => s.EducationalDiagnosisId == previousId && s.DisciplineId == found.Section.DisciplineId)
                 .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id,
-                    (s, d) => new { s.Id, s.SignedAt, Line = d.WeakPointLineOverride ?? EducationalDiagnosis.SchoolWideWeakPointLine, d.ApprovedAgeInMonths })
+                    (s, d) => new { s.Id, s.SignedAt, s.RatingMeanings, Line = d.WeakPointLineOverride ?? EducationalDiagnosis.SchoolWideWeakPointLine, d.ApprovedAgeInMonths })
                 .SingleOrDefaultAsync(ct) is not { } earlier)
         {
-            return new Dictionary<Guid, EarlierResult>();
+            return (new Dictionary<Guid, EarlierResult>(), null);
         }
 
         List<SectionSkillItem> items = await db.SectionItems.AsNoTracking()
@@ -267,8 +270,9 @@ internal sealed class SectionReads(
         HashSet<Guid> weakPoints =
             [.. SectionResults.Calculate([.. items.Select(i => i.ToSkillItem())], earlier.Line, earlier.ApprovedAgeInMonths!.Value).WeakPoints];
         DateOnly signedOn = await today.InBranchAsync(branchId, earlier.SignedAt!.Value, ct);
-        return items.ToDictionary(i => i.SkillItemId, i => new EarlierResult(
-            i.Type.ToString(), UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value, i.YesNo?.ToString(), weakPoints.Contains(i.SkillItemId), signedOn));
+        return (items.ToDictionary(i => i.SkillItemId, i => new EarlierResult(
+            i.Type.ToString(), UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value, i.YesNo?.ToString(), weakPoints.Contains(i.SkillItemId), signedOn)),
+            earlier.RatingMeanings);
     }
 
     /// <summary>Whether it is not signed and its assignee is no longer on the care team.</summary>

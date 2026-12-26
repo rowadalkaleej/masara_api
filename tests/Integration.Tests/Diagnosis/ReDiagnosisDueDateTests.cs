@@ -341,6 +341,29 @@ public sealed class ReDiagnosisDueDateTests(ApiFactory factory) : ReDiagnosisTes
     }
 
     [Fact]
+    public async Task ADueDateChangedAtTheMomentAReDiagnosisStarts_IsNotLost()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(30)));
+
+        HttpResponseMessage late = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            update diagnosis.re_diagnosis_due_dates set "DueOn" = '2030-01-01' where "StudentId" = @student
+            """, [("student", w.Student)], () => TryStartAgainAsync(w.Huda, w.Student));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, Task.FromResult(late));
+        JsonElement kept = await ReDiagnosisOfAsync(w.Huda, w.Student);
+        Assert.Equal((true, "2030-01-01"), (Is(kept, "canStart"), Text(kept, "dueOn")));
+
+        // It is the changed date that the next start clears and its cancelling brings back.
+        Guid started = Id(await StartAgainAsync(w.Huda, w.Student));
+        AssertNoDate(await ReDiagnosisOfAsync(w.Huda, w.Student), canStart: false);
+        await ReadAsync(TryCancelAsync(w.Huda, started));
+        Assert.Equal("2030-01-01", Text(await ReDiagnosisOfAsync(w.Huda, w.Student), "dueOn"));
+    }
+
+    [Fact]
     public async Task ADueDateSetAtTheMomentOfTheCancelling_IsNotLost()
     {
         using SectionWorld w = await SectionWorldAsync();

@@ -61,6 +61,19 @@ public abstract class ApprovalTestBase(ApiFactory factory) : SectionTestBase(fac
         await ReadAsync(TryApproveAsync(supervisor, diagnosis, Approval(category, [], outcome)));
     }
 
+    /// <summary>Layla gives the ratings 4 to 6, "Partial help" from the first start, another meaning in the catalog.</summary>
+    internal static async Task RewordAsync(SectionWorld w, string nameEn)
+    {
+        JsonElement meaning = From4(await GetAsync(w.Layla, $"{Catalog}/rating-scale"), "meanings");
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Catalog}/rating-meanings/{Id(meaning)}", new { nameAr = $"عبارة {nameEn}", nameEn }, HttpStatusCode.OK);
+    }
+
+    /// <summary>What the ratings 4 to 6 mean there.</summary>
+    protected static string? WordingOf(JsonElement read, string property = "ratingMeanings") => Text(From4(read, property), "nameEn");
+
+    private static JsonElement From4(JsonElement read, string property) =>
+        read.GetProperty(property).EnumerateArray().Single(m => m.GetProperty("from").GetInt32() == 4);
+
     /// <summary>The version a reader sees; one who cannot read it sends one that does not matter.</summary>
     private static async Task<uint> VersionOfAsync(Guid diagnosis, HttpClient client)
     {

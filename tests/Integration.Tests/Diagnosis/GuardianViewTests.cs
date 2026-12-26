@@ -558,6 +558,121 @@ public sealed class GuardianViewTests(ApiFactory factory) : GuardianViewTestBase
     }
 
     [Fact]
+    public async Task ASignedSection_KeepsTheWordingOfTheRatingsItWasSignedWith_ForStaffAndGuardian_UntilItIsReturned()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Submitted s = await SubmitAsync(w);
+        string signedWith = await MeaningsAsync(w.Huda);
+        Assert.Equal("Partial help", WordingOf(await GetAsync(w.Huda, SectionUrl(s.Section))));
+
+        await RewordAsync(w, "Some help");
+        foreach (HttpClient reader in new[] { w.Huda, w.Mohamed })
+        {
+            Assert.Equal(signedWith, await MeaningsAsync(reader));
+        }
+
+        // A returned one reads what the catalog says now, and the next signature keeps that.
+        Assert.Equal("Some help", WordingOf(await ReadAsync(TryReturnAsync(w.Huda, s.Section))));
+        await RewordAsync(w, "A little help");
+        Assert.Equal("A little help", WordingOf(await GetAsync(w.Mohamed, SectionUrl(s.Section))));
+        await ReadAsync(TrySignWithAsync(w.Mohamed, s.Section, [Propose(s.Eye, "Monitor", 2), Propose(s.Words, "NoAction", 3), Propose(s.Name, "AddToIep", 1)]));
+        await RewordAsync(w, "Help at times");
+        await ApproveAsync(s);
+        await RewordAsync(w, "Rarely help");
+
+        JsonElement staff = await GetAsync(w.Huda, SectionUrl(s.Section));
+        Assert.Equal("A little help", WordingOf(staff));
+        JsonElement seen = Assert.Single(ListOf(await GetAsync(guardian, MyDiagnosis(w.Student, w.Diagnosis)), "sections"));
+        Assert.Equal(staff.GetProperty("ratingMeanings").GetRawText(), seen.GetProperty("ratingMeanings").GetRawText());
+
+        // The audit log says who signed it, not with which wording.
+        JsonElement[] entries = await AuditAsync(w.Ahmed, "DiagnosisSection", s.Section);
+        Assert.Contains(entries, e => Text(e, "userEmail") == ApiFactory.Mohamed);
+        Assert.All(entries, e => AssertWithout(e, "Partial help", "A little help", "ratingMeanings"));
+
+        async Task<string> MeaningsAsync(HttpClient reader) => (await GetAsync(reader, SectionUrl(s.Section))).GetProperty("ratingMeanings").GetRawText();
+    }
+
+    [Fact]
+    public async Task ASectionSignedBeforeTheWordingWasKept_ReadsTheOneOfNow_ForStaffAndGuardian()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Submitted s = await SubmitAsync(w);
+        await ApproveAsync(s);
+        await Factory.ExecuteAsync("""update diagnosis.sections set "RatingMeanings" = null where "Id" = @section""", ("section", s.Section));
+
+        await RewordAsync(w, "Some help");
+
+        Assert.Equal("Some help", WordingOf(await GetAsync(w.Huda, SectionUrl(s.Section))));
+        Assert.Equal("Some help", WordingOf(Assert.Single(ListOf(await GetAsync(guardian, MyDiagnosis(w.Student, w.Diagnosis)), "sections"))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASectionHiddenInTheLastApprovedDiagnosis_IsHiddenInTheReDiagnosisFromTheStart_UntilASupervisorShowsIt(bool byReferral)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        await ReadAsync(TrySignAsync(w.Huda, Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology))));
+        Submitted s = await SubmitAsync(w);
+        await ApproveAsync(s);
+        Assert.False(await HasHiddenSectionsAsync(w));
+        await HideAsync(w.Huda, OfSection, s.Section);
+        Assert.True(await HasHiddenSectionsAsync(w));
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        Guid started = byReferral ? await StartAsync(w.Layla, w.Student) : await StartAgainAsync(w.Layla, w.Student);
+
+        JsonElement[] sections = SectionsOf(await GetAsync(w.Huda, DiagnosisUrl(started)));
+        Assert.Equal([("PSYCH", false), ("SPEECH", true)], sections.Select(x => (Text(x.GetProperty("discipline"), "code"), Is(x, "isHiddenFromGuardian"))));
+        Guid speech = Id(sections[1]);
+        Assert.True(Is(await GetAsync(w.Huda, SectionUrl(speech)), "isHiddenFromGuardian"));
+
+        // The one who started it hid it, and nobody is told.
+        JsonElement entry = Assert.Single(await AuditAsync(w.Ahmed, "HiddenPart"), e => Text(e.GetProperty("newValues"), "SectionId") == speech.ToString());
+        Assert.Equal(("Create", "layla@masara.test"), (Text(entry, "action"), Text(entry, "userEmail")));
+        await DrainOutboxAsync();
+        Assert.Empty(await ToldAsync(guardian, PartShownKey));
+        Assert.Empty(Sent());
+
+        await ApproveAgainAsync(w.Huda, started, w.World.Catalog.Developmental);
+        Assert.Equal(["PSYCH"], await SeenAsync(started));
+        await HideAsync(w.Huda, OfSection, speech, isHidden: false);
+        Assert.Equal(["PSYCH", "SPEECH"], await SeenAsync(started));
+        Assert.Equal(["PSYCH"], await SeenAsync(w.Diagnosis));
+
+        async Task<string[]> SeenAsync(Guid diagnosis) =>
+            [.. ListOf(await GetAsync(guardian, MyDiagnosis(w.Student, diagnosis)), "sections").Select(x => Text(x.GetProperty("discipline"), "code")!)];
+    }
+
+    [Fact]
+    public async Task ADiagnosisThatWasHiddenAsAWhole_AndASectionThatWasShownAgain_HideNothingInTheReDiagnosis()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Submitted s = await SubmitAsync(w);
+        await ApproveAsync(s);
+        await HideAsync(w.Huda, OfSection, s.Section);
+        await HideAsync(w.Huda, OfSection, s.Section, isHidden: false);
+        await HideAsync(w.Huda, OfDiagnosis, w.Diagnosis);
+        Assert.False(await HasHiddenSectionsAsync(w));
+
+        JsonElement started = await GetAsync(w.Huda, DiagnosisUrl(await StartAgainAsync(w.Huda, w.Student)));
+
+        Assert.False(Is(started, "isHiddenFromGuardian"));
+        Assert.False(Is(Assert.Single(SectionsOf(started)), "isHiddenFromGuardian"));
+    }
+
+    private static async Task<bool> HasHiddenSectionsAsync(SectionWorld w) =>
+        Is(await GetAsync(w.Huda, $"{Diagnosis}/students/{w.Student}/re-diagnosis-options"), "hasHiddenSections");
+
+    private static async Task<Guid> StartAgainAsync(HttpClient supervisor, Guid student) =>
+        Id(await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/students/{student}/re-diagnoses", new { useNewVersionOf = Array.Empty<Guid>() }, HttpStatusCode.Created));
+
+    [Fact]
     public async Task WhoeverApprovesOrShows_IsNotToldOfItThemselves_AlsoAsTheChildsGuardian()
     {
         MoveTo(1, 10);

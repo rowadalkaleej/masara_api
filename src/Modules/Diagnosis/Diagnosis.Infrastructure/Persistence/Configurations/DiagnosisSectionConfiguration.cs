@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Definitions;
 using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.Sections;
@@ -26,6 +27,12 @@ internal sealed class DiagnosisSectionConfiguration : IEntityTypeConfiguration<D
         b.Property(s => s.Needs).HasMaxLength(DiagnosisSection.TextMaxLength);
         b.Property(s => s.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
         b.Property(s => s.ReturnReason).HasMaxLength(DiagnosisSection.ReasonMaxLength);
+        b.Property(s => s.RatingMeanings).HasColumnType("jsonb").HasConversion(
+            meanings => JsonSerializer.Serialize(meanings, JsonSerializerOptions.Web),
+            json => JsonSerializer.Deserialize<SignedRatingMeaning[]>(json, JsonSerializerOptions.Web),
+            new ValueComparer<IReadOnlyList<SignedRatingMeaning>?>(
+                (x, other) => x == null ? other == null : other != null && x.SequenceEqual(other),
+                meanings => meanings == null ? 0 : meanings.Aggregate(0, HashCode.Combine), meanings => meanings)).IsNotAudited();
         b.Property(s => s.Version).IsRowVersion();
         b.Ignore(s => s.CurrentItems);
         b.Ignore(s => s.CurrentTools);

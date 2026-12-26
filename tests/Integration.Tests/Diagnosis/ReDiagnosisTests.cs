@@ -317,6 +317,39 @@ public sealed class ReDiagnosisTests(ApiFactory factory) : ReDiagnosisTestBase(f
     }
 
     [Fact]
+    public async Task TheEarlierResults_ComeWithTheWordingOfTheRatingsOfThen_BesideThatOfTheSectionItself()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid psychology = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology));
+        await ReadAsync(TrySignAsync(w.Huda, psychology));
+        Submitted s = await SubmitAsync(w);
+        await ApproveAsync(s);
+        JsonElement first = await GetAsync(w.Huda, SectionUrl(s.Section));
+        Assert.True(IsNull(first, "earlierRatingMeanings"));
+
+        await RewordAsync(w, "Some help");
+        JsonElement started = await StartAgainAsync(w.Huda, w.Student);
+
+        JsonElement speech = await SectionOfAsync(w.Huda, started, w.Entries.Speech);
+        Assert.Equal(("Some help", "Partial help"), (WordingOf(speech), WordingOf(speech, "earlierRatingMeanings")));
+        Assert.Equal(first.GetProperty("ratingMeanings").GetRawText(), speech.GetProperty("earlierRatingMeanings").GetRawText());
+
+        // Nothing was answered in Psychology.
+        Assert.True(IsNull(await SectionOfAsync(w.Huda, started, w.Entries.Psychology), "earlierRatingMeanings"));
+
+        // Signed, each keeps its own.
+        await ReadAsync(TrySignAsync(w.Huda, Id(speech)));
+        await RewordAsync(w, "A little help");
+        speech = await GetAsync(w.Huda, SectionUrl(Id(speech)));
+        Assert.Equal(("Some help", "Partial help"), (WordingOf(speech), WordingOf(speech, "earlierRatingMeanings")));
+
+        // The earlier one was signed before the wording was kept.
+        await Factory.ExecuteAsync("""update diagnosis.sections set "RatingMeanings" = null where "Id" = @section""", ("section", s.Section));
+        speech = await GetAsync(w.Huda, SectionUrl(Id(speech)));
+        Assert.Equal(("Some help", "A little help"), (WordingOf(speech), WordingOf(speech, "earlierRatingMeanings")));
+    }
+
+    [Fact]
     public async Task OnlyASupervisorOfTheStudent_StartsAReDiagnosis_AndTheHeadSupervisorInAnyBranch()
     {
         using SectionWorld w = await SectionWorldAsync();

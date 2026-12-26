@@ -13,6 +13,9 @@ internal enum SectionState
     Signed,
 }
 
+/// <summary>What the ratings <see cref="From"/> to <see cref="To"/> meant when a section was signed.</summary>
+internal sealed record SignedRatingMeaning(int From, int To, string NameAr, string NameEn);
+
 /// <summary>What is written in a section, besides its items and tools.</summary>
 internal sealed record SectionTexts(string? Observations, string? Strengths, string? Needs, string? Note, bool IsNoteInternal);
 
@@ -74,6 +77,10 @@ internal sealed class DiagnosisSection : IAuditable
     /// <summary>Who signed it under their own account; null while it is not signed.</summary>
     public Guid? SignedBy { get; private set; }
     public DateTimeOffset? SignedAt { get; private set; }
+
+    /// <summary>The wording of the rating scale it was signed with. Null while it is not signed, and on one that was signed before
+    /// this was kept: then the catalog says what the ratings mean.</summary>
+    public IReadOnlyList<SignedRatingMeaning>? RatingMeanings { get; private set; }
     public uint Version { get; private set; }
 
     /// <summary>The removed ones too, when they are loaded.</summary>
@@ -306,7 +313,8 @@ internal sealed class DiagnosisSection : IAuditable
     }
 
     /// <param name="proposed">Checked with <see cref="CheckProposals"/>.</param>
-    public Result Sign(IReadOnlyList<DecidedItem> proposed, Guid by, DateTimeOffset now)
+    /// <param name="ratingMeanings">Those of the catalog now.</param>
+    public Result Sign(IReadOnlyList<DecidedItem> proposed, IReadOnlyList<SignedRatingMeaning> ratingMeanings, Guid by, DateTimeOffset now)
     {
         if (State == SectionState.Signed)
         {
@@ -321,6 +329,7 @@ internal sealed class DiagnosisSection : IAuditable
         State = SectionState.Signed;
         SignedBy = by;
         SignedAt = now;
+        RatingMeanings = ratingMeanings;
         return Result.Success();
     }
 
@@ -334,6 +343,7 @@ internal sealed class DiagnosisSection : IAuditable
         State = SectionState.Returned;
         SignedBy = null;
         SignedAt = null;
+        RatingMeanings = null;
         ReturnReason = reason.Trim();
         ReturnedBy = by;
         ReturnedAt = now;

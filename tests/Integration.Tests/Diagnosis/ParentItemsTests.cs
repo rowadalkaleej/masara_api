@@ -96,6 +96,20 @@ public sealed class ParentItemsTests(ApiFactory factory) : GuardianViewTestBase(
     }
 
     [Fact]
+    public async Task TheQuestions_ComeWithTheWordingOfTheRatingsOfNow_AlsoOfASignedSection()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Submitted s = await SubmitAsync(w);
+        await ReadAsync(TryChooseAsync(w.Huda, w.Diagnosis, [s.Eye]));
+
+        await RewordAsync(w, "Some help");
+
+        Assert.Equal("Some help", WordingOf(Assert.Single(await ListAsync(guardian, AskedUrl(w.Student)))));
+        Assert.Equal("Partial help", WordingOf(await GetAsync(w.Huda, SectionUrl(s.Section))));
+    }
+
+    [Fact]
     public async Task TheGuardians_ShareOneSetOfAnswers_AndEachAnswerKeepsWhoGaveIt()
     {
         using SectionWorld w = await SectionWorldAsync();

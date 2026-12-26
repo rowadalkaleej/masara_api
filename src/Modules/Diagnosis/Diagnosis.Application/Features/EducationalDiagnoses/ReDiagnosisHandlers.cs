@@ -8,6 +8,7 @@ using Diagnosis.Contracts.EducationalDiagnoses;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
 using Diagnosis.Domain.EducationalDiagnoses;
+using Diagnosis.Domain.GuardianView;
 using Diagnosis.Domain.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using FluentValidation;
@@ -79,7 +80,8 @@ internal sealed class GetReDiagnosisOptionsHandler(DiagnosisDbContext db, ReDiag
                     .Select(c => new ReDiagnosisChecklist(
                         c.ChecklistId, new ChecklistName(c.NameAr, c.NameEn), c.VersionNumber, newer.GetValueOrDefault(c.ChecklistId)?.VersionNumber)),
             ],
-            await reads.OpenIdAsync(query.StudentId, ct));
+            await reads.OpenIdAsync(query.StudentId, ct),
+            (await db.HiddenAsync([.. sections.Select(s => s.Id)], ct)).Count > 0);
     }
 }
 
@@ -178,7 +180,8 @@ internal sealed class StartReDiagnosisHandler(
 }
 
 /// <summary>Starts a new diagnosis with the sections of the last approved one, which stays as it is. From here on it is filled,
-/// signed and approved like a first diagnosis. The same for a Supervisor who decides so and for an accepted referral.</summary>
+/// signed and approved like a first diagnosis. A section that is hidden from the guardian there is hidden here too, and nobody is
+/// told. The same for a Supervisor who decides so and for an accepted referral.</summary>
 internal sealed class ReDiagnosisWrites(
     DiagnosisDbContext db, ChecklistOfferReads checklists, OfferReads offer, SectionAssignmentWrites assignment, DiagnosisAccess access, TimeProvider clock)
 {
@@ -205,6 +208,9 @@ internal sealed class ReDiagnosisWrites(
             .. sections.Index().Select(s => (s.Item.CopyTo(diagnosis.Id, newVersions, access.UserId, now.AddMicroseconds(s.Index)), s.Item.AssigneeId)),
         ];
         db.Sections.AddRange(copies.Select(c => c.Copy));
+        IReadOnlySet<Guid> hidden = await db.HiddenAsync([.. sections.Select(s => s.Id)], ct);
+        db.HiddenParts.AddRange(
+            sections.Zip(copies).Where(s => hidden.Contains(s.First.Id)).Select(s => HiddenPart.Section(s.Second.Copy.Id, access.UserId, now)));
         await assignment.GiveAgainAsync(copies, last.StudentId, ct);
         if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.StudentId == last.StudentId && d.DueOn != null, ct) is { } due)
         {

@@ -93,12 +93,11 @@ internal sealed class GetGuardianDiagnosisHandler(
         }
 
         List<DiagnosisSection> sections = await SectionReads.OfDiagnoses(db.ShownSections().AsNoTracking(), [diagnosis.Id]).ToListAsync(ct);
-        SectionRatingMeaning[] meanings =
-            [.. (await ratingScale.GetAsync(ct)).Meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))];
+        IReadOnlyList<SignedRatingMeaning> meaningsNow = await ratingScale.NowAsync(ct);
         return new GuardianDiagnosis(
             diagnosis.Id, diagnosis.Purpose.ToString(), diagnosis.StartedAt, diagnosis.ApprovedAt!.Value, SectionReads.NameOf(diagnosis.Category!),
             diagnosis.Degree, diagnosis.Recommendations, diagnosis.Outcome!,
-            [.. sections.Select(s => ToSection(s, s.Results(diagnosis.WeakPointLine, diagnosis.ApprovedAgeInMonths!.Value), meanings))]);
+            [.. sections.Select(s => ToSection(s, s.Results(diagnosis.WeakPointLine, diagnosis.ApprovedAgeInMonths!.Value), (s.RatingMeanings ?? meaningsNow).ToItems()))]);
     }
 
     private static GuardianSection ToSection(DiagnosisSection s, SectionResults results, IReadOnlyList<SectionRatingMeaning> meanings)

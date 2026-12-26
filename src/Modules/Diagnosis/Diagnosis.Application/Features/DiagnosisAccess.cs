@@ -83,6 +83,14 @@ internal sealed class DiagnosisAccess(
             : (await ReadersAsync([student], ct)).Count > 0 ? StudentAccess.Read
             : StudentAccess.None;
 
+    /// <summary>Whether someone other than the caller reads the student's diagnosis now, by the same rule.</summary>
+    public async Task<bool> ReadsAsync(Guid userId, StudentSummary student, CancellationToken ct) =>
+        await supervision.CanActAsSupervisorAsync(userId, student.Id, ct)
+            || (await OnCareTeamsAsync([(student.Id, userId)], [student], ct)).Count > 0
+            || (await users.GetManagersAndCoordinatorsOfBranchAsync(student.BranchId, ct)).Contains(userId)
+                && (await users.FilterBranchHoldersAsync(student.BranchId, [StudentsPermissions.StudentsView], [userId], ct)).Count > 0
+            || (await users.GetOrganizationAdministratorsAsync(ct)).Contains(userId);
+
     /// <summary>For what only a Supervisor of the student does: why the caller is refused, null when they are not.</summary>
     /// <param name="notFound">For someone who does not read the student's diagnosis.</param>
     /// <param name="supervisorOnly">For the other readers.</param>

@@ -13,6 +13,8 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
     private const string ReturnedKey = "diagnosis.section_sent_back";
     private const string SubmittedKey = "diagnosis.educational_diagnosis_submitted";
     private const string LeftKey = "diagnosis.sections_to_reassign";
+    private const string SignedAgainKey = "diagnosis.section_signed_again";
+    private const string OrganizationAdministrator = "company_admin";
 
     [Fact]
     public async Task MySections_AreTheUnsignedOnesGivenToMe_TheReturnedFirstAndThenTheOldest()
@@ -261,6 +263,106 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         await DrainOutboxAsync();
         Assert.Equal((2, 1), ((await ToldAsync(w.Huda, ReturnedKey)).Length, (await ToldAsync(reem, ReturnedKey)).Length));
         await AssertInTheAppOnlyAsync();
+    }
+
+    [Fact]
+    public async Task TheOneWhoReturnedASection_IsToldWhenItIsSignedAgain_OncePerReturn_AndNotOfTheirOwnSignature()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
+        await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology);
+        await ReadAsync(TrySignAsync(w.Mohamed, speech));
+        await AssertToldAsync(huda: 0, byReem: 0);
+
+        await ReadAsync(TryReturnAsync(w.Huda, speech));
+        await AssertToldAsync(huda: 0, byReem: 0);
+        await ReadAsync(TrySignAsync(w.Mohamed, speech));
+        await AssertToldAsync(huda: 1, byReem: 0);
+
+        JsonElement told = Assert.Single(await ToldAsync(w.Huda, SignedAgainKey));
+        Assert.Equal(($"/diagnosis/sections/{speech}", w.Student), (Text(told, "link"), told.GetProperty("studentId").GetGuid()));
+        Assert.Equal("وُقّع من جديد القسم الذي أعدتموه من التشخيص التربوي للطالب سالم خالد محمد التجريبي.", Text(told, "bodyAr"));
+        Assert.Equal("The section you returned in the educational diagnosis of Salem Khaled Mohammed Test is signed again.", Text(told, "bodyEn"));
+        AssertNamesTheStudentOnly(told);
+
+        // Only the one who returned it last, and not of a signature of their own.
+        await ReadAsync(TryReturnAsync(reem, speech));
+        await ReadAsync(TrySignAsync(w.Mohamed, speech));
+        await AssertToldAsync(huda: 1, byReem: 1);
+        await ReadAsync(TryReturnAsync(w.Huda, speech));
+        await ReadAsync(TrySignAsync(w.Huda, speech));
+        await AssertToldAsync(huda: 1, byReem: 1);
+
+        Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from notifications.templates where \"Key\" = @key", ("key", SignedAgainKey)));
+        Assert.Equal(2, await Factory.ScalarAsync<long>(
+            "select count(*) from notifications.deliveries d join notifications.notifications n on n.\"Id\" = d.\"NotificationId\" where n.\"TemplateKey\" = @key",
+            ("key", SignedAgainKey)));
+
+        async Task AssertToldAsync(int huda, int byReem)
+        {
+            await DrainOutboxAsync();
+            Assert.Equal((huda, byReem, 0, 0), ((await ToldAsync(w.Huda, SignedAgainKey)).Length, (await ToldAsync(reem, SignedAgainKey)).Length,
+                (await ToldAsync(w.Mohamed, SignedAgainKey)).Length, (await ToldAsync(w.Layla, SignedAgainKey)).Length));
+        }
+    }
+
+    [Fact]
+    public async Task WhenSigningAgainSubmitsTheDiagnosis_ASupervisorOfTheBranchIsToldOnlyThat_AndTheHeadSupervisorOfTheSection()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
+        await ReadAsync(TrySignAsync(w.Mohamed, speech));
+
+        await ReadAsync(TryReturnAsync(w.Huda, speech));
+        await ReadAsync(TrySignAsync(w.Mohamed, speech));
+        await AssertToldAsync(submitted: 2, signedAgain: 0, w.Huda);
+
+        // She is not told of a submitted diagnosis.
+        await ReadAsync(TryReturnAsync(w.Layla, speech));
+        await ReadAsync(TrySignAsync(w.Mohamed, speech));
+        await AssertToldAsync(submitted: 3, signedAgain: 0, w.Huda);
+        await AssertToldAsync(submitted: 0, signedAgain: 1, w.Layla);
+
+        async Task AssertToldAsync(int submitted, int signedAgain, HttpClient client)
+        {
+            await DrainOutboxAsync();
+            Assert.Equal((submitted, signedAgain), ((await ToldAsync(client, SubmittedKey)).Length, (await ToldAsync(client, SignedAgainKey)).Length));
+        }
+    }
+
+    /// <summary>Reem returned it as a Supervisor in Riyadh, and the student is in Jeddah now.</summary>
+    [Theory]
+    [InlineData(null, 0)]
+    [InlineData(BranchManager, 1)]
+    [InlineData(AcademicCoordinator, 1)]
+    [InlineData(Teacher, 1)]
+    [InlineData(OrganizationAdministrator, 1)]
+    public async Task TheOneWhoReturnedASection_IsToldThatItIsSignedAgain_OnlyWhileTheyReadIt(string? roleInJeddah, int times)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        Guid reemId = await Factory.UserIdAsync("reem@masara.test");
+        Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech));
+        await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology);
+        await ReadAsync(TrySignAsync(w.Huda, speech));
+        await ReadAsync(TryReturnAsync(reem, speech));
+        await MoveToJeddahAsync(w.Ahmed, w.Student);
+        if (roleInJeddah is not null)
+        {
+            Guid? branch = roleInJeddah == OrganizationAdministrator ? null : Jeddah;
+            Assert.Equal(HttpStatusCode.Created, (await AssignAsync(w.Ahmed, reemId, await Factory.RoleIdAsync(roleInJeddah), branch)).StatusCode);
+        }
+
+        if (roleInJeddah == Teacher)
+        {
+            await AddMemberAsync(w.Omar, w.Student, reemId);
+        }
+
+        await ReadAsync(TrySignAsync(w.Omar, speech));
+        await DrainOutboxAsync();
+
+        Assert.Equal(times, (await ToldAsync(reem, SignedAgainKey)).Length);
     }
 
     [Fact]

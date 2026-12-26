@@ -17,7 +17,7 @@ public sealed class SectionStateTests
     {
         DiagnosisSection section = Section();
         Assert.All(Changes(section), change => Assert.True(change().IsSuccess));
-        Assert.True(section.Sign([], Huda, Now).IsSuccess);
+        Assert.True(section.Sign([], [], Huda, Now).IsSuccess);
         (int items, int tools, int checklists) = (section.Items.Count, section.Tools.Count, section.Checklists.Count);
 
         Assert.All(Changes(section), change => Assert.Equal(DiagnosisErrors.SectionSigned, change().Error));
@@ -33,13 +33,13 @@ public sealed class SectionStateTests
         Assert.Equal(DiagnosisErrors.SectionNotSigned, section.Return("سبب", Huda, Now).Error);
         Assert.Equal((SectionState.Open, null), (section.State, section.ReturnReason));
 
-        section.Sign([], Huda, Now);
+        section.Sign([], [], Huda, Now);
         Assert.True(section.Return(" أكمل الملاحظات. ", Huda, Now).IsSuccess);
         Assert.Equal((SectionState.Returned, "أكمل الملاحظات.", null), (section.State, section.ReturnReason, section.SignedBy));
         Assert.Equal(DiagnosisErrors.SectionNotSigned, section.Return("سبب", Huda, Now).Error);
 
         Assert.All(Changes(section), change => Assert.True(change().IsSuccess));
-        Assert.True(section.Sign([], Huda, Now).IsSuccess);
+        Assert.True(section.Sign([], [], Huda, Now).IsSuccess);
     }
 
     /// <summary>Every change but the signature, each with something new.</summary>

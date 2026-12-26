@@ -12,9 +12,11 @@ public sealed record ReDiagnosisPlan(bool CanStart, DateOnly? DueOn, DiagnosisAc
 public sealed record SetReDiagnosisDueDateCommand(Guid StudentId, DateOnly? DueOn, uint? ExpectedVersion) : ICommand<ReDiagnosisPlan>;
 
 /// <summary>What a Supervisor chooses from before they start a re-diagnosis. <see cref="FromDiagnosisId"/>: the last approved
-/// diagnosis. <see cref="OpenDiagnosisId"/>: the one that is In progress or Submitted, while which none is started.</summary>
+/// diagnosis. <see cref="OpenDiagnosisId"/>: the one that is In progress or Submitted, while which none is started.
+/// <see cref="HasHiddenSections"/>: a section of the last approved one is hidden from the guardian, and stays hidden in the new
+/// one.</summary>
 public sealed record ReDiagnosisOptions(
-    Guid FromDiagnosisId, DateTimeOffset ApprovedAt, IReadOnlyList<ReDiagnosisChecklist> Checklists, Guid? OpenDiagnosisId);
+    Guid FromDiagnosisId, DateTimeOffset ApprovedAt, IReadOnlyList<ReDiagnosisChecklist> Checklists, Guid? OpenDiagnosisId, bool HasHiddenSections);
 
 /// <summary>A checklist of that diagnosis, with the name it had there. <see cref="NewerVersion"/>: the one the catalog has now,
 /// null when that is the used one.</summary>

@@ -85,7 +85,7 @@ public sealed class ApprovalReviewTests
             Assert.True(item.Answer(rating, null, null, null, false).IsSuccess);
         }
 
-        Assert.True(section.Sign([.. proposed.Select(p => new DecidedItem(IdOf(section, p.Name), DecisionKind.AddToIep, p.Priority, null, false))], Huda, Now).IsSuccess);
+        Assert.True(section.Sign([.. proposed.Select(p => new DecidedItem(IdOf(section, p.Name), DecisionKind.AddToIep, p.Priority, null, false))], [], Huda, Now).IsSuccess);
         return section;
     }
 

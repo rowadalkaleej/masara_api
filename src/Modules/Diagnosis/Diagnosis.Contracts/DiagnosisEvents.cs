@@ -38,6 +38,14 @@ public sealed record SectionAssigned(Guid EventId, DateTimeOffset OccurredAtUtc,
 /// its assignee, never the one who sent it back. The reason is asked of <see cref="Sections.ISectionReturnReasons"/>.</summary>
 public sealed record SectionReturned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid ToldTo) : IIntegrationEvent;
 
+/// <summary>A returned section was signed again, by someone other than the one who returned it, and that one still reads it.
+/// Raised once for each return.</summary>
+/// <param name="ToldTo">The one who returned it.</param>
+/// <param name="SubmittedDiagnosisId">The diagnosis, when this signature was the last one and submitted it
+/// (<see cref="EducationalDiagnosisSubmitted"/>); otherwise null.</param>
+public sealed record SectionSignedAgain(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid ToldTo, Guid? SubmittedDiagnosisId) : IIntegrationEvent;
+
 /// <summary>Every section is signed. <see cref="By"/> signed the last one.</summary>
 public sealed record EducationalDiagnosisSubmitted(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, Guid By) : IIntegrationEvent;

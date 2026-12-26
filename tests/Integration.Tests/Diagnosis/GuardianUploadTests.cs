@@ -526,6 +526,49 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
     }
 
     [Fact]
+    public async Task FiveReportsAcceptedOnOneDay_AreFiveMessagesInTheApp_AndOneLinkOutsideIt_WhichTheStartOfADiagnosisSharesToo()
+    {
+        const string startedKey = "diagnosis.educational_diagnosis_started";
+        MoveTo(1, 10);
+        using DiagnosisWorld w = await WorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        for (int i = 0; i < 6; i++)
+        {
+            await UploadedAsync(guardian, w.Student, Report);
+        }
+
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        foreach (JsonElement waiting in (await WaitingAsync(w.Huda, w.Student)).Take(5))
+        {
+            await AcceptOneAsync(w.Huda, waiting);
+        }
+
+        Assert.Equal(5, (await ToldAsync(guardian, AcceptedKey)).Length);
+        Assert.Single(Factory.Console.Lines);
+
+        // 01:00 of the next day in Riyadh, when it is still the same day in UTC: one link again, whichever message comes first.
+        MoveTo(1, 1);
+        using HttpClient huda = await Factory.SignInAsync("huda@masara.test", NewPassword, Riyadh);
+        Guid diagnosis = await StartAsync(huda, w.Student);
+        await SendAsync(huda, HttpMethod.Put, $"{DiagnosisUrl(diagnosis)}/tell-guardian", new { tellGuardian = true }, HttpStatusCode.OK);
+        await DrainOutboxAsync();
+        Assert.Equal(2, Factory.Console.Lines.Count);
+        await AcceptOneAsync(huda, Assert.Single(await WaitingAsync(huda, w.Student)));
+        Assert.Equal(2, Factory.Console.Lines.Count);
+
+        using HttpClient later = await GuardianAsync(SalemsPhone);
+        Assert.Equal((6, 1), ((await ToldAsync(later, AcceptedKey)).Length, (await ToldAsync(later, startedKey)).Length));
+
+        async Task AcceptOneAsync(HttpClient supervisor, JsonElement waiting)
+        {
+            await AcceptedAsync(supervisor, waiting, new { kind = "Report", newMedicalDiagnosis = new { diagnosisId = w.Catalog.Autism } });
+            await DrainOutboxAsync();
+        }
+    }
+
+    [Fact]
     public async Task AGuardianWhoNoLongerHasAccessToTheChild_IsNotToldOfTheAcceptance()
     {
         using DiagnosisWorld w = await WorldAsync();

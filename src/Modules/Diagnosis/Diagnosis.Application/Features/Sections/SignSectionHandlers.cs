@@ -1,6 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Validation;
+using Catalog.Contracts.Rating;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
@@ -25,9 +26,10 @@ internal sealed class SignSectionValidator : AbstractValidator<SignSectionComman
 }
 
 /// <summary>Signs under the caller's own name, with the decisions they propose. Items without an answer do not stop it, a weak
-/// point without a decision does. The last signature submits the diagnosis.</summary>
+/// point without a decision does. The last signature submits the diagnosis. Whoever returned the section is told, while they read
+/// it.</summary>
 internal sealed class SignSectionHandler(
-    DiagnosisDbContext db, SectionReads sections, StudentAgeReads ages, DiagnosisAccess access, TimeProvider clock)
+    DiagnosisDbContext db, SectionReads sections, StudentAgeReads ages, DiagnosisAccess access, IRatingScaleDirectory ratingScale, TimeProvider clock)
     : ICommandHandler<SignSectionCommand, SectionDetails>
 {
     public async Task<Result<SectionDetails>> HandleAsync(SignSectionCommand command, CancellationToken ct = default)
@@ -50,7 +52,8 @@ internal sealed class SignSectionHandler(
 
         // Saved first, because an item has one current proposal at a time.
         await db.SaveChangesAsync(ct);
-        Result signed = section.Sign(proposed, access.UserId, now);
+        Guid? returnedBy = section.State == SectionState.Returned ? section.ReturnedBy : null;
+        Result signed = section.Sign(proposed, await ratingScale.NowAsync(ct), access.UserId, now);
         if (signed.IsFailure)
         {
             return signed.Error;
@@ -67,6 +70,12 @@ internal sealed class SignSectionHandler(
         if (submitted.Value)
         {
             db.Outbox().Enqueue(new EducationalDiagnosisSubmitted(Guid.CreateVersion7(), now, diagnosis.Id, diagnosis.StudentId, access.UserId));
+        }
+
+        if (returnedBy is { } toTell && toTell != access.UserId && await access.ReadsAsync(toTell, found.Value.Rights.Student, ct))
+        {
+            db.Outbox().Enqueue(new SectionSignedAgain(
+                Guid.CreateVersion7(), now, section.Id, diagnosis.StudentId, toTell, submitted.Value ? diagnosis.Id : null));
         }
 
         await db.SaveChangesAsync(ct);
