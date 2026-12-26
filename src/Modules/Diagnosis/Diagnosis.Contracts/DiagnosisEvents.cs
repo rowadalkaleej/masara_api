@@ -2,8 +2,8 @@ using BuildingBlocks.Events;
 
 namespace Diagnosis.Contracts;
 
-// Outbox events of the Diagnosis module; the Notifications module turns them into messages. They carry ids only: the
-// report, the reason and every other text stay in this module.
+// Outbox events of the Diagnosis module; the Notifications module turns them into messages, except CareTeamMemberLeft, which
+// is for the Conversations module. They carry ids only: the report, the reason and every other text stay in this module.
 
 /// <summary>A referral was sent and waits for a Supervisor.</summary>
 public sealed record ReferralSubmitted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReferralId, Guid StudentId, Guid SentBy) : IIntegrationEvent;
@@ -83,3 +83,7 @@ public sealed record MedicalDiagnosisAddedAfterApproval(Guid EventId, DateTimeOf
 
 /// <summary><see cref="By"/> took someone off the care team who was to fill a section of the student that is not signed.</summary>
 public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> took <see cref="UserId"/> off the student's care team. Not raised when a member only loses the
+/// access, by no longer working in the student's branch: they are still on the care team.</summary>
+public sealed record CareTeamMemberLeft(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid UserId, Guid By) : IIntegrationEvent;

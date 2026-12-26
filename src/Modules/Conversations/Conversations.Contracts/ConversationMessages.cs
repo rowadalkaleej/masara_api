@@ -96,8 +96,8 @@ public sealed record ConversationDetails(
     bool IsHidden);
 
 /// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
-/// <c>ReadAndWrite</c>. Without <see cref="HasAccess"/> they have left the care team or the student's branch: they reach the
-/// conversation no more, and do again once they are back, unless they are removed.</summary>
+/// <c>ReadAndWrite</c>. Without <see cref="HasAccess"/> they no longer work in the student's branch: they reach the conversation
+/// no more, and do again once they are back, unless they are removed. Someone who left the care team is removed.</summary>
 public sealed record ConversationMember(ConversationPerson User, string Permission, ConversationPerson AddedBy, DateTimeOffset AddedAt, bool HasAccess);
 
 /// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or

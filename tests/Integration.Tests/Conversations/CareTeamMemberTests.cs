@@ -386,6 +386,14 @@ public sealed class CareTeamMemberTests(ApiFactory factory) : LiveTestBase(facto
         Assert.Empty(await ToldAsync(member));
         Assert.Empty(await ToldAsync(member, "conversations.member_added"));
 
+        if (leaves == "care team")
+        {
+            // Nothing is left to manage: with the care team the membership ended.
+            Assert.Empty((await ReadConversationAsync(supervisor, id)).GetProperty("members").EnumerateArray());
+            await RemoveMemberAsync(supervisor, id, lina, HttpStatusCode.NotFound);
+            return;
+        }
+
         // Managed as any other member.
         JsonElement changed = await SetPermissionAsync(supervisor, id, lina, Read);
         Assert.Equal((Read, false), (Text(changed, "permission"), Flag(changed, "hasAccess")));
@@ -394,21 +402,185 @@ public sealed class CareTeamMemberTests(ApiFactory factory) : LiveTestBase(facto
     }
 
     [Fact]
-    public async Task AMemberWhoComesBackToTheCareTeam_HasTheirConversationsAgain_ButNotOneTheyWereRemovedFrom()
+    public async Task AMemberWhoLeavesTheCareTeam_IsRemoved_AndMustBeAddedAgainOnceBack()
     {
         using ConversationWorld w = await WorldAsync();
         HttpClient huda = await w.HudaAsync();
         await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
-        Guid kept = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
-        Guid removed = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
-        await AddMemberAsync(huda, kept, w.CareTeamMemberId);
-        await AddMemberAsync(huda, removed, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(huda, id, w.CareTeamMemberId);
         HttpClient member = await w.CareTeamMemberAsync();
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
 
         await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
-        await ReadConversationAsync(member, kept, HttpStatusCode.NotFound);
-        await RemoveMemberAsync(huda, removed, w.CareTeamMemberId);
+        await Factory.ProcessOutboxAsync();
         await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid missed = Id(await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر"));
+        await Factory.ProcessOutboxAsync();
+
+        await ReadConversationAsync(member, id, HttpStatusCode.NotFound);
+        await WriteAsync(member, id, "رد", HttpStatusCode.NotFound);
+        Assert.Empty(await AddedToAsync(member));
+        Assert.Empty(await ToldAsync(member));
+
+        // Everyone sees that they were removed, the guardian too, and by whom: the one who took them off the care team.
+        Guid layla = await Factory.UserIdAsync("layla@masara.test");
+        foreach (HttpClient reader in new[] { huda, await w.KhaledAsync() })
+        {
+            Assert.Equal([("MemberAdded", w.CareTeamMemberId, w.HudaId), ("MemberRemoved", w.CareTeamMemberId, layla)],
+                Lines(await ReadConversationAsync(reader, id)).Select(l => (Text(l, "kind")!, UserOf(l, "person"), UserOf(l, "by"))));
+        }
+
+        Assert.Empty((await ReadConversationAsync(huda, id)).GetProperty("members").EnumerateArray());
+        Assert.Equal([w.CareTeamMemberId], (await CandidatesAsync(huda, id)).EnumerateArray().Select(p => p.GetProperty("userId").GetGuid()));
+
+        await AddMemberAsync(huda, id, w.CareTeamMemberId, Read);
+        Assert.Contains(Messages(await ReadConversationAsync(member, id)), m => Id(m) == missed);
+        Assert.Equal([id], (await AddedToAsync(member)).Select(Id));
+    }
+
+    [Fact]
+    public async Task LeavingTheCareTeam_EndsOnlyTheirOwnMembership_InTheConversationsAboutThatStudent()
+    {
+        using ConversationWorld w = await WorldAsync();
+        (HttpClient huda, HttpClient khaled, HttpClient layla) = (await w.HudaAsync(), await w.KhaledAsync(), await w.LaylaAsync());
+        await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.OtherStudent, new { userId = w.KhaledId, link = new { relation = "Uncle", hasAccess = true } });
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await w.JoinCareTeamAsync(w.OtherStudent, w.CareTeamMemberId);
+        Guid lina = await AddLinaAsync(w);
+        Guid first = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid second = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid hidden = Id(await OpenQuestionAsync(khaled, w.Student));
+        Guid ofTheOther = Id(await OpenQuestionAsync(khaled, w.OtherStudent));
+        foreach (Guid id in new[] { first, second, hidden, ofTheOther })
+        {
+            await AddMemberAsync(huda, id, w.CareTeamMemberId);
+        }
+
+        await AddMemberAsync(huda, first, lina);
+        await HideConversationAsync(layla, hidden);
+
+        await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([lina], (await ReadConversationAsync(huda, first)).GetProperty("members").EnumerateArray().Select(m => UserOf(m, "user")));
+        Assert.Empty((await ReadConversationAsync(huda, second)).GetProperty("members").EnumerateArray());
+        Assert.Equal([ofTheOther], (await AddedToAsync(await w.CareTeamMemberAsync())).Select(Id));
+        await WriteAsync(await w.CareTeamMemberAsync(), ofTheOther, "رد");
+
+        // A hidden conversation changes no more.
+        Assert.Equal("MemberAdded", Text(Assert.Single(Lines(await ReadConversationAsync(layla, hidden))), "kind"));
+    }
+
+    [Fact]
+    public async Task AMemberAddedAgain_BeforeTheirLeavingIsHandled_Stays_AndHandlingItTwiceAddsNoLine()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient huda = await w.HudaAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid again = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid old = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(huda, again, w.CareTeamMemberId);
+        await AddMemberAsync(huda, old, w.CareTeamMemberId);
+        HttpClient member = await w.CareTeamMemberAsync();
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
+
+        await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await RemoveMemberAsync(huda, again, w.CareTeamMemberId);
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await AddMemberAsync(huda, again, w.CareTeamMemberId);
+        await Factory.ProcessOutboxAsync();
+        await HandleLeavingAgainAsync();
+
+        Assert.Equal([again], (await AddedToAsync(member)).Select(Id));
+        await WriteAsync(member, again, "رد");
+        await ReadConversationAsync(member, old, HttpStatusCode.NotFound);
+        Assert.Equal(["MemberAdded", "MemberRemoved", "MemberAdded"], Lines(await ReadConversationAsync(huda, again)).Select(l => Text(l, "kind")));
+        Assert.Equal(["MemberAdded", "MemberRemoved"], Lines(await ReadConversationAsync(huda, old)).Select(l => Text(l, "kind")));
+    }
+
+    [Fact]
+    public async Task SomeoneBeingAdded_WhileTheirLeavingIsHandled_IsRemovedToo()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient huda = await w.HudaAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(huda, id, w.CareTeamMemberId);
+        await RemoveMemberAsync(huda, id, w.CareTeamMemberId);
+        await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
+
+        // Whoever adds them found them on the care team just before they left it, and is done a little later.
+        await ProcessOutboxWhileAnotherCommitsAsync(
+            """
+            select 1 from conversations.conversations where "Id" = @id for update;
+            update conversations.participants set "RemovedAt" = null, "RemovedBy" = null, "AddedAt" = @later where "ConversationId" = @id and "UserId" = @user
+            """,
+            ("id", id), ("later", Factory.Clock.GetUtcNow().AddSeconds(1)), ("user", w.CareTeamMemberId));
+
+        Assert.Empty((await ReadConversationAsync(huda, id)).GetProperty("members").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task AConversationMovedAway_WhileTheLeavingIsHandled_KeepsTheMembersItHasThere()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient huda = await w.HudaAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await w.JoinCareTeamAsync(w.OtherStudent, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(huda, id, w.CareTeamMemberId);
+        await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
+
+        await ProcessOutboxWhileAnotherCommitsAsync(
+            "update conversations.conversations set \"StudentId\" = @to where \"Id\" = @id", ("to", w.OtherStudent), ("id", id));
+
+        Assert.Equal([id], (await AddedToAsync(await w.CareTeamMemberAsync())).Select(Id));
+        Assert.Single(Lines(await ReadConversationAsync(huda, id)));
+    }
+
+    [Fact]
+    public async Task LeavingTheCareTeam_IsToldLive_AlsoToTheOneWhoLeft()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId);
+        await Factory.ProcessOutboxAsync();
+        LiveClient[] told = [await ConnectAsync(await w.CareTeamMemberAsync()), await ConnectAsync(await w.KhaledAsync()), await ConnectAsync(await w.OmarAsync())];
+
+        await w.LeaveCareTeamAsync(w.Student, w.CareTeamMemberId);
+        await Factory.ProcessOutboxAsync();
+
+        foreach (LiveClient live in told)
+        {
+            Assert.Equal(id, (await live.SkipToAsync("membersChanged")).Guid("conversationId"));
+        }
+    }
+
+    [Fact]
+    public async Task AMemberWhoComesBackToTheBranch_HasTheirConversationsAgain_ButNotOneTheyWereRemovedFrom()
+    {
+        using ConversationWorld w = await WorldAsync();
+        (HttpClient huda, HttpClient ahmed) = (await w.HudaAsync(), await w.AhmedAsync());
+        // Signed in to work in Jeddah, so that the request itself is let through.
+        Guid lina = await w.AddStaffAsync("lina", ConversationWorld.AcademicCoordinator, Jeddah);
+        await AssignAsync(ahmed, lina, await Factory.RoleIdAsync("teacher"), Riyadh);
+        await w.JoinCareTeamAsync(w.Student, lina);
+        Guid kept = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid removed = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(huda, kept, lina);
+        await AddMemberAsync(huda, removed, lina);
+        HttpClient member = await w.StaffAsync("lina");
+
+        Guid role = await Factory.ScalarAsync<Guid>(
+            "select \"Id\" from identity.user_role_assignments where \"UserId\" = @user and \"ScopeId\" = @branch", ("user", lina), ("branch", Riyadh));
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"/api/v1/identity/users/{lina}/access/{role}", null, HttpStatusCode.NoContent);
+        await Factory.ProcessOutboxAsync();
+        await ReadConversationAsync(member, kept, HttpStatusCode.NotFound);
+        await RemoveMemberAsync(huda, removed, lina);
+        await AssignAsync(ahmed, lina, await Factory.RoleIdAsync("teacher"), Riyadh);
 
         Assert.Equal([kept], (await AddedToAsync(member)).Select(Id));
         await WriteAsync(member, kept, "رد");
@@ -591,6 +763,22 @@ public sealed class CareTeamMemberTests(ApiFactory factory) : LiveTestBase(facto
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from conversations.read_marks where \"UserId\" = @user", ("user", w.CareTeamMemberId)));
         Assert.All(Messages(await ReadConversationAsync(await w.CareTeamMemberAsync(), own)), m => Assert.False(m.TryGetProperty("readBy", out _)));
     }
+
+    /// <summary>As when the host stopped before it could note that the event was handled.</summary>
+    private async Task HandleLeavingAgainAsync()
+    {
+        Assert.Equal(1, await Factory.ExecuteAsync("delete from shared.inbox_messages where handler_name like '%CareTeamMemberLeft%'"));
+        Assert.Equal(1, await Factory.ExecuteAsync(
+            "update shared.outbox_messages set processed_utc = null, next_attempt_utc = occurred_utc where type like '%CareTeamMemberLeft%'"));
+        await Factory.ProcessOutboxAsync();
+    }
+
+    private Task ProcessOutboxWhileAnotherCommitsAsync(string sql, params (string Name, object Value)[] parameters) =>
+        Factory.SendWhileAnotherCommitsAsync(sql, parameters, async () =>
+        {
+            await Factory.ProcessOutboxAsync();
+            return new HttpResponseMessage();
+        });
 
     private static async Task<Guid> AddLinaAsync(ConversationWorld w)
     {

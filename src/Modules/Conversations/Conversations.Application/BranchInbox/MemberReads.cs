@@ -9,7 +9,7 @@ namespace Conversations.Application.BranchInbox;
 internal sealed class MemberReads(CareTeamReads careTeam, IStudentDirectory students, PeopleReads people)
 {
     /// <summary>Those who were added and not removed, the one added first at the top. Also those without access now, so that they
-    /// can be removed: they have it again once they are back.</summary>
+    /// can be removed: whoever no longer works in the branch has it again once they are back.</summary>
     public async Task<ConversationMember[]> InAsync(Conversation conversation, StudentSummary student, CancellationToken ct)
     {
         Participant[] added = [.. conversation.Participants.Where(p => p.UserId is not null && p.RemovedAt is null).OrderBy(p => p.Position)];
