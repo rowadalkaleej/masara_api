@@ -240,8 +240,7 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         }
 
         Task<HttpResponseMessage>[] sending = [.. requests.Select(r => r())];
-        for (int i = 0; await Factory.ScalarAsync<long>(
-            "select count(distinct pid) from pg_locks where not granted") < requests.Length; i++)
+        for (int i = 0; await Factory.WaitingRequestsAsync() < requests.Length; i++)
         {
             Assert.True(i < 200, "The requests did not wait for the diagnosis.");
             await Task.Delay(50);

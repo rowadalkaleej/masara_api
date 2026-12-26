@@ -21,6 +21,7 @@ namespace Integration.Tests;
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public const string PostgresImage = "postgres:17-alpine";
     public const string SigningKey = "integration-tests-signing-key-at-least-32-bytes-long";
     public const string Issuer = "Masara.Api";
     public const string Audience = "Masara.Client";
@@ -45,10 +46,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The live connections this host, and those made from it, have not finished with.</summary>
     public LiveRequests LiveRequests { get; } = new();
 
+    /// <summary>The files the host stores. Each process has its own folder, so runs at the same time share none.</summary>
+    public string FilesFolder { get; } = Path.Combine(Path.GetTempPath(), $"masara-integration-files-{Environment.ProcessId}");
+
     private readonly PostgreSqlContainer? container =
         Environment.GetEnvironmentVariable("MASARA_TEST_CONNECTION") is { Length: > 0 }
             ? null
-            : new PostgreSqlBuilder("postgres:17-alpine").Build();
+            : new PostgreSqlBuilder(PostgresImage).Build();
 
     private Respawner? respawner;
 
@@ -119,6 +123,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             await container.DisposeAsync();
         }
+
+        if (Directory.Exists(FilesFolder))
+        {
+            Directory.Delete(FilesFolder, recursive: true);
+        }
     }
 
     private static bool IsWithin(DateTime? from, DateTime? until, DateTime now) => (from is null || from <= now) && now < until;
@@ -132,7 +141,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("JwtSettings:Audience", Audience);
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting(BackgroundLoops.EnabledKey, "false");
-        builder.UseSetting("Files:Local:Root", Path.Combine(Path.GetTempPath(), "masara-integration-files"));
+        builder.UseSetting("Files:Local:Root", FilesFolder);
         builder.UseSetting("MASARA_SEED_ADMIN_EMAIL", AdminEmail);
         builder.UseSetting("MASARA_SEED_ADMIN_PASSWORD", AdminPassword);
         builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);

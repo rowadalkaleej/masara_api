@@ -187,7 +187,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
 
         await SchoolWorld.AddDayOffAsync(layla, Riyadh, "إجازة", "2027-03-13").WaitAsync(TimeSpan.FromSeconds(30));
         Task<Guid> inJeddah = SchoolWorld.AddDayOffAsync(layla, Jeddah, "إجازة", "2027-03-13");
-        for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from pg_locks where not granted") == 0; i++)
+        for (int i = 0; await Factory.WaitingRequestsAsync() == 0; i++)
         {
             Assert.True(i < 200 && !inJeddah.IsCompleted, "The request did not wait for the other one.");
             await Task.Delay(50);

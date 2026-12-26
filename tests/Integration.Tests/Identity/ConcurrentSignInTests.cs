@@ -183,8 +183,7 @@ public sealed class ConcurrentSignInTests(ApiFactory factory) : AcceptanceBase(f
         foreach (Func<Task<HttpResponseMessage>> send in requests)
         {
             sending.Add(send());
-            for (int i = 0; await Factory.ScalarAsync<long>(
-                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") < sending.Count; i++)
+            for (int i = 0; await Factory.WaitingRequestsAsync() < sending.Count; i++)
             {
                 Assert.True(i < 200, "The requests did not wait for the user.");
                 await Task.Delay(50);
