@@ -4,8 +4,6 @@ using System.Text.Json;
 using BuildingBlocks.Persistence;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Integration.Tests.EducationalFoundation;
 
@@ -230,27 +228,9 @@ public sealed class ConcurrentCalendarTests(ApiFactory factory) : AcceptanceBase
 
     /// <summary>Sends the requests while somebody else holds the year, each once those before it wait, and then lets them all
     /// go: they get the year in that order.</summary>
-    private async Task<HttpResponseMessage[]> SendInTurnAsync(Guid year, params Func<Task<HttpResponseMessage>>[] requests)
-    {
-        await using DbContext holder = new(new DbContextOptionsBuilder().UseNpgsql(Factory.ConnectionString).Options);
-        await using IDbContextTransaction holding = await holder.Database.BeginTransactionAsync();
-        await holder.Database.LockAsync(Purpose, year, CancellationToken.None);
-
-        List<Task<HttpResponseMessage>> sending = [];
-        foreach (Func<Task<HttpResponseMessage>> send in requests)
-        {
-            sending.Add(send());
-            for (int i = 0; await Factory.ScalarAsync<long>(
-                "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") < sending.Count; i++)
-            {
-                Assert.True(i < 200 && !sending[^1].IsCompleted, "The request did not wait for the year.");
-                await Task.Delay(50);
-            }
-        }
-
-        await holding.CommitAsync();
-        return await Task.WhenAll(sending);
-    }
+    private Task<HttpResponseMessage[]> SendInTurnAsync(Guid year, params Func<Task<HttpResponseMessage>>[] requests) =>
+        Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key(Purpose, year))], requests);
 
     private static Task<HttpResponseMessage> StatusAsync(HttpClient client, Guid year, string action) =>
         client.PostAsync(TestApi.Url($"{Years}/{year}/{action}"), null);
