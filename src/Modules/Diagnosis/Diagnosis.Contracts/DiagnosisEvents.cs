@@ -43,13 +43,20 @@ public sealed record EducationalDiagnosisSubmitted(
 
 /// <summary>A Supervisor approved the diagnosis, with whatever outcome; it never changes again. What was approved is asked of
 /// <see cref="EducationalDiagnoses.IApprovedDiagnosisDirectory"/>.</summary>
-/// <param name="Purpose"><c>FirstDiagnosis</c>.</param>
+/// <param name="Purpose"><c>FirstDiagnosis</c> or <c>ReDiagnosis</c>.</param>
 /// <param name="Outcome"><c>Eligible</c>, <c>NotEligible</c> or <c>UnderObservation</c>.</param>
 public sealed record EducationalDiagnosisApproved(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, string Purpose, string Outcome, Guid ApprovedBy) : IIntegrationEvent;
 
 /// <summary>The review date of an Under observation outcome has come. Raised once.</summary>
 public sealed record ReviewDateReached(Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;
+
+/// <summary>The date a re-diagnosis of the student is due on has come. Raised once for each date.</summary>
+public sealed record ReDiagnosisDue(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;
+
+/// <summary>A medical diagnosis was added for a student whose educational diagnosis is approved, while none is In progress or
+/// Submitted. The approved one stays as it is.</summary>
+public sealed record MedicalDiagnosisAddedAfterApproval(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> took someone off the care team who was to fill a section of the student that is not signed.</summary>
 public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;

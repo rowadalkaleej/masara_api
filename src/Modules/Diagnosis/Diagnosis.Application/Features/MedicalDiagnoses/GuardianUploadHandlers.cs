@@ -197,7 +197,7 @@ internal sealed class AcceptGuardianUploadHandler(
 
         if (command.NewMedicalDiagnosis is not null)
         {
-            db.MedicalDiagnoses.Add(record);
+            await db.AddRecordAsync(record, ct);
         }
 
         db.MedicalFiles.Add(accepted.Value!);

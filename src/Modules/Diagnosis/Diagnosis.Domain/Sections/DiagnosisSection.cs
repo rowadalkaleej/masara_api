@@ -105,6 +105,31 @@ internal sealed class DiagnosisSection : IAuditable
         return section;
     }
 
+    /// <summary>The same section for a later diagnosis, with its items and checklists and nothing filled in. A checklist among
+    /// <paramref name="newVersions"/> comes with the items of that version, and without those that only its old one has.</summary>
+    public DiagnosisSection CopyTo(
+        Guid educationalDiagnosisId, IReadOnlyDictionary<Guid, PickedChecklist> newVersions, Guid by, DateTimeOffset now)
+    {
+        DiagnosisSection copy = Pick(educationalDiagnosisId, new PickedEntry(DisciplineId, DisciplineCode, DisciplineNameAr, DisciplineNameEn), [], by, now);
+        copy.items.AddRange(CurrentItems.Where(i => i.ChecklistId is not { } on || !newVersions.ContainsKey(on)).Select(i => i.CopyTo(copy.Id, by, now)));
+
+        // A moment apart, because checklists are shown in the order they were added.
+        foreach (SectionChecklist checklist in checklists.OrderBy(c => c.AddedAt).ThenBy(c => c.Id))
+        {
+            now = now.AddMicroseconds(1);
+            if (newVersions.TryGetValue(checklist.ChecklistId, out PickedChecklist? newVersion))
+            {
+                copy.Put(newVersion, by, now);
+            }
+            else
+            {
+                copy.checklists.Add(checklist.CopyTo(copy.Id, by, now));
+            }
+        }
+
+        return copy;
+    }
+
     /// <summary>To a member of the care team, or null to keep it for the Supervisors.</summary>
     public void GiveTo(Guid? assignee, DateTimeOffset now)
     {

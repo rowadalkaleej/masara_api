@@ -1,6 +1,7 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using Catalog.Contracts.MedicalDiagnoses;
+using Diagnosis.Application.Features.EducationalDiagnoses;
 using Diagnosis.Application.Features.Sections;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
@@ -13,7 +14,8 @@ using SharedKernel;
 namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 internal sealed class GetStudentDiagnosisPageHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, StudentFactsReads facts, PeopleReads people)
+    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, StudentFactsReads facts, PeopleReads people,
+    ReDiagnosisReads reDiagnoses)
     : IQueryHandler<GetStudentDiagnosisPageQuery, StudentDiagnosisPage>
 {
     public async Task<Result<StudentDiagnosisPage>> HandleAsync(GetStudentDiagnosisPageQuery query, CancellationToken ct = default)
@@ -32,7 +34,8 @@ internal sealed class GetStudentDiagnosisPageHandler(
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
             may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct),
-            latest is null ? null : new CurrentDiagnosis(SectionReads.NameOf(latest.Category!), latest.Degree, latest.Id, latest.ApprovedAt!.Value));
+            latest is null ? null : new CurrentDiagnosis(SectionReads.NameOf(latest.Category!), latest.Degree, latest.Id, latest.ApprovedAt!.Value),
+            latest is null ? null : await reDiagnoses.OfStudentAsync(query.StudentId, may.Access, ct));
     }
 }
 
@@ -60,7 +63,7 @@ internal sealed class AddMedicalDiagnosisHandler(
             return entered.Error;
         }
 
-        db.MedicalDiagnoses.Add(entered.Value!);
+        await db.AddRecordAsync(entered.Value!, ct);
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(entered.Value!, may.MayOpenFiles, ct);
     }

@@ -1,0 +1,190 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Integration.Tests.Diagnosis;
+
+/// <summary>masara_docs issue 77: when a re-diagnosis is due, and the reminders about an approved diagnosis.</summary>
+public sealed class ReDiagnosisDueDateTests(ApiFactory factory) : ReDiagnosisTestBase(factory)
+{
+    private const string DueKey = "diagnosis.re_diagnosis_due";
+    private const string ReviewKey = "diagnosis.review_date_reached";
+    private const string InPast = "diagnosis.educational_diagnoses.due_date_in_past";
+
+    [Fact]
+    public async Task ASupervisor_SetsChangesAndTakesBackTheDueDate_AndStartingAReDiagnosisClearsIt()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await JoinCareTeamAsync(w.World, ApiFactory.Mohamed);
+        Assert.True(IsNull(await PageAsync(w.Huda, w.Student), "reDiagnosis"));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NoApproved, TrySetDueAsync(w.Huda, w.Student, InDays(30)));
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        AssertNoDate(await ReDiagnosisOfAsync(w.Huda, w.Student), canStart: true);
+        Assert.True(IsNull(await ReDiagnosisOfAsync(w.Huda, w.Student), "version"));
+
+        HttpResponseMessage answer = await TrySetDueAsync(w.Huda, w.Student, InDays(30));
+
+        JsonElement set = await ReadAsync(Task.FromResult(answer));
+        Assert.Equal($"\"{Version(set)}\"", answer.Headers.ETag!.Tag);
+        Assert.Equal((true, InDays(30), await HudaIdAsync()), (Is(set, "canStart"), Text(set, "dueOn"), Id(set.GetProperty("setBy"))));
+        AssertNow(set, "setAt");
+        Assert.Equal(set.GetRawText(), (await ReDiagnosisOfAsync(w.Layla, w.Student)).GetRawText());
+
+        // Who reads the page sees the date, and starts nothing.
+        JsonElement read = await ReDiagnosisOfAsync(w.Mohamed, w.Student);
+        Assert.Equal((false, InDays(30)), (Is(read, "canStart"), Text(read, "dueOn")));
+
+        // Today is not in the past. Someone who knows no version, or an older one, loses nothing of what is there.
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, InPast, TrySetDueAsync(w.Huda, w.Student, InDays(-1), Version(set)));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TrySetDueAsync(w.Layla, w.Student, InDays(5)));
+        JsonElement changed = await ReadAsync(TrySetDueAsync(w.Layla, w.Student, InDays(0), Version(set)));
+        Assert.Equal(InDays(0), Text(changed, "dueOn"));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TrySetDueAsync(w.Huda, w.Student, InDays(5), Version(set)));
+
+        JsonElement takenBack = await ReadAsync(TrySetDueAsync(w.Huda, w.Student, null, Version(changed)));
+        AssertNoDate(takenBack, canStart: true);
+        JsonElement again = await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(60), Version(takenBack)));
+
+        await StartAgainAsync(w.Huda, w.Student);
+        JsonElement cleared = await ReDiagnosisOfAsync(w.Huda, w.Student);
+        AssertNoDate(cleared, canStart: false);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TrySetDueAsync(w.Huda, w.Student, InDays(60), Version(again)));
+
+        JsonElement[] entries = await AuditAsync(w.Ahmed, "ReDiagnosisDueDate", w.Student);
+        Assert.Equal([("huda@masara.test", InDays(30)), ("layla@masara.test", InDays(0)), ("huda@masara.test", null), ("huda@masara.test", InDays(60)), ("huda@masara.test", null)],
+            entries.OrderBy(e => e.GetProperty("timestamp").GetDateTimeOffset()).Select(e => (Text(e, "userEmail")!, Text(e.GetProperty("newValues"), "DueOn"))));
+    }
+
+    [Fact]
+    public async Task TwoFirstDueDatesAtOnce_KeepTheFirst()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+
+        HttpResponseMessage late = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            insert into diagnosis.re_diagnosis_due_dates ("StudentId", "DueOn", "SetBy", "SetAt")
+            values (@student, '2030-01-01', (select "Id" from identity.users limit 1), now())
+            """, [("student", w.Student)], () => TrySetDueAsync(w.Huda, w.Student, InDays(5)));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, Task.FromResult(late));
+        Assert.Equal("2030-01-01", Text(await ReDiagnosisOfAsync(w.Huda, w.Student), "dueOn"));
+    }
+
+    [Fact]
+    public async Task OnlyASupervisorOfTheStudent_SetsTheDueDate()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient manager = await StaffAsync(w.Ahmed, "sara", BranchManager, Riyadh);
+        await JoinCareTeamAsync(w.World, ApiFactory.Mohamed);
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+
+        foreach (HttpClient reader in new[] { w.Mohamed, manager, w.Ahmed })
+        {
+            await AssertRefusedAsync(HttpStatusCode.Forbidden, DiagnosisSupervisorOnly, TrySetDueAsync(reader, w.Student, InDays(30)));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentNotFound, TrySetDueAsync(w.Omar, w.Student, InDays(30)));
+        using HttpClient anonymous = Factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await TrySetDueAsync(anonymous, w.Student, InDays(30))).StatusCode);
+        AssertNoDate(await ReDiagnosisOfAsync(w.Huda, w.Student), canStart: true);
+    }
+
+    [Fact]
+    public async Task OnTheDueDate_TheSupervisorsOfTheBranchAreRemindedOnce_AndAgainOnAChangedDate_AndNothingStartsByItself()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental);
+        JsonElement set = await ReadAsync(TrySetDueAsync(w.Huda, w.Student, InDays(2)));
+
+        // Another student has no due date, and a third one whose date was taken back.
+        Guid without = await RegisterAsync(w.Ahmed, Riyadh, "1800000041");
+        await ApproveEmptyAsync(w, await StartAsync(w.Huda, without), w.World.Catalog.Developmental);
+        Guid takenBack = await RegisterAsync(w.Ahmed, Riyadh, "1800000042");
+        await ApproveEmptyAsync(w, await StartAsync(w.Huda, takenBack), w.World.Catalog.Developmental);
+        await ReadAsync(TrySetDueAsync(w.Huda, takenBack, null, Version(await ReadAsync(TrySetDueAsync(w.Huda, takenBack, InDays(2))))));
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        // 23:00 of the day before in Riyadh.
+        MoveTo(1, 23);
+        await RunDueAsync();
+        Assert.Empty(await ToldLaterAsync("huda", Riyadh, DueKey));
+
+        // 01:00 of the day itself, when it is still the day before in UTC.
+        MoveTo(1, 1);
+        await RunDueAsync();
+        await RunDueAsync();
+        foreach (string name in new[] { "huda", "reem" })
+        {
+            JsonElement reminder = Assert.Single(await ToldLaterAsync(name, Riyadh, DueKey));
+            Assert.Equal($"/diagnosis/students/{w.Student}", Text(reminder, "link"));
+            Assert.Contains("سالم", Text(reminder, "bodyAr"), StringComparison.Ordinal);
+            Assert.DoesNotContain("Developmental", reminder.GetRawText(), StringComparison.Ordinal);
+        }
+
+        Assert.Empty(await ToldLaterAsync("omar", Jeddah, DueKey));
+        Assert.Empty(await ToldLaterAsync("layla", null, DueKey));
+
+        // The reminder changes nothing that someone may be editing.
+        using (HttpClient huda = await Factory.SignInAsync("huda@masara.test", NewPassword, Riyadh))
+        {
+            await ReadAsync(TrySetDueAsync(huda, w.Student, InDays(3), Version(set)));
+        }
+
+        MoveTo(2, 12);
+        await RunDueAsync();
+        Assert.Single(await ToldLaterAsync("huda", Riyadh, DueKey));
+        MoveTo(1, 12);
+        await RunDueAsync();
+        Assert.Equal(2, (await ToldLaterAsync("huda", Riyadh, DueKey)).Length);
+
+        // Years later nobody was told of the others, and the platform started nothing.
+        MoveTo(800, 12);
+        await RunDueAsync();
+        Assert.Equal(2, (await ToldLaterAsync("huda", Riyadh, DueKey)).Length);
+        Assert.Equal(3, await Factory.ScalarAsync<long>("select count(*) from diagnosis.educational_diagnoses"));
+        Assert.DoesNotContain(Factory.Console.Lines, l => l.Contains("[notifications:console]", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TheReviewDate_OfADiagnosisWithALaterApprovedOne_RemindsNobody()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental, "UnderObservation", InDays(2));
+        JsonElement started = await StartAgainAsync(w.Huda, w.Student);
+        await ReadAsync(TrySignAsync(w.Huda, Id(Assert.Single(SectionsOf(started)))));
+        await ReadAsync(TryApproveAsync(w.Huda, Id(started), Approval(w.World.Catalog.Developmental, [], "UnderObservation", reviewDate: InDays(5))));
+
+        // One that is only started decides nothing yet.
+        Guid other = await RegisterAsync(w.Ahmed, Riyadh, "1800000043");
+        Guid observed = await StartAsync(w.Huda, other);
+        await ApproveEmptyAsync(w, observed, w.World.Catalog.Developmental, "UnderObservation", InDays(2));
+        await StartAgainAsync(w.Huda, other);
+
+        MoveTo(3, 12);
+        await RunJobAsync("diagnosis.review-reminders");
+        Assert.Equal([$"/diagnosis/educational-diagnoses/{observed}"], (await ToldLaterAsync("huda", Riyadh, ReviewKey)).Select(n => Text(n, "link")));
+
+        MoveTo(3, 12);
+        await RunJobAsync("diagnosis.review-reminders");
+        Assert.Equal(new[] { observed, Id(started) }.Select(d => $"/diagnosis/educational-diagnoses/{d}").Order(StringComparer.Ordinal),
+            (await ToldLaterAsync("huda", Riyadh, ReviewKey)).Select(n => Text(n, "link")!).Order(StringComparer.Ordinal));
+    }
+
+    private static Task<HttpResponseMessage> TrySetDueAsync(HttpClient client, Guid student, string? dueOn, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, $"{Diagnosis}/students/{student}/re-diagnosis-due-date", new { dueOn }, version);
+
+    private static async Task<JsonElement> ReDiagnosisOfAsync(HttpClient client, Guid student) =>
+        (await PageAsync(client, student)).GetProperty("reDiagnosis");
+
+    private static void AssertNoDate(JsonElement reDiagnosis, bool canStart)
+    {
+        Assert.Equal(canStart, Is(reDiagnosis, "canStart"));
+        Assert.All(["dueOn", "setBy", "setAt"], p => Assert.True(IsNull(reDiagnosis, p), p));
+    }
+
+    private Task RunDueAsync() => RunJobAsync("diagnosis.re-diagnosis-reminders");
+}

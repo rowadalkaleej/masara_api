@@ -4,10 +4,13 @@ using SharedKernel;
 
 namespace Diagnosis.Domain.EducationalDiagnoses;
 
-/// <summary>Stored by name, so the re-diagnosis is added without touching the rows.</summary>
+/// <summary>Stored by name. The audit log shows the numbers, so a new one goes last.</summary>
 internal enum EducationalDiagnosisPurpose
 {
     FirstDiagnosis,
+
+    /// <summary>A later one, started from the last approved diagnosis.</summary>
+    ReDiagnosis,
 }
 
 /// <summary>Stored by name. The audit log shows the numbers, so a new one goes last.</summary>
@@ -48,8 +51,9 @@ internal sealed record DiagnosisFindings(
 
 /// <summary>
 /// The school team's assessment of a student (glossary: Educational diagnosis, التشخيص التربوي). It starts from an accepted
-/// referral and holds the guardian choice; the consent is a record of its own, which no step checks, and so is each section.
-/// The audit log tells who approved it and the result, without the recommendations.
+/// referral, or as a re-diagnosis from the last approved one, and holds the guardian choice; the consent is a record of its
+/// own, which no step checks, and so is each section. The audit log tells who approved it and the result, without the
+/// recommendations.
 /// </summary>
 internal sealed class EducationalDiagnosis : IAuditable
 {
@@ -65,7 +69,12 @@ internal sealed class EducationalDiagnosis : IAuditable
 
     public Guid Id { get; private set; }
     public Guid StudentId { get; private set; }
-    public Guid ReferralId { get; private set; }
+
+    /// <summary>Null on a re-diagnosis, which no referral starts.</summary>
+    public Guid? ReferralId { get; private set; }
+
+    /// <summary>The approved diagnosis a re-diagnosis started from; null on a first one.</summary>
+    public Guid? PreviousDiagnosisId { get; private set; }
     public EducationalDiagnosisPurpose Purpose { get; private set; }
     public EducationalDiagnosisState State { get; private set; }
     public Guid StartedBy { get; private set; }
@@ -128,6 +137,19 @@ internal sealed class EducationalDiagnosis : IAuditable
         StudentId = studentId,
         ReferralId = referralId,
         Purpose = EducationalDiagnosisPurpose.FirstDiagnosis,
+        State = EducationalDiagnosisState.InProgress,
+        StartedBy = by,
+        StartedAt = now,
+    };
+
+    /// <summary>A re-diagnosis. Of the diagnosis before it, only the sections come along
+    /// (<see cref="DiagnosisSection.CopyTo"/>).</summary>
+    public static EducationalDiagnosis StartAgain(EducationalDiagnosis lastApproved, Guid by, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        StudentId = lastApproved.StudentId,
+        PreviousDiagnosisId = lastApproved.Id,
+        Purpose = EducationalDiagnosisPurpose.ReDiagnosis,
         State = EducationalDiagnosisState.InProgress,
         StartedBy = by,
         StartedAt = now,

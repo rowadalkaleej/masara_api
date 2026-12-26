@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225223322_Approval";
+    public override string LastMigrationId => "20261226001641_ReDiagnosis";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -329,6 +329,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid?>("PreviousDiagnosisId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("Purpose")
                     .IsRequired()
                     .HasMaxLength(20)
@@ -338,7 +341,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(8000)
                     .HasColumnType("character varying(8000)");
 
-                b.Property<Guid>("ReferralId")
+                b.Property<Guid?>("ReferralId")
                     .HasColumnType("uuid");
 
                 b.Property<DateOnly?>("ReviewDate")
@@ -383,6 +386,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("CategoryId");
 
+                b.HasIndex("PreviousDiagnosisId");
+
                 b.HasIndex("ReferralId")
                     .IsUnique();
 
@@ -392,6 +397,47 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasFilter("\"State\" IN ('InProgress', 'Submitted')");
 
                 b.ToTable("educational_diagnoses", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReDiagnosisDueDate", b =>
+            {
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("DueOn")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("SetAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("SetBy")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("StudentId");
+
+                b.ToTable("re_diagnosis_due_dates", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReDiagnosisReminder", b =>
+            {
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("DueOn")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("RemindedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("StudentId", "DueOn");
+
+                b.ToTable("re_diagnosis_reminders", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReviewReminder", b =>
@@ -1241,9 +1287,22 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", b =>
             {
+                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
+                    .WithMany()
+                    .HasForeignKey("PreviousDiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Diagnosis.Domain.Referrals.Referral", null)
                     .WithOne()
                     .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", "ReferralId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ReDiagnosisReminder", b =>
+            {
+                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.ReDiagnosisDueDate", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
