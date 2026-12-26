@@ -1,6 +1,6 @@
 name: CI
 
-# A full run takes about 20 of the organization's 2,000 free minutes a month. A change of .md files alone starts none.
+# A change of .md files alone has nothing to test.
 on:
   pull_request:
     paths-ignore: ['**/*.md']
@@ -48,15 +48,88 @@ jobs:
         with:
           global-json-file: global.json
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - name: Restore
         run: dotnet restore Masara.slnx
 
       - name: Build
         run: dotnet build Masara.slnx --no-restore -c Release
 
-      # Integration tests start PostgreSQL with Testcontainers (Docker is available on the runner).
-      - name: Test
-        run: dotnet test Masara.slnx --no-build -c Release
+      - name: Test all but the integration tests
+        run: |
+          failed=0
+          for project in $(find tests -name '*.csproj' ! -name Integration.Tests.csproj); do
+            dotnet test "$project" --no-build -c Release || failed=1
+          done
+          exit $failed
+
+      - name: Test the scripts
+        run: node --test "scripts/**/*.test.mjs"
+
+  # Each part finds the same split by itself, from the tests and scripts/test-parts/times.json. It starts PostgreSQL with
+  # Testcontainers (Docker is available on the runner).
+  integration-tests:
+    needs: already-tested
+    if: ${{ !cancelled() && needs.already-tested.outputs.passed != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # The other parts go on, so that one run shows every test that fails.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build and test
+        run: node scripts/test-parts/run.mjs --part ${{ matrix.part }}/${{ strategy.job-total }} --configuration Release --report report
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: integration-tests-part-${{ matrix.part }}
+          path: report
+          retention-days: 7
+          overwrite: true
+
+  # It also runs when a job before it did not pass, and fails then. Only a complete pass names the tested files.
+  all-tests:
+    needs: [already-tested, build-and-test, integration-tests]
+    if: ${{ always() && needs.already-tested.outputs.passed != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job before this one passed
+        env:
+          BUILD_AND_TEST: ${{ needs.build-and-test.result }}
+          INTEGRATION_TESTS: ${{ needs.integration-tests.result }}
+        run: |
+          echo "build-and-test: $BUILD_AND_TEST, integration-tests: $INTEGRATION_TESTS"
+          [ "$BUILD_AND_TEST" = success ] && [ "$INTEGRATION_TESTS" = success ]
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: integration-tests-part-*
+          path: reports
+
+      - name: The parts together ran every integration test
+        run: node scripts/test-parts/check.mjs reports
 
       - name: Name the tested files
         id: tested
