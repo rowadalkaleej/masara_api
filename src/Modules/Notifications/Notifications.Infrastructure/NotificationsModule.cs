@@ -29,7 +29,7 @@ internal sealed class NotificationsModule : IModule
         var application = Assembly.Load("Notifications.Application");
         services.AddModuleCqrs<NotificationsDbContext>(application);
         services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.AssignableToAny(typeof(INotificationSender), typeof(BuildingBlocks.OneTimeCodes.IOneTimeCodeService)), publicOnly: false)
+            .AddClasses(classes => classes.AssignableToAny(typeof(INotificationSender), typeof(INotificationMarks), typeof(BuildingBlocks.OneTimeCodes.IOneTimeCodeService)), publicOnly: false)
             .AsSelfWithInterfaces()
             .WithScopedLifetime());
         services.Scan(scan => scan.FromAssemblies(application)

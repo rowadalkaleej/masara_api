@@ -157,6 +157,12 @@ public sealed class TeachingAssignmentTests(ApiFactory factory) : AcceptanceBase
             new[] { new { subjectId = w.Science, requirement = (string?)null } }, HttpStatusCode.OK);
         JsonElement science = await SendAsync(ahmed, HttpMethod.Get, $"{Assignments}?subjectId={w.Science}", null, HttpStatusCode.OK);
         Assert.Equal(w.T3, science.EnumerateArray().Single().GetProperty("endTermId").GetGuid());
+
+        // It cannot run into term 3 again. Its other values can still change.
+        string scienceUrl = $"{Assignments}/{science[0].GetProperty("id").GetGuid()}";
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "education.teaching.not_in_term",
+            ahmed.PutAsJsonAsync(TestApi.Url(scienceUrl), new { note = "Longer", endTermId = (Guid?)null }));
+        await SendAsync(ahmed, HttpMethod.Put, scienceUrl, new { note = "Ended", endTermId = w.T3 }, HttpStatusCode.OK);
         Assert.Equal(HttpStatusCode.Conflict, (await ahmed.DeleteAsync(TestApi.Url($"{Api}/terms/{w.T3}"))).StatusCode);
 
         // A grade, subject or group with assignments cannot be deleted.

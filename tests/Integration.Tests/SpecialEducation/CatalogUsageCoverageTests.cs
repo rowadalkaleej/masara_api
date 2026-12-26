@@ -14,6 +14,7 @@ namespace Integration.Tests.SpecialEducation;
 /// named as something else.
 /// </summary>
 [Collection(ApiCollection.Name)]
+[Trait("Category", "Lists")]
 public sealed class CatalogUsageCoverageTests(ApiFactory factory)
 {
     /// <summary>The columns that name a catalog entry in use, and the columns a count of them may filter on.</summary>
@@ -60,6 +61,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "configuration.setting_changes.NewValue", "configuration.setting_changes.OldValue", "configuration.setting_values.Value",
         "configuration.setting_definitions.Constraints", "configuration.setting_definitions.DefaultValue", "identity.security_events.Details",
         "shared.audit_logs.changed_columns", "shared.audit_logs.new_values", "shared.audit_logs.old_values", "shared.outbox_messages.content",
+        "notifications.notifications.SubjectId", // a message of a conversation
     ];
 
     /// <summary>What an id column of any table is called when it names something other than a catalog entry. A name that ends in

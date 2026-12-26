@@ -16,7 +16,7 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261223230146_RemoveDiagnosisMessages";
+    public override string LastMigrationId => "20261226191155_NotificationsHandled";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -271,6 +271,9 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<DateTimeOffset?>("HandledAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Link")
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)");
@@ -279,6 +282,9 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("SubjectId")
                     .HasColumnType("uuid");
 
                 b.Property<string>("TemplateKey")
@@ -303,7 +309,9 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("UserId")
                     .HasDatabaseName("ix_notifications_unread")
-                    .HasFilter("\"ReadAt\" IS NULL");
+                    .HasFilter("\"ReadAt\" IS NULL AND \"HandledAt\" IS NULL");
+
+                b.HasIndex("Link", "UserId");
 
                 b.HasIndex("UserId", "CreatedAt");
 

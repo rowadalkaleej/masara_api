@@ -128,21 +128,33 @@ public static class NotificationTemplateKeys
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool,
     ];
 
+    /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
+    public static IReadOnlyList<string> InAppOnly { get; } =
+    [
+        ConversationMemberAdded, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, ReportUploaded,
+        SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
+        EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting,
+    ];
+
     /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =
         [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool];
+
+    /// <summary>Those that link to a conversation.</summary>
+    public static IReadOnlyList<string> OfConversations { get; } = [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the
 /// caller asks for in-app only or the event has no template outside the app. Values
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
-/// as a full web address.</summary>
+/// as a full web address. <c>subjectId</c> is the id, in the module that sends it, of the one thing it is about, for
+/// <see cref="INotificationMarks"/>.</summary>
 public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default);
+        Guid? subjectId = null, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
     /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
@@ -152,7 +164,23 @@ public interface INotificationSender
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        CancellationToken ct = default);
+        Guid? subjectId = null, CancellationToken ct = default);
+}
+
+/// <summary>Says of notifications that were sent before that nothing waits any more: their users do not have to open them. Which ones
+/// is told by the keys and the link they were sent with, and by their subject: those about one of the <c>subjectIds</c>, and of those
+/// sent without a subject the ones from before <c>othersBefore</c>. Marking twice changes nothing, and the first time is kept. Like
+/// <see cref="INotificationSender"/>, for the handler of an integration event.</summary>
+public interface INotificationMarks
+{
+    /// <summary>Somebody dealt with what these users were told: it leaves their unread count and stays in their list as handled,
+    /// also for who had read it.</summary>
+    Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
+        DateTimeOffset othersBefore, CancellationToken ct = default);
+
+    /// <summary>The user has seen these where the link leads.</summary>
+    Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
+        DateTimeOffset othersBefore, CancellationToken ct = default);
 }
 
 public static class NotificationsErrors
@@ -167,11 +195,13 @@ public static class NotificationsErrors
 // ---------------------------------------------------------------- in-app (any signed-in user)
 
 /// <summary><see cref="Portal"/>: the portal of the reader the link belongs to, as things are now; null without a link.
-/// It says where the link leads, whatever roles the reader holds.</summary>
+/// It says where the link leads, whatever roles the reader holds. <see cref="HandledAt"/>: since when nothing waits for the reader,
+/// because somebody dealt with it.</summary>
 public sealed record NotificationItem(
     Guid Id, string TemplateKey, string TitleAr, string TitleEn, string BodyAr, string BodyEn, string? Link, Guid? StudentId, DateTimeOffset CreatedAt,
-    DateTimeOffset? ReadAt, Portal? Portal);
+    DateTimeOffset? ReadAt, DateTimeOffset? HandledAt, Portal? Portal);
 
+/// <summary>What is neither read nor handled is unread.</summary>
 public sealed record MyNotifications(int UnreadCount, PageResponse<NotificationItem> Page);
 
 public sealed record ListMyNotificationsQuery(bool UnreadOnly, int Page = 1, int PageSize = 20) : IQuery<MyNotifications>;

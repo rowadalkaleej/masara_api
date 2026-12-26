@@ -174,6 +174,42 @@ public sealed class ReadMarkTests(ApiFactory factory) : LiveTestBase(factory)
     }
 
     [Fact]
+    public async Task WhatStaffRead_TellsTheOthersNothing()
+    {
+        using ConversationWorld w = await WorldAsync();
+        JsonElement question = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        Guid id = Id(question);
+        await Factory.ProcessOutboxAsync();
+        HttpClient[] others = [await w.KhaledAsync(), await w.HindAsync(), await w.OmarAsync(), await w.LaylaAsync()];
+        List<LiveClient> connected = [];
+        List<string> before = [];
+        foreach (HttpClient other in others)
+        {
+            before.Add(await NotificationsOfAsync(other));
+            connected.Add(await ConnectAsync(other));
+        }
+
+        await ReadUpToAsync(await w.HudaAsync(), id, Id(Messages(question)[0]));
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([true], await ReadAsync(await w.HudaAsync(), id));
+        foreach ((HttpClient other, string held) in others.Zip(before))
+        {
+            Assert.Equal(held, await NotificationsOfAsync(other));
+        }
+
+        // The next thing any connection hears of is the message written after it.
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        foreach (LiveClient live in connected)
+        {
+            await live.NextAsync("messagePosted");
+        }
+
+        static async Task<string> NotificationsOfAsync(HttpClient client) =>
+            (await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?pageSize=100", null, HttpStatusCode.OK)).GetRawText();
+    }
+
+    [Fact]
     public async Task AGuardiansView_HoldsNoPresenceAndNoReadMarks_OfAnyone()
     {
         using ConversationWorld w = await WorldAsync();

@@ -13,7 +13,8 @@ namespace Conversations.Application.BranchInbox;
 
 /// <summary>Closes the conversations of a student who has left the school. By the status the student has now, whatever was
 /// told and when: one who is back keeps them open, and closing twice changes nothing. The handler saves.</summary>
-internal sealed class StudentLeftWrites(ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, BranchInboxWrites inbox)
+internal sealed class StudentLeftWrites(
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, BranchInboxWrites inbox, TimeProvider clock)
 {
     public async Task CloseIfLeftAsync(Guid studentId, CancellationToken ct)
     {
@@ -41,7 +42,7 @@ internal sealed class StudentLeftWrites(ConversationsDbContext db, ConversationA
                 // It may have been moved to another student meanwhile.
                 if (conversation.StudentId == studentId)
                 {
-                    entry.Close();
+                    entry.Close(clock.GetUtcNow());
                 }
             }, ct);
         }
