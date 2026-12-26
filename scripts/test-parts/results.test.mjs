@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { countListed, problemsOf, readTrx } from './results.mjs';
+import { countListed, problemsOf, problemsOfPart, readTrx } from './results.mjs';
 
 test('the list has one test on each indented line', () => {
   const output = [
@@ -43,7 +43,7 @@ const TRX = `<TestRun><Results>
 test('the results are counted by test: a theory whose cases are not listed one by one is one test', () => {
   const { tests, passed, failed, skipped } = readTrx(TRX);
   assert.deepEqual(tests, { 'T.Home.Adds': 2, 'T.Home+Late.Lists': 1, 'T.Home+Late.Waits': 1 });
-  assert.deepEqual([passed, failed, skipped], [3, 1, 1]);
+  assert.deepEqual([passed, failed, skipped], [3, 1, ['T.Home+Late.Waits']]);
 });
 
 test('the time of a class is from the start to the end of its tests, with their preparation', () => {
@@ -55,7 +55,10 @@ test('a part that wrote no results ran no tests', () => {
 });
 
 const listed = { methods: ['T.A.One', 'T.A.Two', 'T.B.One'], count: 4 };
-const report = (part, tests, more) => ({ part, parts: 2, listed, exitCode: 0, tests, ...more });
+const report = (part, tests, more) => ({
+  ...{ part, parts: 2, listed, exitCode: 0, tests, skipped: [] },
+  ...more,
+});
 const first = report(1, { 'T.A.One': 2, 'T.A.Two': 1 });
 const second = report(2, { 'T.B.One': 1 });
 
@@ -67,6 +70,14 @@ test('nothing is wrong when each test ran in one part', () => {
 const WRONG = {
   'a part failed': [[first, { ...second, exitCode: 1 }], /Part 2 failed/],
   'a part ran no tests': [[first, { ...second, tests: {} }], /Part 2 ran no tests/],
+  'a test was skipped': [
+    [first, { ...second, skipped: ['T.B.One'] }],
+    /^Skipped in part 2: T\.B\.One$/,
+  ],
+  'one case of a theory was skipped': [
+    [{ ...first, skipped: ['T.A.One'] }, second],
+    /^Skipped in part 1: T\.A\.One$/,
+  ],
   'a part has no report': [[first], /Part 2 of 2 has 0 reports/],
   'a part has two reports': [[first, second, second], /Part 2 of 2 has 2 reports/],
   'a test ran in no part': [
@@ -101,6 +112,19 @@ for (const [what, [reports, message]] of Object.entries(WRONG)) {
   });
 }
 
+test('a part passed when all of its tests did, whatever the other parts say', () => {
+  assert.deepEqual(problemsOfPart(second), []);
+  assert.deepEqual(problemsOfPart({ ...second, exitCode: 1 }), ['Part 2 failed.']);
+  assert.deepEqual(problemsOfPart({ ...second, tests: {} }), ['Part 2 ran no tests.']);
+});
+
+test('a skipped test is named once, however many of its cases were skipped', () => {
+  assert.deepEqual(problemsOfPart({ ...first, skipped: ['T.A.One', 'T.A.One', 'T.A.Two'] }), [
+    'Skipped in part 1: T.A.One',
+    'Skipped in part 1: T.A.Two',
+  ]);
+});
+
 function check(reports) {
   const folder = mkdtempSync(join(tmpdir(), 'masara-check-test-'));
   try {
@@ -119,6 +143,10 @@ test('the last job of CI passes only with all parts', () => {
   const all = check([second, first]);
   assert.equal(all.status, 0, all.stderr);
   assert.match(all.stdout, /All 4 tests ran, each in one part/);
+  const skipped = check([first, { ...second, skipped: ['T.B.One'] }]);
+  assert.equal(skipped.status, 1);
+  assert.match(skipped.stderr, /Skipped in part 2: T\.B\.One/);
+  assert.doesNotMatch(skipped.stdout, /All 4 tests ran/);
   assert.equal(check([first]).status, 1);
   assert.equal(check([]).status, 1);
 });
