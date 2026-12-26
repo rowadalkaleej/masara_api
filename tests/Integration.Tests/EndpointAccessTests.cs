@@ -16,6 +16,7 @@ namespace Integration.Tests;
 /// somebody has seen that check.
 /// </summary>
 [Collection(ApiCollection.Name)]
+[Trait("Category", "Lists")]
 public sealed class EndpointAccessTests(ApiFactory factory)
 {
     private static readonly string[] Anonymous =

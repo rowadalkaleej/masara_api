@@ -9,7 +9,7 @@ import { USAGE, UsageError, readArguments } from './args.mjs';
 import { openDatabases } from './databases.mjs';
 import { readFreeMemory, takeTurn } from './lock.mjs';
 import { output, start } from './processes.mjs';
-import { countListed, problemsOf, readTrx } from './results.mjs';
+import { countListed, problemsOf, problemsOfPart, readTrx } from './results.mjs';
 import { runSettings, split } from './split.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -131,12 +131,12 @@ async function runPart({ part, parts, classes, connection, program, listed }) {
   const trx = join(folder, 'results.trx');
   const { seconds, ...ran } = readTrx(existsSync(trx) ? readFileSync(trx, 'utf8') : '');
   const minutes = inMinutes(Date.now() - startedAt);
-  const passed = code === 0 && ran.passed > 0;
+  const report = { part, parts, listed, exitCode: code ?? 1, minutes, ...ran };
   say(
-    `Part ${part} of ${parts} ${passed ? 'passed' : 'FAILED'} after ${minutes} minutes: ` +
-      `${ran.passed} passed, ${ran.failed} failed, ${ran.skipped} skipped.`,
+    `Part ${part} of ${parts} ${problemsOfPart(report).length ? 'FAILED' : 'passed'} after ${minutes} minutes: ` +
+      `${ran.passed} passed, ${ran.failed} failed, ${ran.skipped.length} skipped.`,
   );
-  return { report: { part, parts, listed, exitCode: code ?? 1, minutes, ...ran }, seconds };
+  return { report, seconds };
 }
 
 function writeTimes(results) {
@@ -197,11 +197,10 @@ async function runAll() {
       writeFileSync(join(options.report, `part-${report.part}.json`), JSON.stringify(report));
     }
   }
-  if (options.only) return reports[0].exitCode || (Object.keys(reports[0].tests).length ? 0 : 1);
-
-  const problems = problemsOf(reports, parts);
+  const problems = options.only ? problemsOfPart(reports[0]) : problemsOf(reports, parts);
   problems.forEach(complain);
   if (problems.length) return 1;
+  if (options.only) return 0;
   say(`All ${listed.count} tests ran, each in one part.`);
   if (options.record) writeTimes(results);
   return 0;

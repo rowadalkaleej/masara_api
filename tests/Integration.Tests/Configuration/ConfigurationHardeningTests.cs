@@ -37,6 +37,7 @@ public sealed class ConfigurationHardeningTests(ApiFactory factory) : IAsyncLife
     }
 
     [Fact]
+    [Trait("Category", "Lists")]
     public void EveryConfigurationRoute_NeedsAPermission_ExceptTheTwoForTheShell()
     {
         IEnumerable<RouteEndpoint> routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
