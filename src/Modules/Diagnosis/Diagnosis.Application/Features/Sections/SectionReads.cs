@@ -131,6 +131,7 @@ internal sealed class SectionReads(
         SectionRights rights = await access.ToSectionsAsync(diagnosis.StudentId, ct);
         FoundSection[] found = [.. rows.Select(r => new FoundSection(r.Section, diagnosis, rights))];
         IReadOnlySet<Guid> toReassign = await ToReassignAsync(found, ct);
+        IReadOnlySet<Guid> hidden = await db.HiddenAsync([.. rows.Select(r => r.Section.Id)], ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors =
             await people.ActorsAsync(rows.SelectMany(r => new[] { r.Section.AssigneeId, r.Section.SignedBy }), ct);
         return
@@ -138,7 +139,7 @@ internal sealed class SectionReads(
             .. rows.Zip(found, (r, f) => new SectionSummary(
                 r.Section.Id, DisciplineOf(r.Section), r.Section.State.ToString(), Actor(actors, r.Section.AssigneeId), toReassign.Contains(r.Section.Id),
                 r.IsFromOutsideReport, r.Answered, r.ItemCount, r.Section.State == SectionState.Returned ? r.Section.ReturnReason : null,
-                Actor(actors, r.Section.SignedBy), r.Section.SignedAt, f.CanFill)),
+                Actor(actors, r.Section.SignedBy), r.Section.SignedAt, f.CanFill, hidden.Contains(r.Section.Id))),
         ];
     }
 
@@ -179,6 +180,7 @@ internal sealed class SectionReads(
             CanAssign: rights.IsSupervisor && found.IsUnsigned,
             CanCompleteFromOutsideReport: rights.IsSupervisor && found.IsUnsigned,
             CanOpenOutsideReport: report is not null && MayOpenOutsideReport(found),
+            IsHiddenFromGuardian: (await db.HiddenAsync([s.Id], ct)).Count > 0,
             s.Version);
     }
 

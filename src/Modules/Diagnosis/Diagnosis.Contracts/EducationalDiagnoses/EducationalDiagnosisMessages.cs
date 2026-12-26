@@ -20,7 +20,8 @@ public sealed record DiagnosisResult(
 /// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is neither approved nor cancelled.
 /// <see cref="CanApprove"/>: the caller is a Supervisor and it is Submitted. <see cref="Result"/>: once it is Approved.
 /// <see cref="WeakPointLine"/>: the one in force, that of the school unless <see cref="IsLineOverridden"/>.
-/// <see cref="Sections"/>: in the order they were picked.</summary>
+/// <see cref="Sections"/>: in the order they were picked. <see cref="IsHiddenFromGuardian"/> hides its sections too, whatever they
+/// say themselves; <see cref="CanHide"/>: the caller is a Supervisor, in whatever state it is.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
     DiagnosisStudent Student,
@@ -43,6 +44,8 @@ public sealed record EducationalDiagnosisItem(
     bool CanEdit,
     bool CanApprove,
     DiagnosisResult? Result,
+    bool IsHiddenFromGuardian,
+    bool CanHide,
     uint Version);
 
 public sealed record EducationalDiagnosisSummary(Guid Id, string Purpose, string State, DateTimeOffset StartedAt, DiagnosisActor StartedBy);

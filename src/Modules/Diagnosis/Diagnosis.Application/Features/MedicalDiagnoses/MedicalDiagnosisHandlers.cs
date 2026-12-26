@@ -32,7 +32,8 @@ internal sealed class GetStudentDiagnosisPageHandler(
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
             may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct),
-            latest is null ? null : new CurrentDiagnosis(SectionReads.NameOf(latest.Category!), latest.Degree, latest.Id, latest.ApprovedAt!.Value));
+            latest is null ? null : new CurrentDiagnosis(SectionReads.NameOf(latest.Category!), latest.Degree, latest.Id, latest.ApprovedAt!.Value),
+            CanHide: may.Access == StudentAccess.Change);
     }
 }
 

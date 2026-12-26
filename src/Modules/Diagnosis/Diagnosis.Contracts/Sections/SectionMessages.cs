@@ -7,7 +7,8 @@ namespace Diagnosis.Contracts.Sections;
 /// <summary>A diagnosis section on the page of its educational diagnosis. <see cref="State"/>: <c>Open</c>, <c>Returned</c>
 /// or <c>Signed</c>. <see cref="Assignee"/> null: the Supervisors fill it. <see cref="NeedsReassign"/>: it is not signed, the
 /// diagnosis is open and the assignee is no longer on the care team. <see cref="CanFill"/>: the caller may fill and sign it
-/// now. An item that is not assessed is answered; a note alone is not an answer. <see cref="ReturnReason"/> is there while it is Returned.</summary>
+/// now. An item that is not assessed is answered; a note alone is not an answer. <see cref="ReturnReason"/> is there while it is Returned.
+/// <see cref="IsHiddenFromGuardian"/>: the section itself; one of a hidden diagnosis is hidden without it.</summary>
 public sealed record SectionSummary(
     Guid Id,
     CatalogName Discipline,
@@ -20,7 +21,8 @@ public sealed record SectionSummary(
     string? ReturnReason,
     DiagnosisActor? SignedBy,
     DateTimeOffset? SignedAt,
-    bool CanFill);
+    bool CanFill,
+    bool IsHiddenFromGuardian);
 
 public sealed record SectionOutsideReport(
     string CentreName, string FileName, string ContentType, long SizeBytes, DiagnosisActor AddedBy, DateTimeOffset AddedAt);
@@ -131,6 +133,7 @@ public sealed record SectionDetails(
     bool CanAssign,
     bool CanCompleteFromOutsideReport,
     bool CanOpenOutsideReport,
+    bool IsHiddenFromGuardian,
     uint Version);
 
 /// <param name="IsSuggested">Linked to a Current medical diagnosis of the student, or to the category of their latest approved
