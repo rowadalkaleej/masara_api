@@ -18,8 +18,11 @@ internal static class TestDatabases
     /// <summary>Npgsql opens at most this many connections for one connection string.</summary>
     private const int MostConnections = 100;
 
-    /// <summary>A part that may open fewer connections than this could run out of them.</summary>
-    private const int FewestConnections = 25;
+    /// <summary>Tests that make a database of their own connect to it outside the pool of their part.</summary>
+    private const int OutsideThePool = 4;
+
+    /// <summary>A part has used 14 at the same time, so with fewer than this it could run out of them.</summary>
+    private const int FewestConnections = 20 + OutsideThePool;
 
     /// <summary>Arguments: the number of databases, a name for them, and the folder of the run, which is removed too.</summary>
     public static async Task<int> Main(string[] args)
@@ -44,11 +47,11 @@ internal static class TestDatabases
                 server = container.GetConnectionString();
             }
 
-            int perPart = await CreateAsync(server, count, args[1], created, ending.Token);
+            int poolSize = await CreateAsync(server, count, args[1], created, ending.Token);
             Print(new
             {
                 connections = created.Select(name =>
-                    new NpgsqlConnectionStringBuilder(server) { Database = name, MaxPoolSize = perPart }.ConnectionString),
+                    new NpgsqlConnectionStringBuilder(server) { Database = name, MaxPoolSize = poolSize }.ConnectionString),
             });
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -134,7 +137,7 @@ internal static class TestDatabases
     }
 
     /// <summary>Adds each name to <paramref name="created"/> once the database is made: one that was there before is never
-    /// dropped. Answers with the number of connections that each part may open.</summary>
+    /// dropped. Answers with the size of each part's connection pool.</summary>
     private static async Task<int> CreateAsync(string server, int count, string name, List<string> created, CancellationToken ct)
     {
         await using NpgsqlConnection connection = new(new NpgsqlConnectionStringBuilder(server) { Pooling = false }.ConnectionString);
@@ -156,7 +159,7 @@ internal static class TestDatabases
             ct.ThrowIfCancellationRequested();
         }
 
-        return Math.Min(room / count, MostConnections);
+        return Math.Min(room / count - OutsideThePool, MostConnections);
     }
 
     private static async Task<int> RoomAsync(NpgsqlConnection connection, CancellationToken ct)
