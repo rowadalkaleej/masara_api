@@ -95,6 +95,11 @@ internal sealed class SectionEndpoints : IEndpoint
                 })
             .WithName("Diagnosis.OpenOutsideReport");
 
+        g.MapGet("/sections/{id:guid}/outside-report/openings",
+                async (Guid id, IQueryHandler<ListOutsideReportOpeningsQuery, IReadOnlyList<MedicalFileOpeningItem>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListOutsideReportOpeningsQuery(id), ct)))
+            .WithName("Diagnosis.ListOutsideReportOpenings");
+
         g.MapPost("/sections/{id:guid}/sign",
                 async (Guid id, [FromBody] SignRequest body, HttpContext http, ICommandHandler<SignSectionCommand, SectionDetails> h, CancellationToken ct) =>
                     R.OkWithETag(http, await h.HandleAsync(new SignSectionCommand(id, body.Proposals, IfMatch.Read(http.Request)), ct), s => s.Version))

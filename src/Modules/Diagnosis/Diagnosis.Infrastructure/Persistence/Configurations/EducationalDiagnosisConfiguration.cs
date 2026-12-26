@@ -1,3 +1,4 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Definitions;
 using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.Referrals;
@@ -23,6 +24,9 @@ internal sealed class EducationalDiagnosisConfiguration : IEntityTypeConfigurati
         b.Property(d => d.Degree).HasMaxLength(20);
         b.Property(d => d.Recommendations).HasMaxLength(EducationalDiagnosis.RecommendationsMaxLength);
         b.Property(d => d.Outcome).HasMaxLength(20);
+
+        // Not even its name in the audit log: only one outcome has a review date.
+        b.Property(d => d.ReviewDate).IsNotAudited();
         b.Property(d => d.Version).IsRowVersion();
         b.HasIndex(d => d.CategoryId);
         b.HasOne<Referral>().WithOne().HasForeignKey<EducationalDiagnosis>(d => d.ReferralId).OnDelete(DeleteBehavior.Restrict);

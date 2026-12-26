@@ -64,6 +64,11 @@ internal sealed class SetReportExpectationHandler(DiagnosisDbContext db, Diagnos
             return new ValidationError([new FieldError("expectedOn", ValidationErrorCodes.Range, "The expected date is today or later.")]);
         }
 
+        if (record.State != MedicalDiagnosisState.Current)
+        {
+            return DiagnosisErrors.AlreadyNoLongerApplies;
+        }
+
         // Before the version: attaching a file does not change it, so the client may not know that the report has come.
         if (await db.MedicalFiles.AnyAsync(f => f.MedicalDiagnosisId == record.Id && f.Kind == MedicalFileKind.Report, ct))
         {

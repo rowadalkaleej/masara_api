@@ -94,6 +94,9 @@ internal static class DiagnosisErrors
     public static readonly Error ItemNotOffered =
         Error.BadRequest("diagnosis.sections.item_not_offered", "Choose skill items the catalog offers for the student and this discipline.");
     public static readonly Error ItemNotOnSection = Error.BadRequest("diagnosis.sections.item_not_on_section", "The item is not on the section.");
+
+    /// <summary>For the item the route names; <see cref="ItemNotOnSection"/> is for one in the body.</summary>
+    public static readonly Error ItemNotFound = Error.NotFound("diagnosis.sections.item_not_on_section", "The item is not on the section.");
     public static readonly Error ItemAlreadyOnSection = Error.Conflict("diagnosis.sections.item_already_on_section", "The item is already on the section.");
     public static readonly Error ToolNotOffered =
         Error.BadRequest("diagnosis.sections.tool_not_offered", "Choose tools the catalog offers for the student and this discipline.");

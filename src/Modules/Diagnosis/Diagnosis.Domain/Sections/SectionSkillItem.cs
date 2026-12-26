@@ -37,6 +37,7 @@ internal sealed class SectionSkillItem : IAuditable
     public const int UnitMaxLength = 50;
     public const int ChecklistSectionMaxLength = 200;
 
+    private readonly List<SectionItemPlace> places = [];
     private readonly List<ItemProposal> proposals = [];
 
     private SectionSkillItem()
@@ -64,14 +65,11 @@ internal sealed class SectionSkillItem : IAuditable
     public int? AgeFromMonths { get; private set; }
     public int? AgeToMonths { get; private set; }
 
-    // Where it is on its checklist; all null on an item that came from none.
-    public Guid? ChecklistId { get; private set; }
-    public string? ChecklistSectionAr { get; private set; }
-    public string? ChecklistSectionEn { get; private set; }
+    /// <summary>One for each checklist it is on; none on an item that came from no checklist.</summary>
+    public IReadOnlyList<SectionItemPlace> Places => places;
 
-    /// <summary>What tells the sections of one checklist apart: both names together. With the length of the first, two names
-    /// never read like two others.</summary>
-    public string? ChecklistSectionKey => ChecklistSectionAr is null ? null : $"{ChecklistSectionAr.Length}:{ChecklistSectionAr}{ChecklistSectionEn}";
+    /// <summary>The one it is shown at: that of the checklist added last.</summary>
+    public SectionItemPlace? Place => places.MaxBy(p => p.Position);
 
     /// <summary>From 0 to 10, on a rating item only.</summary>
     [AuditIgnore]
@@ -130,14 +128,26 @@ internal sealed class SectionSkillItem : IAuditable
         AddedAt = now,
     };
 
-    /// <summary>Gives it its place on a checklist. What it asks and its answer stay.</summary>
+    /// <summary>Gives it its place on a checklist, beside those it has. What it asks and its answer stay.</summary>
     public void PlaceOn(Guid checklistId, string sectionAr, string sectionEn, int position)
     {
-        ChecklistId = checklistId;
-        ChecklistSectionAr = sectionAr;
-        ChecklistSectionEn = sectionEn;
+        places.Add(SectionItemPlace.On(Id, checklistId, sectionAr, sectionEn, position));
         Position = position;
     }
+
+    /// <summary>Gives it the places of the one that was taken off the section.</summary>
+    public void PlaceAs(SectionSkillItem removed)
+    {
+        foreach (SectionItemPlace place in removed.places.OrderBy(p => p.Position))
+        {
+            PlaceOn(place.ChecklistId, place.SectionAr, place.SectionEn, place.Position);
+        }
+    }
+
+    /// <summary>What it asks, to put it on the section again.</summary>
+    public PickedSkillItem ToPicked() => new(
+        SkillItemId, NameAr, NameEn, Type, Type == SkillItemType.Quantity ? new QuantityMeasure(UnitAr, UnitEn, Target!.Value, Direction!.Value) : null,
+        new PickedEntry(SkillAreaId, SkillAreaCode, SkillAreaNameAr, SkillAreaNameEn), AgeFromMonths, AgeToMonths);
 
     /// <summary>Replaces the answer and its note; nulls empty them. <paramref name="rating"/> is as it was sent, so that half a
     /// point is refused and not rounded.</summary>
@@ -176,7 +186,7 @@ internal sealed class SectionSkillItem : IAuditable
             SkillItemType.Quantity => new SkillItemAnswer.Quantity(Target!.Value, Direction == QuantityDirection.HigherIsBetter, Value),
             _ => new SkillItemAnswer.YesNo(YesNo),
         },
-        AgeFromMonths, AgeToMonths, ChecklistId is { } checklist ? new ChecklistPlace(checklist, ChecklistSectionKey!, SkillAreaId) : null);
+        AgeFromMonths, AgeToMonths, [.. places.Select(p => new ChecklistPlace(p.ChecklistId, p.SectionKey, SkillAreaId, p.Position))]);
 
     public void Propose(ProposedItem proposed, Guid by, DateTimeOffset now) => proposals.Add(ItemProposal.Of(proposed, by, now));
 

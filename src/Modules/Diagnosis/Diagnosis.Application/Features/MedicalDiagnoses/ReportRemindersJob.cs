@@ -9,8 +9,8 @@ using Students.Contracts;
 namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 /// <summary>Raises <see cref="ReportExpectedDateReached"/> once for each date a report was expected on, when that date starts
-/// on the clock of the student's branch and the report is still owed. The reminder and its event are saved together, and a
-/// second run finds the reminder.</summary>
+/// on the clock of the student's branch and the report is still owed. Only for an applicant or an enrolled student. The reminder
+/// and its event are saved together, and a second run finds the reminder.</summary>
 internal sealed class ReportRemindersJob(DiagnosisDbContext db, IStudentDirectory students, TodayReads today, TimeProvider clock) : IPeriodicJob
 {
     public string Name => "diagnosis.report-reminders";
@@ -27,7 +27,8 @@ internal sealed class ReportRemindersJob(DiagnosisDbContext db, IStudentDirector
             .Select(d => new { d.Id, d.StudentId, On = d.ReportExpectedOn!.Value })
             .ToListAsync(ct);
 
-        var branches = (await students.GetAsync(expected.Select(e => e.StudentId), ct)).ToDictionary(s => s.Id, s => s.BranchId);
+        var branches = (await students.GetAsync(expected.Select(e => e.StudentId), ct)).Where(s => s.IsApplicantOrEnrolled)
+            .ToDictionary(s => s.Id, s => s.BranchId);
         foreach (var inBranch in expected.Where(e => branches.ContainsKey(e.StudentId)).GroupBy(e => branches[e.StudentId]))
         {
             DateOnly date = await today.InBranchAsync(inBranch.Key, ct);

@@ -240,5 +240,91 @@ public sealed class SectionSigningTests(ApiFactory factory) : SectionTestBase(fa
         Assert.Equal([w.MohamedId], await MembersAsync(w.Huda, w.Student));
     }
 
+    [Fact]
+    public async Task TheHeadSupervisor_PicksGivesCompletesReturnsAndCancels()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid layla = await Factory.UserIdAsync("layla@masara.test");
+        JsonElement section = await PickAsync(w.Layla, w.Diagnosis, w.Entries.Speech);
+        Assert.All(["canFill", "canAssign", "canCompleteFromOutsideReport"], p => Assert.True(Is(section, p), p));
+
+        Assert.Equal(w.MohamedId, Id((await ReadAsync(TryAssignAsync(w.Layla, Id(section), w.MohamedId))).GetProperty("assignee")));
+        JsonElement completed = await ReadAsync(TryOutsideReportAsync(w.Layla, Id(section), "مركز النور", Pdf));
+        Assert.Equal(layla, Id(completed.GetProperty("outsideReport").GetProperty("addedBy")));
+
+        await ReadAsync(TrySignAsync(w.Mohamed, Id(section)));
+        JsonElement returned = await ReadAsync(TryReturnAsync(w.Layla, Id(section)));
+        Assert.Equal(("Returned", layla), (Text(returned, "state"), Id(returned.GetProperty("returnedBy"))));
+
+        JsonElement cancelled = await ReadAsync(TryCancelAsync(w.Layla, w.Diagnosis));
+        Assert.Equal(("Cancelled", layla), (Text(cancelled, "state"), Id(cancelled.GetProperty("cancelledBy"))));
+    }
+
+    [Fact]
+    public async Task SomeoneTakenOffTheCareTeamAtTheSameMoment_ChangesNothingInTheSection()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await GrantItemsEditAsync(w.Ahmed, w.MohamedId, Riyadh);
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        Guid huda = await HudaIdAsync();
+        Func<uint, Task<HttpResponseMessage>>[] changes =
+        [
+            version => TrySaveAsync(w.Mohamed, Id(section), observations: "نص", version: version),
+            version => TrySignAsync(w.Mohamed, Id(section), version),
+            _ => TryRemoveItemAsync(w.Mohamed, Id(section), Id(ItemOf(section, w.Entries.Eye))),
+        ];
+
+        foreach (Func<uint, Task<HttpResponseMessage>> change in changes)
+        {
+            uint version = Version(await GetAsync(w.Mohamed, SectionUrl(Id(section))));
+
+            HttpResponseMessage late = await Factory.SendWhileAnotherCommitsAsync(
+                $"""
+                {HoldTheDiagnosis};
+                update diagnosis.student_care_team_members set "RemovedAt" = now(), "RemovedBy" = @by where "StudentId" = @student and "RemovedAt" is null
+                """,
+                [("diagnosis", w.Diagnosis), ("by", huda), ("student", w.Student)], () => change(version));
+
+            await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, Task.FromResult(late));
+            JsonElement still = await GetAsync(w.Huda, SectionUrl(Id(section)));
+            Assert.Equal((version, "Open", 3), (Version(still), Text(still, "state"), ItemsOf(still).Length));
+
+            // Back on the care team for the next one.
+            await ReadAsync(TryAssignAsync(w.Huda, Id(section), w.MohamedId));
+        }
+    }
+
+    [Fact]
+    public async Task ASupervisorWhoseStudentMovesBranchAtTheSameMoment_PicksNoSection()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+
+        HttpResponseMessage late = await Factory.SendWhileAnotherCommitsAsync(
+            $"{HoldTheDiagnosis}; update students.students set \"BranchId\" = @jeddah where \"Id\" = @student",
+            [("diagnosis", w.Diagnosis), ("jeddah", Jeddah), ("student", w.Student)], () => TryPickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, null));
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.educational_diagnoses.not_found", Task.FromResult(late));
+        Assert.Empty(SectionsOf(await GetAsync(w.Omar, DiagnosisUrl(w.Diagnosis))));
+    }
+
+    [Fact]
+    public async Task TakingAMemberOffTheCareTeam_WaitsForWhatTheyAreSigning_SoNothingIsLeftBehind()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid section = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
+
+        HttpResponseMessage removed = await Factory.SendWhileAnotherCommitsAsync(
+            $"{HoldTheDiagnosis}; update diagnosis.sections set \"State\" = 'Signed', \"SignedBy\" = @by, \"SignedAt\" = now() where \"Id\" = @section",
+            [("diagnosis", w.Diagnosis), ("by", w.MohamedId), ("section", section)],
+            () => SendVersionedAsync(w.Huda, HttpMethod.Post, $"{TeamOf(w.Student)}/{w.MohamedId}/remove", null, null));
+
+        await ReadAsync(Task.FromResult(removed));
+        Assert.Empty(await MembersAsync(w.Huda, w.Student));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where type like '%SectionsLeftToReassign%'"));
+    }
+
+    /// <summary>The lock every change of the diagnosis and its sections takes.</summary>
+    private const string HoldTheDiagnosis = "select 1 from diagnosis.educational_diagnoses where \"Id\" = @diagnosis for update";
+
     private static (string? State, bool CanEdit) StateOf(JsonElement diagnosis) => (Text(diagnosis, "state"), Is(diagnosis, "canEdit"));
 }

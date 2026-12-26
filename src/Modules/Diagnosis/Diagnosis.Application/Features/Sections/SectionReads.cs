@@ -40,7 +40,7 @@ internal sealed class SectionReads(
     DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, StudentAgeReads ages, IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
 {
     /// <summary>For a reader of the student's diagnosis: 404 for everyone else.</summary>
-    public async Task<Result<FoundSection>> FindAsync(Guid id, CancellationToken ct)
+    public async Task<Result<FoundSection>> FindAsync(Guid id, CancellationToken ct, bool withRemovedItems = false)
     {
         if (await db.Sections.AsNoTracking().Where(s => s.Id == id)
             .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (_, d) => d).AsNoTracking().SingleOrDefaultAsync(ct) is not { } diagnosis
@@ -49,37 +49,44 @@ internal sealed class SectionReads(
             return DiagnosisErrors.SectionNotFound;
         }
 
-        return new FoundSection(await WithContent(db.Sections.AsNoTracking()).SingleAsync(s => s.Id == id, ct), diagnosis, rights);
+        return new FoundSection(await WithContent(db.Sections.AsNoTracking(), withRemovedItems).SingleAsync(s => s.Id == id, ct), diagnosis, rights);
     }
 
     /// <summary>For a reader who has the right, whatever state the section is in.</summary>
-    public async Task<Result<FoundSection>> FindWithAsync(Guid id, SectionRight right, CancellationToken ct)
+    public async Task<Result<FoundSection>> FindWithAsync(Guid id, SectionRight right, CancellationToken ct, bool withRemovedItems = false)
     {
-        Result<FoundSection> found = await FindAsync(id, ct);
+        Result<FoundSection> found = await FindAsync(id, ct, withRemovedItems);
         return found.IsSuccess && Refusal(found.Value!, right) is { } refusal ? refusal : found;
     }
 
     /// <summary>For a change of an unsigned section; tracked. The changes of a diagnosis and its sections run one after the
     /// other from here to the end of the command.</summary>
-    public Task<Result<FoundSection>> FindToChangeAsync(Guid id, SectionRight right, uint? expectedVersion, CancellationToken ct) =>
-        FindToChangeAsync(id, right, mustBeSigned: false, expectedVersion, ct);
+    public Task<Result<FoundSection>> FindToChangeAsync(
+        Guid id, SectionRight right, uint? expectedVersion, CancellationToken ct, bool withRemovedItems = false) =>
+        FindToChangeAsync(id, right, mustBeSigned: false, expectedVersion, withRemovedItems, ct);
 
     /// <summary>The same for a section that has to be signed.</summary>
     public Task<Result<FoundSection>> FindSignedToChangeAsync(Guid id, SectionRight right, uint? expectedVersion, CancellationToken ct) =>
-        FindToChangeAsync(id, right, mustBeSigned: true, expectedVersion, ct);
+        FindToChangeAsync(id, right, mustBeSigned: true, expectedVersion, withRemovedItems: false, ct);
 
-    private async Task<Result<FoundSection>> FindToChangeAsync(Guid id, SectionRight right, bool mustBeSigned, uint? expectedVersion, CancellationToken ct)
+    private async Task<Result<FoundSection>> FindToChangeAsync(
+        Guid id, SectionRight right, bool mustBeSigned, uint? expectedVersion, bool withRemovedItems, CancellationToken ct)
     {
         if (await db.Sections.Where(s => s.Id == id)
-            .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (_, d) => new { d.Id, d.StudentId }).SingleOrDefaultAsync(ct) is not { } of
-            || await access.ToSectionsAsync(of.StudentId, ct) is not { Access: not StudentAccess.None } rights)
+            .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (_, d) => new { d.Id, d.StudentId }).SingleOrDefaultAsync(ct) is not { } of)
         {
             return DiagnosisErrors.SectionNotFound;
         }
 
+        // The lock first: whoever is taken off the care team before it is held has no right left here.
         await db.LockDiagnosisAsync(of.Id, ct);
+        if (await access.ToSectionsAsync(of.StudentId, ct) is not { Access: not StudentAccess.None } rights)
+        {
+            return DiagnosisErrors.SectionNotFound;
+        }
+
         FoundSection found = new(
-            await WithContent(db.Sections).SingleAsync(s => s.Id == id, ct), await db.EducationalDiagnoses.SingleAsync(d => d.Id == of.Id, ct), rights);
+            await WithContent(db.Sections, withRemovedItems).SingleAsync(s => s.Id == id, ct), await db.EducationalDiagnoses.SingleAsync(d => d.Id == of.Id, ct), rights);
         if (Refusal(found, right) is { } refusal)
         {
             return refusal;
@@ -104,9 +111,10 @@ internal sealed class SectionReads(
         WithContent(sections).Where(s => diagnosisIds.Contains(s.EducationalDiagnosisId)).OrderBy(s => s.PickedAt).ThenBy(s => s.Id);
 
     /// <summary>What was removed from the section, or replaced, stays in the database.</summary>
-    private static IQueryable<DiagnosisSection> WithContent(IQueryable<DiagnosisSection> sections) => sections
-        .Include(s => s.Items.Where(i => i.RemovedAt == null)).ThenInclude(i => i.Proposals.Where(p => p.ReplacedAt == null))
-        .Include(s => s.Items.Where(i => i.RemovedAt == null)).ThenInclude(i => i.Decision)
+    private static IQueryable<DiagnosisSection> WithContent(IQueryable<DiagnosisSection> sections, bool withRemovedItems = false) => sections
+        .Include(s => s.Items.Where(i => withRemovedItems || i.RemovedAt == null)).ThenInclude(i => i.Proposals.Where(p => p.ReplacedAt == null))
+        .Include(s => s.Items.Where(i => withRemovedItems || i.RemovedAt == null)).ThenInclude(i => i.Decision)
+        .Include(s => s.Items.Where(i => withRemovedItems || i.RemovedAt == null)).ThenInclude(i => i.Places)
         .Include(s => s.Tools.Where(t => t.RemovedAt == null)).Include(s => s.Checklists).AsSplitQuery();
 
     /// <summary>The report the section is completed from now.</summary>
@@ -148,6 +156,7 @@ internal sealed class SectionReads(
         SectionRights rights = found.Rights;
         bool isReturned = s.State == SectionState.Returned;
         OutsideReport? report = await OutsideReportOf(s.Id).AsNoTracking().SingleOrDefaultAsync(ct);
+        bool mayOpenReport = MayOpenOutsideReport(found);
         DiagnosisStudent student = (await people.StudentsAsync([found.Diagnosis.StudentId], ct))[found.Diagnosis.StudentId];
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
             [
@@ -166,7 +175,8 @@ internal sealed class SectionReads(
             isReturned ? s.ReturnReason : null, isReturned ? Actor(actors, s.ReturnedBy) : null, isReturned ? s.ReturnedAt : null,
             Actor(actors, s.SignedBy), s.SignedAt,
             report is null ? null : new SectionOutsideReport(
-                report.CentreName, report.FileName, report.ContentType, report.SizeBytes, actors[report.AddedBy], report.AddedAt),
+                report.CentreName, mayOpenReport ? report.FileName : null, report.ContentType, mayOpenReport ? report.SizeBytes : null,
+                actors[report.AddedBy], report.AddedAt),
             s.Observations, s.Strengths, s.Needs, s.Note, s.IsNoteInternal,
             [.. s.CurrentTools.Select(t => new ToolResultItem(NameOf(t.Tool), t.AppliedOn, [.. t.Scores.Select(x => new ToolScoreItem(x.Name, x.Value))]))],
             [.. s.CurrentItems.Select(i => ToItem(i, age, weakPoints.Contains(i.SkillItemId), actors))],
@@ -178,7 +188,7 @@ internal sealed class SectionReads(
             CanReturn: rights.IsSupervisor && found.Diagnosis.IsOpen && s.State == SectionState.Signed,
             CanAssign: rights.IsSupervisor && found.IsUnsigned,
             CanCompleteFromOutsideReport: rights.IsSupervisor && found.IsUnsigned,
-            CanOpenOutsideReport: report is not null && MayOpenOutsideReport(found),
+            CanOpenOutsideReport: report is not null && mayOpenReport,
             s.Version);
     }
 
@@ -196,8 +206,8 @@ internal sealed class SectionReads(
         DiagnosisSection section, SectionResults results, IReadOnlyDictionary<Guid, DiagnosisActor> actors)
     {
         SectionSkillItem[] items = [.. section.CurrentItems];
-        var names = items.Where(i => i.ChecklistId is not null).DistinctBy(i => (i.ChecklistId!.Value, i.ChecklistSectionKey!))
-            .ToDictionary(i => (i.ChecklistId!.Value, i.ChecklistSectionKey!), i => SectionNameOf(i)!);
+        var names = items.SelectMany(i => i.Places).DistinctBy(p => (p.ChecklistId, p.SectionKey))
+            .ToDictionary(p => (p.ChecklistId, p.SectionKey), SectionNameOf);
         ILookup<Guid, ChecklistSectionResult> sections = results.ChecklistSections
             .ToLookup(p => p.ChecklistId, p => new ChecklistSectionResult(names[(p.ChecklistId, p.Section)], p.Percentage));
         var areas = items.DistinctBy(i => i.SkillAreaId).ToDictionary(i => i.SkillAreaId, SkillAreaOf);
@@ -214,18 +224,17 @@ internal sealed class SectionReads(
     public static UnitName? UnitOf(SectionSkillItem i) => i.UnitAr is null && i.UnitEn is null ? null : new UnitName(i.UnitAr, i.UnitEn);
 
     public static Proposal? ProposalOf(SectionSkillItem i, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
-        i.Proposal is not { } p ? null : new Proposal(p.Decision, p.Priority, p.Note, p.IsNoteInternal, actors[p.ProposedBy], p.ProposedAt);
+        i.Proposal is not { } p ? null : new Proposal(p.Decision.ToString(), p.Priority, p.Note, p.IsNoteInternal, actors[p.ProposedBy], p.ProposedAt);
 
     private static ConfirmedDecision? DecisionOf(SectionSkillItem i, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
-        i.Decision is not { } d ? null : new ConfirmedDecision(d.Decision, d.Priority, d.Note, d.IsNoteInternal, actors[d.ConfirmedBy], d.ConfirmedAt);
+        i.Decision is not { } d ? null : new ConfirmedDecision(d.Decision.ToString(), d.Priority, d.Note, d.IsNoteInternal, actors[d.ConfirmedBy], d.ConfirmedAt);
 
-    private static ChecklistName? SectionNameOf(SectionSkillItem i) =>
-        i.ChecklistId is null ? null : new ChecklistName(i.ChecklistSectionAr!, i.ChecklistSectionEn!);
+    private static ChecklistName SectionNameOf(SectionItemPlace place) => new(place.SectionAr, place.SectionEn);
 
     private static SectionItem ToItem(SectionSkillItem i, int age, bool isWeakPoint, IReadOnlyDictionary<Guid, DiagnosisActor> actors) => new(
         i.Id, i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), SkillAreaOf(i),
         UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value,
-        i.YesNo?.ToString(), i.Note, i.IsNoteInternal, i.AgeFromMonths, i.AgeToMonths, i.ToSkillItem().IsAbove(age), i.ChecklistId, SectionNameOf(i),
+        i.YesNo?.ToString(), i.Note, i.IsNoteInternal, i.AgeFromMonths, i.AgeToMonths, i.ToSkillItem().IsAbove(age), i.Place?.ChecklistId, i.Place is { } place ? SectionNameOf(place) : null,
         isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors));
 
     /// <summary>Those that are not signed and whose assignee is no longer on the care team.</summary>

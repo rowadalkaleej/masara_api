@@ -22,7 +22,8 @@ internal sealed record DefaultProposal(Guid SkillItemId, ProposedDecision Decisi
 /// </summary>
 /// <param name="WeakPoints">The skill items, in the order of the section.</param>
 /// <param name="Strengths">The other items with an answer that counts: not those not assessed or above the student's age.</param>
-/// <param name="ChecklistSections">In the order they first appear, as are the skill areas.</param>
+/// <param name="ChecklistSections">In the order they first appear, as are the skill areas. An item of two checklists counts in
+/// a section of each, and once in its skill area.</param>
 /// <param name="DefaultProposals">For the weak points that came from a checklist, by priority.</param>
 internal sealed record SectionResults(
     IReadOnlyList<Guid> WeakPoints,
@@ -39,21 +40,22 @@ internal sealed record SectionResults(
         ILookup<bool, SkillItem> answered = items.Where(i => !i.IsAbove(studentAgeInMonths) && i.Answer.Percentage is not null)
             .ToLookup(i => i.Answer.IsWeak(weakPointLine));
         SkillItem[] weak = [.. answered[true]];
-        (ChecklistPlace Place, decimal? Percentage)[] counts =
+        (SkillItem Item, decimal? Percentage)[] counts =
         [
             .. from item in items
-               where item.Checklist is not null
-               select (item.Checklist, item.IsAbove(studentAgeInMonths) ? null : item.Answer.Percentage),
+               where item.SkillAreaId is not null
+               select (item, item.IsAbove(studentAgeInMonths) ? null : item.Answer.Percentage),
         ];
 
         // Average leaves out the nulls, and is null when there is nothing else.
         SkillAreaPercentage[] skillAreas =
-            [.. counts.GroupBy(c => c.Place.SkillAreaId, c => c.Percentage).Select(g => new SkillAreaPercentage(g.Key, g.Average()))];
+            [.. counts.GroupBy(c => c.Item.SkillAreaId!.Value, c => c.Percentage).Select(g => new SkillAreaPercentage(g.Key, g.Average()))];
 
         return new(
             [.. weak.Select(i => i.Id)],
             [.. answered[false].Select(i => i.Id)],
-            [.. counts.GroupBy(c => (c.Place.ChecklistId, c.Place.Section), c => c.Percentage)
+            [.. counts.SelectMany(c => c.Item.Checklists!, (c, place) => (Place: place, c.Percentage)).OrderBy(c => c.Place.Position)
+                .GroupBy(c => (c.Place.ChecklistId, c.Place.Section), c => c.Percentage)
                 .Select(g => new ChecklistSectionPercentage(g.Key.ChecklistId, g.Key.Section, g.Average()))],
             skillAreas,
             [.. Propose(weak, skillAreas)]);
@@ -64,7 +66,7 @@ internal sealed record SectionResults(
             .Where(a => a.Percentage is not null)
             .OrderBy(a => a.Percentage)
             .SelectMany((area, index) => weak
-                .Where(i => i.Checklist?.SkillAreaId == area.SkillAreaId)
+                .Where(i => i.SkillAreaId == area.SkillAreaId)
                 .Select(i => new DefaultProposal(
                     i.Id, index < SkillAreasAddedToIep ? ProposedDecision.AddToIep : ProposedDecision.Monitor, index + 1)));
 }

@@ -9,7 +9,7 @@ internal sealed record ProposedItem(Guid ItemId, ProposedDecision Decision, int?
 /// <summary>
 /// The decision that whoever signed the section proposed for an item: always for a weak point, and for a strength when they
 /// chose to. It never changes. Signing again makes new ones, and those before stay as history. The audit log says who
-/// proposed what and when, without the note.
+/// proposed something for which item and when, and leaves out what it is.
 /// </summary>
 internal sealed class ItemProposal : IAuditable
 {
@@ -25,10 +25,11 @@ internal sealed class ItemProposal : IAuditable
     /// <summary>The <see cref="SectionSkillItem"/>.</summary>
     public Guid SectionItemId { get; private set; }
 
-    /// <summary>The name of a <see cref="ProposedDecision"/>. A text, because the audit log shows an enum as a number.</summary>
-    public string Decision { get; private set; } = string.Empty;
+    [AuditIgnore]
+    public ProposedDecision Decision { get; private set; }
 
     /// <summary>1 comes first. Always there for a weak point.</summary>
+    [AuditIgnore]
     public int? Priority { get; private set; }
 
     [AuditIgnore]
@@ -46,7 +47,7 @@ internal sealed class ItemProposal : IAuditable
     {
         Id = Guid.CreateVersion7(),
         SectionItemId = proposed.ItemId,
-        Decision = proposed.Decision.ToString(),
+        Decision = proposed.Decision,
         Priority = proposed.Priority,
         Note = OptionalText.Clean(proposed.Note),
         IsNoteInternal = proposed.IsNoteInternal,

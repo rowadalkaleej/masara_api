@@ -211,15 +211,55 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         // What waits in the outbox does not carry the reason.
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where content::text like '%الملاحظات%'"));
 
-        // Not to the one who signed and returned it.
+        // Not to the one who signed and returned it. Mohamed is told, because it is his to fill.
         await ReadAsync(TrySignAsync(w.Huda, speech));
         await ReadAsync(TryReturnAsync(w.Huda, speech));
+        await DeliverAsync();
+        Assert.Equal(2, (await ToldAsync(w.Mohamed, ReturnedKey)).Length);
         await ReadAsync(TrySignAsync(w.Mohamed, speech));
         await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
         await ReadAsync(TryReturnAsync(w.Huda, speech));
         await DeliverAsync();
         Assert.Empty(await ToldAsync(w.Huda, ReturnedKey));
-        Assert.Single(await ToldAsync(w.Mohamed, ReturnedKey));
+        Assert.Equal(2, (await ToldAsync(w.Mohamed, ReturnedKey)).Length);
+        await AssertInTheAppOnlyAsync();
+    }
+
+    [Fact]
+    public async Task TheAssigneeOfASectionSomebodyElseSigned_IsToldOfItsReturnToo_AndNobodyTwice()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
+        await ReadAsync(TrySignAsync(w.Huda, speech));
+        await ReadAsync(TryReturnAsync(reem, speech));
+        await DeliverAsync();
+
+        // Huda signed it and Mohamed has it.
+        foreach (HttpClient told in new[] { w.Huda, w.Mohamed })
+        {
+            JsonElement message = Assert.Single(await ToldAsync(told, ReturnedKey));
+            Assert.Equal($"/diagnosis/sections/{speech}", Text(message, "link"));
+            Assert.Contains(ReturnReason, Text(message, "bodyAr"), StringComparison.Ordinal);
+            Assert.DoesNotContain("you signed", Text(message, "bodyEn"), StringComparison.Ordinal);
+        }
+
+        Assert.Empty(await ToldAsync(reem, ReturnedKey));
+
+        // Mohamed has left the care team: only the signer is told.
+        await ReadAsync(TrySignAsync(w.Huda, speech));
+        await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
+        await ReadAsync(TryReturnAsync(reem, speech));
+        await DeliverAsync();
+        Assert.Equal((2, 1), ((await ToldAsync(w.Huda, ReturnedKey)).Length, (await ToldAsync(w.Mohamed, ReturnedKey)).Length));
+
+        // Huda, who is also a teacher, has it and returns it herself.
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(w.Ahmed, await HudaIdAsync(), await Factory.RoleIdAsync(Teacher), Riyadh)).StatusCode);
+        await ReadAsync(TryAssignAsync(reem, speech, await HudaIdAsync()));
+        await ReadAsync(TrySignAsync(reem, speech));
+        await ReadAsync(TryReturnAsync(w.Huda, speech));
+        await DeliverAsync();
+        Assert.Equal((2, 1), ((await ToldAsync(w.Huda, ReturnedKey)).Length, (await ToldAsync(reem, ReturnedKey)).Length));
         await AssertInTheAppOnlyAsync();
     }
 

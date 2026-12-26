@@ -57,10 +57,10 @@ internal sealed class SectionSkillItemConfiguration : IEntityTypeConfiguration<S
         b.Property(i => i.SkillAreaCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(i => i.SkillAreaNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(i => i.SkillAreaNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
-        b.Property(i => i.ChecklistSectionAr).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
-        b.Property(i => i.ChecklistSectionEn).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
         b.Property(i => i.YesNo).HasConversion<string>().HasMaxLength(20);
         b.Property(i => i.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
+        b.Ignore(i => i.Place);
+        b.HasMany(i => i.Places).WithOne().HasForeignKey(p => p.SectionItemId).OnDelete(DeleteBehavior.Restrict);
         b.Ignore(i => i.Proposal);
         b.HasMany(i => i.Proposals).WithOne().HasForeignKey(p => p.SectionItemId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(i => i.Decision).WithOne().HasForeignKey<ItemDecision>(d => d.SectionItemId).OnDelete(DeleteBehavior.Restrict);
@@ -72,6 +72,19 @@ internal sealed class SectionSkillItemConfiguration : IEntityTypeConfiguration<S
     }
 }
 
+internal sealed class SectionItemPlaceConfiguration : IEntityTypeConfiguration<SectionItemPlace>
+{
+    public void Configure(EntityTypeBuilder<SectionItemPlace> b)
+    {
+        b.ToTable("section_item_places");
+        b.HasKey(p => new { p.SectionItemId, p.ChecklistId });
+        b.Property(p => p.SectionItemId).ValueGeneratedNever();
+        b.Property(p => p.ChecklistId).ValueGeneratedNever();
+        b.Property(p => p.SectionAr).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
+        b.Property(p => p.SectionEn).HasMaxLength(SectionSkillItem.ChecklistSectionMaxLength);
+    }
+}
+
 internal sealed class ItemProposalConfiguration : IEntityTypeConfiguration<ItemProposal>
 {
     public void Configure(EntityTypeBuilder<ItemProposal> b)
@@ -79,7 +92,7 @@ internal sealed class ItemProposalConfiguration : IEntityTypeConfiguration<ItemP
         b.ToTable("item_proposals");
         b.HasKey(p => p.Id);
         b.Property(p => p.Id).ValueGeneratedNever();
-        b.Property(p => p.Decision).HasMaxLength(20);
+        b.Property(p => p.Decision).HasConversion<string>().HasMaxLength(20);
         b.Property(p => p.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
         b.HasIndex(p => p.SectionItemId).IsUnique().HasFilter("\"ReplacedAt\" IS NULL").HasDatabaseName("IX_item_proposals_one_current");
     }
@@ -92,7 +105,7 @@ internal sealed class ItemDecisionConfiguration : IEntityTypeConfiguration<ItemD
         b.ToTable("item_decisions");
         b.HasKey(d => d.SectionItemId);
         b.Property(d => d.SectionItemId).ValueGeneratedNever();
-        b.Property(d => d.Decision).HasMaxLength(20);
+        b.Property(d => d.Decision).HasConversion<string>().HasMaxLength(20);
         b.Property(d => d.Note).HasMaxLength(DiagnosisSection.NoteMaxLength);
     }
 }
