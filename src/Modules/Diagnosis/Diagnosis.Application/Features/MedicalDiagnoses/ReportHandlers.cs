@@ -1,6 +1,8 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Validation;
+using Diagnosis.Contracts;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.MedicalDiagnoses;
@@ -40,7 +42,8 @@ internal sealed class SetReportExpectationValidator : AbstractValidator<SetRepor
     }
 }
 
-internal sealed class SetReportExpectationHandler(DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, TodayReads today)
+internal sealed class SetReportExpectationHandler(
+    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, TodayReads today, TimeProvider clock)
     : ICommandHandler<SetReportExpectationCommand, MedicalDiagnosisItem>
 {
     public async Task<Result<MedicalDiagnosisItem>> HandleAsync(SetReportExpectationCommand command, CancellationToken ct = default)
@@ -79,6 +82,7 @@ internal sealed class SetReportExpectationHandler(DiagnosisDbContext db, Diagnos
         }
 
         record.ExpectReport(command.ExpectedOn, command.NotRequired!.Value);
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), clock.GetUtcNow(), record.StudentId));
         await db.SaveChangesAsync(ct);
         return await reads.ItemForSupervisorAsync(record, ct);
     }

@@ -10,6 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Diagnosis.Infrastructure.Persistence;
 
+internal sealed class GivenSection
+{
+    public required DiagnosisSection Section { get; init; }
+    public required Guid StudentId { get; init; }
+}
+
 /// <summary>
 /// The Diagnosis module's only DbContext, owning the <c>diagnosis</c> schema. The shared
 /// outbox and audit tables are mapped so writes and their audit rows commit together, but are excluded from these
@@ -72,6 +78,16 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
         EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.Approved && !EducationalDiagnoses.Any(
             later => later.StudentId == d.StudentId && later.State == EducationalDiagnosisState.Approved
                 && (later.ApprovedAt > d.ApprovedAt || later.ApprovedAt == d.ApprovedAt && later.Id > d.Id)));
+
+    /// <summary>The Current medical diagnoses whose report is still owed.</summary>
+    public IQueryable<MedicalDiagnosis> MedicalDiagnosesWithoutReport =>
+        MedicalDiagnoses.Where(d => d.State == MedicalDiagnosisState.Current && !d.ReportNotRequired
+            && !MedicalFiles.Any(f => f.MedicalDiagnosisId == d.Id && f.Kind == MedicalFileKind.Report));
+
+    /// <summary>The sections that somebody was given to fill and that are not signed, while their diagnosis is open.</summary>
+    public IQueryable<GivenSection> GivenSections =>
+        Sections.Where(s => s.AssigneeId != null && s.State != SectionState.Signed)
+            .Join(OpenEducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (s, d) => new GivenSection { Section = s, StudentId = d.StudentId });
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

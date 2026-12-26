@@ -166,13 +166,15 @@ internal sealed class PickSectionHandler(
             return reopened.Error;
         }
 
+        // It may have been Submitted, or the assignee may be back on the care team.
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, diagnosis.StudentId));
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(diagnosis, ct);
         return await diagnoses.ItemAsync(diagnosis, ct);
     }
 }
 
-internal sealed class AssignSectionHandler(DiagnosisDbContext db, SectionReads sections, SectionAssignmentWrites assignment)
+internal sealed class AssignSectionHandler(DiagnosisDbContext db, SectionReads sections, SectionAssignmentWrites assignment, TimeProvider clock)
     : ICommandHandler<AssignSectionCommand, SectionDetails>
 {
     public async Task<Result<SectionDetails>> HandleAsync(AssignSectionCommand command, CancellationToken ct = default)
@@ -189,6 +191,7 @@ internal sealed class AssignSectionHandler(DiagnosisDbContext db, SectionReads s
             return given.Error;
         }
 
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), clock.GetUtcNow(), found.Value.Diagnosis.StudentId));
         await db.SaveChangesAsync(ct);
         return await sections.DetailsAsync(found.Value, ct);
     }

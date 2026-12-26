@@ -1,7 +1,9 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using Catalog.Contracts.MedicalDiagnoses;
 using Diagnosis.Application.Features.EducationalDiagnoses;
+using Diagnosis.Contracts;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.MedicalDiagnoses;
@@ -85,7 +87,8 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
         }
 
         // Before the version: it is marked once, so a client that knows an older one is told what happened.
-        Result marked = record.MarkNoLongerApplies(access.UserId, clock.GetUtcNow());
+        DateTimeOffset now = clock.GetUtcNow();
+        Result marked = record.MarkNoLongerApplies(access.UserId, now);
         if (marked.IsFailure)
         {
             return marked.Error;
@@ -97,6 +100,7 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
         }
 
         await db.RenewOpenDiagnosisAsync(record.StudentId, ct);
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, record.StudentId));
         await db.SaveChangesAsync(ct);
         return await reads.ItemForSupervisorAsync(record, ct);
     }

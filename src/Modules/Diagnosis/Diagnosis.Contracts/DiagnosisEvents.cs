@@ -79,7 +79,8 @@ public sealed record ReDiagnosisDue(Guid EventId, DateTimeOffset OccurredAtUtc, 
 
 /// <summary>A medical diagnosis was added for a student whose educational diagnosis is approved, while none is In progress or
 /// Submitted. The approved one stays as it is.</summary>
-public sealed record MedicalDiagnosisAddedAfterApproval(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;
+public sealed record MedicalDiagnosisAddedAfterApproval(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, Guid By) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> took someone off the care team who was to fill a section of the student that is not signed.</summary>
 public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid By) : IIntegrationEvent;
@@ -87,3 +88,7 @@ public sealed record SectionsLeftToReassign(Guid EventId, DateTimeOffset Occurre
 /// <summary><see cref="By"/> took <see cref="UserId"/> off the student's care team. Not raised when a member only loses the
 /// access, by no longer working in the student's branch: they are still on the care team.</summary>
 public sealed record CareTeamMemberLeft(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid UserId, Guid By) : IIntegrationEvent;
+
+/// <summary>Something about the student may not wait for the Supervisors any more: one of them dealt with it. What still waits is
+/// asked of <see cref="SupervisorWork.ISupervisorWork"/>. Raised also when nothing was waiting.</summary>
+public sealed record SupervisorWorkChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;

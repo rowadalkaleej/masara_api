@@ -280,6 +280,7 @@ internal sealed class CancelEducationalDiagnosisHandler(
             due.BringBack(access.UserId, now);
         }
 
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, found.Value.StudentId));
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(found.Value, ct);
     }

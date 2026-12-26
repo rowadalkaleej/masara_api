@@ -16,7 +16,7 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226191155_NotificationsHandled";
+    public override string LastMigrationId => "20261226202250_NotificationsOfAStudent";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -306,6 +306,10 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.HasKey("Id");
+
+                b.HasIndex("StudentId")
+                    .HasDatabaseName("ix_notifications_student_not_handled")
+                    .HasFilter("\"HandledAt\" IS NULL");
 
                 b.HasIndex("UserId")
                     .HasDatabaseName("ix_notifications_unread")
