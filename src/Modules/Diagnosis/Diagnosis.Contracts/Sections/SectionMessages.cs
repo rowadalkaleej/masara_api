@@ -249,6 +249,6 @@ public sealed record ListSectionsToReassignQuery : IQuery<IReadOnlyList<SectionT
 /// <summary>For the message about a returned section. The event does not carry the reason.</summary>
 public interface ISectionReturnReasons
 {
-    /// <summary>Why the section was last returned; null when it never was.</summary>
-    Task<string?> GetAsync(Guid sectionId, CancellationToken ct = default);
+    /// <summary>Why each of the sections was last returned; one that never was is absent.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetManyAsync(IReadOnlyCollection<Guid> sectionIds, CancellationToken ct = default);
 }

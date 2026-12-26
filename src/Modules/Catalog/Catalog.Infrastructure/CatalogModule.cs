@@ -35,7 +35,8 @@ internal sealed class CatalogModule : IModule
         services.AddScoped<Contracts.Offer.IPickedEntryDirectory, PickedEntryDirectory>();
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableToAny(
-                typeof(Contracts.Offer.IRequiredSpecializationDirectory), typeof(Contracts.Checklists.IChecklistDirectory)), publicOnly: false)
+                typeof(Contracts.Offer.IRequiredSpecializationDirectory), typeof(Contracts.Offer.IOfferDirectory),
+                typeof(Contracts.Checklists.IChecklistDirectory), typeof(Contracts.Rating.IRatingScaleDirectory)), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());
 

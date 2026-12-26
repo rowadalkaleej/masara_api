@@ -4,6 +4,7 @@ using BuildingBlocks.Pagination;
 using Education.Contracts.Teaching;
 using Education.Domain;
 using Education.Infrastructure.Persistence;
+using FluentValidation;
 using Identity.Contracts.Users;
 using SharedKernel;
 
@@ -34,18 +35,18 @@ internal sealed class ListSpecialistsHandler(TeacherReads reads, IUserDirectory 
         [.. links.SpecializationsOf(user.Id).OrderBy(s => s.Code, StringComparer.Ordinal)]);
 }
 
+internal sealed class SetSpecialistSpecializationsValidator : AbstractValidator<SetSpecialistSpecializationsCommand>
+{
+    /// <summary>An empty list clears the specializations; a missing one is a mistake and must not.</summary>
+    public SetSpecialistSpecializationsValidator() => RuleFor(c => c.SpecializationIds).NotNull();
+}
+
 internal sealed class SetSpecialistSpecializationsHandler(
     EducationDbContext db, TeacherReads reads, IUserDirectory users, IDefinitionDirectory definitions, TimeProvider clock)
     : ICommandHandler<SetSpecialistSpecializationsCommand, SpecialistItem>
 {
     public async Task<Result<SpecialistItem>> HandleAsync(SetSpecialistSpecializationsCommand command, CancellationToken ct = default)
     {
-        // An empty list clears the specializations; a missing one is a mistake and must not.
-        if (command.SpecializationIds is null)
-        {
-            return new ValidationError([new("specializationIds", "validation.required", "This field is required.")]);
-        }
-
         if ((await reads.SpecialistsAsync(command.BranchId, command.UserId, ct)).Length == 0 || await users.GetAsync(command.UserId, ct) is not { } user)
         {
             return EducationErrors.SpecialistNotFound;

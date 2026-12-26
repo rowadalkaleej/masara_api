@@ -6,6 +6,6 @@ namespace Diagnosis.Infrastructure;
 
 internal sealed class SectionReturnReasons(DiagnosisDbContext db) : ISectionReturnReasons
 {
-    public Task<string?> GetAsync(Guid sectionId, CancellationToken ct = default) =>
-        db.Sections.Where(s => s.Id == sectionId).Select(s => s.ReturnReason).SingleOrDefaultAsync(ct);
+    public async Task<IReadOnlyDictionary<Guid, string>> GetManyAsync(IReadOnlyCollection<Guid> sectionIds, CancellationToken ct = default) =>
+        await db.Sections.Where(s => sectionIds.Contains(s.Id) && s.ReturnReason != null).ToDictionaryAsync(s => s.Id, s => s.ReturnReason!, ct);
 }

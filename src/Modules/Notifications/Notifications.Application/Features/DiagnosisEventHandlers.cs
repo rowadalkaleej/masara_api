@@ -154,7 +154,8 @@ internal sealed class SectionReturnedNotification(DiagnosisMessages messages, IS
 {
     public async Task HandleAsync(SectionReturned e, CancellationToken ct) =>
         await messages.ToUserAsync(
-            e.ToldTo, e.StudentId, K.SectionReturned, $"/diagnosis/sections/{e.SectionId}", ct, await reasons.GetAsync(e.SectionId, ct) ?? string.Empty);
+            e.ToldTo, e.StudentId, K.SectionReturned, $"/diagnosis/sections/{e.SectionId}", ct,
+            (await reasons.GetManyAsync([e.SectionId], ct)).GetValueOrDefault(e.SectionId, string.Empty));
 }
 
 internal sealed class EducationalDiagnosisSubmittedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<EducationalDiagnosisSubmitted>

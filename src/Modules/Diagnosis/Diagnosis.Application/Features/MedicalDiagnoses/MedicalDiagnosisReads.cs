@@ -19,15 +19,19 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
     public async Task<IReadOnlyList<MedicalDiagnosisItem>> ItemsAsync(IReadOnlyList<MedicalDiagnosis> records, bool mayOpenFiles, CancellationToken ct)
     {
         Guid[] ids = [.. records.Select(r => r.Id)];
-        ILookup<Guid, MedicalFile> files = (await db.MedicalFiles.AsNoTracking().Where(f => ids.Contains(f.MedicalDiagnosisId))
-            .OrderBy(f => f.AttachedAt).ThenBy(f => f.Id).ToListAsync(ct)).ToLookup(f => f.MedicalDiagnosisId);
-        Guid[] fileIds = mayOpenFiles ? [.. files.SelectMany(g => g).Select(f => f.Id)] : [];
+        IQueryable<MedicalFile> ofRecords = db.MedicalFiles.AsNoTracking().Where(f => ids.Contains(f.MedicalDiagnosisId));
+        List<MedicalFile> attached = mayOpenFiles ? await ofRecords.OrderBy(f => f.AttachedAt).ThenBy(f => f.Id).ToListAsync(ct) : [];
+        HashSet<Guid> withReport = mayOpenFiles
+            ? [.. attached.Where(f => f.Kind == MedicalFileKind.Report).Select(f => f.MedicalDiagnosisId)]
+            : [.. await ofRecords.Where(f => f.Kind == MedicalFileKind.Report).Select(f => f.MedicalDiagnosisId).Distinct().ToListAsync(ct)];
+        ILookup<Guid, MedicalFile> files = attached.ToLookup(f => f.MedicalDiagnosisId);
+        Guid[] fileIds = [.. attached.Select(f => f.Id)];
         Dictionary<Guid, GuardianUpload> uploads = fileIds.Length == 0 ? [] : await db.GuardianUploads.AsNoTracking()
             .Where(u => u.MedicalFileId != null && fileIds.Contains(u.MedicalFileId.Value)).ToDictionaryAsync(u => u.MedicalFileId!.Value, ct);
         IReadOnlySet<Guid> hidden = await db.HiddenAsync([.. ids, .. fileIds], ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
             [
-                .. records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), .. files.SelectMany(g => g).Select(f => (Guid?)f.AttachedBy),
+                .. records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), .. attached.Select(f => (Guid?)f.AttachedBy),
                 .. uploads.Values.SelectMany(u => new[] { u.UploadedBy, u.AcceptedBy }),
             ], ct);
         return [.. records.Select(r => new MedicalDiagnosisItem(
@@ -38,7 +42,7 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
             r.Severity?.ToString(), r.ReportCode, r.DiagnosedOn, r.BodyType?.ToString(), r.BodyName, r.ProfessionalName, r.ReportNumber, r.ReportDate,
             r.Recommendations, r.Notes, r.State.ToString(), actors[r.EnteredBy], r.EnteredAt,
             r.NoLongerAppliesBy is { } by ? actors[by] : null, r.NoLongerAppliesAt,
-            HasReport(r) ? "OnFile" : r.ReportNotRequired ? "NotRequired" : "Missing", HasReport(r) ? null : r.ReportExpectedOn,
+            withReport.Contains(r.Id) ? "OnFile" : r.ReportNotRequired ? "NotRequired" : "Missing", withReport.Contains(r.Id) ? null : r.ReportExpectedOn,
             mayOpenFiles
                 ? [.. files[r.Id].Select(f => new MedicalFileItem(
                     f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes, actors[f.AttachedBy], f.AttachedAt,
@@ -47,7 +51,5 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
                     hidden.Contains(f.Id)))]
                 : null,
             hidden.Contains(r.Id), r.Version))];
-
-        bool HasReport(MedicalDiagnosis r) => files[r.Id].Any(f => f.Kind == MedicalFileKind.Report);
     }
 }

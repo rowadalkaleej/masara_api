@@ -178,7 +178,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
 
         // Giving it to the one who has it is no news.
         await ReadAsync(TryAssignAsync(w.Huda, speech, w.MohamedId));
-        await DeliverAsync();
+        await DrainOutboxAsync();
 
         JsonElement told = Assert.Single(await ToldAsync(w.Mohamed, AssignedKey));
         Assert.Equal(($"/diagnosis/sections/{speech}", w.Student), (Text(told, "link"), told.GetProperty("studentId").GetGuid()));
@@ -188,7 +188,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         Guid huda = await Factory.UserIdAsync("huda@masara.test");
         Assert.Equal(HttpStatusCode.Created, (await AssignAsync(w.Ahmed, huda, await Factory.RoleIdAsync(Teacher), Riyadh)).StatusCode);
         await ReadAsync(TryAssignAsync(w.Huda, speech, huda));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Empty(await ToldAsync(w.Huda, AssignedKey));
         await AssertInTheAppOnlyAsync();
     }
@@ -200,7 +200,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
         await ReadAsync(TrySignAsync(w.Mohamed, speech));
         await ReadAsync(TryReturnAsync(w.Huda, speech, "أكمل {student} الملاحظات."));
-        await DeliverAsync();
+        await DrainOutboxAsync();
 
         JsonElement told = Assert.Single(await ToldAsync(w.Mohamed, ReturnedKey));
         Assert.Equal($"/diagnosis/sections/{speech}", Text(told, "link"));
@@ -214,12 +214,12 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         // Not to the one who signed and returned it. Mohamed is told, because it is his to fill.
         await ReadAsync(TrySignAsync(w.Huda, speech));
         await ReadAsync(TryReturnAsync(w.Huda, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Equal(2, (await ToldAsync(w.Mohamed, ReturnedKey)).Length);
         await ReadAsync(TrySignAsync(w.Mohamed, speech));
         await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
         await ReadAsync(TryReturnAsync(w.Huda, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Empty(await ToldAsync(w.Huda, ReturnedKey));
         Assert.Equal(2, (await ToldAsync(w.Mohamed, ReturnedKey)).Length);
         await AssertInTheAppOnlyAsync();
@@ -233,7 +233,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
         await ReadAsync(TrySignAsync(w.Huda, speech));
         await ReadAsync(TryReturnAsync(reem, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
 
         // Huda signed it and Mohamed has it.
         foreach (HttpClient told in new[] { w.Huda, w.Mohamed })
@@ -250,7 +250,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         await ReadAsync(TrySignAsync(w.Huda, speech));
         await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
         await ReadAsync(TryReturnAsync(reem, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Equal((2, 1), ((await ToldAsync(w.Huda, ReturnedKey)).Length, (await ToldAsync(w.Mohamed, ReturnedKey)).Length));
 
         // Huda, who is also a teacher, has it and returns it herself.
@@ -258,7 +258,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         await ReadAsync(TryAssignAsync(reem, speech, await HudaIdAsync()));
         await ReadAsync(TrySignAsync(reem, speech));
         await ReadAsync(TryReturnAsync(w.Huda, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Equal((2, 1), ((await ToldAsync(w.Huda, ReturnedKey)).Length, (await ToldAsync(reem, ReturnedKey)).Length));
         await AssertInTheAppOnlyAsync();
     }
@@ -270,7 +270,7 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
         Guid speech = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
         await ReadAsync(TrySignAsync(w.Mohamed, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
 
         foreach (HttpClient supervisor in new[] { w.Huda, reem })
         {
@@ -283,18 +283,18 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
         await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
         await ReadAsync(TryReturnAsync(w.Huda, speech));
         await ReadAsync(TryAssignAsync(w.Huda, speech, w.MohamedId));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Empty(await ToldAsync(reem, LeftKey));
 
         await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
-        await DeliverAsync();
+        await DrainOutboxAsync();
         JsonElement left = Assert.Single(await ToldAsync(reem, LeftKey));
         Assert.Equal(ToReassignPage, Text(left, "link"));
         AssertNamesTheStudentOnly(left);
 
         // Huda signs the last one herself: she knows.
         await ReadAsync(TrySignAsync(w.Huda, speech));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.Equal(2, (await ToldAsync(reem, SubmittedKey)).Length);
         Assert.Single(await ToldAsync(w.Huda, SubmittedKey));
         Assert.Empty(await ToldAsync(w.Huda, LeftKey));

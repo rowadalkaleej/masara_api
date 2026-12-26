@@ -180,7 +180,7 @@ public sealed class ChecklistSectionTests(ApiFactory factory) : SectionTestBase(
         // The checklist can move to another discipline until the catalog hears that it is used: so a second section can take it.
         await SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{checklist}", Checklist("KEEP", w.Entries.Psychology, null), HttpStatusCode.OK);
         Assert.Equal(1, await StartedMessagesAsync());
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.True(Is(await GetAsync(w.Layla, $"{Checklists}/{checklist}/versions/1"), "isUsed"));
 
         byte[] file = ChecklistLoadTestBase.Workbook(
@@ -211,7 +211,7 @@ public sealed class ChecklistSectionTests(ApiFactory factory) : SectionTestBase(
         Assert.Equal(("Second edition", 2, 3), OptionOf(Assert.Single(await ListAsync(w.Huda, OptionsOf(others)))));
         others = await ReadAsync(TryAddChecklistAsync(w.Huda, others, checklist));
         Assert.Equal(["Points at two", "Nods", "Claps"], ItemsOf(others)[1..].Select(i => Text(i, "nameEn")));
-        await DeliverAsync();
+        await DrainOutboxAsync();
         Assert.True(Is(await GetAsync(w.Layla, $"{Checklists}/{checklist}/versions/2"), "isUsed"));
     }
 

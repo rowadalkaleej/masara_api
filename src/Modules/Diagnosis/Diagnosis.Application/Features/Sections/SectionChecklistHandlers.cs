@@ -14,36 +14,28 @@ namespace Diagnosis.Application.Features.Sections;
 
 /// <summary>The checklists a section can take, and what they hold. Being of the section's discipline is what offers a
 /// checklist: none is in the standard set or linked to a medical diagnosis.</summary>
-internal sealed class ChecklistOfferReads(
-    DiagnosisDbContext db, IChecklistDirectory checklists, IQueryHandler<GetChecklistVersionQuery, ChecklistVersionDetails> versions)
+internal sealed class ChecklistOfferReads(DiagnosisDbContext db, IChecklistDirectory checklists)
 {
     /// <summary>Those that are not on the section, each in the version the section would take: the one the educational
     /// diagnosis has already in another section, or else the current one.</summary>
-    public async Task<IReadOnlyList<SectionChecklistOption>> OptionsAsync(DiagnosisSection section, CancellationToken ct)
+    /// <param name="only">The one checklist asked about, null for all.</param>
+    public async Task<IReadOnlyList<SectionChecklistOption>> OptionsAsync(DiagnosisSection section, Guid? only, CancellationToken ct)
     {
         Dictionary<Guid, int> started = await db.SectionChecklists
             .Where(c => db.Sections.Any(s => s.Id == c.SectionId && s.EducationalDiagnosisId == section.EducationalDiagnosisId))
             .Select(c => new { c.ChecklistId, c.VersionNumber }).Distinct().ToDictionaryAsync(c => c.ChecklistId, c => c.VersionNumber, ct);
-        List<SectionChecklistOption> options = [];
-        foreach (CurrentChecklist current in await checklists.GetActiveAsync(section.DisciplineId, ct))
-        {
-            if (section.Checklists.Any(c => c.ChecklistId == current.Id))
-            {
-                continue;
-            }
+        CurrentChecklist[] offered =
+            [.. (await checklists.GetActiveAsync(section.DisciplineId, only, ct)).Where(o => section.Checklists.All(c => c.ChecklistId != o.Id))];
+        var earlier = offered.Where(o => started.TryGetValue(o.Id, out int number) && number != o.Number).ToDictionary(o => o.Id, o => started[o.Id]);
+        var kept = (earlier.Count == 0 ? [] : await checklists.GetVersionsAsync(earlier, ct)).ToDictionary(v => v.ChecklistId);
+        return
+        [
+            .. offered.Select(o => earlier.ContainsKey(o.Id) ? OptionOf(kept[o.Id])
+                : new SectionChecklistOption(o.Id, o.NameAr, o.NameEn, o.Number, o.ItemCount)),
+        ];
 
-            if (started.TryGetValue(current.Id, out int number) && number != current.Number)
-            {
-                ChecklistVersionDetails kept = await VersionAsync(current.Id, number, ct);
-                options.Add(new SectionChecklistOption(kept.ChecklistId, kept.NameAr, kept.NameEn, kept.Number, kept.Sections.Sum(s => s.Items.Count)));
-            }
-            else
-            {
-                options.Add(new SectionChecklistOption(current.Id, current.NameAr, current.NameEn, current.Number, current.ItemCount));
-            }
-        }
-
-        return options;
+        static SectionChecklistOption OptionOf(ChecklistVersionDetails v) =>
+            new(v.ChecklistId, v.NameAr, v.NameEn, v.Number, v.Sections.Sum(s => s.Items.Count));
     }
 
     /// <summary>The checklists on these sections that the catalog has in a newer version, still for the discipline of one of
@@ -54,7 +46,7 @@ internal sealed class ChecklistOfferReads(
         Dictionary<Guid, SectionChecklistOption> newer = [];
         foreach (Guid discipline in sections.Where(s => s.Checklists.Count > 0).Select(s => s.DisciplineId).Distinct())
         {
-            foreach (CurrentChecklist current in await checklists.GetActiveAsync(discipline, ct))
+            foreach (CurrentChecklist current in await checklists.GetActiveAsync(discipline, ct: ct))
             {
                 if (used.TryGetValue(current.Id, out int number) && current.Number > number)
                 {
@@ -68,17 +60,11 @@ internal sealed class ChecklistOfferReads(
 
     public async Task<PickedChecklist> ReadAsync(SectionChecklistOption option, CancellationToken ct)
     {
-        ChecklistVersionDetails version = await VersionAsync(option.ChecklistId, option.VersionNumber, ct);
+        // The catalog keeps every version, and deletes no checklist that is on a section.
+        ChecklistVersionDetails version =
+            (await checklists.GetVersionsAsync(new Dictionary<Guid, int> { [option.ChecklistId] = option.VersionNumber }, ct)).Single();
         return new PickedChecklist(version.ChecklistId, version.NameAr, version.NameEn, version.Number,
             [.. version.Sections.SelectMany(s => s.Items, (s, i) => new PickedChecklistItem(s.Name.Ar!, s.Name.En!, ToItem(i)))]);
-    }
-
-    private async Task<ChecklistVersionDetails> VersionAsync(Guid checklistId, int number, CancellationToken ct)
-    {
-        Result<ChecklistVersionDetails> version = await versions.HandleAsync(new GetChecklistVersionQuery(checklistId, number), ct);
-
-        // The catalog keeps every version, and deletes no checklist that is on a section.
-        return version.IsSuccess ? version.Value! : throw new InvalidOperationException($"No version {number} of checklist {checklistId}: {version.Error.Code}");
     }
 
     private static PickedSkillItem ToItem(ChecklistItem item)
@@ -97,7 +83,7 @@ internal sealed class ListChecklistOptionsHandler(SectionReads sections, Checkli
     public async Task<Result<IReadOnlyList<SectionChecklistOption>>> HandleAsync(ListChecklistOptionsQuery query, CancellationToken ct = default)
     {
         Result<FoundSection> found = await sections.FindWithAsync(query.Id, SectionRight.Fill, ct);
-        return found.IsFailure ? found.Error : Result.Success(await offer.OptionsAsync(found.Value!.Section, ct));
+        return found.IsFailure ? found.Error : Result.Success(await offer.OptionsAsync(found.Value!.Section, null, ct));
     }
 }
 
@@ -129,7 +115,7 @@ internal sealed class AddSectionChecklistHandler(
 
         // Before it is read: until this is saved, nobody edits the checklist or loads a new version of it.
         await offer.KeepAsync([checklistId], ct);
-        if ((await checklists.OptionsAsync(section, ct)).SingleOrDefault(o => o.ChecklistId == checklistId) is not { } option)
+        if ((await checklists.OptionsAsync(section, checklistId, ct)).SingleOrDefault() is not { } option)
         {
             return DiagnosisErrors.ChecklistNotOffered;
         }

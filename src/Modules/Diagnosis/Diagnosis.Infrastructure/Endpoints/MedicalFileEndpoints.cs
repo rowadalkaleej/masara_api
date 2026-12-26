@@ -50,6 +50,7 @@ internal sealed class MedicalFileEndpoints : IEndpoint
 
         return R.Created(
             await handler.HandleAsync(new AttachMedicalFileCommand(id, kind, file?.FileName, await R.ReadAsync(file, ct)), ct),
-            _ => $"/api/v1/diagnosis/medical-diagnoses/{id}/files");
+            // The files are in the order they were attached, and whoever attaches one may open them.
+            record => $"/api/v1/diagnosis/medical-files/{record.Files![^1].Id}");
     }
 }

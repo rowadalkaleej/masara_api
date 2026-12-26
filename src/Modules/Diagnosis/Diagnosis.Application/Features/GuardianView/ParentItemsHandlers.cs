@@ -42,7 +42,7 @@ internal sealed record FoundParentItems(ParentItemsRequest? Request, IReadOnlyLi
     public uint Version => Request?.Version ?? 0;
 }
 
-internal sealed class ParentItemsReads(DiagnosisDbContext db, PeopleReads people, IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
+internal sealed class ParentItemsReads(DiagnosisDbContext db, PeopleReads people, IRatingScaleDirectory ratingScale)
 {
     /// <summary>Tracked, for a change of the answers.</summary>
     public async Task<FoundParentItems> OfAsync(Guid educationalDiagnosisId, CancellationToken ct)
@@ -92,7 +92,7 @@ internal sealed class ParentItemsReads(DiagnosisDbContext db, PeopleReads people
                 i.Item.Id, i.Item.NameAr, i.Item.NameEn, i.Item.Type.ToString(), SectionReads.UnitOf(i.Item), i.Kept!.Rating, i.Kept.Value,
                 i.Kept.YesNo?.ToString(), i.Kept.Note)),
         ],
-        [.. (await ratingScale.HandleAsync(new GetRatingScaleQuery(), ct)).Value!.Meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))],
+        [.. (await ratingScale.GetAsync(ct)).Meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))],
         items.Version);
 }
 
@@ -186,14 +186,8 @@ internal sealed class AnswerParentItemsValidator : AbstractValidator<AnswerParen
     public AnswerParentItemsValidator()
     {
         RuleFor(c => c.Answers).NotNull();
-        RuleFor(c => c.Answers).Must(OncePerItem).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Answer each item once.");
+        RuleFor(c => c.Answers).Must(a => ItemRules.OncePerItem(a?.Select(x => x?.ItemId))).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Answer each item once.");
         RuleForEach(c => c.Answers).NotNull().SetValidator(new AnswerValidator());
-    }
-
-    private static bool OncePerItem(IReadOnlyList<ParentAnswerInput>? answers)
-    {
-        Guid[] items = [.. (answers ?? []).Select(a => a?.ItemId).OfType<Guid>()];
-        return items.Distinct().Count() == items.Length;
     }
 
     private sealed class AnswerValidator : AbstractValidator<ParentAnswerInput>

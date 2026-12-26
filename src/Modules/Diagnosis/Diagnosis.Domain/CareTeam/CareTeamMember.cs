@@ -32,15 +32,9 @@ internal sealed class CareTeamMember : IAuditable
         AddedAt = now,
     };
 
-    public Result Remove(Guid by, DateTimeOffset now)
+    public void Remove(Guid by, DateTimeOffset now)
     {
-        if (RemovedAt is not null)
-        {
-            return DiagnosisErrors.CareTeamNotMember;
-        }
-
         RemovedBy = by;
         RemovedAt = now;
-        return Result.Success();
     }
 }

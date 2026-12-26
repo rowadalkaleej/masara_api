@@ -10,10 +10,15 @@ using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.Rating;
 
-/// <summary>Every meaning is returned, whatever its state: the scale has no missing part.</summary>
-internal sealed class GetRatingScaleHandler(CatalogDbContext db) : IQueryHandler<GetRatingScaleQuery, RatingScale>
+internal sealed class GetRatingScaleHandler(IRatingScaleDirectory ratingScale) : IQueryHandler<GetRatingScaleQuery, RatingScale>
 {
-    public async Task<Result<RatingScale>> HandleAsync(GetRatingScaleQuery query, CancellationToken ct = default)
+    public async Task<Result<RatingScale>> HandleAsync(GetRatingScaleQuery query, CancellationToken ct = default) => await ratingScale.GetAsync(ct);
+}
+
+/// <summary>Every meaning is returned, whatever its state: the scale has no missing part.</summary>
+internal sealed class RatingScaleDirectory(CatalogDbContext db) : IRatingScaleDirectory
+{
+    public async Task<RatingScale> GetAsync(CancellationToken ct = default)
     {
         List<ReferenceDefinition> rows = await db.Definitions.AsNoTracking().Where(d => d.Type == CatalogDefinitions.RatingMeaning).ToListAsync(ct);
         return new RatingScale(CatalogDefinitions.LowestRating, CatalogDefinitions.HighestRating, [.. rows.Select(ToMeaning).OrderBy(m => m.From)]);

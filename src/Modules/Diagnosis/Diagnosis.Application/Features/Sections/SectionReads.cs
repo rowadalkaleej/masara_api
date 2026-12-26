@@ -1,5 +1,4 @@
 using BuildingBlocks.Concurrency;
-using BuildingBlocks.Messaging;
 using Catalog.Contracts.Rating;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.MedicalDiagnoses;
@@ -38,14 +37,14 @@ internal enum SectionRight
 /// (409).</summary>
 internal sealed class SectionReads(
     DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, StudentAgeReads ages, TodayReads today,
-    IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
+    IRatingScaleDirectory ratingScale)
 {
     /// <summary>For a reader of the student's diagnosis: 404 for everyone else.</summary>
     public async Task<Result<FoundSection>> FindAsync(Guid id, CancellationToken ct, bool withRemovedItems = false)
     {
         if (await db.Sections.AsNoTracking().Where(s => s.Id == id)
             .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (_, d) => d).AsNoTracking().SingleOrDefaultAsync(ct) is not { } diagnosis
-            || await access.ToSectionsAsync(diagnosis.StudentId, ct) is not { Access: not StudentAccess.None } rights)
+            || await access.ToSectionsAsync(diagnosis.StudentId, ct) is not { } rights)
         {
             return DiagnosisErrors.SectionNotFound;
         }
@@ -81,7 +80,7 @@ internal sealed class SectionReads(
 
         // The lock first: whoever is taken off the care team before it is held has no right left here.
         await db.LockDiagnosisAsync(of.Id, ct);
-        if (await access.ToSectionsAsync(of.StudentId, ct) is not { Access: not StudentAccess.None } rights)
+        if (await access.ToSectionsAsync(of.StudentId, ct) is not { } rights)
         {
             return DiagnosisErrors.SectionNotFound;
         }
@@ -122,12 +121,21 @@ internal sealed class SectionReads(
     public IQueryable<OutsideReport> OutsideReportOf(Guid sectionId) => db.OutsideReports.Where(r => r.SectionId == sectionId && r.ReplacedAt == null);
 
     /// <summary>The sections of one diagnosis, in the order they were picked.</summary>
-    public async Task<IReadOnlyList<SectionSummary>> SummariesAsync(EducationalDiagnosis diagnosis, CancellationToken ct)
+    /// <param name="may">The caller's access to the student.</param>
+    public async Task<IReadOnlyList<SectionSummary>> SummariesAsync(EducationalDiagnosis diagnosis, StudentAccess may, CancellationToken ct)
     {
+        bool isOpen = diagnosis.IsOpen;
         var rows = await db.Sections.AsNoTracking().Where(s => s.EducationalDiagnosisId == diagnosis.Id).OrderBy(s => s.PickedAt).ThenBy(s => s.Id)
             .Select(s => new
             {
-                Section = s,
+                s.Id,
+                Discipline = new CatalogName(s.DisciplineId, s.DisciplineCode, s.DisciplineNameAr, s.DisciplineNameEn),
+                s.State,
+                IsUnsigned = isOpen && s.State != SectionState.Signed,
+                s.AssigneeId,
+                s.ReturnReason,
+                s.SignedBy,
+                s.SignedAt,
                 ItemCount = db.SectionItems.Count(i => i.SectionId == s.Id && i.RemovedAt == null),
                 Answered = db.SectionItems.Count(i => i.SectionId == s.Id && i.RemovedAt == null && (i.Rating != null || i.Value != null || i.YesNo != null)),
                 IsFromOutsideReport = db.OutsideReports.Any(r => r.SectionId == s.Id && r.ReplacedAt == null),
@@ -137,18 +145,18 @@ internal sealed class SectionReads(
             return [];
         }
 
-        SectionRights rights = await access.ToSectionsAsync(diagnosis.StudentId, ct);
-        FoundSection[] found = [.. rows.Select(r => new FoundSection(r.Section, diagnosis, rights))];
-        IReadOnlySet<Guid> toReassign = await ToReassignAsync(found, ct);
-        IReadOnlySet<Guid> hidden = await db.HiddenAsync([.. rows.Select(r => r.Section.Id)], ct);
-        IReadOnlyDictionary<Guid, DiagnosisActor> actors =
-            await people.ActorsAsync(rows.SelectMany(r => new[] { r.Section.AssigneeId, r.Section.SignedBy }), ct);
+        FillRights rights = await access.ToFillAsync(diagnosis.StudentId, may, ct);
+        IReadOnlySet<(Guid Student, Guid User)> onCareTeam = await access.OnCareTeamsAsync(
+            [.. rows.Where(r => r.IsUnsigned).Select(r => r.AssigneeId).OfType<Guid>().Distinct().Select(a => (diagnosis.StudentId, a))], ct);
+        IReadOnlySet<Guid> hidden = await db.HiddenAsync([.. rows.Select(r => r.Id)], ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(rows.SelectMany(r => new[] { r.AssigneeId, r.SignedBy }), ct);
         return
         [
-            .. rows.Zip(found, (r, f) => new SectionSummary(
-                r.Section.Id, DisciplineOf(r.Section), r.Section.State.ToString(), Actor(actors, r.Section.AssigneeId), toReassign.Contains(r.Section.Id),
-                r.IsFromOutsideReport, r.Answered, r.ItemCount, r.Section.State == SectionState.Returned ? r.Section.ReturnReason : null,
-                Actor(actors, r.Section.SignedBy), r.Section.SignedAt, f.CanFill, hidden.Contains(r.Section.Id))),
+            .. rows.Select(r => new SectionSummary(
+                r.Id, r.Discipline, r.State.ToString(), Actor(actors, r.AssigneeId),
+                r.IsUnsigned && r.AssigneeId is { } assignee && !onCareTeam.Contains((diagnosis.StudentId, assignee)),
+                r.IsFromOutsideReport, r.Answered, r.ItemCount, r.State == SectionState.Returned ? r.ReturnReason : null,
+                Actor(actors, r.SignedBy), r.SignedAt, r.IsUnsigned && rights.MayFill(r.AssigneeId), hidden.Contains(r.Id))),
         ];
     }
 
@@ -159,22 +167,22 @@ internal sealed class SectionReads(
         bool isReturned = s.State == SectionState.Returned;
         OutsideReport? report = await OutsideReportOf(s.Id).AsNoTracking().SingleOrDefaultAsync(ct);
         bool mayOpenReport = MayOpenOutsideReport(found);
-        DiagnosisStudent student = (await people.StudentsAsync([found.Diagnosis.StudentId], ct))[found.Diagnosis.StudentId];
+        DiagnosisStudent student = PeopleReads.NameOf(rights.Student);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
             [
                 s.AssigneeId, s.ReturnedBy, s.SignedBy, report?.AddedBy, .. s.Checklists.Select(c => (Guid?)c.AddedBy),
                 .. s.CurrentItems.SelectMany(i => new[] { i.Proposal?.ProposedBy, i.Decision?.ConfirmedBy }),
             ], ct);
-        int age = await ages.InMonthsAsync(found.Diagnosis, ct);
+        int age = await ages.InMonthsAsync(found.Diagnosis, rights.Student, ct);
         SectionResults results = s.Results(found.Diagnosis.WeakPointLine, age);
         HashSet<Guid> weakPoints = [.. results.WeakPoints];
         var itemIds = s.CurrentItems.ToDictionary(i => i.SkillItemId, i => i.Id);
         (IReadOnlyList<SectionChecklistResult> checklists, IReadOnlyList<SkillAreaResult> skillAreas) = PercentagesOf(s, results, actors);
         IReadOnlyDictionary<Guid, EarlierResult> earlier = await EarlierAsync(found, student.BranchId, ct);
-        IReadOnlyList<RatingMeaning> meanings = (await ratingScale.HandleAsync(new GetRatingScaleQuery(), ct)).Value!.Meanings;
+        IReadOnlyList<RatingMeaning> meanings = (await ratingScale.GetAsync(ct)).Meanings;
         return new SectionDetails(
             s.Id, found.Diagnosis.Id, found.Diagnosis.State.ToString(), student, DisciplineOf(s), s.State.ToString(), Actor(actors, s.AssigneeId), s.AssignedAt,
-            (await ToReassignAsync([found], ct)).Count > 0,
+            await IsToReassignAsync(found, ct),
             isReturned ? s.ReturnReason : null, isReturned ? Actor(actors, s.ReturnedBy) : null, isReturned ? s.ReturnedAt : null,
             Actor(actors, s.SignedBy), s.SignedAt,
             report is null ? null : new SectionOutsideReport(
@@ -258,12 +266,8 @@ internal sealed class SectionReads(
             i => i.SkillItemId, i => new EarlierResult(i.Rating, i.Value, i.YesNo?.ToString(), weakPoints.Contains(i.SkillItemId), signedOn));
     }
 
-    /// <summary>Those that are not signed and whose assignee is no longer on the care team.</summary>
-    private async Task<IReadOnlySet<Guid>> ToReassignAsync(IReadOnlyCollection<FoundSection> sections, CancellationToken ct)
-    {
-        FoundSection[] given = [.. sections.Where(f => f.IsUnsigned && f.Section.AssigneeId is not null)];
-        IReadOnlySet<(Guid Student, Guid User)> there =
-            await access.OnCareTeamsAsync([.. given.Select(f => (f.Diagnosis.StudentId, f.Section.AssigneeId!.Value))], ct);
-        return given.Where(f => !there.Contains((f.Diagnosis.StudentId, f.Section.AssigneeId!.Value))).Select(f => f.Section.Id).ToHashSet();
-    }
+    /// <summary>Whether it is not signed and its assignee is no longer on the care team.</summary>
+    private async Task<bool> IsToReassignAsync(FoundSection found, CancellationToken ct) =>
+        found.IsUnsigned && found.Section.AssigneeId is { } assignee
+            && (await access.OnCareTeamsAsync([(found.Rights.Student.Id, assignee)], [found.Rights.Student], ct)).Count == 0;
 }

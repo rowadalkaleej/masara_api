@@ -106,8 +106,8 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
 
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "diagnosis.medical_files.file_too_large",
             guardian.UploadAsync(SentUrl(w.Student), TestFile.Pdf(10_485_761).Content));
-        await AssertInvalidAsync("file", guardian.UploadAsync(SentUrl(w.Student), []));
-        await AssertInvalidAsync("file", guardian.PostAsync(TestApi.Url(SentUrl(w.Student)), new MultipartFormDataContent { { new StringContent("no file"), "note" } }));
+        await AssertInvalidAsync(guardian.UploadAsync(SentUrl(w.Student), []), "file");
+        await AssertInvalidAsync(guardian.PostAsync(TestApi.Url(SentUrl(w.Student)), new MultipartFormDataContent { { new StringContent("no file"), "note" } }), "file");
 
         Assert.Equal([10_485_760L, 33L, 7L], (await SentAsync(guardian, w.Student)).Select(u => u.GetProperty("sizeBytes").GetInt64()));
     }
@@ -339,7 +339,7 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
 
         foreach (string? kind in new[] { null, "", "Invoice", "report", "0" })
         {
-            await AssertInvalidAsync("kind", TryAsync(new { kind, medicalDiagnosisId = Id(own) }));
+            await AssertInvalidAsync(TryAsync(new { kind, medicalDiagnosisId = Id(own) }), "kind");
         }
 
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "diagnosis.report_uploads.choose_record", TryAsync(new { kind = "Report" }));
@@ -362,7 +362,7 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
             ("recommendations", new { diagnosisId, recommendations = longText }), ("notes", new { diagnosisId, notes = longText }),
         })
         {
-            await AssertInvalidAsync($"newMedicalDiagnosis.{field}", TryNewAsync(input));
+            await AssertInvalidAsync(TryNewAsync(input), $"newMedicalDiagnosis.{field}");
         }
 
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "diagnosis.medical_diagnoses.diagnosis_not_offered", TryNewAsync(new { diagnosisId = w.Catalog.Sensory }));
@@ -572,12 +572,8 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
         SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/parents",
             new { userId, link = new { relation = "Mother", hasAccess = true } }, HttpStatusCode.Created);
 
-    private static async Task<JsonElement> AcceptedAsync(HttpClient supervisor, JsonElement waiting, object body)
-    {
-        HttpResponseMessage response = await AcceptAsync(supervisor, Id(waiting), body, Version(waiting));
-        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return await response.ReadAsync<JsonElement>();
-    }
+    private static Task<JsonElement> AcceptedAsync(HttpClient supervisor, JsonElement waiting, object body) =>
+        ReadAsync(AcceptAsync(supervisor, Id(waiting), body, Version(waiting)));
 
     private const string NoUpload = "diagnosis.report_uploads.not_found";
 
@@ -623,12 +619,8 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
     private static async Task<JsonElement[]> SentAsync(HttpClient guardian, Guid student) =>
         [.. (await SendAsync(guardian, HttpMethod.Get, SentUrl(student), null, HttpStatusCode.OK)).EnumerateArray()];
 
-    private static async Task<JsonElement> UploadedAsync(HttpClient guardian, Guid student, byte[] content, string fileName = "report.pdf")
-    {
-        HttpResponseMessage response = await guardian.UploadAsync(SentUrl(student), content, fileName);
-        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return await response.ReadAsync<JsonElement>();
-    }
+    private static Task<JsonElement> UploadedAsync(HttpClient guardian, Guid student, byte[] content, string fileName = "report.pdf") =>
+        ReadAsync(guardian.UploadAsync(SentUrl(student), content, fileName), HttpStatusCode.Created);
 
     private static async Task AssertNotTheirChildAsync(HttpClient client, Guid student)
     {

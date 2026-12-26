@@ -14,6 +14,8 @@ internal sealed record CatalogBasis(IReadOnlyList<Guid> DiagnosisIds, Guid? Cate
 /// they require.</summary>
 internal sealed class CatalogBasisReads(DiagnosisDbContext db)
 {
+    public async Task<CatalogBasis> OfAsync(Guid studentId, CancellationToken ct) => (await OfAsync([studentId], ct))[studentId];
+
     /// <summary>One for each of the students; an empty one when nothing counts.</summary>
     public async Task<IReadOnlyDictionary<Guid, CatalogBasis>> OfAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
     {
@@ -27,8 +29,9 @@ internal sealed class CatalogBasisReads(DiagnosisDbContext db)
         return studentIds.Distinct().ToDictionary(id => id, id => new CatalogBasis([.. medical[id]], approved.GetValueOrDefault(id)));
     }
 
-    /// <summary>Every student for whom something counts.</summary>
-    public Task<List<Guid>> StudentsAsync(CancellationToken ct) =>
+    /// <summary>Those of the students for whom something counts.</summary>
+    public Task<List<Guid>> StudentsAsync(IReadOnlyCollection<Guid> among, CancellationToken ct) =>
         db.MedicalDiagnoses.Where(d => d.State == MedicalDiagnosisState.Current).Select(d => d.StudentId)
-            .Union(db.EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.Approved).Select(d => d.StudentId)).ToListAsync(ct);
+            .Union(db.EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.Approved).Select(d => d.StudentId))
+            .Where(id => among.Contains(id)).ToListAsync(ct);
 }

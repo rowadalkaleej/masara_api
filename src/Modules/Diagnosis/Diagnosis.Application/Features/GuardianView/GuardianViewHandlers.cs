@@ -69,14 +69,14 @@ internal sealed class OpenGuardianMedicalFileHandler(DiagnosisDbContext db, Diag
         MedicalFile? file = await db.ShownMedicalFiles().AsNoTracking()
             .Where(f => f.Id == command.FileId && db.MedicalDiagnoses.Any(d => d.Id == f.MedicalDiagnosisId && d.StudentId == command.StudentId))
             .SingleOrDefaultAsync(ct);
-        return file is not null && await db.OpenLoggedAsync(
-            files, MedicalFileOpening.Of(file.Id, access.UserId, clock.GetUtcNow()), file.StorageKey, file.ContentType, file.FileName, ct) is { } content
-                ? content : DiagnosisErrors.MedicalFileNotFound;
+        return file is not null
+            && await db.OpenLoggedAsync(files, MedicalFileOpening.Of(file.Id, access.UserId, clock.GetUtcNow()), file.StorageKey, ct) is { } content
+                ? new MedicalFileContent(content, file.ContentType, file.FileName) : DiagnosisErrors.MedicalFileNotFound;
     }
 }
 
 internal sealed class GetGuardianDiagnosisHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
+    DiagnosisDbContext db, DiagnosisAccess access, IRatingScaleDirectory ratingScale)
     : IQueryHandler<GetGuardianDiagnosisQuery, GuardianDiagnosis>
 {
     public async Task<Result<GuardianDiagnosis>> HandleAsync(GetGuardianDiagnosisQuery query, CancellationToken ct = default)
@@ -94,7 +94,7 @@ internal sealed class GetGuardianDiagnosisHandler(
 
         List<DiagnosisSection> sections = await SectionReads.OfDiagnoses(db.ShownSections().AsNoTracking(), [diagnosis.Id]).ToListAsync(ct);
         SectionRatingMeaning[] meanings =
-            [.. (await ratingScale.HandleAsync(new GetRatingScaleQuery(), ct)).Value!.Meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))];
+            [.. (await ratingScale.GetAsync(ct)).Meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))];
         return new GuardianDiagnosis(
             diagnosis.Id, diagnosis.Purpose.ToString(), diagnosis.StartedAt, diagnosis.ApprovedAt!.Value, SectionReads.NameOf(diagnosis.Category!),
             diagnosis.Degree, diagnosis.Recommendations, diagnosis.Outcome!,

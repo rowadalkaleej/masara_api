@@ -34,14 +34,8 @@ internal sealed class SaveSectionValidator : AbstractValidator<SaveSectionComman
         RuleFor(c => c.Tools).NotNull();
         RuleForEach(c => c.Tools).NotNull().SetValidator(new ToolValidator());
         RuleFor(c => c.Answers).NotNull();
-        RuleFor(c => c.Answers).Must(OncePerItem).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Answer each item once.");
+        RuleFor(c => c.Answers).Must(a => ItemRules.OncePerItem(a?.Select(x => x?.ItemId))).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Answer each item once.");
         RuleForEach(c => c.Answers).NotNull().SetValidator(new AnswerValidator());
-    }
-
-    private static bool OncePerItem(IReadOnlyList<AnswerInput>? answers)
-    {
-        Guid[] items = [.. (answers ?? []).Select(a => a?.ItemId).OfType<Guid>()];
-        return items.Distinct().Count() == items.Length;
     }
 
     private sealed class ToolValidator : AbstractValidator<ToolResultInput>
