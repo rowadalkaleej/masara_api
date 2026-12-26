@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using Education.Contracts;
 using Education.Contracts.Calendar;
 using Education.Domain;
 using Education.Domain.Calendar;
@@ -160,10 +161,10 @@ internal sealed class UpdateTermHandler(EducationDbContext db) : ICommandHandler
             : EducationErrors.TermNotFound;
 }
 
-internal sealed class DeleteTermHandler(EducationDbContext db) : ICommandHandler<DeleteTermCommand>
+internal sealed class DeleteTermHandler(EducationDbContext db, IEnumerable<ITermUsage> usage) : ICommandHandler<DeleteTermCommand>
 {
     public Task<Result> HandleAsync(DeleteTermCommand command, CancellationToken ct = default) =>
-        TermWrites.DeleteAsync(db, command.TermId, ct);
+        TermWrites.DeleteAsync(db, usage, command.TermId, ct);
 }
 
 internal static class CalendarValidation
@@ -343,7 +344,7 @@ internal static class TermWrites
         return CalendarMapping.Term(term);
     }
 
-    public static async Task<Result> DeleteAsync(EducationDbContext db, Guid termId, CancellationToken ct)
+    public static async Task<Result> DeleteAsync(EducationDbContext db, IEnumerable<ITermUsage> usage, Guid termId, CancellationToken ct)
     {
         // Only the year, which never changes, is read before the lock.
         if (await db.AcademicTerms.Where(t => t.Id == termId).Select(t => (Guid?)t.AcademicYearId).FirstOrDefaultAsync(ct) is not { } yearId)
@@ -361,6 +362,14 @@ internal static class TermWrites
             || await db.TeachingAssignments.AnyAsync(a => a.StartTermId == termId || a.EndTermId == termId, ct))
         {
             return EducationErrors.TermInUse;
+        }
+
+        foreach (ITermUsage source in usage)
+        {
+            if (await source.IsUsedAsync(termId, ct))
+            {
+                return EducationErrors.TermInUse;
+            }
         }
 
         db.AcademicTerms.Remove(term);

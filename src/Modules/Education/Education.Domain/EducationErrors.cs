@@ -20,7 +20,7 @@ internal static class EducationErrors
     public static readonly Error DayOffOverlap = Error.Conflict("education.days_off.overlap", "The branch already has a day off on one of these dates.");
 
     public static readonly Error GradeSubjectTermInvalid = Error.BadRequest("education.grade_subjects.term_invalid", "Choose a regular term of a year that is not archived.");
-    public static readonly Error TermInUse = Error.Conflict("education.terms.in_use", "Grade subjects or teaching assignments start or end in this term.");
+    public static readonly Error TermInUse = Error.Conflict("education.terms.in_use", "The term is in use: grade subjects, teaching assignments or enrolments start or end in it, or it has scores.");
     public static readonly Error GradeSubjectInvalid = Error.BadRequest("education.grade_subjects.invalid", "The grade, subject or program does not exist or is inactive.");
     public static readonly Error GradeSubjectNotFound = Error.NotFound("education.grade_subjects.not_found", "The grade subject was not found.");
     public static readonly Error ScaleInUse = Error.Conflict("education.grade_subjects.scale_in_use", "Marks were entered with this scale: its components, maximum marks, terms and layout cannot change. Names and the pass mark can.");

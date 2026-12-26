@@ -29,6 +29,9 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     /// <summary>Every command that saves an enrolment or scores in an open year only.</summary>
     public static TheoryData<string> Commands => new("enrol", "correct", "move", "transfer", "save marks", "save levels");
 
+    /// <summary>The four ways in which a student uses a term.</summary>
+    public static TheoryData<string> Uses => new("enrol", "withdraw", "save marks", "save levels");
+
     // ---------------------------------------------------------------- the year is completed
 
     [Theory]
@@ -96,6 +99,30 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     }
 
     // ---------------------------------------------------------------- a term is deleted
+
+    [Theory]
+    [MemberData(nameof(Uses))]
+    public async Task ATermThatAStudentUses_IsNotDeleted(string use)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, use, w => w.T3);
+        await AssertSavedAsync(await send());
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "education.terms.in_use", DeleteTermAsync(ahmed, w.T3));
+    }
+
+    [Theory]
+    [MemberData(nameof(Uses))]
+    public async Task ATermDeletedWhileAStudentStartsToUseIt_IsInUse(string use)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, use, w => w.T3);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync(use, send, () => DeleteTermAsync(ahmed, w.T3));
+
+        await AssertSavedAsync(responses[0]);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "education.terms.in_use", Task.FromResult(responses[1]));
+    }
 
     [Theory]
     [InlineData("enrol", HttpStatusCode.BadRequest, "students.enrolments.term_invalid")]
