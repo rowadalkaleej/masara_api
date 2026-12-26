@@ -15,7 +15,7 @@ public sealed class SelfServiceTests(ApiFactory factory) : IAsyncLifetime
 
     private static readonly TimeSpan ForgotCooldown = TimeSpan.FromMinutes(2);
 
-    private static readonly byte[] Png =
+    internal static readonly byte[] Png =
     [
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
         0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89,
@@ -217,7 +217,7 @@ public sealed class SelfServiceTests(ApiFactory factory) : IAsyncLifetime
     private static Task<HttpResponseMessage> ResetAsync(HttpClient client, string token, string newPassword) =>
         client.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/reset-password"), new { token, newPassword });
 
-    private static Task<HttpResponseMessage> UploadAsync(HttpClient client, byte[] content, string fileName)
+    internal static Task<HttpResponseMessage> UploadAsync(HttpClient client, byte[] content, string fileName)
     {
         MultipartFormDataContent form = [];
         ByteArrayContent file = new(content);

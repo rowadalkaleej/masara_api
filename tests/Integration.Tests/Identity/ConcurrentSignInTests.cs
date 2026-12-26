@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
 using Npgsql;
@@ -12,6 +13,8 @@ namespace Integration.Tests.Identity;
 public sealed class ConcurrentSignInTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Auth = "/api/v1/identity/auth";
+    private const string Me = "/api/v1/identity/me";
+    private const string Users = "/api/v1/identity/users";
     private const string WrongPassword = "Wrong#2026-pass";
     private const string OtherPassword = "Other#2026-pass";
     private const string Mona = "mona@masara.test";
@@ -94,14 +97,13 @@ public sealed class ConcurrentSignInTests(ApiFactory factory) : AcceptanceBase(f
                 "deactivate" => DeactivateAsync(ahmed, mona),
                 "change" => ChangePasswordAsync(hers),
                 "link" => ResetAsync(client, link, OtherPassword),
-                _ => ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/identity/users/{mona}/reset-password"), new { sendLink = false }),
+                _ => ahmed.PostAsJsonAsync(TestApi.Url($"{Users}/{mona}/reset-password"), new { sendLink = false }),
             });
 
         Assert.Equal(HttpStatusCode.OK, responses[0].StatusCode);
         Assert.True(responses[1].IsSuccessStatusCode, await responses[1].Content.ReadAsStringAsync());
         // Only the session that changed its own password goes on; the one that the sign-in just started does not.
-        Assert.Equal(change == "change" ? 1L : 0L, await Factory.ScalarAsync<long>(
-            "select count(*) from identity.user_sessions where \"UserId\" = @user and \"RevokedAt\" is null", ("user", mona)));
+        Assert.Equal(change == "change" ? 1L : 0L, await LiveSessionsAsync(mona));
         Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync(client, NewPassword, Mona)).StatusCode);
     }
 
@@ -135,17 +137,159 @@ public sealed class ConcurrentSignInTests(ApiFactory factory) : AcceptanceBase(f
         Assert.Equal(HttpStatusCode.Unauthorized, responses[1].StatusCode);
     }
 
+    [Theory]
+    [InlineData("revoke access")]
+    [InlineData("activate")]
+    [InlineData("edit")]
+    [InlineData("own profile")]
+    [InlineData("own picture")]
+    [InlineData("remove own picture")]
+    public async Task AnyChangeOfAUser_ThatMeetsASignIn_IsNotRefused(string change)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid mona = await CreateUserAsync(ahmed, "mona", "teacher", Riyadh);
+        using HttpClient hers = await SignInNewUserAsync("mona");
+        using HttpClient client = Factory.CreateClient();
+        await SelfServiceTests.UploadAsync(hers, SelfServiceTests.Png, "first.png");
+        string version = await VersionAsync(ahmed, mona);
+        if (change == "activate")
+        {
+            await DeactivateAsync(ahmed, mona);
+        }
+
+        HttpResponseMessage[] responses = await SendTogetherAsync(mona,
+            // A deactivated user cannot sign in, but a wrong password is counted.
+            () => LoginAsync(client, change == "activate" ? WrongPassword : NewPassword, Mona),
+            () => change switch
+            {
+                "revoke access" => ahmed.PostAsync(TestApi.Url($"{Users}/{mona}/revoke-access"), null),
+                "activate" => ahmed.PostAsync(TestApi.Url($"{Users}/{mona}/activate"), null),
+                "edit" => EditAsync(ahmed, mona, "Mona Edited", version),
+                "own profile" => hers.PutAsJsonAsync(TestApi.Url(Me), new { fullName = "Mona Edited" }),
+                "own picture" => SelfServiceTests.UploadAsync(hers, SelfServiceTests.Png, "second.png"),
+                _ => hers.DeleteAsync(TestApi.Url($"{Me}/image")),
+            });
+
+        Assert.Equal(change == "activate" ? HttpStatusCode.Unauthorized : HttpStatusCode.OK, responses[0].StatusCode);
+        Assert.True(responses[1].IsSuccessStatusCode, await responses[1].Content.ReadAsStringAsync());
+        if (change == "revoke access")
+        {
+            // The session that the sign-in just started ends too.
+            Assert.Equal(0L, await LiveSessionsAsync(mona));
+        }
+    }
+
+    [Theory]
+    [InlineData("edit")]
+    [InlineData("take away access")]
+    [InlineData("give access")]
+    [InlineData("own contact details")]
+    [InlineData("own phone")]
+    public async Task AnyChangeOfAGuardian_ThatMeetsASignIn_IsNotRefused(string change)
+    {
+        const string email = "mother77@parents.test";
+        const string newPhone = "0580000079";
+        using HttpClient sara = await SaraAsync();
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(sara, Riyadh, await StudentFileTests.SaudiAsync(sara), "1500000077"))
+            .GetProperty("id").GetGuid();
+        object account = FamilyTests.Father("2500000078", "0580000078", email);
+        JsonElement added = await FamilyTests.AddGuardianAsync(sara, student, new { parent = account, link = Link(hasAccess: true) });
+        Guid mother = added.GetProperty("userId").GetGuid();
+        using HttpClient client = Factory.CreateClient();
+        await ResetAsync(client, await Factory.Emails.WaitForTokenAsync(email), NewPassword);
+        using HttpClient hers = await Factory.SignInAsync(email, NewPassword);
+        string code = string.Empty;
+        if (change == "own phone")
+        {
+            await hers.PostAsJsonAsync(TestApi.Url($"{Me}/phone/code"), new { phone = newPhone });
+            code = await Factory.Console.WaitForCodeAsync("79");
+        }
+        else if (change == "give access")
+        {
+            Assert.Equal(HttpStatusCode.OK, (await LinkAsync(new { link = Link(hasAccess: false) })).StatusCode);
+        }
+
+        HttpResponseMessage[] responses = await SendTogetherAsync(mother,
+            // Without access the account is deactivated, but a wrong password is counted.
+            () => LoginAsync(client, change == "give access" ? WrongPassword : NewPassword, email),
+            () => change switch
+            {
+                "edit" => LinkAsync(new { parent = FamilyTests.Father("2500000078", newPhone, email), link = Link(hasAccess: true) }),
+                "take away access" => LinkAsync(new { link = Link(hasAccess: false) }),
+                "give access" => LinkAsync(new { link = Link(hasAccess: true) }),
+                "own contact details" => hers.PutAsJsonAsync(TestApi.Url($"{Me}/contact"), new { homePhone = "0112345678" }),
+                _ => hers.PutAsJsonAsync(TestApi.Url($"{Me}/phone"), new { phone = newPhone, code }),
+            });
+
+        Assert.Equal(change == "give access" ? HttpStatusCode.Unauthorized : HttpStatusCode.OK, responses[0].StatusCode);
+        Assert.True(responses[1].IsSuccessStatusCode, await responses[1].Content.ReadAsStringAsync());
+
+        static object Link(bool hasAccess) => new { relation = "Mother", hasAccess };
+
+        Task<HttpResponseMessage> LinkAsync(object body) =>
+            sara.PutAsJsonAsync(TestApi.Url($"/api/v1/students/{student}/parents/{mother}"), body);
+    }
+
+    [Theory]
+    [InlineData(NewPassword)]
+    [InlineData(WrongPassword)]
+    public async Task ASignIn_WhileAnAdministratorEditsTheUser_DoesNotStopTheSave(string password)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid mona = await CreateUserAsync(ahmed, "mona", "teacher", Riyadh);
+        using HttpClient hers = await SignInNewUserAsync("mona");
+        string opened = await VersionAsync(ahmed, mona);
+
+        await LoginAsync(hers, password, Mona);
+        HttpResponseMessage saved = await EditAsync(ahmed, mona, "Mona Edited", opened);
+
+        Assert.Equal(["200"], await AnswersAsync([saved]));
+    }
+
+    [Fact]
+    public async Task TwoAdministrators_WhoEditTheSameUserAtTheSameMoment_OnlyTheFirstSaves()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient admin = await AdminAsync();
+        Guid mona = await CreateUserAsync(ahmed, "mona", "teacher", Riyadh);
+        string opened = await VersionAsync(ahmed, mona);
+
+        HttpResponseMessage[] responses = await SendTogetherAsync(mona,
+            () => EditAsync(ahmed, mona, "From Ahmed", opened),
+            () => EditAsync(admin, mona, "From the admin", opened));
+
+        Assert.Equal(["200", "409 common.concurrency_conflict"], await AnswersAsync(responses));
+        Assert.Equal("From Ahmed", await Factory.ScalarAsync<string>("select \"FullName\" from identity.users where \"Id\" = @id", ("id", mona)));
+    }
+
     private static Task<HttpResponseMessage> LoginAsync(HttpClient client, string password, string email = ApiFactory.AdminEmail) =>
         client.PostAsJsonAsync(TestApi.Url(TestApi.Login), new { email, password });
 
     private static Task<HttpResponseMessage> DeactivateAsync(HttpClient client, Guid user) =>
-        client.PostAsync(TestApi.Url($"/api/v1/identity/users/{user}/deactivate"), null);
+        client.PostAsync(TestApi.Url($"{Users}/{user}/deactivate"), null);
 
     private static Task<HttpResponseMessage> ChangePasswordAsync(HttpClient client) =>
         client.PostAsJsonAsync(TestApi.Url($"{Auth}/change-password"), new { currentPassword = NewPassword, newPassword = OtherPassword });
 
     private static Task<HttpResponseMessage> ResetAsync(HttpClient client, string token, string newPassword) =>
         client.PostAsJsonAsync(TestApi.Url($"{Auth}/reset-password"), new { token, newPassword });
+
+    /// <summary>The version that the user's edit page gets, and sends back when it saves.</summary>
+    private static async Task<string> VersionAsync(HttpClient client, Guid user) =>
+        (await client.GetAsync(TestApi.Url($"{Users}/{user}"))).Headers.ETag!.Tag;
+
+    private static Task<HttpResponseMessage> EditAsync(HttpClient client, Guid user, string fullName, string version)
+    {
+        HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url($"{Users}/{user}"))
+        {
+            Content = JsonContent.Create(new { fullName, email = Mona }),
+        };
+        request.Headers.TryAddWithoutValidation("If-Match", version);
+        return client.SendAsync(request);
+    }
+
+    private Task<long> LiveSessionsAsync(Guid user) => Factory.ScalarAsync<long>(
+        "select count(*) from identity.user_sessions where \"UserId\" = @user and \"RevokedAt\" is null", ("user", user));
 
     /// <summary>The token of a new "forgot password" link for Mona.</summary>
     private async Task<string> LinkAsync(HttpClient client)
