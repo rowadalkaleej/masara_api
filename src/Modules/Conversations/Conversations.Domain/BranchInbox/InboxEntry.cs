@@ -43,6 +43,10 @@ internal sealed class InboxEntry
     /// It does not say whether it is overdue now: that follows from the response time and the calendar of the branch.</summary>
     public bool IsOverdueTold { get; private set; }
 
+    /// <summary>When the Supervisors last left themselves nothing to answer: one of them wrote, or the conversation was closed or
+    /// hidden. What others wrote before that has been dealt with, whatever the status says. Null until the first time.</summary>
+    public DateTimeOffset? AnsweredAt { get; private set; }
+
     public static InboxEntry Create(Conversation conversation, ConversationKind kind, Participant firstAuthor)
     {
         InboxEntry entry = new() { ConversationId = conversation.Id, Kind = kind };
@@ -55,21 +59,34 @@ internal sealed class InboxEntry
 
     /// <summary>The status rule: a message by a guardian or a Supervisor leaves the conversation waiting for the other. A closed
     /// conversation is opened again by a guardian only: what a Supervisor adds to it leaves it closed. A message by anyone else
-    /// is no question and no answer, and changes nothing.</summary>
+    /// is no question and no answer, and changes nothing. A Supervisor's is always an answer to what was there.</summary>
     public void MessageWritten(Participant author, DateTimeOffset at)
     {
         if (author.Source == ParticipantSources.Guardians && Status != ConversationStatus.WaitingForSupervisor)
         {
             Wait(ConversationStatus.WaitingForSupervisor, at);
         }
-        else if (author.Source == ParticipantSources.Supervisors && Status != ConversationStatus.Closed)
+        else if (author.Source == ParticipantSources.Supervisors)
         {
-            Wait(ConversationStatus.WaitingForGuardian, at);
+            LeaveNothingToAnswer(at);
+            if (Status != ConversationStatus.Closed)
+            {
+                Wait(ConversationStatus.WaitingForGuardian, at);
+            }
         }
     }
 
-    public void Close()
+    /// <summary>Whether a message by this author, sent then, has been dealt with. One of a Supervisor asks nothing of the others,
+    /// so it never is.</summary>
+    public bool HasAnswered(Participant author, DateTimeOffset sentAt) => author.Source != ParticipantSources.Supervisors && sentAt < AnsweredAt;
+
+    /// <summary>Notes that what was written so far has been dealt with. For the rest it stays as it is.</summary>
+    public void LeaveNothingToAnswer(DateTimeOffset at) => AnsweredAt = at;
+
+    /// <summary>One that is closed already stays so: closing it again deals with what was written since.</summary>
+    public void Close(DateTimeOffset at)
     {
+        LeaveNothingToAnswer(at);
         Status = ConversationStatus.Closed;
         IsOverdueTold = false;
     }
@@ -92,7 +109,7 @@ internal sealed class InboxEntry
     {
         if (Status == ConversationStatus.WaitingForGuardian && now - WaitingSince >= ClosesAfter)
         {
-            Close();
+            Close(now);
         }
     }
 

@@ -158,6 +158,28 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
         return [.. Items(mine.GetProperty("page")).Where(n => Text(n, "templateKey") == templateKey)];
     }
 
+    /// <summary>For each of the person's notifications about this conversation, newest first: whether it is handled.</summary>
+    protected static Task<IEnumerable<bool>> HandledAsync(HttpClient client, Guid id, string templateKey = MessagePosted) =>
+        AreSetAsync(client, id, templateKey, "handledAt");
+
+    /// <summary>The same: whether they have read it.</summary>
+    protected static Task<IEnumerable<bool>> ReadAsync(HttpClient client, Guid id, string templateKey = MessagePosted) =>
+        AreSetAsync(client, id, templateKey, "readAt");
+
+    private static async Task<IEnumerable<bool>> AreSetAsync(HttpClient client, Guid id, string templateKey, string time) =>
+        (await ToldAsync(client, templateKey)).Where(n => Text(n, "link") == $"/conversations/{id}").Select(n => IsSet(n, time));
+
+    /// <summary>The person's unread count. The unread list holds as many.</summary>
+    protected static async Task<int> UnreadAsync(HttpClient client)
+    {
+        JsonElement unread = await SchoolWorld.SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me?unread=true&pageSize=100", null, HttpStatusCode.OK);
+        int count = unread.GetProperty("unreadCount").GetInt32();
+        Assert.Equal(count, Items(unread.GetProperty("page")).Length);
+        return count;
+    }
+
+    protected static bool IsSet(JsonElement element, string property) => element.GetProperty(property).ValueKind != JsonValueKind.Null;
+
     /// <summary>The date in Riyadh that many days from now.</summary>
     protected string InDays(int days) =>
         Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3)).AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

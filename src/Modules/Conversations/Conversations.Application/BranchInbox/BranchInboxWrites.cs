@@ -1,3 +1,4 @@
+using BuildingBlocks.Outbox;
 using Conversations.Application.Core;
 using Conversations.Application.Core.Live;
 using Conversations.Contracts;
@@ -9,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Conversations.Application.BranchInbox;
 
 /// <summary>Changes what the branch inbox knows of a conversation, and tells the live connections when that changes its
-/// status. The handler saves.</summary>
-internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationAccess access, LiveWrites live)
+/// status. Says so too when the Supervisors have dealt with what was written. The handler saves.</summary>
+internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationAccess access, LiveWrites live, TimeProvider clock)
 {
     /// <summary>A change that nobody asked for, by the conversation as it is now: it comes after a message that is being written.
     /// Does nothing to a hidden conversation, which changes no more.</summary>
@@ -28,12 +29,21 @@ internal sealed class BranchInboxWrites(ConversationsDbContext db, ConversationA
     public async Task ChangeLockedAsync(Conversation conversation, Action<InboxEntry> change, CancellationToken ct)
     {
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
-        ConversationStatus before = entry.Status;
+        (ConversationStatus before, DateTimeOffset? answered) = (entry.Status, entry.AnsweredAt);
         change(entry);
         if (entry.Status != before)
         {
             live.TellAfterCommit(conversation, LiveEventNames.StatusChanged,
                 new LiveStatusChanged(conversation.Id, entry.Status.ToString(), conversation.LastMessageAt));
         }
+
+        if (entry.AnsweredAt != answered)
+        {
+            Answered(conversation);
+        }
     }
+
+    /// <summary>For a change of <see cref="InboxEntry.AnsweredAt"/> that is not made here.</summary>
+    public void Answered(Conversation conversation) =>
+        db.Outbox().Enqueue(new ConversationAnswered(Guid.CreateVersion7(), clock.GetUtcNow(), conversation.Id));
 }

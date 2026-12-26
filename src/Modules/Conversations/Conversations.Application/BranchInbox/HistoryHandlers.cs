@@ -26,7 +26,8 @@ internal sealed class HideConversationValidator : AbstractValidator<HideConversa
 }
 
 internal sealed class HideConversationHandler(
-    ConversationsDbContext db, HistoryWrites history, LiveWrites live, ICurrentUser currentUser, TimeProvider clock) : ICommandHandler<HideConversationCommand>
+    ConversationsDbContext db, HistoryWrites history, BranchInboxWrites inbox, LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<HideConversationCommand>
 {
     public async Task<Result> HandleAsync(HideConversationCommand command, CancellationToken ct = default)
     {
@@ -45,6 +46,7 @@ internal sealed class HideConversationHandler(
         }
 
         db.AuditEntries.Add(hidden.Value!);
+        await inbox.ChangeLockedAsync(conversation, entry => entry.LeaveNothingToAnswer(clock.GetUtcNow()), ct);
         history.StopTypingAfterCommit(conversation);
         live.TellReachAfterCommit(conversation, before);
         await db.SaveChangesAsync(ct);
@@ -78,7 +80,8 @@ internal sealed class MoveConversationValidator : AbstractValidator<MoveConversa
 }
 
 internal sealed class MoveConversationHandler(
-    ConversationsDbContext db, HistoryWrites history, IStudentDirectory students, LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
+    ConversationsDbContext db, HistoryWrites history, BranchInboxWrites inbox, IStudentDirectory students, LiveWrites live, ICurrentUser currentUser,
+    TimeProvider clock)
     : ICommandHandler<MoveConversationCommand>
 {
     public async Task<Result> HandleAsync(MoveConversationCommand command, CancellationToken ct = default)
@@ -108,7 +111,8 @@ internal sealed class MoveConversationHandler(
         InboxEntry entry = await db.InboxEntries.SingleAsync(e => e.ConversationId == conversation.Id, ct);
         if ((await students.GetAsync([command.StudentId], ct)).Single() is { IsApplicantOrEnrolled: false })
         {
-            entry.Close();
+            entry.Close(clock.GetUtcNow());
+            inbox.Answered(conversation);
         }
 
         Guid first = await db.Messages.Where(m => m.ConversationId == conversation.Id).OrderBy(m => m.SentAt).ThenBy(m => m.Id).Select(m => m.Id).FirstAsync(ct);
