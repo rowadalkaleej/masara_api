@@ -55,6 +55,11 @@ public sealed class ConversationUpgradeTests(ApiFactory factory) : ConversationT
             const string moderation = """select string_agg("Source" || ':' || "Moderation", ',' order by "Position") from conversations.participants""";
             const string visibility = """select string_agg("Source" || ':' || "Visibility", ',' order by "Position") from conversations.participants""";
             const string rest = """select string_agg("Source" || ':' || "Permission" || ':' || "Notification", ',' order by "Position") from conversations.participants""";
+            const string added = """
+                select count(*) from conversations.participants
+                where "UserId" is not null or "AddedBy" is not null or "AddedAt" is not null or "RemovedBy" is not null or "RemovedAt" is not null
+                """;
+            const string positions = """select string_agg("Source" || ':' || "Position", ',' order by "Position") from conversations.participants""";
             const string state = """select "State"::int from conversations.messages""";
             using ConversationWorld w = await WorldAsync();
             JsonElement now = await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
@@ -62,6 +67,8 @@ public sealed class ConversationUpgradeTests(ApiFactory factory) : ConversationT
             Assert.Equal(await Factory.ScalarAsync<string>(moderation), await ReadAsync<string>(moderation));
             Assert.Equal(await Factory.ScalarAsync<string>(visibility), await ReadAsync<string>(visibility));
             Assert.Equal(await Factory.ScalarAsync<string>(rest), await ReadAsync<string>(rest));
+            Assert.Equal(await Factory.ScalarAsync<string>(positions), await ReadAsync<string>(positions));
+            Assert.Equal(0, await ReadAsync<long>(added));
             Assert.Equal(await Factory.ScalarAsync<int>(state), await ReadAsync<int>(state));
             Assert.Equal(["a.pdf", "b.png"], await ReadAsync<string[]>("""select "FileNames" from conversations.audit_entries"""));
         }

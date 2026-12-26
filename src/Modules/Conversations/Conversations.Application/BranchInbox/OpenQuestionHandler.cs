@@ -25,16 +25,17 @@ internal sealed class OpenQuestionValidator : AbstractValidator<OpenQuestionComm
 }
 
 internal sealed class OpenQuestionHandler(
-    ConversationsDbContext db, ConversationAccess access, ConversationWrites writes, ConversationReads reads, LiveWrites live,
-    ICurrentUser currentUser, TimeProvider clock)
+    ConversationsDbContext db, ConversationAccess access, AttachmentWrites attachments, ConversationWrites writes, ConversationReads reads,
+    LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<OpenQuestionCommand, ConversationDetails>
 {
     public async Task<Result<ConversationDetails>> HandleAsync(OpenQuestionCommand command, CancellationToken ct = default)
     {
         var question = Conversation.Open(command.StudentId, command.Title, Question.Participants, currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
 
-        // Only a guardian opens a Question, not someone who would take part in it as a Supervisor.
-        if (await access.CallerInAsync(question, ct) is not { Source: ParticipantSources.Guardians } guardian)
+        // Only a guardian opens a Question: not someone who would take part in it as a Supervisor, nor one who only reads since
+        // the student left.
+        if (await access.CallerInAsync(question, ct) is not { Source: ParticipantSources.Guardians, CanWrite: true } guardian)
         {
             return ConversationsErrors.StudentNotFound;
         }
@@ -45,8 +46,14 @@ internal sealed class OpenQuestionHandler(
             return allowed.Error;
         }
 
+        Result<AttachmentFile[]> stored = await attachments.StoreAsync(command.Files, ct);
+        if (stored.IsFailure)
+        {
+            return stored.Error;
+        }
+
         db.Conversations.Add(question);
-        Result<Message> written = await writes.WriteFirstAsync(question, guardian, command.Message, command.Files, ct);
+        Result<Message> written = writes.WriteFirst(question, guardian, command.Message, stored.Value!);
         if (written.IsFailure)
         {
             return written.Error;

@@ -23,11 +23,13 @@ internal sealed class TypeInConversationHandler(ConversationAccess access, Typin
 {
     public async Task<Result> HandleAsync(TypeInConversationCommand command, CancellationToken ct = default)
     {
-        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
+        Result<(Conversation, Participant)> found = await access.FindToChangeAsync(command.ConversationId, ct);
+        if (found.IsFailure)
         {
-            return ConversationsErrors.ConversationNotFound;
+            return found.Error;
         }
 
+        (Conversation conversation, Participant caller) = found.Value;
         if (!caller.CanWrite)
         {
             return ConversationsErrors.ReadOnly;
@@ -58,7 +60,7 @@ internal sealed class ReadConversationHandler(ConversationsDbContext db, Convers
             return Result.Success();
         }
 
-        Result read = await marks.ReadUpToAsync(conversation, caller, command.MessageId, ct);
+        Result read = await marks.ReadUpToAsync(conversation.Id, command.MessageId, ct);
         if (read.IsSuccess)
         {
             await db.SaveChangesAsync(ct);

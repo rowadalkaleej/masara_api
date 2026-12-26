@@ -21,10 +21,13 @@ internal sealed class EditMessageHandler(ConversationsDbContext db, Conversation
 {
     public async Task<Result<ConversationMessageItem>> HandleAsync(EditMessageCommand command, CancellationToken ct = default)
     {
-        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
+        Result<(Conversation, Participant)> opened = await access.OpenAsync(command.ConversationId, ct);
+        if (opened.IsFailure)
         {
-            return ConversationsErrors.ConversationNotFound;
+            return opened.Error;
         }
+
+        (Conversation conversation, Participant caller) = opened.Value;
 
         Result allowed = await access.MayWriteAsync(conversation, caller, ct);
         if (allowed.IsFailure)
@@ -47,10 +50,13 @@ internal sealed class DeleteMessageHandler(ConversationsDbContext db, Conversati
 {
     public async Task<Result> HandleAsync(DeleteMessageCommand command, CancellationToken ct = default)
     {
-        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
+        Result<(Conversation, Participant)> opened = await access.OpenAsync(command.ConversationId, ct);
+        if (opened.IsFailure)
         {
-            return ConversationsErrors.ConversationNotFound;
+            return opened.Error;
         }
+
+        (Conversation conversation, Participant caller) = opened.Value;
 
         Result allowed = await access.MayWriteAsync(conversation, caller, ct);
         if (allowed.IsFailure)
@@ -72,10 +78,13 @@ internal sealed class HideMessageHandler(ConversationsDbContext db, Conversation
 {
     public async Task<Result> HandleAsync(HideMessageCommand command, CancellationToken ct = default)
     {
-        if (await access.FindAsync(command.ConversationId, ct) is not var (conversation, caller))
+        Result<(Conversation, Participant)> opened = await access.OpenAsync(command.ConversationId, ct);
+        if (opened.IsFailure)
         {
-            return ConversationsErrors.ConversationNotFound;
+            return opened.Error;
         }
+
+        (Conversation conversation, Participant caller) = opened.Value;
 
         Result hidden = await writes.HideAsync(conversation, caller, command.MessageId, ct);
         if (hidden.IsSuccess)
@@ -105,7 +114,7 @@ internal sealed class GetConversationAuditHandler(ConversationAccess access, Aud
             return ConversationsErrors.ConversationNotFound;
         }
 
-        return caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit)
+        return await access.MayReadAuditAsync(conversation, caller, ct)
             ? await audit.EntriesAsync(conversation.Id, ct)
             : ConversationsErrors.AuditNotAllowed;
     }

@@ -40,6 +40,15 @@ internal sealed class TypingState : ISharedByHost
     public bool IsAnyoneTyping(Guid conversationId, Guid participantId, DateTimeOffset now) =>
         told.Any(t => t.Key.ConversationId == conversationId && t.Value.ParticipantId == participantId && now - t.Value.At < Lasts);
 
+    /// <summary>Nobody is writing there any more, and whoever says so again is asked who they are.</summary>
+    public void Forget(Guid conversationId)
+    {
+        foreach ((Guid ConversationId, Guid UserId) there in told.Keys.Where(k => k.ConversationId == conversationId))
+        {
+            told.TryRemove(there, out _);
+        }
+    }
+
     public void Forget(DateTimeOffset now)
     {
         foreach (KeyValuePair<(Guid, Guid), (Guid ParticipantId, DateTimeOffset At)> old in told.Where(t => now - t.Value.At >= Lasts))

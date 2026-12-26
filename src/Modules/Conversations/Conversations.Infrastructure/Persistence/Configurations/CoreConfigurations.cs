@@ -31,6 +31,9 @@ internal sealed class ParticipantConfiguration : IEntityTypeConfiguration<Partic
         b.Property(p => p.Moderation).HasConversion<short>();
         b.Property(p => p.Visibility).HasConversion<short>();
         b.HasIndex(p => new { p.ConversationId, p.Position }).IsUnique();
+
+        // Nobody is in a conversation twice; also what the conversations of one person are found by.
+        b.HasIndex(p => new { p.UserId, p.ConversationId }).IsUnique().HasFilter("\"UserId\" IS NOT NULL AND \"RemovedAt\" IS NULL");
     }
 }
 

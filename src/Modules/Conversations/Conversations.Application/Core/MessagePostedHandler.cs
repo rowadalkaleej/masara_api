@@ -9,10 +9,11 @@ using Students.Contracts;
 namespace Conversations.Application.Core;
 
 /// <summary>Tells the other participants about a message, each the way its row says. The participant the author wrote as
-/// is not told; someone in it who is also found in another is told as the other. The author is never told.
-/// Nobody is told about a message deleted or hidden by then.</summary>
+/// is not told; someone in it who is also found in another is told as the other. Those who are told of replies only
+/// (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it. The author is never told.
+/// Nobody is told about a message deleted or hidden by then, nor about any in a conversation hidden by then.</summary>
 internal sealed class MessagePostedHandler(
-    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, INotificationSender sender)
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
     : IIntegrationEventHandler<MessagePosted>
 {
     public async Task HandleAsync(MessagePosted e, CancellationToken ct)
@@ -24,7 +25,7 @@ internal sealed class MessagePostedHandler(
         }
 
         Conversation conversation = await db.Conversations.AsNoTracking().Include(c => c.Participants).SingleAsync(c => c.Id == e.ConversationId, ct);
-        if ((await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is not { } student)
+        if (conversation.IsHidden || (await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is not { } student)
         {
             return;
         }
@@ -38,11 +39,30 @@ internal sealed class MessagePostedHandler(
         };
         string link = $"/conversations/{conversation.Id}";
 
+        Guid[] wroteBefore = await db.Messages.Where(m => m.ConversationId == conversation.Id && m.SentAt < message.SentAt)
+            .Select(m => m.AuthorId).Distinct().ToArrayAsync(ct);
+        HashSet<Guid> told = [message.AuthorId];
+
         // Left out before people are placed, so that it does not keep anyone from being told as another participant.
-        IEnumerable<Participant> others = conversation.Participants.Where(p => p.Id != message.ParticipantId);
-        await foreach ((Participant participant, IReadOnlyList<Guid> found) in access.PlaceAsync(others, source => source.GetUsersToTellAsync(student, ct)))
+        // So is who was added only after the message.
+        IEnumerable<Participant> others = conversation.TakingPart()
+            .Where(p => p.Id != message.ParticipantId && (p.AddedAt is null || p.AddedAt <= message.SentAt));
+        await foreach ((Participant participant, IReadOnlyList<Guid> found) in access.PlaceAsync(others,
+            async source => [.. await source.GetUsersToTellAsync(student, ct), .. await FollowersAsync(source)]))
         {
-            Guid[] users = [.. found.Where(u => u != message.AuthorId)];
+            await TellAsync(participant, found);
+        }
+
+        if (conversation.TakingPart().SingleOrDefault(p => p.Id == message.ParticipantId) is { } authors)
+        {
+            await TellAsync(authors, authors.People().Among([.. await FollowersAsync(sources.Single(s => s.Key == authors.Source))]));
+        }
+
+        async Task<IEnumerable<Guid>> FollowersAsync(IParticipantSource source) => (await source.GetUsersToTellOfRepliesAsync(ct)).Intersect(wroteBefore);
+
+        async Task TellAsync(Participant participant, IEnumerable<Guid> found)
+        {
+            Guid[] users = [.. found.Where(told.Add)];
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
                 ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct)
                 : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, ct));

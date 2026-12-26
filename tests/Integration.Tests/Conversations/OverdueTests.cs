@@ -116,7 +116,8 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
             JsonElement item = Assert.Single(await MyConversationsAsync(guardian));
             Assert.Equal(["id", "kind", "student", "title", "status", "openedAt", "lastMessageAt"], Properties(item));
             JsonElement conversation = await ReadConversationAsync(guardian, id);
-            Assert.Equal(["id", "kind", "student", "branchId", "title", "status", "openedBy", "openedAt", "canWrite", "canHideMessages", "canReadAudit", "messages"],
+            Assert.Equal(["id", "kind", "student", "branchId", "title", "status", "openedBy", "openedAt", "canWrite", "canHideMessages", "canReadAudit", "messages",
+                "canManageMembers", "members", "lines", "canActOnHistory", "isHidden"],
                 Properties(conversation));
             Assert.Equal("WaitingForSupervisor", Text(conversation, "status"));
         }

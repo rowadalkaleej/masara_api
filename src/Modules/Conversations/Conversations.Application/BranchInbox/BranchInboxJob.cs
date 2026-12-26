@@ -1,6 +1,7 @@
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging;
 using Conversations.Domain.BranchInbox;
+using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +11,8 @@ using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
 
-/// <summary>What happens to the conversations of the branch inboxes because time passes. Each one is a command of its own,
+/// <summary>What happens to the conversations of the branch inboxes because time passes, and what no event has done for students who
+/// left the school. Each one is a command of its own,
 /// which looks again before it changes anything: running twice changes nothing more, and one that fails holds up no other
 /// and is tried again on the next run. So is a branch whose overdue conversations cannot be worked out.</summary>
 internal sealed partial class BranchInboxJob(
@@ -19,10 +21,26 @@ internal sealed partial class BranchInboxJob(
 {
     public string Name => "conversations.branch-inbox";
 
+    /// <summary>A hidden conversation changes no more, and nobody is told of it.</summary>
+    private IQueryable<Conversation> Shown => db.Conversations.Where(c => c.HiddenAt == null);
+
     public async Task RunAsync(CancellationToken ct)
     {
+        await CloseForStudentsWhoLeftAsync(ct);
         await CloseUnansweredAsync(ct);
         await TellOverdueAsync(ct);
+    }
+
+    /// <summary>They are closed as soon as the student leaves; here are those of whom that was missed, or who left before
+    /// conversations closed by it.</summary>
+    private async Task CloseForStudentsWhoLeftAsync(CancellationToken ct)
+    {
+        Guid[] open = await db.InboxEntries.AsNoTracking().Where(e => e.Status != ConversationStatus.Closed)
+            .Join(Shown, e => e.ConversationId, c => c.Id, (_, c) => c.StudentId).Distinct().ToArrayAsync(ct);
+        foreach (StudentSummary left in (await students.GetAsync(open, ct)).Where(s => !s.IsApplicantOrEnrolled))
+        {
+            await TryAsync(left.Id, new CloseForStudentWhoLeftCommand(left.Id), ct);
+        }
     }
 
     private async Task CloseUnansweredAsync(CancellationToken ct)
@@ -30,7 +48,7 @@ internal sealed partial class BranchInboxJob(
         DateTimeOffset cutoff = clock.GetUtcNow() - InboxEntry.ClosesAfter;
         Guid[] unanswered = await db.InboxEntries.AsNoTracking()
             .Where(e => e.Status == ConversationStatus.WaitingForGuardian && e.WaitingSince <= cutoff)
-            .Select(e => e.ConversationId).ToArrayAsync(ct);
+            .Join(Shown, e => e.ConversationId, c => c.Id, (_, c) => c.Id).ToArrayAsync(ct);
         foreach (Guid id in unanswered)
         {
             await TryAsync(id, new CloseUnansweredCommand(id), ct);
@@ -53,7 +71,7 @@ internal sealed partial class BranchInboxJob(
         DateTimeOffset cutoff = now.AddDays(1 - allowed);
         var waiting = await db.InboxEntries.AsNoTracking()
             .Where(e => e.Status == ConversationStatus.WaitingForSupervisor && !e.IsOverdueTold && e.WaitingSince <= cutoff)
-            .Join(db.Conversations, e => e.ConversationId, c => c.Id, (e, c) => new { c.Id, c.StudentId, e.WaitingSince })
+            .Join(Shown, e => e.ConversationId, c => c.Id, (e, c) => new { c.Id, c.StudentId, e.WaitingSince })
             .ToListAsync(ct);
         var active = (await branches.GetAllAsync(ct)).Where(b => b.IsActive).Select(b => b.Id).ToHashSet();
         IEnumerable<StudentSummary> about = (await students.GetAsync(waiting.Select(w => w.StudentId), ct)).Where(s => active.Contains(s.BranchId));
@@ -82,7 +100,7 @@ internal sealed partial class BranchInboxJob(
         }
     }
 
-    private async Task TryAsync<TCommand>(Guid conversationId, TCommand command, CancellationToken ct)
+    private async Task TryAsync<TCommand>(Guid id, TCommand command, CancellationToken ct)
         where TCommand : ICommand
     {
         try
@@ -92,12 +110,12 @@ internal sealed partial class BranchInboxJob(
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            LogFailed(logger, typeof(TCommand).Name, conversationId, ex);
+            LogFailed(logger, typeof(TCommand).Name, id, ex);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "{Command} failed for conversation {ConversationId}; it is tried again on the next run.")]
-    private static partial void LogFailed(ILogger logger, string command, Guid conversationId, Exception exception);
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Command} failed for {Id}; it is tried again on the next run.")]
+    private static partial void LogFailed(ILogger logger, string command, Guid id, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Working out what is overdue failed for branch {BranchId}; it is tried again on the next run.")]
     private static partial void LogBranchFailed(ILogger logger, Guid branchId, Exception exception);

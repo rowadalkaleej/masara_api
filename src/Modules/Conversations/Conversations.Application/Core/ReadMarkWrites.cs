@@ -12,11 +12,11 @@ namespace Conversations.Application.Core;
 /// <summary>Records how far the signed-in user has read, and when they first read each message the others wrote,
 /// while its text could be read. The handler saves.</summary>
 internal sealed class ReadMarkWrites(
-    ConversationsDbContext db, ConversationWrites writes, PeopleReads people, LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
+    ConversationsDbContext db, ConversationAccess access, PeopleReads people, LiveWrites live, ICurrentUser currentUser, TimeProvider clock)
 {
-    public async Task<Result> ReadUpToAsync(Conversation conversation, Participant reader, Guid messageId, CancellationToken ct)
+    public async Task<Result> ReadUpToAsync(Guid conversationId, Guid messageId, CancellationToken ct)
     {
-        var upTo = await db.Messages.AsNoTracking().Where(m => m.Id == messageId && m.ConversationId == conversation.Id)
+        var upTo = await db.Messages.AsNoTracking().Where(m => m.Id == messageId && m.ConversationId == conversationId)
             .Select(m => new { m.Id, m.SentAt }).SingleOrDefaultAsync(ct);
         if (upTo is null)
         {
@@ -24,7 +24,7 @@ internal sealed class ReadMarkWrites(
         }
 
         Guid me = currentUser.UserId ?? Guid.Empty;
-        IQueryable<ReadMark> mine = db.ReadMarks.Where(m => m.ConversationId == conversation.Id && m.UserId == me);
+        IQueryable<ReadMark> mine = db.ReadMarks.Where(m => m.ConversationId == conversationId && m.UserId == me);
 
         // Most calls repeat what is known, and take no lock.
         if (await mine.AsNoTracking().SingleOrDefaultAsync(ct) is { } known && known.Covers(upTo.Id, upTo.SentAt))
@@ -32,7 +32,18 @@ internal sealed class ReadMarkWrites(
             return Result.Success();
         }
 
-        await writes.LockAsync(conversation, ct);
+        Result<(Conversation, Participant)> opened = await access.OpenFoundAsync(conversationId, ct);
+        if (opened.IsFailure)
+        {
+            return opened.Error;
+        }
+
+        (Conversation conversation, Participant reader) = opened.Value;
+        if (!reader.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded))
+        {
+            return Result.Success();
+        }
+
         ReadMark? mark = await mine.SingleOrDefaultAsync(ct);
         if (mark?.Covers(upTo.Id, upTo.SentAt) == true)
         {

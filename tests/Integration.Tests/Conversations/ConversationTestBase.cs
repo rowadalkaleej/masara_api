@@ -99,6 +99,42 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     protected static Task<JsonElement> CloseAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.NoContent) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/close", null, expected);
 
+    protected static Task<JsonElement> AddMemberAsync(HttpClient client, Guid id, Guid userId, string? permission = "ReadAndWrite",
+        HttpStatusCode expected = HttpStatusCode.Created) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/members", new { userId, permission }, expected);
+
+    protected static Task<JsonElement> SetPermissionAsync(HttpClient client, Guid id, Guid userId, string? permission, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Conversations}/{id}/members/{userId}", new { permission }, expected);
+
+    protected static Task<JsonElement> RemoveMemberAsync(HttpClient client, Guid id, Guid userId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/members/{userId}/remove", null, expected);
+
+    /// <summary>The care team members the person can add to the conversation.</summary>
+    protected static Task<JsonElement> CandidatesAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/{id}/members/candidates", null, expected);
+
+    /// <summary>The conversations the person was added to.</summary>
+    protected static async Task<JsonElement[]> AddedToAsync(HttpClient client) =>
+        Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/added", null, HttpStatusCode.OK));
+
+    /// <summary>Hides the whole conversation.</summary>
+    protected static Task<JsonElement> HideConversationAsync(HttpClient client, Guid id, string? reason = "فُتحت بالخطأ",
+        HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/hide", new { reason }, expected);
+
+    /// <summary>Moves the conversation to another student.</summary>
+    protected static Task<JsonElement> MoveAsync(HttpClient client, Guid id, Guid studentId, string? reason = "فُتحت عن طالب آخر",
+        HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/move", new { studentId, reason }, expected);
+
+    /// <summary>The students the person can move the conversation to.</summary>
+    protected static Task<JsonElement> MoveCandidatesAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/{id}/move/candidates", null, expected);
+
+    /// <summary>Sets the student's status, on their file: Withdrawn, Transferred or Graduated is having left the school.</summary>
+    internal static async Task SetStatusAsync(ConversationWorld w, Guid student, string status) =>
+        await SchoolWorld.SendAsync(await w.AhmedAsync(), HttpMethod.Put, $"/api/v1/students/{student}/status", new { status }, HttpStatusCode.OK);
+
     /// <summary>What the host does for the branch inboxes every few minutes: background loops are off in tests.</summary>
     protected Task RunInboxJobAsync() => RunInboxJobAsync(Factory.Services);
 
@@ -129,6 +165,8 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     protected static Guid Id(JsonElement element) => element.GetProperty("id").GetGuid();
 
     protected static string? Text(JsonElement element, string property) => element.GetProperty(property).GetString();
+
+    protected static bool Flag(JsonElement element, string property) => element.GetProperty(property).GetBoolean();
 
     protected static JsonElement[] Items(JsonElement page) => [.. page.GetProperty("items").EnumerateArray()];
 
