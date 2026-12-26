@@ -116,6 +116,7 @@ public sealed record PreviousSchoolItem(
     decimal? Average,
     int Sequence);
 
+/// <param name="LeftAt">When the student left the school. Null while they have not, and when it is not known.</param>
 public sealed record StudentDetails(
     Guid Id,
     string StudentNumber,
@@ -150,6 +151,7 @@ public sealed record StudentDetails(
     NoorInput Noor,
     Guid? FamilyId,
     string Status,
+    DateTimeOffset? LeftAt,
     string? Notes,
     IReadOnlyList<PreviousSchoolItem> PreviousSchools,
     DateTimeOffset CreatedAt,
