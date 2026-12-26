@@ -218,7 +218,7 @@ public sealed class SectionResultsTests
 
         Assert.Equal([new(Checklist, "Morning", 0m), new(Checklist, "Evening", 100m), new(other, "Washing", 0m)], results.ChecklistSections);
         Assert.Equal([new(SelfCare, 50m)], results.SkillAreas);
-        Assert.Equal([new(ofBoth.Id, ProposedDecision.AddToIep, 1)], results.DefaultProposals);
+        Assert.Equal([new(ofBoth.Id, DecisionKind.AddToIep, 1)], results.DefaultProposals);
     }
 
     [Fact]
@@ -240,10 +240,10 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(social.Id, ProposedDecision.AddToIep, 1),
-                new(motor.Id, ProposedDecision.AddToIep, 2),
-                new(language.Id, ProposedDecision.AddToIep, 3),
-                new(selfCare.Id, ProposedDecision.Monitor, 4),
+                new(social.Id, DecisionKind.AddToIep, 1),
+                new(motor.Id, DecisionKind.AddToIep, 2),
+                new(language.Id, DecisionKind.AddToIep, 3),
+                new(selfCare.Id, DecisionKind.Monitor, 4),
             ],
             DefaultProposals(selfCare, motor, language, social));
     }
@@ -257,9 +257,9 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(motor.Id, ProposedDecision.AddToIep, 1),
-                new(language.Id, ProposedDecision.AddToIep, 2),
-                new(selfCare.Id, ProposedDecision.AddToIep, 3),
+                new(motor.Id, DecisionKind.AddToIep, 1),
+                new(language.Id, DecisionKind.AddToIep, 2),
+                new(selfCare.Id, DecisionKind.AddToIep, 3),
             ],
             DefaultProposals(selfCare, motor, language));
     }
@@ -274,10 +274,10 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(selfCare.Id, ProposedDecision.AddToIep, 1),
-                new(motor.Id, ProposedDecision.AddToIep, 2),
-                new(language.Id, ProposedDecision.AddToIep, 3),
-                new(social.Id, ProposedDecision.Monitor, 4),
+                new(selfCare.Id, DecisionKind.AddToIep, 1),
+                new(motor.Id, DecisionKind.AddToIep, 2),
+                new(language.Id, DecisionKind.AddToIep, 3),
+                new(social.Id, DecisionKind.Monitor, 4),
             ],
             DefaultProposals(selfCare, motor, language, social));
     }
@@ -292,9 +292,9 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(motor.Id, ProposedDecision.AddToIep, 1),
-                new(firstSelfCare.Id, ProposedDecision.AddToIep, 2),
-                new(secondSelfCare.Id, ProposedDecision.AddToIep, 2),
+                new(motor.Id, DecisionKind.AddToIep, 1),
+                new(firstSelfCare.Id, DecisionKind.AddToIep, 2),
+                new(secondSelfCare.Id, DecisionKind.AddToIep, 2),
             ],
             DefaultProposals(firstSelfCare, motor, strength, secondSelfCare));
     }
@@ -310,9 +310,9 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(motor.Id, ProposedDecision.AddToIep, 1),
-                new(language.Id, ProposedDecision.AddToIep, 2),
-                new(social.Id, ProposedDecision.AddToIep, 3),
+                new(motor.Id, DecisionKind.AddToIep, 1),
+                new(language.Id, DecisionKind.AddToIep, 2),
+                new(social.Id, DecisionKind.AddToIep, 3),
             ],
             DefaultProposals(notAssessed, aboveAge, motor, language, social));
     }
@@ -324,7 +324,7 @@ public sealed class SectionResultsTests
         SkillItem motorWeak = Item(new SkillItemAnswer.Rating(6), Motor);
         SkillItem motorStrong = Item(new SkillItemAnswer.Rating(10), Motor);
 
-        Assert.Equal([new(motorWeak.Id, ProposedDecision.AddToIep, 2)], DefaultProposals(language, motorWeak, motorStrong));
+        Assert.Equal([new(motorWeak.Id, DecisionKind.AddToIep, 2)], DefaultProposals(language, motorWeak, motorStrong));
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public sealed class SectionResultsTests
         var results = SectionResults.Calculate([standard, fromChecklist], Line, Age);
 
         Assert.Equal([standard.Id, fromChecklist.Id], results.WeakPoints);
-        Assert.Equal([new(fromChecklist.Id, ProposedDecision.AddToIep, 1)], results.DefaultProposals);
+        Assert.Equal([new(fromChecklist.Id, DecisionKind.AddToIep, 1)], results.DefaultProposals);
     }
 
     [Fact]

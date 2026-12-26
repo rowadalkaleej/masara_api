@@ -22,10 +22,8 @@ internal sealed class CatalogBasisReads(DiagnosisDbContext db)
         ILookup<Guid, Guid> medical = (await db.MedicalDiagnoses.AsNoTracking()
             .Where(d => studentIds.Contains(d.StudentId) && d.State == MedicalDiagnosisState.Current)
             .Select(d => new { d.StudentId, d.DiagnosisId }).Distinct().ToListAsync(ct)).ToLookup(d => d.StudentId, d => d.DiagnosisId);
-        var approved = (await db.EducationalDiagnoses.AsNoTracking()
-            .Where(d => studentIds.Contains(d.StudentId) && d.State == EducationalDiagnosisState.Approved)
-            .Select(d => new { d.StudentId, d.Id, d.ApprovedAt, d.CategoryId }).ToListAsync(ct))
-            .GroupBy(d => d.StudentId).ToDictionary(g => g.Key, g => g.OrderBy(d => d.ApprovedAt).ThenBy(d => d.Id).Last().CategoryId);
+        Dictionary<Guid, Guid?> approved = await db.LatestApprovedDiagnoses.Where(d => studentIds.Contains(d.StudentId))
+            .Select(d => new { d.StudentId, d.CategoryId }).ToDictionaryAsync(d => d.StudentId, d => d.CategoryId, ct);
         return studentIds.Distinct().ToDictionary(id => id, id => new CatalogBasis([.. medical[id]], approved.GetValueOrDefault(id)));
     }
 

@@ -26,10 +26,6 @@ public sealed record DiagnosisReview(
 /// <summary>Of a Submitted diagnosis, for a Supervisor.</summary>
 public sealed record GetDiagnosisReviewQuery(Guid Id) : IQuery<DiagnosisReview>;
 
-/// <param name="Decision"><c>AddToIep</c>, <c>Monitor</c> or <c>NoAction</c>.</param>
-/// <param name="Priority">From 1 to 999, as it was sent. Needed for a weak point, unless nothing is done about it.</param>
-public sealed record DecisionInput(Guid? ItemId, string? Decision, decimal? Priority, string? Note, bool? IsNoteInternal);
-
 /// <summary>Final: the decisions and the result are stored together, and nothing in the diagnosis changes after it.</summary>
 /// <param name="CategoryId">An active medical category of the catalog.</param>
 /// <param name="ReviewDate">Only with the outcome <c>UnderObservation</c>, from today on.</param>

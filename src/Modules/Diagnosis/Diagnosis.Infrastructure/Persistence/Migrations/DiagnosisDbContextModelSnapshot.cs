@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226015116_GuardianView";
+    public override string LastMigrationId => "20261226021336_ReviewFixes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -392,10 +392,18 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ReferralId")
                     .IsUnique();
 
+                b.HasIndex("ReviewDate")
+                    .HasFilter("\"ReviewDate\" IS NOT NULL");
+
                 b.HasIndex("StudentId")
                     .IsUnique()
                     .HasDatabaseName("IX_educational_diagnoses_one_open")
                     .HasFilter("\"State\" IN ('InProgress', 'Submitted')");
+
+                b.HasIndex("StudentId", "ApprovedAt")
+                    .HasFilter("\"State\" = 'Approved'");
+
+                b.HasIndex("StudentId", "StartedAt");
 
                 b.ToTable("educational_diagnoses", "diagnosis");
             });
@@ -421,6 +429,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("xmin");
 
                 b.HasKey("StudentId");
+
+                b.HasIndex("DueOn")
+                    .HasFilter("\"DueOn\" IS NOT NULL");
 
                 b.ToTable("re_diagnosis_due_dates", "diagnosis");
             });
@@ -752,6 +763,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CategoryId");
 
                 b.HasIndex("DiagnosisId");
+
+                b.HasIndex("ReportExpectedOn")
+                    .HasFilter("\"ReportExpectedOn\" IS NOT NULL AND \"State\" = 'Current'");
 
                 b.HasIndex("StudentId", "EnteredAt");
 
@@ -1257,6 +1271,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Direction")
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
+
+                b.Property<bool>("IsByItself")
+                    .HasColumnType("boolean");
 
                 b.Property<bool>("IsNoteInternal")
                     .HasColumnType("boolean");

@@ -36,6 +36,9 @@ internal sealed class MedicalDiagnosisConfiguration : IEntityTypeConfiguration<M
         b.HasIndex(d => new { d.StudentId, d.EnteredAt });
         b.HasIndex(d => d.DiagnosisId);
         b.HasIndex(d => d.CategoryId);
+
+        // For the job that reminds of it.
+        b.HasIndex(d => d.ReportExpectedOn).HasFilter("\"ReportExpectedOn\" IS NOT NULL AND \"State\" = 'Current'");
     }
 }
 

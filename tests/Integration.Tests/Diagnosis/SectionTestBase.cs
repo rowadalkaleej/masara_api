@@ -227,9 +227,6 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
 
     protected Task<Guid> HudaIdAsync() => Factory.UserIdAsync("huda@masara.test");
 
-    /// <summary>The older name, still used by the tests of the re-diagnosis.</summary>
-    protected Task DeliverAsync() => DrainOutboxAsync();
-
     /// <summary>Sends the requests while the diagnosis is locked by someone else, and lets them all go once each one waits.</summary>
     protected async Task<HttpResponseMessage[]> SendTogetherAsync(Guid diagnosis, params Func<Task<HttpResponseMessage>>[] requests)
     {

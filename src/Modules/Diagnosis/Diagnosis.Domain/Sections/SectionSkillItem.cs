@@ -65,6 +65,10 @@ internal sealed class SectionSkillItem : IAuditable
     public int? AgeFromMonths { get; private set; }
     public int? AgeToMonths { get; private set; }
 
+    /// <summary>Whether it was offered with the discipline or added by hand. False when only a checklist brought it: then it goes
+    /// with the last version that has it.</summary>
+    public bool IsByItself { get; private set; }
+
     /// <summary>One for each checklist it is on; none on an item that came from no checklist.</summary>
     public IReadOnlyList<SectionItemPlace> Places => places;
 
@@ -105,7 +109,7 @@ internal sealed class SectionSkillItem : IAuditable
     /// <summary>What the Supervisor confirmed at the approval; null on an item they had nothing to decide about.</summary>
     public ItemDecision? Decision { get; private set; }
 
-    public static SectionSkillItem Put(Guid sectionId, int position, PickedSkillItem item, Guid by, DateTimeOffset now) => new()
+    public static SectionSkillItem Put(Guid sectionId, int position, PickedSkillItem item, bool isByItself, Guid by, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         SectionId = sectionId,
@@ -124,6 +128,7 @@ internal sealed class SectionSkillItem : IAuditable
         SkillAreaNameEn = item.SkillArea.NameEn,
         AgeFromMonths = item.AgeFromMonths,
         AgeToMonths = item.AgeToMonths,
+        IsByItself = isByItself,
         AddedBy = by,
         AddedAt = now,
     };
@@ -132,7 +137,7 @@ internal sealed class SectionSkillItem : IAuditable
     /// <paramref name="isKept"/> names, without the answer.</summary>
     public SectionSkillItem CopyTo(Guid sectionId, Func<Guid, bool> isKept, Guid by, DateTimeOffset now)
     {
-        SectionSkillItem copy = Put(sectionId, Position, ToPicked(), by, now);
+        SectionSkillItem copy = Put(sectionId, Position, ToPicked(), IsByItself, by, now);
         copy.PlaceOn(places.Where(p => isKept(p.ChecklistId)));
         return copy;
     }
@@ -144,8 +149,13 @@ internal sealed class SectionSkillItem : IAuditable
         Position = position;
     }
 
-    /// <summary>Gives it the places of the one that was taken off the section.</summary>
-    public void PlaceAs(SectionSkillItem removed) => PlaceOn(removed.places);
+    /// <summary>Makes it the one of a checklist that was taken off the section: with its places, and by itself only if that one
+    /// was.</summary>
+    public void PlaceAs(SectionSkillItem removed)
+    {
+        IsByItself = removed.IsByItself;
+        PlaceOn(removed.places);
+    }
 
     private void PlaceOn(IEnumerable<SectionItemPlace> known)
     {
@@ -199,7 +209,7 @@ internal sealed class SectionSkillItem : IAuditable
         },
         AgeFromMonths, AgeToMonths, [.. places.Select(p => new ChecklistPlace(p.ChecklistId, p.SectionKey, SkillAreaId, p.Position))]);
 
-    public void Propose(ProposedItem proposed, Guid by, DateTimeOffset now) => proposals.Add(ItemProposal.Of(proposed, by, now));
+    public void Propose(DecidedItem proposed, Guid by, DateTimeOffset now) => proposals.Add(ItemProposal.Of(proposed, by, now));
 
     public void Confirm(DecidedItem decided, Guid by, DateTimeOffset now) => Decision = ItemDecision.Of(decided, by, now);
 

@@ -40,8 +40,10 @@ internal static class DiagnosisErrors
         "diagnosis.report_uploads.choose_record", "Choose a medical diagnosis of the student, or enter a new one, not both.");
 
     public static readonly Error ReferralNotFound = Error.NotFound("diagnosis.referrals.not_found", "The referral was not found.");
-    public static readonly Error ReferralStudentLeft =
-        Error.Conflict("diagnosis.referrals.student_left", "A referral is sent for an applicant or an enrolled student.");
+
+    /// <summary>For whatever starts or plans a diagnosis, not for a referral alone.</summary>
+    public static readonly Error StudentLeft =
+        Error.Conflict("diagnosis.referrals.student_left", "This is only for an applicant or an enrolled student.");
     public static readonly Error ReferralDecided = Error.Conflict("diagnosis.referrals.already_decided", "The referral was already accepted or declined.");
     public static readonly Error ReferralSupervisorOnly =
         Error.Forbidden("diagnosis.referrals.supervisor_only", "Only a Supervisor accepts or declines a referral.");
@@ -80,7 +82,7 @@ internal static class DiagnosisErrors
     public static readonly Error DecisionsIncomplete = Error.BadRequest(
         "diagnosis.educational_diagnoses.decisions_incomplete", "Give one decision for each item of the review, and for no other.");
     public static readonly Error DecisionNotAllowed = Error.BadRequest(
-        "diagnosis.educational_diagnoses.decision_not_allowed", "A strength is added to the IEP or nothing is done about it.");
+        "diagnosis.educational_diagnoses.decision_not_allowed", "Only a weak point or a strength is added to the IEP, and only a weak point is monitored.");
     public static readonly Error DecisionPriorityRequired = Error.BadRequest(
         "diagnosis.educational_diagnoses.priority_required", "Give every weak point a priority, unless nothing is done about it.");
 

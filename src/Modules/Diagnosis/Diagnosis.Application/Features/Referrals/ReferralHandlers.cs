@@ -26,7 +26,7 @@ internal sealed class SendReferralHandler(DiagnosisDbContext db, DiagnosisAccess
 
         if (!student.IsApplicantOrEnrolled)
         {
-            return DiagnosisErrors.ReferralStudentLeft;
+            return DiagnosisErrors.StudentLeft;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -83,7 +83,7 @@ internal sealed class AcceptReferralHandler(
         // The student may have left since the referral was sent; it stays Submitted and can still be declined.
         if ((await students.GetAsync([referral.StudentId], ct)).SingleOrDefault() is not { IsApplicantOrEnrolled: true })
         {
-            return DiagnosisErrors.ReferralStudentLeft;
+            return DiagnosisErrors.StudentLeft;
         }
 
         if (await db.OpenEducationalDiagnoses.AnyAsync(d => d.StudentId == referral.StudentId, ct))

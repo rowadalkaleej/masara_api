@@ -1,10 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Validation;
-using Diagnosis.Application.Features.EducationalDiagnoses;
-using Diagnosis.Application.Features.MedicalDiagnoses;
 using Diagnosis.Contracts;
-using Diagnosis.Contracts.EducationalDiagnoses;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
 using Diagnosis.Domain.EducationalDiagnoses;
@@ -19,31 +16,11 @@ namespace Diagnosis.Application.Features.Sections;
 
 internal sealed class SignSectionValidator : AbstractValidator<SignSectionCommand>
 {
-    public static readonly string PriorityMessage = $"A priority is a whole number from {ItemProposal.LowestPriority} to {ItemProposal.HighestPriority}.";
-
     public SignSectionValidator()
     {
         RuleFor(c => c.Proposals).NotNull();
         RuleFor(c => c.Proposals).Must(p => ItemRules.OncePerItem(p?.Select(x => x?.ItemId))).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Propose one decision for each item.");
-        RuleForEach(c => c.Proposals).NotNull().SetValidator(new ProposalValidator());
-    }
-
-    /// <summary>One that fits, or none.</summary>
-    public static bool IsPriority(decimal? sent) =>
-        sent is not { } priority
-            || priority is >= ItemProposal.LowestPriority and <= ItemProposal.HighestPriority && decimal.Truncate(priority) == priority;
-
-    private sealed class ProposalValidator : AbstractValidator<ProposalInput>
-    {
-        public ProposalValidator()
-        {
-            RuleFor(p => p.ItemId).NotEmpty();
-            RuleFor(p => p.Decision).NotNull().Must(EnumNames.Has<ProposedDecision>).WithErrorCode(ValidationErrorCodes.Invalid);
-            RuleFor(p => p.Priority).Must(IsPriority).WithErrorCode(ValidationErrorCodes.Range)
-                .WithMessage(PriorityMessage);
-            RuleFor(p => p.Note).MaximumLength(DiagnosisSection.NoteMaxLength);
-            RuleFor(p => p.IsNoteInternal).NotNull();
-        }
+        RuleForEach(c => c.Proposals).NotNull().SetValidator(new DecisionInputValidator());
     }
 }
 
@@ -62,25 +39,32 @@ internal sealed class SignSectionHandler(
         }
 
         (DiagnosisSection section, EducationalDiagnosis diagnosis) = (found.Value!.Section, found.Value.Diagnosis);
-        ProposedItem[] proposed =
-        [
-            .. command.Proposals!.Select(p => new ProposedItem(
-                p.ItemId!.Value, Enum.Parse<ProposedDecision>(p.Decision!), (int?)p.Priority, p.Note, p.IsNoteInternal!.Value)),
-        ];
+        DecidedItem[] proposed = command.Proposals!.ToDecided();
+        DateTimeOffset now = clock.GetUtcNow();
         Result decided = section.CheckProposals(proposed, diagnosis.WeakPointLine, await ages.InMonthsAsync(diagnosis, found.Value.Rights.Student, ct));
-        if (decided.IsFailure)
+        Result replaced = decided.IsSuccess ? section.ReplaceProposals(now) : decided;
+        if (replaced.IsFailure)
         {
-            return decided.Error;
+            return replaced.Error;
         }
 
         // Saved first, because an item has one current proposal at a time.
-        DateTimeOffset now = clock.GetUtcNow();
-        section.ReplaceProposals(now);
         await db.SaveChangesAsync(ct);
-        section.Sign(proposed, access.UserId, now);
+        Result signed = section.Sign(proposed, access.UserId, now);
+        if (signed.IsFailure)
+        {
+            return signed.Error;
+        }
+
         bool othersAreSigned = !await db.Sections.AnyAsync(
             s => s.EducationalDiagnosisId == diagnosis.Id && s.Id != section.Id && s.State != SectionState.Signed, ct);
-        if (diagnosis.FollowSections(othersAreSigned, now))
+        Result<bool> submitted = diagnosis.FollowSections(othersAreSigned, now);
+        if (submitted.IsFailure)
+        {
+            return submitted.Error;
+        }
+
+        if (submitted.Value)
         {
             db.Outbox().Enqueue(new EducationalDiagnosisSubmitted(Guid.CreateVersion7(), now, diagnosis.Id, diagnosis.StudentId, access.UserId));
         }
@@ -117,8 +101,13 @@ internal sealed class ReturnSectionHandler(
         (DiagnosisSection section, EducationalDiagnosis diagnosis) = (found.Value!.Section, found.Value.Diagnosis);
         DateTimeOffset now = clock.GetUtcNow();
         Guid signedBy = section.SignedBy!.Value;
-        section.Return(command.Reason, access.UserId, now);
-        diagnosis.FollowSections(allSigned: false, now);
+        Result returned = section.Return(command.Reason, access.UserId, now);
+        Result reopened = returned.IsSuccess ? diagnosis.FollowSections(allSigned: false, now) : returned;
+        if (reopened.IsFailure)
+        {
+            return reopened.Error;
+        }
+
         foreach (Guid told in new[] { signedBy, section.AssigneeId ?? signedBy }.Distinct().Where(u => u != access.UserId))
         {
             if (await StillFillsAsync(told, section, found.Value.Rights.Student, ct))
@@ -134,27 +123,4 @@ internal sealed class ReturnSectionHandler(
     private async Task<bool> StillFillsAsync(Guid userId, DiagnosisSection section, StudentSummary student, CancellationToken ct) =>
         section.AssigneeId == userId && (await access.OnCareTeamsAsync([(student.Id, userId)], [student], ct)).Count > 0
             || await supervision.CanActAsSupervisorAsync(userId, student.Id, ct);
-}
-
-internal sealed class CancelEducationalDiagnosisValidator : AbstractValidator<CancelEducationalDiagnosisCommand>
-{
-    public CancelEducationalDiagnosisValidator() => RuleFor(c => c.Reason).MaximumLength(EducationalDiagnosis.CancelReasonMaxLength);
-}
-
-internal sealed class CancelEducationalDiagnosisHandler(
-    DiagnosisDbContext db, EducationalDiagnosisReads diagnoses, DiagnosisAccess access, TimeProvider clock)
-    : ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem>
-{
-    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(CancelEducationalDiagnosisCommand command, CancellationToken ct = default)
-    {
-        Result<EducationalDiagnosis> found = await diagnoses.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
-        if (found.IsFailure)
-        {
-            return found.Error;
-        }
-
-        found.Value!.Cancel(command.Reason, access.UserId, clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
-        return await diagnoses.ItemAsync(found.Value, ct);
-    }
 }

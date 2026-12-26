@@ -3,8 +3,8 @@ using SharedKernel;
 
 namespace Diagnosis.Domain.Sections;
 
-/// <summary>What the signer of a section proposes for one of its items.</summary>
-internal sealed record ProposedItem(Guid ItemId, ProposedDecision Decision, int? Priority, string? Note, bool IsNoteInternal);
+/// <summary>What someone decided for an item: the signer of its section proposes it, a Supervisor confirms it.</summary>
+internal sealed record DecidedItem(Guid ItemId, DecisionKind Decision, int? Priority, string? Note, bool IsNoteInternal);
 
 /// <summary>
 /// The decision that whoever signed the section proposed for an item: always for a weak point, and for a strength when they
@@ -26,7 +26,7 @@ internal sealed class ItemProposal : IAuditable
     public Guid SectionItemId { get; private set; }
 
     [AuditIgnore]
-    public ProposedDecision Decision { get; private set; }
+    public DecisionKind Decision { get; private set; }
 
     /// <summary>1 comes first. Always there for a weak point.</summary>
     [AuditIgnore]
@@ -43,7 +43,7 @@ internal sealed class ItemProposal : IAuditable
     /// <summary>Null for the proposal of the last signature.</summary>
     public DateTimeOffset? ReplacedAt { get; private set; }
 
-    public static ItemProposal Of(ProposedItem proposed, Guid by, DateTimeOffset now) => new()
+    public static ItemProposal Of(DecidedItem proposed, Guid by, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         SectionItemId = proposed.ItemId,

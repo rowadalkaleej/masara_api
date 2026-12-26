@@ -5,8 +5,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using BuildingBlocks.Jobs;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -100,6 +102,9 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
         return await client.SendAsync(request);
     }
 
+    protected static Task WithdrawAsync(HttpClient ahmed, Guid student) =>
+        SendAsync(ahmed, HttpMethod.Put, $"{Students}/{student}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
+
     protected static uint Version(JsonElement item) => item.GetProperty("version").GetUInt32();
 
     protected static string RecordsOf(Guid student) => $"{Diagnosis}/students/{student}/medical-diagnoses";
@@ -176,6 +181,23 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected static async Task<JsonElement[]> ToldAsync(HttpClient client, string templateKey) =>
         [.. (await SendAsync(client, HttpMethod.Get, "/api/v1/notifications/me", null, HttpStatusCode.OK)).GetProperty("page").GetProperty("items")
             .EnumerateArray().Where(n => Text(n, "templateKey") == templateKey)];
+
+    protected async Task RunJobAsync(string name)
+    {
+        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == name).RunAsync(CancellationToken.None);
+        }
+
+        await DrainOutboxAsync();
+    }
+
+    /// <summary>What someone was told from one template, after the clock moved on.</summary>
+    protected async Task<JsonElement[]> ToldLaterAsync(string name, Guid? branch, string templateKey)
+    {
+        using HttpClient client = await Factory.SignInAsync($"{name}@masara.test", NewPassword, branch);
+        return await ToldAsync(client, templateKey);
+    }
 
     protected DateTimeOffset InRiyadh => Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3));
 

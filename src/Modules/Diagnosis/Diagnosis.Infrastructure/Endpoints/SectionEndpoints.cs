@@ -142,7 +142,7 @@ internal sealed class SectionEndpoints : IEndpoint
 
     internal sealed record AddChecklistRequest(Guid? ChecklistId);
 
-    internal sealed record SignRequest(IReadOnlyList<ProposalInput>? Proposals);
+    internal sealed record SignRequest(IReadOnlyList<DecisionInput>? Proposals);
 
     internal sealed record ReturnRequest(string? Reason);
 

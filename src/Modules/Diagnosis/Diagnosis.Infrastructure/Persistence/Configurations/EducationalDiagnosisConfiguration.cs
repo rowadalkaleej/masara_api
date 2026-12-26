@@ -35,6 +35,13 @@ internal sealed class EducationalDiagnosisConfiguration : IEntityTypeConfigurati
 
         // One open diagnosis per student, also when two are started at the same time.
         b.HasIndex(d => d.StudentId).IsUnique().HasFilter("\"State\" IN ('InProgress', 'Submitted')").HasDatabaseName("IX_educational_diagnoses_one_open");
+
+        // The diagnoses of a student, and the approved one that counts for them.
+        b.HasIndex(d => new { d.StudentId, d.StartedAt });
+        b.HasIndex(d => new { d.StudentId, d.ApprovedAt }).HasFilter("\"State\" = 'Approved'");
+
+        // For the job that reminds of it.
+        b.HasIndex(d => d.ReviewDate).HasFilter("\"ReviewDate\" IS NOT NULL");
     }
 }
 

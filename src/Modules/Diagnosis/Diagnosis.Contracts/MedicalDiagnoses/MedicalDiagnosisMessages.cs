@@ -70,7 +70,7 @@ public sealed record CurrentDiagnosis(CatalogName Category, string? Degree, Guid
 /// <see cref="ReDiagnosis"/>: null as long.</summary>
 public sealed record StudentDiagnosisPage(
     DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, bool CanAcceptUploads, StudentFactsItem Facts,
-    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current, ReDiagnosis? ReDiagnosis, bool CanHide);
+    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current, ReDiagnosisPlan? ReDiagnosis, bool CanHide);
 
 /// <summary>What is kept once for the student. <see cref="Version"/> is the <c>If-Match</c> token, null while nothing was
 /// saved.</summary>

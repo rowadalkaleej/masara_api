@@ -67,6 +67,12 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
     public IQueryable<EducationalDiagnosis> OpenEducationalDiagnoses =>
         EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.InProgress || d.State == EducationalDiagnosisState.Submitted);
 
+    /// <summary>The approved diagnosis that counts for each student: the one approved last.</summary>
+    public IQueryable<EducationalDiagnosis> LatestApprovedDiagnoses =>
+        EducationalDiagnoses.Where(d => d.State == EducationalDiagnosisState.Approved && !EducationalDiagnoses.Any(
+            later => later.StudentId == d.StudentId && later.State == EducationalDiagnosisState.Approved
+                && (later.ApprovedAt > d.ApprovedAt || later.ApprovedAt == d.ApprovedAt && later.Id > d.Id)));
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);

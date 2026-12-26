@@ -114,8 +114,13 @@ internal sealed class SaveSectionHandler(
             return tools.Error;
         }
 
-        section.Write(new SectionTexts(command.Observations, command.Strengths, command.Needs, command.Note, command.IsNoteInternal!.Value));
-        section.Record(tools.Value!, access.UserId, clock.GetUtcNow());
+        Result written = section.Write(new SectionTexts(command.Observations, command.Strengths, command.Needs, command.Note, command.IsNoteInternal!.Value));
+        Result recorded = written.IsSuccess ? section.Record(tools.Value!, access.UserId, clock.GetUtcNow()) : written;
+        if (recorded.IsFailure)
+        {
+            return recorded.Error;
+        }
+
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(section, ct);
         return await sections.DetailsAsync(found.Value, ct);

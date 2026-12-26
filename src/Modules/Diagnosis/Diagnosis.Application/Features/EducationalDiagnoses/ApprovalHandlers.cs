@@ -38,14 +38,15 @@ internal sealed class GetDiagnosisReviewHandler(DiagnosisDbContext db, Education
         List<DiagnosisSection> sections = await SectionReads.OfDiagnoses(db.Sections.AsNoTracking(), [diagnosis.Id]).ToListAsync(ct);
         Guid[] ids = [.. sections.Select(s => s.Id)];
         List<Guid> fromOutside = await db.OutsideReports.Where(r => ids.Contains(r.SectionId) && r.ReplacedAt == null).Select(r => r.SectionId).ToListAsync(ct);
-        List<MedicalDiagnosis> medical = await db.MedicalDiagnoses.AsNoTracking()
-            .Where(d => d.StudentId == diagnosis.StudentId && d.State == MedicalDiagnosisState.Current).OrderBy(d => d.EnteredAt).ThenBy(d => d.Id).ToListAsync(ct);
+        List<CatalogName> categories = await db.MedicalDiagnoses
+            .Where(d => d.StudentId == diagnosis.StudentId && d.State == MedicalDiagnosisState.Current).OrderBy(d => d.EnteredAt).ThenBy(d => d.Id)
+            .Select(d => new CatalogName(d.CategoryId, d.CategoryCode, d.CategoryNameAr, d.CategoryNameEn)).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
             sections.SelectMany(s => s.CurrentItems.Select(i => i.Proposal?.ProposedBy).Append(s.SignedBy)), ct);
         var review = ApprovalReview.Of(sections, diagnosis.WeakPointLine, await ages.InMonthsAsync(diagnosis, ct));
         return new DiagnosisReview(
             diagnosis.Id, diagnosis.Version, (await people.StudentsAsync([diagnosis.StudentId], ct))[diagnosis.StudentId], diagnosis.WeakPointLine,
-            [.. medical.DistinctBy(d => d.CategoryId).Select(d => new CatalogName(d.CategoryId, d.CategoryCode, d.CategoryNameAr, d.CategoryNameEn))],
+            [.. categories.DistinctBy(c => c.Id)],
             [
                 .. sections.Select(s => new ReviewSection(
                     s.Id, SectionReads.DisciplineOf(s), actors[s.SignedBy!.Value], s.SignedAt!.Value, fromOutside.Contains(s.Id), s.Strengths, s.Needs,
@@ -71,20 +72,7 @@ internal sealed class ApproveEducationalDiagnosisValidator : AbstractValidator<A
         RuleFor(c => c.Outcome).Must(EnumNames.Has<EligibilityOutcome>).WithErrorCode(ValidationErrorCodes.Invalid);
         RuleFor(c => c.Recommendations).MaximumLength(EducationalDiagnosis.RecommendationsMaxLength);
         RuleFor(c => c.Decisions).NotNull();
-        RuleForEach(c => c.Decisions).NotNull().SetValidator(new DecisionValidator());
-    }
-
-    private sealed class DecisionValidator : AbstractValidator<DecisionInput>
-    {
-        public DecisionValidator()
-        {
-            RuleFor(d => d.ItemId).NotEmpty();
-            RuleFor(d => d.Decision).NotNull().Must(EnumNames.Has<ProposedDecision>).WithErrorCode(ValidationErrorCodes.Invalid);
-            RuleFor(d => d.Priority).Must(SignSectionValidator.IsPriority).WithErrorCode(ValidationErrorCodes.Range)
-                .WithMessage(SignSectionValidator.PriorityMessage);
-            RuleFor(d => d.Note).MaximumLength(DiagnosisSection.NoteMaxLength);
-            RuleFor(d => d.IsNoteInternal).NotNull();
-        }
+        RuleForEach(c => c.Decisions).NotNull().SetValidator(new DecisionInputValidator());
     }
 }
 
@@ -113,17 +101,13 @@ internal sealed class ApproveEducationalDiagnosisHandler(
         DateTimeOffset now = clock.GetUtcNow();
         int age = await ages.InMonthsAsync(diagnosis, ct);
         List<DiagnosisSection> sections = await SectionReads.OfDiagnoses(db.Sections, [diagnosis.Id]).ToListAsync(ct);
-        Result confirmed = ApprovalReview.Of(sections, diagnosis.WeakPointLine, age).Confirm(
-            [
-                .. command.Decisions!.Select(d => new DecidedItem(
-                    d.ItemId!.Value, Enum.Parse<ProposedDecision>(d.Decision!), (int?)d.Priority, d.Note, d.IsNoteInternal!.Value)),
-            ], access.UserId, now);
-        if (confirmed.IsFailure)
+        Result confirmed = ApprovalReview.Of(sections, diagnosis.WeakPointLine, age).Confirm(command.Decisions!.ToDecided(), access.UserId, now);
+        Result approved = confirmed.IsSuccess ? diagnosis.Approve(findings.Value!, age, access.UserId, now) : confirmed;
+        if (approved.IsFailure)
         {
-            return confirmed.Error;
+            return approved.Error;
         }
 
-        diagnosis.Approve(findings.Value!, age, access.UserId, now);
         db.Outbox().Enqueue(new EducationalDiagnosisApproved(
             Guid.CreateVersion7(), now, diagnosis.Id, diagnosis.StudentId, diagnosis.Purpose.ToString(), diagnosis.Outcome!, access.UserId));
         await db.SaveChangesAsync(ct);
@@ -146,7 +130,7 @@ internal sealed class ApproveEducationalDiagnosisHandler(
         EligibilityOutcome outcome = Enum.Parse<EligibilityOutcome>(command.Outcome);
         if (command.ReviewDate is { } reviewDate)
         {
-            if (outcome != EligibilityOutcome.UnderObservation)
+            if (!DiagnosisFindings.TakesReviewDate(outcome))
             {
                 return DiagnosisErrors.ReviewDateNotAllowed;
             }

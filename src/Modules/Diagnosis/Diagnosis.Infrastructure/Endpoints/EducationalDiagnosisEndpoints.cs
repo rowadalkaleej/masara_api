@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Results;
 using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

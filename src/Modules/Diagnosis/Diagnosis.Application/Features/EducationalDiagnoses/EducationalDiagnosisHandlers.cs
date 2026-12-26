@@ -249,3 +249,31 @@ internal sealed class SetWeakPointLineHandler(DiagnosisDbContext db, Educational
         return await reads.ItemAsync(found.Value, ct);
     }
 }
+
+internal sealed class CancelEducationalDiagnosisValidator : AbstractValidator<CancelEducationalDiagnosisCommand>
+{
+    public CancelEducationalDiagnosisValidator() => RuleFor(c => c.Reason).MaximumLength(EducationalDiagnosis.CancelReasonMaxLength);
+}
+
+internal sealed class CancelEducationalDiagnosisHandler(
+    DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, TimeProvider clock)
+    : ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem>
+{
+    public async Task<Result<EducationalDiagnosisItem>> HandleAsync(CancelEducationalDiagnosisCommand command, CancellationToken ct = default)
+    {
+        Result<EducationalDiagnosis> found = await reads.FindToChangeAsync(command.Id, command.ExpectedVersion, DiagnosisErrors.DiagnosisSupervisorOnly, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        Result cancelled = found.Value!.Cancel(command.Reason, access.UserId, clock.GetUtcNow());
+        if (cancelled.IsFailure)
+        {
+            return cancelled.Error;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return await reads.ItemAsync(found.Value, ct);
+    }
+}
