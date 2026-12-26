@@ -112,6 +112,7 @@ internal sealed class AcceptReferralHandler(
         }
 
         db.Outbox().Enqueue(new ReferralAccepted(Guid.CreateVersion7(), now, referral.Id, referral.StudentId, referral.SentBy));
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, referral.StudentId));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -147,6 +148,7 @@ internal sealed class DeclineReferralHandler(
         }
 
         db.Outbox().Enqueue(new ReferralDeclined(Guid.CreateVersion7(), now, referral.Id, referral.StudentId, referral.SentBy));
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, referral.StudentId));
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(referral, ct);
     }

@@ -117,6 +117,7 @@ internal sealed class ApproveEducationalDiagnosisHandler(
 
         db.Outbox().Enqueue(new EducationalDiagnosisApproved(
             Guid.CreateVersion7(), now, diagnosis.Id, diagnosis.StudentId, diagnosis.Purpose.ToString(), diagnosis.Outcome!, access.UserId));
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, diagnosis.StudentId));
         await db.SaveChangesAsync(ct);
         return await diagnoses.ItemAsync(diagnosis, ct);
     }

@@ -196,6 +196,7 @@ internal sealed class AcceptGuardianUploadHandler(
 
         db.MedicalFiles.Add(accepted.Value!);
         db.Outbox().Enqueue(new GuardianReportAccepted(Guid.CreateVersion7(), now, upload.Id, upload.StudentId, upload.UploadedBy));
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, upload.StudentId));
         try
         {
             await db.SaveChangesAsync(ct);
