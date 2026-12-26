@@ -50,14 +50,18 @@ internal static class MedicalDiagnosisEntry
     {
         db.MedicalDiagnoses.Add(record);
 
-        // This locks the row as well: it waits for an approval that is under way, and does not count the diagnosis after it.
-        int open = await db.OpenEducationalDiagnoses.Where(d => d.StudentId == record.StudentId)
-            .ExecuteUpdateAsync(u => u.SetProperty(d => d.StudentId, d => d.StudentId), ct);
-        if (open == 0 && await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == record.StudentId && d.State == EducationalDiagnosisState.Approved, ct))
+        if (!await db.RenewOpenDiagnosisAsync(record.StudentId, ct) && await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == record.StudentId && d.State == EducationalDiagnosisState.Approved, ct))
         {
             db.Outbox().Enqueue(new MedicalDiagnosisAddedAfterApproval(Guid.CreateVersion7(), record.EnteredAt, record.StudentId, record.EnteredBy));
         }
     }
+
+    /// <summary>Gives the open educational diagnosis of the student a new version, because its review shows the Current records.
+    /// False when there is none. This locks the row as well: it waits for an approval that is under way, and does not count the
+    /// diagnosis after it.</summary>
+    public static async Task<bool> RenewOpenDiagnosisAsync(this DiagnosisDbContext db, Guid studentId, CancellationToken ct) =>
+        await db.OpenEducationalDiagnoses.Where(d => d.StudentId == studentId)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.StudentId, d => d.StudentId), ct) > 0;
 
     /// <summary>The name was checked by the validator.</summary>
     private static TEnum? Named<TEnum>(string? name) where TEnum : struct, Enum => name is null ? null : Enum.Parse<TEnum>(name);

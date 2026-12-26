@@ -35,6 +35,21 @@ public sealed class SectionCopyTests
     }
 
     [Fact]
+    public void AnItemThatWasOnTheSectionByItself_AsksWhatTheNewVersionAsks_UnlessAChecklistKeepsItsOwn()
+    {
+        PickedSkillItem renewed = eye with { NameEn = "Eye, longer", AgeFromMonths = 24, AgeToMonths = 48 };
+        DiagnosisSection section = Section(eye);
+        section.Put(List(first, 1, eye), Huda, Now);
+
+        SectionSkillItem item = Assert.Single(section.CopyTo(Next, Renewed(List(first, 2, renewed)), Huda, Now).CurrentItems);
+        Assert.Equal((renewed, true), (item.ToPicked(), item.IsByItself));
+        Assert.Equal(first, Assert.Single(item.Places).ChecklistId);
+
+        section.Put(List(second, 1, eye), Huda, Now);
+        Assert.Equal(eye, Assert.Single(section.CopyTo(Next, Renewed(List(first, 2, renewed)), Huda, Now).CurrentItems).ToPicked());
+    }
+
+    [Fact]
     public void AnItemThatOnlyAChecklistBrought_Goes_WhenTheNewVersionNoLongerHasIt()
     {
         DiagnosisSection section = Section(eye);

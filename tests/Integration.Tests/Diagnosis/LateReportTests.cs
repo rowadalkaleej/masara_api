@@ -226,6 +226,23 @@ public sealed class LateReportTests(ApiFactory factory) : ReDiagnosisTestBase(fa
     }
 
     [Fact]
+    public async Task AMedicalDiagnosisMarkedNoLongerApplying_RefusesTheApproval_UntilItIsReviewedAgain()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement hearing = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.World.Catalog.HearingLoss });
+        Submitted s = await SubmitAsync(w);
+        object approval = Approval(w.World.Catalog.Developmental, s.Decisions);
+        uint reviewed = Version(await ReviewAsync(w.Huda, w.Diagnosis));
+
+        Assert.Equal(HttpStatusCode.OK, (await MarkAsync(w.Layla, hearing)).StatusCode);
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryApproveAsync(w.Huda, w.Diagnosis, approval, reviewed));
+        JsonElement review = await ReviewAsync(w.Huda, w.Diagnosis);
+        Assert.Equal(["DEV"], review.GetProperty("medicalCategories").EnumerateArray().Select(c => Text(c, "code")));
+        Assert.Equal("Approved", Text(await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, approval, Version(review))), "state"));
+    }
+
+    [Fact]
     public async Task AMedicalDiagnosisAtTheSameMomentAsTheApproval_IsEitherReviewedOrToldToTheSupervisors()
     {
         using SectionWorld w = await SectionWorldAsync();

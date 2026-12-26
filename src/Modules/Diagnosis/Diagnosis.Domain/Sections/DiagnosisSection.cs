@@ -108,12 +108,22 @@ internal sealed class DiagnosisSection : IAuditable
 
     /// <summary>The same section for a later diagnosis, with its items and checklists and nothing filled in. A checklist among
     /// <paramref name="newVersions"/> comes with the items of that version, and without those that only its old one has.
-    /// An item that was also on the section by itself, or on a checklist that keeps its version, stays.</summary>
+    /// An item that was also on the section by itself, or on a checklist that keeps its version, stays. It asks what it did,
+    /// unless only new versions have it now: then what they ask.</summary>
     public DiagnosisSection CopyTo(
         Guid educationalDiagnosisId, IReadOnlyDictionary<Guid, PickedChecklist> newVersions, Guid by, DateTimeOffset now)
     {
         DiagnosisSection copy = Pick(educationalDiagnosisId, new PickedEntry(DisciplineId, DisciplineCode, DisciplineNameAr, DisciplineNameEn), [], by, now);
-        copy.items.AddRange(CurrentItems.Where(i => i.IsByItself || i.Places.Any(p => IsKept(p.ChecklistId))).Select(i => i.CopyTo(copy.Id, IsKept, by, now)));
+        var asksNow = checklists.Where(c => !IsKept(c.ChecklistId)).SelectMany(c => newVersions[c.ChecklistId].Items).Select(i => i.Item)
+            .DistinctBy(i => i.Id).ToDictionary(i => i.Id);
+        foreach (SectionSkillItem item in CurrentItems)
+        {
+            bool isOnKept = item.Places.Any(p => IsKept(p.ChecklistId));
+            if (isOnKept || item.IsByItself)
+            {
+                copy.items.Add(item.CopyTo(copy.Id, isOnKept ? null : asksNow.GetValueOrDefault(item.SkillItemId), IsKept, by, now));
+            }
+        }
 
         // A moment apart, because checklists are shown in the order they were added.
         foreach (SectionChecklist checklist in checklists.OrderBy(c => c.AddedAt).ThenBy(c => c.Id))

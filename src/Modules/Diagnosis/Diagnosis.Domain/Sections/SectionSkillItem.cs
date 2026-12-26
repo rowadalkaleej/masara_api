@@ -135,9 +135,10 @@ internal sealed class SectionSkillItem : IAuditable
 
     /// <summary>The same item for a section of a later diagnosis: what it asks and its places on the checklists that
     /// <paramref name="isKept"/> names, without the answer.</summary>
-    public SectionSkillItem CopyTo(Guid sectionId, Func<Guid, bool> isKept, Guid by, DateTimeOffset now)
+    /// <param name="asksNow">What it asks from now on, null for the same as here.</param>
+    public SectionSkillItem CopyTo(Guid sectionId, PickedSkillItem? asksNow, Func<Guid, bool> isKept, Guid by, DateTimeOffset now)
     {
-        SectionSkillItem copy = Put(sectionId, Position, ToPicked(), IsByItself, by, now);
+        SectionSkillItem copy = Put(sectionId, Position, asksNow ?? ToPicked(), IsByItself, by, now);
         copy.PlaceOn(places.Where(p => isKept(p.ChecklistId)));
         return copy;
     }

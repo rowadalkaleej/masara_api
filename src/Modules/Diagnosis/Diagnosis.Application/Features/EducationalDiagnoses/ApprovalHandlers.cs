@@ -59,7 +59,7 @@ internal sealed class GetDiagnosisReviewHandler(DiagnosisDbContext db, Education
         SectionSkillItem i = reviewed.Item;
         return new ReviewItem(
             i.Id, i.NameAr, i.NameEn, i.Type.ToString(), SectionReads.SkillAreaOf(i), SectionReads.UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating,
-            i.Value, i.YesNo?.ToString(), reviewed.IsWeakPoint, SectionReads.ProposalOf(i, actors));
+            i.Value, i.YesNo?.ToString(), reviewed.IsWeakPoint, reviewed.IsStrength, SectionReads.ProposalOf(i, actors));
     }
 }
 

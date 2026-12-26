@@ -149,12 +149,12 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
         (Guid asks, Guid waits) = (Id(ItemNamed(section, "Asks")), Id(ItemNamed(section, "Waits")));
         await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(asks, "No"), YesNo(waits, "Yes")]));
         await ReadAsync(TrySignWithAsync(w.Mohamed, Id(section), [Propose(asks, "AddToIep", 1), Propose(waits, "AddToIep", 2)]));
-        Assert.Equal([("Asks", true), ("Waits", false)], await WeakAsync());
+        Assert.Equal([("Asks", true, false), ("Waits", false, true)], await SidesAsync());
 
         // Three months old, and both items are for children of 40 months.
         await Factory.ExecuteAsync("update students.students set \"DateOfBirth\" = current_date - 90 where \"Id\" = @id", ("id", w.Student));
 
-        Assert.Equal([("Asks", false), ("Waits", false)], await WeakAsync());
+        Assert.Equal([("Asks", false, false), ("Waits", false, false)], await SidesAsync());
         foreach (object[] decisions in new object[][]
         {
             [Propose(asks, "AddToIep", 1), Propose(waits, "NoAction")], [Propose(asks, "NoAction"), Propose(waits, "AddToIep", 1)],
@@ -166,8 +166,8 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
 
         await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [Propose(asks, "NoAction"), Propose(waits, "NoAction")])));
 
-        async Task<(string, bool)[]> WeakAsync() =>
-            [.. ItemsOf(Assert.Single(SectionsOf(await ReviewAsync(w.Huda, w.Diagnosis)))).Select(i => (Text(i, "nameEn")!, Is(i, "isWeakPoint")))];
+        async Task<(string, bool, bool)[]> SidesAsync() =>
+            [.. ItemsOf(Assert.Single(SectionsOf(await ReviewAsync(w.Huda, w.Diagnosis)))).Select(i => (Text(i, "nameEn")!, Is(i, "isWeakPoint"), Is(i, "isStrength")))];
     }
 
     [Fact]
