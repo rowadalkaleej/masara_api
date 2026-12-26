@@ -40,7 +40,8 @@ public sealed record UnitName(string? Ar, string? En);
 /// the sections of that checklist in <see cref="SectionDetails.Checklists"/>. <see cref="IsWeakPoint"/>: worked out from the
 /// saved answer and the line in force, never stored. <see cref="Proposal"/>: of the last signature, also while the section is
 /// returned; null on a weak point that came only with a later change of the line. <see cref="Decision"/>: once the diagnosis is
-/// approved, beside the proposal, which stays as it was.</summary>
+/// approved, beside the proposal, which stays as it was. <see cref="Earlier"/>, in a re-diagnosis only: null when the item had no
+/// answer in the diagnosis before it.</summary>
 public sealed record SectionItem(
     Guid Id,
     Guid SkillItemId,
@@ -63,7 +64,12 @@ public sealed record SectionItem(
     ChecklistName? ChecklistSection,
     bool IsWeakPoint,
     Proposal? Proposal,
-    ConfirmedDecision? Decision);
+    ConfirmedDecision? Decision,
+    EarlierResult? Earlier);
+
+/// <summary>What an item came to in the approved diagnosis that a re-diagnosis started from. Read only, and it counts for nothing
+/// in the new one. <see cref="Date"/>: the day its section was signed, at the school.</summary>
+public sealed record EarlierResult(int? Rating, decimal? Value, string? Answer, bool IsWeakPoint, DateOnly Date);
 
 /// <summary>What the signer of the section proposed for an item. <see cref="Decision"/>: <c>AddToIep</c>, <c>Monitor</c> or
 /// <c>NoAction</c>. <see cref="Priority"/>: 1 comes first; null only for a strength.</summary>

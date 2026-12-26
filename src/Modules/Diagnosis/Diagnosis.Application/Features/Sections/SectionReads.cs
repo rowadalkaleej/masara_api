@@ -37,7 +37,8 @@ internal enum SectionRight
 /// <summary>Sections as the API shows them, and the checks every handler starts with: scope (404), right (403), state
 /// (409).</summary>
 internal sealed class SectionReads(
-    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, StudentAgeReads ages, IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
+    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, StudentAgeReads ages, TodayReads today,
+    IQueryHandler<GetRatingScaleQuery, RatingScale> ratingScale)
 {
     /// <summary>For a reader of the student's diagnosis: 404 for everyone else.</summary>
     public async Task<Result<FoundSection>> FindAsync(Guid id, CancellationToken ct)
@@ -159,6 +160,7 @@ internal sealed class SectionReads(
         HashSet<Guid> weakPoints = [.. results.WeakPoints];
         var itemIds = s.CurrentItems.ToDictionary(i => i.SkillItemId, i => i.Id);
         (IReadOnlyList<SectionChecklistResult> checklists, IReadOnlyList<SkillAreaResult> skillAreas) = PercentagesOf(s, results, actors);
+        IReadOnlyDictionary<Guid, EarlierResult> earlier = await EarlierAsync(found, student.BranchId, ct);
         IReadOnlyList<RatingMeaning> meanings = (await ratingScale.HandleAsync(new GetRatingScaleQuery(), ct)).Value!.Meanings;
         return new SectionDetails(
             s.Id, found.Diagnosis.Id, found.Diagnosis.State.ToString(), student, DisciplineOf(s), s.State.ToString(), Actor(actors, s.AssigneeId), s.AssignedAt,
@@ -169,7 +171,7 @@ internal sealed class SectionReads(
                 report.CentreName, report.FileName, report.ContentType, report.SizeBytes, actors[report.AddedBy], report.AddedAt),
             s.Observations, s.Strengths, s.Needs, s.Note, s.IsNoteInternal,
             [.. s.CurrentTools.Select(t => new ToolResultItem(NameOf(t.Tool), t.AppliedOn, [.. t.Scores.Select(x => new ToolScoreItem(x.Name, x.Value))]))],
-            [.. s.CurrentItems.Select(i => ToItem(i, age, weakPoints.Contains(i.SkillItemId), actors))],
+            [.. s.CurrentItems.Select(i => ToItem(i, age, weakPoints.Contains(i.SkillItemId), earlier.GetValueOrDefault(i.SkillItemId), actors))],
             [.. meanings.Select(m => new SectionRatingMeaning(m.From, m.To, m.NameAr, m.NameEn))],
             checklists, skillAreas, found.Diagnosis.WeakPointLine,
             [.. results.DefaultProposals.Select(p => new DefaultItemProposal(itemIds[p.SkillItemId], p.Decision.ToString(), p.Priority))],
@@ -222,11 +224,28 @@ internal sealed class SectionReads(
     private static ChecklistName? SectionNameOf(SectionSkillItem i) =>
         i.ChecklistId is null ? null : new ChecklistName(i.ChecklistSectionAr!, i.ChecklistSectionEn!);
 
-    private static SectionItem ToItem(SectionSkillItem i, int age, bool isWeakPoint, IReadOnlyDictionary<Guid, DiagnosisActor> actors) => new(
+    private static SectionItem ToItem(SectionSkillItem i, int age, bool isWeakPoint, EarlierResult? earlier, IReadOnlyDictionary<Guid, DiagnosisActor> actors) => new(
         i.Id, i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), SkillAreaOf(i),
         UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value,
         i.YesNo?.ToString(), i.Note, i.IsNoteInternal, i.AgeFromMonths, i.AgeToMonths, i.ToSkillItem().IsAbove(age), i.ChecklistId, SectionNameOf(i),
-        isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors));
+        isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors), earlier);
+
+    /// <summary>What the items of a re-diagnosis came to in the same section of the diagnosis it started from. That one is
+    /// approved, so it is read and not copied: an item that is added later has its earlier result too.</summary>
+    private async Task<IReadOnlyDictionary<Guid, EarlierResult>> EarlierAsync(FoundSection found, Guid branchId, CancellationToken ct)
+    {
+        if (found.Diagnosis.PreviousDiagnosisId is not { } previousId
+            || await OfDiagnoses(db.Sections.AsNoTracking(), [previousId]).SingleOrDefaultAsync(s => s.DisciplineId == found.Section.DisciplineId, ct) is not { } section)
+        {
+            return new Dictionary<Guid, EarlierResult>();
+        }
+
+        EducationalDiagnosis previous = await db.EducationalDiagnoses.AsNoTracking().SingleAsync(d => d.Id == previousId, ct);
+        HashSet<Guid> weakPoints = [.. section.Results(previous.WeakPointLine, previous.ApprovedAgeInMonths!.Value).WeakPoints];
+        DateOnly signedOn = await today.InBranchAsync(branchId, section.SignedAt!.Value, ct);
+        return section.CurrentItems.Where(i => i.Rating is not null || i.Value is not null || i.YesNo is not null).ToDictionary(
+            i => i.SkillItemId, i => new EarlierResult(i.Rating, i.Value, i.YesNo?.ToString(), weakPoints.Contains(i.SkillItemId), signedOn));
+    }
 
     /// <summary>Those that are not signed and whose assignee is no longer on the care team.</summary>
     private async Task<IReadOnlySet<Guid>> ToReassignAsync(IReadOnlyCollection<FoundSection> sections, CancellationToken ct)

@@ -34,12 +34,16 @@ internal sealed class AddSectionItemsValidator : AbstractValidator<AddSectionIte
     public AddSectionItemsValidator() => RuleFor(c => c.SkillItemIds).NotEmpty();
 }
 
-internal sealed class AddSectionItemsHandler(DiagnosisDbContext db, SectionReads sections, OfferReads offer, DiagnosisAccess access, TimeProvider clock)
+/// <summary>For whoever may edit the items of the section. A Supervisor without that permission adds what a late medical diagnosis
+/// brings, and nothing else.</summary>
+internal sealed class AddSectionItemsHandler(
+    DiagnosisDbContext db, SectionReads sections, OfferReads offer, NewlyLinkedReads newlyLinked, DiagnosisAccess access, TimeProvider clock)
     : ICommandHandler<AddSectionItemsCommand, SectionDetails>
 {
     public async Task<Result<SectionDetails>> HandleAsync(AddSectionItemsCommand command, CancellationToken ct = default)
     {
-        Result<FoundSection> found = await sections.FindToChangeAsync(command.Id, SectionRight.EditItems, command.ExpectedVersion, ct);
+        SectionRight right = await AreNewlyLinkedAsync(command, ct) ? SectionRight.Supervise : SectionRight.EditItems;
+        Result<FoundSection> found = await sections.FindToChangeAsync(command.Id, right, command.ExpectedVersion, ct);
         if (found.IsFailure)
         {
             return found.Error;
@@ -65,6 +69,11 @@ internal sealed class AddSectionItemsHandler(DiagnosisDbContext db, SectionReads
         await db.RenewVersionAsync(section, ct);
         return await sections.DetailsAsync(found.Value, ct);
     }
+
+    /// <summary>Asked only for a Supervisor whom the permission would refuse.</summary>
+    private async Task<bool> AreNewlyLinkedAsync(AddSectionItemsCommand command, CancellationToken ct) =>
+        await sections.FindWithAsync(command.Id, SectionRight.Supervise, ct) is { IsSuccess: true, Value: { Rights.MayEditItems: false } found }
+            && await newlyLinked.AreAllAsync(found.Diagnosis, found.Section.DisciplineId, command.SkillItemIds!, ct);
 }
 
 /// <summary>Takes the item off the section. Its row stays with its answer, and with who removed it and when.</summary>

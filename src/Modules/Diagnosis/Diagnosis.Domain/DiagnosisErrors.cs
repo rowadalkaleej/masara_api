@@ -52,6 +52,12 @@ internal static class DiagnosisErrors
         Error.Forbidden("diagnosis.educational_diagnoses.supervisor_only", "Only a Supervisor changes an educational diagnosis.");
     public static readonly Error DiagnosisAlreadyOpen =
         Error.Conflict("diagnosis.educational_diagnoses.already_open", "The student already has an educational diagnosis in progress.");
+    public static readonly Error NoApprovedDiagnosis = Error.Conflict(
+        "diagnosis.educational_diagnoses.no_approved_diagnosis", "A re-diagnosis starts from an approved diagnosis, and the student has none.");
+    public static readonly Error ChecklistNotUsed = Error.BadRequest(
+        "diagnosis.educational_diagnoses.checklist_not_used", "Choose the new version only of checklists that the last approved diagnosis used.");
+    public static readonly Error DueDateInPast =
+        Error.BadRequest("diagnosis.educational_diagnoses.due_date_in_past", "The due date of a re-diagnosis is today or later.");
     public static readonly Error GuardianAlreadyTold =
         Error.Conflict("diagnosis.educational_diagnoses.guardian_already_told", "The guardian was already told that the diagnosis has started.");
 

@@ -14,19 +14,22 @@ public sealed record ConsentOnFileItem(
 public sealed record DiagnosisResult(
     CatalogName Category, string? Degree, string? Recommendations, string Outcome, DateOnly? ReviewDate, DiagnosisActor ApprovedBy, DateTimeOffset ApprovedAt);
 
-/// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>. <see cref="State"/>: <c>InProgress</c>, <c>Submitted</c> while every
+/// <summary><see cref="Purpose"/>: <c>FirstDiagnosis</c>, which a referral started, or <c>ReDiagnosis</c>, which started from
+/// the approved <see cref="PreviousDiagnosisId"/>. <see cref="State"/>: <c>InProgress</c>, <c>Submitted</c> while every
 /// section is signed, <c>Approved</c> or <c>Cancelled</c>. <see cref="TellGuardian"/> is null until the Supervisor has chosen.
 /// <see cref="Version"/> is the <c>If-Match</c> token; saving the consent and picking a section change it too.
 /// <see cref="CanEdit"/>: the caller is a Supervisor of the student and the diagnosis is neither approved nor cancelled.
 /// <see cref="CanApprove"/>: the caller is a Supervisor and it is Submitted. <see cref="Result"/>: once it is Approved.
 /// <see cref="WeakPointLine"/>: the one in force, that of the school unless <see cref="IsLineOverridden"/>.
-/// <see cref="Sections"/>: in the order they were picked.</summary>
+/// <see cref="Sections"/>: in the order they were picked. <see cref="NewlyLinked"/>: for a Supervisor while it is In progress or
+/// Submitted; null when there is nothing to add.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
     DiagnosisStudent Student,
     string Purpose,
     string State,
-    Guid ReferralId,
+    Guid? ReferralId,
+    Guid? PreviousDiagnosisId,
     DiagnosisActor StartedBy,
     DateTimeOffset StartedAt,
     ConsentOnFileItem? Consent,
@@ -43,6 +46,7 @@ public sealed record EducationalDiagnosisItem(
     bool CanEdit,
     bool CanApprove,
     DiagnosisResult? Result,
+    NewlyLinked? NewlyLinked,
     uint Version);
 
 public sealed record EducationalDiagnosisSummary(Guid Id, string Purpose, string State, DateTimeOffset StartedAt, DiagnosisActor StartedBy);

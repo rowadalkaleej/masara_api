@@ -18,9 +18,24 @@ internal sealed class OfferReads(
     public Task<IReadOnlyList<OfferedEntry>> DisciplinesAsync(Guid studentId, CancellationToken ct) =>
         OfAsync(CatalogDefinitions.Discipline, studentId, ct);
 
-    public async Task<IReadOnlyList<PickedSkillItem>> ItemsAsync(Guid studentId, Guid disciplineId, CancellationToken ct)
+    public async Task<IReadOnlyList<PickedSkillItem>> ItemsAsync(Guid studentId, Guid disciplineId, CancellationToken ct) =>
+        await ToItemsAsync([.. (await OfAsync(CatalogDefinitions.SkillItem, studentId, ct)).Where(i => DisciplineOf(i) == disciplineId)], ct);
+
+    /// <summary>Those linked to one of these medical diagnoses, or to its category. What only the standard set offers is not
+    /// among them.</summary>
+    public async Task<IReadOnlyList<OfferedEntry>> LinkedDisciplinesAsync(IReadOnlyList<Guid> diagnosisIds, CancellationToken ct) =>
+        [.. (await OfAsync(CatalogDefinitions.Discipline, new CatalogBasis(diagnosisIds, null), ct)).Where(d => d.IsLinked)];
+
+    /// <summary>The same for the skill items, by their discipline.</summary>
+    public async Task<ILookup<Guid, PickedSkillItem>> LinkedItemsAsync(IReadOnlyList<Guid> diagnosisIds, CancellationToken ct)
     {
-        OfferedEntry[] items = [.. (await OfAsync(CatalogDefinitions.SkillItem, studentId, ct)).Where(i => DisciplineOf(i) == disciplineId)];
+        OfferedEntry[] linked =
+            [.. (await OfAsync(CatalogDefinitions.SkillItem, new CatalogBasis(diagnosisIds, null), ct)).Where(i => i.IsLinked && DisciplineOf(i) is not null)];
+        return linked.Zip(await ToItemsAsync(linked, ct)).ToLookup(i => DisciplineOf(i.First)!.Value, i => i.Second);
+    }
+
+    private async Task<IReadOnlyList<PickedSkillItem>> ToItemsAsync(OfferedEntry[] items, CancellationToken ct)
+    {
         var areas = (await definitions.GetManyAsync(items.Select(i => i.ParentId!.Value), ct))
             .ToDictionary(a => a.Id, a => new PickedEntry(a.Id, a.Code, a.NameAr, a.NameEn));
         return [.. items.Select(i => ToItem(i, areas[i.ParentId!.Value]))];
@@ -38,9 +53,11 @@ internal sealed class OfferReads(
 
     public static PickedEntry NameOf(OfferedEntry entry) => new(entry.Id, entry.Code, entry.NameAr, entry.NameEn);
 
-    private async Task<IReadOnlyList<OfferedEntry>> OfAsync(string type, Guid studentId, CancellationToken ct)
+    private async Task<IReadOnlyList<OfferedEntry>> OfAsync(string type, Guid studentId, CancellationToken ct) =>
+        await OfAsync(type, (await basis.OfAsync([studentId], ct))[studentId], ct);
+
+    private async Task<IReadOnlyList<OfferedEntry>> OfAsync(string type, CatalogBasis counts, CancellationToken ct)
     {
-        CatalogBasis counts = (await basis.OfAsync([studentId], ct))[studentId];
         Result<IReadOnlyList<OfferedEntry>> offered = await offer.HandleAsync(new GetOfferQuery(type, counts.DiagnosisIds, counts.CategoryId), ct);
 
         // The catalog refuses only ids it does not know, and it deletes no medical diagnosis or category that is on a record.

@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Diagnosis.Contracts.EducationalDiagnoses;
 
 namespace Diagnosis.Contracts.MedicalDiagnoses;
 
@@ -62,10 +63,11 @@ public sealed record CurrentDiagnosis(CatalogName Category, string? Degree, Guid
 /// report (Supervisors). <see cref="CanAdd"/>: whether they may add a medical diagnosis and attach files (Supervisors, and the
 /// specialists on the care team). <see cref="CanOpenFiles"/>: whether they may list and open the files.
 /// <see cref="CanAcceptUploads"/>: whether they may see and accept what the guardians sent (Supervisors).
-/// <see cref="Current"/>: null until an educational diagnosis is approved; a medical diagnosis never sets it.</summary>
+/// <see cref="Current"/>: null until an educational diagnosis is approved; a medical diagnosis never sets it.
+/// <see cref="ReDiagnosis"/>: null as long.</summary>
 public sealed record StudentDiagnosisPage(
     DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, bool CanAcceptUploads, StudentFactsItem Facts,
-    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current);
+    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current, ReDiagnosis? ReDiagnosis);
 
 /// <summary>What is kept once for the student. <see cref="Version"/> is the <c>If-Match</c> token, null while nothing was
 /// saved.</summary>

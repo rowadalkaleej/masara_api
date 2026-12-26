@@ -10,7 +10,7 @@ namespace Diagnosis.Application.Features.EducationalDiagnoses;
 
 /// <summary>Raises <see cref="ReviewDateReached"/> once for each approved diagnosis with a review date, when that date starts on
 /// the clock of the student's branch. The reminder and its event are saved together, and a second run finds the
-/// reminder.</summary>
+/// reminder. With a later approved diagnosis there is nothing left to decide, so its date is not raised.</summary>
 internal sealed class ReviewRemindersJob(DiagnosisDbContext db, IStudentDirectory students, TodayReads today, TimeProvider clock) : IPeriodicJob
 {
     public string Name => "diagnosis.review-reminders";
@@ -21,7 +21,8 @@ internal sealed class ReviewRemindersJob(DiagnosisDbContext db, IStudentDirector
         DateTimeOffset now = clock.GetUtcNow();
         DateOnly latest = DateOnly.FromDateTime(now.UtcDateTime).AddDays(1);
         var due = await db.EducationalDiagnoses.AsNoTracking()
-            .Where(d => d.State == EducationalDiagnosisState.Approved && d.ReviewDate <= latest && !db.ReviewReminders.Any(r => r.EducationalDiagnosisId == d.Id))
+            .Where(d => d.State == EducationalDiagnosisState.Approved && d.ReviewDate <= latest && !db.ReviewReminders.Any(r => r.EducationalDiagnosisId == d.Id)
+                && !db.EducationalDiagnoses.Any(o => o.StudentId == d.StudentId && o.State == EducationalDiagnosisState.Approved && o.ApprovedAt > d.ApprovedAt))
             .Select(d => new { d.Id, d.StudentId, On = d.ReviewDate!.Value })
             .ToListAsync(ct);
 

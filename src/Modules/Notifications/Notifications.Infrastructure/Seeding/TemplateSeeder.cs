@@ -98,6 +98,11 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ReviewDateReached, "حان موعد المراجعة", "Review date reached",
             "حلّ موعد المراجعة المحدد في التشخيص التربوي للطالب {student}.",
             "The review date set in the educational diagnosis of {student} has come.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReDiagnosisDue, "حان موعد إعادة التشخيص", "Re-diagnosis due",
+            "حلّ الموعد المحدد لإعادة تشخيص الطالب {student}.", "The due date of a re-diagnosis of {student} has come.") { InAppOnly = true },
+        new(NotificationTemplateKeys.MedicalDiagnosisAdded, "تشخيص طبي بعد الاعتماد", "Medical diagnosis after the approval",
+            "أُضيف تشخيص طبي للطالب {student} بعد اعتماد تشخيصه التربوي. يمكنكم بدء إعادة التشخيص.",
+            "A medical diagnosis of {student} was added after the educational diagnosis was approved. You can start a re-diagnosis.") { InAppOnly = true },
         new(NotificationTemplateKeys.EducationalDiagnosisToRead, "جديد للاطلاع", "Something new to read",
             "اعتُمد التشخيص التربوي للطالب {student}، ويمكنكم الاطلاع عليه.", "The educational diagnosis of {student} was approved. You can read it now.")
         {

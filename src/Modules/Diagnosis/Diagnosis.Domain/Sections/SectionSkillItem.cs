@@ -130,6 +130,33 @@ internal sealed class SectionSkillItem : IAuditable
         AddedAt = now,
     };
 
+    /// <summary>The same item for a section of a later diagnosis: what it asks and its place, without the answer.</summary>
+    public SectionSkillItem CopyTo(Guid sectionId, Guid by, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        SectionId = sectionId,
+        Position = Position,
+        SkillItemId = SkillItemId,
+        NameAr = NameAr,
+        NameEn = NameEn,
+        Type = Type,
+        UnitAr = UnitAr,
+        UnitEn = UnitEn,
+        Target = Target,
+        Direction = Direction,
+        SkillAreaId = SkillAreaId,
+        SkillAreaCode = SkillAreaCode,
+        SkillAreaNameAr = SkillAreaNameAr,
+        SkillAreaNameEn = SkillAreaNameEn,
+        AgeFromMonths = AgeFromMonths,
+        AgeToMonths = AgeToMonths,
+        ChecklistId = ChecklistId,
+        ChecklistSectionAr = ChecklistSectionAr,
+        ChecklistSectionEn = ChecklistSectionEn,
+        AddedBy = by,
+        AddedAt = now,
+    };
+
     /// <summary>Gives it its place on a checklist. What it asks and its answer stay.</summary>
     public void PlaceOn(Guid checklistId, string sectionAr, string sectionEn, int position)
     {

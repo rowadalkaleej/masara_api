@@ -92,6 +92,12 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch, in the app only: an Under observation outcome is to be decided.</summary>
     public const string ReviewDateReached = "diagnosis.review_date_reached";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: the due date of a re-diagnosis has come.</summary>
+    public const string ReDiagnosisDue = "diagnosis.re_diagnosis_due";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a medical diagnosis came after the approval.</summary>
+    public const string MedicalDiagnosisAdded = "diagnosis.medical_diagnosis_added";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -108,6 +114,7 @@ public static class NotificationTemplateKeys
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
         SectionAssigned, SectionReturned, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
+        ReDiagnosisDue, MedicalDiagnosisAdded,
     ];
 
     /// <summary>Those that tell the guardians of something new they can see. Together they come with at most one link for each

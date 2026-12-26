@@ -18,7 +18,8 @@ namespace Diagnosis.Application.Features.EducationalDiagnoses;
 internal sealed record FoundDiagnosis(EducationalDiagnosis Diagnosis, StudentAccess May);
 
 /// <summary>Reads shared by the handlers. Everyone who reads the student's diagnosis reads it; the Supervisors change it.</summary>
-internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, SectionReads sections)
+internal sealed class EducationalDiagnosisReads(
+    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, SectionReads sections, NewlyLinkedReads newlyLinked)
 {
     /// <summary>For a reader: 404 for everyone else.</summary>
     public async Task<Result<FoundDiagnosis>> FindAsync(Guid id, CancellationToken ct) =>
@@ -81,14 +82,15 @@ internal sealed class EducationalDiagnosisReads(DiagnosisDbContext db, Diagnosis
         DiagnosisStudent student = (await people.StudentsAsync([d.StudentId], ct))[d.StudentId];
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync([d.StartedBy, d.TellGuardianBy, d.CancelledBy, d.ApprovedBy, consent?.RecordedBy], ct);
         return new EducationalDiagnosisItem(
-            d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, actors[d.StartedBy], d.StartedAt,
+            d.Id, student, d.Purpose.ToString(), d.State.ToString(), d.ReferralId, d.PreviousDiagnosisId, actors[d.StartedBy], d.StartedAt,
             consent is null ? null : new ConsentOnFileItem(
                 consent.ConsentDate, consent.FileName, consent.ContentType, consent.SizeBytes, actors[consent.RecordedBy], consent.RecordedAt),
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
             d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
             d.WeakPointLine, d.WeakPointLineOverride is not null,
             await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen,
-            found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors), d.Version);
+            found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors),
+            found.May == StudentAccess.Change && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null, d.Version);
     }
 
     private static DiagnosisResult? ResultOf(EducationalDiagnosis d, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>

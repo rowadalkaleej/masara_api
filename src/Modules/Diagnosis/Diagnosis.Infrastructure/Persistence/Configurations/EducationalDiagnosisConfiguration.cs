@@ -27,7 +27,9 @@ internal sealed class EducationalDiagnosisConfiguration : IEntityTypeConfigurati
         b.HasIndex(d => d.CategoryId);
         b.HasOne<Referral>().WithOne().HasForeignKey<EducationalDiagnosis>(d => d.ReferralId).OnDelete(DeleteBehavior.Restrict);
 
-        // One open diagnosis per student, also when two referrals are accepted at the same time.
+        b.HasOne<EducationalDiagnosis>().WithMany().HasForeignKey(d => d.PreviousDiagnosisId).OnDelete(DeleteBehavior.Restrict);
+
+        // One open diagnosis per student, also when two are started at the same time.
         b.HasIndex(d => d.StudentId).IsUnique().HasFilter("\"State\" IN ('InProgress', 'Submitted')").HasDatabaseName("IX_educational_diagnoses_one_open");
     }
 }

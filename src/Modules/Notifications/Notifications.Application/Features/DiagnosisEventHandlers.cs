@@ -172,6 +172,18 @@ internal sealed class ReviewDateReachedNotification(DiagnosisMessages messages) 
         messages.ToSupervisorsAsync(e.StudentId, K.ReviewDateReached, $"/diagnosis/educational-diagnoses/{e.EducationalDiagnosisId}", ct);
 }
 
+internal sealed class ReDiagnosisDueNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReDiagnosisDue>
+{
+    public Task HandleAsync(ReDiagnosisDue e, CancellationToken ct) =>
+        messages.ToSupervisorsAsync(e.StudentId, K.ReDiagnosisDue, $"/diagnosis/students/{e.StudentId}", ct);
+}
+
+internal sealed class MedicalDiagnosisAddedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<MedicalDiagnosisAddedAfterApproval>
+{
+    public Task HandleAsync(MedicalDiagnosisAddedAfterApproval e, CancellationToken ct) =>
+        messages.ToSupervisorsAsync(e.StudentId, K.MedicalDiagnosisAdded, $"/diagnosis/students/{e.StudentId}", ct, e.By);
+}
+
 internal sealed class SectionsLeftToReassignNotification(DiagnosisMessages messages) : IIntegrationEventHandler<SectionsLeftToReassign>
 {
     public Task HandleAsync(SectionsLeftToReassign e, CancellationToken ct) =>

@@ -38,4 +38,8 @@ internal sealed class SectionChecklist : IAuditable
         AddedBy = by,
         AddedAt = now,
     };
+
+    /// <summary>The same version for a section of a later diagnosis.</summary>
+    public SectionChecklist CopyTo(Guid sectionId, Guid by, DateTimeOffset now) =>
+        Put(sectionId, new PickedChecklist(ChecklistId, NameAr, NameEn, VersionNumber, []), by, now);
 }

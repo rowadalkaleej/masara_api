@@ -26,6 +26,10 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
 
     public DbSet<ReviewReminder> ReviewReminders => Set<ReviewReminder>();
 
+    public DbSet<ReDiagnosisDueDate> ReDiagnosisDueDates => Set<ReDiagnosisDueDate>();
+
+    public DbSet<ReDiagnosisReminder> ReDiagnosisReminders => Set<ReDiagnosisReminder>();
+
     public DbSet<MedicalDiagnosis> MedicalDiagnoses => Set<MedicalDiagnosis>();
 
     public DbSet<MedicalFile> MedicalFiles => Set<MedicalFile>();

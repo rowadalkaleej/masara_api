@@ -46,6 +46,26 @@ internal sealed class ChecklistOfferReads(
         return options;
     }
 
+    /// <summary>The checklists on these sections that the catalog has in a newer version, still for the discipline of one of
+    /// them.</summary>
+    public async Task<IReadOnlyDictionary<Guid, SectionChecklistOption>> NewerAsync(IReadOnlyCollection<DiagnosisSection> sections, CancellationToken ct)
+    {
+        var used = sections.SelectMany(s => s.Checklists).DistinctBy(c => c.ChecklistId).ToDictionary(c => c.ChecklistId, c => c.VersionNumber);
+        Dictionary<Guid, SectionChecklistOption> newer = [];
+        foreach (Guid discipline in sections.Where(s => s.Checklists.Count > 0).Select(s => s.DisciplineId).Distinct())
+        {
+            foreach (CurrentChecklist current in await checklists.GetActiveAsync(discipline, ct))
+            {
+                if (used.TryGetValue(current.Id, out int number) && current.Number > number)
+                {
+                    newer.Add(current.Id, new SectionChecklistOption(current.Id, current.NameAr, current.NameEn, current.Number, current.ItemCount));
+                }
+            }
+        }
+
+        return newer;
+    }
+
     public async Task<PickedChecklist> ReadAsync(SectionChecklistOption option, CancellationToken ct)
     {
         ChecklistVersionDetails version = await VersionAsync(option.ChecklistId, option.VersionNumber, ct);
