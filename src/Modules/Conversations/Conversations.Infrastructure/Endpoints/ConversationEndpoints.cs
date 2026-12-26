@@ -128,6 +128,32 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetBranchInboxQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
             .WithName("Conversations.BranchInbox");
 
+        // Goes by who was added: empty for everyone else.
+        g.MapGet("/added", async ([FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListAddedConversationsQuery, PageResponse<ConversationItem>> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListAddedConversationsQuery(page ?? 1, pageSize ?? 20), ct)))
+            .WithName("Conversations.Added");
+
+        g.MapGet("/{id:guid}/members/candidates", async (Guid id, IQueryHandler<ListMemberCandidatesQuery, IReadOnlyList<ConversationPerson>> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListMemberCandidatesQuery(id), ct)))
+            .WithName("Conversations.ListMemberCandidates");
+
+        g.MapPost("/{id:guid}/members", async (Guid id, [FromBody] AddMemberRequest body, ICommandHandler<AddMemberCommand, ConversationMember> h,
+                CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new AddMemberCommand(id, body.UserId ?? Guid.Empty, body.Permission ?? string.Empty), ct),
+                    _ => $"/api/v1/conversations/{id}"))
+            .WithName("Conversations.AddMember");
+
+        g.MapPut("/{id:guid}/members/{userId:guid}", async (Guid id, Guid userId, [FromBody] MemberPermissionRequest body,
+                ICommandHandler<SetMemberPermissionCommand, ConversationMember> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SetMemberPermissionCommand(id, userId, body.Permission ?? string.Empty), ct)))
+            .WithName("Conversations.SetMemberPermission");
+
+        g.MapPost("/{id:guid}/members/{userId:guid}/remove", async (Guid id, Guid userId, ICommandHandler<RemoveMemberCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new RemoveMemberCommand(id, userId), ct)))
+            .WithName("Conversations.RemoveMember");
+
         // No route permission here either: it goes by who the caller is, and the Platform Administrator holds every code.
         g.MapGet("/response-time", async (HttpContext http, IQueryHandler<GetResponseTimeQuery, ResponseTime> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new GetResponseTimeQuery(), ct), t => t.Version))
@@ -154,6 +180,10 @@ internal sealed class ConversationEndpoints : IEndpoint
     internal sealed record OpenQuestionRequest(Guid? StudentId, string? Title, string? Message);
 
     internal sealed record WriteMessageRequest(string? Text);
+
+    internal sealed record AddMemberRequest(Guid? UserId, string? Permission);
+
+    internal sealed record MemberPermissionRequest(string? Permission);
 
     internal sealed record ReadRequest(Guid? MessageId);
 

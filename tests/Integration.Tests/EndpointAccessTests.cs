@@ -76,7 +76,8 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Conversations.BranchInbox", "Conversations.Close", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",
         "Conversations.GetAttachment", "Conversations.GetAudit", "Conversations.GetResponseTime", "Conversations.HideMessage",
         "Conversations.Live", "Conversations.Read", "Conversations.SetResponseTime", "Conversations.Type", "Conversations.WriteMessage",
-        "Conversations.WriteMessageWithFiles",
+        "Conversations.WriteMessageWithFiles", "Conversations.Added", "Conversations.AddMember", "Conversations.ListMemberCandidates",
+        "Conversations.RemoveMember", "Conversations.SetMemberPermission",
     ];
 
     [Fact]

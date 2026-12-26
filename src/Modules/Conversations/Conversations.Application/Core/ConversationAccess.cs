@@ -21,7 +21,7 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
     public async Task<Participant?> CallerInAsync(Conversation conversation, CancellationToken ct)
     {
         Guid me = currentUser.UserId ?? Guid.Empty;
-        await foreach ((Participant participant, IReadOnlyList<Guid> users) in PlaceAsync(conversation.Participants,
+        await foreach ((Participant participant, IReadOnlyList<Guid> users) in PlaceAsync(conversation.TakingPart().Where(p => p.UserId is null || p.UserId == me),
             async source => await source.IncludesCallerAsync(conversation.StudentId, ct) ? [me] : []))
         {
             if (users.Contains(me))
@@ -39,17 +39,22 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
             ? await sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct)
             : ConversationsErrors.ReadOnly;
 
-    /// <summary>These participants in their order, each with the users <paramref name="ask"/> finds in its source. A user
-    /// found in two takes part as the first, and is left out of the second. A source is asked only when its participant
-    /// is reached.</summary>
+    /// <summary>These participants in the order they are given, each with those of the users <paramref name="ask"/> finds in its
+    /// source whom it stands for. A user found in two takes part as the first, and is left out of the second. A source is asked
+    /// once, and only when a participant of it is reached.</summary>
     public async IAsyncEnumerable<(Participant Participant, IReadOnlyList<Guid> Users)> PlaceAsync(
         IEnumerable<Participant> participants, Func<IParticipantSource, Task<IReadOnlyCollection<Guid>>> ask)
     {
         HashSet<Guid> placed = [];
-        foreach (Participant participant in participants.OrderBy(p => p.Position))
+        Dictionary<string, IReadOnlyCollection<Guid>> asked = [];
+        foreach (Participant participant in participants)
         {
-            IReadOnlyCollection<Guid> found = await ask(sources.Single(s => s.Key == participant.Source));
-            yield return (participant, [.. found.Where(placed.Add)]);
+            if (!asked.TryGetValue(participant.Source, out IReadOnlyCollection<Guid>? found))
+            {
+                asked[participant.Source] = found = await ask(sources.Single(s => s.Key == participant.Source));
+            }
+
+            yield return (participant, [.. participant.People().Among(found).Where(placed.Add)]);
         }
     }
 }

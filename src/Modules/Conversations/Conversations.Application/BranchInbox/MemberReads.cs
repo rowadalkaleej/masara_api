@@ -1,0 +1,49 @@
+using Conversations.Application.Core;
+using Conversations.Contracts;
+using Conversations.Domain.Core;
+using Students.Contracts;
+
+namespace Conversations.Application.BranchInbox;
+
+/// <summary>The care team members of a conversation as they are returned.</summary>
+internal sealed class MemberReads(CareTeamReads careTeam, PeopleReads people)
+{
+    /// <summary>Those who are in it now, the one added first at the top. One without access now is not, and is again when they get
+    /// it back.</summary>
+    public async Task<ConversationMember[]> InAsync(Conversation conversation, StudentSummary student, CancellationToken ct)
+    {
+        Participant[] added = [.. conversation.Participants.Where(p => p.UserId is not null && p.RemovedAt is null).OrderBy(p => p.Position)];
+        if (added.Length == 0)
+        {
+            return [];
+        }
+
+        IReadOnlySet<Guid> onTeam = await careTeam.OfAsync(student, ct);
+        return await ItemsAsync([.. added.Where(p => onTeam.Contains(p.UserId!.Value))], ct);
+    }
+
+    public async Task<ConversationMember> OneAsync(Participant member, CancellationToken ct) => (await ItemsAsync([member], ct)).Single();
+
+    /// <summary>A line for each time a member was added and removed, the oldest first.</summary>
+    public async Task<ConversationLine[]> LinesAsync(Conversation conversation, CancellationToken ct)
+    {
+        Participant[] added = [.. conversation.Participants.Where(p => p.UserId is not null).OrderBy(p => p.Position)];
+        Dictionary<Guid, ConversationPerson> named = await NamesAsync(added, ct);
+        return
+        [
+            .. added.Select(p => new ConversationLine($"{p.Id}-added", "MemberAdded", named[p.UserId!.Value], named[p.AddedBy!.Value], p.AddedAt!.Value))
+                .Concat(added.Where(p => p.RemovedAt is not null).Select(p =>
+                    new ConversationLine($"{p.Id}-removed", "MemberRemoved", named[p.UserId!.Value], named[p.RemovedBy!.Value], p.RemovedAt!.Value)))
+                .OrderBy(l => l.At),
+        ];
+    }
+
+    private async Task<ConversationMember[]> ItemsAsync(Participant[] members, CancellationToken ct)
+    {
+        Dictionary<Guid, ConversationPerson> named = await NamesAsync(members, ct);
+        return [.. members.Select(p => new ConversationMember(named[p.UserId!.Value], p.Permission.ToString(), named[p.AddedBy!.Value], p.AddedAt!.Value))];
+    }
+
+    private async Task<Dictionary<Guid, ConversationPerson>> NamesAsync(Participant[] added, CancellationToken ct) =>
+        added.Length == 0 ? [] : await people.GetAsync(added.SelectMany(p => new[] { p.UserId, p.AddedBy, p.RemovedBy }).OfType<Guid>().Distinct(), ct);
+}

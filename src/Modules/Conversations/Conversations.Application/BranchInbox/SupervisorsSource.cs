@@ -31,7 +31,10 @@ internal sealed class SupervisorsSource(
     public async Task<IReadOnlyCollection<Guid>> GetUsersAsync(StudentSummary student, CancellationToken ct) =>
         [.. await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), .. await users.GetHeadSupervisorsAsync(ct)];
 
-    /// <summary>The Supervisors of the branch. The Head Supervisor takes part in every branch and is not told.</summary>
+    /// <summary>The Supervisors of the branch. The Head Supervisor takes part in every branch and is told of
+    /// replies only.</summary>
     public async Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct) =>
         await users.GetSupervisorsOfBranchAsync(student.BranchId, ct);
+
+    public async Task<IReadOnlyCollection<Guid>> GetUsersToTellOfRepliesAsync(CancellationToken ct) => await users.GetHeadSupervisorsAsync(ct);
 }

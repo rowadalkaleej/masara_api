@@ -15,7 +15,11 @@ internal sealed record NoChange : LiveChange
 
 /// <summary>A change of one conversation. <see cref="EventFor"/> gives the event for someone who takes part as the given
 /// participant, or null when they are not told.</summary>
-internal sealed record ConversationChange(Guid ConversationId, Func<Participant, LiveEvent?> EventFor) : LiveChange;
+internal sealed record ConversationChange(Guid ConversationId, Func<Participant, LiveEvent?> EventFor, ToldOnLeaving? OnLeaving = null) : LiveChange;
+
+/// <summary>What a user is told whom a change left without a part in the conversation. Nothing of the conversation but that it
+/// changed.</summary>
+internal sealed record ToldOnLeaving(Guid UserId, LiveEvent Event);
 
 /// <summary>A user came online or went offline. Told to whoever sees their presence in one of these conversations, as it is
 /// when it is sent.</summary>

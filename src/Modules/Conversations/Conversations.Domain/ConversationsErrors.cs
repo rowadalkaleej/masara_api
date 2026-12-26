@@ -33,6 +33,18 @@ internal static class ConversationsErrors
 
     public static readonly Error AuditNotAllowed = Error.Forbidden("conversations.audit.not_allowed", "You may not read the audit of this conversation.");
 
+    public static readonly Error MembersNotAllowed = Error.Forbidden("conversations.members.not_allowed",
+        "Only a Supervisor may add or remove a care team member.");
+
+    /// <summary>Also for a member of the care team who no longer works in the student's branch.</summary>
+    public static readonly Error MemberNotOnCareTeam = Error.Conflict("conversations.members.not_on_care_team",
+        "This person is not on the student's care team.");
+
+    public static readonly Error MemberAlreadyAdded = Error.Conflict("conversations.members.already_added",
+        "This person was already added to the conversation.");
+
+    public static readonly Error MemberNotFound = Error.NotFound("conversations.members.not_found", "This person is not in the conversation.");
+
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
         "Only a Supervisor may read or set the response time.");
 

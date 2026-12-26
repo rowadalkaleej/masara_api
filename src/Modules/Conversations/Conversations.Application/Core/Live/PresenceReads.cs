@@ -21,7 +21,7 @@ internal sealed class PresenceReads(
 
         StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
         List<Guid> seen = [];
-        await foreach ((Participant participant, IReadOnlyList<Guid> users) in access.PlaceAsync(conversation.Participants, source => source.GetUsersAsync(student, ct)))
+        await foreach ((Participant participant, IReadOnlyList<Guid> users) in access.PlaceAsync(conversation.TakingPart(), source => source.GetUsersAsync(student, ct)))
         {
             if (participant.Id != reader.Id && participant.Visibility.HasFlag(ParticipantVisibility.PresenceIsSeen))
             {

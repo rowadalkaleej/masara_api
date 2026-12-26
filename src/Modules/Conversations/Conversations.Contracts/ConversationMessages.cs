@@ -23,8 +23,8 @@ public sealed record ConversationReader(Guid UserId, string Name, string? NameEn
 public sealed record ConversationPresence(Guid UserId, string Name, string? NameEn, bool IsOnline, DateTimeOffset? LastSeenAt);
 
 /// <summary>
-/// <see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c> or <c>Supervisor</c> (also for the Head
-/// Supervisor). <see cref="State"/> is <c>Normal</c>, <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>. A deleted or
+/// <see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c>, <c>Supervisor</c> (also for the Head
+/// Supervisor) or <c>CareTeamMember</c>. <see cref="State"/> is <c>Normal</c>, <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>. A deleted or
 /// hidden message is a line in the conversation: no text (null) and no files. The text of a message that is only files
 /// is empty. <see cref="ReadBy"/> is there for the Supervisors, on the messages their side wrote: the guardians who read
 /// it, the first one first, or none. It is absent from every other message, and from everything a guardian gets.
@@ -65,7 +65,9 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// the caller, as the participant they take part as. One who can write may still be refused, while the student's branch is
 /// deactivated. <see cref="Status"/> is <c>WaitingForSupervisor</c>, <c>WaitingForGuardian</c> or <c>Closed</c>.
 /// <see cref="CanClose"/> and <see cref="Presence"/> are there for the Supervisors: whether there is something to close, and
-/// every guardian with access. They are absent from what a guardian gets.</summary>
+/// every guardian with access. They are absent from what a guardian gets. <see cref="Members"/> are the care team members who
+/// are in it now, for those with <see cref="CanManageMembers"/>, and null for the others. <see cref="Lines"/> are there for
+/// everyone, the oldest first.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -80,7 +82,19 @@ public sealed record ConversationDetails(
     bool CanReadAudit,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CanClose,
     IReadOnlyList<ConversationMessageItem> Messages,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationPresence>? Presence);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ConversationPresence>? Presence,
+    bool CanManageMembers,
+    IReadOnlyList<ConversationMember>? Members,
+    IReadOnlyList<ConversationLine> Lines);
+
+/// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
+/// <c>ReadAndWrite</c>.</summary>
+public sealed record ConversationMember(ConversationPerson User, string Permission, ConversationPerson AddedBy, DateTimeOffset AddedAt);
+
+/// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or
+/// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. The id is a text, not
+/// that of anything else.</summary>
+public sealed record ConversationLine(string Id, string Kind, ConversationPerson Person, ConversationPerson By, DateTimeOffset At);
 
 /// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors and the Organization
 /// Administrator, in the branch inbox: whether it has waited for a Supervisor longer than the response time, at any hour. It

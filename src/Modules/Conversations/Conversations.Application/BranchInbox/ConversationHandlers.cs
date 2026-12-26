@@ -28,7 +28,7 @@ internal sealed class ListMyConversationsHandler(IStudentDirectory students, Con
 {
     public async Task<Result<PageResponse<ConversationItem>>> HandleAsync(ListMyConversationsQuery query, CancellationToken ct = default) =>
         await reads.PageAsync(
-            ParticipantSources.Guardians, await students.GetChildrenAsync(currentUser.UserId ?? Guid.Empty, ct), overdueInBranch: null, query.Page, query.PageSize, ct);
+            new ParticipantPeople(ParticipantSources.Guardians, UserId: null), await students.GetChildrenAsync(currentUser.UserId ?? Guid.Empty, ct), overdueInBranch: null, query.Page, query.PageSize, ct);
 }
 
 internal sealed class GetBranchInboxHandler(
@@ -44,7 +44,7 @@ internal sealed class GetBranchInboxHandler(
             : null;
         return source is not null
             ? await reads.PageAsync(
-                source, await students.GetIdsInBranchAsync(query.BranchId, ct),
+                new ParticipantPeople(source, UserId: null), await students.GetIdsInBranchAsync(query.BranchId, ct),
                 overdueInBranch: source == ParticipantSources.BranchReaders ? null : query.BranchId, query.Page, query.PageSize, ct)
             : ScopeErrors.NotFound;
     }

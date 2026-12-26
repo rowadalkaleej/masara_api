@@ -51,6 +51,9 @@ internal static class TemplateSeeder
             Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
                 "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
         },
+        new(NotificationTemplateKeys.ConversationMemberAdded, "إضافتكم إلى محادثة", "Added to a conversation",
+            "أضافكم المشرف إلى محادثة بخصوص الطالب {student}: {title}.",
+            "A Supervisor added you to a conversation about {student}: {title}.") { InAppOnly = true },
         new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
             "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مهلة الرد: {title}.",
             "A conversation about {student} has waited for your answer longer than the response time: {title}.")

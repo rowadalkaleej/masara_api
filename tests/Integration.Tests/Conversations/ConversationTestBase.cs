@@ -99,6 +99,24 @@ public abstract class ConversationTestBase(ApiFactory factory) : AcceptanceBase(
     protected static Task<JsonElement> CloseAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.NoContent) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/close", null, expected);
 
+    protected static Task<JsonElement> AddMemberAsync(HttpClient client, Guid id, Guid userId, string? permission = "ReadAndWrite",
+        HttpStatusCode expected = HttpStatusCode.Created) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/members", new { userId, permission }, expected);
+
+    protected static Task<JsonElement> SetPermissionAsync(HttpClient client, Guid id, Guid userId, string? permission, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Conversations}/{id}/members/{userId}", new { permission }, expected);
+
+    protected static Task<JsonElement> RemoveMemberAsync(HttpClient client, Guid id, Guid userId, HttpStatusCode expected = HttpStatusCode.NoContent) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Conversations}/{id}/members/{userId}/remove", null, expected);
+
+    /// <summary>The care team members the person can add to the conversation.</summary>
+    protected static Task<JsonElement> CandidatesAsync(HttpClient client, Guid id, HttpStatusCode expected = HttpStatusCode.OK) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/{id}/members/candidates", null, expected);
+
+    /// <summary>The conversations the person was added to.</summary>
+    protected static async Task<JsonElement[]> AddedToAsync(HttpClient client) =>
+        Items(await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Conversations}/added", null, HttpStatusCode.OK));
+
     /// <summary>What the host does for the branch inboxes every few minutes: background loops are off in tests.</summary>
     protected Task RunInboxJobAsync() => RunInboxJobAsync(Factory.Services);
 

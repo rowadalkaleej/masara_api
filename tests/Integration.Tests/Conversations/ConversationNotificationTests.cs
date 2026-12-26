@@ -227,6 +227,101 @@ public sealed class ConversationNotificationTests(ApiFactory factory) : Conversa
         });
     }
 
+    [Fact]
+    public async Task ACareTeamMembersMessage_ReachesTheGuardiansInAppAndOnTheMainChannel_AndTheSupervisorsInApp()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId);
+        // Of the question, written before they were added, they are not told although nobody was yet.
+        await Factory.ProcessOutboxAsync();
+
+        await WriteAsync(await w.CareTeamMemberAsync(), id, "نص المعلمة السري");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Single(await ToldAsync(await w.KhaledAsync()));
+        Assert.Single(await ToldAsync(await w.HindAsync()));
+        Assert.Equal(["Sms"], await OutsideChannelsAsync(w, w.KhaledId));
+        Assert.Equal(["Sms"], await OutsideChannelsAsync(w, w.HindId));
+        string[] sent = MainChannel(id);
+        Assert.Equal(2, sent.Length);
+        Assert.All(sent, l =>
+        {
+            Assert.Matches($"https?://[^ ]+/conversations/{id}", l);
+            Assert.DoesNotContain("السري", l, StringComparison.Ordinal);
+        });
+        Assert.Equal(2, (await ToldAsync(await w.HudaAsync())).Length);
+        Assert.Empty(await OutsideChannelsAsync(w, w.HudaId));
+        Assert.Empty(await ToldAsync(await w.CareTeamMemberAsync()));
+        Assert.Empty(await ToldAsync(await w.MaryamAsync()));
+        Assert.Empty(await ToldAsync(await w.LaylaAsync()));
+    }
+
+    [Fact]
+    public async Task ACareTeamMember_IsToldOnceWhenAdded_ThenOfEachMessage_WhileTheyAreInTheConversation()
+    {
+        using ConversationWorld w = await WorldAsync();
+        const string added = "conversations.member_added";
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student, "عنوان السؤال"));
+        Guid other = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await Factory.ProcessOutboxAsync();
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId, "Read");
+        await SetPermissionAsync(await w.HudaAsync(), id, w.CareTeamMemberId, "ReadAndWrite");
+        await Factory.ProcessOutboxAsync();
+
+        HttpClient member = await w.CareTeamMemberAsync();
+        JsonElement told = Assert.Single(await ToldAsync(member, added));
+        Assert.Equal($"/conversations/{id}", Text(told, "link"));
+        Assert.Equal("staff", Text(told, "portal"));
+        Assert.All(["bodyAr", "bodyEn"], body => Assert.Contains("عنوان السؤال", Text(told, body), StringComparison.Ordinal));
+        Assert.Empty(await ToldAsync(member));
+
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال");
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        await WriteAsync(await w.KhaledAsync(), other, "سؤال");
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal([$"/conversations/{id}", $"/conversations/{id}"], (await ToldAsync(member)).Select(n => Text(n, "link")));
+
+        await RemoveMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId);
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال آخر");
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal(2, (await ToldAsync(member)).Length);
+        Assert.Single(await ToldAsync(member, added));
+        Assert.Empty(await OutsideChannelsAsync(w, w.CareTeamMemberId));
+
+        // Added and removed before anyone is told, and then added again: told of the last time only.
+        await AddMemberAsync(await w.HudaAsync(), other, w.CareTeamMemberId);
+        await RemoveMemberAsync(await w.HudaAsync(), other, w.CareTeamMemberId);
+        await AddMemberAsync(await w.HudaAsync(), other, w.CareTeamMemberId);
+        await Factory.ProcessOutboxAsync();
+        Assert.Equal(2, (await ToldAsync(member, added)).Length);
+    }
+
+    [Fact]
+    public async Task TheHeadSupervisor_IsToldInApp_OfWhatFollowsInAConversationTheyWroteIn()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient layla = await w.LaylaAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Guid other = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
+        await WriteAsync(layla, id, "رد ليلى");
+        await Factory.ProcessOutboxAsync();
+        Assert.Empty(await ToldAsync(layla));
+
+        Factory.Clock.Advance(TimeSpan.FromSeconds(1));
+        await WriteAsync(await w.KhaledAsync(), id, "سؤال");
+        await WriteAsync(await w.HudaAsync(), id, "رد هدى");
+        await WriteAsync(await w.KhaledAsync(), other, "سؤال");
+        await Factory.ProcessOutboxAsync();
+
+        Assert.Equal([$"/conversations/{id}", $"/conversations/{id}"], (await ToldAsync(layla)).Select(n => Text(n, "link")));
+        Assert.Empty(await OutsideChannelsAsync(w, await Factory.UserIdAsync("layla@masara.test")));
+    }
+
     /// <summary>Huda, a Supervisor of the branch, becomes a guardian of the student too, with access.</summary>
     private static async Task MakeHudaAGuardianAsync(ConversationWorld w) =>
         await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.Student, new { userId = w.HudaId, link = new { relation = "Aunt", hasAccess = true } });

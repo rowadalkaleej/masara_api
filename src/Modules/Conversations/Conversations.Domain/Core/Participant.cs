@@ -56,9 +56,20 @@ internal sealed record ParticipantRule(
     string Source, ParticipantPermission Permission, ParticipantNotification Notification, ParticipantModeration Moderation,
     ParticipantVisibility Visibility = ParticipantVisibility.None);
 
+/// <summary>Whom a participant stands for: all the people of a source, or with <see cref="UserId"/> only that one, while the
+/// source still counts them among its people.</summary>
+internal sealed record ParticipantPeople(string Source, Guid? UserId)
+{
+    /// <summary>Those of the people the source gave whom the participant stands for.</summary>
+    public IEnumerable<Guid> Among(IReadOnlyCollection<Guid> found) => UserId is { } one ? found.Contains(one) ? [one] : [] : found;
+}
+
 /// <summary>
-/// A group of people who take part in a conversation. The row names the <see cref="Source"/> that knows who they are,
-/// not the people: the source is asked on every call, so nothing here has to follow a change of access, role or branch.
+/// A group of people who take part in a conversation, or one person who was added to it. The row names the
+/// <see cref="Source"/> that knows who they are: the source is asked on every call, so nothing here has to follow a change of
+/// access, role or branch. A source knows the people of a student, not of a conversation: for an added person,
+/// <see cref="UserId"/> says which of them it is. Someone who is removed and added again gets a new row, so each time they
+/// took part is kept.
 /// </summary>
 internal sealed class Participant
 {
@@ -71,7 +82,7 @@ internal sealed class Participant
     public Guid Id { get; private set; }
     public Guid ConversationId { get; private set; }
 
-    /// <summary>The order the participants were given in: a user found in two of them takes part as the first.</summary>
+    /// <summary>The order the participants were given in (see <see cref="Conversation.TakingPart"/>).</summary>
     public short Position { get; private set; }
 
     public string Source { get; private set; } = string.Empty;
@@ -79,6 +90,16 @@ internal sealed class Participant
     public ParticipantNotification Notification { get; private set; }
     public ParticipantModeration Moderation { get; private set; }
     public ParticipantVisibility Visibility { get; private set; }
+
+    /// <summary>The person who was added; null for a group.</summary>
+    public Guid? UserId { get; private set; }
+
+    public Guid? AddedBy { get; private set; }
+    public DateTimeOffset? AddedAt { get; private set; }
+    public Guid? RemovedBy { get; private set; }
+
+    /// <summary>Since then the row only says what was.</summary>
+    public DateTimeOffset? RemovedAt { get; private set; }
 
     public bool CanWrite => Permission == ParticipantPermission.ReadAndWrite;
 
@@ -93,4 +114,29 @@ internal sealed class Participant
         Moderation = rule.Moderation,
         Visibility = rule.Visibility,
     };
+
+    public static Participant CreateForPerson(Guid conversationId, short position, ParticipantRule rule, Guid userId, Guid by, DateTimeOffset now)
+    {
+        Participant participant = Create(conversationId, position, rule);
+        participant.UserId = userId;
+        participant.AddedBy = by;
+        participant.AddedAt = now;
+        return participant;
+    }
+
+    public ParticipantPeople People() => new(Source, UserId);
+
+    /// <summary>False when it is the permission they have.</summary>
+    public bool Allow(ParticipantPermission permission)
+    {
+        bool isNew = Permission != permission;
+        Permission = permission;
+        return isNew;
+    }
+
+    public void Remove(Guid by, DateTimeOffset now)
+    {
+        RemovedBy = by;
+        RemovedAt = now;
+    }
 }

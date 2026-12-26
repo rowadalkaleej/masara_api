@@ -9,6 +9,10 @@ internal static class ParticipantSources
     /// <summary>The Supervisors of the student's branch, and the Head Supervisor.</summary>
     public const string Supervisors = "supervisors";
 
+    /// <summary>The care team of the student. Each participant with this source is one member of it, whom a Supervisor
+    /// added.</summary>
+    public const string CareTeamMembers = "care_team_members";
+
     /// <summary>The Organization Administrators, who read the conversations of every branch.</summary>
     public const string OrganizationAdministrators = "organization_administrators";
 

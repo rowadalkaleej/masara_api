@@ -4,7 +4,8 @@ using Students.Contracts;
 namespace Conversations.Application.Core;
 
 /// <summary>Knows, at the moment it is asked, who the people behind a participant are. A participant names its source by
-/// <see cref="Key"/>.</summary>
+/// <see cref="Key"/>. A source answers for a student: whom of its people a participant stands for in one conversation is on the
+/// participant (see <see cref="Domain.Core.ParticipantPeople"/>), and whoever asks narrows the answer to them.</summary>
 internal interface IParticipantSource
 {
     string Key { get; }
@@ -26,4 +27,8 @@ internal interface IParticipantSource
     /// <summary>The users to tell about a message in a conversation about this student. May be fewer than those who take
     /// part.</summary>
     Task<IReadOnlyCollection<Guid>> GetUsersToTellAsync(StudentSummary student, CancellationToken ct);
+
+    /// <summary>The users who are told about a message only in a conversation they wrote in before, and then whoever wrote
+    /// it.</summary>
+    Task<IReadOnlyCollection<Guid>> GetUsersToTellOfRepliesAsync(CancellationToken ct) => Task.FromResult<IReadOnlyCollection<Guid>>([]);
 }
