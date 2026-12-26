@@ -18,17 +18,18 @@ internal sealed class ListMySectionsHandler(DiagnosisDbContext db, DiagnosisAcce
     public async Task<Result<IReadOnlyList<MySection>>> HandleAsync(ListMySectionsQuery query, CancellationToken ct = default)
     {
         Guid me = access.UserId;
-        var given = await db.Sections.AsNoTracking().Where(s => s.AssigneeId == me && s.State != SectionState.Signed)
-            .Join(db.OpenEducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (s, d) => new
+        var given = await db.GivenSections.AsNoTracking().Where(g => g.Section.AssigneeId == me)
+            .Select(g => new
             {
-                s.Id,
-                s.EducationalDiagnosisId,
-                Discipline = new CatalogName(s.DisciplineId, s.DisciplineCode, s.DisciplineNameAr, s.DisciplineNameEn),
-                d.StudentId,
-                s.State,
-                s.ReturnReason,
-                s.ReturnedAt,
-                AssignedAt = s.AssignedAt!.Value,
+                g.Section.Id,
+                g.Section.EducationalDiagnosisId,
+                Discipline = new CatalogName(
+                    g.Section.DisciplineId, g.Section.DisciplineCode, g.Section.DisciplineNameAr, g.Section.DisciplineNameEn),
+                g.StudentId,
+                g.Section.State,
+                g.Section.ReturnReason,
+                g.Section.ReturnedAt,
+                AssignedAt = g.Section.AssignedAt!.Value,
             }).ToListAsync(ct);
         var students = (await directory.GetAsync(given.Select(g => g.StudentId), ct)).ToDictionary(s => s.Id);
         IReadOnlyDictionary<Guid, TeacherOrSpecialist> onTeam = await access.CareTeamsOfCallerAsync(students.Values, ct);
@@ -54,15 +55,16 @@ internal sealed class ListSectionsToReassignHandler(DiagnosisDbContext db, Diagn
             return Result.Success<IReadOnlyList<SectionToReassign>>([]);
         }
 
-        var given = await db.Sections.AsNoTracking().Where(s => s.AssigneeId != null && s.State != SectionState.Signed)
-            .Join(db.OpenEducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (s, d) => new
+        var given = await db.GivenSections.AsNoTracking()
+            .Select(g => new
             {
-                s.Id,
-                s.EducationalDiagnosisId,
-                Discipline = new CatalogName(s.DisciplineId, s.DisciplineCode, s.DisciplineNameAr, s.DisciplineNameEn),
-                d.StudentId,
-                AssigneeId = s.AssigneeId!.Value,
-                s.AssignedAt,
+                g.Section.Id,
+                g.Section.EducationalDiagnosisId,
+                Discipline = new CatalogName(
+                    g.Section.DisciplineId, g.Section.DisciplineCode, g.Section.DisciplineNameAr, g.Section.DisciplineNameEn),
+                g.StudentId,
+                AssigneeId = g.Section.AssigneeId!.Value,
+                g.Section.AssignedAt,
             }).OrderBy(g => g.AssignedAt).ThenBy(g => g.Id).ToListAsync(ct);
         var students = (await access.SupervisedAsync([.. given.Select(g => g.StudentId).Distinct()], null, ct)).ToDictionary(s => s.Id);
         given.RemoveAll(g => !students.ContainsKey(g.StudentId));

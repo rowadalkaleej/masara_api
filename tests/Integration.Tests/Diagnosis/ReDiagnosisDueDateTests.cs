@@ -159,13 +159,20 @@ public sealed class ReDiagnosisDueDateTests(ApiFactory factory) : ReDiagnosisTes
         await ReadAsync(TrySignAsync(w.Huda, Id(Assert.Single(SectionsOf(started)))));
         await ReadAsync(TryApproveAsync(w.Huda, Id(started), Approval(w.World.Catalog.Developmental, [], "UnderObservation", reviewDate: InDays(5))));
 
-        // One that is only started decides nothing yet.
+        // One that is only started holds it back, until it is cancelled.
         Guid other = await RegisterAsync(w.Ahmed, Riyadh, "1800000043");
         Guid observed = await StartAsync(w.Huda, other);
         await ApproveEmptyAsync(w, observed, w.World.Catalog.Developmental, "UnderObservation", InDays(2));
-        await StartAgainAsync(w.Huda, other);
+        Guid open = Id(await StartAgainAsync(w.Huda, other));
 
         MoveTo(3, 12);
+        await RunJobAsync("diagnosis.review-reminders");
+        Assert.Empty(await ToldLaterAsync("huda", Riyadh, ReviewKey));
+        using (HttpClient huda = await Factory.SignInAsync("huda@masara.test", NewPassword, Riyadh))
+        {
+            await ReadAsync(TryCancelAsync(huda, open));
+        }
+
         await RunJobAsync("diagnosis.review-reminders");
         Assert.Equal([$"/diagnosis/educational-diagnoses/{observed}"], (await ToldLaterAsync("huda", Riyadh, ReviewKey)).Select(n => Text(n, "link")));
 

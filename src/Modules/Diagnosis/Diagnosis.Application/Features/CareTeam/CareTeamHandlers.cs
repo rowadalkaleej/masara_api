@@ -54,8 +54,8 @@ internal sealed class AddCareTeamMemberValidator : AbstractValidator<AddCareTeam
 
 /// <summary>Being on the care team is what gives access, so the student is in the member's account at once.</summary>
 internal sealed class AddCareTeamMemberHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamReads reads, CareTeamWrites writes)
-    : ICommandHandler<AddCareTeamMemberCommand, CareTeamPage>
+    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, IUserDirectory users, CareTeamReads reads, CareTeamWrites writes,
+    TimeProvider clock) : ICommandHandler<AddCareTeamMemberCommand, CareTeamPage>
 {
     public async Task<Result<CareTeamPage>> HandleAsync(AddCareTeamMemberCommand command, CancellationToken ct = default)
     {
@@ -88,6 +88,8 @@ internal sealed class AddCareTeamMemberHandler(
             return DiagnosisErrors.CareTeamAlreadyMember;
         }
 
+        // Sections they had before do not wait for a new assignee any more.
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id));
         try
         {
             await db.SaveChangesAsync(ct);

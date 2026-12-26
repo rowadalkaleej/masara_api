@@ -1,5 +1,6 @@
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
@@ -46,8 +47,14 @@ internal sealed class AttachMedicalFileHandler(
         }
 
         string name = Uploads.NameOf(command.FileName, MedicalFileRules.Unnamed, MedicalFile.FileNameMaxLength);
+        DateTimeOffset now = clock.GetUtcNow();
+        if (kind == MedicalFileKind.Report)
+        {
+            db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, record.StudentId));
+        }
+
         await db.SaveWithFileAsync(files, command.Content, type.Value!, key => db.MedicalFiles.Add(MedicalFile.Attach(
-            record.Id, kind, name, type.Value!, command.Content.LongLength, key, access.UserId, clock.GetUtcNow())), ct);
+            record.Id, kind, name, type.Value!, command.Content.LongLength, key, access.UserId, now)), ct);
         return await reads.ItemAsync(record, may.MayOpenFiles, ct);
     }
 }

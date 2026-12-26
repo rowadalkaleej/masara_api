@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226100955_SignedRatingMeanings";
+    public override string LastMigrationId => "20261226193729_ConsentHistory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -241,7 +241,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", b =>
             {
-                b.Property<Guid>("EducationalDiagnosisId")
+                b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
                 b.Property<DateOnly>("ConsentDate")
@@ -251,6 +251,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
+
+                b.Property<Guid>("EducationalDiagnosisId")
+                    .HasColumnType("uuid");
 
                 b.Property<string>("FileName")
                     .IsRequired()
@@ -263,6 +266,9 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("RecordedBy")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("ReplacedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<long>("SizeBytes")
                     .HasColumnType("bigint");
 
@@ -271,15 +277,35 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)");
 
-                b.Property<uint>("Version")
-                    .IsConcurrencyToken()
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("xid")
-                    .HasColumnName("xmin");
+                b.HasKey("Id");
 
-                b.HasKey("EducationalDiagnosisId");
+                b.HasIndex("EducationalDiagnosisId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_consents_on_file_one_current")
+                    .HasFilter("\"ReplacedAt\" IS NULL");
 
                 b.ToTable("consents_on_file", "diagnosis");
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOpening", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ConsentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OpenedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConsentId");
+
+                b.ToTable("consent_openings", "diagnosis");
             });
 
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", b =>
@@ -1437,8 +1463,17 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", b =>
             {
                 b.HasOne("Diagnosis.Domain.EducationalDiagnoses.EducationalDiagnosis", null)
-                    .WithOne()
-                    .HasForeignKey("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", "EducationalDiagnosisId")
+                    .WithMany()
+                    .HasForeignKey("EducationalDiagnosisId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Diagnosis.Domain.EducationalDiagnoses.ConsentOpening", b =>
+            {
+                b.HasOne("Diagnosis.Domain.EducationalDiagnoses.ConsentOnFile", null)
+                    .WithMany()
+                    .HasForeignKey("ConsentId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

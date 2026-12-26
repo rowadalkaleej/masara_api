@@ -119,7 +119,9 @@ internal sealed class SetReDiagnosisDueDateHandler(
             db.ReDiagnosisDueDates.Add(due);
         }
 
-        due.Set(command.DueOn, access.UserId, clock.GetUtcNow());
+        DateTimeOffset now = clock.GetUtcNow();
+        due.Set(command.DueOn, access.UserId, now);
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, command.StudentId));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -165,6 +167,7 @@ internal sealed class StartReDiagnosisHandler(
             return started.Error;
         }
 
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), started.Value!.StartedAt, command.StudentId));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -175,7 +178,7 @@ internal sealed class StartReDiagnosisHandler(
             return DiagnosisErrors.DiagnosisAlreadyOpen;
         }
 
-        return await diagnoses.ItemAsync(started.Value!, ct);
+        return await diagnoses.ItemAsync(started.Value, ct);
     }
 }
 

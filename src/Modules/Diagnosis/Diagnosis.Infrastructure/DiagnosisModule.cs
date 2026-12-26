@@ -9,6 +9,7 @@ using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using Diagnosis.Contracts.GuardianView;
 using Diagnosis.Contracts.Sections;
+using Diagnosis.Contracts.SupervisorWork;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -39,8 +40,8 @@ internal sealed class DiagnosisModule : IModule
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime()
-            .AddClasses(classes => classes.AssignableTo<IApprovedDiagnosisDirectory>(), publicOnly: false)
-            .As<IApprovedDiagnosisDirectory>()
+            .AddClasses(classes => classes.AssignableToAny(typeof(IApprovedDiagnosisDirectory), typeof(ISupervisorWork)), publicOnly: false)
+            .AsImplementedInterfaces()
             .WithScopedLifetime()
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
                 || t.Name.EndsWith("Reads", StringComparison.Ordinal)

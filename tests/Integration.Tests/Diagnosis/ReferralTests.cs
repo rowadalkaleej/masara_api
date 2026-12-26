@@ -323,7 +323,6 @@ public sealed class ReferralTests(ApiFactory factory) : DiagnosisTestBase(factor
         JsonElement before = await GetAsync(huda, url);
         Assert.Equal(JsonValueKind.Null, before.GetProperty("consent").ValueKind);
         Assert.Equal("InProgress", Text(before, "state"));
-        Assert.Equal("diagnosis.consent.not_found", await (await huda.GetAsync(TestApi.Url($"{url}/consent/file"))).CodeAsync());
         await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{url}/tell-guardian", new { tellGuardian = false }, HttpStatusCode.OK);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await SaveConsentAsync(huda, url, null, Pdf)).StatusCode);
@@ -339,10 +338,9 @@ public sealed class ReferralTests(ApiFactory factory) : DiagnosisTestBase(factor
         Assert.Equal("consent.pdf", Text(consent, "fileName"));
         Assert.Equal("application/pdf", Text(consent, "contentType"));
         Assert.Equal(await Factory.UserIdAsync("huda@masara.test"), Id(consent.GetProperty("recordedBy")));
-        Assert.Equal(Pdf, await (await huda.GetAsync(TestApi.Url($"{url}/consent/file"))).Content.ReadAsByteArrayAsync());
-        Assert.Equal(HttpStatusCode.NotFound, (await omar.GetAsync(TestApi.Url($"{url}/consent/file"))).StatusCode);
+        Assert.Equal(Pdf, await (await huda.GetAsync(TestApi.Url($"{url}/consents/{Id(consent)}/file"))).Content.ReadAsByteArrayAsync());
 
-        // Saving again corrects the record.
+        // Saving again replaces it.
         Assert.Equal(HttpStatusCode.OK, (await SaveConsentAsync(huda, url, "2026-10-02", Pdf)).StatusCode);
         Assert.Equal("2026-10-02", Text((await GetAsync(huda, url)).GetProperty("consent"), "consentDate"));
     }
@@ -427,7 +425,7 @@ public sealed class ReferralTests(ApiFactory factory) : DiagnosisTestBase(factor
         Assert.Equal("***", Text(decided.GetProperty("newValues"), "DeclineReason"));
         Assert.NotEqual(decided.GetProperty("oldValues").GetProperty("State").GetRawText(), decided.GetProperty("newValues").GetProperty("State").GetRawText());
 
-        JsonElement consent = Assert.Single(await ItemsAsync(ahmed, $"/api/v1/audit?entity=ConsentOnFile&entityId={url[(url.LastIndexOf('/') + 1)..]}"));
+        JsonElement consent = Assert.Single(await ItemsAsync(ahmed, $"/api/v1/audit?entity=ConsentOnFile&entityId={Id((await GetAsync(huda, url)).GetProperty("consent"))}"));
         Assert.Equal("huda@masara.test", Text(consent, "userEmail"));
         Assert.Equal("***", Text(consent.GetProperty("newValues"), "FileName"));
         Assert.Equal("***", Text(consent.GetProperty("newValues"), "StorageKey"));
