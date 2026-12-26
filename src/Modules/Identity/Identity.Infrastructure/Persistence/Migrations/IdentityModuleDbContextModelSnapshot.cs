@@ -18,7 +18,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225162201_SessionLastActivity";
+    public override string LastMigrationId => "20261226123729_SplitUserSignIns";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -777,6 +777,15 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
 
                 b.ToTable("users", "identity");
+
+                b.SplitToTable("user_sign_ins", "identity", t =>
+                    {
+                        t.Property("AccessFailedCount");
+
+                        t.Property("LastSignInAt");
+
+                        t.Property("LockoutEnd");
+                    });
             });
 
         modelBuilder.Entity("Identity.Domain.Users.PasswordResetToken", b =>
@@ -926,6 +935,15 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Users.ApplicationUser", b =>
+            {
+                b.HasOne("Identity.Domain.Users.ApplicationUser", null)
+                    .WithOne()
+                    .HasForeignKey("Identity.Domain.Users.ApplicationUser", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
