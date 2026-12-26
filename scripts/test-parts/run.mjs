@@ -150,6 +150,7 @@ function writeTimes(results) {
 
 async function runAll() {
   await takeTurn({ say });
+  const startedAt = Date.now();
   // Only now, because another run that has just ended has given back its memory.
   const parts = options.parts ?? partsThatFit();
   const program = await build();
@@ -187,6 +188,7 @@ async function runAll() {
     ),
   );
   if (ending) return 1;
+  say(`The run took ${inMinutes(Date.now() - startedAt)} minutes.`);
 
   const reports = results.map(({ report }) => report);
   if (options.report) {
@@ -228,11 +230,8 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
   });
 }
 
-const startedAt = Date.now();
 try {
-  const code = await runAll();
-  if (!ending) say(`The run took ${inMinutes(Date.now() - startedAt)} minutes.`);
-  await end(code);
+  await end(await runAll());
 } catch (error) {
   if (!ending) complain(error.message);
   await end(1);

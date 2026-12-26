@@ -124,9 +124,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             await container.DisposeAsync();
         }
 
-        if (Directory.Exists(FilesFolder))
+        try
         {
             Directory.Delete(FilesFolder, recursive: true);
+        }
+        catch (IOException)
+        {
+            // No test stored a file, or Windows still holds one. The temp folder may keep it: the tests are not wrong.
         }
     }
 

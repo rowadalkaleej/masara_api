@@ -62,7 +62,7 @@ internal static class TestDatabases
             // The runner has ended already. What was made until now is removed below.
         }
 
-        await input;
+        await AttemptAsync("read what the runner says", () => input);
         foreach (Process part in parts.Values)
         {
             await AttemptAsync($"end process {part.Id}", async () =>
@@ -105,27 +105,32 @@ internal static class TestDatabases
     /// are kept, because the system gives the id of one that ended to another program.</summary>
     private static void ReadInput(Dictionary<int, Process> parts, CancellationTokenSource ending)
     {
-        while (Console.ReadLine() is { } line)
+        try
         {
-            string[] words = line.Split(' ');
-            int id = int.Parse(words[1], CultureInfo.InvariantCulture);
-            if (words[0] == "ended")
+            while (Console.ReadLine() is { } line)
             {
-                parts.Remove(id);
-                continue;
-            }
+                string[] words = line.Split(' ');
+                int id = int.Parse(words[1], CultureInfo.InvariantCulture);
+                if (words[0] == "ended")
+                {
+                    parts.Remove(id);
+                    continue;
+                }
 
-            try
-            {
-                parts[id] = Process.GetProcessById(id);
-            }
-            catch (ArgumentException)
-            {
-                // It has ended already.
+                try
+                {
+                    parts[id] = Process.GetProcessById(id);
+                }
+                catch (ArgumentException)
+                {
+                    // It has ended already.
+                }
             }
         }
-
-        ending.Cancel();
+        finally
+        {
+            ending.Cancel();
+        }
     }
 
     /// <summary>Adds each name to <paramref name="created"/> once the database is made: one that was there before is never
