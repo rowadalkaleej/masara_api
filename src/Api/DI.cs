@@ -248,7 +248,7 @@ public static class DI
     }
 
     /// <summary>The <c>ConnectionStrings:DefaultConnection</c> value <c>src/Api/appsettings.json</c> commits.
-    /// <c>ConnectionStringCheckTests</c> fails if the two drift apart.</summary>
+    /// <c>CommittedSettingsTests</c> fails if the two drift apart.</summary>
     internal const string CommittedDefaultConnection =
         "Host=localhost;Port=5432;Database=masara;Username=postgres;Password=";
 
