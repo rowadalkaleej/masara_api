@@ -285,13 +285,17 @@ public sealed class WeakPointTests(ApiFactory factory) : SectionTestBase(factory
         Guid huda = await Factory.UserIdAsync("huda@masara.test");
         Assert.All(ItemsOf(again).Where(i => !IsNull(i, "proposal")), i => Assert.Equal(huda, Id(i.GetProperty("proposal").GetProperty("proposedBy"))));
 
-        // The log has both signings: who proposed what for the item, with which priority, and when.
+        // The log has both signings: who proposed something for the item and when, and not what.
         JsonElement[] entries = await AuditAsync(w.Ahmed, "ItemProposal");
         JsonElement[] forEye = [.. entries.Where(e => Text(e, "action") == "Create" && e.GetProperty("newValues").GetProperty("SectionItemId").GetGuid() == eye)
             .OrderBy(e => e.GetProperty("timestamp").GetDateTimeOffset())];
-        Assert.Equal([(ApiFactory.Mohamed, "AddToIep", 1), ("huda@masara.test", "Monitor", 5)],
-            forEye.Select(e => (Text(e, "userEmail")!, Text(e.GetProperty("newValues"), "Decision")!, e.GetProperty("newValues").GetProperty("Priority").GetInt32())));
+        Assert.Equal([(ApiFactory.Mohamed, w.MohamedId), ("huda@masara.test", huda)],
+            forEye.Select(e => (Text(e, "userEmail")!, e.GetProperty("newValues").GetProperty("ProposedBy").GetGuid())));
         Assert.All(forEye, e => AssertNow(e, "timestamp"));
+        Assert.All(entries.Where(e => Text(e, "action") == "Create").Select(e => e.GetProperty("newValues")),
+            v => Assert.Equal(("***", "***", "***"), (Text(v, "Decision"), Text(v, "Priority"), Text(v, "Note"))));
+        Assert.All(["AddToIep", "Monitor", "NoAction"],
+            decision => Assert.DoesNotContain(decision, string.Concat(entries.Select(e => e.GetRawText())), StringComparison.Ordinal));
         Assert.Equal(5, entries.Count(e => Text(e, "action") == "Create"));
         Assert.Equal(["huda@masara.test"], entries.Where(e => Text(e, "action") == "Update").Select(e => Text(e, "userEmail")!).Distinct());
         Assert.DoesNotContain("SECRET", string.Concat(entries.Select(e => e.GetRawText())), StringComparison.Ordinal);

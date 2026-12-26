@@ -539,6 +539,23 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     }
 
     [Fact]
+    public async Task NothingIsExpected_OfARecordThatNoLongerApplies()
+    {
+        const string noLongerApplies = "diagnosis.medical_diagnoses.already_no_longer_applies";
+        using DiagnosisWorld w = await WorldAsync();
+        JsonElement record = await ExpectedAsync(w.Huda, await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism }), InDays(7), false);
+        Assert.Equal(HttpStatusCode.OK, (await MarkAsync(w.Huda, record)).StatusCode);
+        JsonElement marked = Assert.Single(Records(await PageAsync(w.Huda, w.Student)));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, noLongerApplies, ExpectAsync(w.Huda, marked, InDays(8), false));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, noLongerApplies, ExpectAsync(w.Huda, marked, null, true));
+
+        // Also to someone who does not know yet that it was marked.
+        await AssertRefusedAsync(HttpStatusCode.Conflict, noLongerApplies, ExpectAsync(w.Huda, record, InDays(8), false));
+        Assert.Equal(marked.GetRawText(), Assert.Single(Records(await PageAsync(w.Huda, w.Student))).GetRawText());
+    }
+
+    [Fact]
     public async Task OnlyASupervisorOfTheStudent_SetsWhatIsExpected()
     {
         using DiagnosisWorld w = await WorldAsync();
@@ -648,6 +665,24 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         MoveTo(2, 10);
         await RunRemindersAsync();
         Assert.Empty(await RemindersAsync("huda", Riyadh));
+    }
+
+    [Fact]
+    public async Task NobodyIsReminded_OfAStudentWhoLeft()
+    {
+        MoveTo(1, 10);
+        using DiagnosisWorld w = await WorldAsync();
+        Guid stays = await RegisterAsync(w.Ahmed, Riyadh, "1800000002");
+        foreach (Guid student in new[] { w.Student, stays })
+        {
+            await ExpectedAsync(w.Huda, await AddAsync(w.Huda, student, new { diagnosisId = w.Catalog.Autism }), InDays(1), false);
+        }
+
+        await SendAsync(w.Ahmed, HttpMethod.Put, $"{Students}/{w.Student}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
+
+        MoveTo(2, 10);
+        await RunRemindersAsync();
+        Assert.Equal($"/diagnosis/students/{stays}", Text(Assert.Single(await RemindersAsync("huda", Riyadh)), "link"));
     }
 
     [Fact]

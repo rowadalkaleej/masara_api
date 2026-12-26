@@ -95,7 +95,7 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
 internal sealed class ReferralSubmittedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReferralSubmitted>
 {
     public Task HandleAsync(ReferralSubmitted e, CancellationToken ct) =>
-        messages.ToSupervisorsAsync(e.StudentId, K.ReferralSubmitted, $"/diagnosis/referrals/{e.ReferralId}", ct);
+        messages.ToSupervisorsAsync(e.StudentId, K.ReferralSubmitted, $"/diagnosis/referrals/{e.ReferralId}", ct, actor: e.SentBy);
 }
 
 internal sealed class ReferralAcceptedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<ReferralAccepted>
@@ -144,7 +144,7 @@ internal sealed class SectionReturnedNotification(DiagnosisMessages messages, IS
 {
     public async Task HandleAsync(SectionReturned e, CancellationToken ct) =>
         await messages.ToUserAsync(
-            e.SignedBy, e.StudentId, K.SectionReturned, $"/diagnosis/sections/{e.SectionId}", ct, await reasons.GetAsync(e.SectionId, ct) ?? string.Empty);
+            e.ToldTo, e.StudentId, K.SectionReturned, $"/diagnosis/sections/{e.SectionId}", ct, await reasons.GetAsync(e.SectionId, ct) ?? string.Empty);
 }
 
 internal sealed class EducationalDiagnosisSubmittedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<EducationalDiagnosisSubmitted>

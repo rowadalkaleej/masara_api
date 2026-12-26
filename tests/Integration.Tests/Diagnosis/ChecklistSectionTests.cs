@@ -309,27 +309,129 @@ public sealed class ChecklistSectionTests(ApiFactory factory) : SectionTestBase(
     }
 
     [Fact]
-    public async Task AnItemOfTwoChecklists_IsOnTheSectionOnce_AtItsPlaceOnTheLastOneAdded()
+    public async Task AnItemOfTwoChecklists_IsOnTheSectionOnce_AtItsPlaceOnTheLastOneAdded_AndCountsInBoth()
     {
         using SectionWorld w = await SectionWorldAsync();
+        Guid first = await CreateChecklistAsync(w, "FIRST", w.Entries.Speech,
+            Item("Points", "Words", w.Entries.SkillArea), Item("Waves", "Words", w.Entries.SkillArea), Item("Sits", "Posture", w.Entries.SkillArea));
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, first));
+        JsonElement points = ItemNamed(section, "Points");
+        section = await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(points), "Yes"), YesNo(Id(ItemNamed(section, "Waves")), "No")]));
+        Assert.Equal([(first, "Words", 50m), (first, "Posture", null)], ChecklistPercentages(section));
+
+        // A section of the same name on another checklist is another section.
+        Guid second = await CreateChecklistAsync(w, "SECOND", w.Entries.Speech,
+            Item("Claps", "Words", w.Entries.SkillArea), Item("Points", "Gestures", w.Entries.SkillArea) with { Id = points.GetProperty("skillItemId").GetGuid() });
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, second));
+
+        Assert.Equal([("Waves", first, "Words"), ("Sits", first, "Posture"), ("Claps", second, "Words"), ("Points", second, "Gestures")],
+            ItemsOf(section)[3..].Select(i => (Text(i, "nameEn"), i.GetProperty("checklistId").GetGuid(), SectionNameOf(i))));
+        Assert.Equal((Id(points), "Yes"), (Id(ItemNamed(section, "Points")), Text(ItemNamed(section, "Points"), "answer")));
+
+        // The first checklist stays as it was. In the skill area the item counts once: with two it would be two thirds.
+        Assert.Equal([(first, "Words", 50m), (first, "Posture", null), (second, "Words", null), (second, "Gestures", 100m)], ChecklistPercentages(section));
+        Assert.Equal([("TALK", 50m)], AreaPercentages(section));
+
+        // One answer counts in both.
+        section = await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(points), "No")]));
+        Assert.Equal([(first, "Words", 0m), (first, "Posture", null), (second, "Words", null), (second, "Gestures", 0m)], ChecklistPercentages(section));
+        Assert.Equal([("TALK", 0m)], AreaPercentages(section));
+        Assert.Equal(section.GetProperty("checklists").GetRawText(), (await GetAsync(w.Huda, SectionUrl(Id(section)))).GetProperty("checklists").GetRawText());
+    }
+
+    [Fact]
+    public async Task AnItemOfAChecklistThatIsTakenOff_IsOnOffer_AndComesBackToItsPlaceOnTheChecklist()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await GrantItemsEditAsync(w.Ahmed, w.MohamedId, Riyadh);
+
+        // NAME is linked to autism as well, and EYE is in the standard set and on no checklist. The checklist renames NAME in the
+        // catalog, and the section keeps the wording it was picked with.
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        Guid checklist = await CreateChecklistAsync(w, "BACK", w.Entries.Speech,
+            Item("Points", "First words", w.Entries.SkillArea), Item("Name", "First words", w.Entries.SkillArea) with { Id = w.Entries.Name },
+            Item("Claps", "Gestures", w.Entries.SkillArea));
+        await CreateChecklistAsync(w, "ELSEWHERE", w.Entries.Speech, Item("Sings", "Songs", w.Entries.SkillArea));
+        Guid sings = await Factory.ScalarAsync<Guid>("select \"Id\" from catalog.definitions where \"NameEn\" = 'Sings'");
+        string options = $"{SectionUrl(Id(section))}/item-options";
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, checklist));
+        Assert.Empty(await ListAsync(w.Mohamed, options));
+        (JsonElement points, JsonElement name) = (ItemNamed(section, "Points"), ItemNamed(section, "Entry NAME"));
+        section = await ReadAsync(TrySaveAsync(w.Mohamed, Id(section),
+            [YesNo(Id(points), "Yes"), YesNo(Id(name), "No"), YesNo(Id(ItemNamed(section, "Claps")), "Yes")]));
+        Assert.Equal([("First words", 50m), ("Gestures", 100m)], SectionPercentages(section));
+
+        foreach (Guid item in new[] { Id(points), Id(name), Id(ItemOf(section, w.Entries.Eye)) })
+        {
+            section = await ReadAsync(TryRemoveItemAsync(w.Mohamed, Id(section), item));
+        }
+
+        Assert.Equal([("Gestures", 100m)], SectionPercentages(section));
+
+        // The section keeps the version it has, whatever becomes of the checklist.
+        await SendAsync(w.Layla, HttpMethod.Post, $"{Checklists}/{checklist}/deactivate", null, HttpStatusCode.OK);
+        JsonElement[] offered = await ListAsync(w.Mohamed, options);
+        Assert.Equal(["Entry EYE", "Entry NAME", "Points"], offered.Select(o => Text(o, "nameEn")).Order(StringComparer.Ordinal));
+        JsonElement option = offered.Single(o => Text(o, "nameEn") == "Points");
+        Guid skillItem = points.GetProperty("skillItemId").GetGuid();
+        Assert.Equal((skillItem, "بند Points", "YesNo", "TALK"),
+            (option.GetProperty("skillItemId").GetGuid(), Text(option, "nameAr"), Text(option, "type"), Text(option.GetProperty("skillArea"), "code")));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "diagnosis.sections.item_not_offered", TryAddItemsAsync(w.Mohamed, Id(section), skillItem, sings));
+
+        // Added in another order than that of the checklist.
+        await ReadAsync(TryAddItemsAsync(w.Mohamed, Id(section), w.Entries.Eye));
+        section = await ReadAsync(TryAddItemsAsync(w.Mohamed, Id(section), w.Entries.Name, skillItem));
+
+        Assert.Equal([("Entry WORDS", null), ("Points", "First words"), ("Entry NAME", "First words"), ("Claps", "Gestures"), ("Entry EYE", null)],
+            ItemsOf(section).Select(i => (Text(i, "nameEn"), SectionNameOf(i))));
+        (JsonElement pointsAgain, JsonElement nameAgain) = (ItemNamed(section, "Points"), ItemNamed(section, "Entry NAME"));
+        foreach ((JsonElement before, JsonElement after) in new[] { (points, pointsAgain), (name, nameAgain) })
+        {
+            Assert.NotEqual(Id(before), Id(after));
+            Assert.Equal((checklist, true), (after.GetProperty("checklistId").GetGuid(), IsNull(after, "answer")));
+        }
+
+        Assert.Equal([("First words", null), ("Gestures", 100m)], SectionPercentages(section));
+        Assert.Empty(await ListAsync(w.Mohamed, options));
+
+        // It is a full item of the checklist again: in the percentages, and with a default proposal when it is a weak point.
+        section = await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(pointsAgain), "No"), YesNo(Id(nameAgain), "Yes")]));
+        Assert.Equal([("First words", 50m), ("Gestures", 100m)], SectionPercentages(section));
+        Assert.Equal(Id(pointsAgain), Assert.Single(section.GetProperty("defaultProposals").EnumerateArray()).GetProperty("itemId").GetGuid());
+
+        // The place of the last item is kept for it too, while another item is added.
+        Guid claps = ItemNamed(section, "Claps").GetProperty("skillItemId").GetGuid();
+        foreach (string taken in new[] { "Entry EYE", "Claps" })
+        {
+            section = await ReadAsync(TryRemoveItemAsync(w.Mohamed, Id(section), Id(ItemNamed(section, taken))));
+        }
+
+        await ReadAsync(TryAddItemsAsync(w.Mohamed, Id(section), w.Entries.Eye));
+        section = await ReadAsync(TryAddItemsAsync(w.Mohamed, Id(section), claps));
+        Assert.Equal(["Entry WORDS", "Points", "Entry NAME", "Claps", "Entry EYE"], ItemsOf(section).Select(i => Text(i, "nameEn")));
+    }
+
+    [Fact]
+    public async Task AnItemThatComesBackWithAnotherChecklist_CountsInTheFirstOneAgain()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await GrantItemsEditAsync(w.Ahmed, w.MohamedId, Riyadh);
         Guid first = await CreateChecklistAsync(w, "FIRST", w.Entries.Speech,
             Item("Points", "Words", w.Entries.SkillArea), Item("Waves", "Words", w.Entries.SkillArea));
         JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
         section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, first));
+        section = await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(ItemNamed(section, "Waves")), "No")]));
         JsonElement points = ItemNamed(section, "Points");
-        await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(points), "Yes"), YesNo(Id(ItemNamed(section, "Waves")), "No")]));
+        await ReadAsync(TryRemoveItemAsync(w.Mohamed, Id(section), Id(points)));
 
-        // A section of the same name on another checklist is another section.
         Guid second = await CreateChecklistAsync(w, "SECOND", w.Entries.Speech,
-            Item("Claps", "Words", w.Entries.SkillArea), Item("Points", "Words", w.Entries.SkillArea) with { Id = points.GetProperty("skillItemId").GetGuid() });
+            Item("Points", "Gestures", w.Entries.SkillArea) with { Id = points.GetProperty("skillItemId").GetGuid() });
         section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, second));
+        section = await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(ItemNamed(section, "Points")), "Yes")]));
 
-        Assert.Equal([("Waves", first), ("Claps", second), ("Points", second)],
-            ItemsOf(section)[3..].Select(i => (Text(i, "nameEn"), i.GetProperty("checklistId").GetGuid())));
-        Assert.Equal((Id(points), "Yes"), (Id(ItemNamed(section, "Points")), Text(ItemNamed(section, "Points"), "answer")));
-        Assert.Equal([(first, 0m), (second, 100m)], section.GetProperty("checklists").EnumerateArray().Select(c =>
-            (c.GetProperty("checklistId").GetGuid(), Percentage(Assert.Single(c.GetProperty("sections").EnumerateArray())))));
-        Assert.Equal([("TALK", 50m)], AreaPercentages(section));
+        Assert.Equal([("Waves", first), ("Points", second)], ItemsOf(section)[3..].Select(i => (Text(i, "nameEn"), i.GetProperty("checklistId").GetGuid())));
+        Assert.Equal([(first, "Words", 50m), (second, "Gestures", 100m)], ChecklistPercentages(section));
     }
 
     private static (string? Name, int Version, int Items) OptionOf(JsonElement option) =>
@@ -343,6 +445,13 @@ public sealed class ChecklistSectionTests(ApiFactory factory) : SectionTestBase(
     [
         .. Assert.Single(section.GetProperty("checklists").EnumerateArray()).GetProperty("sections").EnumerateArray()
             .Select(s => (Text(s.GetProperty("name"), "en"), Percentage(s))),
+    ];
+
+    /// <summary>Those of every checklist on the section.</summary>
+    private static (Guid, string?, decimal?)[] ChecklistPercentages(JsonElement section) =>
+    [
+        .. section.GetProperty("checklists").EnumerateArray().SelectMany(c => c.GetProperty("sections").EnumerateArray()
+            .Select(s => (c.GetProperty("checklistId").GetGuid(), Text(s.GetProperty("name"), "en"), Percentage(s)))),
     ];
 
     private static (string?, decimal?)[] AreaPercentages(JsonElement section) =>

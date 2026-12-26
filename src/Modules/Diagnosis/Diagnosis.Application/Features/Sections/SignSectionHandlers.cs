@@ -101,8 +101,8 @@ internal sealed class ReturnSectionValidator : AbstractValidator<ReturnSectionCo
     public ReturnSectionValidator() => RuleFor(c => c.Reason).MaximumLength(DiagnosisSection.ReasonMaxLength);
 }
 
-/// <summary>Opens a signed section again. The one who signed it is told with the reason, unless they may no longer fill it:
-/// the reason is about the student.</summary>
+/// <summary>Opens a signed section again. The one who signed it and its assignee are told with the reason, unless they may no
+/// longer fill it: the reason is about the student.</summary>
 internal sealed class ReturnSectionHandler(
     DiagnosisDbContext db, SectionReads sections, DiagnosisAccess access, ISpecialEducationSupervision supervision, TimeProvider clock)
     : ICommandHandler<ReturnSectionCommand, SectionDetails>
@@ -125,9 +125,12 @@ internal sealed class ReturnSectionHandler(
         Guid signedBy = section.SignedBy!.Value;
         section.Return(command.Reason, access.UserId, now);
         diagnosis.FollowSections(allSigned: false, now);
-        if (signedBy != access.UserId && await StillFillsAsync(signedBy, section, diagnosis.StudentId, ct))
+        foreach (Guid told in new[] { signedBy, section.AssigneeId ?? signedBy }.Distinct().Where(u => u != access.UserId))
         {
-            db.Outbox().Enqueue(new SectionReturned(Guid.CreateVersion7(), now, section.Id, diagnosis.StudentId, signedBy));
+            if (await StillFillsAsync(told, section, diagnosis.StudentId, ct))
+            {
+                db.Outbox().Enqueue(new SectionReturned(Guid.CreateVersion7(), now, section.Id, diagnosis.StudentId, told));
+            }
         }
 
         await db.SaveChangesAsync(ct);

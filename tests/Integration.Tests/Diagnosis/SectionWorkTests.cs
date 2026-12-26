@@ -51,6 +51,26 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
     }
 
     [Fact]
+    public async Task TheForm_IsNotSaved_WithoutTheVersionItWasReadIn()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        object form = new { observations = "نص", isNoteInternal = false, tools = Array.Empty<object>(), answers = Array.Empty<object>() };
+        Task<HttpResponseMessage> SaveAsync(HttpClient by, uint? version) => SendVersionedAsync(by, HttpMethod.Put, SectionUrl(Id(section)), form, version);
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, SaveAsync(w.Mohamed, null));
+        Assert.True(IsNull(await GetAsync(w.Mohamed, SectionUrl(Id(section))), "observations"));
+
+        // Whoever may not save it is told that first.
+        await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, SaveAsync(w.Omar, null));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, NotYours, SaveAsync(w.Ahmed, null));
+
+        Assert.Equal("نص", Text(await ReadAsync(SaveAsync(w.Mohamed, Version(section))), "observations"));
+        await ReadAsync(TrySignAsync(w.Mohamed, Id(section)));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, IsSigned, SaveAsync(w.Mohamed, null));
+    }
+
+    [Fact]
     public async Task AnAnswerThatDoesNotFitItsItem_IsRefused_AndNothingIsSaved()
     {
         using SectionWorld w = await SectionWorldAsync();
@@ -202,7 +222,7 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
 
         Assert.NotEqual(Version(section), Version(removed));
         Assert.DoesNotContain(ItemsOf(removed), i => i.GetProperty("skillItemId").GetGuid() == w.Entries.Eye);
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, "diagnosis.sections.item_not_on_section", TryRemoveItemAsync(w.Mohamed, Id(section), eye));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.sections.item_not_on_section", TryRemoveItemAsync(w.Mohamed, Id(section), eye));
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "diagnosis.sections.item_not_on_section", TrySaveAsync(w.Mohamed, Id(section), [Answer(eye, rating: 6)]));
         JsonElement option = Assert.Single(await ListAsync(w.Mohamed, options));
         Assert.Equal((w.Entries.Eye, "Rating", "TALK"),
@@ -319,7 +339,9 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
 
         foreach (HttpClient reader in new[] { w.Huda, w.Layla, w.Ahmed, manager, teacher })
         {
-            Assert.True(Is(await GetAsync(reader, SectionUrl(section)), "canOpenOutsideReport"));
+            JsonElement read = await GetAsync(reader, SectionUrl(section));
+            Assert.True(Is(read, "canOpenOutsideReport"));
+            Assert.Equal((Centre, "centre.pdf", (long?)Pdf.Length), ReportOf(read));
             HttpResponseMessage opened = await OpenOutsideReportAsync(reader, section);
             Assert.Equal((HttpStatusCode.OK, "application/pdf"), (opened.StatusCode, opened.Content.Headers.ContentType!.MediaType));
             Assert.True(opened.Headers.CacheControl is { Private: true, NoCache: true });
@@ -329,16 +351,87 @@ public sealed class SectionWorkTests(ApiFactory factory) : SectionTestBase(facto
         Assert.Equal(5, await Factory.ScalarAsync<long>("select count(*) from diagnosis.outside_report_openings"));
         Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from diagnosis.outside_report_openings where \"OpenedBy\" = @id", ("id", teacherId)));
 
-        // Someone who reads the section without the medical files, and someone who reads nothing of the student.
-        Assert.False(Is(await GetAsync(coordinator, SectionUrl(section)), "canOpenOutsideReport"));
+        // Someone who reads the section without the medical files, and someone who reads nothing of the student. The first sees
+        // that there is a report and of which centre, and nothing of its file.
         await ReadAsync(TryAssignAsync(w.Huda, section, null));
-        Assert.False(Is(await GetAsync(teacher, SectionUrl(section)), "canOpenOutsideReport"));
+        foreach (HttpClient reader in new[] { coordinator, teacher })
+        {
+            JsonElement read = await GetAsync(reader, SectionUrl(section));
+            Assert.False(Is(read, "canOpenOutsideReport"));
+            Assert.Equal((Centre, null, null), ReportOf(read));
+        }
+
         foreach (HttpClient other in new[] { coordinator, teacher, w.Omar, w.Mohamed })
         {
             await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, OpenOutsideReportAsync(other, section));
         }
 
         Assert.Equal(5, await Factory.ScalarAsync<long>("select count(*) from diagnosis.outside_report_openings"));
+    }
+
+    [Fact]
+    public async Task WhoOpenedTheOutsideReports_IsForTheSupervisors_AlsoOfTheOnesThatWereReplaced()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient manager = await StaffAsync(w.Ahmed, "sara", BranchManager, Riyadh);
+        using HttpClient coordinator = await StaffAsync(w.Ahmed, "nora", AcademicCoordinator, Riyadh);
+        Guid section = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId));
+        Guid other = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Psychology, w.MohamedId));
+        Assert.Empty(await ListAsync(w.Huda, OpeningsOf(section)));
+
+        foreach (Guid of in new[] { section, other })
+        {
+            await ReadAsync(TryOutsideReportAsync(w.Huda, of, Centre, Pdf));
+        }
+
+        Assert.Empty(await ListAsync(w.Huda, OpeningsOf(section)));
+        await OpenOutsideReportAsync(w.Huda, section);
+        await OpenOutsideReportAsync(w.Mohamed, section);
+        await OpenOutsideReportAsync(manager, other);
+        await ReadAsync(TryOutsideReportAsync(w.Huda, section, Centre, Pdf, "second.pdf"));
+        await OpenOutsideReportAsync(w.Layla, section);
+
+        foreach (HttpClient supervisor in new[] { w.Huda, w.Layla })
+        {
+            JsonElement[] openings = await ListAsync(supervisor, OpeningsOf(section));
+            Assert.Equal([await Factory.UserIdAsync("layla@masara.test"), w.MohamedId, await HudaIdAsync()], openings.Select(o => Id(o.GetProperty("openedBy"))));
+            Assert.All(openings, o => Assert.Equal(["openedAt", "openedBy"], o.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
+            Assert.All(openings, o => AssertNow(o, "openedAt"));
+        }
+
+        // Also for those who may open the report there is no such log.
+        foreach (HttpClient reader in new[] { manager, w.Ahmed, w.Mohamed, coordinator, w.Omar })
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, reader.GetAsync(TestApi.Url(OpeningsOf(section))));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, w.Huda.GetAsync(TestApi.Url(OpeningsOf(Guid.CreateVersion7()))));
+    }
+
+    [Fact]
+    public async Task ASectionCompletedFromAnOutsideReport_HoldsAToolResult()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid section = Id(await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech));
+        await ReadAsync(TryOutsideReportAsync(w.Huda, section, Centre, Pdf));
+
+        await ReadAsync(TrySaveAsync(w.Huda, section, tools: [Tool(w.Entries.Articulation, "2026-10-01", ("Total", "12"))]));
+        await ReadAsync(TrySignAsync(w.Huda, section));
+
+        JsonElement signed = await GetAsync(w.Huda, SectionUrl(section));
+        Assert.Equal(("Signed", Centre), (Text(signed, "state"), Text(signed.GetProperty("outsideReport"), "centreName")));
+        JsonElement result = Assert.Single(signed.GetProperty("tools").EnumerateArray());
+        JsonElement score = Assert.Single(result.GetProperty("scores").EnumerateArray());
+        Assert.Equal(("ARTIC", "2026-10-01", "Total", "12"),
+            (Text(result.GetProperty("tool"), "code"), Text(result, "appliedOn"), Text(score, "name"), Text(score, "value")));
+    }
+
+    private static string OpeningsOf(Guid section) => $"{SectionUrl(section)}/outside-report/openings";
+
+    private static (string? Centre, string? FileName, long? SizeBytes) ReportOf(JsonElement section)
+    {
+        JsonElement report = section.GetProperty("outsideReport");
+        return (Text(report, "centreName"), Text(report, "fileName"), IsNull(report, "sizeBytes") ? null : report.GetProperty("sizeBytes").GetInt64());
     }
 
     private static Task<HttpResponseMessage> OpenOutsideReportAsync(HttpClient client, Guid section) =>

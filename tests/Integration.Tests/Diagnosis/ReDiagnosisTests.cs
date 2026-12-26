@@ -156,6 +156,32 @@ public sealed class ReDiagnosisTests(ApiFactory factory) : ReDiagnosisTestBase(f
     }
 
     [Fact]
+    public async Task AnItemOfTwoChecklists_StaysOnTheOneThatKeepsItsVersion_WhenOnlyTheOtherIsRenewed()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid kept = await CreateChecklistAsync(w, "KEEP", w.Entries.Speech, Item("Points", "Words", w.Entries.SkillArea), Item("Waves", "Words", w.Entries.SkillArea));
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, kept));
+        Guid points = ItemNamed(section, "Points").GetProperty("skillItemId").GetGuid();
+        Guid renewed = await CreateChecklistAsync(w, "RENEW", w.Entries.Speech,
+            Item("Claps", "Gestures", w.Entries.SkillArea), Item("Points", "Gestures", w.Entries.SkillArea) with { Id = points });
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, renewed));
+        await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(ItemNamed(section, "Points")), "Yes")]));
+        await ReadAsync(TrySignAsync(w.Mohamed, Id(section)));
+        await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [])));
+        await DrainOutboxAsync();
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{renewed}",
+            Checklist("RENEW", w.Entries.Speech, [Item("Nods", "Gestures", w.Entries.SkillArea)], "Second edition"), HttpStatusCode.OK);
+
+        section = await SectionOfAsync(w.Huda, await StartAgainAsync(w.Huda, w.Student, renewed), w.Entries.Speech);
+
+        Assert.Equal([(kept, 1), (renewed, 2)], VersionsOf(section));
+        Assert.Equal([("Points", kept), ("Waves", kept), ("Nods", renewed)],
+            ItemsOf(section)[3..].Select(i => (Text(i, "nameEn")!, i.GetProperty("checklistId").GetGuid())));
+        Assert.Equal("Yes", EarlierOf(ItemNamed(section, "Points")).Answer);
+    }
+
+    [Fact]
     public async Task TheStudentsAge_IsTheOneOnTheDayTheReDiagnosisStarted()
     {
         using SectionWorld w = await SectionWorldAsync();

@@ -121,6 +121,13 @@ internal sealed class RemoveCareTeamMemberHandler(
             return DiagnosisErrors.CareTeamNotAllowed;
         }
 
+        // Before the member, as when a section is given to someone. So nobody changes a section with a right that ends here, and
+        // who has which section is still true when this is saved.
+        if (await db.OpenEducationalDiagnoses.Where(d => d.StudentId == command.StudentId).Select(d => (Guid?)d.Id).SingleOrDefaultAsync(ct) is { } open)
+        {
+            await db.LockDiagnosisAsync(open, ct);
+        }
+
         await writes.LockAsync(command.StudentId, command.UserId, ct);
         if (await db.CareTeamMembers.SingleOrDefaultAsync(m => m.StudentId == command.StudentId && m.UserId == command.UserId && m.RemovedAt == null, ct)
             is not { } member)

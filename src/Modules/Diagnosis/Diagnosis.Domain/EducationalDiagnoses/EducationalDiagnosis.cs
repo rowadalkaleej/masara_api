@@ -52,8 +52,7 @@ internal sealed record DiagnosisFindings(
 /// <summary>
 /// The school team's assessment of a student (glossary: Educational diagnosis, التشخيص التربوي). It starts from an accepted
 /// referral, or as a re-diagnosis from the last approved one, and holds the guardian choice; the consent is a record of its
-/// own, which no step checks, and so is each section. The audit log tells who approved it and the result, without the
-/// recommendations.
+/// own, which no step checks, and so is each section. The audit log tells who approved it and when, without the result.
 /// </summary>
 internal sealed class EducationalDiagnosis : IAuditable
 {
@@ -101,18 +100,27 @@ internal sealed class EducationalDiagnosis : IAuditable
     public string? CancelReason { get; private set; }
 
     // The result. All of it is null until the diagnosis is approved; then the category, the outcome and the last three are there.
+    [AuditIgnore]
     public Guid? CategoryId { get; private set; }
+
+    [AuditIgnore]
     public string? CategoryCode { get; private set; }
+
+    [AuditIgnore]
     public string? CategoryNameAr { get; private set; }
+
+    [AuditIgnore]
     public string? CategoryNameEn { get; private set; }
 
-    /// <summary>The name of a <see cref="DiagnosisDegree"/>. A text, because the audit log shows an enum as a number.</summary>
+    /// <summary>The name of a <see cref="DiagnosisDegree"/>.</summary>
+    [AuditIgnore]
     public string? Degree { get; private set; }
 
     [AuditIgnore]
     public string? Recommendations { get; private set; }
 
     /// <summary>The name of an <see cref="EligibilityOutcome"/>.</summary>
+    [AuditIgnore]
     public string? Outcome { get; private set; }
 
     /// <summary>Only with Under observation: when the Supervisors are reminded to decide.</summary>

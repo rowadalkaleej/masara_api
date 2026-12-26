@@ -54,7 +54,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         // What a version was at the time, for the history. Its items are counted.
         "catalog.checklist_versions.Content",
         // The checklist of an item is on its section too, where it is counted.
-        "diagnosis.section_items.ChecklistId",
+        "diagnosis.section_item_places.ChecklistId",
         // No entries of the catalog.
         "diagnosis.section_tool_results.Scores",
         "configuration.setting_changes.NewValue", "configuration.setting_changes.OldValue", "configuration.setting_values.Value",

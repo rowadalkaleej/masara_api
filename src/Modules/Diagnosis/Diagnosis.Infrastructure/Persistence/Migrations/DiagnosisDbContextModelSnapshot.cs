@@ -16,7 +16,7 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226001641_ReDiagnosis";
+    public override string LastMigrationId => "20261226014646_ItemPlaces";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -345,7 +345,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<DateOnly?>("ReviewDate")
-                    .HasColumnType("date");
+                    .HasColumnType("date")
+                    .HasAnnotation("Masara:NotAudited", true);
 
                 b.Property<DateTimeOffset>("StartedAt")
                     .HasColumnType("timestamp with time zone");
@@ -1097,6 +1098,32 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("section_checklists", "diagnosis");
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Sections.SectionItemPlace", b =>
+            {
+                b.Property<Guid>("SectionItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ChecklistId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer");
+
+                b.Property<string>("SectionAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("SectionEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("SectionItemId", "ChecklistId");
+
+                b.ToTable("section_item_places", "diagnosis");
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
             {
                 b.Property<Guid>("Id")
@@ -1113,17 +1140,6 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("AgeToMonths")
                     .HasColumnType("integer");
-
-                b.Property<Guid?>("ChecklistId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ChecklistSectionAr")
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("ChecklistSectionEn")
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
 
                 b.Property<string>("Direction")
                     .HasMaxLength(20)
@@ -1409,6 +1425,15 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Diagnosis.Domain.Sections.SectionItemPlace", b =>
+            {
+                b.HasOne("Diagnosis.Domain.Sections.SectionSkillItem", null)
+                    .WithMany("Places")
+                    .HasForeignKey("SectionItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
             {
                 b.HasOne("Diagnosis.Domain.Sections.DiagnosisSection", null)
@@ -1439,6 +1464,8 @@ partial class DiagnosisDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Diagnosis.Domain.Sections.SectionSkillItem", b =>
             {
                 b.Navigation("Decision");
+
+                b.Navigation("Places");
 
                 b.Navigation("Proposals");
             });

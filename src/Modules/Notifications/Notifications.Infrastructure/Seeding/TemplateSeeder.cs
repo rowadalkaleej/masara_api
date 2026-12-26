@@ -87,7 +87,7 @@ internal static class TemplateSeeder
             "أُسند إليكم قسم من التشخيص التربوي للطالب {student}.", "You were given a section of the educational diagnosis of {student}.") { InAppOnly = true },
         new(NotificationTemplateKeys.SectionReturned, "إعادة قسم التشخيص", "Diagnosis section returned",
             "أُعيد إليكم قسم من التشخيص التربوي للطالب {student}. السبب: {reason}",
-            "A section you signed in the educational diagnosis of {student} was returned to you. Reason: {reason}") { InAppOnly = true },
+            "A section of the educational diagnosis of {student} was returned to you. Reason: {reason}") { InAppOnly = true },
         new(NotificationTemplateKeys.EducationalDiagnosisSubmitted, "اكتمال أقسام التشخيص", "Diagnosis sections complete",
             "وُقّعت جميع أقسام التشخيص التربوي للطالب {student}.", "Every section of the educational diagnosis of {student} is signed.") { InAppOnly = true },
         new(NotificationTemplateKeys.SectionsToReassign, "أقسام بانتظار الإسناد", "Sections to give to someone else",

@@ -56,6 +56,21 @@ public sealed class ReferralTests(ApiFactory factory) : AcceptanceBase(factory)
     }
 
     [Fact]
+    public async Task ASupervisorWhoSendsAReferral_IsNotToldOfIt_AndTheOthersOfTheBranchAre()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, Riyadh, "1800000001");
+        using HttpClient huda = await UserAsync(ahmed, "huda", Supervisor, Riyadh);
+        using HttpClient reem = await UserAsync(ahmed, "reem", Supervisor, Riyadh);
+
+        JsonElement sent = await SendReferralAsync(huda, student);
+
+        await DrainOutboxAsync();
+        Assert.Equal($"/diagnosis/referrals/{Id(sent)}", Text(Assert.Single(await NotificationsAsync(reem, "diagnosis.referral_submitted")), "link"));
+        Assert.Empty(await NotificationsAsync(huda, "diagnosis.referral_submitted"));
+    }
+
+    [Fact]
     public async Task ATeacher_SendsAReferralForAnEnrolledStudent()
     {
         using HttpClient ahmed = await AhmedAsync();

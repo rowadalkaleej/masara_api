@@ -106,12 +106,13 @@ internal sealed class DiagnosisSection : IAuditable
     }
 
     /// <summary>The same section for a later diagnosis, with its items and checklists and nothing filled in. A checklist among
-    /// <paramref name="newVersions"/> comes with the items of that version, and without those that only its old one has.</summary>
+    /// <paramref name="newVersions"/> comes with the items of that version, and without those that only its old one has.
+    /// An item that is also on a checklist that keeps its version stays.</summary>
     public DiagnosisSection CopyTo(
         Guid educationalDiagnosisId, IReadOnlyDictionary<Guid, PickedChecklist> newVersions, Guid by, DateTimeOffset now)
     {
         DiagnosisSection copy = Pick(educationalDiagnosisId, new PickedEntry(DisciplineId, DisciplineCode, DisciplineNameAr, DisciplineNameEn), [], by, now);
-        copy.items.AddRange(CurrentItems.Where(i => i.ChecklistId is not { } on || !newVersions.ContainsKey(on)).Select(i => i.CopyTo(copy.Id, by, now)));
+        copy.items.AddRange(CurrentItems.Where(i => i.Places.Count == 0 || i.Places.Any(p => IsKept(p.ChecklistId))).Select(i => i.CopyTo(copy.Id, IsKept, by, now)));
 
         // A moment apart, because checklists are shown in the order they were added.
         foreach (SectionChecklist checklist in checklists.OrderBy(c => c.AddedAt).ThenBy(c => c.Id))
@@ -128,6 +129,8 @@ internal sealed class DiagnosisSection : IAuditable
         }
 
         return copy;
+
+        bool IsKept(Guid checklistId) => !newVersions.ContainsKey(checklistId);
     }
 
     /// <summary>To a member of the care team, or null to keep it for the Supervisors.</summary>
@@ -168,29 +171,42 @@ internal sealed class DiagnosisSection : IAuditable
         left.ForEach(t => t.Remove(by, now));
     }
 
+    /// <summary>The items of its checklists that were taken off it, each as it was last. They can come back whatever the
+    /// catalog offers now. Needs the removed items loaded.</summary>
+    public IReadOnlyList<SectionSkillItem> OffChecklists()
+    {
+        var there = CurrentItems.Select(i => i.SkillItemId).ToHashSet();
+        return
+        [
+            .. items.Where(i => i.RemovedAt is not null && i.Places.Count > 0 && !there.Contains(i.SkillItemId))
+                .GroupBy(i => i.SkillItemId).Select(g => g.MaxBy(i => i.RemovedAt)!).OrderBy(i => i.Position),
+        ];
+    }
+
     /// <summary>Puts the items after the ones that are there. An item that was removed before comes as a new one, without its
-    /// old answer.</summary>
+    /// old answer, and one of a checklist goes back to its place there. Needs the removed items loaded.</summary>
     public void Put(IEnumerable<PickedSkillItem> skillItems, Guid by, DateTimeOffset now)
     {
+        var removed = OffChecklists().ToDictionary(i => i.SkillItemId);
         int position = NextPosition;
-        items.AddRange(skillItems.Select(i => SectionSkillItem.Put(Id, position++, i, by, now)));
+        foreach (PickedSkillItem picked in skillItems)
+        {
+            Add(picked, position++, removed, by, now);
+        }
     }
 
     /// <summary>Puts the items of the checklist after the ones that are there, in its order. One that is there already stays
-    /// the same item with its answer, and moves to its place on the checklist.</summary>
+    /// the same item with its answer, and moves to its place on the checklist. It keeps its place on the checklists before,
+    /// and one that was removed gets it back. Needs the removed items loaded.</summary>
     public void Put(PickedChecklist checklist, Guid by, DateTimeOffset now)
     {
         checklists.Add(SectionChecklist.Put(Id, checklist, by, now));
         var there = CurrentItems.ToDictionary(i => i.SkillItemId);
+        var removed = OffChecklists().ToDictionary(i => i.SkillItemId);
         int position = NextPosition;
         foreach (PickedChecklistItem picked in checklist.Items)
         {
-            if (!there.TryGetValue(picked.Item.Id, out SectionSkillItem? item))
-            {
-                item = SectionSkillItem.Put(Id, position, picked.Item, by, now);
-                items.Add(item);
-            }
-
+            SectionSkillItem item = there.TryGetValue(picked.Item.Id, out SectionSkillItem? known) ? known : Add(picked.Item, position, removed, by, now);
             item.PlaceOn(checklist.Id, picked.SectionAr, picked.SectionEn, position++);
         }
     }
@@ -261,5 +277,18 @@ internal sealed class DiagnosisSection : IAuditable
         ReturnedAt = now;
     }
 
-    private int NextPosition => CurrentItems.LastOrDefault()?.Position + 1 ?? 0;
+    private SectionSkillItem Add(PickedSkillItem picked, int position, Dictionary<Guid, SectionSkillItem> removed, Guid by, DateTimeOffset now)
+    {
+        var item = SectionSkillItem.Put(Id, position, picked, by, now);
+        items.Add(item);
+        if (removed.TryGetValue(picked.Id, out SectionSkillItem? before))
+        {
+            item.PlaceAs(before);
+        }
+
+        return item;
+    }
+
+    /// <summary>After the removed ones too: an item of a checklist can come back to its place.</summary>
+    private int NextPosition => items.Count == 0 ? 0 : items.Max(i => i.Position) + 1;
 }

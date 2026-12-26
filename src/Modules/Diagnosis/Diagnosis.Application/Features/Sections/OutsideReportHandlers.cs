@@ -1,5 +1,7 @@
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
+using Diagnosis.Contracts;
+using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
 using Diagnosis.Domain.Sections;
@@ -96,5 +98,27 @@ internal sealed class OpenOutsideReportHandler(DiagnosisDbContext db, SectionRea
         return await files.OpenReadAsync(report.StorageKey, ct) is { } stored
             ? new OutsideReportContent(stored.Content, report.ContentType, report.FileName)
             : DiagnosisErrors.SectionNotFound;
+    }
+}
+
+/// <summary>Who opened the reports of a section, also those that were replaced, for the student's Supervisors. For anyone else,
+/// also who may open the report, there is no such log.</summary>
+internal sealed class ListOutsideReportOpeningsHandler(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+    : IQueryHandler<ListOutsideReportOpeningsQuery, IReadOnlyList<MedicalFileOpeningItem>>
+{
+    public async Task<Result<IReadOnlyList<MedicalFileOpeningItem>>> HandleAsync(ListOutsideReportOpeningsQuery query, CancellationToken ct = default)
+    {
+        Guid? student = await db.Sections.Where(s => s.Id == query.SectionId)
+            .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id, (_, d) => (Guid?)d.StudentId).SingleOrDefaultAsync(ct);
+        if (student is not { } studentId || !await access.SupervisesAsync(studentId, ct))
+        {
+            return DiagnosisErrors.SectionNotFound;
+        }
+
+        List<OutsideReportOpening> openings = await db.OutsideReportOpenings.AsNoTracking()
+            .Where(o => db.OutsideReports.Any(r => r.Id == o.OutsideReportId && r.SectionId == query.SectionId))
+            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id).ToListAsync(ct);
+        IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(openings.Select(o => (Guid?)o.OpenedBy), ct);
+        return openings.ConvertAll(o => new MedicalFileOpeningItem(actors[o.OpenedBy], o.OpenedAt));
     }
 }

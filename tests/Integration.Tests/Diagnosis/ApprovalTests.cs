@@ -410,7 +410,7 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
     }
 
     [Fact]
-    public async Task TheLog_TellsWhoApproved_WhatWasDecidedAndTheResult_WithoutNotesAndRecommendations()
+    public async Task TheLog_TellsWhoApprovedAndWhen_WithoutWhatWasDecidedAndTheResult()
     {
         using SectionWorld w = await SectionWorldAsync();
         Submitted s = await SubmitAsync(w);
@@ -424,14 +424,24 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
         Assert.Equal("layla@masara.test", Text(approval, "userEmail"));
         AssertNow(approval, "timestamp");
         JsonElement values = approval.GetProperty("newValues");
-        Assert.Equal(("DEV", "Severe", "UnderObservation", InDays(30)),
-            (Text(values, "CategoryCode"), Text(values, "Degree"), Text(values, "Outcome"), Text(values, "ReviewDate")));
+        Guid layla = await Factory.UserIdAsync("layla@masara.test");
+        Assert.Equal(layla, values.GetProperty("ApprovedBy").GetGuid());
+        AssertNow(values, "ApprovedAt");
+        Assert.All(["CategoryId", "CategoryCode", "CategoryNameAr", "CategoryNameEn", "Degree", "Outcome", "Recommendations"],
+            p => Assert.Equal("***", Text(values, p)));
+
+        // Only one outcome has a review date, so that there is one would tell it.
+        Assert.DoesNotContain("ReviewDate", approval.GetRawText(), StringComparison.Ordinal);
 
         JsonElement[] decisions = await AuditAsync(w.Ahmed, "ItemDecision");
         Assert.All(decisions, e => Assert.Equal(("Create", "layla@masara.test"), (Text(e, "action"), Text(e, "userEmail"))));
-        Assert.Equal(new[] { (s.Name, "AddToIep"), (s.Eye, "Monitor"), (s.Words, "NoAction") }.Order(),
-            decisions.Select(e => e.GetProperty("newValues")).Select(v => (v.GetProperty("SectionItemId").GetGuid(), Text(v, "Decision")!)).Order());
-        Assert.DoesNotContain("SECRET", string.Concat(entries.Concat(decisions).Select(e => e.GetRawText())), StringComparison.Ordinal);
+        Assert.All(decisions, e => AssertNow(e, "timestamp"));
+        Assert.Equal(new[] { s.Name, s.Eye, s.Words }.Order(), decisions.Select(e => e.GetProperty("newValues").GetProperty("SectionItemId").GetGuid()).Order());
+        Assert.All(decisions.Select(e => e.GetProperty("newValues")), v => Assert.Equal((layla, "***", "***", "***"),
+            (v.GetProperty("ConfirmedBy").GetGuid(), Text(v, "Decision"), Text(v, "Priority"), Text(v, "Note"))));
+        string everything = string.Concat(entries.Concat(decisions).Select(e => e.GetRawText()));
+        Assert.All(["SECRET", w.World.Catalog.Developmental.ToString(), "DEV", "Developmental", "Severe", "UnderObservation", InDays(30), "AddToIep", "Monitor", "NoAction"],
+            told => Assert.DoesNotContain(told, everything, StringComparison.Ordinal));
     }
 
     private const string NotAllowed = "diagnosis.educational_diagnoses.decision_not_allowed";

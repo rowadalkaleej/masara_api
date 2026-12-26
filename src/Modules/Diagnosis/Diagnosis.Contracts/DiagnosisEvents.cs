@@ -6,7 +6,7 @@ namespace Diagnosis.Contracts;
 // report, the reason and every other text stay in this module.
 
 /// <summary>A referral was sent and waits for a Supervisor.</summary>
-public sealed record ReferralSubmitted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReferralId, Guid StudentId) : IIntegrationEvent;
+public sealed record ReferralSubmitted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReferralId, Guid StudentId, Guid SentBy) : IIntegrationEvent;
 
 public sealed record ReferralAccepted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReferralId, Guid StudentId, Guid SentBy) : IIntegrationEvent;
 
@@ -33,9 +33,9 @@ public sealed record GuardianToldOfEducationalDiagnosis(
 /// <summary>A diagnosis section was given to someone other than the one who gave it.</summary>
 public sealed record SectionAssigned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid AssigneeId) : IIntegrationEvent;
 
-/// <summary>A signed section was sent back to the one who signed it, who may still fill it. The reason is asked of
-/// <see cref="Sections.ISectionReturnReasons"/>.</summary>
-public sealed record SectionReturned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid SignedBy) : IIntegrationEvent;
+/// <summary>A signed section was sent back. Raised once for each one to tell, who may still fill it: the one who signed it and
+/// its assignee, never the one who sent it back. The reason is asked of <see cref="Sections.ISectionReturnReasons"/>.</summary>
+public sealed record SectionReturned(Guid EventId, DateTimeOffset OccurredAtUtc, Guid SectionId, Guid StudentId, Guid ToldTo) : IIntegrationEvent;
 
 /// <summary>Every section is signed. <see cref="By"/> signed the last one.</summary>
 public sealed record EducationalDiagnosisSubmitted(

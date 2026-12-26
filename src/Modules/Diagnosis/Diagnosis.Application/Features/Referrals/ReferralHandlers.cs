@@ -32,7 +32,7 @@ internal sealed class SendReferralHandler(DiagnosisDbContext db, DiagnosisAccess
         DateTimeOffset now = clock.GetUtcNow();
         var referral = Referral.Send(student.Id, command.Report!, access.UserId, now);
         db.Referrals.Add(referral);
-        db.Outbox().Enqueue(new ReferralSubmitted(Guid.CreateVersion7(), now, referral.Id, student.Id));
+        db.Outbox().Enqueue(new ReferralSubmitted(Guid.CreateVersion7(), now, referral.Id, student.Id, access.UserId));
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(referral, ct);
     }

@@ -1,3 +1,4 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
 using Diagnosis.Application.Features.MedicalDiagnoses;
@@ -77,8 +78,8 @@ internal sealed class SaveSectionValidator : AbstractValidator<SaveSectionComman
     }
 }
 
-/// <summary>Saves the form. A tool is checked against the offer when it comes onto the section; one that is there already
-/// stays, whatever the catalog offers since.</summary>
+/// <summary>Saves the form, only over the version it was read in, because it replaces every text. A tool is checked against the
+/// offer when it comes onto the section; one that is there already stays, whatever the catalog offers since.</summary>
 internal sealed class SaveSectionHandler(
     DiagnosisDbContext db, SectionReads sections, OfferReads offer, DiagnosisAccess access, TodayReads today, TimeProvider clock)
     : ICommandHandler<SaveSectionCommand, SectionDetails>
@@ -89,6 +90,11 @@ internal sealed class SaveSectionHandler(
         if (found.IsFailure)
         {
             return found.Error;
+        }
+
+        if (command.ExpectedVersion is null)
+        {
+            return ConcurrencyErrors.Conflict;
         }
 
         (DiagnosisSection section, Guid studentId) = (found.Value!.Section, found.Value.Diagnosis.StudentId);

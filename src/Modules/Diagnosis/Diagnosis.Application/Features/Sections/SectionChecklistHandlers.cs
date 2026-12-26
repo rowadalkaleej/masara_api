@@ -114,7 +114,7 @@ internal sealed class AddSectionChecklistHandler(
 {
     public async Task<Result<SectionDetails>> HandleAsync(AddSectionChecklistCommand command, CancellationToken ct = default)
     {
-        Result<FoundSection> found = await sections.FindToChangeAsync(command.Id, SectionRight.Fill, command.ExpectedVersion, ct);
+        Result<FoundSection> found = await sections.FindToChangeAsync(command.Id, SectionRight.Fill, command.ExpectedVersion, ct, withRemovedItems: true);
         if (found.IsFailure)
         {
             return found.Error;

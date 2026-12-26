@@ -61,14 +61,9 @@ internal sealed class EducationalDiagnosisReads(
 
     private async Task<Result<EducationalDiagnosis>> FindLockedAsync(Guid id, Error supervisorOnly, CancellationToken ct)
     {
-        Result<EducationalDiagnosis> found = await FindAsSupervisorAsync(id, supervisorOnly, ct);
-        if (found.IsSuccess)
-        {
-            await db.LockDiagnosisAsync(id, ct);
-            await db.Entry(found.Value!).ReloadAsync(ct);
-        }
-
-        return found;
+        // The lock first: a right that is lost before it is held does not count any more.
+        await db.LockDiagnosisAsync(id, ct);
+        return await FindAsSupervisorAsync(id, supervisorOnly, ct);
     }
 
     /// <summary>As shown to a Supervisor after a change.</summary>

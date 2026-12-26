@@ -158,9 +158,9 @@ public sealed class SectionResultsTests
     public void APercentage_LeavesOutItemsAboveTheStudentsAge(int? ageFrom, int percentage)
     {
         ChecklistPlace place = new(Checklist, "Dressing", SelfCare);
-        SkillItem no = new(Guid.NewGuid(), No, ageFrom, ageFrom + 11, place);
+        SkillItem no = new(Guid.NewGuid(), No, ageFrom, ageFrom + 11, [place]);
 
-        var results = SectionResults.Calculate([new(Guid.NewGuid(), Yes, Checklist: place), no], Line, 48);
+        var results = SectionResults.Calculate([new(Guid.NewGuid(), Yes, Checklists: [place]), no], Line, 48);
 
         Assert.Equal([new(Checklist, "Dressing", percentage)], results.ChecklistSections);
         Assert.Equal([new(SelfCare, percentage)], results.SkillAreas);
@@ -172,7 +172,7 @@ public sealed class SectionResultsTests
         AssertPercentage(null, NotAssessed, new SkillItemAnswer.Rating(null));
 
         ChecklistPlace place = new(Checklist, "Dressing", SelfCare);
-        var aboveAge = SectionResults.Calculate([new(Guid.NewGuid(), Yes, 49, 60, place)], Line, 48);
+        var aboveAge = SectionResults.Calculate([new(Guid.NewGuid(), Yes, 49, 60, [place])], Line, 48);
         Assert.Equal([new(Checklist, "Dressing", null)], aboveAge.ChecklistSections);
         Assert.Equal([new(SelfCare, null)], aboveAge.SkillAreas);
     }
@@ -198,12 +198,27 @@ public sealed class SectionResultsTests
     public void TwoChecklists_KeepTheirSectionsApart_AndShareASkillArea()
     {
         var other = Guid.Parse("00000000-0000-0000-0000-0000000000c2");
-        SkillItem second = new(Guid.NewGuid(), No, Checklist: new(other, "Morning", SelfCare));
+        SkillItem second = new(Guid.NewGuid(), No, Checklists: [new(other, "Morning", SelfCare)]);
 
         var results = SectionResults.Calculate([Item(Yes, SelfCare, "Morning"), second], Line, Age);
 
         Assert.Equal([new(Checklist, "Morning", 100m), new(other, "Morning", 0m)], results.ChecklistSections);
         Assert.Equal([new(SelfCare, 50m)], results.SkillAreas);
+    }
+
+    [Fact]
+    public void AnItemOfTwoChecklists_CountsInBoth_AndOnceInItsSkillArea_WithOneDefaultProposal()
+    {
+        var other = Guid.Parse("00000000-0000-0000-0000-0000000000c2");
+        SkillItem ofBoth = new(Guid.NewGuid(), No, Checklists: [new(Checklist, "Morning", SelfCare, 0), new(other, "Washing", SelfCare, 3)]);
+        SkillItem ofFirst = new(Guid.NewGuid(), Yes, Checklists: [new(Checklist, "Evening", SelfCare, 1)]);
+
+        // The second checklist moved the item behind the one of the evening. The sections of the first keep their order.
+        var results = SectionResults.Calculate([ofFirst, ofBoth], Line, Age);
+
+        Assert.Equal([new(Checklist, "Morning", 0m), new(Checklist, "Evening", 100m), new(other, "Washing", 0m)], results.ChecklistSections);
+        Assert.Equal([new(SelfCare, 50m)], results.SkillAreas);
+        Assert.Equal([new(ofBoth.Id, ProposedDecision.AddToIep, 1)], results.DefaultProposals);
     }
 
     [Fact]
@@ -288,7 +303,7 @@ public sealed class SectionResultsTests
     public void ASkillAreaWithNothingToCount_TakesNoPlaceBeforeTheOthers()
     {
         SkillItem notAssessed = Item(NotAssessed, SelfCare);
-        SkillItem aboveAge = new(Guid.NewGuid(), No, 49, 60, new(Checklist, "Section", Writing));
+        SkillItem aboveAge = new(Guid.NewGuid(), No, 49, 60, [new(Checklist, "Section", Writing)]);
         SkillItem motor = Item(new SkillItemAnswer.Rating(1), Motor);
         SkillItem language = Item(new SkillItemAnswer.Rating(2), Language);
         SkillItem social = Item(new SkillItemAnswer.Rating(3), Social);
@@ -340,7 +355,7 @@ public sealed class SectionResultsTests
         SectionResults.Calculate(items, Line, Age).DefaultProposals;
 
     private static SkillItem Item(SkillItemAnswer answer, Guid skillArea, string section = "Section") =>
-        new(Guid.NewGuid(), answer, Checklist: new(Checklist, section, skillArea));
+        new(Guid.NewGuid(), answer, Checklists: [new(Checklist, section, skillArea)]);
 
     private static void AssertPercentage(decimal? expected, params SkillItemAnswer[] answers)
     {

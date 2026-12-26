@@ -22,8 +22,10 @@ public sealed record SectionSummary(
     DateTimeOffset? SignedAt,
     bool CanFill);
 
+/// <summary>The report of an outside centre. <see cref="FileName"/> and <see cref="SizeBytes"/> are null for a reader who may
+/// not open it.</summary>
 public sealed record SectionOutsideReport(
-    string CentreName, string FileName, string ContentType, long SizeBytes, DiagnosisActor AddedBy, DateTimeOffset AddedAt);
+    string CentreName, string? FileName, string ContentType, long? SizeBytes, DiagnosisActor AddedBy, DateTimeOffset AddedAt);
 
 public sealed record ToolScoreItem(string Name, string Value);
 
@@ -37,7 +39,8 @@ public sealed record UnitName(string? Ar, string? En);
 /// null. <see cref="Answer"/>, on a <c>YesNo</c> item only: <c>Yes</c>, <c>No</c>, <c>NotAssessed</c> or null.
 /// <see cref="IsAboveAge"/>: it is for children older than the student was when the diagnosis started; it is filled like the
 /// others and counts in no percentage. <see cref="ChecklistSection"/>, null on an item that came from no checklist, is one of
-/// the sections of that checklist in <see cref="SectionDetails.Checklists"/>. <see cref="IsWeakPoint"/>: worked out from the
+/// the sections of that checklist in <see cref="SectionDetails.Checklists"/>; an item of two checklists shows the one added last,
+/// and counts in both. <see cref="IsWeakPoint"/>: worked out from the
 /// saved answer and the line in force, never stored. <see cref="Proposal"/>: of the last signature, also while the section is
 /// returned; null on a weak point that came only with a later change of the line. <see cref="Decision"/>: once the diagnosis is
 /// approved, beside the proposal, which stays as it was. <see cref="Earlier"/>, in a re-diagnosis only: null when the item had no
@@ -187,6 +190,7 @@ public sealed record AnswerInput(Guid? ItemId, decimal? Rating, decimal? Value, 
 
 /// <summary>Saves the whole form: the texts and the tools replace what is there, and an item that is not among the answers
 /// keeps its answer.</summary>
+/// <param name="ExpectedVersion">Without it nothing is saved.</param>
 public sealed record SaveSectionCommand(
     Guid Id,
     string? Observations,
@@ -220,6 +224,9 @@ public sealed record SaveOutsideReportCommand(Guid Id, string? CentreName, strin
 /// <summary>A command, because each opening is logged.</summary>
 public sealed record OpenOutsideReportCommand(Guid Id) : ICommand<OutsideReportContent>;
 
+/// <summary>Who opened the outside reports the section has had, the newest first. For Supervisors.</summary>
+public sealed record ListOutsideReportOpeningsQuery(Guid SectionId) : IQuery<IReadOnlyList<MedicalFileOpeningItem>>;
+
 /// <param name="Decision"><c>AddToIep</c>, <c>Monitor</c> or <c>NoAction</c>.</param>
 /// <param name="Priority">From 1 to 999, as it was sent. Optional only for a strength.</param>
 public sealed record ProposalInput(Guid? ItemId, string? Decision, decimal? Priority, string? Note, bool? IsNoteInternal);
@@ -236,7 +243,7 @@ public sealed record ListMySectionsQuery : IQuery<IReadOnlyList<MySection>>;
 /// empty for everyone else.</summary>
 public sealed record ListSectionsToReassignQuery : IQuery<IReadOnlyList<SectionToReassign>>;
 
-/// <summary>For the message to the one who signed a returned section. The event does not carry the reason.</summary>
+/// <summary>For the message about a returned section. The event does not carry the reason.</summary>
 public interface ISectionReturnReasons
 {
     /// <summary>Why the section was last returned; null when it never was.</summary>

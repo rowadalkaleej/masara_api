@@ -124,12 +124,21 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
     protected static Task<HttpResponseMessage> TryRemoveItemAsync(HttpClient client, Guid section, Guid item) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{SectionUrl(section)}/items/{item}/remove", null, null);
 
-    /// <summary>Saves the form. What is left out is empty; a tool is recorded without its scores being of interest.</summary>
-    protected static Task<HttpResponseMessage> TrySaveAsync(
+    /// <summary>Saves the form, over the version the section has now when none is given. What is left out is empty; a tool is
+    /// recorded without its scores being of interest.</summary>
+    protected static async Task<HttpResponseMessage> TrySaveAsync(
         HttpClient client, Guid section, object[]? answers = null, object[]? tools = null, string? observations = null, string? strengths = null,
         string? needs = null, string? note = null, bool isNoteInternal = false, uint? version = null) =>
-        SendVersionedAsync(client, HttpMethod.Put, SectionUrl(section),
-            new { observations, strengths, needs, note, isNoteInternal, tools = tools ?? [], answers = answers ?? [] }, version);
+        await SendVersionedAsync(client, HttpMethod.Put, SectionUrl(section),
+            new { observations, strengths, needs, note, isNoteInternal, tools = tools ?? [], answers = answers ?? [] },
+            version ?? await VersionOfSectionAsync(client, section));
+
+    /// <summary>The version a reader sees; one who cannot read it sends one that does not matter.</summary>
+    private static async Task<uint> VersionOfSectionAsync(HttpClient client, Guid section)
+    {
+        HttpResponseMessage response = await client.GetAsync(TestApi.Url(SectionUrl(section)));
+        return response.StatusCode == HttpStatusCode.OK ? Version(await response.ReadAsync<JsonElement>()) : 1;
+    }
 
     protected static object Answer(Guid itemId, object? rating = null, object? value = null, string? note = null, bool isNoteInternal = false) =>
         new { itemId, rating, value, note, isNoteInternal };
