@@ -183,7 +183,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         using HttpClient layla = await SignInNewUserAsync("layla");
         await using DbContext rival = new(new DbContextOptionsBuilder().UseNpgsql(Factory.ConnectionString).Options);
         await using IDbContextTransaction adding = await rival.Database.BeginTransactionAsync();
-        await rival.Database.LockAsync(Jeddah, CancellationToken.None);
+        await rival.Database.LockAsync("education.days_off", Jeddah, CancellationToken.None);
 
         await SchoolWorld.AddDayOffAsync(layla, Riyadh, "إجازة", "2027-03-13").WaitAsync(TimeSpan.FromSeconds(30));
         Task<Guid> inJeddah = SchoolWorld.AddDayOffAsync(layla, Jeddah, "إجازة", "2027-03-13");

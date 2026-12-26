@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Persistence;
 using Education.Contracts.Calendar;
 using Education.Domain;
 using Education.Domain.Calendar;
@@ -61,6 +62,7 @@ internal sealed class UpdateAcademicYearHandler(EducationDbContext db)
 {
     public async Task<Result<AcademicYearDetails>> HandleAsync(UpdateAcademicYearCommand command, CancellationToken ct = default)
     {
+        await db.LockYearAsync(command.Id, ct);
         if (await db.AcademicYears.FirstOrDefaultAsync(y => y.Id == command.Id, ct) is not { } year)
         {
             return EducationErrors.YearNotFound;
@@ -106,6 +108,7 @@ internal sealed class ChangeAcademicYearStatusHandler(EducationDbContext db)
 {
     public async Task<Result<AcademicYearDetails>> HandleAsync(ChangeAcademicYearStatusCommand command, CancellationToken ct = default)
     {
+        await db.LockYearAsync(command.Id, ct);
         if (await db.AcademicYears.FirstOrDefaultAsync(y => y.Id == command.Id, ct) is not { } year)
         {
             return EducationErrors.YearNotFound;
@@ -152,8 +155,9 @@ internal sealed class CreateTermHandler(EducationDbContext db) : ICommandHandler
 internal sealed class UpdateTermHandler(EducationDbContext db) : ICommandHandler<UpdateTermCommand, TermItem>
 {
     public async Task<Result<TermItem>> HandleAsync(UpdateTermCommand command, CancellationToken ct = default) =>
-        await db.AcademicTerms.FirstOrDefaultAsync(t => t.Id == command.TermId, ct) is { } term
-            ? await TermWrites.SaveAsync(db, term.AcademicYearId, term, command.Input, command.ExpectedVersion, ct)
+        // Only the year, which never changes, is read before the lock.
+        await db.AcademicTerms.Where(t => t.Id == command.TermId).Select(t => (Guid?)t.AcademicYearId).FirstOrDefaultAsync(ct) is { } yearId
+            ? await TermWrites.SaveAsync(db, yearId, command.TermId, command.Input, command.ExpectedVersion, ct)
             : EducationErrors.TermNotFound;
 }
 
@@ -230,11 +234,27 @@ internal static class CalendarValidation
         .Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
 }
 
+internal static class CalendarLocks
+{
+    /// <summary>Changes of one year and its terms run one after the other from here on: left to the constraint alone, two
+    /// overlapping terms can deadlock. Everything that the command decides on is read after this.</summary>
+    public static Task LockYearAsync(this EducationDbContext db, Guid yearId, CancellationToken ct) =>
+        db.Database.LockAsync("education.academic_year", yearId, ct);
+}
+
 internal static class TermWrites
 {
+    /// <param name="termId">The term to change; null adds one.</param>
     public static async Task<Result<TermItem>> SaveAsync(
-        EducationDbContext db, Guid yearId, AcademicTerm? term, TermInput input, uint? expected, CancellationToken ct)
+        EducationDbContext db, Guid yearId, Guid? termId, TermInput input, uint? expected, CancellationToken ct)
     {
+        await db.LockYearAsync(yearId, ct);
+        AcademicTerm? term = null;
+        if (termId is not null && (term = await db.AcademicTerms.FirstOrDefaultAsync(t => t.Id == termId, ct)) is null)
+        {
+            return EducationErrors.TermNotFound;
+        }
+
         if (await db.AcademicYears.AsNoTracking().FirstOrDefaultAsync(y => y.Id == yearId, ct) is not { } year)
         {
             return EducationErrors.YearNotFound;
@@ -289,8 +309,7 @@ internal static class TermWrites
             return new ValidationError(errors);
         }
 
-        Guid? id = term?.Id;
-        IQueryable<AcademicTerm> calendar = db.AcademicTerms.Where(t => t.AcademicYearId == yearId && t.Id != id);
+        IQueryable<AcademicTerm> calendar = db.AcademicTerms.Where(t => t.AcademicYearId == yearId && t.Id != termId);
         int sequence = input.Sequence ?? term?.Sequence ?? (await calendar.MaxAsync(t => (int?)t.Sequence, ct) ?? 0) + 1;
         if (await calendar.AnyAsync(t => t.Sequence == sequence, ct))
         {
