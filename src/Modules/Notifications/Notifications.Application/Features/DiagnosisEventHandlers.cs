@@ -1,6 +1,7 @@
 using BuildingBlocks.Events;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.CareTeam;
+using Diagnosis.Contracts.GuardianView;
 using Diagnosis.Contracts.Sections;
 using Identity.Contracts.Users;
 using Notifications.Contracts;
@@ -60,13 +61,15 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
         }
     }
 
-    /// <summary>To the guardians who see the student among their children: there is something new for them to see.</summary>
-    public async Task ToGuardiansNewlyShownAsync(Guid studentId, string templateKey, string link, CancellationToken ct)
+    /// <summary>To the guardians who see the student among their children: there is something new for them to see. Without
+    /// <paramref name="actor"/>, who may be one of them and knows.</summary>
+    public async Task ToGuardiansNewlyShownAsync(Guid studentId, string templateKey, string link, Guid actor, CancellationToken ct)
     {
         if (await StudentAsync(studentId, ct) is { } student)
         {
             await sender.SendNewlyShownAsync(
-                await students.GetGuardiansSeeingAsync(studentId, ct), templateKey, DataOf(student), student.Id, student.BranchId, link, ct);
+                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != actor)], templateKey, DataOf(student), student.Id, student.BranchId,
+                link, ct);
         }
     }
 
@@ -128,10 +131,17 @@ internal sealed class ReportUploadAcceptedNotification(DiagnosisMessages message
         messages.ToGuardianAsync(e.UploadedBy, e.StudentId, K.ReportUploadAccepted, ct);
 }
 
-internal sealed class EducationalDiagnosisStartedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<GuardianToldOfEducationalDiagnosis>
+/// <summary>Not while the diagnosis is hidden from the guardians, and not later either.</summary>
+internal sealed class EducationalDiagnosisStartedNotification(DiagnosisMessages messages, IGuardianVisibility visibility)
+    : IIntegrationEventHandler<GuardianToldOfEducationalDiagnosis>
 {
-    public Task HandleAsync(GuardianToldOfEducationalDiagnosis e, CancellationToken ct) =>
-        messages.ToGuardiansAsync(e.StudentId, K.EducationalDiagnosisStarted, ct);
+    public async Task HandleAsync(GuardianToldOfEducationalDiagnosis e, CancellationToken ct)
+    {
+        if (!await visibility.IsHiddenAsync(e.EducationalDiagnosisId, ct))
+        {
+            await messages.ToGuardiansAsync(e.StudentId, K.EducationalDiagnosisStarted, ct);
+        }
+    }
 }
 
 internal sealed class SectionAssignedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<SectionAssigned>
@@ -155,14 +165,32 @@ internal sealed class EducationalDiagnosisSubmittedNotification(DiagnosisMessage
 
 /// <summary>The one place that says who is told of an approval. The guardians come last: a message that went out on the main
 /// channel is not taken back when something after it fails.</summary>
-internal sealed class EducationalDiagnosisApprovedNotification(DiagnosisMessages messages) : IIntegrationEventHandler<EducationalDiagnosisApproved>
+internal sealed class EducationalDiagnosisApprovedNotification(DiagnosisMessages messages, IGuardianVisibility visibility)
+    : IIntegrationEventHandler<EducationalDiagnosisApproved>
 {
     public async Task HandleAsync(EducationalDiagnosisApproved e, CancellationToken ct)
     {
         await messages.ToCareTeamAsync(
             e.StudentId, K.EducationalDiagnosisApproved, $"/diagnosis/educational-diagnoses/{e.EducationalDiagnosisId}", e.ApprovedBy, ct);
-        await messages.ToGuardiansNewlyShownAsync(
-            e.StudentId, K.EducationalDiagnosisToRead, $"/my-children/{e.StudentId}/diagnosis/{e.EducationalDiagnosisId}", ct);
+        if ((await visibility.GetShownAsync([e.EducationalDiagnosisId], ct)).Count > 0)
+        {
+            await messages.ToGuardiansNewlyShownAsync(
+                e.StudentId, K.EducationalDiagnosisToRead, $"/my-children/{e.StudentId}/diagnosis/{e.EducationalDiagnosisId}", e.ApprovedBy, ct);
+        }
+    }
+}
+
+/// <summary>Not when it was hidden again meanwhile.</summary>
+internal sealed class HiddenPartShownNotification(DiagnosisMessages messages, IGuardianVisibility visibility) : IIntegrationEventHandler<HiddenPartShown>
+{
+    public async Task HandleAsync(HiddenPartShown e, CancellationToken ct)
+    {
+        if ((await visibility.GetShownAsync([e.PartId], ct)).Count > 0)
+        {
+            string page = $"/my-children/{e.StudentId}/diagnosis";
+            await messages.ToGuardiansNewlyShownAsync(
+                e.StudentId, K.DiagnosisPartShown, e.EducationalDiagnosisId is { } diagnosisId ? $"{page}/{diagnosisId}" : page, e.By, ct);
+        }
     }
 }
 

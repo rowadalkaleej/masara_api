@@ -4,10 +4,11 @@ namespace Diagnosis.Contracts.MedicalDiagnoses;
 
 /// <summary><see cref="Kind"/>: <c>Report</c>, <c>AssessmentReport</c>, <c>ScoreSheet</c>, <c>Audiogram</c>, <c>EyeReport</c>,
 /// <c>GeneticTest</c>, <c>Translation</c> or <c>Other</c>. <see cref="GuardianUpload"/>: set when a guardian sent the file. It was
-/// then attached by the Supervisor who accepted it, at that moment.</summary>
+/// then attached by the Supervisor who accepted it, at that moment. <see cref="IsHiddenFromGuardian"/>: the file itself; one of a
+/// hidden record is hidden without it.</summary>
 public sealed record MedicalFileItem(
     Guid Id, string Kind, string FileName, string ContentType, long SizeBytes, DiagnosisActor AttachedBy, DateTimeOffset AttachedAt,
-    AcceptedGuardianUpload? GuardianUpload);
+    AcceptedGuardianUpload? GuardianUpload, bool IsHiddenFromGuardian);
 
 public sealed record MedicalFileOpeningItem(DiagnosisActor OpenedBy, DateTimeOffset OpenedAt);
 

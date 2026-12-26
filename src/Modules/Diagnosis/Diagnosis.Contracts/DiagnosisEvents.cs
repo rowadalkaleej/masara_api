@@ -26,7 +26,8 @@ public sealed record GuardianReportAccepted(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid UploadId, Guid StudentId, Guid UploadedBy) : IIntegrationEvent;
 
 /// <summary>The Supervisor chose to tell the guardian that an educational diagnosis has started. Raised only on "yes",
-/// once per diagnosis.</summary>
+/// once per diagnosis, also when it is hidden from the guardian: that is asked of
+/// <see cref="GuardianView.IGuardianVisibility"/>.</summary>
 public sealed record GuardianToldOfEducationalDiagnosis(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;
 
@@ -47,6 +48,13 @@ public sealed record EducationalDiagnosisSubmitted(
 /// <param name="Outcome"><c>Eligible</c>, <c>NotEligible</c> or <c>UnderObservation</c>.</param>
 public sealed record EducationalDiagnosisApproved(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId, string Purpose, string Outcome, Guid ApprovedBy) : IIntegrationEvent;
+
+/// <summary>A Supervisor showed the guardians a part that was hidden from them, and nothing else hides it. Whether they still see
+/// it is asked of <see cref="GuardianView.IGuardianVisibility"/>. <see cref="By"/> showed it.</summary>
+/// <param name="PartId">A medical diagnosis, a medical file, an educational diagnosis or a section.</param>
+/// <param name="EducationalDiagnosisId">The educational diagnosis it is or belongs to; null for the medical ones.</param>
+public sealed record HiddenPartShown(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid PartId, Guid StudentId, Guid? EducationalDiagnosisId, Guid By) : IIntegrationEvent;
 
 /// <summary>The review date of an Under observation outcome has come. Raised once.</summary>
 public sealed record ReviewDateReached(Guid EventId, DateTimeOffset OccurredAtUtc, Guid EducationalDiagnosisId, Guid StudentId) : IIntegrationEvent;

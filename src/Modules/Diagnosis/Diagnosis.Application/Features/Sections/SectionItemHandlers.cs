@@ -1,9 +1,11 @@
 using BuildingBlocks.Messaging;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
+using Diagnosis.Domain.GuardianView;
 using Diagnosis.Domain.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Diagnosis.Application.Features.Sections;
@@ -81,7 +83,8 @@ internal sealed class AddSectionItemsHandler(
             && await newlyLinked.AreAllAsync(found.Diagnosis, found.Section.DisciplineId, command.SkillItemIds!, ct);
 }
 
-/// <summary>Takes the item off the section. Its row stays with its answer, and with who removed it and when.</summary>
+/// <summary>Takes the item off the section. Its row stays with its answer, and with who removed it and when. The guardians are no
+/// longer asked about it.</summary>
 internal sealed class RemoveSectionItemHandler(DiagnosisDbContext db, SectionReads sections, DiagnosisAccess access, TimeProvider clock)
     : ICommandHandler<RemoveSectionItemCommand, SectionDetails>
 {
@@ -100,8 +103,16 @@ internal sealed class RemoveSectionItemHandler(DiagnosisDbContext db, SectionRea
         }
 
         item.Remove(access.UserId, clock.GetUtcNow());
+        ParentItemsRequest? parentItems = await db.ParentItemsRequests.Include(r => r.Items)
+            .SingleOrDefaultAsync(r => r.EducationalDiagnosisId == section.EducationalDiagnosisId, ct);
+        bool wasAsked = parentItems?.Drop(item.Id) == true;
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(section, ct);
+        if (wasAsked)
+        {
+            await db.RenewVersionAsync(parentItems!, ct);
+        }
+
         return await sections.DetailsAsync(found.Value, ct);
     }
 }

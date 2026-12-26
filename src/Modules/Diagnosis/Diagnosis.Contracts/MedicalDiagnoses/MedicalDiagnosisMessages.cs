@@ -14,7 +14,8 @@ public sealed record SubtypeName(string Code, string NameAr, string NameEn);
 /// <c>SchoolTeam</c>, <c>OutsideKingdom</c> or null. <see cref="State"/>: <c>Current</c> or <c>NoLongerApplies</c>.
 /// <see cref="Report"/>, a mark beside the state: <c>Missing</c>, <c>NotRequired</c> or <c>OnFile</c>, which means that a file
 /// of kind <c>Report</c> is attached. <see cref="ReportExpectedOn"/>: null when no date is set, and once the report is on
-/// file. <see cref="Files"/>: the oldest first, null when the caller may not list them.</summary>
+/// file. <see cref="Files"/>: the oldest first, null when the caller may not list them. <see cref="IsHiddenFromGuardian"/> hides
+/// its files too, whatever they say themselves.</summary>
 public sealed record MedicalDiagnosisItem(
     Guid Id,
     CatalogName Diagnosis,
@@ -38,6 +39,7 @@ public sealed record MedicalDiagnosisItem(
     string Report,
     DateOnly? ReportExpectedOn,
     IReadOnlyList<MedicalFileItem>? Files,
+    bool IsHiddenFromGuardian,
     uint Version);
 
 /// <summary>Only <see cref="DiagnosisId"/> is required. The category comes from the catalog.</summary>
@@ -63,11 +65,12 @@ public sealed record CurrentDiagnosis(CatalogName Category, string? Degree, Guid
 /// report (Supervisors). <see cref="CanAdd"/>: whether they may add a medical diagnosis and attach files (Supervisors, and the
 /// specialists on the care team). <see cref="CanOpenFiles"/>: whether they may list and open the files.
 /// <see cref="CanAcceptUploads"/>: whether they may see and accept what the guardians sent (Supervisors).
+/// <see cref="CanHide"/>: whether they may hide a record or a file from the guardian (Supervisors).
 /// <see cref="Current"/>: null until an educational diagnosis is approved; a medical diagnosis never sets it.
 /// <see cref="ReDiagnosis"/>: null as long.</summary>
 public sealed record StudentDiagnosisPage(
     DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, bool CanAcceptUploads, StudentFactsItem Facts,
-    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current, ReDiagnosis? ReDiagnosis);
+    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current, ReDiagnosis? ReDiagnosis, bool CanHide);
 
 /// <summary>What is kept once for the student. <see cref="Version"/> is the <c>If-Match</c> token, null while nothing was
 /// saved.</summary>

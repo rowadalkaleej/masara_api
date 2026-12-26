@@ -22,7 +22,8 @@ public sealed record DiagnosisResult(
 /// <see cref="CanApprove"/>: the caller is a Supervisor and it is Submitted. <see cref="Result"/>: once it is Approved.
 /// <see cref="WeakPointLine"/>: the one in force, that of the school unless <see cref="IsLineOverridden"/>.
 /// <see cref="Sections"/>: in the order they were picked. <see cref="NewlyLinked"/>: for a Supervisor while it is In progress or
-/// Submitted; null when there is nothing to add.</summary>
+/// Submitted; null when there is nothing to add. <see cref="IsHiddenFromGuardian"/> hides its sections too, whatever they
+/// say themselves; <see cref="CanHide"/>: the caller is a Supervisor, in whatever state it is.</summary>
 public sealed record EducationalDiagnosisItem(
     Guid Id,
     DiagnosisStudent Student,
@@ -47,6 +48,8 @@ public sealed record EducationalDiagnosisItem(
     bool CanApprove,
     DiagnosisResult? Result,
     NewlyLinked? NewlyLinked,
+    bool IsHiddenFromGuardian,
+    bool CanHide,
     uint Version);
 
 public sealed record EducationalDiagnosisSummary(Guid Id, string Purpose, string State, DateTimeOffset StartedAt, DiagnosisActor StartedBy);

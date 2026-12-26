@@ -109,6 +109,12 @@ internal static class TemplateSeeder
             // Nothing about the child leaves the app: the link only.
             Outside = new(NotificationTemplateKeys.EducationalDiagnosisToRead, "مسارة", "Masara", "{link}", "{link}"),
         },
+        new(NotificationTemplateKeys.DiagnosisPartShown, "جديد للاطلاع", "Something new to read",
+            "أتاحت لكم المدرسة الاطلاع على معلومات جديدة في ملف الطالب {student}.", "The school has made something new in the file of {student} available to you.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.DiagnosisPartShown, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.OwnTextWaiting, "نص خاص بانتظار قراركم", "Own text waits for your decision",
             "اعتُمد هدف كتبه فريق الرعاية بكلماته، وهو بانتظار قراركم بضمّه إلى الدليل.",
             "An objective a care team wrote in its own words was approved and waits for your decision to join the catalog.") { InAppOnly = true },

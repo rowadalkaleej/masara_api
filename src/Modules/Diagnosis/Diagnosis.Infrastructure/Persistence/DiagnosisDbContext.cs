@@ -2,6 +2,7 @@ using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Diagnosis.Domain.CareTeam;
 using Diagnosis.Domain.EducationalDiagnoses;
+using Diagnosis.Domain.GuardianView;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Referrals;
 using Diagnosis.Domain.Sections;
@@ -55,6 +56,12 @@ internal sealed class DiagnosisDbContext(DbContextOptions<DiagnosisDbContext> op
     public DbSet<OutsideReport> OutsideReports => Set<OutsideReport>();
 
     public DbSet<OutsideReportOpening> OutsideReportOpenings => Set<OutsideReportOpening>();
+
+    public DbSet<HiddenPart> HiddenParts => Set<HiddenPart>();
+
+    public DbSet<ParentItemsRequest> ParentItemsRequests => Set<ParentItemsRequest>();
+
+    public DbSet<ParentItem> ParentItems => Set<ParentItem>();
 
     /// <summary>The rule of <see cref="EducationalDiagnosis.IsOpen"/> for a query.</summary>
     public IQueryable<EducationalDiagnosis> OpenEducationalDiagnoses =>

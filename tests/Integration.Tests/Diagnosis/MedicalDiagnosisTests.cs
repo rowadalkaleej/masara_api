@@ -71,7 +71,7 @@ public sealed class MedicalDiagnosisTests(ApiFactory factory) : DiagnosisTestBas
 
         JsonElement record = Assert.Single(Records(await PageAsync(w.Huda, w.Student)));
         Assert.Equal(
-            "bodyName bodyType category diagnosedOn diagnosis enteredAt enteredBy files id noLongerAppliesAt noLongerAppliesBy "
+            "bodyName bodyType category diagnosedOn diagnosis enteredAt enteredBy files id isHiddenFromGuardian noLongerAppliesAt noLongerAppliesBy "
                 + "notes professionalName recommendations report reportCode reportDate reportExpectedOn reportNumber severity state subtype version",
             string.Join(' ', record.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
         Assert.Equal(("CLASSIC", "التوحد التقليدي", "Classic autism"),

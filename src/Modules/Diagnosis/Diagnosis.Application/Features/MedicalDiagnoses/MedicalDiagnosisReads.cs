@@ -24,6 +24,7 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
         Guid[] fileIds = mayOpenFiles ? [.. files.SelectMany(g => g).Select(f => f.Id)] : [];
         Dictionary<Guid, GuardianUpload> uploads = fileIds.Length == 0 ? [] : await db.GuardianUploads.AsNoTracking()
             .Where(u => u.MedicalFileId != null && fileIds.Contains(u.MedicalFileId.Value)).ToDictionaryAsync(u => u.MedicalFileId!.Value, ct);
+        IReadOnlySet<Guid> hidden = await db.HiddenAsync([.. ids, .. fileIds], ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(
             [
                 .. records.SelectMany(r => new Guid?[] { r.EnteredBy, r.NoLongerAppliesBy }), .. files.SelectMany(g => g).Select(f => (Guid?)f.AttachedBy),
@@ -42,9 +43,10 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
                 ? [.. files[r.Id].Select(f => new MedicalFileItem(
                     f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes, actors[f.AttachedBy], f.AttachedAt,
                     uploads.TryGetValue(f.Id, out GuardianUpload? u)
-                        ? new AcceptedGuardianUpload(actors[u.UploadedBy], u.UploadedAt, actors[u.AcceptedBy!.Value], u.AcceptedAt!.Value) : null))]
+                        ? new AcceptedGuardianUpload(actors[u.UploadedBy], u.UploadedAt, actors[u.AcceptedBy!.Value], u.AcceptedAt!.Value) : null,
+                    hidden.Contains(f.Id)))]
                 : null,
-            r.Version))];
+            hidden.Contains(r.Id), r.Version))];
 
         bool HasReport(MedicalDiagnosis r) => files[r.Id].Any(f => f.Kind == MedicalFileKind.Report);
     }

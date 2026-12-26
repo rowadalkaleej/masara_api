@@ -7,6 +7,7 @@ using BuildingBlocks.Web;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.GuardianView;
 using Diagnosis.Contracts.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -28,6 +29,7 @@ internal sealed class DiagnosisModule : IModule
         services.AddScoped<IDefinitionUsageProvider, DiagnosisUsageProvider>();
         services.AddScoped<ISectionReturnReasons, SectionReturnReasons>();
         services.AddScoped<ICareTeamDirectory, CareTeamDirectory>();
+        services.AddScoped<IGuardianVisibility, GuardianVisibility>();
 
         var application = Assembly.Load("Diagnosis.Application");
         services.AddModuleCqrs<DiagnosisDbContext>(application);

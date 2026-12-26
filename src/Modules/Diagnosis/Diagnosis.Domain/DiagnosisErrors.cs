@@ -122,6 +122,22 @@ internal static class DiagnosisErrors
     public static readonly Error OutsideCentreRequired = Error.BadRequest("diagnosis.sections.outside_centre_required", "Give the name of the outside centre.");
     public static readonly Error OutsideReportRequired = Error.BadRequest("diagnosis.sections.outside_report_required", "Attach the report of the outside centre.");
 
+    public static readonly Error VisibilitySupervisorOnly =
+        Error.Forbidden("diagnosis.visibility.supervisor_only", "Only a Supervisor decides what the guardian sees.");
+
+    public static readonly Error ParentItemsOff = Error.Conflict("diagnosis.parent_items.off", "The school does not ask for these answers.");
+    public static readonly Error ParentItemsClosed =
+        Error.Conflict("diagnosis.parent_items.closed", "The educational diagnosis is no longer open, so the parent items are closed.");
+    public static readonly Error ParentItemNotInDiagnosis =
+        Error.BadRequest("diagnosis.parent_items.item_not_in_diagnosis", "Choose items that are on a section of the diagnosis.");
+    public static readonly Error ParentItemNotAsked = Error.BadRequest("diagnosis.parent_items.item_not_asked", "The school does not ask about this item.");
+    public static readonly Error ParentAnswerDoesNotFit =
+        Error.BadRequest("diagnosis.parent_items.answer_does_not_fit", "The answer does not fit the type of its item.");
+    public static readonly Error ParentRatingOutOfRange =
+        Error.BadRequest("diagnosis.parent_items.rating_out_of_range", "A rating is a whole number from 0 to 10.");
+    public static readonly Error ParentItemsSupervisorOnly =
+        Error.Forbidden("diagnosis.parent_items.supervisor_only", "Only a Supervisor chooses the parent items.");
+
     public static readonly Error ConsentNotFound = Error.NotFound("diagnosis.consent.not_found", "There is no consent on file.");
     public static readonly Error ConsentFileType = Error.BadRequest("diagnosis.consent.file_type", "The file must be a PDF, JPEG or PNG.");
     public static readonly Error ConsentFileTooLarge = Error.BadRequest("diagnosis.consent.file_too_large", "The file is larger than 10 MB.");

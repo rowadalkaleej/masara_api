@@ -63,7 +63,7 @@ public sealed class StudentsAccessTests(ApiFactory factory) : AcceptanceBase(fac
 
         using HttpClient ahmed = await AhmedAsync();
         JsonElement templates = await (await ahmed.GetAsync(TestApi.Url("/api/v1/notifications/templates"))).ReadAsync<JsonElement>();
-        Assert.Equal(78, templates.GetArrayLength()); // 16 keys × SMS, WhatsApp, email, in-app, and 14 keys in-app only
+        Assert.Equal(82, templates.GetArrayLength()); // 17 keys × SMS, WhatsApp, email, in-app, and 14 keys in-app only
     }
 
     [Fact]

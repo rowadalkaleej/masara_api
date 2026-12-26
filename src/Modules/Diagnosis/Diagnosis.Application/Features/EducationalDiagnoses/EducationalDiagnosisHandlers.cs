@@ -85,7 +85,8 @@ internal sealed class EducationalDiagnosisReads(
             d.WeakPointLine, d.WeakPointLineOverride is not null,
             await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen,
             found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors),
-            found.May == StudentAccess.Change && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null, d.Version);
+            found.May == StudentAccess.Change && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null,
+            (await db.HiddenAsync([d.Id], ct)).Count > 0, CanHide: found.May == StudentAccess.Change, d.Version);
     }
 
     private static DiagnosisResult? ResultOf(EducationalDiagnosis d, IReadOnlyDictionary<Guid, DiagnosisActor> actors) =>
