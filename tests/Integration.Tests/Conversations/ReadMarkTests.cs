@@ -194,7 +194,7 @@ public sealed class ReadMarkTests(ApiFactory factory) : LiveTestBase(factory)
         foreach (JsonElement conversation in new[] { view, opened })
         {
             Assert.Equal(["id", "kind", "student", "branchId", "title", "status", "openedBy", "openedAt", "canWrite", "canHideMessages", "canReadAudit", "messages",
-                "canManageMembers", "members", "lines"],
+                "canManageMembers", "members", "lines", "canActOnHistory", "isHidden"],
                 Properties(conversation));
         }
 

@@ -83,13 +83,14 @@ internal sealed class ConversationAuditEntry
     }
 
     private static ConversationAuditEntry CreateForAll(
-        Conversation conversation, ConversationAuditAction action, Guid by, DateTimeOffset now, string reason) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        ConversationId = conversation.Id,
-        Action = action,
-        UserId = by,
-        At = now,
-        Reason = reason,
-    };
+        Conversation conversation, ConversationAuditAction action, Guid by, DateTimeOffset now, string reason) =>
+        new()
+        {
+            Id = Guid.CreateVersion7(),
+            ConversationId = conversation.Id,
+            Action = action,
+            UserId = by,
+            At = now,
+            Reason = reason,
+        };
 }
