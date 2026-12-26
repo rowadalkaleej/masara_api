@@ -1,6 +1,5 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
-using Catalog.Contracts.Offer;
 using Diagnosis.Application.Features.CareTeam;
 using Diagnosis.Application.Features.EducationalDiagnoses;
 using Diagnosis.Contracts;
@@ -122,17 +121,20 @@ internal sealed class PickSectionHandler(
             return DiagnosisErrors.SectionAlreadyPicked;
         }
 
-        OfferedEntry? discipline = (await offer.DisciplinesAsync(diagnosis.StudentId, ct)).SingleOrDefault(d => d.Id == disciplineId);
-        IReadOnlyList<PickedSkillItem> items = discipline is null ? [] : await offer.ItemsAsync(diagnosis.StudentId, disciplineId, ct);
+        if (await offer.DisciplineAsync(diagnosis.StudentId, disciplineId, ct) is not var (discipline, items))
+        {
+            return DiagnosisErrors.DisciplineNotOffered;
+        }
+
         IReadOnlySet<Guid> kept = await offer.KeepAsync([disciplineId, .. items.Select(i => i.Id), .. items.Select(i => i.SkillArea.Id)], ct);
-        if (discipline is null || !kept.Contains(disciplineId))
+        if (!kept.Contains(disciplineId))
         {
             return DiagnosisErrors.DisciplineNotOffered;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
         var section = DiagnosisSection.Pick(
-            diagnosis.Id, OfferReads.NameOf(discipline), items.Where(i => kept.Contains(i.Id) && kept.Contains(i.SkillArea.Id)), access.UserId, now);
+            diagnosis.Id, discipline, items.Where(i => kept.Contains(i.Id) && kept.Contains(i.SkillArea.Id)), access.UserId, now);
         db.Sections.Add(section);
         Result given = await assignment.GiveAsync(section, diagnosis.StudentId, command.AssigneeId, ct);
         if (given.IsFailure)

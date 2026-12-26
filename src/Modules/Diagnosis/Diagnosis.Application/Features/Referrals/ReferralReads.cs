@@ -4,11 +4,12 @@ using Diagnosis.Contracts.Referrals;
 using Diagnosis.Domain.Referrals;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Students.Contracts;
 
 namespace Diagnosis.Application.Features.Referrals;
 
 /// <summary>Referrals as the API shows them.</summary>
-internal sealed class ReferralReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+internal sealed class ReferralReads(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory directory, PeopleReads people)
 {
     public async Task<ReferralItem> ItemAsync(Referral referral, CancellationToken ct) => (await ItemsAsync([referral], ct))[0];
 
@@ -40,17 +41,15 @@ internal sealed class ReferralReads(DiagnosisDbContext db, DiagnosisAccess acces
     private async Task<IReadOnlyList<ReferralItem>> ItemsAsync(IReadOnlyList<Referral> referrals, CancellationToken ct)
     {
         Guid[] ids = [.. referrals.Select(r => r.Id)];
-        Guid[] studentIds = [.. referrals.Select(r => r.StudentId).Distinct()];
-        HashSet<Guid> supervised = [.. await access.SupervisedAsync(studentIds, null, ct)];
-        IReadOnlySet<Guid> readable = await access.ReadableAsync(studentIds, null, ct);
-        IReadOnlyDictionary<Guid, DiagnosisStudent> students = await people.StudentsAsync(studentIds, ct);
+        var students = (await directory.GetAsync(referrals.Select(r => r.StudentId), ct)).ToDictionary(s => s.Id);
+        ReadableStudents mine = await access.ReadableAsync(students.Values, ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(referrals.SelectMany(r => new[] { r.SentBy, r.DecidedBy }), ct);
         Dictionary<Guid, Guid> started = await db.EducationalDiagnoses.AsNoTracking().Where(d => d.ReferralId != null && ids.Contains(d.ReferralId.Value))
             .ToDictionaryAsync(d => d.ReferralId!.Value, d => d.Id, ct);
         return [.. referrals.Select(r => new ReferralItem(
-            r.Id, students[r.StudentId], r.Report, r.State.ToString(), actors[r.SentBy], r.SentAt,
+            r.Id, PeopleReads.NameOf(students[r.StudentId]), r.Report, r.State.ToString(), actors[r.SentBy], r.SentAt,
             r.DecidedBy is { } by ? actors[by] : null, r.DecidedAt, r.DeclineReason,
-            readable.Contains(r.StudentId) && started.TryGetValue(r.Id, out Guid diagnosis) ? diagnosis : null,
-            supervised.Contains(r.StudentId) && r.State == ReferralState.Submitted))];
+            mine.Readable.Contains(r.StudentId) && started.TryGetValue(r.Id, out Guid diagnosis) ? diagnosis : null,
+            mine.Supervised.Contains(r.StudentId) && r.State == ReferralState.Submitted))];
     }
 }

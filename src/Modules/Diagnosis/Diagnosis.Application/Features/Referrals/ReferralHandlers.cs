@@ -143,7 +143,7 @@ internal sealed class GetReferralHandler(DiagnosisDbContext db, DiagnosisAccess 
             : DiagnosisErrors.ReferralNotFound;
 }
 
-internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAccess access, ReferralReads reads)
+internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, ReferralReads reads)
     : IQueryHandler<ListReferralsQuery, PageResponse<ReferralItem>>
 {
     public async Task<Result<PageResponse<ReferralItem>>> HandleAsync(ListReferralsQuery query, CancellationToken ct = default)
@@ -154,8 +154,9 @@ internal sealed class ListReferralsHandler(DiagnosisDbContext db, DiagnosisAcces
         // student who moves comes under the new branch's Supervisors at once.
         List<Guid> referred = await rows.Select(r => r.StudentId).Distinct().ToListAsync(ct);
         Guid[] shown = query.StudentId is null
-            ? [.. await access.SupervisedAsync(referred, query.BranchId, ct)]
-            : [.. await access.ReadableAsync(referred, query.BranchId, ct)];
+            ? [.. (await access.SupervisedAsync(referred, query.BranchId, ct)).Select(s => s.Id)]
+            : [.. (await access.ReadableAsync(
+                [.. (await students.GetAsync(referred, ct)).Where(s => query.BranchId is null || s.BranchId == query.BranchId)], ct)).Readable];
         return await reads.PageAsync(rows.Where(r => shown.Contains(r.StudentId)), query.Page, query.PageSize, ct);
     }
 }

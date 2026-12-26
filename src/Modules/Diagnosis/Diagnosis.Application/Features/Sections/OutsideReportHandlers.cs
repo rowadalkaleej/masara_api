@@ -50,14 +50,11 @@ internal sealed class SaveOutsideReportHandler(
         }
         else
         {
-            if (content.Length > SaveOutsideReportCommand.MaxBytes)
+            Result<string> type = Uploads.DocumentTypeOf(
+                content, SaveOutsideReportCommand.MaxBytes, DiagnosisErrors.ConsentFileTooLarge, DiagnosisErrors.ConsentFileType);
+            if (type.IsFailure)
             {
-                return DiagnosisErrors.ConsentFileTooLarge;
-            }
-
-            if (DocumentContentSniffer.Detect(content.AsSpan(0, Math.Min(content.Length, DocumentContentSniffer.HeaderLength))) is not { } contentType)
-            {
-                return DiagnosisErrors.ConsentFileType;
+                return type.Error;
             }
 
             // First, because a section has one current report at a time.
@@ -65,8 +62,8 @@ internal sealed class SaveOutsideReportHandler(
             current?.Replace(now);
             await db.SaveChangesAsync(ct);
             string name = Uploads.NameOf(command.FileName, "report", OutsideReport.FileNameMaxLength);
-            await db.SaveWithFileAsync(files, content, contentType, key => db.OutsideReports.Add(OutsideReport.Attach(
-                section.Id, command.CentreName, name, contentType, content.LongLength, key, access.UserId, now)), ct);
+            await db.SaveWithFileAsync(files, content, type.Value!, key => db.OutsideReports.Add(OutsideReport.Attach(
+                section.Id, command.CentreName, name, type.Value!, content.LongLength, key, access.UserId, now)), ct);
         }
 
         await db.RenewVersionAsync(section, ct);
@@ -93,10 +90,8 @@ internal sealed class OpenOutsideReportHandler(DiagnosisDbContext db, SectionRea
             return DiagnosisErrors.SectionNotFound;
         }
 
-        db.OutsideReportOpenings.Add(OutsideReportOpening.Of(report.Id, access.UserId, clock.GetUtcNow()));
-        await db.SaveChangesAsync(ct);
-        return await files.OpenReadAsync(report.StorageKey, ct) is { } stored
-            ? new OutsideReportContent(stored.Content, report.ContentType, report.FileName)
+        return await db.OpenLoggedAsync(files, OutsideReportOpening.Of(report.Id, access.UserId, clock.GetUtcNow()), report.StorageKey, ct) is { } content
+            ? new OutsideReportContent(content, report.ContentType, report.FileName)
             : DiagnosisErrors.SectionNotFound;
     }
 }
@@ -115,9 +110,10 @@ internal sealed class ListOutsideReportOpeningsHandler(DiagnosisDbContext db, Di
             return DiagnosisErrors.SectionNotFound;
         }
 
-        List<OutsideReportOpening> openings = await db.OutsideReportOpenings.AsNoTracking()
+        var openings = await db.OutsideReportOpenings.AsNoTracking()
             .Where(o => db.OutsideReports.Any(r => r.Id == o.OutsideReportId && r.SectionId == query.SectionId))
-            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id).ToListAsync(ct);
+            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id)
+            .Select(o => new { o.OpenedBy, o.OpenedAt }).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(openings.Select(o => (Guid?)o.OpenedBy), ct);
         return openings.ConvertAll(o => new MedicalFileOpeningItem(actors[o.OpenedBy], o.OpenedAt));
     }

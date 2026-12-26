@@ -80,12 +80,10 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
             return DiagnosisErrors.MedicalDiagnosisNotFound;
         }
 
-        switch (await access.ToStudentAsync(record.StudentId, ct))
+        if (await access.RefusalAsync(record.StudentId, DiagnosisErrors.MedicalDiagnosisNotFound, DiagnosisErrors.MedicalDiagnosisSupervisorOnly, ct)
+            is { } refusal)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.MedicalDiagnosisNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return refusal;
         }
 
         // Before the version: it is marked once, so a client that knows an older one is told what happened.

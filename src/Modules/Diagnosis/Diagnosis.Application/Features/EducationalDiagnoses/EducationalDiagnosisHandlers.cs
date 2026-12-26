@@ -83,7 +83,7 @@ internal sealed class EducationalDiagnosisReads(
             d.TellGuardian, d.TellGuardianBy is { } by ? actors[by] : null, d.TellGuardianAt,
             d.SubmittedAt, d.CancelledBy is { } cancelledBy ? actors[cancelledBy] : null, d.CancelledAt, d.CancelReason,
             d.WeakPointLine, d.WeakPointLineOverride is not null,
-            await sections.SummariesAsync(d, ct), found.May == StudentAccess.Change && d.IsOpen,
+            await sections.SummariesAsync(d, found.May, ct), found.May == StudentAccess.Change && d.IsOpen,
             found.May == StudentAccess.Change && d.State == EducationalDiagnosisState.Submitted, ResultOf(d, actors),
             found.May == StudentAccess.Change && d.IsOpen ? await newlyLinked.OfAsync(d, ct) : null,
             (await db.HiddenAsync([d.Id], ct)).Count > 0, CanHide: found.May == StudentAccess.Change, d.Version);

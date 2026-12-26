@@ -24,14 +24,8 @@ internal sealed class SignSectionValidator : AbstractValidator<SignSectionComman
     public SignSectionValidator()
     {
         RuleFor(c => c.Proposals).NotNull();
-        RuleFor(c => c.Proposals).Must(OncePerItem).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Propose one decision for each item.");
+        RuleFor(c => c.Proposals).Must(p => ItemRules.OncePerItem(p?.Select(x => x?.ItemId))).WithErrorCode(ValidationErrorCodes.Invalid).WithMessage("Propose one decision for each item.");
         RuleForEach(c => c.Proposals).NotNull().SetValidator(new ProposalValidator());
-    }
-
-    private static bool OncePerItem(IReadOnlyList<ProposalInput>? proposals)
-    {
-        Guid[] items = [.. (proposals ?? []).Select(p => p?.ItemId).OfType<Guid>()];
-        return items.Distinct().Count() == items.Length;
     }
 
     /// <summary>One that fits, or none.</summary>
@@ -73,7 +67,7 @@ internal sealed class SignSectionHandler(
             .. command.Proposals!.Select(p => new ProposedItem(
                 p.ItemId!.Value, Enum.Parse<ProposedDecision>(p.Decision!), (int?)p.Priority, p.Note, p.IsNoteInternal!.Value)),
         ];
-        Result decided = section.CheckProposals(proposed, diagnosis.WeakPointLine, await ages.InMonthsAsync(diagnosis, ct));
+        Result decided = section.CheckProposals(proposed, diagnosis.WeakPointLine, await ages.InMonthsAsync(diagnosis, found.Value.Rights.Student, ct));
         if (decided.IsFailure)
         {
             return decided.Error;
@@ -127,7 +121,7 @@ internal sealed class ReturnSectionHandler(
         diagnosis.FollowSections(allSigned: false, now);
         foreach (Guid told in new[] { signedBy, section.AssigneeId ?? signedBy }.Distinct().Where(u => u != access.UserId))
         {
-            if (await StillFillsAsync(told, section, diagnosis.StudentId, ct))
+            if (await StillFillsAsync(told, section, found.Value.Rights.Student, ct))
             {
                 db.Outbox().Enqueue(new SectionReturned(Guid.CreateVersion7(), now, section.Id, diagnosis.StudentId, told));
             }
@@ -137,9 +131,9 @@ internal sealed class ReturnSectionHandler(
         return await sections.DetailsAsync(found.Value, ct);
     }
 
-    private async Task<bool> StillFillsAsync(Guid userId, DiagnosisSection section, Guid studentId, CancellationToken ct) =>
-        section.AssigneeId == userId && (await access.OnCareTeamsAsync([(studentId, userId)], ct)).Count > 0
-            || await supervision.CanActAsSupervisorAsync(userId, studentId, ct);
+    private async Task<bool> StillFillsAsync(Guid userId, DiagnosisSection section, StudentSummary student, CancellationToken ct) =>
+        section.AssigneeId == userId && (await access.OnCareTeamsAsync([(student.Id, userId)], [student], ct)).Count > 0
+            || await supervision.CanActAsSupervisorAsync(userId, student.Id, ct);
 }
 
 internal sealed class CancelEducationalDiagnosisValidator : AbstractValidator<CancelEducationalDiagnosisCommand>

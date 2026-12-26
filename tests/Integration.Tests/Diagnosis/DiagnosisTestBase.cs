@@ -21,6 +21,8 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected const string HeadSupervisor = "special_education_supervisor";
     protected const string BranchManager = "branch_manager";
     protected const string AcademicCoordinator = "academic_coordinator";
+    protected const string Teacher = "teacher";
+    protected const string Specialist = "specialist";
     protected const string Students = "/api/v1/students";
     protected const string Catalog = "/api/v1/catalog";
     protected const string Diagnosis = "/api/v1/diagnosis";
@@ -28,6 +30,8 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
 
     /// <summary>The phone of the guardian Salem is registered with.</summary>
     protected const string SalemsPhone = "0580000001";
+
+    protected static readonly byte[] Pdf = "%PDF-1.7 made up"u8.ToArray();
 
     internal async Task<DiagnosisWorld> WorldAsync()
     {
@@ -39,12 +43,7 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
             salem, await CreateCatalogAsync(layla));
     }
 
-    /// <summary>Creates a staff user with the role in the branch (none: organization-wide) and signs them in there.</summary>
-    protected async Task<HttpClient> StaffAsync(HttpClient ahmed, string name, string role, Guid? branch = null)
-    {
-        await CreateUserAsync(ahmed, name, role, branch is { } id ? [id] : []);
-        return await SignInNewUserAsync(name, branch);
-    }
+    protected Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
 
     /// <summary>Signs in the guardian a student was registered with, by the code sent to their phone.</summary>
     protected async Task<HttpClient> GuardianAsync(string phone)
@@ -74,6 +73,21 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected static Task<JsonElement> SendAsync(HttpClient client, HttpMethod method, string url, object? body, HttpStatusCode expected) =>
         SchoolWorld.SendAsync(client, method, url, body, expected);
 
+    protected static Task<JsonElement> GetAsync(HttpClient client, string url) => SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);
+
+    /// <summary>The rows of a list that is read in pages.</summary>
+    protected static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
+        [.. (await GetAsync(client, url)).GetProperty("items").EnumerateArray()];
+
+    /// <summary>The body of the answer, which must have this status.</summary>
+    protected static async Task<JsonElement> ReadAsync(Task<HttpResponseMessage> request, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        HttpResponseMessage response = await request;
+        string text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == expected, $"{(int)response.StatusCode} {text}");
+        return JsonElement.Parse(text);
+    }
+
     /// <summary>Sends the request with the version the client knows, null for none.</summary>
     protected static async Task<HttpResponseMessage> SendVersionedAsync(HttpClient client, HttpMethod method, string url, object? body, uint? version)
     {
@@ -84,14 +98,6 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
         }
 
         return await client.SendAsync(request);
-    }
-
-    protected static async Task AssertRefusedAsync(HttpStatusCode status, string code, Task<HttpResponseMessage> request)
-    {
-        HttpResponseMessage response = await request;
-        string text = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == status, $"{(int)response.StatusCode} {text}");
-        Assert.Equal(code, JsonElement.Parse(text).GetProperty("code").GetString());
     }
 
     protected static uint Version(JsonElement item) => item.GetProperty("version").GetUInt32();
@@ -115,13 +121,39 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
 
     protected static string? Text(JsonElement item, string property) => item.GetProperty(property).GetString();
 
+    protected static string DiagnosisUrl(Guid id) => $"{Diagnosis}/educational-diagnoses/{id}";
+
+    /// <summary>A referral for the student, accepted: the educational diagnosis it started.</summary>
+    protected static async Task<Guid> StartAsync(HttpClient supervisor, Guid student) => (await StartWithReferralAsync(supervisor, student)).Diagnosis;
+
+    protected static async Task<(Guid Referral, Guid Diagnosis)> StartWithReferralAsync(HttpClient supervisor, Guid student)
+    {
+        Guid referral = Id(await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/referrals", new { studentId = student, report = "لا يتابع الدرس." }, HttpStatusCode.Created));
+        JsonElement accepted = await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/referrals/{referral}/accept", null, HttpStatusCode.OK);
+        return (referral, accepted.GetProperty("educationalDiagnosisId").GetGuid());
+    }
+
+    protected static async Task<HttpResponseMessage> TryConsentAsync(HttpClient client, Guid diagnosis)
+    {
+        using MultipartFormDataContent form = new() { { new StringContent("2026-10-01"), "consentDate" }, { new ByteArrayContent(Pdf), "file", "consent.pdf" } };
+        return await client.PutAsync(TestApi.Url($"{DiagnosisUrl(diagnosis)}/consent"), form);
+    }
+
+    protected static string TeamOf(Guid student) => $"{Diagnosis}/students/{student}/care-team";
+
+    protected static Task<JsonElement> AddMemberAsync(HttpClient client, Guid student, Guid userId) =>
+        SendAsync(client, HttpMethod.Post, TeamOf(student), new { userId }, HttpStatusCode.Created);
+
+    protected static Task RemoveMemberAsync(HttpClient client, Guid student, Guid user) =>
+        SendAsync(client, HttpMethod.Post, $"{TeamOf(student)}/{user}/remove", null, HttpStatusCode.OK);
+
     // ---- medical files and what counts, shared by the tests of the files and of the guardian uploads
 
     /// <summary>Huda puts them on Salem's care team.</summary>
     internal async Task<Guid> JoinCareTeamAsync(DiagnosisWorld w, string email)
     {
         Guid userId = await Factory.UserIdAsync(email);
-        await SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team", new { userId }, HttpStatusCode.Created);
+        await AddMemberAsync(w.Huda, w.Student, userId);
         return userId;
     }
 
@@ -135,6 +167,7 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
         for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where processed_utc is null") > 0; i++)
         {
             Assert.True(i < 20, "The outbox was not delivered.");
+            await Task.Delay(i == 0 ? 0 : 50);
             await Factory.ProcessOutboxAsync();
         }
     }
@@ -169,17 +202,16 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected static async Task<JsonElement[]> OpeningsAsync(HttpClient client, Guid file) =>
         [.. (await SendAsync(client, HttpMethod.Get, $"{FileUrl(file)}/openings", null, HttpStatusCode.OK)).EnumerateArray()];
 
-    protected static async Task<JsonElement[]> AuditAsync(HttpClient client, string entity, Guid id) =>
-        [.. (await SendAsync(client, HttpMethod.Get, $"/api/v1/audit?entity={entity}&entityId={id}", null, HttpStatusCode.OK))
-            .GetProperty("items").EnumerateArray()];
+    protected static Task<JsonElement[]> AuditAsync(HttpClient client, string entity, Guid? id = null) =>
+        ItemsAsync(client, $"/api/v1/audit?entity={entity}{(id is null ? string.Empty : $"&entityId={id}")}&pageSize=100");
 
-    protected static async Task AssertInvalidAsync(string field, Task<HttpResponseMessage> request)
+    /// <summary>The answer is <c>validation.failed</c> and names exactly these fields.</summary>
+    protected static async Task AssertInvalidAsync(Task<HttpResponseMessage> request, params string[] fields)
     {
-        HttpResponseMessage refused = await request;
-        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        JsonElement errors = (await refused.ReadAsync<JsonElement>()).GetProperty("errors");
-        Assert.All(errors.EnumerateArray(), e => Assert.Equal(field, Text(e, "field")));
-        Assert.NotEqual(0, errors.GetArrayLength());
+        JsonElement refused = await ReadAsync(request, HttpStatusCode.BadRequest);
+        Assert.Equal("validation.failed", Text(refused, "code"));
+        Assert.Equal(fields.Order(StringComparer.Ordinal),
+            refused.GetProperty("errors").EnumerateArray().Select(e => Text(e, "field")!).Distinct().Order(StringComparer.Ordinal));
     }
 
     /// <summary>Makes the database refuse every new row of the table meanwhile.</summary>
