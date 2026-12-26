@@ -2,10 +2,8 @@ using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using Catalog.Contracts.MedicalDiagnoses;
 using Diagnosis.Application.Features.EducationalDiagnoses;
-using Diagnosis.Application.Features.Sections;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
-using Diagnosis.Domain.EducationalDiagnoses;
 using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -28,14 +26,14 @@ internal sealed class GetStudentDiagnosisPageHandler(
 
         List<MedicalDiagnosis> records = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.StudentId == query.StudentId)
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
-        EducationalDiagnosis? latest = await db.EducationalDiagnoses.AsNoTracking()
-            .Where(d => d.StudentId == query.StudentId && d.State == EducationalDiagnosisState.Approved)
-            .OrderByDescending(d => d.ApprovedAt).ThenByDescending(d => d.Id).FirstOrDefaultAsync(ct);
+        CurrentDiagnosis? current = await db.LatestApprovedDiagnoses.Where(d => d.StudentId == query.StudentId)
+            .Select(d => new CurrentDiagnosis(
+                new CatalogName(d.CategoryId!.Value, d.CategoryCode!, d.CategoryNameAr!, d.CategoryNameEn!), d.Degree, d.Id, d.ApprovedAt!.Value))
+            .SingleOrDefaultAsync(ct);
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
             may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct),
-            latest is null ? null : new CurrentDiagnosis(SectionReads.NameOf(latest.Category!), latest.Degree, latest.Id, latest.ApprovedAt!.Value),
-            latest is null ? null : await reDiagnoses.OfStudentAsync(query.StudentId, may.Access, ct),
+            current, current is null ? null : await reDiagnoses.OfStudentAsync(query.StudentId, may.Access, ct),
             CanHide: may.Access == StudentAccess.Change);
     }
 }

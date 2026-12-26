@@ -208,7 +208,7 @@ internal sealed class AcceptGuardianUploadHandler(
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Another Supervisor accepted it at the same moment. The upload is the only row this changes.
+            // Another Supervisor accepted it at the same moment. The upload is the only row this save changes.
             return DiagnosisErrors.UploadAlreadyAccepted;
         }
 

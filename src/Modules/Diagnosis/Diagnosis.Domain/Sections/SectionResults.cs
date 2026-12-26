@@ -4,7 +4,8 @@ internal sealed record ChecklistSectionPercentage(Guid ChecklistId, string Secti
 
 internal sealed record SkillAreaPercentage(Guid SkillAreaId, decimal? Percentage);
 
-internal enum ProposedDecision
+/// <summary>What is done about an item, proposed or confirmed. Stored by name.</summary>
+internal enum DecisionKind
 {
     AddToIep,
     Monitor,
@@ -14,7 +15,7 @@ internal enum ProposedDecision
 }
 
 /// <param name="Priority">The place of its skill area, 1 for the area with the lowest percentage.</param>
-internal sealed record DefaultProposal(Guid SkillItemId, ProposedDecision Decision, int Priority);
+internal sealed record DefaultProposal(Guid SkillItemId, DecisionKind Decision, int Priority);
 
 /// <summary>
 /// What the answers of one diagnosis section come to. Calculated, not stored. An item above the student's age is never
@@ -68,5 +69,5 @@ internal sealed record SectionResults(
             .SelectMany((area, index) => weak
                 .Where(i => i.SkillAreaId == area.SkillAreaId)
                 .Select(i => new DefaultProposal(
-                    i.Id, index < SkillAreasAddedToIep ? ProposedDecision.AddToIep : ProposedDecision.Monitor, index + 1)));
+                    i.Id, index < SkillAreasAddedToIep ? DecisionKind.AddToIep : DecisionKind.Monitor, index + 1)));
 }

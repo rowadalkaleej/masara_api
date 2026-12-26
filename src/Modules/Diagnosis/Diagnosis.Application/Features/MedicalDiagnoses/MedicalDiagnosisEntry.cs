@@ -43,13 +43,17 @@ internal static class MedicalDiagnosisEntry
             by, now);
     }
 
-    /// <summary>Adds the new record, and tells the Supervisors when the educational diagnosis is approved already. While one is open,
-    /// it shows by itself what the record brings. The caller saves.</summary>
+    /// <summary>Adds the new record. An open educational diagnosis shows by itself what the record brings, and gets a new version, so
+    /// that nobody approves it from a review without the record. When it is approved already, the Supervisors are told. The caller
+    /// saves.</summary>
     public static async Task AddRecordAsync(this DiagnosisDbContext db, MedicalDiagnosis record, CancellationToken ct)
     {
         db.MedicalDiagnoses.Add(record);
-        if (await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == record.StudentId && d.State == EducationalDiagnosisState.Approved, ct)
-            && !await db.OpenEducationalDiagnoses.AnyAsync(d => d.StudentId == record.StudentId, ct))
+
+        // This locks the row as well: it waits for an approval that is under way, and does not count the diagnosis after it.
+        int open = await db.OpenEducationalDiagnoses.Where(d => d.StudentId == record.StudentId)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.StudentId, d => d.StudentId), ct);
+        if (open == 0 && await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == record.StudentId && d.State == EducationalDiagnosisState.Approved, ct))
         {
             db.Outbox().Enqueue(new MedicalDiagnosisAddedAfterApproval(Guid.CreateVersion7(), record.EnteredAt, record.StudentId, record.EnteredBy));
         }

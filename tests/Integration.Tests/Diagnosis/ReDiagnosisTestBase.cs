@@ -1,7 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Jobs;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -27,21 +25,4 @@ public abstract class ReDiagnosisTestBase(ApiFactory factory) : ApprovalTestBase
     /// <summary>The page of the section of this discipline.</summary>
     protected static async Task<JsonElement> SectionOfAsync(HttpClient client, JsonElement diagnosis, Guid discipline) =>
         await GetAsync(client, SectionUrl(Id(SectionsOf(diagnosis).Single(s => Id(s.GetProperty("discipline")) == discipline))));
-
-    protected async Task RunJobAsync(string name)
-    {
-        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == name).RunAsync(CancellationToken.None);
-        }
-
-        await DrainOutboxAsync();
-    }
-
-    /// <summary>What someone was told from one template, after the clock moved on.</summary>
-    protected async Task<JsonElement[]> ToldLaterAsync(string name, Guid? branch, string templateKey)
-    {
-        using HttpClient client = await Factory.SignInAsync($"{name}@masara.test", NewPassword, branch);
-        return await ToldAsync(client, templateKey);
-    }
 }

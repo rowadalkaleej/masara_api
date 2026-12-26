@@ -88,6 +88,36 @@ public sealed class LateReportTests(ApiFactory factory) : ReDiagnosisTestBase(fa
     }
 
     [Fact]
+    public async Task AMedicalDiagnosisThatWasOnAnEarlierRecord_BringsNothingNew_AlsoWhenThatOneNoLongerApplies()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await LinkHearingLossAsync(w);
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        Guid speech = Id(section);
+
+        // Someone chose not to ask these two, which autism is linked to.
+        await GrantItemsEditAsync(w.Ahmed, w.MohamedId, Riyadh);
+        await ReadAsync(TryRemoveItemAsync(w.Mohamed, speech, Id(ItemOf(section, w.Entries.Name))));
+        await ReadAsync(TryRemoveItemAsync(w.Mohamed, speech, Id(ItemOf(section, w.Entries.Eye))));
+
+        // A newer report of the same condition replaces the one the diagnosis started with.
+        JsonElement first = Assert.Single(Records(await PageAsync(w.Huda, w.Student)));
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.World.Catalog.Autism });
+        Assert.True(IsNull(await GetAsync(w.Huda, DiagnosisUrl(w.Diagnosis)), "newlyLinked"));
+        Assert.Equal(HttpStatusCode.OK, (await MarkAsync(w.Huda, first)).StatusCode);
+        Assert.True(IsNull(await GetAsync(w.Huda, DiagnosisUrl(w.Diagnosis)), "newlyLinked"));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, ItemsPermission, TryAddItemsAsync(w.Huda, speech, w.Entries.Name));
+
+        // Of what another condition is linked to, only what autism was not.
+        JsonElement hearing = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.World.Catalog.HearingLoss });
+        JsonElement linked = (await GetAsync(w.Huda, DiagnosisUrl(w.Diagnosis))).GetProperty("newlyLinked");
+        Assert.Equal([Id(hearing)], linked.GetProperty("medicalDiagnoses").EnumerateArray().Select(Id));
+        Assert.Equal([w.Entries.Hidden], Assert.Single(linked.GetProperty("sections").EnumerateArray()).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("skillItemId").GetGuid()));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, ItemsPermission, TryAddItemsAsync(w.Huda, speech, w.Entries.Eye));
+    }
+
+    [Fact]
     public async Task ASignedSection_TakesANewlyLinkedItem_OnceItIsReturned()
     {
         using SectionWorld w = await SectionWorldAsync();
@@ -153,9 +183,11 @@ public sealed class LateReportTests(ApiFactory factory) : ReDiagnosisTestBase(fa
         Assert.Equal(2, (await ToldAsync(reem, AddedKey)).Length);
 
         // The report of a guardian tells it only when it brings a new diagnosis.
-        await AcceptUploadAsync(new { kind = "Report", medicalDiagnosisId = Id(Records(await PageAsync(w.Huda, w.Student))[0]) });
+        await AcceptUploadAsync(w, guardian, new { kind = "Report", medicalDiagnosisId = Id(Records(await PageAsync(w.Huda, w.Student))[0]) });
+        await DrainOutboxAsync();
         Assert.Equal(2, (await ToldAsync(reem, AddedKey)).Length);
-        await AcceptUploadAsync(new { kind = "Report", newMedicalDiagnosis = new { diagnosisId = w.World.Catalog.Autism } });
+        await AcceptUploadAsync(w, guardian, new { kind = "Report", newMedicalDiagnosis = new { diagnosisId = w.World.Catalog.Autism } });
+        await DrainOutboxAsync();
         Assert.Equal(3, (await ToldAsync(reem, AddedKey)).Length);
 
         // From the start of a re-diagnosis the diagnosis itself shows it.
@@ -163,18 +195,56 @@ public sealed class LateReportTests(ApiFactory factory) : ReDiagnosisTestBase(fa
         await AddAsync(w.Huda, w.Student, new { diagnosisId = w.World.Catalog.HearingLoss });
         await DrainOutboxAsync();
         Assert.Equal(3, (await ToldAsync(reem, AddedKey)).Length);
+    }
 
-        async Task AcceptUploadAsync(object body)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AMedicalDiagnosisAddedAfterTheReviewWasOpened_RefusesTheApproval_UntilItIsReviewedAgain(bool byUpload)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Submitted s = await SubmitAsync(w);
+        object approval = Approval(w.World.Catalog.Developmental, s.Decisions);
+        uint reviewed = Version(await ReviewAsync(w.Huda, w.Diagnosis));
+
+        if (byUpload)
         {
-            HttpResponseMessage sent = await guardian.UploadAsync($"{Diagnosis}/my-children/{w.Student}/report-uploads", Pdf, "report.pdf");
-            JsonElement upload = await ReadAsync(Task.FromResult(sent), HttpStatusCode.Created);
-            await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/report-uploads/{Id(upload)}/accept", body, null));
-            await DrainOutboxAsync();
+            await AcceptUploadAsync(w, guardian, new { kind = "Report", newMedicalDiagnosis = new { diagnosisId = w.World.Catalog.HearingLoss } });
         }
+        else
+        {
+            await AddAsync(w.Mohamed, w.Student, new { diagnosisId = w.World.Catalog.HearingLoss });
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryApproveAsync(w.Huda, w.Diagnosis, approval, reviewed));
+
+        // The categories of the medical diagnoses are a part of the review.
+        JsonElement review = await ReviewAsync(w.Huda, w.Diagnosis);
+        Assert.Equal(["DEV", "SENS"], review.GetProperty("medicalCategories").EnumerateArray().Select(c => Text(c, "code")).Order(StringComparer.Ordinal));
+        Assert.Equal("Approved", Text(await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, approval, Version(review))), "state"));
     }
 
     [Fact]
-    public async Task AReDiagnosis_ShowsWhatCameAfterTheLastApproval_AndNotWhatWasThereBefore()
+    public async Task AMedicalDiagnosisAtTheSameMomentAsTheApproval_IsEitherReviewedOrToldToTheSupervisors()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Submitted s = await SubmitAsync(w);
+        uint reviewed = Version(await ReviewAsync(w.Huda, w.Diagnosis));
+
+        HttpResponseMessage[] answers = await SendTogetherAsync(
+            w.Diagnosis,
+            () => TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, s.Decisions), reviewed),
+            () => SendVersionedAsync(w.Mohamed, HttpMethod.Post, RecordsOf(w.Student), new { diagnosisId = w.World.Catalog.HearingLoss }, null));
+        await DrainOutboxAsync();
+
+        Assert.Equal(HttpStatusCode.Created, answers[1].StatusCode);
+        int told = (await ToldAsync(w.Huda, AddedKey)).Length;
+        Assert.Contains((answers[0].StatusCode, told), new[] { (HttpStatusCode.OK, 1), (HttpStatusCode.Conflict, 0) });
+    }
+
+    [Fact]
+    public async Task AReDiagnosis_ShowsWhatCameSinceTheLastDiagnosisStarted_AndNotWhatWasThereBefore()
     {
         using SectionWorld w = await SectionWorldAsync();
         await LinkHearingLossAsync(w);
@@ -182,12 +252,11 @@ public sealed class LateReportTests(ApiFactory factory) : ReDiagnosisTestBase(fa
         JsonElement before = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.World.Catalog.HearingLoss });
         await ApproveAsync(s);
         JsonElement after = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.World.Catalog.HearingLoss });
-        Assert.NotEqual(Id(before), Id(after));
 
         JsonElement again = await StartAgainAsync(w.Huda, w.Student);
 
         JsonElement linked = again.GetProperty("newlyLinked");
-        Assert.Equal([Id(after)], linked.GetProperty("medicalDiagnoses").EnumerateArray().Select(Id));
+        Assert.Equal([Id(before), Id(after)], linked.GetProperty("medicalDiagnoses").EnumerateArray().Select(Id));
         Assert.Equal([w.Entries.Vision], linked.GetProperty("disciplines").EnumerateArray().Select(Id));
         JsonElement speech = await SectionOfAsync(w.Huda, again, w.Entries.Speech);
         Assert.Equal([Id(speech)], linked.GetProperty("sections").EnumerateArray().Select(l => l.GetProperty("sectionId").GetGuid()));
@@ -195,6 +264,13 @@ public sealed class LateReportTests(ApiFactory factory) : ReDiagnosisTestBase(fa
         // Added like any other late one, without the permission to edit the items.
         await ReadAsync(TryAddItemsAsync(w.Huda, Id(speech), w.Entries.Hidden));
         Assert.Empty((await GetAsync(w.Huda, DiagnosisUrl(Id(again)))).GetProperty("newlyLinked").GetProperty("sections").EnumerateArray());
+    }
+
+    /// <summary>Huda accepts a report the guardian uploads.</summary>
+    private static async Task AcceptUploadAsync(SectionWorld w, HttpClient guardian, object body)
+    {
+        JsonElement upload = await ReadAsync(guardian.UploadAsync($"{Diagnosis}/my-children/{w.Student}/report-uploads", Pdf, "report.pdf"), HttpStatusCode.Created);
+        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/report-uploads/{Id(upload)}/accept", body, null));
     }
 
     /// <summary>What the class says of the catalog. Answers with SEE.</summary>

@@ -155,30 +155,65 @@ public sealed class ReDiagnosisTests(ApiFactory factory) : ReDiagnosisTestBase(f
             SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{checklist}", Checklist("KEEP", w.Entries.Speech, content, name), HttpStatusCode.OK);
     }
 
-    [Fact]
-    public async Task AnItemOfTwoChecklists_StaysOnTheOneThatKeepsItsVersion_WhenOnlyTheOtherIsRenewed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnItemOfTwoChecklists_StaysOnTheOneThatKeepsItsVersion_WhenOnlyTheOtherIsRenewed(bool isTheFirstRenewed)
     {
         using SectionWorld w = await SectionWorldAsync();
-        Guid kept = await CreateChecklistAsync(w, "KEEP", w.Entries.Speech, Item("Points", "Words", w.Entries.SkillArea), Item("Waves", "Words", w.Entries.SkillArea));
+        Guid first = await CreateChecklistAsync(w, "FIRST", w.Entries.Speech, Item("Points", "Words", w.Entries.SkillArea), Item("Waves", "Words", w.Entries.SkillArea));
         JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
-        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, kept));
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, first));
         Guid points = ItemNamed(section, "Points").GetProperty("skillItemId").GetGuid();
-        Guid renewed = await CreateChecklistAsync(w, "RENEW", w.Entries.Speech,
+        Guid second = await CreateChecklistAsync(w, "SECOND", w.Entries.Speech,
             Item("Claps", "Gestures", w.Entries.SkillArea), Item("Points", "Gestures", w.Entries.SkillArea) with { Id = points });
-        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, renewed));
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, second));
+        Guid renewed = isTheFirstRenewed ? first : second;
         await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(Id(ItemNamed(section, "Points")), "Yes")]));
         await ReadAsync(TrySignAsync(w.Mohamed, Id(section)));
         await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [])));
         await DrainOutboxAsync();
         await SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{renewed}",
-            Checklist("RENEW", w.Entries.Speech, [Item("Nods", "Gestures", w.Entries.SkillArea)], "Second edition"), HttpStatusCode.OK);
+            Checklist(isTheFirstRenewed ? "FIRST" : "SECOND", w.Entries.Speech, [Item("Nods", "Gestures", w.Entries.SkillArea)], "Second edition"), HttpStatusCode.OK);
 
         section = await SectionOfAsync(w.Huda, await StartAgainAsync(w.Huda, w.Student, renewed), w.Entries.Speech);
 
-        Assert.Equal([(kept, 1), (renewed, 2)], VersionsOf(section));
-        Assert.Equal([("Points", kept), ("Waves", kept), ("Nods", renewed)],
+        Assert.Equal(isTheFirstRenewed ? [(first, 2), (second, 1)] : [(first, 1), (second, 2)], VersionsOf(section));
+        Assert.Equal(isTheFirstRenewed ? [("Claps", second), ("Points", second), ("Nods", first)] : [("Points", first), ("Waves", first), ("Nods", second)],
             ItemsOf(section)[3..].Select(i => (Text(i, "nameEn")!, i.GetProperty("checklistId").GetGuid())));
         Assert.Equal("Yes", EarlierOf(ItemNamed(section, "Points")).Answer);
+    }
+
+    [Fact]
+    public async Task AnItemThatWasOnTheSectionByItself_Stays_WhenANewVersionOfItsChecklistNoLongerHasIt()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+
+        // EYE is in the standard set, NAME is linked to autism, and someone adds HIDDEN by hand.
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Catalog}/standard-set/{w.Entries.Hidden}", null, HttpStatusCode.NoContent);
+        await GrantItemsEditAsync(w.Ahmed, w.MohamedId, Riyadh);
+        await ReadAsync(TryAddItemsAsync(w.Mohamed, Id(section), w.Entries.Hidden));
+        Guid checklist = await CreateChecklistAsync(w, "RENEW", w.Entries.Speech,
+            Item("Entry EYE", "Looks", w.Entries.SkillArea) with { Id = w.Entries.Eye, Type = "Rating" },
+            Item("Entry NAME", "Words", w.Entries.SkillArea) with { Id = w.Entries.Name },
+            Item("Entry HIDDEN", "Words", w.Entries.SkillArea) with { Id = w.Entries.Hidden, Type = "Rating" },
+            Item("Waves", "Words", w.Entries.SkillArea));
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, checklist));
+        Assert.Equal(["Entry WORDS", "Entry EYE", "Entry NAME", "Entry HIDDEN", "Waves"], ItemsOf(section).Select(i => Text(i, "nameEn")));
+        await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [Answer(Id(ItemOf(section, w.Entries.Eye)), rating: 8)]));
+        await ReadAsync(TrySignAsync(w.Mohamed, Id(section)));
+        await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [])));
+        await DrainOutboxAsync();
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{checklist}",
+            Checklist("RENEW", w.Entries.Speech, [Item("Nods", "Words", w.Entries.SkillArea)], "Second edition"), HttpStatusCode.OK);
+
+        section = await SectionOfAsync(w.Huda, await StartAgainAsync(w.Huda, w.Student, checklist), w.Entries.Speech);
+
+        Assert.Equal([(checklist, 2)], VersionsOf(section));
+        Assert.Equal([("Entry WORDS", null), ("Entry EYE", null), ("Entry NAME", null), ("Entry HIDDEN", null), ("Nods", checklist)],
+            ItemsOf(section).Select(i => (Text(i, "nameEn")!, IsNull(i, "checklistId") ? (Guid?)null : i.GetProperty("checklistId").GetGuid())));
+        Assert.Equal(8, EarlierOf(ItemOf(section, w.Entries.Eye)).Rating);
     }
 
     [Fact]
@@ -218,6 +253,67 @@ public sealed class ReDiagnosisTests(ApiFactory factory) : ReDiagnosisTestBase(f
         Assert.True(Is(section, "canFill"));
         Assert.DoesNotContain(w.MohamedId, await MembersAsync(w.Huda, w.Student));
         await AssertRefusedAsync(HttpStatusCode.NotFound, NotFoundCode, w.Mohamed.GetAsync(TestApi.Url(SectionUrl(Id(section)))));
+    }
+
+    [Fact]
+    public async Task SomeoneTakenOffTheCareTeamAtTheSameMoment_GetsNoSection_AndIsNotPutBackOnIt()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ApproveAsync(await SubmitAsync(w));
+        await DrainOutboxAsync();
+
+        // Held as for every change of one person on one care team (AdvisoryLocks.LockPairAsync).
+        long pair = BitConverter.ToInt64(w.Student.ToByteArray(), 0) ^ BitConverter.ToInt64(w.MohamedId.ToByteArray(), 8);
+        HttpResponseMessage answer = await Factory.SendWhileAnotherCommitsAsync(
+            """
+            select pg_advisory_xact_lock(@pair);
+            update diagnosis.student_care_team_members set "RemovedAt" = now(), "RemovedBy" = @by where "StudentId" = @student and "RemovedAt" is null
+            """,
+            [("pair", pair), ("by", await HudaIdAsync()), ("student", w.Student)], () => TryStartAgainAsync(w.Huda, w.Student));
+
+        JsonElement started = await ReadAsync(Task.FromResult(answer), HttpStatusCode.Created);
+        Assert.True(IsNull(await SectionOfAsync(w.Huda, started, w.Entries.Speech), "assignee"));
+        Assert.Empty(await MembersAsync(w.Huda, w.Student));
+        Assert.Equal(0, await Factory.ScalarAsync<long>(
+            "select count(*) from shared.outbox_messages where processed_utc is null and type like '%SectionAssigned%'"));
+    }
+
+    [Fact]
+    public async Task TheEarlierResult_TellsWhatTheItemAskedThen_WhenTheNewVersionAsksItOtherwise()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        CheckItem steps = Item("Steps", "Moves", w.Entries.SkillArea) with
+        {
+            Type = "Quantity", Unit = new { ar = "خطوة", en = "steps" }, Target = 5, Direction = "HigherIsBetter",
+        };
+        Guid checklist = await CreateChecklistAsync(w, "MOVES", w.Entries.Speech, steps);
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, checklist));
+        JsonElement asked = ItemNamed(section, "Steps");
+        await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [Answer(Id(asked), value: 6), Answer(Id(ItemOf(section, w.Entries.Eye)), rating: 9)]));
+        await ReadAsync(TrySignAsync(w.Mohamed, Id(section)));
+        await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [])));
+        await DrainOutboxAsync();
+        await SendAsync(w.Layla, HttpMethod.Put, $"{Checklists}/{checklist}", Checklist("MOVES", w.Entries.Speech,
+        [
+            steps with
+            {
+                Id = asked.GetProperty("skillItemId").GetGuid(), Unit = new { ar = "ثانية", en = "seconds" }, Target = 30, Direction = "LowerIsBetter",
+            },
+        ]), HttpStatusCode.OK);
+
+        section = await SectionOfAsync(w.Huda, await StartAgainAsync(w.Huda, w.Student, checklist), w.Entries.Speech);
+
+        JsonElement now = ItemNamed(section, "Steps");
+        JsonElement earlier = now.GetProperty("earlier");
+        Assert.Equal(("Quantity", "ثانية", "seconds", 30m, "LowerIsBetter"), AskedOf(now));
+        Assert.Equal(("Quantity", "خطوة", "steps", 5m, "HigherIsBetter"), AskedOf(earlier));
+        Assert.Equal((6m, false), (earlier.GetProperty("value").GetDecimal(), Is(earlier, "isWeakPoint")));
+        Assert.Equal(("Rating", null, null, null, null), AskedOf(ItemOf(section, w.Entries.Eye).GetProperty("earlier")));
+
+        static (string? Type, string? UnitAr, string? UnitEn, decimal? Target, string? Direction) AskedOf(JsonElement of) =>
+            (Text(of, "type"), IsNull(of, "unit") ? null : Text(of.GetProperty("unit"), "ar"), IsNull(of, "unit") ? null : Text(of.GetProperty("unit"), "en"),
+                IsNull(of, "target") ? null : of.GetProperty("target").GetDecimal(), Text(of, "direction"));
     }
 
     [Fact]

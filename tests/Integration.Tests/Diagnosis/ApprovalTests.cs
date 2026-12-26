@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Integration.Tests.Students;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -138,6 +139,38 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
     }
 
     [Fact]
+    public async Task AnItemAboveTheAge_AfterTheBirthDateIsCorrected_IsNoWeakPointAndNoStrength_SoNothingIsDoneAboutIt()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Guid checklist = await CreateChecklistAsync(w, "AGES", w.Entries.Speech,
+            Item("Asks", "Talks", w.Entries.SkillArea, 40), Item("Waits", "Talks", w.Entries.SkillArea, 40));
+        JsonElement section = await PickAsync(w.Huda, w.Diagnosis, w.Entries.Speech, w.MohamedId);
+        section = await ReadAsync(TryAddChecklistAsync(w.Mohamed, section, checklist));
+        (Guid asks, Guid waits) = (Id(ItemNamed(section, "Asks")), Id(ItemNamed(section, "Waits")));
+        await ReadAsync(TrySaveAsync(w.Mohamed, Id(section), [YesNo(asks, "No"), YesNo(waits, "Yes")]));
+        await ReadAsync(TrySignWithAsync(w.Mohamed, Id(section), [Propose(asks, "AddToIep", 1), Propose(waits, "AddToIep", 2)]));
+        Assert.Equal([("Asks", true), ("Waits", false)], await WeakAsync());
+
+        // Three months old, and both items are for children of 40 months.
+        await Factory.ExecuteAsync("update students.students set \"DateOfBirth\" = current_date - 90 where \"Id\" = @id", ("id", w.Student));
+
+        Assert.Equal([("Asks", false), ("Waits", false)], await WeakAsync());
+        foreach (object[] decisions in new object[][]
+        {
+            [Propose(asks, "AddToIep", 1), Propose(waits, "NoAction")], [Propose(asks, "NoAction"), Propose(waits, "AddToIep", 1)],
+            [Propose(asks, "Monitor", 1), Propose(waits, "NoAction")],
+        })
+        {
+            await AssertRefusedAsync(HttpStatusCode.BadRequest, NotAllowed, TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, decisions)));
+        }
+
+        await ReadAsync(TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, [Propose(asks, "NoAction"), Propose(waits, "NoAction")])));
+
+        async Task<(string, bool)[]> WeakAsync() =>
+            [.. ItemsOf(Assert.Single(SectionsOf(await ReviewAsync(w.Huda, w.Diagnosis)))).Select(i => (Text(i, "nameEn")!, Is(i, "isWeakPoint")))];
+    }
+
+    [Fact]
     public async Task AnApproval_WithoutItsCategoryItsOutcomeOrItsDecisions_IsRefused_AndStoresNothing()
     {
         using SectionWorld w = await SectionWorldAsync();
@@ -255,8 +288,19 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
             await AssertRefusedAsync(HttpStatusCode.Forbidden, DiagnosisSupervisorOnly, TryApproveAsync(reader, w.Diagnosis, body));
         }
 
-        await AssertRefusedAsync(HttpStatusCode.NotFound, DiagnosisNotFound, TryReviewAsync(w.Omar, w.Diagnosis));
-        await AssertRefusedAsync(HttpStatusCode.NotFound, DiagnosisNotFound, TryApproveAsync(w.Omar, w.Diagnosis, body));
+        // Omar supervises another branch, Noura teaches the student's group, and the last one is the student's guardian.
+        SchoolWorld school = await SchoolWorld.CreateAsync(w.Ahmed, Riyadh, Jeddah);
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/enrolments",
+            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA }, HttpStatusCode.Created);
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"/api/v1/education/branches/{Riyadh}/assignments",
+            new { userId = school.Noura, academicYearId = school.Year, kind = "Subject", gradeSubjectId = school.G1Math, groupId = school.GroupA, role = "Lead" }, HttpStatusCode.Created);
+        using HttpClient noura = await school.NouraAsync(Factory, Riyadh);
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        foreach (HttpClient outsider in new[] { w.Omar, noura, guardian })
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, DiagnosisNotFound, TryReviewAsync(outsider, w.Diagnosis));
+            await AssertRefusedAsync(HttpStatusCode.NotFound, DiagnosisNotFound, TryApproveAsync(outsider, w.Diagnosis, body));
+        }
 
         // Huda accepted the referral.
         using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
@@ -392,6 +436,26 @@ public sealed class ApprovalTests(ApiFactory factory) : ApprovalTestBase(factory
         Assert.Equal(HttpStatusCode.OK, answers[approved ? 0 : 1].StatusCode);
         Assert.Equal((approved ? "Approved" : "InProgress", approved ? "Signed" : "Returned"),
             (Text(await GetAsync(w.Huda, DiagnosisUrl(w.Diagnosis)), "state"), Text(await GetAsync(w.Huda, SectionUrl(s.Section)), "state")));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACancellationOrAPickedSectionAtTheSameMoment_AndTheApproval_NeverBothSucceed(bool cancels)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Submitted s = await SubmitAsync(w);
+        uint version = Version(await ReviewAsync(w.Huda, w.Diagnosis));
+
+        HttpResponseMessage[] answers = await SendTogetherAsync(w.Diagnosis,
+            () => TryApproveAsync(w.Huda, w.Diagnosis, Approval(w.World.Catalog.Developmental, s.Decisions), version),
+            () => cancels ? TryCancelAsync(w.Layla, w.Diagnosis) : TryPickAsync(w.Layla, w.Diagnosis, w.Entries.Psychology, null));
+
+        bool approved = answers[0].StatusCode == HttpStatusCode.OK;
+        await AssertRefusedAsync(HttpStatusCode.Conflict, approved ? NotOpen : Conflict, Task.FromResult(answers[approved ? 1 : 0]));
+        Assert.True(answers[approved ? 0 : 1].IsSuccessStatusCode);
+        JsonElement now = await GetAsync(w.Huda, DiagnosisUrl(w.Diagnosis));
+        Assert.Equal((approved ? "Approved" : cancels ? "Cancelled" : "InProgress", approved || cancels ? 1 : 2), (Text(now, "state"), SectionsOf(now).Length));
     }
 
     [Fact]

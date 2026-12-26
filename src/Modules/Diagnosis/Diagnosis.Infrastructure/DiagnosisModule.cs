@@ -17,7 +17,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Diagnosis.Infrastructure;
 
 /// <summary>The Diagnosis module's registration, discovered by the host through <see cref="ModuleDiscovery"/>. Its jobs remind
-/// of reports that are expected and of review dates, and delete the files the module's retired first design left behind.</summary>
+/// of reports that are expected, of review dates and of re-diagnoses that are due, and delete the files the module's retired
+/// first design left behind.</summary>
 internal sealed class DiagnosisModule : IModule
 {
     public string Name => "Diagnosis";

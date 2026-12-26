@@ -18,7 +18,8 @@ internal sealed record SectionTexts(string? Observations, string? Strengths, str
 
 /// <summary>
 /// The part of an educational diagnosis that one discipline fills and signs (glossary: Diagnosis section). The names stay as
-/// the catalog had them when it was picked. The audit log says who changed what and when, without the texts.
+/// the catalog had them when it was picked. Nothing in a signed one changes until it is returned. The audit log says who changed what and
+/// when, without the texts.
 /// </summary>
 internal sealed class DiagnosisSection : IAuditable
 {
@@ -107,12 +108,12 @@ internal sealed class DiagnosisSection : IAuditable
 
     /// <summary>The same section for a later diagnosis, with its items and checklists and nothing filled in. A checklist among
     /// <paramref name="newVersions"/> comes with the items of that version, and without those that only its old one has.
-    /// An item that is also on a checklist that keeps its version stays.</summary>
+    /// An item that was also on the section by itself, or on a checklist that keeps its version, stays.</summary>
     public DiagnosisSection CopyTo(
         Guid educationalDiagnosisId, IReadOnlyDictionary<Guid, PickedChecklist> newVersions, Guid by, DateTimeOffset now)
     {
         DiagnosisSection copy = Pick(educationalDiagnosisId, new PickedEntry(DisciplineId, DisciplineCode, DisciplineNameAr, DisciplineNameEn), [], by, now);
-        copy.items.AddRange(CurrentItems.Where(i => i.Places.Count == 0 || i.Places.Any(p => IsKept(p.ChecklistId))).Select(i => i.CopyTo(copy.Id, IsKept, by, now)));
+        copy.items.AddRange(CurrentItems.Where(i => i.IsByItself || i.Places.Any(p => IsKept(p.ChecklistId))).Select(i => i.CopyTo(copy.Id, IsKept, by, now)));
 
         // A moment apart, because checklists are shown in the order they were added.
         foreach (SectionChecklist checklist in checklists.OrderBy(c => c.AddedAt).ThenBy(c => c.Id))
@@ -134,25 +135,42 @@ internal sealed class DiagnosisSection : IAuditable
     }
 
     /// <summary>To a member of the care team, or null to keep it for the Supervisors.</summary>
-    public void GiveTo(Guid? assignee, DateTimeOffset now)
+    public Result GiveTo(Guid? assignee, DateTimeOffset now)
     {
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
         AssigneeId = assignee;
         AssignedAt = assignee is null ? null : now;
+        return Result.Success();
     }
 
-    public void Write(SectionTexts texts)
+    public Result Write(SectionTexts texts)
     {
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
         Observations = OptionalText.Clean(texts.Observations);
         Strengths = OptionalText.Clean(texts.Strengths);
         Needs = OptionalText.Clean(texts.Needs);
         Note = OptionalText.Clean(texts.Note);
         IsNoteInternal = texts.IsNoteInternal;
+        return Result.Success();
     }
 
     /// <summary>Makes these the tool results, in this order. A result is known by its tool and date: one that is still there
     /// stays, one that is gone is kept as removed.</summary>
-    public void Record(IReadOnlyList<RecordedTool> results, Guid by, DateTimeOffset now)
+    public Result Record(IReadOnlyList<RecordedTool> results, Guid by, DateTimeOffset now)
     {
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
         List<ToolResult> left = [.. CurrentTools];
         for (int position = 0; position < results.Count; position++)
         {
@@ -169,6 +187,7 @@ internal sealed class DiagnosisSection : IAuditable
         }
 
         left.ForEach(t => t.Remove(by, now));
+        return Result.Success();
     }
 
     /// <summary>The items of its checklists that were taken off it, each as it was last. They can come back whatever the
@@ -185,30 +204,45 @@ internal sealed class DiagnosisSection : IAuditable
 
     /// <summary>Puts the items after the ones that are there. An item that was removed before comes as a new one, without its
     /// old answer, and one of a checklist goes back to its place there. Needs the removed items loaded.</summary>
-    public void Put(IEnumerable<PickedSkillItem> skillItems, Guid by, DateTimeOffset now)
+    public Result Put(IEnumerable<PickedSkillItem> skillItems, Guid by, DateTimeOffset now)
     {
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
         var removed = OffChecklists().ToDictionary(i => i.SkillItemId);
         int position = NextPosition;
         foreach (PickedSkillItem picked in skillItems)
         {
-            Add(picked, position++, removed, by, now);
+            Add(picked, position++, isByItself: true, removed, by, now);
         }
+
+        return Result.Success();
     }
 
     /// <summary>Puts the items of the checklist after the ones that are there, in its order. One that is there already stays
     /// the same item with its answer, and moves to its place on the checklist. It keeps its place on the checklists before,
     /// and one that was removed gets it back. Needs the removed items loaded.</summary>
-    public void Put(PickedChecklist checklist, Guid by, DateTimeOffset now)
+    public Result Put(PickedChecklist checklist, Guid by, DateTimeOffset now)
     {
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
         checklists.Add(SectionChecklist.Put(Id, checklist, by, now));
         var there = CurrentItems.ToDictionary(i => i.SkillItemId);
         var removed = OffChecklists().ToDictionary(i => i.SkillItemId);
         int position = NextPosition;
         foreach (PickedChecklistItem picked in checklist.Items)
         {
-            SectionSkillItem item = there.TryGetValue(picked.Item.Id, out SectionSkillItem? known) ? known : Add(picked.Item, position, removed, by, now);
+            SectionSkillItem item = there.TryGetValue(picked.Item.Id, out SectionSkillItem? known)
+                ? known : Add(picked.Item, position, isByItself: false, removed, by, now);
             item.PlaceOn(checklist.Id, picked.SectionAr, picked.SectionEn, position++);
         }
+
+        return Result.Success();
     }
 
     /// <summary>What the answers it has now come to.</summary>
@@ -217,12 +251,12 @@ internal sealed class DiagnosisSection : IAuditable
 
     /// <summary>Whether it can be signed with these proposals, at most one for each item: every weak point has one with a
     /// priority, and a strength can have one for the IEP. The weak points are those of the answers it has now.</summary>
-    public Result CheckProposals(IReadOnlyList<ProposedItem> proposed, int weakPointLine, int studentAgeInMonths)
+    public Result CheckProposals(IReadOnlyList<DecidedItem> proposed, int weakPointLine, int studentAgeInMonths)
     {
         SectionResults results = Results(weakPointLine, studentAgeInMonths);
         HashSet<Guid> undecided = [.. results.WeakPoints];
         var items = CurrentItems.ToDictionary(i => i.Id, i => i.SkillItemId);
-        foreach (ProposedItem proposal in proposed)
+        foreach (DecidedItem proposal in proposed)
         {
             if (!items.TryGetValue(proposal.ItemId, out Guid skillItemId))
             {
@@ -236,7 +270,7 @@ internal sealed class DiagnosisSection : IAuditable
                     return DiagnosisErrors.PriorityRequired;
                 }
             }
-            else if (proposal.Decision != ProposedDecision.AddToIep || !results.Strengths.Contains(skillItemId))
+            else if (proposal.Decision != DecisionKind.AddToIep || !results.Strengths.Contains(skillItemId))
             {
                 return DiagnosisErrors.ProposalNotAllowed;
             }
@@ -246,18 +280,30 @@ internal sealed class DiagnosisSection : IAuditable
     }
 
     /// <summary>Makes the proposals of the signature before this one history.</summary>
-    public void ReplaceProposals(DateTimeOffset now)
+    public Result ReplaceProposals(DateTimeOffset now)
     {
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
         foreach (SectionSkillItem item in CurrentItems)
         {
             item.Proposal?.Replace(now);
         }
+
+        return Result.Success();
     }
 
     /// <param name="proposed">Checked with <see cref="CheckProposals"/>.</param>
-    public void Sign(IReadOnlyList<ProposedItem> proposed, Guid by, DateTimeOffset now)
+    public Result Sign(IReadOnlyList<DecidedItem> proposed, Guid by, DateTimeOffset now)
     {
-        foreach (ProposedItem proposal in proposed)
+        if (State == SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionSigned;
+        }
+
+        foreach (DecidedItem proposal in proposed)
         {
             items.Single(i => i.Id == proposal.ItemId).Propose(proposal, by, now);
         }
@@ -265,21 +311,29 @@ internal sealed class DiagnosisSection : IAuditable
         State = SectionState.Signed;
         SignedBy = by;
         SignedAt = now;
+        return Result.Success();
     }
 
-    public void Return(string reason, Guid by, DateTimeOffset now)
+    public Result Return(string reason, Guid by, DateTimeOffset now)
     {
+        if (State != SectionState.Signed)
+        {
+            return DiagnosisErrors.SectionNotSigned;
+        }
+
         State = SectionState.Returned;
         SignedBy = null;
         SignedAt = null;
         ReturnReason = reason.Trim();
         ReturnedBy = by;
         ReturnedAt = now;
+        return Result.Success();
     }
 
-    private SectionSkillItem Add(PickedSkillItem picked, int position, Dictionary<Guid, SectionSkillItem> removed, Guid by, DateTimeOffset now)
+    private SectionSkillItem Add(
+        PickedSkillItem picked, int position, bool isByItself, Dictionary<Guid, SectionSkillItem> removed, Guid by, DateTimeOffset now)
     {
-        var item = SectionSkillItem.Put(Id, position, picked, by, now);
+        var item = SectionSkillItem.Put(Id, position, picked, isByItself, by, now);
         items.Add(item);
         if (removed.TryGetValue(picked.Id, out SectionSkillItem? before))
         {

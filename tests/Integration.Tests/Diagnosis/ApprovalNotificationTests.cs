@@ -1,7 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Jobs;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -162,19 +160,7 @@ public sealed class ApprovalNotificationTests(ApiFactory factory) : ApprovalTest
     private static void AssertPrivate(string message) =>
         Assert.All(Private, told => Assert.DoesNotContain(told, message, StringComparison.Ordinal));
 
-    private async Task RunRemindersAsync()
-    {
-        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "diagnosis.review-reminders").RunAsync(CancellationToken.None);
-        }
+    private Task RunRemindersAsync() => RunJobAsync("diagnosis.review-reminders");
 
-        await DrainOutboxAsync();
-    }
-
-    private async Task<JsonElement[]> RemindersAsync(string name, Guid? branch)
-    {
-        using HttpClient client = await Factory.SignInAsync($"{name}@masara.test", NewPassword, branch);
-        return await ToldAsync(client, ReviewKey);
-    }
+    private Task<JsonElement[]> RemindersAsync(string name, Guid? branch) => ToldLaterAsync(name, branch, ReviewKey);
 }

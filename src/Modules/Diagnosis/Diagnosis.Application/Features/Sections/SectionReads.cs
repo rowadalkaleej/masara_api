@@ -246,16 +246,21 @@ internal sealed class SectionReads(
     private async Task<IReadOnlyDictionary<Guid, EarlierResult>> EarlierAsync(FoundSection found, Guid branchId, CancellationToken ct)
     {
         if (found.Diagnosis.PreviousDiagnosisId is not { } previousId
-            || await OfDiagnoses(db.Sections.AsNoTracking(), [previousId]).SingleOrDefaultAsync(s => s.DisciplineId == found.Section.DisciplineId, ct) is not { } section)
+            || await db.Sections.Where(s => s.EducationalDiagnosisId == previousId && s.DisciplineId == found.Section.DisciplineId)
+                .Join(db.EducationalDiagnoses, s => s.EducationalDiagnosisId, d => d.Id,
+                    (s, d) => new { s.Id, s.SignedAt, Line = d.WeakPointLineOverride ?? EducationalDiagnosis.SchoolWideWeakPointLine, d.ApprovedAgeInMonths })
+                .SingleOrDefaultAsync(ct) is not { } earlier)
         {
             return new Dictionary<Guid, EarlierResult>();
         }
 
-        EducationalDiagnosis previous = await db.EducationalDiagnoses.AsNoTracking().SingleAsync(d => d.Id == previousId, ct);
-        HashSet<Guid> weakPoints = [.. section.Results(previous.WeakPointLine, previous.ApprovedAgeInMonths!.Value).WeakPoints];
-        DateOnly signedOn = await today.InBranchAsync(branchId, section.SignedAt!.Value, ct);
-        return section.CurrentItems.Where(i => i.Rating is not null || i.Value is not null || i.YesNo is not null).ToDictionary(
-            i => i.SkillItemId, i => new EarlierResult(i.Rating, i.Value, i.YesNo?.ToString(), weakPoints.Contains(i.SkillItemId), signedOn));
+        List<SectionSkillItem> items = await db.SectionItems.AsNoTracking()
+            .Where(i => i.SectionId == earlier.Id && i.RemovedAt == null && (i.Rating != null || i.Value != null || i.YesNo != null)).ToListAsync(ct);
+        HashSet<Guid> weakPoints =
+            [.. SectionResults.Calculate([.. items.Select(i => i.ToSkillItem())], earlier.Line, earlier.ApprovedAgeInMonths!.Value).WeakPoints];
+        DateOnly signedOn = await today.InBranchAsync(branchId, earlier.SignedAt!.Value, ct);
+        return items.ToDictionary(i => i.SkillItemId, i => new EarlierResult(
+            i.Type.ToString(), UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value, i.YesNo?.ToString(), weakPoints.Contains(i.SkillItemId), signedOn));
     }
 
     /// <summary>Those that are not signed and whose assignee is no longer on the care team.</summary>

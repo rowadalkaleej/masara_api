@@ -47,7 +47,11 @@ internal enum EligibilityOutcome
 
 /// <summary>What the Supervisor records when they approve. The category is one of the catalog's.</summary>
 internal sealed record DiagnosisFindings(
-    PickedEntry Category, DiagnosisDegree? Degree, string? Recommendations, EligibilityOutcome Outcome, DateOnly? ReviewDate);
+    PickedEntry Category, DiagnosisDegree? Degree, string? Recommendations, EligibilityOutcome Outcome, DateOnly? ReviewDate)
+{
+    /// <summary>With the other outcomes there is nothing left to decide later.</summary>
+    public static bool TakesReviewDate(EligibilityOutcome outcome) => outcome == EligibilityOutcome.UnderObservation;
+}
 
 /// <summary>
 /// The school team's assessment of a student (glossary: Educational diagnosis, التشخيص التربوي). It starts from an accepted
@@ -181,6 +185,11 @@ internal sealed class EducationalDiagnosis : IAuditable
     /// <param name="line">As it was sent, so that half a point is refused and not rounded.</param>
     public Result OverrideWeakPointLine(decimal? line)
     {
+        if (!IsOpen)
+        {
+            return DiagnosisErrors.DiagnosisNotOpen;
+        }
+
         if (line is { } sent && (sent is < SectionSkillItem.LowestRating or > SectionSkillItem.HighestRating || decimal.Truncate(sent) != sent))
         {
             return DiagnosisErrors.LineOutOfRange;
@@ -192,8 +201,13 @@ internal sealed class EducationalDiagnosis : IAuditable
 
     /// <summary>Follows the sections of an open diagnosis: Submitted once each one is signed, In progress otherwise.</summary>
     /// <returns>Whether it became Submitted now.</returns>
-    public bool FollowSections(bool allSigned, DateTimeOffset now)
+    public Result<bool> FollowSections(bool allSigned, DateTimeOffset now)
     {
+        if (!IsOpen)
+        {
+            return DiagnosisErrors.DiagnosisNotOpen;
+        }
+
         bool submits = allSigned && State == EducationalDiagnosisState.InProgress;
         if (submits)
         {
@@ -209,18 +223,34 @@ internal sealed class EducationalDiagnosis : IAuditable
         return submits;
     }
 
-    public void Cancel(string? reason, Guid by, DateTimeOffset now)
+    public Result Cancel(string? reason, Guid by, DateTimeOffset now)
     {
+        if (!IsOpen)
+        {
+            return DiagnosisErrors.DiagnosisNotOpen;
+        }
+
         State = EducationalDiagnosisState.Cancelled;
         CancelReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         CancelledBy = by;
         CancelledAt = now;
+        return Result.Success();
     }
 
     /// <summary>Of a Submitted diagnosis, once its decisions are confirmed.</summary>
     /// <param name="ageInMonths">The student's age its weak points were worked out with.</param>
-    public void Approve(DiagnosisFindings findings, int ageInMonths, Guid by, DateTimeOffset now)
+    public Result Approve(DiagnosisFindings findings, int ageInMonths, Guid by, DateTimeOffset now)
     {
+        if (State != EducationalDiagnosisState.Submitted)
+        {
+            return DiagnosisErrors.DiagnosisNotSubmitted;
+        }
+
+        if (findings.ReviewDate is not null && !DiagnosisFindings.TakesReviewDate(findings.Outcome))
+        {
+            return DiagnosisErrors.ReviewDateNotAllowed;
+        }
+
         State = EducationalDiagnosisState.Approved;
         CategoryId = findings.Category.Id;
         CategoryCode = findings.Category.Code;
@@ -233,6 +263,7 @@ internal sealed class EducationalDiagnosis : IAuditable
         ApprovedBy = by;
         ApprovedAt = now;
         ApprovedAgeInMonths = ageInMonths;
+        return Result.Success();
     }
 }
 

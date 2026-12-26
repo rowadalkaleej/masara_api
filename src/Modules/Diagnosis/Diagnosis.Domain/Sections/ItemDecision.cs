@@ -17,7 +17,7 @@ internal sealed class ItemDecision : IAuditable
     public Guid SectionItemId { get; private set; }
 
     [AuditIgnore]
-    public ProposedDecision Decision { get; private set; }
+    public DecisionKind Decision { get; private set; }
 
     /// <summary>1 comes first. Always there for a weak point something is done about.</summary>
     [AuditIgnore]

@@ -73,8 +73,11 @@ public sealed record SectionItem(
     EarlierResult? Earlier);
 
 /// <summary>What an item came to in the approved diagnosis that a re-diagnosis started from. Read only, and it counts for nothing
-/// in the new one. <see cref="Date"/>: the day its section was signed, at the school.</summary>
-public sealed record EarlierResult(int? Rating, decimal? Value, string? Answer, bool IsWeakPoint, DateOnly Date);
+/// in the new one. <see cref="Type"/>, <see cref="Unit"/>, <see cref="Target"/> and <see cref="Direction"/> are what it asked
+/// then, as on a <see cref="SectionItem"/>: a new version of its checklist can ask something else. <see cref="Date"/>: the day its
+/// section was signed, at the school.</summary>
+public sealed record EarlierResult(
+    string Type, UnitName? Unit, decimal? Target, string? Direction, int? Rating, decimal? Value, string? Answer, bool IsWeakPoint, DateOnly Date);
 
 /// <summary>What the signer of the section proposed for an item. <see cref="Decision"/>: <c>AddToIep</c>, <c>Monitor</c> or
 /// <c>NoAction</c>. <see cref="Priority"/>: 1 comes first; null only for a strength.</summary>
@@ -230,12 +233,14 @@ public sealed record OpenOutsideReportCommand(Guid Id) : ICommand<OutsideReportC
 /// <summary>Who opened the outside reports the section has had, the newest first. For Supervisors.</summary>
 public sealed record ListOutsideReportOpeningsQuery(Guid SectionId) : IQuery<IReadOnlyList<MedicalFileOpeningItem>>;
 
+/// <summary>What is decided for an item: proposed with the signature of its section, or confirmed at the approval.</summary>
 /// <param name="Decision"><c>AddToIep</c>, <c>Monitor</c> or <c>NoAction</c>.</param>
-/// <param name="Priority">From 1 to 999, as it was sent. Optional only for a strength.</param>
-public sealed record ProposalInput(Guid? ItemId, string? Decision, decimal? Priority, string? Note, bool? IsNoteInternal);
+/// <param name="Priority">From 1 to 999, as it was sent. Needed for a weak point; at the approval not when nothing is done about
+/// it.</param>
+public sealed record DecisionInput(Guid? ItemId, string? Decision, decimal? Priority, string? Note, bool? IsNoteInternal);
 
 /// <param name="Proposals">One for each weak point, and one with <c>AddToIep</c> for any strength.</param>
-public sealed record SignSectionCommand(Guid Id, IReadOnlyList<ProposalInput>? Proposals, uint? ExpectedVersion) : ICommand<SectionDetails>;
+public sealed record SignSectionCommand(Guid Id, IReadOnlyList<DecisionInput>? Proposals, uint? ExpectedVersion) : ICommand<SectionDetails>;
 
 public sealed record ReturnSectionCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<SectionDetails>;
 

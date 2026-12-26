@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Files;
-using BuildingBlocks.Jobs;
 using Integration.Tests.Conversations;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -731,21 +730,9 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         return await response.ReadAsync<JsonElement>();
     }
 
-    private async Task RunRemindersAsync()
-    {
-        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "diagnosis.report-reminders").RunAsync(CancellationToken.None);
-        }
+    private Task RunRemindersAsync() => RunJobAsync("diagnosis.report-reminders");
 
-        await DrainOutboxAsync();
-    }
-
-    private async Task<JsonElement[]> RemindersAsync(string name, Guid? branch)
-    {
-        using HttpClient client = await Factory.SignInAsync($"{name}@masara.test", NewPassword, branch);
-        return await ToldAsync(client, "diagnosis.report_expected");
-    }
+    private Task<JsonElement[]> RemindersAsync(string name, Guid? branch) => ToldLaterAsync(name, branch, "diagnosis.report_expected");
 
     /// <summary>The emails of those who opened it, in order of the alphabet.</summary>
     private async Task<string[]> OpenedByAsync(HttpClient client, Guid file)

@@ -14,10 +14,11 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SharedKernel;
+using Students.Contracts;
 
 namespace Diagnosis.Application.Features.EducationalDiagnoses;
 
-internal sealed class ReDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+internal sealed class ReDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory students, PeopleReads people)
 {
     /// <summary>The diagnosis a re-diagnosis of the student starts from, for a Supervisor.</summary>
     public async Task<Result<EducationalDiagnosis>> FindLastApprovedAsync(Guid studentId, CancellationToken ct)
@@ -28,23 +29,32 @@ internal sealed class ReDiagnosisReads(DiagnosisDbContext db, DiagnosisAccess ac
             return may == StudentAccess.None ? DiagnosisErrors.StudentNotFound : DiagnosisErrors.DiagnosisSupervisorOnly;
         }
 
-        return await db.EducationalDiagnoses.AsNoTracking()
-            .Where(d => d.StudentId == studentId && d.State == EducationalDiagnosisState.Approved)
-            .OrderByDescending(d => d.ApprovedAt).ThenByDescending(d => d.Id).FirstOrDefaultAsync(ct) is { } last ? last : DiagnosisErrors.NoApprovedDiagnosis;
+        return await db.LatestApprovedDiagnoses.AsNoTracking().SingleOrDefaultAsync(d => d.StudentId == studentId, ct) is { } last
+            ? last : DiagnosisErrors.NoApprovedDiagnosis;
     }
+
+    /// <summary>The same for a change, which is made only for an applicant or an enrolled student.</summary>
+    public async Task<Result<EducationalDiagnosis>> FindLastApprovedToChangeAsync(Guid studentId, CancellationToken ct)
+    {
+        Result<EducationalDiagnosis> found = await FindLastApprovedAsync(studentId, ct);
+        return found.IsSuccess && !await IsApplicantOrEnrolledAsync(studentId, ct) ? DiagnosisErrors.StudentLeft : found;
+    }
+
+    private async Task<bool> IsApplicantOrEnrolledAsync(Guid studentId, CancellationToken ct) =>
+        (await students.GetAsync([studentId], ct)).SingleOrDefault() is { IsApplicantOrEnrolled: true };
 
     /// <summary>The diagnosis of the student that is In progress or Submitted.</summary>
     public Task<Guid?> OpenIdAsync(Guid studentId, CancellationToken ct) =>
         db.OpenEducationalDiagnoses.Where(d => d.StudentId == studentId).Select(d => (Guid?)d.Id).SingleOrDefaultAsync(ct);
 
     /// <summary>For the page of a student who has an approved diagnosis.</summary>
-    public async Task<ReDiagnosis> OfStudentAsync(Guid studentId, StudentAccess may, CancellationToken ct)
+    public async Task<ReDiagnosisPlan> OfStudentAsync(Guid studentId, StudentAccess may, CancellationToken ct)
     {
         ReDiagnosisDueDate? due = await db.ReDiagnosisDueDates.AsNoTracking().SingleOrDefaultAsync(d => d.StudentId == studentId, ct);
-        bool canStart = may == StudentAccess.Change && await OpenIdAsync(studentId, ct) is null;
+        bool canStart = may == StudentAccess.Change && await OpenIdAsync(studentId, ct) is null && await IsApplicantOrEnrolledAsync(studentId, ct);
         return due?.DueOn is null
-            ? new ReDiagnosis(canStart, null, null, null, due?.Version)
-            : new ReDiagnosis(canStart, due.DueOn, (await people.ActorsAsync([due.SetBy], ct))[due.SetBy], due.SetAt, due.Version);
+            ? new ReDiagnosisPlan(canStart, null, null, null, due?.Version)
+            : new ReDiagnosisPlan(canStart, due.DueOn, (await people.ActorsAsync([due.SetBy], ct))[due.SetBy], due.SetAt, due.Version);
     }
 }
 
@@ -76,11 +86,14 @@ internal sealed class GetReDiagnosisOptionsHandler(DiagnosisDbContext db, ReDiag
 /// <summary>The date the Supervisors want to be reminded on. <see cref="ReDiagnosisRemindersJob"/> does that.</summary>
 internal sealed class SetReDiagnosisDueDateHandler(
     DiagnosisDbContext db, ReDiagnosisReads reads, DiagnosisAccess access, TodayReads today, TimeProvider clock)
-    : ICommandHandler<SetReDiagnosisDueDateCommand, ReDiagnosis>
+    : ICommandHandler<SetReDiagnosisDueDateCommand, ReDiagnosisPlan>
 {
-    public async Task<Result<ReDiagnosis>> HandleAsync(SetReDiagnosisDueDateCommand command, CancellationToken ct = default)
+    public async Task<Result<ReDiagnosisPlan>> HandleAsync(SetReDiagnosisDueDateCommand command, CancellationToken ct = default)
     {
-        Result<EducationalDiagnosis> last = await reads.FindLastApprovedAsync(command.StudentId, ct);
+        // The date of a student who left can still be taken back.
+        Result<EducationalDiagnosis> last = command.DueOn is null
+            ? await reads.FindLastApprovedAsync(command.StudentId, ct)
+            : await reads.FindLastApprovedToChangeAsync(command.StudentId, ct);
         if (last.IsFailure)
         {
             return last.Error;
@@ -134,7 +147,7 @@ internal sealed class StartReDiagnosisHandler(
     {
         // Asked first: an open diagnosis that is approved in between is then found as the last approved one.
         bool isOpen = await reads.OpenIdAsync(command.StudentId, ct) is not null;
-        Result<EducationalDiagnosis> found = await reads.FindLastApprovedAsync(command.StudentId, ct);
+        Result<EducationalDiagnosis> found = await reads.FindLastApprovedToChangeAsync(command.StudentId, ct);
         if (found.IsFailure)
         {
             return found.Error;
@@ -157,12 +170,13 @@ internal sealed class StartReDiagnosisHandler(
         IReadOnlyDictionary<Guid, PickedChecklist> newVersions = await NewVersionsAsync(sections, renewed, now, ct);
         var diagnosis = EducationalDiagnosis.StartAgain(last, access.UserId, now);
         db.EducationalDiagnoses.Add(diagnosis);
-        Result copied = await CopyAsync(sections, diagnosis, newVersions, now, ct);
-        if (copied.IsFailure)
-        {
-            return copied.Error;
-        }
-
+        (DiagnosisSection Copy, Guid? Had)[] copies =
+        [
+            // A moment apart, because sections are shown in the order they were picked.
+            .. sections.Index().Select(s => (s.Item.CopyTo(diagnosis.Id, newVersions, access.UserId, now.AddMicroseconds(s.Index)), s.Item.AssigneeId)),
+        ];
+        db.Sections.AddRange(copies.Select(c => c.Copy));
+        await assignment.GiveAgainAsync(copies, command.StudentId, ct);
         if (await db.ReDiagnosisDueDates.SingleOrDefaultAsync(d => d.StudentId == command.StudentId && d.DueOn != null, ct) is { } due)
         {
             due.Set(null, access.UserId, now);
@@ -205,28 +219,5 @@ internal sealed class StartReDiagnosisHandler(
         }
 
         return read;
-    }
-
-    /// <summary>The sections stay with those who had them and are still on the care team; the Supervisors fill the others.</summary>
-    private async Task<Result> CopyAsync(
-        IReadOnlyCollection<DiagnosisSection> sections, EducationalDiagnosis diagnosis, IReadOnlyDictionary<Guid, PickedChecklist> newVersions,
-        DateTimeOffset now, CancellationToken ct)
-    {
-        IReadOnlySet<(Guid Student, Guid User)> onCareTeam = await access.OnCareTeamsAsync(
-            [.. sections.Select(s => s.AssigneeId).OfType<Guid>().Distinct().Select(a => (diagnosis.StudentId, a))], ct);
-        foreach ((int place, DiagnosisSection section) in sections.Index())
-        {
-            // A moment apart, because sections are shown in the order they were picked.
-            DiagnosisSection copy = section.CopyTo(diagnosis.Id, newVersions, access.UserId, now.AddMicroseconds(place));
-            db.Sections.Add(copy);
-            Guid? assignee = section.AssigneeId is { } had && onCareTeam.Contains((diagnosis.StudentId, had)) ? had : null;
-            Result given = await assignment.GiveAsync(copy, diagnosis.StudentId, assignee, ct);
-            if (given.IsFailure)
-            {
-                return given;
-            }
-        }
-
-        return Result.Success();
     }
 }

@@ -71,7 +71,12 @@ internal sealed class AddSectionItemsHandler(
             return DiagnosisErrors.ItemNotOffered;
         }
 
-        section.Put([.. ofChecklists, .. items], access.UserId, clock.GetUtcNow());
+        Result put = section.Put([.. ofChecklists, .. items], access.UserId, clock.GetUtcNow());
+        if (put.IsFailure)
+        {
+            return put.Error;
+        }
+
         await db.SaveChangesAsync(ct);
         await db.RenewVersionAsync(section, ct);
         return await sections.DetailsAsync(found.Value, ct);

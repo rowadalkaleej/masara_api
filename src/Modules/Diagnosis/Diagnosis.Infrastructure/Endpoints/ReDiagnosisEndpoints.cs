@@ -28,7 +28,7 @@ internal sealed class ReDiagnosisEndpoints : IEndpoint
             .WithName("Diagnosis.StartReDiagnosis");
 
         g.MapPut("/re-diagnosis-due-date", async (Guid studentId, [FromBody] DueDateRequest body, HttpContext http,
-                ICommandHandler<SetReDiagnosisDueDateCommand, ReDiagnosis> h, CancellationToken ct) =>
+                ICommandHandler<SetReDiagnosisDueDateCommand, ReDiagnosisPlan> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new SetReDiagnosisDueDateCommand(studentId, body.DueOn, IfMatch.Read(http.Request)), ct), d => d.Version!.Value))
             .WithName("Diagnosis.SetReDiagnosisDueDate");
     }
