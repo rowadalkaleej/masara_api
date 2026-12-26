@@ -77,6 +77,32 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
     public async Task<bool> MayActOnHistoryAsync(Conversation conversation, CancellationToken ct) =>
         !conversation.IsHidden && await HistoryKeeperAsync(conversation, ct) is not null;
 
+    /// <summary>Whether the caller, who takes part as <paramref name="caller"/>, reads the audit. That does not follow from the participant
+    /// alone either: whoever may act on the history reads what was done to it, and someone who was added keeps the audit that they
+    /// read as one of a group.</summary>
+    public async Task<bool> MayReadAuditAsync(Conversation conversation, Participant caller, CancellationToken ct)
+    {
+        if (caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit) || await HistoryKeeperAsync(conversation, ct) is not null)
+        {
+            return true;
+        }
+
+        if (caller.UserId is null)
+        {
+            return false;
+        }
+
+        foreach (Participant group in conversation.TakingPart().Where(p => p.UserId is null && p.Moderation.HasFlag(ParticipantModeration.ReadsAudit)))
+        {
+            if (await sources.Single(s => s.Key == group.Source).IncludesCallerAsync(conversation.StudentId, ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether this participant can write in the conversation now, and edit and delete what they wrote.</summary>
     public async Task<Result> MayWriteAsync(Conversation conversation, Participant caller, CancellationToken ct) =>
         caller.CanWrite

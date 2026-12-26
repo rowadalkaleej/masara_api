@@ -91,6 +91,36 @@ public sealed class StudentLeavesTests(ApiFactory factory) : LiveTestBase(factor
     }
 
     [Fact]
+    public async Task TheStaffWhoHadIt_StillRead()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await w.JoinCareTeamAsync(w.Student, w.CareTeamMemberId);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student, message: "نص قديم"));
+        await AddMemberAsync(await w.HudaAsync(), id, w.CareTeamMemberId, "Read");
+        JsonElement message = await WriteWithFilesAsync(await w.KhaledAsync(), id, "ملف", [TestFile.Pdf()]);
+
+        await SetStatusAsync(w, w.Student, "Withdrawn");
+        await Factory.ProcessOutboxAsync();
+
+        HttpClient[] ofTheBranch = [await w.SaraAsync(), await w.NoraAsync(), await w.AhmedAsync()];
+        foreach (HttpClient reader in ofTheBranch.Append(await w.CareTeamMemberAsync()))
+        {
+            JsonElement read = await ReadConversationAsync(reader, id);
+            Assert.Equal(("Closed", false), (Text(read, "status"), Flag(read, "canWrite")));
+            Assert.Equal(["نص قديم", "ملف"], Messages(read).Select(m => Text(m, "text")));
+            Assert.Equal(HttpStatusCode.OK, (await OpenFileAsync(reader, id, Id(Attachments(message)[0]))).StatusCode);
+        }
+
+        foreach (HttpClient reader in ofTheBranch)
+        {
+            Assert.Equal([id], (await BranchInboxAsync(reader, Riyadh)).Select(Id));
+        }
+
+        Assert.Equal([id], (await AddedToAsync(await w.CareTeamMemberAsync())).Select(Id));
+        await AuditAsync(await w.AhmedAsync(), id);
+    }
+
+    [Fact]
     public async Task AGuardianWithoutAccess_ReadsNothing_AfterTheStudentLeftEither()
     {
         using ConversationWorld w = await WorldAsync();
@@ -138,6 +168,26 @@ public sealed class StudentLeavesTests(ApiFactory factory) : LiveTestBase(factor
         await SetStatusAsync(w, w.Student, "Active");
         await WriteAsync(await w.KhaledAsync(), id, "عاد الطالب");
         await Factory.ProcessOutboxAsync();
+        Assert.Equal("WaitingForSupervisor", await StatusAsync(w, id));
+    }
+
+    [Fact]
+    public async Task AStudentWhoIsBack_WhileClosingWaitsForAnotherChange_KeepsTheConversationOpen()
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await SetStatusAsync(w, w.Student, "Withdrawn");
+
+        // Another change has the conversation, and the student is back by the time it is done.
+        await Factory.SendWhileAnotherCommitsAsync(
+            "select 1 from conversations.conversations where \"Id\" = @id for update; update students.students set \"Status\" = 2 where \"Id\" = @student",
+            [("id", id), ("student", w.Student)],
+            async () =>
+            {
+                await RunInboxJobAsync();
+                return new HttpResponseMessage();
+            });
+
         Assert.Equal("WaitingForSupervisor", await StatusAsync(w, id));
     }
 

@@ -77,7 +77,7 @@ internal sealed class StudentFileChangedNotification(StudentMessages messages) :
     private static readonly Dictionary<string, (string Ar, string En)> Parts = new(StringComparer.OrdinalIgnoreCase)
     {
         ["personal"] = ("البيانات الشخصية", "personal details"),
-        ["status"] = ("حالة الطالب", "status"),
+        [StudentFileChanged.Status] = ("حالة الطالب", "status"),
         ["photo"] = ("الصورة", "photo"),
         ["family"] = ("بيانات الأسرة", "family details"),
         ["guardians"] = ("أولياء الأمور", "guardians"),

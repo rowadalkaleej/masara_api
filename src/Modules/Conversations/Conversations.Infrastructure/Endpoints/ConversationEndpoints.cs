@@ -158,7 +158,8 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.NoContent(await h.HandleAsync(new HideConversationCommand(id, body.Reason?.Trim() ?? string.Empty), ct)))
             .WithName("Conversations.Hide");
 
-        g.MapGet("/{id:guid}/move/candidates", async (Guid id, IQueryHandler<ListMoveCandidatesQuery, ConversationStudent[]> h, CancellationToken ct) =>
+        g.MapGet("/{id:guid}/move/candidates", async (Guid id, IQueryHandler<ListMoveCandidatesQuery, IReadOnlyList<ConversationStudent>> h,
+                CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListMoveCandidatesQuery(id), ct)))
             .WithName("Conversations.ListMoveCandidates");
 

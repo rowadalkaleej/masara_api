@@ -114,7 +114,7 @@ internal sealed class GetConversationAuditHandler(ConversationAccess access, Aud
             return ConversationsErrors.ConversationNotFound;
         }
 
-        return caller.Moderation.HasFlag(ParticipantModeration.ReadsAudit)
+        return await access.MayReadAuditAsync(conversation, caller, ct)
             ? await audit.EntriesAsync(conversation.Id, ct)
             : ConversationsErrors.AuditNotAllowed;
     }

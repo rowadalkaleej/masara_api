@@ -52,9 +52,10 @@ internal sealed class HideConversationHandler(
     }
 }
 
-internal sealed class ListMoveCandidatesHandler(HistoryWrites history, IStudentDirectory students) : IQueryHandler<ListMoveCandidatesQuery, ConversationStudent[]>
+internal sealed class ListMoveCandidatesHandler(HistoryWrites history, IStudentDirectory students)
+    : IQueryHandler<ListMoveCandidatesQuery, IReadOnlyList<ConversationStudent>>
 {
-    public async Task<Result<ConversationStudent[]>> HandleAsync(ListMoveCandidatesQuery query, CancellationToken ct = default)
+    public async Task<Result<IReadOnlyList<ConversationStudent>>> HandleAsync(ListMoveCandidatesQuery query, CancellationToken ct = default)
     {
         Result<Conversation> found = await history.FindAsync(query.ConversationId, ct);
         if (found.IsFailure)

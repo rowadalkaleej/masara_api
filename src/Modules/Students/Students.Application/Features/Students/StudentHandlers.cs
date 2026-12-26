@@ -261,7 +261,7 @@ internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAcces
         if (student.Status != status)
         {
             student.SetStatus(status);
-            db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, "status"));
+            db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, StudentFileChanged.Status));
             await db.SaveChangesAsync(ct);
             await guardians.SyncStudentGuardiansAsync(student.Id, ct);
         }

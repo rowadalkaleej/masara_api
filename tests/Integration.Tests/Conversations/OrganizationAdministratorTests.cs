@@ -39,6 +39,32 @@ public sealed class OrganizationAdministratorTests(ApiFactory factory) : LiveTes
         Assert.Empty(await MyConversationsAsync(ahmed));
     }
 
+    [Theory]
+    [InlineData(OrganizationAdministrator, true)]
+    [InlineData(ConversationWorld.BranchManager, false)]
+    public async Task AddedToAConversationToo_AndWritingInIt_TheyReadTheAuditThere_AsTheirRoleDoes(string role, bool readsAudit)
+    {
+        using ConversationWorld w = await WorldAsync();
+        Guid user = await w.AddStaffAsync("both", "teacher", Riyadh);
+        Assert.Equal(HttpStatusCode.Created,
+            (await AssignAsync(await w.AhmedAsync(), user, await Factory.RoleIdAsync(role), role == OrganizationAdministrator ? null : Riyadh)).StatusCode);
+        await w.JoinCareTeamAsync(w.Student, user);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await AddMemberAsync(await w.HudaAsync(), id, user);
+        HttpClient both = await w.StaffAsync("both");
+
+        JsonElement message = await WriteAsync(both, id, "نص قديم");
+        Assert.Equal("CareTeamMember", Text(message, "authorRole"));
+        await EditAsync(both, id, Id(message), "نص جديد");
+
+        Assert.Equal(readsAudit, Flag(await ReadConversationAsync(both, id), "canReadAudit"));
+        JsonElement audit = await AuditAsync(both, id, readsAudit ? HttpStatusCode.OK : HttpStatusCode.Forbidden);
+        if (readsAudit)
+        {
+            Assert.Equal("نص قديم", Text(Assert.Single(audit.EnumerateArray()), "oldText"));
+        }
+    }
+
     [Fact]
     public async Task TheOrganizationAdministrator_StillReads_WhileTheBranchIsDeactivated()
     {
