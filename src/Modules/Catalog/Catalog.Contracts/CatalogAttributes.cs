@@ -18,6 +18,11 @@ public static class CatalogAttributes
     public const string AgeFromMonths = "ageFromMonths";
     public const string AgeToMonths = "ageToMonths";
 
+    // A service: what it pre-fills in an IEP.
+    public const string Mode = "mode";
+    public const string SessionMinutes = "sessionMinutes";
+    public const string SessionsPerWeek = "sessionsPerWeek";
+
     // An objective.
     public const string Condition = "condition";
     public const string Criterion = "criterion";

@@ -113,6 +113,8 @@ internal sealed class IepObjective : IAuditable
     public void GoBy(int masterySessions, bool masteryConsecutive) =>
         (MasterySessions, MasteryConsecutive) = (masterySessions, masteryConsecutive);
 
+    public void GiveTo(Guid responsibleId) => ResponsibleId = responsibleId;
+
     /// <summary>The average of the scores that can be read in the measure of the objective: for yes or no items, the share
     /// answered yes. A quantity is read only from those in the unit of <paramref name="quantity"/>, a rating or a percent only
     /// from ratings and yes or no items.</summary>

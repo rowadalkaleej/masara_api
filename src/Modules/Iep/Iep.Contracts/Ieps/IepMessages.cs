@@ -120,6 +120,7 @@ public sealed record IepItem(
     string? StudentViews,
     IReadOnlyList<IepCareTeamMember> CareTeam,
     IReadOnlyList<IepRequiredSpecialization> RequiredSpecializations,
+    IepServices Services,
     bool CanEdit,
     bool CanSwitchTemplate,
     uint Version);
@@ -128,12 +129,16 @@ public sealed record IepItem(
 public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
-/// <param name="Of">The domain of a present level, for its <c>strengths</c> and <c>needs</c>; null for the other fields.</param>
+/// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the service, or the
+/// objective that got another responsible person. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
 /// <c>AgeRangeChosen</c>, <c>TemplateSwitched</c>, <c>SetUp</c>, <c>SettingsChanged</c>, <c>PresentLevelChanged</c>,
-/// <c>FamilyPrioritiesChanged</c> and <c>StudentViewsChanged</c>.</param>
+/// <c>FamilyPrioritiesChanged</c>, <c>StudentViewsChanged</c>, <c>SessionServiceAdded</c>, <c>SessionServiceChanged</c>,
+/// <c>SessionServiceEnded</c>, <c>ServiceProviderChanged</c>, <c>ObjectivesHandedOver</c>, <c>SupportServiceAdded</c>,
+/// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c> and <c>MedicationsChanged</c>, which has no
+/// changes in it.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

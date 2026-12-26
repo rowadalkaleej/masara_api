@@ -17,7 +17,7 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
-    IRequiredSpecializationDirectory specializations)
+    IRequiredSpecializationDirectory specializations, IepServiceReads services)
 {
     /// <param name="access">The caller's, to the student of the IEP.</param>
     public async Task<IepItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
@@ -37,7 +37,8 @@ internal sealed class IepReads(
             iep.CreatedAt, iep.ActivateBy, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt, SettingsOf(iep), [.. goals[true]], [.. goals[false]],
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
-            iep.FamilyPriorities, iep.StudentViews, careTeam, required, canEdit, canEdit && iep.Status == IepStatus.Draft, iep.Version);
+            iep.FamilyPriorities, iep.StudentViews, careTeam, required, await services.ItemAsync(iep, access, ct), canEdit,
+            canEdit && iep.Status == IepStatus.Draft, iep.Version);
     }
 
     public static IepSummary SummaryOf(IndividualPlan iep) =>

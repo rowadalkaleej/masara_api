@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Iep.Infrastructure;
 
 /// <summary>The IEPs that hold an entry of the catalog, or an Education subject, whatever their status: each IEP once, also when
-/// it has the entry in several places.</summary>
+/// it has the entry in several places. An entry that was only suggested counts too.</summary>
 internal sealed class IepUsageProvider(IepDbContext db) : IDefinitionUsageProvider
 {
     public async Task<IReadOnlyList<UsageCount>> CountAsync(Guid definitionId, string type, CancellationToken ct = default) =>
@@ -15,6 +15,8 @@ internal sealed class IepUsageProvider(IepDbContext db) : IDefinitionUsageProvid
             .Union(db.Points.Where(p => p.SkillItemId == definitionId).Select(p => p.IepId))
             .Union(db.Objectives.Where(o => o.CatalogObjectiveId == definitionId || o.StrategyId == definitionId).Select(o => o.IepId))
             .Union(db.PresentLevels.Where(l => l.DomainId == definitionId).Select(l => l.IepId))
+            .Union(db.SessionServices.Where(s => s.ServiceId == definitionId).Select(s => s.IepId))
+            .Union(db.SupportServices.Where(s => s.ServiceId == definitionId).Select(s => s.IepId))
             .CountAsync(ct)),
     ];
 }

@@ -18,11 +18,29 @@ internal enum IepHistoryKind
     PresentLevelChanged,
     FamilyPrioritiesChanged,
     StudentViewsChanged,
+    SessionServiceAdded,
+    SessionServiceChanged,
+    SessionServiceEnded,
+
+    /// <summary>With the objectives that somebody took over at the same time.</summary>
+    ServiceProviderChanged,
+
+    /// <summary>Objectives got another responsible person, after the provider was changed.</summary>
+    ObjectivesHandedOver,
+
+    /// <summary>A Supervisor added it, or approved the suggestion.</summary>
+    SupportServiceAdded,
+    SupportServiceChanged,
+    SupportServiceEnded,
+    StaffMedicalNoteChanged,
+
+    /// <summary>Says only that they changed: not every reader of the history may read them.</summary>
+    MedicationsChanged,
 }
 
 /// <summary>One value that changed; null for none.</summary>
 /// <param name="Field">A name that the screens translate.</param>
-/// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level.</param>
+/// <param name="Of">What the field belongs to when an IEP has it more than once: a domain, a service, an objective.</param>
 internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
 
 /// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a

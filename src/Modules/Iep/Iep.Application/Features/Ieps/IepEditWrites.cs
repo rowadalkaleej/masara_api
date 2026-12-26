@@ -22,12 +22,23 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
 
     /// <summary>The IEP with its objectives and present levels, read after the lock of its student's IEPs.</summary>
     /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>
-    public async Task<Result<IepToChange>> FindAsync(Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null)
+    public Task<Result<IepToChange>> FindAsync(Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null) =>
+        FindAsync(id, expectedVersion, rights => rights.Right == IepRight.Change ? null : IepErrors.IepSupervisorOnly, ct, unlessDraft);
+
+    /// <summary>The same for what others than a Supervisor may do too.</summary>
+    /// <param name="refusal">Why a reader of the IEP is refused; null when they are not.</param>
+    public async Task<Result<IepToChange>> FindAsync(
+        Guid id, uint? expectedVersion, Func<StudentIepRights, Error?> refusal, CancellationToken ct, Error? unlessDraft = null)
     {
         StudentIepRights rights = await access.ToIepAsync(id, ct);
-        if (rights.Right != IepRight.Change)
+        if (rights.Right == IepRight.None)
         {
-            return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.IepSupervisorOnly;
+            return IepErrors.IepNotFound;
+        }
+
+        if (refusal(rights) is { } refused)
+        {
+            return refused;
         }
 
         await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);

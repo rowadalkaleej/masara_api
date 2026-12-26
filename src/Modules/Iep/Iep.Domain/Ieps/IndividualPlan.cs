@@ -226,6 +226,9 @@ internal sealed class IndividualPlan : IAuditable
         return changes;
     }
 
+    /// <summary>Something of the IEP that has a table of its own changed.</summary>
+    public void PartChanged(DateTimeOffset now) => ChangedAt = now;
+
     private static IReadOnlyList<IepChange> ChangeOf(string field, string? before, string? after) =>
         before == after ? [] : [new IepChange(field, IepValue.Of(before), IepValue.Of(after))];
 

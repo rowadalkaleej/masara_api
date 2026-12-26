@@ -17,12 +17,17 @@ namespace Iep.Application.Features.Ieps;
 internal sealed class IepMessageWrites(
     IStudentDirectory students, IUserDirectory users, ICareTeamDirectory careTeams, INotificationSender sender)
 {
+    /// <summary>Where the message leads.</summary>
+    public static string LinkTo(Guid iepId) => $"/iep/ieps/{iepId}";
+
     /// <param name="except">Who acted; null when nobody did.</param>
-    public async Task ToSupervisorsAsync(Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null)
+    /// <param name="subjectId">What it is about, when that is one thing on the IEP and not the IEP.</param>
+    public async Task ToSupervisorsAsync(
+        Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? subjectId = null)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
-            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, date, ct);
+            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, date, ct, subjectId);
         }
     }
 
@@ -40,7 +45,7 @@ internal sealed class IepMessageWrites(
 
     private async Task<StudentSummary?> FindAsync(Guid studentId, CancellationToken ct) => (await students.GetAsync([studentId], ct)).SingleOrDefault();
 
-    private Task SendAsync(StudentSummary student, Guid iepId, string key, IEnumerable<Guid> to, Guid? except, DateOnly? date, CancellationToken ct) =>
+    private Task SendAsync(StudentSummary student, Guid iepId, string key, IEnumerable<Guid> to, Guid? except, DateOnly? date, CancellationToken ct, Guid? subjectId = null) =>
         sender.SendInAppAsync(
             [.. to.Where(u => u != except).Distinct()], key,
             new Dictionary<string, string>
@@ -50,7 +55,7 @@ internal sealed class IepMessageWrites(
                 ["number"] = student.StudentNumber,
                 ["date"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
             },
-            student.Id, $"/iep/ieps/{iepId}", subjectId: iepId, ct);
+            student.Id, LinkTo(iepId), subjectId ?? iepId, ct);
 }
 
 /// <summary>Tells the Supervisors of the student's branch that there is a Draft to finish. Not the one who approved the diagnosis:
