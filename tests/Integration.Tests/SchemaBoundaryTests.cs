@@ -5,6 +5,7 @@ namespace Integration.Tests;
 /// <summary>No foreign key leaves its module's schema (architecture rule 9), read from the migrated database. A module keeps
 /// the id of another module's row, and checks it through that module's Contracts.</summary>
 [Collection(ApiCollection.Name)]
+[Trait("Category", "Lists")]
 public sealed class SchemaBoundaryTests(ApiFactory factory)
 {
     [Fact]
