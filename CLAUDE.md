@@ -15,6 +15,9 @@ The docs, glossaries and issues of this API live in the sibling repository `../m
   (`--filter "FullyQualifiedName~<Class>"`). CI runs all of it on the pull request, in about 10 minutes. To run all of it
   here, use `node scripts/test-parts/run.mjs`, which waits for its turn. On a computer that other sessions use too, a plain
   `dotnet test` of the whole project has taken hours and has brought Docker down.
+- **For every change**, also run the tests that a change in any module can break: they keep a list that it may have to
+  extend, such as the routes and the catalog columns, or read the whole database. They take about half a minute after the build:
+  `dotnet test tests/Integration.Tests --filter "Category=Lists"`.
 - **Reviewing:** `CODING_STANDARDS.md`.
 
 ## Agent skills

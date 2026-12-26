@@ -11,6 +11,7 @@ namespace Integration.Tests;
 /// The secrets in the repository are those of a developer's own computer, in <c>appsettings.Development.json</c> only, and the
 /// API does not start with any of them elsewhere (architecture rule 15). Needs no database.
 /// </summary>
+[Trait("Category", "Lists")]
 public sealed partial class CommittedSettingsTests
 {
     private const string Connection = "ConnectionStrings:DefaultConnection";

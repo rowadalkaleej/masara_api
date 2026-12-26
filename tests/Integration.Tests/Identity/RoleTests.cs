@@ -17,6 +17,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
+    [Trait("Category", "Lists")]
     public async Task Catalog_GroupsEveryModulesPermissions()
     {
         using HttpClient admin = await factory.SignInAsAdminAsync();
@@ -34,6 +35,7 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     }
 
     [Fact]
+    [Trait("Category", "Lists")]
     public async Task TenSystemRoles_AreSeeded_AndSeedingTwiceChangesNothing()
     {
         long roles = await factory.ScalarAsync<long>("select count(*) from identity.roles");

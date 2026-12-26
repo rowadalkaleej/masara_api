@@ -48,6 +48,7 @@ public class HostSmokeTests(ApiFactory factory)
     }
 
     [Fact]
+    [Trait("Category", "Lists")]
     public void Host_RegistersAllModules()
     {
         IEnumerable<IModulePermissions> modules = factory.Services.GetServices<IModulePermissions>();
