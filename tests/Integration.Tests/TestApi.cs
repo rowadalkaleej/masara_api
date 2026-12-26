@@ -82,6 +82,34 @@ internal static class TestApi
         return await command.ExecuteNonQueryAsync();
     }
 
+    /// <summary>Gives <paramref name="test"/> the connection string of an empty database, and drops it afterwards. Its name
+    /// starts with that of this database, so that <see cref="TestDatabases"/> finds it when the run is stopped.</summary>
+    public static async Task WithOwnDatabaseAsync(this ApiFactory factory, Func<string, Task> test)
+    {
+        NpgsqlConnectionStringBuilder own = new(factory.ConnectionString) { Pooling = false };
+        own.Database = $"{own.Database}_{Guid.NewGuid():N}";
+        await factory.ExecuteAsync($"create database {TestDatabases.Quoted(own.Database)}");
+        try
+        {
+            await test(own.ConnectionString);
+        }
+        catch
+        {
+            try
+            {
+                await TestDatabases.DropAsync(factory.ConnectionString, own.Database);
+            }
+            catch (NpgsqlException)
+            {
+                // What is wrong in the test says more than this.
+            }
+
+            throw;
+        }
+
+        await TestDatabases.DropAsync(factory.ConnectionString, own.Database);
+    }
+
     /// <summary>How many requests wait for a lock in this database. Another run of the tests may have a database of its own on
     /// the same server, so the locks of the whole server say nothing here.</summary>
     public static Task<long> WaitingRequestsAsync(this ApiFactory factory) => factory.ScalarAsync<long>(

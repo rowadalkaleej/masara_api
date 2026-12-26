@@ -6,9 +6,10 @@ export const countListed = (output) =>
   output.split(/\r?\n/).filter((line) => /^ {4}\S/.test(line)).length;
 
 /**
- * Reads a .trx file. `tests` holds, for each method, how many of its tests ran. A theory whose cases cannot be listed is one
- * test with several results there, as in the list. `seconds` holds the time of each class, with the preparation of its
- * tests, which `duration` in the file leaves out.
+ * Reads a .trx file. `tests` holds, for each method, how many of its tests have a result, which may be that it was skipped.
+ * A theory whose cases cannot be listed is one test with several results there, as in the list. `skipped` holds the method
+ * of each skipped result. `seconds` holds the time of each class, with the preparation of its tests, which `duration` in the
+ * file leaves out.
  */
 export function readTrx(trx) {
   const methods = new Map();
@@ -19,7 +20,7 @@ export function readTrx(trx) {
     methods.set(id, `${attribute(method, 'className')}.${attribute(method, 'name')}`);
   }
 
-  const read = { tests: {}, seconds: {}, passed: 0, failed: 0, skipped: 0 };
+  const read = { tests: {}, seconds: {}, passed: 0, failed: 0, skipped: [] };
   const seen = new Set();
   for (const [result] of trx.matchAll(/<UnitTestResult [^>]*>/g)) {
     const id = attribute(result, 'testId');
@@ -29,7 +30,7 @@ export function readTrx(trx) {
 
     const outcome = attribute(result, 'outcome');
     if (outcome === 'Passed') read.passed++;
-    else if (outcome === 'NotExecuted') read.skipped++;
+    else if (outcome === 'NotExecuted') read.skipped.push(method);
     else read.failed++;
 
     const name = classOf(method);
@@ -48,9 +49,18 @@ const attribute = (element, name) =>
     .replaceAll('&quot;', '"')
     .replaceAll('&amp;', '&');
 
+/** What is wrong with one part by itself; nothing when it passed. Only this decides whether a part passed. */
+export function problemsOfPart({ part, exitCode, tests, skipped }) {
+  const problems = [];
+  if (exitCode !== 0) problems.push(`Part ${part} failed.`);
+  if (!Object.keys(tests).length) problems.push(`Part ${part} ran no tests.`);
+  for (const method of new Set(skipped)) problems.push(`Skipped in part ${part}: ${method}`);
+  return problems;
+}
+
 /**
  * What is wrong with the parts of one run; nothing when each test of the project ran in exactly one part, and passed. A
- * report is `{ part, parts, listed: { methods, count }, exitCode, tests }`.
+ * report is `{ part, parts, listed: { methods, count }, exitCode, tests, skipped }`.
  */
 export function problemsOf(reports, parts) {
   const problems = [];
@@ -65,8 +75,7 @@ export function problemsOf(reports, parts) {
     const { part, tests } = report;
     if (report.parts !== parts)
       problems.push(`Part ${part} is one of ${report.parts} parts and not of ${parts}.`);
-    if (report.exitCode !== 0) problems.push(`Part ${part} failed.`);
-    if (!Object.keys(tests).length) problems.push(`Part ${part} ran no tests.`);
+    problems.push(...problemsOfPart(report));
     if (JSON.stringify(report.listed) !== JSON.stringify(reports[0].listed)) {
       problems.push(`Part ${part} found other tests in the project than part ${reports[0].part}.`);
     }

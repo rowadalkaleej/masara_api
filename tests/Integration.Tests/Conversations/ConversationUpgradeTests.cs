@@ -15,12 +15,8 @@ namespace Integration.Tests.Conversations;
 public sealed class ConversationUpgradeTests(ApiFactory factory) : ConversationTestBase(factory)
 {
     [Fact]
-    public async Task WhatWasThereBefore_IsLikeWhatIsMadeNow()
-    {
-        string name = "upgrade_" + Guid.NewGuid().ToString("N");
-        string connection = new NpgsqlConnectionStringBuilder(Factory.ConnectionString) { Database = name, Pooling = false }.ConnectionString;
-        await Factory.ExecuteAsync($"create database {name}");
-        try
+    public Task WhatWasThereBefore_IsLikeWhatIsMadeNow() =>
+        Factory.WithOwnDatabaseAsync(async connection =>
         {
             using (WebApplicationFactory<Program> host = Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:DefaultConnection", connection)))
             {
@@ -71,26 +67,21 @@ public sealed class ConversationUpgradeTests(ApiFactory factory) : ConversationT
             Assert.Equal(0, await ReadAsync<long>(added));
             Assert.Equal(await Factory.ScalarAsync<int>(state), await ReadAsync<int>(state));
             Assert.Equal(["a.pdf", "b.png"], await ReadAsync<string[]>("""select "FileNames" from conversations.audit_entries"""));
-        }
-        finally
-        {
-            await Factory.ExecuteAsync($"drop database {name} with (force)");
-        }
 
-        async Task RunAsync(string sql)
-        {
-            await using NpgsqlConnection open = new(connection);
-            await open.OpenAsync();
-            await using NpgsqlCommand command = new(sql, open);
-            await command.ExecuteNonQueryAsync();
-        }
+            async Task RunAsync(string sql)
+            {
+                await using NpgsqlConnection open = new(connection);
+                await open.OpenAsync();
+                await using NpgsqlCommand command = new(sql, open);
+                await command.ExecuteNonQueryAsync();
+            }
 
-        async Task<T> ReadAsync<T>(string sql)
-        {
-            await using NpgsqlConnection open = new(connection);
-            await open.OpenAsync();
-            await using NpgsqlCommand command = new(sql, open);
-            return (T)(await command.ExecuteScalarAsync())!;
-        }
-    }
+            async Task<T> ReadAsync<T>(string sql)
+            {
+                await using NpgsqlConnection open = new(connection);
+                await open.OpenAsync();
+                await using NpgsqlCommand command = new(sql, open);
+                return (T)(await command.ExecuteScalarAsync())!;
+            }
+        });
 }

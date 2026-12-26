@@ -11,7 +11,7 @@ const reports = readdirSync(folder, { recursive: true })
 
 for (const { part, parts, passed, failed, skipped, minutes } of reports) {
   console.log(
-    `Part ${part} of ${parts}: ${passed} passed, ${failed} failed, ${skipped} skipped, in ${minutes} minutes.`,
+    `Part ${part} of ${parts}: ${passed} passed, ${failed} failed, ${skipped.length} skipped, in ${minutes} minutes.`,
   );
 }
 const problems = problemsOf(reports, reports[0]?.parts ?? 1);
