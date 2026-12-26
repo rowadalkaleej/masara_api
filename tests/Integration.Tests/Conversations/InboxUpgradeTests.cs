@@ -67,12 +67,8 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
 
     /// <summary>On a database of the test's own, with rows no one could write now.</summary>
     [Fact]
-    public async Task WhatWasThereBefore_WaitsSinceTheMessageThatCounts()
-    {
-        string name = "upgrade_" + Guid.NewGuid().ToString("N");
-        string connection = new NpgsqlConnectionStringBuilder(Factory.ConnectionString) { Database = name, Pooling = false }.ConnectionString;
-        await Factory.ExecuteAsync($"create database {name}");
-        try
+    public Task WhatWasThereBefore_WaitsSinceTheMessageThatCounts() =>
+        Factory.WithOwnDatabaseAsync(async connection =>
         {
             using (WebApplicationFactory<Program> host = Factory.WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:DefaultConnection", connection)))
             {
@@ -101,28 +97,23 @@ public sealed class InboxUpgradeTests(ApiFactory factory) : ConversationTestBase
                 select array_agg("Title" || ': ' || extract(day from "WaitingSince" at time zone 'UTC') order by "Title")
                 from conversations.inbox_entries join conversations.conversations on "Id" = "ConversationId"
                 """));
-        }
-        finally
-        {
-            await Factory.ExecuteAsync($"drop database {name} with (force)");
-        }
 
-        async Task RunAsync(string sql)
-        {
-            await using NpgsqlConnection open = new(connection);
-            await open.OpenAsync();
-            await using NpgsqlCommand command = new(sql, open);
-            await command.ExecuteNonQueryAsync();
-        }
+            async Task RunAsync(string sql)
+            {
+                await using NpgsqlConnection open = new(connection);
+                await open.OpenAsync();
+                await using NpgsqlCommand command = new(sql, open);
+                await command.ExecuteNonQueryAsync();
+            }
 
-        async Task<T> ReadAsync<T>(string sql)
-        {
-            await using NpgsqlConnection open = new(connection);
-            await open.OpenAsync();
-            await using NpgsqlCommand command = new(sql, open);
-            return (T)(await command.ExecuteScalarAsync())!;
-        }
-    }
+            async Task<T> ReadAsync<T>(string sql)
+            {
+                await using NpgsqlConnection open = new(connection);
+                await open.OpenAsync();
+                await using NpgsqlCommand command = new(sql, open);
+                return (T)(await command.ExecuteScalarAsync())!;
+            }
+        });
 
     private static DbContext ConversationsOf(IServiceProvider services) => services.GetServices<ModuleDbContextType>()
         .Select(t => (DbContext)services.GetRequiredService(t.ContextType))
