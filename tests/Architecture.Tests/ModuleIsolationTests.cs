@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using BuildingBlocks.Messaging;
 using NetArchTest.Rules;
 
 namespace Architecture.Tests;
@@ -53,6 +54,27 @@ public class ModuleIsolationTests
         {
             ArchAssert.Passes(assembly, Types.InAssembly(assembly).ShouldNot().HaveDependencyOnAny(forbidden).GetResult());
         }
+    }
+
+    /// <summary>What a module's commands and queries do is for its own endpoints: another module reads through the interfaces of
+    /// its <c>*.Contracts</c> and changes something there with an integration event (rule 10).</summary>
+    [Fact]
+    public void Modules_DoNotUseEachOthersCommandsAndQueries()
+    {
+        // Breaches from before this test. Do not add one: a type that no longer breaks the rule is taken off the list.
+        string[] known = ["Education.Application.Features.Teaching.CreateTeacherHandler"];
+        ILookup<string, string> messages = ModuleAssemblies.WithSuffix(".Contracts")
+            .SelectMany(a => a.GetTypes().Where(IsMessage), (a, t) => (Module: ModuleAssemblies.ModuleOf(a.GetName().Name!), Name: t.FullName!))
+            .ToLookup(m => m.Module, m => m.Name);
+
+        IEnumerable<string> breaches = ModuleAssemblies.All.SelectMany(a => Types.InAssembly(a).ShouldNot()
+            .HaveDependencyOnAny([.. messages.Where(m => m.Key != ModuleAssemblies.ModuleOf(a.GetName().Name!)).SelectMany(m => m)])
+            .GetResult().FailingTypeNames ?? []);
+
+        Assert.Equal(known, breaches.Order(StringComparer.Ordinal));
+
+        static bool IsMessage(Type type) => type.GetInterfaces().Any(i =>
+            i == typeof(ICommand) || i.IsGenericType && (i.GetGenericTypeDefinition() == typeof(ICommand<>) || i.GetGenericTypeDefinition() == typeof(IQuery<>)));
     }
 
     /// <summary>The conversation core (participants, messages, notifications) knows nothing of the kinds, the branch

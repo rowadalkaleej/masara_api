@@ -87,12 +87,43 @@ internal static class TemplateSeeder
             "أُسند إليكم قسم من التشخيص التربوي للطالب {student}.", "You were given a section of the educational diagnosis of {student}.") { InAppOnly = true },
         new(NotificationTemplateKeys.SectionReturned, "إعادة قسم التشخيص", "Diagnosis section returned",
             "أُعيد إليكم قسم من التشخيص التربوي للطالب {student}. السبب: {reason}",
-            "A section you signed in the educational diagnosis of {student} was returned to you. Reason: {reason}") { InAppOnly = true },
+            "A section of the educational diagnosis of {student} was returned to you. Reason: {reason}") { InAppOnly = true },
+        new(NotificationTemplateKeys.SectionSignedAgain, "توقيع قسم التشخيص من جديد", "Diagnosis section signed again",
+            "وُقّع من جديد القسم الذي أعدتموه من التشخيص التربوي للطالب {student}.",
+            "The section you returned in the educational diagnosis of {student} is signed again.") { InAppOnly = true },
         new(NotificationTemplateKeys.EducationalDiagnosisSubmitted, "اكتمال أقسام التشخيص", "Diagnosis sections complete",
             "وُقّعت جميع أقسام التشخيص التربوي للطالب {student}.", "Every section of the educational diagnosis of {student} is signed.") { InAppOnly = true },
         new(NotificationTemplateKeys.SectionsToReassign, "أقسام بانتظار الإسناد", "Sections to give to someone else",
             "غادر أحد أعضاء فريق رعاية الطالب {student} وله أقسام تشخيص غير موقّعة. أسندوها إلى غيره.",
             "A member left the care team of {student} with diagnosis sections that are not signed. Give them to someone else.") { InAppOnly = true },
+        new(NotificationTemplateKeys.EducationalDiagnosisApproved, "اعتماد التشخيص التربوي", "Educational diagnosis approved",
+            "اعتُمد التشخيص التربوي للطالب {student}. افتحوه لقراءته.", "The educational diagnosis of {student} was approved. Open it to read it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReviewDateReached, "حان موعد المراجعة", "Review date reached",
+            "حلّ موعد المراجعة المحدد في التشخيص التربوي للطالب {student}.",
+            "The review date set in the educational diagnosis of {student} has come.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ReDiagnosisDue, "حان موعد إعادة التشخيص", "Re-diagnosis due",
+            "حلّ الموعد المحدد لإعادة تشخيص الطالب {student}.", "The due date of a re-diagnosis of {student} has come.") { InAppOnly = true },
+        new(NotificationTemplateKeys.MedicalDiagnosisAdded, "تشخيص طبي بعد الاعتماد", "Medical diagnosis after the approval",
+            "أُضيف تشخيص طبي للطالب {student} بعد اعتماد تشخيصه التربوي. يمكنكم بدء إعادة التشخيص.",
+            "A medical diagnosis of {student} was added after the educational diagnosis was approved. You can start a re-diagnosis.") { InAppOnly = true },
+        new(NotificationTemplateKeys.EducationalDiagnosisToRead, "جديد للاطلاع", "Something new to read",
+            "اعتُمد التشخيص التربوي للطالب {student}، ويمكنكم الاطلاع عليه.", "The educational diagnosis of {student} was approved. You can read it now.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.EducationalDiagnosisToRead, "مسارة", "Masara", "{link}", "{link}"),
+        },
+        new(NotificationTemplateKeys.DiagnosisPartShown, "جديد للاطلاع", "Something new to read",
+            "أتاحت لكم المدرسة الاطلاع على معلومات جديدة في ملف الطالب {student}.", "The school has made something new in the file of {student} available to you.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.DiagnosisPartShown, "مسارة", "Masara", "{link}", "{link}"),
+        },
+        new(NotificationTemplateKeys.QuestionsFromSchool, "أسئلة من المدرسة", "Questions from the school",
+            "لديكم أسئلة من المدرسة عن {student}. الإجابة عنها اختيارية.", "The school has questions for you about {student}. Answering them is optional.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.QuestionsFromSchool, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.OwnTextWaiting, "نص خاص بانتظار قراركم", "Own text waits for your decision",
             "اعتُمد هدف كتبه فريق الرعاية بكلماته، وهو بانتظار قراركم بضمّه إلى الدليل.",
             "An objective a care team wrote in its own words was approved and waits for your decision to join the catalog.") { InAppOnly = true },

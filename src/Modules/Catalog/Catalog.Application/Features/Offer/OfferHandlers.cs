@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
 using Catalog.Application.Features.AgeRanges;
@@ -15,7 +16,7 @@ using SharedKernel;
 
 namespace Catalog.Application.Features.Offer;
 
-internal sealed class GetOfferHandler(CatalogDbContext db) : IQueryHandler<GetOfferQuery, IReadOnlyList<OfferedEntry>>
+internal sealed class GetOfferHandler(CatalogDbContext db, IOfferDirectory offer) : IQueryHandler<GetOfferQuery, IReadOnlyList<OfferedEntry>>
 {
     public async Task<Result<IReadOnlyList<OfferedEntry>>> HandleAsync(GetOfferQuery query, CancellationToken ct = default)
     {
@@ -24,21 +25,33 @@ internal sealed class GetOfferHandler(CatalogDbContext db) : IQueryHandler<GetOf
             return CatalogErrors.KindNotOffered;
         }
 
-        if (await OfferInput.CheckAsync(db, query.DiagnosisIds, query.CategoryId, ct) is { } error)
+        return await OfferInput.CheckAsync(db, query.DiagnosisIds, query.CategoryId, ct) is { } error
+            ? error : Result.Success(await offer.GetAsync(query.Type, query.DiagnosisIds, query.CategoryId, ct: ct));
+    }
+}
+
+internal sealed class OfferDirectory(CatalogDbContext db) : IOfferDirectory
+{
+    public async Task<IReadOnlyList<OfferedEntry>> GetAsync(
+        string type, IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, Guid? disciplineId = null, CancellationToken ct = default)
+    {
+        HashSet<Guid> linked = await MedicalLinkReader.LinkedToAsync(db, diagnosisIds, categoryId, ct);
+        Guid[] ids = [.. linked];
+        IQueryable<ReferenceDefinition> wanted = db.Definitions.AsNoTracking()
+            .Where(d => d.Type == type && (ids.Contains(d.Id) || db.StandardSetEntries.Any(e => e.DefinitionId == d.Id)));
+        if (disciplineId is { } discipline)
         {
-            return error;
+            string ofDiscipline = new JsonObject { [CatalogAttributes.Discipline] = discipline.ToString() }.ToJsonString();
+            wanted = wanted.Where(d => EF.Functions.JsonContains(d.Attributes, ofDiscipline) || !EF.Functions.JsonExists(d.Attributes, CatalogAttributes.Discipline));
         }
 
-        HashSet<Guid> linked = await MedicalLinkReader.LinkedToAsync(db, query.DiagnosisIds, query.CategoryId, ct);
-        Guid[] ids = [.. linked];
-        ILookup<string, CatalogEntry> entries = await CatalogEntries.ReadAsync(db, db.Definitions.AsNoTracking()
-            .Where(d => d.Type == query.Type && (ids.Contains(d.Id) || db.StandardSetEntries.Any(e => e.DefinitionId == d.Id))), ct);
-        ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, entries[query.Type].Select(e => e.Id), ct);
-        return Result.Success<IReadOnlyList<OfferedEntry>>(
+        CatalogEntry[] entries = [.. (await CatalogEntries.ReadAsync(db, wanted, ct))[type]];
+        ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, entries.Select(e => e.Id), ct);
+        return
         [
-            .. entries[query.Type].Where(e => e.IsEffectivelyActive).OrderByDescending(e => linked.Contains(e.Id))
+            .. entries.Where(e => e.IsEffectivelyActive).OrderByDescending(e => linked.Contains(e.Id))
                 .Select(e => new OfferedEntry(e.Id, e.Code, e.NameAr, e.NameEn, e.ParentId, e.IsReviewed, e.Attributes, linked.Contains(e.Id), [.. ageRanges[e.Id]])),
-        ]);
+        ];
     }
 }
 
@@ -56,18 +69,18 @@ internal sealed class ListRequiredSpecializationsHandler(CatalogDbContext db) : 
     }
 }
 
-/// <summary>The rule of <see cref="ListRequiredSpecializationsQuery"/>, kept apart for each diagnosis.</summary>
+/// <summary>The rule of <see cref="ListRequiredSpecializationsQuery"/>, kept apart for each diagnosis and category.</summary>
 internal sealed class RequiredSpecializationDirectory(CatalogDbContext db) : IRequiredSpecializationDirectory
 {
-    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> diagnosisIds, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> medicalIds, CancellationToken ct = default)
     {
-        Guid[] ids = [.. diagnosisIds.Distinct()];
-        List<ReferenceDefinition> diagnoses = await db.Definitions.AsNoTracking()
-            .Where(d => ids.Contains(d.Id) && d.Type == CatalogDefinitions.MedicalDiagnosis).ToListAsync(ct);
-        IReadOnlyList<MedicalLink> links = await MedicalLinkReader.LinksAsync(db, [.. diagnoses.SelectMany(MedicalLinkReader.WithCategory).Distinct()], ct);
+        Guid[] ids = [.. medicalIds.Distinct()];
+        List<ReferenceDefinition> medical = await db.Definitions.AsNoTracking()
+            .Where(d => ids.Contains(d.Id) && (d.Type == CatalogDefinitions.MedicalDiagnosis || d.Type == CatalogDefinitions.MedicalCategory)).ToListAsync(ct);
+        IReadOnlyList<MedicalLink> links = await MedicalLinkReader.LinksAsync(db, [.. medical.SelectMany(MedicalLinkReader.WithCategory).Distinct()], ct);
         List<EntryName> specializations = await ActiveAsync(db, links.Select(l => l.EntryId), ct);
         ILookup<Guid, Guid> linked = links.ToLookup(l => l.MedicalId, l => l.EntryId);
-        return diagnoses.ToDictionary(d => d.Id, d =>
+        return medical.ToDictionary(d => d.Id, d =>
         {
             HashSet<Guid> required = [.. MedicalLinkReader.WithCategory(d).SelectMany(id => linked[id])];
             return (IReadOnlyList<EntryName>)[.. specializations.Where(s => required.Contains(s.Id))];

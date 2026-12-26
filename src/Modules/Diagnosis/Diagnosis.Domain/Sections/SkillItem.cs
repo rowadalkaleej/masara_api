@@ -1,17 +1,22 @@
 namespace Diagnosis.Domain.Sections;
 
 /// <summary>One skill item of a diagnosis section, as the section results read it.</summary>
-/// <param name="Checklist">Null for an item that came from no checklist.</param>
+/// <param name="Checklists">One place for each checklist it is on. Null for an item that came from no checklist.</param>
 internal sealed record SkillItem(
-    Guid Id, SkillItemAnswer Answer, int? AgeFromMonths = null, int? AgeToMonths = null, ChecklistPlace? Checklist = null)
+    Guid Id, SkillItemAnswer Answer, int? AgeFromMonths = null, int? AgeToMonths = null, IReadOnlyList<ChecklistPlace>? Checklists = null)
 {
+    /// <summary>The one it counts in, once however many checklists it is on. Null for an item that came from none.</summary>
+    public Guid? SkillAreaId => Checklists is [ChecklistPlace first, ..] ? first.SkillAreaId : null;
+
     /// <summary>An item for younger children still counts, so only the first age matters.</summary>
     public bool IsAbove(int ageInMonths) => AgeFromMonths > ageInMonths;
 }
 
 /// <param name="Section">What tells the sections of the checklist apart.</param>
-internal sealed record ChecklistPlace(Guid ChecklistId, string Section, Guid SkillAreaId);
+/// <param name="Position">Gives the sections of a checklist their order, also when another checklist moved the item.</param>
+internal sealed record ChecklistPlace(Guid ChecklistId, string Section, Guid SkillAreaId, int Position = 0);
 
+/// <summary>Stored by name.</summary>
 internal enum YesNoAnswer
 {
     Yes,

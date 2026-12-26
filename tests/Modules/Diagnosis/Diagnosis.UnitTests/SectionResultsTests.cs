@@ -79,6 +79,22 @@ public sealed class SectionResultsTests
         Assert.Equal([no.Id, rating.Id, quantity.Id], SectionResults.Calculate([no, strong, rating, quantity], Line, Age).WeakPoints);
     }
 
+    [Fact]
+    public void TheStrengths_AreTheOtherAnsweredItems_AtOrBelowTheAge()
+    {
+        SkillItem[] strong =
+        [
+            new(Guid.NewGuid(), new SkillItemAnswer.Rating(7)), new(Guid.NewGuid(), new SkillItemAnswer.Quantity(60m, true, 60m)), new(Guid.NewGuid(), Yes, 48, 59),
+        ];
+        SkillItem[] none =
+        [
+            new(Guid.NewGuid(), new SkillItemAnswer.Rating(6)), new(Guid.NewGuid(), No), new(Guid.NewGuid(), NotAssessed),
+            new(Guid.NewGuid(), new SkillItemAnswer.Rating(null)), new(Guid.NewGuid(), new SkillItemAnswer.Quantity(60m, true, null)), new(Guid.NewGuid(), Yes, 49, 60),
+        ];
+
+        Assert.Equal(strong.Select(i => i.Id), SectionResults.Calculate([.. none, .. strong], Line, 48).Strengths);
+    }
+
     [Theory]
     [InlineData(null, null, true)]
     [InlineData(47, 59, true)]
@@ -142,9 +158,9 @@ public sealed class SectionResultsTests
     public void APercentage_LeavesOutItemsAboveTheStudentsAge(int? ageFrom, int percentage)
     {
         ChecklistPlace place = new(Checklist, "Dressing", SelfCare);
-        SkillItem no = new(Guid.NewGuid(), No, ageFrom, ageFrom + 11, place);
+        SkillItem no = new(Guid.NewGuid(), No, ageFrom, ageFrom + 11, [place]);
 
-        var results = SectionResults.Calculate([new(Guid.NewGuid(), Yes, Checklist: place), no], Line, 48);
+        var results = SectionResults.Calculate([new(Guid.NewGuid(), Yes, Checklists: [place]), no], Line, 48);
 
         Assert.Equal([new(Checklist, "Dressing", percentage)], results.ChecklistSections);
         Assert.Equal([new(SelfCare, percentage)], results.SkillAreas);
@@ -156,7 +172,7 @@ public sealed class SectionResultsTests
         AssertPercentage(null, NotAssessed, new SkillItemAnswer.Rating(null));
 
         ChecklistPlace place = new(Checklist, "Dressing", SelfCare);
-        var aboveAge = SectionResults.Calculate([new(Guid.NewGuid(), Yes, 49, 60, place)], Line, 48);
+        var aboveAge = SectionResults.Calculate([new(Guid.NewGuid(), Yes, 49, 60, [place])], Line, 48);
         Assert.Equal([new(Checklist, "Dressing", null)], aboveAge.ChecklistSections);
         Assert.Equal([new(SelfCare, null)], aboveAge.SkillAreas);
     }
@@ -182,12 +198,27 @@ public sealed class SectionResultsTests
     public void TwoChecklists_KeepTheirSectionsApart_AndShareASkillArea()
     {
         var other = Guid.Parse("00000000-0000-0000-0000-0000000000c2");
-        SkillItem second = new(Guid.NewGuid(), No, Checklist: new(other, "Morning", SelfCare));
+        SkillItem second = new(Guid.NewGuid(), No, Checklists: [new(other, "Morning", SelfCare)]);
 
         var results = SectionResults.Calculate([Item(Yes, SelfCare, "Morning"), second], Line, Age);
 
         Assert.Equal([new(Checklist, "Morning", 100m), new(other, "Morning", 0m)], results.ChecklistSections);
         Assert.Equal([new(SelfCare, 50m)], results.SkillAreas);
+    }
+
+    [Fact]
+    public void AnItemOfTwoChecklists_CountsInBoth_AndOnceInItsSkillArea_WithOneDefaultProposal()
+    {
+        var other = Guid.Parse("00000000-0000-0000-0000-0000000000c2");
+        SkillItem ofBoth = new(Guid.NewGuid(), No, Checklists: [new(Checklist, "Morning", SelfCare, 0), new(other, "Washing", SelfCare, 3)]);
+        SkillItem ofFirst = new(Guid.NewGuid(), Yes, Checklists: [new(Checklist, "Evening", SelfCare, 1)]);
+
+        // The second checklist moved the item behind the one of the evening. The sections of the first keep their order.
+        var results = SectionResults.Calculate([ofFirst, ofBoth], Line, Age);
+
+        Assert.Equal([new(Checklist, "Morning", 0m), new(Checklist, "Evening", 100m), new(other, "Washing", 0m)], results.ChecklistSections);
+        Assert.Equal([new(SelfCare, 50m)], results.SkillAreas);
+        Assert.Equal([new(ofBoth.Id, DecisionKind.AddToIep, 1)], results.DefaultProposals);
     }
 
     [Fact]
@@ -209,10 +240,10 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(social.Id, ProposedDecision.AddToIep, 1),
-                new(motor.Id, ProposedDecision.AddToIep, 2),
-                new(language.Id, ProposedDecision.AddToIep, 3),
-                new(selfCare.Id, ProposedDecision.Monitor, 4),
+                new(social.Id, DecisionKind.AddToIep, 1),
+                new(motor.Id, DecisionKind.AddToIep, 2),
+                new(language.Id, DecisionKind.AddToIep, 3),
+                new(selfCare.Id, DecisionKind.Monitor, 4),
             ],
             DefaultProposals(selfCare, motor, language, social));
     }
@@ -226,9 +257,9 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(motor.Id, ProposedDecision.AddToIep, 1),
-                new(language.Id, ProposedDecision.AddToIep, 2),
-                new(selfCare.Id, ProposedDecision.AddToIep, 3),
+                new(motor.Id, DecisionKind.AddToIep, 1),
+                new(language.Id, DecisionKind.AddToIep, 2),
+                new(selfCare.Id, DecisionKind.AddToIep, 3),
             ],
             DefaultProposals(selfCare, motor, language));
     }
@@ -243,10 +274,10 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(selfCare.Id, ProposedDecision.AddToIep, 1),
-                new(motor.Id, ProposedDecision.AddToIep, 2),
-                new(language.Id, ProposedDecision.AddToIep, 3),
-                new(social.Id, ProposedDecision.Monitor, 4),
+                new(selfCare.Id, DecisionKind.AddToIep, 1),
+                new(motor.Id, DecisionKind.AddToIep, 2),
+                new(language.Id, DecisionKind.AddToIep, 3),
+                new(social.Id, DecisionKind.Monitor, 4),
             ],
             DefaultProposals(selfCare, motor, language, social));
     }
@@ -261,9 +292,9 @@ public sealed class SectionResultsTests
 
         Assert.Equal(
             [
-                new(motor.Id, ProposedDecision.AddToIep, 1),
-                new(firstSelfCare.Id, ProposedDecision.AddToIep, 2),
-                new(secondSelfCare.Id, ProposedDecision.AddToIep, 2),
+                new(motor.Id, DecisionKind.AddToIep, 1),
+                new(firstSelfCare.Id, DecisionKind.AddToIep, 2),
+                new(secondSelfCare.Id, DecisionKind.AddToIep, 2),
             ],
             DefaultProposals(firstSelfCare, motor, strength, secondSelfCare));
     }
@@ -272,16 +303,16 @@ public sealed class SectionResultsTests
     public void ASkillAreaWithNothingToCount_TakesNoPlaceBeforeTheOthers()
     {
         SkillItem notAssessed = Item(NotAssessed, SelfCare);
-        SkillItem aboveAge = new(Guid.NewGuid(), No, 49, 60, new(Checklist, "Section", Writing));
+        SkillItem aboveAge = new(Guid.NewGuid(), No, 49, 60, [new(Checklist, "Section", Writing)]);
         SkillItem motor = Item(new SkillItemAnswer.Rating(1), Motor);
         SkillItem language = Item(new SkillItemAnswer.Rating(2), Language);
         SkillItem social = Item(new SkillItemAnswer.Rating(3), Social);
 
         Assert.Equal(
             [
-                new(motor.Id, ProposedDecision.AddToIep, 1),
-                new(language.Id, ProposedDecision.AddToIep, 2),
-                new(social.Id, ProposedDecision.AddToIep, 3),
+                new(motor.Id, DecisionKind.AddToIep, 1),
+                new(language.Id, DecisionKind.AddToIep, 2),
+                new(social.Id, DecisionKind.AddToIep, 3),
             ],
             DefaultProposals(notAssessed, aboveAge, motor, language, social));
     }
@@ -293,7 +324,7 @@ public sealed class SectionResultsTests
         SkillItem motorWeak = Item(new SkillItemAnswer.Rating(6), Motor);
         SkillItem motorStrong = Item(new SkillItemAnswer.Rating(10), Motor);
 
-        Assert.Equal([new(motorWeak.Id, ProposedDecision.AddToIep, 2)], DefaultProposals(language, motorWeak, motorStrong));
+        Assert.Equal([new(motorWeak.Id, DecisionKind.AddToIep, 2)], DefaultProposals(language, motorWeak, motorStrong));
     }
 
     [Fact]
@@ -305,7 +336,7 @@ public sealed class SectionResultsTests
         var results = SectionResults.Calculate([standard, fromChecklist], Line, Age);
 
         Assert.Equal([standard.Id, fromChecklist.Id], results.WeakPoints);
-        Assert.Equal([new(fromChecklist.Id, ProposedDecision.AddToIep, 1)], results.DefaultProposals);
+        Assert.Equal([new(fromChecklist.Id, DecisionKind.AddToIep, 1)], results.DefaultProposals);
     }
 
     [Fact]
@@ -314,6 +345,7 @@ public sealed class SectionResultsTests
         var results = SectionResults.Calculate([], Line, Age);
 
         Assert.Empty(results.WeakPoints);
+        Assert.Empty(results.Strengths);
         Assert.Empty(results.ChecklistSections);
         Assert.Empty(results.SkillAreas);
         Assert.Empty(results.DefaultProposals);
@@ -323,7 +355,7 @@ public sealed class SectionResultsTests
         SectionResults.Calculate(items, Line, Age).DefaultProposals;
 
     private static SkillItem Item(SkillItemAnswer answer, Guid skillArea, string section = "Section") =>
-        new(Guid.NewGuid(), answer, Checklist: new(Checklist, section, skillArea));
+        new(Guid.NewGuid(), answer, Checklists: [new(Checklist, section, skillArea)]);
 
     private static void AssertPercentage(decimal? expected, params SkillItemAnswer[] answers)
     {

@@ -1,6 +1,7 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using Catalog.Contracts.MedicalDiagnoses;
+using Diagnosis.Application.Features.EducationalDiagnoses;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.MedicalDiagnoses;
@@ -11,7 +12,8 @@ using SharedKernel;
 namespace Diagnosis.Application.Features.MedicalDiagnoses;
 
 internal sealed class GetStudentDiagnosisPageHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, StudentFactsReads facts, PeopleReads people)
+    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, StudentFactsReads facts, PeopleReads people,
+    ReDiagnosisReads reDiagnoses)
     : IQueryHandler<GetStudentDiagnosisPageQuery, StudentDiagnosisPage>
 {
     public async Task<Result<StudentDiagnosisPage>> HandleAsync(GetStudentDiagnosisPageQuery query, CancellationToken ct = default)
@@ -24,9 +26,15 @@ internal sealed class GetStudentDiagnosisPageHandler(
 
         List<MedicalDiagnosis> records = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.StudentId == query.StudentId)
             .OrderByDescending(d => d.EnteredAt).ThenByDescending(d => d.Id).ToListAsync(ct);
+        CurrentDiagnosis? current = await db.LatestApprovedDiagnoses.Where(d => d.StudentId == query.StudentId)
+            .Select(d => new CurrentDiagnosis(
+                new CatalogName(d.CategoryId!.Value, d.CategoryCode!, d.CategoryNameAr!, d.CategoryNameEn!), d.Degree, d.Id, d.ApprovedAt!.Value))
+            .SingleOrDefaultAsync(ct);
         return new StudentDiagnosisPage(
             (await people.StudentsAsync([query.StudentId], ct))[query.StudentId], may.Access == StudentAccess.Change, may.MayAdd, may.MayOpenFiles,
-            may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct));
+            may.Access == StudentAccess.Change, await facts.OfAsync(query.StudentId, ct), await reads.ItemsAsync(records, may.MayOpenFiles, ct),
+            current, current is null ? null : await reDiagnoses.OfStudentAsync(query.StudentId, may.Access, ct),
+            CanHide: may.Access == StudentAccess.Change);
     }
 }
 
@@ -54,7 +62,7 @@ internal sealed class AddMedicalDiagnosisHandler(
             return entered.Error;
         }
 
-        db.MedicalDiagnoses.Add(entered.Value!);
+        await db.AddRecordAsync(entered.Value!, ct);
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(entered.Value!, may.MayOpenFiles, ct);
     }
@@ -70,12 +78,10 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
             return DiagnosisErrors.MedicalDiagnosisNotFound;
         }
 
-        switch (await access.ToStudentAsync(record.StudentId, ct))
+        if (await access.RefusalAsync(record.StudentId, DiagnosisErrors.MedicalDiagnosisNotFound, DiagnosisErrors.MedicalDiagnosisSupervisorOnly, ct)
+            is { } refusal)
         {
-            case StudentAccess.None:
-                return DiagnosisErrors.MedicalDiagnosisNotFound;
-            case StudentAccess.Read:
-                return DiagnosisErrors.MedicalDiagnosisSupervisorOnly;
+            return refusal;
         }
 
         // Before the version: it is marked once, so a client that knows an older one is told what happened.
@@ -90,6 +96,7 @@ internal sealed class MarkNoLongerAppliesHandler(DiagnosisDbContext db, Diagnosi
             return ConcurrencyErrors.Conflict;
         }
 
+        await db.RenewOpenDiagnosisAsync(record.StudentId, ct);
         await db.SaveChangesAsync(ct);
         return await reads.ItemForSupervisorAsync(record, ct);
     }

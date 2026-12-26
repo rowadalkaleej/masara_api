@@ -37,8 +37,8 @@ internal sealed class ReferralEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetReferralQuery(id), ct)))
             .WithName("Diagnosis.GetReferral");
 
-        g.MapPost("/{id:guid}/accept", async (Guid id, ICommandHandler<AcceptReferralCommand, ReferralItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new AcceptReferralCommand(id), ct)))
+        g.MapPost("/{id:guid}/accept", async (Guid id, [FromBody] AcceptRequest? body, ICommandHandler<AcceptReferralCommand, ReferralItem> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new AcceptReferralCommand(id, body?.UseNewVersionOf), ct)))
             .WithName("Diagnosis.AcceptReferral");
 
         g.MapPost("/{id:guid}/decline", async (Guid id, [FromBody] DeclineRequest body, ICommandHandler<DeclineReferralCommand, ReferralItem> h, CancellationToken ct) =>
@@ -47,6 +47,8 @@ internal sealed class ReferralEndpoints : IEndpoint
     }
 
     internal sealed record SendRequest(Guid? StudentId, string? Report);
+
+    internal sealed record AcceptRequest(IReadOnlyList<Guid>? UseNewVersionOf);
 
     internal sealed record DeclineRequest(string? Reason);
 }

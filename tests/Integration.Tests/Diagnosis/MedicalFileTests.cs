@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Files;
-using BuildingBlocks.Jobs;
 using Integration.Tests.Conversations;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -13,8 +11,6 @@ namespace Integration.Tests.Diagnosis;
 /// <summary>masara_docs issue 68: the files of a medical diagnosis, who opens them, and the report that is still missing.</summary>
 public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(factory)
 {
-    private static readonly byte[] Pdf = "%PDF-1.7 made up"u8.ToArray();
-
     [Fact]
     public async Task ASupervisor_AttachesSeveralFilesToOneMedicalDiagnosis_EachWithItsKind()
     {
@@ -37,6 +33,20 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     }
 
     [Fact]
+    public async Task TheLocationOfAnAttachedFile_IsWhereItOpens()
+    {
+        using DiagnosisWorld w = await WorldAsync();
+        JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
+        await AttachAsync(w.Huda, record, "Report", Pdf);
+
+        HttpResponseMessage attached = await PostFileAsync(w.Huda, record, "Audiogram", TestApi.Png);
+
+        string location = attached.Headers.Location!.ToString();
+        Assert.Equal(FileUrl(Id(Files(await attached.ReadAsync<JsonElement>())[^1])), location);
+        Assert.Equal(TestApi.Png, await (await w.Huda.GetAsync(TestApi.Url(location))).Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
     public async Task EveryKindOfTheTicketIsAccepted_AndAFileWithoutAKindOrWithAnotherOneIsRefused()
     {
         using DiagnosisWorld w = await WorldAsync();
@@ -50,11 +60,11 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
 
         foreach (string? kind in new[] { null, "", "Invoice", "report", "0" })
         {
-            await AssertInvalidAsync("kind", PostFileAsync(w.Huda, record, kind, Pdf));
+            await AssertInvalidAsync(PostFileAsync(w.Huda, record, kind, Pdf), "kind");
         }
 
-        await AssertInvalidAsync("file", PostFileAsync(w.Huda, record, "Report", null));
-        await AssertInvalidAsync("file", PostFileAsync(w.Huda, record, "Report", []));
+        await AssertInvalidAsync(PostFileAsync(w.Huda, record, "Report", null), "file");
+        await AssertInvalidAsync(PostFileAsync(w.Huda, record, "Report", []), "file");
         Assert.Equal(kinds, Files(Assert.Single(Records(await PageAsync(w.Huda, w.Student)))).Select(f => Text(f, "kind")));
     }
 
@@ -250,7 +260,7 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         await AssertRefusedAsync(HttpStatusCode.Forbidden, "diagnosis.medical_diagnoses.supervisor_only", ExpectAsync(mohamed, added, null, true));
         await AssertRefusedAsync(HttpStatusCode.NotFound, "diagnosis.medical_files.not_found", mohamed.GetAsync(TestApi.Url($"{FileUrl(his)}/openings")));
 
-        await LeaveCareTeamAsync(w, member);
+        await RemoveMemberAsync(w.Huda, w.Student, member);
         await AssertNothingLeftAsync(mohamed, w.Student, record, his);
         Assert.Equal(2, (await OpeningsAsync(w.Huda, his)).Length);
     }
@@ -275,7 +285,7 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         await AssertRefusedAsync(HttpStatusCode.Forbidden, "diagnosis.medical_diagnoses.supervisor_only", ExpectAsync(teacher, record, null, true));
         Assert.Empty(await OpeningsAsync(w.Huda, file));
 
-        await LeaveCareTeamAsync(w, member);
+        await RemoveMemberAsync(w.Huda, w.Student, member);
         await AssertNothingLeftAsync(teacher, w.Student, record, file);
     }
 
@@ -516,9 +526,9 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         JsonElement later = await ExpectedAsync(w.Layla, today, InDays(7), false);
         Assert.Equal(InDays(7), Text(Assert.Single(Records(await PageAsync(w.Huda, w.Student))), "reportExpectedOn"));
 
-        await AssertInvalidAsync("expectedOn", ExpectAsync(w.Huda, later, InDays(-1), false));
-        await AssertInvalidAsync("expectedOn", ExpectAsync(w.Huda, later, InDays(7), true));
-        await AssertInvalidAsync("notRequired", ExpectAsync(w.Huda, later, InDays(7), null));
+        await AssertInvalidAsync(ExpectAsync(w.Huda, later, InDays(-1), false), "expectedOn");
+        await AssertInvalidAsync(ExpectAsync(w.Huda, later, InDays(7), true), "expectedOn");
+        await AssertInvalidAsync(ExpectAsync(w.Huda, later, InDays(7), null), "notRequired");
         await AssertRefusedAsync(HttpStatusCode.Conflict, "common.concurrency_conflict", ExpectAsync(w.Huda, record, null, true));
         Assert.Equal(InDays(7), Text(Assert.Single(Records(await PageAsync(w.Huda, w.Student))), "reportExpectedOn"));
 
@@ -537,6 +547,23 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         Assert.Equal(4, changes.Length);
         JsonElement byLayla = Assert.Single(changes, e => Text(e, "userEmail") == "layla@masara.test");
         Assert.Equal(InDays(7), Text(byLayla.GetProperty("newValues"), "ReportExpectedOn"));
+    }
+
+    [Fact]
+    public async Task NothingIsExpected_OfARecordThatNoLongerApplies()
+    {
+        const string noLongerApplies = "diagnosis.medical_diagnoses.already_no_longer_applies";
+        using DiagnosisWorld w = await WorldAsync();
+        JsonElement record = await ExpectedAsync(w.Huda, await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism }), InDays(7), false);
+        Assert.Equal(HttpStatusCode.OK, (await MarkAsync(w.Huda, record)).StatusCode);
+        JsonElement marked = Assert.Single(Records(await PageAsync(w.Huda, w.Student)));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, noLongerApplies, ExpectAsync(w.Huda, marked, InDays(8), false));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, noLongerApplies, ExpectAsync(w.Huda, marked, null, true));
+
+        // Also to someone who does not know yet that it was marked.
+        await AssertRefusedAsync(HttpStatusCode.Conflict, noLongerApplies, ExpectAsync(w.Huda, record, InDays(8), false));
+        Assert.Equal(marked.GetRawText(), Assert.Single(Records(await PageAsync(w.Huda, w.Student))).GetRawText());
     }
 
     [Fact]
@@ -652,6 +679,24 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     }
 
     [Fact]
+    public async Task NobodyIsReminded_OfAStudentWhoLeft()
+    {
+        MoveTo(1, 10);
+        using DiagnosisWorld w = await WorldAsync();
+        Guid stays = await RegisterAsync(w.Ahmed, Riyadh, "1800000002");
+        foreach (Guid student in new[] { w.Student, stays })
+        {
+            await ExpectedAsync(w.Huda, await AddAsync(w.Huda, student, new { diagnosisId = w.Catalog.Autism }), InDays(1), false);
+        }
+
+        await SendAsync(w.Ahmed, HttpMethod.Put, $"{Students}/{w.Student}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
+
+        MoveTo(2, 10);
+        await RunRemindersAsync();
+        Assert.Equal($"/diagnosis/students/{stays}", Text(Assert.Single(await RemindersAsync("huda", Riyadh)), "link"));
+    }
+
+    [Fact]
     public async Task TheDate_IsReachedOnTheClockOfTheBranch()
     {
         MoveTo(1, 10);
@@ -672,9 +717,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     private static (bool Add, bool OpenFiles, bool Edit) May(JsonElement page) =>
         (page.GetProperty("canAdd").GetBoolean(), page.GetProperty("canOpenFiles").GetBoolean(), page.GetProperty("canEdit").GetBoolean());
 
-    private static Task LeaveCareTeamAsync(DiagnosisWorld w, Guid member) =>
-        SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/care-team/{member}/remove", null, HttpStatusCode.OK);
-
     /// <summary>The page, the mark, the file, its log and attaching: for them none of it exists any more.</summary>
     private static async Task AssertNothingLeftAsync(HttpClient client, Guid student, JsonElement record, Guid file)
     {
@@ -690,41 +732,12 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
     private static Task<HttpResponseMessage> ExpectAsync(HttpClient client, JsonElement record, string? expectedOn, bool? notRequired) =>
         SendVersionedAsync(client, HttpMethod.Put, $"{Diagnosis}/medical-diagnoses/{Id(record)}/report-expectation", new { expectedOn, notRequired }, Version(record));
 
-    private static async Task<JsonElement> ExpectedAsync(HttpClient client, JsonElement record, string? expectedOn, bool? notRequired)
-    {
-        HttpResponseMessage response = await ExpectAsync(client, record, expectedOn, notRequired);
-        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return await response.ReadAsync<JsonElement>();
-    }
+    private static Task<JsonElement> ExpectedAsync(HttpClient client, JsonElement record, string? expectedOn, bool? notRequired) =>
+        ReadAsync(ExpectAsync(client, record, expectedOn, notRequired));
 
-    private DateTimeOffset InRiyadh => Factory.Clock.GetUtcNow().ToOffset(TimeSpan.FromHours(3));
+    private Task RunRemindersAsync() => RunJobAsync("diagnosis.report-reminders");
 
-    /// <summary>The date in Riyadh so many days from the day the clock is on.</summary>
-    private string InDays(int days) => InRiyadh.AddDays(days).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-    /// <summary>Moves the clock on to this hour in Riyadh, so many days from now. Whoever signed in before has to sign in
-    /// again after more than a few minutes.</summary>
-    private void MoveTo(int days, int hour)
-    {
-        DateTimeOffset now = InRiyadh;
-        Factory.Clock.Advance(new DateTimeOffset(now.Date.AddDays(days).AddHours(hour), now.Offset) - now);
-    }
-
-    private async Task RunRemindersAsync()
-    {
-        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
-        {
-            await scope.ServiceProvider.GetServices<IPeriodicJob>().Single(j => j.Name == "diagnosis.report-reminders").RunAsync(CancellationToken.None);
-        }
-
-        await DrainOutboxAsync();
-    }
-
-    private async Task<JsonElement[]> RemindersAsync(string name, Guid? branch)
-    {
-        using HttpClient client = await Factory.SignInAsync($"{name}@masara.test", NewPassword, branch);
-        return await ToldAsync(client, "diagnosis.report_expected");
-    }
+    private Task<JsonElement[]> RemindersAsync(string name, Guid? branch) => ToldLaterAsync(name, branch, "diagnosis.report_expected");
 
     /// <summary>The emails of those who opened it, in order of the alphabet.</summary>
     private async Task<string[]> OpenedByAsync(HttpClient client, Guid file)
@@ -767,10 +780,6 @@ public sealed class MedicalFileTests(ApiFactory factory) : DiagnosisTestBase(fac
         return await client.PostAsync(TestApi.Url(FilesOf(record)), form);
     }
 
-    private static async Task<JsonElement> AttachAsync(HttpClient client, JsonElement record, string kind, byte[] content, string fileName = "file.pdf")
-    {
-        HttpResponseMessage response = await PostFileAsync(client, record, kind, content, fileName);
-        Assert.True(response.StatusCode == HttpStatusCode.Created, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        return await response.ReadAsync<JsonElement>();
-    }
+    private static Task<JsonElement> AttachAsync(HttpClient client, JsonElement record, string kind, byte[] content, string fileName = "file.pdf") =>
+        ReadAsync(PostFileAsync(client, record, kind, content, fileName), HttpStatusCode.Created);
 }

@@ -20,7 +20,7 @@ public sealed class LiveWritesTests
     public async Task WhatIsForTheOtherWriters_IsNotEvenHandedToOnesOwnSide_NorToWhoOnlyReads()
     {
         (Guid khaled, Guid huda, Guid both, Guid ahmed) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
-        StudentSummary student = new(Guid.CreateVersion7(), "1", "سالم", null, Guid.CreateVersion7(), StudentSummary.Active);
+        StudentSummary student = new(Guid.CreateVersion7(), "1", "سالم", null, Guid.CreateVersion7(), StudentSummary.Active, new DateOnly(2016, 3, 10));
         IStudentDirectory students = Substitute.For<IStudentDirectory>();
         students.GetAsync([], default).ReturnsForAnyArgs([student]);
         LiveConnections connections = new(Substitute.For<IHostApplicationLifetime>(), TimeProvider.System);

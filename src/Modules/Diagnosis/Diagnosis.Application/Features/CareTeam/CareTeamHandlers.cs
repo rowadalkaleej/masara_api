@@ -6,7 +6,6 @@ using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain;
 using Diagnosis.Domain.CareTeam;
-using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Domain.Sections;
 using Diagnosis.Infrastructure.Persistence;
 using FluentValidation;
@@ -111,15 +110,16 @@ internal sealed class RemoveCareTeamMemberHandler(
 {
     public async Task<Result<CareTeamPage>> HandleAsync(RemoveCareTeamMemberCommand command, CancellationToken ct = default)
     {
-        StudentAccess may = await access.ToStudentAsync(command.StudentId, ct);
-        if (may == StudentAccess.None)
+        if (await access.RefusalAsync(command.StudentId, DiagnosisErrors.StudentNotFound, DiagnosisErrors.CareTeamNotAllowed, ct) is { } refusal)
         {
-            return DiagnosisErrors.StudentNotFound;
+            return refusal;
         }
 
-        if (may != StudentAccess.Change)
+        // Before the member, as when a section is given to someone. So nobody changes a section with a right that ends here, and
+        // who has which section is still true when this is saved.
+        if (await db.OpenEducationalDiagnoses.Where(d => d.StudentId == command.StudentId).Select(d => (Guid?)d.Id).SingleOrDefaultAsync(ct) is { } open)
         {
-            return DiagnosisErrors.CareTeamNotAllowed;
+            await db.LockDiagnosisAsync(open, ct);
         }
 
         await writes.LockAsync(command.StudentId, command.UserId, ct);
@@ -138,11 +138,11 @@ internal sealed class RemoveCareTeamMemberHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return await reads.PageAsync(command.StudentId, may, ct);
+        return await reads.PageAsync(command.StudentId, StudentAccess.Change, ct);
     }
 }
 
-internal sealed class ListMyCareTeamStudentsHandler(DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people)
+internal sealed class ListMyCareTeamStudentsHandler(DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory directory)
     : IQueryHandler<ListMyCareTeamStudentsQuery, PageResponse<CareTeamStudent>>
 {
     public async Task<Result<PageResponse<CareTeamStudent>>> HandleAsync(ListMyCareTeamStudentsQuery query, CancellationToken ct = default)
@@ -153,21 +153,21 @@ internal sealed class ListMyCareTeamStudentsHandler(DiagnosisDbContext db, Diagn
             .OrderByDescending(m => m.AddedAt).ThenByDescending(m => m.Id).ToListAsync(ct);
 
         // Only the students the caller has access to now: one who moved to another branch is not theirs.
-        IReadOnlyDictionary<Guid, TeacherOrSpecialist> mine = await access.CareTeamsOfCallerAsync([.. rows.Select(m => m.StudentId)], ct);
+        var students = (await directory.GetAsync(rows.Select(m => m.StudentId), ct)).ToDictionary(s => s.Id);
+        IReadOnlyDictionary<Guid, TeacherOrSpecialist> mine = await access.CareTeamsOfCallerAsync(students.Values, ct);
         rows.RemoveAll(m => !mine.ContainsKey(m.StudentId));
         if (!PageWindow.TrySkip(page, size, out int skip))
         {
             return PageResponse<CareTeamStudent>.Empty(page, size, rows.Count);
         }
 
-        CareTeamMember[] shown = [.. rows.Skip(skip).Take(size)];
-        IReadOnlyDictionary<Guid, DiagnosisStudent> students = await people.StudentsAsync(shown.Select(m => m.StudentId), ct);
-        return new PageResponse<CareTeamStudent>([.. shown.Select(m => new CareTeamStudent(students[m.StudentId], m.AddedAt))], page, size, rows.Count);
+        return new PageResponse<CareTeamStudent>(
+            [.. rows.Skip(skip).Take(size).Select(m => new CareTeamStudent(PeopleReads.NameOf(students[m.StudentId]), m.AddedAt))], page, size, rows.Count);
     }
 }
 
 internal sealed class ListUncoveredCareTeamsHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, IStudentDirectory directory, PeopleReads people, CareTeamReads reads)
+    CatalogBasisReads basis, DiagnosisAccess access, IStudentDirectory directory, CareTeamReads reads)
     : IQueryHandler<ListUncoveredCareTeamsQuery, IReadOnlyList<UncoveredCareTeam>>
 {
     public async Task<Result<IReadOnlyList<UncoveredCareTeam>>> HandleAsync(ListUncoveredCareTeamsQuery query, CancellationToken ct = default)
@@ -178,13 +178,18 @@ internal sealed class ListUncoveredCareTeamsHandler(
             return Result.Success<IReadOnlyList<UncoveredCareTeam>>([]);
         }
 
-        // Without a Current medical diagnosis nothing is required.
-        List<Guid> diagnosed = await db.MedicalDiagnoses.AsNoTracking().Where(d => d.State == MedicalDiagnosisState.Current)
-            .Select(d => d.StudentId).Distinct().ToListAsync(ct);
-        IEnumerable<Guid> asked = (await directory.GetAsync(diagnosed, ct))
-            .Where(s => branches.Contains(s.BranchId) && s.IsApplicantOrEnrolled).Select(s => s.Id);
+        HashSet<Guid> ofBranches = [];
+        foreach (Guid branch in branches)
+        {
+            ofBranches.UnionWith(await directory.GetIdsInBranchAsync(branch, ct));
+        }
+
+        // For everyone else nothing is required.
         DiagnosisStudent[] students =
-            [.. (await people.StudentsAsync(asked, ct)).Values.OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id)];
+        [
+            .. (await directory.GetAsync(await basis.StudentsAsync(ofBranches, ct), ct)).Where(s => s.IsApplicantOrEnrolled)
+                .Select(PeopleReads.NameOf).OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id),
+        ];
         IReadOnlyDictionary<Guid, CareTeamNow> teams = await reads.NowAsync(students, ct);
         return Result.Success<IReadOnlyList<UncoveredCareTeam>>(
         [

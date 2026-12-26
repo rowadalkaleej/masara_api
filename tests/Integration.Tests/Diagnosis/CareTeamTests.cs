@@ -8,10 +8,7 @@ namespace Integration.Tests.Diagnosis;
 /// student's diagnosis. Mohamed is a specialist in Riyadh and Dammam, Sara the Branch Manager of Riyadh.</summary>
 public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factory)
 {
-    private const string Teacher = "teacher";
-    private const string Specialist = "specialist";
     private const string NoStudent = "diagnosis.students.not_found";
-    private static readonly byte[] Pdf = "%PDF-1.7 consent"u8.ToArray();
     private static readonly string[] SpecialistMark = ["iep.specialists.assignable"];
 
     [Fact]
@@ -101,8 +98,8 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         Assert.Empty(Required(page));
         Assert.False(Assert.Single(Members(page)).GetProperty("isOutsideSpecialization").GetBoolean());
 
-        JsonElement autismRecord = await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
-        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.HearingLoss);
+        JsonElement autismRecord = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.HearingLoss });
         page = await GetAsync(w.Huda, TeamOf(w.Student));
         Assert.Equal([("AUTISM", false), ("BEHAVIOUR", false), ("HEARING-T", false)], Required(page));
         Assert.True(Assert.Single(Members(page)).GetProperty("isOutsideSpecialization").GetBoolean());
@@ -124,7 +121,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     {
         using DiagnosisWorld w = await WorldAsync();
         Specializations s = await RequireSpecializationsAsync(w);
-        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
         await StaffWithAsync(w, "zaid", [Teacher, Specialist], s.Behaviour);
         await StaffWithAsync(w, "basma", [Teacher], s.Hearing);
         await StaffWithAsync(w, "yara", [Teacher], s.Autism, s.Hearing);
@@ -153,7 +150,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
 
         // With nothing required nobody matches.
         await AssertRefusedAsync(HttpStatusCode.Forbidden, outside, TryAddAsync(sara, w.Student, matching));
-        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
         await AssertRefusedAsync(HttpStatusCode.Forbidden, outside, TryAddAsync(sara, w.Student, mohamed));
         Assert.Equal([true, false], (await CandidatesAsync(sara, w.Student)).Select(c => c.GetProperty("matches").GetBoolean()));
         JsonElement page = await AddMemberAsync(sara, w.Student, matching);
@@ -171,7 +168,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     {
         using DiagnosisWorld w = await WorldAsync();
         Specializations s = await RequireSpecializationsAsync(w);
-        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
         await CreateUserAsync(w.Ahmed, "basma", Teacher, Riyadh);
         Guid yara = await CreateUserAsync(w.Ahmed, "yara", Specialist, Riyadh);
         using HttpClient nora = await StaffAsync(w.Ahmed, "nora", AcademicCoordinator, Riyadh);
@@ -213,7 +210,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     public async Task ASpecialistOnTheCareTeam_AddsAMedicalDiagnosis_AndATeacherOnlyReads()
     {
         using DiagnosisWorld w = await WorldAsync();
-        JsonElement record = await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
+        JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
         using HttpClient mohamed = await MohamedAsync();
         using HttpClient teacher = await StaffAsync(w.Ahmed, "teacher", Teacher, Riyadh);
         using HttpClient both = await StaffAsync(w.Ahmed, "both", Teacher, Riyadh);
@@ -233,9 +230,9 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         }
 
         const string supervisorOnly = "diagnosis.medical_diagnoses.supervisor_only";
-        JsonElement added = await AddDiagnosisAsync(mohamed, w.Student, w.Catalog.HearingLoss);
+        JsonElement added = await AddAsync(mohamed, w.Student, new { diagnosisId = w.Catalog.HearingLoss });
         Assert.Equal("Mohamed Al-Otaibi", Text(added.GetProperty("enteredBy"), "fullName"));
-        await AddDiagnosisAsync(both, w.Student, w.Catalog.Adhd);
+        await AddAsync(both, w.Student, new { diagnosisId = w.Catalog.Adhd });
         await AssertRefusedAsync(HttpStatusCode.Forbidden, supervisorOnly,
             SendVersionedAsync(teacher, HttpMethod.Post, RecordsOf(w.Student), new { diagnosisId = w.Catalog.Adhd }, null));
 
@@ -257,8 +254,8 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     public async Task EveryReaderOfTheStudent_ReadsTheReferralsAndEducationalDiagnoses_AndChangesNothing()
     {
         using DiagnosisWorld w = await WorldAsync();
-        (Guid referral, Guid diagnosis) = await StartDiagnosisAsync(w.Huda, w.Student);
-        Assert.Equal(HttpStatusCode.OK, (await SaveConsentAsync(w.Huda, diagnosis)).StatusCode);
+        (Guid referral, Guid diagnosis) = await StartWithReferralAsync(w.Huda, w.Student);
+        Assert.Equal(HttpStatusCode.OK, (await TryConsentAsync(w.Huda, diagnosis)).StatusCode);
         using HttpClient mohamed = await MohamedAsync();
         using HttpClient teacher = await StaffAsync(w.Ahmed, "teacher", Teacher, Riyadh);
         using HttpClient sara = await SaraAsync();
@@ -292,7 +289,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
             const string supervisorOnly = "diagnosis.educational_diagnoses.supervisor_only";
             await AssertRefusedAsync(HttpStatusCode.Forbidden, supervisorOnly,
                 SendVersionedAsync(reader, HttpMethod.Put, $"{url}/tell-guardian", new { tellGuardian = false }, null));
-            await AssertRefusedAsync(HttpStatusCode.Forbidden, supervisorOnly, SaveConsentAsync(reader, diagnosis));
+            await AssertRefusedAsync(HttpStatusCode.Forbidden, supervisorOnly, TryConsentAsync(reader, diagnosis));
         }
 
         // They read the care team too. Only the Branch Manager among them adds to it.
@@ -312,7 +309,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     {
         using DiagnosisWorld w = await WorldAsync();
         Specializations s = await RequireSpecializationsAsync(w);
-        JsonElement record = await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
+        JsonElement record = await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
         SchoolWorld school = await SchoolWorld.CreateAsync(w.Ahmed, Riyadh, Jeddah);
         await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/enrolments",
             new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA }, HttpStatusCode.Created);
@@ -323,7 +320,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         using HttpClient specialist = await SignInNewUserAsync("matching", Riyadh);
         using HttpClient admin = await AdminAsync();
         using HttpClient guardian = await GuardianAsync(SalemsPhone);
-        (Guid referral, Guid diagnosis) = await StartDiagnosisAsync(w.Huda, w.Student);
+        (Guid referral, Guid diagnosis) = await StartWithReferralAsync(w.Huda, w.Student);
 
         foreach (HttpClient outsider in new[] { noura, specialist, admin, guardian, w.Omar })
         {
@@ -361,7 +358,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
     {
         using DiagnosisWorld w = await WorldAsync();
         Specializations s = await RequireSpecializationsAsync(w);
-        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.HearingLoss);
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.HearingLoss });
         Guid member = await StaffWithAsync(w, "member", [Teacher], s.Hearing);
         using HttpClient client = await SignInNewUserAsync("member", Riyadh);
         Assert.Equal([("HEARING-T", true)], Required(await AddMemberAsync(w.Huda, w.Student, member)));
@@ -408,7 +405,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         using HttpClient mohamed = await MohamedAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
         await AddMemberAsync(w.Huda, w.Student, mohamedId);
-        JsonElement record = await AddDiagnosisAsync(mohamed, w.Student, w.Catalog.Autism);
+        JsonElement record = await AddAsync(mohamed, w.Student, new { diagnosisId = w.Catalog.Autism });
         Guid first = await Factory.ScalarAsync<Guid>("select \"Id\" from diagnosis.student_care_team_members");
 
         await RemoveAsync(w.Layla, w.Student, mohamedId);
@@ -440,9 +437,9 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         await RegisterAsync(w.Ahmed, Riyadh, "1800000002");
         Guid left = await RegisterAsync(w.Ahmed, Riyadh, "1800000003");
         Guid inJeddah = await RegisterAsync(w.Ahmed, Jeddah, "1800000004");
-        await AddDiagnosisAsync(w.Huda, w.Student, w.Catalog.Autism);
-        await AddDiagnosisAsync(w.Huda, left, w.Catalog.Autism);
-        await AddDiagnosisAsync(w.Omar, inJeddah, w.Catalog.HearingLoss);
+        await AddAsync(w.Huda, w.Student, new { diagnosisId = w.Catalog.Autism });
+        await AddAsync(w.Huda, left, new { diagnosisId = w.Catalog.Autism });
+        await AddAsync(w.Omar, inJeddah, new { diagnosisId = w.Catalog.HearingLoss });
         await SendAsync(w.Ahmed, HttpMethod.Put, $"{Students}/{left}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
         Guid autism = await StaffWithAsync(w, "autism", [Teacher], s.Autism);
         Guid behaviour = await StaffWithAsync(w, "behaviour", [Teacher], s.Behaviour);
@@ -479,7 +476,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         using HttpClient sara = await SaraAsync();
         async Task AddStudentAsync(Guid student)
         {
-            await AddDiagnosisAsync(w.Huda, student, w.Catalog.Autism);
+            await AddAsync(w.Huda, student, new { diagnosisId = w.Catalog.Autism });
             await AddMemberAsync(w.Huda, student, member);
         }
 
@@ -493,6 +490,8 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
             await AddStudentAsync(await RegisterAsync(w.Ahmed, Riyadh, idNumber));
         }
 
+        // Once before it counts: the check of her session is cached for a few seconds only.
+        await UncoveredAsync(sara);
         queries.Reset();
         Assert.Equal(4, (await UncoveredAsync(sara)).Length);
         Assert.Equal(forOne, queries.Count);
@@ -541,24 +540,7 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         await AssertRefusedAsync(HttpStatusCode.Forbidden, notAllowed, reader.GetAsync(TestApi.Url($"{TeamOf(student)}/candidates")));
     }
 
-    /// <summary>A referral of the sender for the student, accepted, and the educational diagnosis it started.</summary>
-    private static async Task<(Guid Referral, Guid Diagnosis)> StartDiagnosisAsync(HttpClient supervisor, Guid student)
-    {
-        Guid referral = Id(await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/referrals", new { studentId = student, report = "لا يتابع الدرس." }, HttpStatusCode.Created));
-        JsonElement accepted = await SendAsync(supervisor, HttpMethod.Post, $"{Diagnosis}/referrals/{referral}/accept", null, HttpStatusCode.OK);
-        return (referral, accepted.GetProperty("educationalDiagnosisId").GetGuid());
-    }
-
-    private static async Task<HttpResponseMessage> SaveConsentAsync(HttpClient client, Guid diagnosis)
-    {
-        using MultipartFormDataContent form = new() { { new StringContent("2026-10-01"), "consentDate" }, { new ByteArrayContent(Pdf), "file", "consent.pdf" } };
-        return await client.PutAsync(TestApi.Url($"{Diagnosis}/educational-diagnoses/{diagnosis}/consent"), form);
-    }
-
     private static string EducationalOf(Guid student) => $"{Diagnosis}/students/{student}/educational-diagnoses";
-
-    private static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
-        [.. (await GetAsync(client, url)).GetProperty("items").EnumerateArray()];
 
     /// <summary>The care team does not exist for them: neither to read nor to change.</summary>
     private static async Task AssertOutsideAsync(HttpClient client, Guid student, Guid member)
@@ -600,9 +582,6 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         return user;
     }
 
-    private static Task<JsonElement> AddDiagnosisAsync(HttpClient client, Guid student, Guid diagnosisId) =>
-        SendAsync(client, HttpMethod.Post, RecordsOf(student), new { diagnosisId }, HttpStatusCode.Created);
-
     private static async Task<JsonElement[]> CandidatesAsync(HttpClient client, Guid student, string? search = null) =>
         [.. (await GetAsync(client, $"{TeamOf(student)}/candidates?search={search}")).EnumerateArray()];
 
@@ -623,15 +602,6 @@ public sealed class CareTeamTests(ApiFactory factory) : DiagnosisTestBase(factor
         (page.GetProperty("canAddAnyone").GetBoolean(), page.GetProperty("canAddMatching").GetBoolean(), page.GetProperty("canRemove").GetBoolean());
 
     private sealed record Specializations(Guid Autism, Guid Behaviour, Guid Hearing);
-
-    private Task<HttpClient> MohamedAsync() => Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
-
-    private static string TeamOf(Guid student) => $"{Diagnosis}/students/{student}/care-team";
-
-    private static Task<JsonElement> GetAsync(HttpClient client, string url) => SendAsync(client, HttpMethod.Get, url, null, HttpStatusCode.OK);
-
-    private static Task<JsonElement> AddMemberAsync(HttpClient client, Guid student, Guid userId) =>
-        SendAsync(client, HttpMethod.Post, TeamOf(student), new { userId }, HttpStatusCode.Created);
 
     private static JsonElement[] Members(JsonElement page) => [.. page.GetProperty("members").EnumerateArray()];
 }

@@ -13,6 +13,16 @@ namespace Catalog.Contracts.Offer;
 /// <param name="CategoryId">The category recorded with the educational diagnosis.</param>
 public sealed record GetOfferQuery(string Type, IReadOnlyCollection<Guid> DiagnosisIds, Guid? CategoryId) : IQuery<IReadOnlyList<OfferedEntry>>;
 
+/// <summary>The offer for the module that picks from it.</summary>
+public interface IOfferDirectory
+{
+    /// <summary>What <see cref="GetOfferQuery"/> gives for the same type, diagnoses and category, in the same order. An id that
+    /// is no diagnosis or category offers nothing.</summary>
+    /// <param name="disciplineId">Only the entries of this discipline, and those of no discipline.</param>
+    Task<IReadOnlyList<OfferedEntry>> GetAsync(
+        string type, IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, Guid? disciplineId = null, CancellationToken ct = default);
+}
+
 /// <param name="IsLinked">Linked to one of the diagnoses or to a category; false when it comes from the standard set only.</param>
 /// <param name="AgeRanges">The Age ranges it is linked to, from the youngest, for the step to narrow the list to the student's.
 /// None: it fits every age. A skill item is never linked to one, its own months are among its attributes.</param>
@@ -27,7 +37,7 @@ public sealed record ListRequiredSpecializationsQuery(IReadOnlyCollection<Guid> 
 /// <summary>The same for a module that asks about many students at once.</summary>
 public interface IRequiredSpecializationDirectory
 {
-    /// <summary>For each of these medical diagnoses, active or not, the active specializations it and its category require, by
-    /// code. An id that is no medical diagnosis is absent.</summary>
-    Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> diagnosisIds, CancellationToken ct = default);
+    /// <summary>For each of these medical diagnoses and medical categories, active or not, the active specializations it
+    /// requires, by code; a diagnosis with those of its category. An id that is neither is absent.</summary>
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>>> GetManyAsync(IReadOnlyCollection<Guid> medicalIds, CancellationToken ct = default);
 }

@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Diagnosis.Contracts.EducationalDiagnoses;
 
 namespace Diagnosis.Contracts.MedicalDiagnoses;
 
@@ -13,7 +14,8 @@ public sealed record SubtypeName(string Code, string NameAr, string NameEn);
 /// <c>SchoolTeam</c>, <c>OutsideKingdom</c> or null. <see cref="State"/>: <c>Current</c> or <c>NoLongerApplies</c>.
 /// <see cref="Report"/>, a mark beside the state: <c>Missing</c>, <c>NotRequired</c> or <c>OnFile</c>, which means that a file
 /// of kind <c>Report</c> is attached. <see cref="ReportExpectedOn"/>: null when no date is set, and once the report is on
-/// file. <see cref="Files"/>: the oldest first, null when the caller may not list them.</summary>
+/// file. <see cref="Files"/>: the oldest first, null when the caller may not list them. <see cref="IsHiddenFromGuardian"/> hides
+/// its files too, whatever they say themselves.</summary>
 public sealed record MedicalDiagnosisItem(
     Guid Id,
     CatalogName Diagnosis,
@@ -37,6 +39,7 @@ public sealed record MedicalDiagnosisItem(
     string Report,
     DateOnly? ReportExpectedOn,
     IReadOnlyList<MedicalFileItem>? Files,
+    bool IsHiddenFromGuardian,
     uint Version);
 
 /// <summary>Only <see cref="DiagnosisId"/> is required. The category comes from the catalog.</summary>
@@ -54,14 +57,20 @@ public sealed record MedicalDiagnosisInput(
     string? Recommendations,
     string? Notes);
 
+/// <summary>The category and degree the school goes by: those of the latest approved educational diagnosis.</summary>
+public sealed record CurrentDiagnosis(CatalogName Category, string? Degree, Guid EducationalDiagnosisId, DateTimeOffset ApprovedAt);
+
 /// <summary>The student's diagnosis page. The records are in the order they were entered, the newest first.
 /// <see cref="CanEdit"/>: whether the caller may change what is there: the facts, "no longer applies" and what is expected of a
 /// report (Supervisors). <see cref="CanAdd"/>: whether they may add a medical diagnosis and attach files (Supervisors, and the
 /// specialists on the care team). <see cref="CanOpenFiles"/>: whether they may list and open the files.
-/// <see cref="CanAcceptUploads"/>: whether they may see and accept what the guardians sent (Supervisors).</summary>
+/// <see cref="CanAcceptUploads"/>: whether they may see and accept what the guardians sent (Supervisors).
+/// <see cref="CanHide"/>: whether they may hide a record or a file from the guardian (Supervisors).
+/// <see cref="Current"/>: null until an educational diagnosis is approved; a medical diagnosis never sets it.
+/// <see cref="ReDiagnosis"/>: null as long.</summary>
 public sealed record StudentDiagnosisPage(
     DiagnosisStudent Student, bool CanEdit, bool CanAdd, bool CanOpenFiles, bool CanAcceptUploads, StudentFactsItem Facts,
-    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses);
+    IReadOnlyList<MedicalDiagnosisItem> MedicalDiagnoses, CurrentDiagnosis? Current, ReDiagnosisPlan? ReDiagnosis, bool CanHide);
 
 /// <summary>What is kept once for the student. <see cref="Version"/> is the <c>If-Match</c> token, null while nothing was
 /// saved.</summary>

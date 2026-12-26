@@ -236,13 +236,6 @@ public sealed class SpecialistSpecializationTests(ApiFactory factory) : Acceptan
     private Task<long> AnnouncedAsync(Guid user) => Factory.ScalarAsync<long>(
         "select count(*) from shared.outbox_messages where type like '%TeacherSpecializationsChanged%' and content::text like '%' || @user || '%'", ("user", user.ToString()));
 
-    private static async Task AssertRefusedAsync(HttpStatusCode status, string code, Task<HttpResponseMessage> request)
-    {
-        HttpResponseMessage response = await request;
-        Assert.True(response.StatusCode == status, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
-        Assert.Equal(code, await response.CodeAsync());
-    }
-
     private static string SpecialistsOf(Guid branch) => $"{Api}/branches/{branch}/specialists";
 
     private static string SpecializationsOf(Guid branch, Guid user) => $"{SpecialistsOf(branch)}/{user}/specializations";
@@ -256,12 +249,6 @@ public sealed class SpecialistSpecializationTests(ApiFactory factory) : Acceptan
     private static async Task<Guid> SpecializationAsync(HttpClient client, string code) =>
         (await SchoolWorld.SendAsync(client, HttpMethod.Post, "/api/v1/catalog/specializations", new { code, nameAr = code, nameEn = code }, HttpStatusCode.Created))
             .GetProperty("id").GetGuid();
-
-    private async Task<HttpClient> StaffAsync(HttpClient ahmed, string name, string role, Guid branch)
-    {
-        await CreateUserAsync(ahmed, name, role, branch);
-        return await SignInNewUserAsync(name, branch);
-    }
 
     private static string[] Codes(JsonElement specialist) =>
         [.. specialist.GetProperty("specializations").EnumerateArray().Select(s => s.GetProperty("code").GetString()!)];

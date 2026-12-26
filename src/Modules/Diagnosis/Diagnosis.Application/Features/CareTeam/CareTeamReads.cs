@@ -5,7 +5,6 @@ using Diagnosis.Contracts;
 using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Diagnosis.Domain.CareTeam;
-using Diagnosis.Domain.MedicalDiagnoses;
 using Diagnosis.Infrastructure.Persistence;
 using Education.Contracts.Teaching;
 using Identity.Contracts.Users;
@@ -22,7 +21,7 @@ internal sealed record CareTeamNow(IReadOnlyList<CareTeamMember> Members, IReadO
 
 /// <summary>Care teams as the API shows them. The number of students does not change the number of queries.</summary>
 internal sealed class CareTeamReads(
-    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, IRequiredSpecializationDirectory catalog, ITeacherDirectory teachers,
+    DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, CatalogBasisReads basis, IRequiredSpecializationDirectory catalog, ITeacherDirectory teachers,
     IDefinitionDirectory definitions, IUserDirectory users)
 {
     public async Task<CareTeamPage> PageAsync(Guid studentId, StudentAccess may, CancellationToken ct)
@@ -80,16 +79,16 @@ internal sealed class CareTeamReads(
     public async Task<IReadOnlyList<Guid>> MemberIdsAsync(Guid studentId, CancellationToken ct) =>
         await db.CareTeamMembers.AsNoTracking().Where(m => m.StudentId == studentId && m.RemovedAt == null).Select(m => m.UserId).ToListAsync(ct);
 
-    /// <summary>What each student requires, by code; absent when nothing is. Only the Current medical diagnoses count.</summary>
+    /// <summary>What each student requires, by code; absent when nothing is.</summary>
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<CatalogName>>> RequiredAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
     {
-        var current = await db.MedicalDiagnoses.AsNoTracking()
-            .Where(d => studentIds.Contains(d.StudentId) && d.State == MedicalDiagnosisState.Current)
-            .Select(d => new { d.StudentId, d.DiagnosisId }).Distinct().ToListAsync(ct);
-        IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>> byDiagnosis = await catalog.GetManyAsync([.. current.Select(c => c.DiagnosisId).Distinct()], ct);
-        return current.GroupBy(c => c.StudentId).ToDictionary(g => g.Key, g => (IReadOnlyList<CatalogName>)
+        var counting = (await basis.OfAsync(studentIds, ct))
+            .Select(b => (Student: b.Key, Ids: b.Value.CategoryId is { } category ? [.. b.Value.DiagnosisIds, category] : b.Value.DiagnosisIds))
+            .Where(b => b.Ids.Count > 0).ToList();
+        IReadOnlyDictionary<Guid, IReadOnlyList<EntryName>> byEntry = await catalog.GetManyAsync([.. counting.SelectMany(c => c.Ids).Distinct()], ct);
+        return counting.ToDictionary(c => c.Student, c => (IReadOnlyList<CatalogName>)
         [
-            .. g.SelectMany(c => byDiagnosis.GetValueOrDefault(c.DiagnosisId, [])).DistinctBy(e => e.Id).OrderBy(e => e.Code, StringComparer.Ordinal)
+            .. c.Ids.SelectMany(id => byEntry.GetValueOrDefault(id, [])).DistinctBy(e => e.Id).OrderBy(e => e.Code, StringComparer.Ordinal)
                 .Select(e => new CatalogName(e.Id, e.Code, e.NameAr, e.NameEn)),
         ]);
     }

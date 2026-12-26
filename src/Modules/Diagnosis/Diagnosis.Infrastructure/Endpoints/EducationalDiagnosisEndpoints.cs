@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Results;
 using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.Sections;
 using Diagnosis.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -36,10 +37,25 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChooseTellGuardianCommand(id, body.TellGuardian, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.ChooseTellGuardian");
 
+        g.MapPut("/weak-point-line", async (Guid id, [FromBody] WeakPointLineRequest body, HttpContext http,
+                ICommandHandler<SetWeakPointLineCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetWeakPointLineCommand(id, body.Line, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.SetWeakPointLine");
+
         g.MapPost("/cancel", async (Guid id, [FromBody] CancelRequest body, HttpContext http,
                 ICommandHandler<CancelEducationalDiagnosisCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new CancelEducationalDiagnosisCommand(id, body.Reason, IfMatch.Read(http.Request)), ct), d => d.Version))
             .WithName("Diagnosis.CancelEducationalDiagnosis");
+
+        g.MapGet("/review", async (Guid id, HttpContext http, IQueryHandler<GetDiagnosisReviewQuery, DiagnosisReview> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetDiagnosisReviewQuery(id), ct), r => r.Version))
+            .WithName("Diagnosis.GetDiagnosisReview");
+
+        g.MapPost("/approve", async (Guid id, [FromBody] ApprovalRequest body, HttpContext http,
+                ICommandHandler<ApproveEducationalDiagnosisCommand, EducationalDiagnosisItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ApproveEducationalDiagnosisCommand(
+                    id, body.CategoryId, body.Degree, body.Recommendations, body.Outcome, body.ReviewDate, body.Decisions, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .WithName("Diagnosis.ApproveEducationalDiagnosis");
 
         g.MapPut("/consent", SaveConsentAsync)
             .DisableAntiforgery()
@@ -72,5 +88,10 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
 
     internal sealed record TellGuardianRequest(bool? TellGuardian);
 
+    internal sealed record WeakPointLineRequest(decimal? Line);
+
     internal sealed record CancelRequest(string? Reason);
+
+    internal sealed record ApprovalRequest(
+        Guid? CategoryId, string? Degree, string? Recommendations, string? Outcome, DateOnly? ReviewDate, IReadOnlyList<DecisionInput>? Decisions);
 }
