@@ -41,6 +41,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         b.HasIndex(n => new { n.UserId, n.CreatedAt });
         b.HasIndex(n => n.UserId).HasFilter("\"ReadAt\" IS NULL AND \"HandledAt\" IS NULL").HasDatabaseName("ix_notifications_unread");
         b.HasIndex(n => new { n.Link, n.UserId });
+        b.HasIndex(n => n.StudentId).HasFilter("\"HandledAt\" IS NULL").HasDatabaseName("ix_notifications_student_not_handled");
     }
 }
 

@@ -78,6 +78,8 @@ internal sealed class SignSectionHandler(
                 Guid.CreateVersion7(), now, section.Id, diagnosis.StudentId, toTell, submitted.Value ? diagnosis.Id : null));
         }
 
+        // A Supervisor may have signed a section that waited for a new assignee.
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, diagnosis.StudentId));
         await db.SaveChangesAsync(ct);
         return await sections.DetailsAsync(found.Value, ct);
     }
@@ -125,6 +127,7 @@ internal sealed class ReturnSectionHandler(
             }
         }
 
+        db.Outbox().Enqueue(new SupervisorWorkChanged(Guid.CreateVersion7(), now, diagnosis.StudentId));
         await db.SaveChangesAsync(ct);
         return await sections.DetailsAsync(found.Value, ct);
     }

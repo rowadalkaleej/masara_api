@@ -50,9 +50,11 @@ internal static class MedicalDiagnosisEntry
     {
         db.MedicalDiagnoses.Add(record);
 
-        if (!await db.RenewOpenDiagnosisAsync(record.StudentId, ct) && await db.EducationalDiagnoses.AnyAsync(d => d.StudentId == record.StudentId && d.State == EducationalDiagnosisState.Approved, ct))
+        if (!await db.RenewOpenDiagnosisAsync(record.StudentId, ct)
+            && await db.LatestApprovedDiagnoses.Where(d => d.StudentId == record.StudentId).Select(d => (Guid?)d.Id).SingleOrDefaultAsync(ct) is { } approved)
         {
-            db.Outbox().Enqueue(new MedicalDiagnosisAddedAfterApproval(Guid.CreateVersion7(), record.EnteredAt, record.StudentId, record.EnteredBy));
+            db.Outbox().Enqueue(new MedicalDiagnosisAddedAfterApproval(
+                Guid.CreateVersion7(), record.EnteredAt, approved, record.StudentId, record.EnteredBy));
         }
     }
 
