@@ -42,6 +42,7 @@ docker compose up -d                  # PostgreSQL on :5433, Mailpit on :1025 (U
 dotnet tool restore                   # dotnet-ef
 dotnet build Masara.slnx
 dotnet test Masara.slnx               # needs Docker (Testcontainers), or MASARA_TEST_CONNECTION
+node scripts/test-parts/run.mjs       # the integration tests in parallel parts; waits for its turn
 dotnet user-secrets set "JwtSettings:Key" "<a long random value>" --project src/Api
 dotnet user-secrets set "MASARA_SEED_ADMIN_EMAIL" "admin@masara.local" --project src/Api
 dotnet user-secrets set "MASARA_SEED_ADMIN_PASSWORD" "<8+ chars, upper, lower, digit, symbol>" --project src/Api
