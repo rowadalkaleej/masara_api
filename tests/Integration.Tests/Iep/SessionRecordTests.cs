@@ -228,7 +228,7 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
     public async Task AStoppedOrMasteredObjective_StaysOnTheBoardToRead_AndKeepsTheResultThatItHad(string status, string code)
     {
         using Recording r = await RecordingAsync();
-        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        await StartAndLeaveAsync(r.Mohamed, r.Sessions[0]);
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[1]));
         await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 6))));
         if (status == "Stopped")

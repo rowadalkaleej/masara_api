@@ -24,7 +24,9 @@ namespace Iep.Contracts.Ieps;
 /// <param name="IsReadByGuardian">The guardians can read it now: the IEP shows them its sessions, this one is not hidden, and it is Complete or Not
 /// held.</param>
 /// <param name="IsMine">The caller holds it: as its provider while it has no substitute, or as the substitute.</param>
-/// <param name="CanStart">The caller starts it: it is Planned, on an Active IEP.</param>
+/// <param name="CanStart">The caller starts it: it is Planned, on an Active IEP. The start itself still looks whether the student, who holds the session and
+/// its Room are free. Only <see cref="GetMyTodayQuery"/> says that before.</param>
+/// <param name="CanEnterAsHeld">The caller enters it as already held: the same, and its planned day is not still to come.</param>
 /// <param name="CanRecord">The caller records it: it is a Draft or Incomplete, on an Active IEP.</param>
 /// <param name="CanSetBack">The caller makes a Not held one Planned again.</param>
 /// <param name="CanChange">The caller changes a Complete one at once.</param>
@@ -35,8 +37,8 @@ namespace Iep.Contracts.Ieps;
 public sealed record IepSession(
     Guid Id, Guid SessionServiceId, IepEntry Service, int Number, int? Total, IepPerson Provider, IepPerson? Substitute, int Minutes, DateOnly? PlannedDate,
     DateOnly? HeldDate, string Status, string Priority, IepSessionNotHeld? NotHeld, bool IsEnteredLate, bool NeedsRecording, bool IsUnfinished,
-    bool HasWaitingChange, bool IsHiddenFromGuardian, bool IsReadByGuardian, bool IsMine, bool CanStart, bool CanRecord, bool CanMarkNotHeld,
-    bool CanSetBack, bool CanSetSubstitute, bool CanChange, bool CanPropose, bool CanDecide, bool CanSetGuardianView, uint Version);
+    bool HasWaitingChange, bool IsHiddenFromGuardian, bool IsReadByGuardian, bool IsMine, bool CanStart, bool CanEnterAsHeld, bool CanRecord,
+    bool CanMarkNotHeld, bool CanSetBack, bool CanSetSubstitute, bool CanChange, bool CanPropose, bool CanDecide, bool CanSetGuardianView, uint Version);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
 /// <param name="DayOffName">Null when it is no day off.</param>

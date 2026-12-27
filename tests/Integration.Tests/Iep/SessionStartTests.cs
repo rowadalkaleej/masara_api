@@ -68,21 +68,21 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
     }
 
     [Fact]
-    public async Task TheHeldDate_IsThePlannedDate_OrTodayWhenThatIsStillToCome_AndThePlannedDateStays()
+    public async Task TheHeldDate_IsToday_WhateverThePlannedDate_WhichStays()
     {
         using Recording r = await RecordingAsync();
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday), (2, NextSunday), (3, Thursday));
         MoveToDate(Thursday, 10);
         using HttpClient mohamed = await MohamedAsync();
 
-        JsonElement late = await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
-        JsonElement early = await ReadAsync(TryStartAsync(mohamed, r.Sessions[1]));
-        JsonElement onTime = await ReadAsync(TryStartAsync(mohamed, r.Sessions[2]));
-
-        // That another one runs is no reason to refuse it here.
-        Assert.Equal([(Wednesday, Wednesday), (NextSunday, Thursday), (Thursday, Thursday)],
-            new[] { late, early, onTime }.Select(s => (Text(s, "plannedDate"), Text(s, "heldDate"))));
-        Assert.All([late, early, onTime], s => Assert.False(IsNull(s, "runningSince")));
+        // Nobody is asked, also for the one that is planned for a later day.
+        foreach ((JsonElement session, string planned) in r.Sessions.Zip([Wednesday, NextSunday, Thursday]))
+        {
+            JsonElement started = await ReadAsync(TryStartAsync(mohamed, session));
+            Assert.Equal((planned, Thursday, false, false),
+                (Text(started, "plannedDate"), Text(started, "heldDate"), IsNull(started, "runningSince"), Is(started, "isOpenTooLong")));
+            await ReadAsync(TryRecordAsync(mohamed, session, Record()));
+        }
     }
 
     [Fact]
@@ -91,6 +91,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         using Recording r = await RecordingAsync();
 
         JsonElement byHuda = await ReadAsync(TryStartAsync(r.Huda, r.Sessions[0]));
+        await ReadAsync(TryRecordAsync(r.Huda, r.Sessions[0], Record()));
         JsonElement byLayla = await ReadAsync(TryStartAsync(r.World.Layla, r.Sessions[1]));
 
         // Every objective of the IEP is theirs to record.
@@ -257,7 +258,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         using HttpClient huda = await LaterAsync("huda");
         foreach (JsonElement session in r.Sessions[..3])
         {
-            await ReadAsync(TryStartAsync(mohamed, session));
+            await StartAndLeaveAsync(mohamed, session);
         }
 
         // The Drafts stay as they are meanwhile.
@@ -285,7 +286,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday), (2, Wednesday), (3, Thursday), (4, NextSunday));
         foreach (JsonElement session in r.Sessions)
         {
-            await ReadAsync(TryStartAsync(r.Mohamed, session));
+            await StartAndLeaveAsync(r.Mohamed, session);
         }
 
         // Once a week for two weeks are two, and the four that are recorded stay.
@@ -318,7 +319,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         await PlanAsync(r.Huda, r.Iep, r.Service, (3, Thursday));
         foreach (JsonElement session in r.Sessions[..3])
         {
-            await ReadAsync(TryStartAsync(r.Mohamed, session));
+            await StartAndLeaveAsync(r.Mohamed, session);
         }
 
         await ReadAsync(TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service), Weekly(r)));
@@ -336,7 +337,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         using Recording r = await RecordingAsync();
         foreach (JsonElement session in r.Sessions[..3])
         {
-            await ReadAsync(TryStartAsync(r.Mohamed, session));
+            await StartAndLeaveAsync(r.Mohamed, session);
         }
 
         await ReadAsync(TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service), Weekly(r)));
@@ -352,7 +353,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
     public async Task AServiceThatEnded_StillHasItsSessionsRecorded_AndGetsNoneBackWhenAStartIsUndone()
     {
         using Recording r = await RecordingAsync();
-        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        await StartAndLeaveAsync(r.Mohamed, r.Sessions[0]);
         await ReadAsync(TryPostAsync(r.Huda, r.Iep, UrlOf(r.Service, "/end"), new { endDate = Today }));
         Assert.Equal("1:Draft 2", await LineOfAsync(r.Huda, r.Iep, r.Service));
 
@@ -366,7 +367,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
     public async Task AnIepThatEnded_RefusesEveryStep_AndAReopenedOneGoesOn()
     {
         using Recording r = await RecordingAsync();
-        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        await StartAndLeaveAsync(r.Mohamed, r.Sessions[0]);
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[1]));
         await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[1], Record(), finishLater: true));
         await ReadAsync(TryCancelIepAsync(r.Huda, r.Iep));

@@ -144,6 +144,18 @@ public abstract class SessionTestBase(ApiFactory factory) : ClassTestBase(factor
     protected static Task<HttpResponseMessage> TryStartAsync(HttpClient client, JsonElement session, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/start"), null, version);
 
+    /// <summary>Enters it as already held: it does not run.</summary>
+    protected static Task<HttpResponseMessage> TryEnterAsHeldAsync(HttpClient client, JsonElement session, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/start"), new { alreadyHeld = true }, version);
+
+    /// <summary>Starts it and saves it for later, so that it is a Draft and keeps nobody from the next start.</summary>
+    /// <param name="heldDate">Null for the first day of the tests.</param>
+    protected static async Task<JsonElement> StartAndLeaveAsync(HttpClient client, JsonElement session, string? heldDate = null)
+    {
+        await ReadAsync(TryStartAsync(client, session));
+        return await ReadAsync(TryRecordAsync(client, session, RecordOf(heldDate ?? Today, 45, null, null)));
+    }
+
     protected static Task<HttpResponseMessage> TryUndoAsync(HttpClient client, JsonElement session, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/undo-start"), null, version);
 

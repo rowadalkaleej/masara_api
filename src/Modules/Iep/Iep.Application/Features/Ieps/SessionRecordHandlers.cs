@@ -13,7 +13,7 @@ using SharedKernel;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>One session with its record, as the API shows it.</summary>
-internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, SessionReads sessions)
+internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, SessionReads sessions, TimeProvider clock)
 {
     /// <summary>The empty id when there is no such session.</summary>
     public Task<Guid> IepOfAsync(Guid sessionId, CancellationToken ct) =>
@@ -51,6 +51,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
             item.NotHeld, item.IsEnteredLate, item.NeedsRecording, item.IsUnfinished, item.HasWaitingChange, item.IsHiddenFromGuardian, item.IsReadByGuardian,
             item.IsMine, isHidden,
             isHidden ? null : session.RunningSince,
+            IsOpenTooLong: !isHidden && session.IsOpenTooLong(clock.GetUtcNow()),
             isHidden ? null : session.ActualMinutes,
             isHidden ? null : session.SessionNote,
             isHidden ? null : session.InternalNote,
@@ -64,6 +65,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
                     c.DecidedAt, c.RejectReason, c.RejectCode?.ToString())),
             ],
             item.CanStart,
+            item.CanEnterAsHeld,
             CanUndoStart: item.CanRecord && session.UndoStartRefusal is null,
             item.CanRecord,
             CanSign: item.CanRecord && session.SignRefusal is null,
@@ -121,7 +123,7 @@ internal sealed class GetSessionHandler(IepDbContext db, IepAccess access, Sessi
 
 // ---- the start
 
-internal sealed class StartSessionHandler(SessionEditWrites edits, BranchDateReads dates, TimeProvider clock)
+internal sealed class StartSessionHandler(SessionEditWrites edits, RunningSessionChecks running, BranchDateReads dates, TimeProvider clock)
     : ICommandHandler<StartSessionCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(StartSessionCommand command, CancellationToken ct = default)
@@ -132,8 +134,31 @@ internal sealed class StartSessionHandler(SessionEditWrites edits, BranchDateRea
             return found.Error;
         }
 
-        found.Value!.Session.Start(await dates.TodayAsync(found.Value.Rights.Student!, ct), edits.UserId, clock.GetUtcNow());
-        await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
+        (Session session, _, StudentIepRights rights, _) = found.Value!;
+        if (command.AlreadyHeld)
+        {
+            DateOnly today = await dates.TodayAsync(rights.Student!, ct);
+            if (session.EnterAsHeldRefusal(today) is { } early)
+            {
+                return early;
+            }
+
+            session.EnterAsHeld(today, edits.UserId);
+        }
+        else
+        {
+            var wanted = SessionUse.Of(session, rights.Student!.Id);
+            await running.LockAsync(wanted, ct);
+            DateTimeOffset now = clock.GetUtcNow();
+            if (await running.RefusalOfAsync(wanted, now, ct) is { } busy)
+            {
+                return busy;
+            }
+
+            session.Start(await dates.TodayAsync(rights.Student, ct), edits.UserId, now);
+        }
+
+        await edits.LogStatusAsync(found.Value!, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
         return await edits.SaveAsync(found.Value, ct);
     }
 }

@@ -19,7 +19,8 @@ internal sealed class IepWorkWrites(
     IepDbContext db, IStudentDirectory students, IUserDirectory users, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams,
     CareTeamReads careTeamReads, WaitingChangeReads waitingChanges, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
 {
-    /// <summary>Every message that asks somebody to do something and leads to the IEP. That a change of a session waits leads to the session.</summary>
+    /// <summary>Every message that asks somebody to do something and leads to the IEP. That a change of a session waits and that one was left
+    /// open too long lead to the session.</summary>
     private static readonly string[] AsksForWork =
     [
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
@@ -135,6 +136,11 @@ internal sealed class IepWorkWrites(
             await marks.MarkHandledAsync(
                 lost, [NotificationTemplateKeys.IepSessionChangeProposed], IepMessageWrites.SessionLinkTo(change.SessionId), [change.Id], now, ct);
         }
+
+        foreach (Guid session in await ToldLeftOpen().OfIep(db, iepId).Select(s => s.Id).ToListAsync(ct))
+        {
+            await marks.MarkHandledAsync(lost, [NotificationTemplateKeys.IepSessionLeftOpen], IepMessageWrites.SessionLinkTo(session), [session], now, ct);
+        }
     }
 
     /// <summary>A Draft waits to be finished and activated.</summary>
@@ -165,6 +171,20 @@ internal sealed class IepWorkWrites(
         Guid[] waiting = await db.SessionChanges.Where(c => c.SessionId == sessionId && c.Status == SessionChangeStatus.Waiting).Select(c => c.Id).ToArrayAsync(ct);
         await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepSessionChangeProposed, IepMessageWrites.SessionLinkTo(sessionId), waiting, ct);
     }
+
+    /// <summary>That a session was left open too long waits until it is saved for later, signed or undone, or its IEP ended. Each of these raises
+    /// <see cref="LeftOpenSessionClosed"/>.</summary>
+    /// <param name="toldAnew">It is told of another run now, so what was told before is handled.</param>
+    public async Task MarkLeftOpenAsync(Guid sessionId, bool toldAnew, CancellationToken ct)
+    {
+        bool waits = !toldAnew && await ToldLeftOpen().AnyAsync(s => s.Id == sessionId, ct);
+        await marks.MarkHandledExceptAsync(
+            NotificationTemplateKeys.IepSessionLeftOpen, IepMessageWrites.SessionLinkTo(sessionId), waits ? [sessionId] : [], ct);
+    }
+
+    /// <summary>The sessions that are still open since the run of which was told.</summary>
+    private IQueryable<Session> ToldLeftOpen() =>
+        db.Sessions.Where(s => db.LeftOpenNotices.Any(n => n.SessionId == s.Id && n.RunningSince == s.RunningSince));
 
     /// <summary>What was told when Pending objectives came into this state is handled for those that are no longer in it.</summary>
     /// <param name="again">One that came into it again: what was told before is handled too, because it is told anew.</param>

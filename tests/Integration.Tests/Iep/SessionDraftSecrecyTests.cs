@@ -23,7 +23,7 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
         using HttpClient sara = await SaraAsync();
         using HttpClient coordinator = await StaffAsync(r.World.Ahmed, "coordinator", AcademicCoordinator, Riyadh);
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday));
-        await RecordSecretsAsync(r, 0);
+        await RecordSecretsAsync(r, 0, keepRunning: false);
         await RecordSecretsAsync(r, 1);
 
         foreach (HttpClient reader in new[] { r.Rami, sara, coordinator, r.World.Ahmed })
@@ -62,7 +62,7 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
     {
         using Recording r = await RecordingAsync();
         using HttpClient sara = await SaraAsync();
-        await RecordSecretsAsync(r, 0);
+        await RecordSecretsAsync(r, 0, keepRunning: false);
         await RecordSecretsAsync(r, 1);
         object record = RecordOf(Today, null, Secret, Secret, Score(Own(r.Iep, Looks), 8, Secret));
         await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[0], record, finishLater: true));
@@ -149,7 +149,7 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
         using HttpClient guardian = await GuardianAsync(SalemsPhone);
         JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         JsonElement[] sessions = await ItemsAsync(w.Mohamed, $"{IepUrl(Id(iep))}/{UrlOf(Assert.Single(SessionServices(iep)), "/sessions/undated")}");
-        await ReadAsync(TryStartAsync(w.Mohamed, sessions[0]));
+        await StartAndLeaveAsync(w.Mohamed, sessions[0], InDays(0));
         await ReadAsync(TryStartAsync(w.Mohamed, sessions[1]));
         await ReadAsync(TrySignSessionAsync(w.Mohamed, sessions[1], RecordOf(InDays(0), 45, null, null, Score(Own(iep, "Counts to ten"), 5))));
         RouteEndpoint[] routes =
@@ -180,10 +180,10 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
     }
 
     /// <summary>Mohamed starts it and saves a record that is full of secrets.</summary>
-    private static async Task RecordSecretsAsync(Recording r, int index)
+    private static async Task RecordSecretsAsync(Recording r, int index, bool keepRunning = true)
     {
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[index]));
         await ReadAsync(TryRecordAsync(
-            r.Mohamed, r.Sessions[index], RecordOf(Today, 33, Secret, Secret, Score(Own(r.Iep, Looks), 8, Secret)), keepRunning: true));
+            r.Mohamed, r.Sessions[index], RecordOf(Today, 33, Secret, Secret, Score(Own(r.Iep, Looks), 8, Secret)), keepRunning));
     }
 }

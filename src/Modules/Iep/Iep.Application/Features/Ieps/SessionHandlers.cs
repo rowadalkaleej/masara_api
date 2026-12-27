@@ -62,7 +62,8 @@ internal sealed class SessionReads(IepDbContext db, IepReads ieps, BranchDateRea
                 IsEnteredLate: s.IsEnteredLate(clock.DateOf(s.SignedAt)), NeedsRecording: isActive && s.NeedsRecording(clock.Today),
                 IsUnfinished: !on.Iep.IsOpen && s.IsInWork, HasWaitingChange: waits, s.IsHiddenFromGuardians,
                 IsReadByGuardian: GuardianPart.ShowsSessions(on.Iep) && s.IsReadByGuardians, IsMine: s.HolderId == user.UserId,
-                CanStart: records && s.StartRefusal is null, CanRecord: records && s.RecordRefusal is null,
+                CanStart: records && s.StartRefusal is null, CanEnterAsHeld: records && s.EnterAsHeldRefusal(clock.Today) is null,
+                CanRecord: records && s.RecordRefusal is null,
                 CanMarkNotHeld: records && s.NotHeldRefusal is null, CanSetBack: records && s.SetBackRefusal is null,
                 CanSetSubstitute: supervises && s.SubstituteRefusal is null, CanChange: supervises && isChanged,
                 CanPropose: records && !supervises && isChanged, CanDecide: supervises && waits,
@@ -254,7 +255,7 @@ internal sealed class ListMySessionsNeedingActionHandler(
             {
                 ServiceView view = services[session.SessionServiceId];
                 return new SessionNeedingAction(
-                    IepReads.StudentOf(view.Rights.Student!), view.On.Iep.Id, item, session.RunningSince,
+                    IepReads.StudentOf(view.Rights.Student!), view.On.Iep.Id, item, session.RunningSince, session.IsOpenTooLong(now),
                     session.Status == SessionStatus.Incomplete ? SessionRecordReads.MissingOf(session) : null);
             }),
         ], page, size, total);

@@ -23,9 +23,9 @@ public sealed class SessionsAtTheEndTests(ApiFactory factory) : SessionRecordTes
         using Recording r = await RecordingAsync();
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday));
         JsonElement proposed = await ProposeAsync(r, 1);
-        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[2]));
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[3]));
         await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[3], Record(), finishLater: true));
+        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[2]));
         await DrainOutboxAsync();
 
         // The day after the grace period.
