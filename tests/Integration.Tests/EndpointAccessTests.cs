@@ -79,6 +79,9 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.RejectPendingObjective", "Iep.ListMyPendingObjectives",
         "Iep.ChangeFamilyPriorities", "Iep.ChangeIepSettings", "Iep.ChangePresentLevel", "Iep.ChangeStudentViews", "Iep.ChooseIepAgeRange",
         "Iep.GetIep", "Iep.GetIepHistory", "Iep.GetIepSetUpOptions", "Iep.ListStudentIeps", "Iep.StartIep", "Iep.SwitchIepTemplate",
+        "Iep.AddSessionService", "Iep.AddSupportService", "Iep.ApproveSuggestion", "Iep.ChangeMedications", "Iep.ChangeServiceProvider",
+        "Iep.ChangeSessionService", "Iep.ChangeStaffMedicalNote", "Iep.ChangeSupportService", "Iep.EndSessionService", "Iep.EndSupportService",
+        "Iep.GetIepServiceOffer", "Iep.ListIepBranchStaff", "Iep.RejectSuggestion", "Iep.SetTotalSessions", "Iep.SuggestSupportService",
 
         // Conversations go by who the caller is, not by a permission.
         "Conversations.BranchInbox", "Conversations.Close", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",

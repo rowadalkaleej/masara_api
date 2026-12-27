@@ -306,13 +306,11 @@ internal sealed class ChangeResponsibleHandler(IepEditWrites edits, CareTeamRead
             return IepErrors.ResponsibleWithoutAccess;
         }
 
-        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync([userId, .. new[] { objective.ResponsibleId }.OfType<Guid>()], ct);
-        IepValue? before = objective.ResponsibleId is { } had ? NameOf(people[had]) : null;
+        IReadOnlyDictionary<Guid, IepValue> names = await ieps.NamesAsync([userId, .. new[] { objective.ResponsibleId }.OfType<Guid>()], ct);
+        IepValue? before = objective.ResponsibleId is { } had ? names[had] : null;
         return await edits.SaveAsync(
-            iep, IepHistoryKind.ResponsibleChanged, (i, now) => i.Changed(objective.GiveTo(userId, before, NameOf(people[userId])), now), ct);
+            iep, IepHistoryKind.ResponsibleChanged, (i, now) => i.Changed(objective.GiveTo(userId, before, names[userId]), now), ct);
     }
-
-    private static IepValue NameOf(IepPerson person) => new(null, person.FullName, person.FullNameEn ?? person.FullName);
 }
 
 internal sealed class CorrectBaselineValidator : AbstractValidator<CorrectBaselineCommand>

@@ -52,6 +52,8 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["iep.iep_objectives.StrategyId"] = ["CatalogObjectiveId"],
         ["iep.iep_objective_sources.DiagnosisId"] = [],
         ["iep.iep_present_levels.DomainId"] = [],
+        ["iep.iep_session_services.ServiceId"] = [],
+        ["iep.iep_support_services.ServiceId"] = [],
     };
 
     /// <summary>Columns that keep no entry: they go with it, copy what is counted elsewhere, or hold other things.</summary>
@@ -81,6 +83,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
     [
         "BranchId", "ScopeId",
         "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "ResponsibleId", "SessionId", "FamilyId",
+        "ProviderId", // of a session service
         "AccessStamp",
         "StudentId", "FromStudentId", "ToStudentId", "NationalityId", "EducationLevelId",
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",

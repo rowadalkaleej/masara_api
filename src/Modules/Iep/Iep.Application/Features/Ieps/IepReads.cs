@@ -17,7 +17,7 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
-    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems)
+    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
     /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
@@ -47,8 +47,8 @@ internal sealed class IepReads(
             iep.CreatedAt, iep.ActivateBy, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt, SettingsOf(iep), [.. goals[true]], [.. goals[false]],
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
-            iep.FamilyPriorities, iep.StudentViews, careTeam, required, canEdit, canEdit && iep.Status == IepStatus.Draft,
-            access.MayAddObjective && iep.IsOpen, iep.Version);
+            iep.FamilyPriorities, iep.StudentViews, careTeam, required, await services.ItemAsync(iep, access, ct), canEdit,
+            canEdit && iep.Status == IepStatus.Draft, access.MayAddObjective && iep.IsOpen, iep.Version);
     }
 
     public static IepStudent StudentOf(StudentSummary student) => new(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn);
@@ -58,6 +58,12 @@ internal sealed class IepReads(
 
     public async Task<IReadOnlyDictionary<Guid, IepPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         (await users.GetManyAsync(ids.Distinct(), ct)).ToDictionary(u => u.Id, u => new IepPerson(u.Id, u.FullName, u.FullNameEn));
+
+    /// <summary>People as the history shows them.</summary>
+    public async Task<IReadOnlyDictionary<Guid, IepValue>> NamesAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
+        (await PeopleAsync(ids, ct)).ToDictionary(p => p.Key, p => new IepValue(null, p.Value.FullName, p.Value.FullNameEn ?? p.Value.FullName));
+
+    public async Task<IepValue> NameAsync(Guid id, CancellationToken ct) => (await NamesAsync([id], ct))[id];
 
     /// <summary>The care team now, and every specialization that what counts for the student requires. By the rules of the care team
     /// in Diagnosis: a member without access covers nothing, and nobody is outside while nothing is required.</summary>

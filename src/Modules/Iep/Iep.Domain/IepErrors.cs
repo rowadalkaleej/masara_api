@@ -49,6 +49,21 @@ internal static class IepErrors
     public static readonly Error GoalSubjectNeeded = Error.BadRequest("iep.goals.subject_needed", "A goal of the Academic domain names a subject.");
     public static readonly Error GoalSubjectNotOffered = Error.BadRequest(
         "iep.goals.subject_not_offered", "Only a goal of the Academic domain names a subject, and an active one.");
+    public static readonly Error ServiceNotFound = Error.NotFound("iep.services.not_found", "The IEP has no such service.");
+    public static readonly Error ServiceNotOffered = Error.BadRequest("iep.services.not_offered", "This service is not offered to the student.");
+    public static readonly Error ServiceModeNotOffered =
+        Error.BadRequest("iep.services.mode_not_offered", "The catalog does not offer this service in this way, individual or group.");
+    public static readonly Error ServiceEntryOnDraftOnly =
+        Error.Conflict("iep.services.entry_draft_only", "On an Active IEP a service stays the same entry. End it and add the right one.");
+    public static readonly Error ServiceEnded = Error.Conflict("iep.services.ended", "The service has ended, so it gets no other provider.");
+    public static readonly Error ProviderNotOnCareTeam =
+        Error.BadRequest("iep.services.provider_not_on_care_team", "The provider is not a care team member who works in the student's branch.");
+    public static readonly Error ResponsibleNotStaff =
+        Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
+    public static readonly Error SuggestCareTeamOnly =
+        Error.Forbidden("iep.suggestions.care_team_only", "Only a care team member or a Supervisor suggests something for an IEP.");
+    public static readonly Error SuggestionNotFound = Error.NotFound("iep.suggestions.not_found", "The IEP has no such suggestion.");
+    public static readonly Error SuggestionDecided = Error.Conflict("iep.suggestions.decided", "The suggestion was already approved or rejected.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");

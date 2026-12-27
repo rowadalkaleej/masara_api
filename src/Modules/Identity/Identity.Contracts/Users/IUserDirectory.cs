@@ -39,6 +39,13 @@ public interface IUserDirectory
     Task<IReadOnlySet<Guid>> FilterBranchHoldersAsync(
         Guid branchId, IReadOnlyCollection<string> permissions, IEnumerable<Guid> userIds, CancellationToken ct = default);
 
+    /// <summary>The staff of a branch: the active users who hold any active role assigned <b>in that branch</b>, each once, ordered
+    /// by name. The search is that of <see cref="SearchBranchHoldersAsync"/>.</summary>
+    Task<PageResponse<UserSummary>> SearchStaffOfBranchAsync(Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default);
+
+    /// <summary>The subset of <paramref name="userIds"/> who are staff of the branch, by the same rule.</summary>
+    Task<IReadOnlySet<Guid>> FilterStaffOfBranchAsync(Guid branchId, IEnumerable<Guid> userIds, CancellationToken ct = default);
+
     /// <summary>The branches where the user holds <paramref name="permission"/> through a branch-assigned active role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesHoldingAsync(Guid userId, string permission, CancellationToken ct = default);
 

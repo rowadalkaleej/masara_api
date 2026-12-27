@@ -24,6 +24,18 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
         await MarkPendingObjectivesAsync(iepId, OwnTextState.Waiting, null, ct);
         await MarkPendingObjectivesAsync(iepId, OwnTextState.Rejected, null, ct);
         await MarkReassignedAsync(studentId, iepId, ct);
+        await MarkSuggestionsAsync(iepId, ct);
+    }
+
+    /// <summary>What was suggested, of whatever kind, waits until a Supervisor decides on it, while the IEP is open.</summary>
+    public Task<Guid[]> WaitingSuggestionsAsync(Guid iepId, CancellationToken ct) =>
+        db.Suggestions.Where(s => s.IepId == iepId && s.Status == SuggestionStatus.Waiting
+            && db.Ieps.Any(i => i.Id == iepId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active))).Select(s => s.Id).ToArrayAsync(ct);
+
+    public async Task MarkSuggestionsAsync(Guid iepId, CancellationToken ct)
+    {
+        Guid[] waiting = await WaitingSuggestionsAsync(iepId, ct);
+        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepSuggestionWaiting, IepMessageWrites.LinkTo(iepId), waiting, ct);
     }
 
     /// <summary>What was told when Pending objectives came into this state is handled for those that are no longer in it.</summary>

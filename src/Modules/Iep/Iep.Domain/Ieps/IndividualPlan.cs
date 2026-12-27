@@ -226,6 +226,9 @@ internal sealed class IndividualPlan : IAuditable
         return changes;
     }
 
+    /// <summary>Moves the version of the IEP when one of its parts changed.</summary>
+    public void PartChanged(DateTimeOffset now) => ChangedAt = now;
+
     private static IReadOnlyList<IepChange> ChangeOf(string field, string? before, string? after) =>
         before == after ? [] : [new IepChange(field, IepValue.Of(before), IepValue.Of(after))];
 
@@ -421,10 +424,14 @@ internal sealed class IndividualPlan : IAuditable
     public IReadOnlyList<IepChange> StopObjective(IepObjective objective, string reason, Guid by, DateTimeOffset now) =>
         Changed(objective.Stop(reason, PointsOf(objective), by, now), now);
 
-    /// <summary>Moves the version of the IEP along with a change of one of its parts.</summary>
+    /// <summary>The same with what changed, when anything did.</summary>
     public IReadOnlyList<IepChange> Changed(IReadOnlyList<IepChange> changes, DateTimeOffset now)
     {
-        ChangedAt = changes.Count > 0 ? now : ChangedAt;
+        if (changes.Count > 0)
+        {
+            PartChanged(now);
+        }
+
         return changes;
     }
 

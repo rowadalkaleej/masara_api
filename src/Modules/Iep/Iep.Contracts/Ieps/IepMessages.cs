@@ -165,6 +165,7 @@ public sealed record IepItem(
     string? StudentViews,
     IReadOnlyList<IepCareTeamMember> CareTeam,
     IReadOnlyList<IepRequiredSpecialization> RequiredSpecializations,
+    IepServices Services,
     bool CanEdit,
     bool CanSwitchTemplate,
     bool CanAddObjective,
@@ -174,16 +175,18 @@ public sealed record IepItem(
 public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
-/// <param name="Of">The domain of a present level, for its <c>strengths</c> and <c>needs</c>; the performance of an objective, for its
-/// fields; null for the others.</param>
+/// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the performance of an
+/// objective, or the service. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
 /// <c>AgeRangeChosen</c>, <c>TemplateSwitched</c>, <c>SetUp</c>, <c>SettingsChanged</c>, <c>PresentLevelChanged</c>,
 /// <c>FamilyPrioritiesChanged</c>, <c>StudentViewsChanged</c>, <c>PresentLevelAdded</c>, <c>ObjectiveAdded</c>, <c>ObjectiveChanged</c>,
 /// <c>ResponsibleChanged</c>, <c>BaselineCorrected</c>, <c>ObjectiveStopped</c>, <c>PendingObjectiveWritten</c>, <c>PendingObjectiveChanged</c>,
-/// <c>PendingObjectiveApproved</c>, <c>PendingObjectiveRejected</c> and <c>ObjectiveRemoved</c>. A corrected baseline, a stop and a
-/// rejection have their <c>reason</c>.</param>
+/// <c>PendingObjectiveApproved</c>, <c>PendingObjectiveRejected</c>, <c>ObjectiveRemoved</c>, <c>SessionServiceAdded</c>,
+/// <c>SessionServiceChanged</c>, <c>SessionServiceEnded</c>, <c>ServiceProviderChanged</c>, <c>SupportServiceAdded</c>,
+/// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c> and <c>MedicationsChanged</c>. A corrected
+/// baseline, a stop and a rejection have their <c>reason</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

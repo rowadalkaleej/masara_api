@@ -23,12 +23,16 @@ internal enum IepRight
 
 /// <param name="Student">Null when the caller has no access.</param>
 /// <param name="MemberId">The caller, when they read as a care team member with access; null for everyone else.</param>
-internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student, Guid? MemberId = null)
+/// <param name="ReadsMedications">They read the names and doses of the medications.</param>
+internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student, Guid? MemberId = null, bool ReadsMedications = false)
 {
     public static readonly StudentIepRights None = new(IepRight.None, null);
 
     /// <summary>Whoever works on the IEP picks among the objectives that the catalog offers.</summary>
     public bool MayAddObjective => Right == IepRight.Change || MemberId is not null;
+
+    /// <summary>The same people: what they suggest waits for a Supervisor.</summary>
+    public bool MaySuggest => MayAddObjective;
 
     /// <summary>Who wrote a Pending objective changes it too, whoever is responsible for it.</summary>
     public bool MayEdit(IepObjective objective) =>
@@ -37,10 +41,12 @@ internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student,
 
 /// <summary>
 /// The one place for who may do what with an IEP, by the branch the student is in now. The Supervisors of that branch and the
-/// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, add objectives to it
-/// and change those they are responsible for and the Pending ones they wrote. The Branch Managers and Academic Coordinators of the branch
-/// only read it, and so do the Organization Administrators in every branch. It goes by the staff roles held, as in Diagnosis, never by a permission: everyone
-/// else gets nothing, the Platform Administrator and the guardians included.
+/// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, add objectives to it,
+/// change those they are responsible for and the Pending ones they wrote, and suggest support services. The Branch Managers and
+/// Academic Coordinators of the branch only read it, and so do the Organization Administrators in every branch. It goes by the staff
+/// roles held, as in Diagnosis, never by a permission: everyone else gets nothing, the Platform Administrator and the guardians
+/// included. The medications have fewer readers: the Supervisors, the care team members who are specialists in the branch, and its
+/// Branch Managers.
 /// </summary>
 internal sealed class IepAccess(
     IepDbContext db, IStudentDirectory students, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams, IUserDirectory users,
@@ -57,11 +63,19 @@ internal sealed class IepAccess(
 
         // A deactivated branch is out of reach of its own staff.
         bool inReach = await scope.CanAccessBranchAsync(student.BranchId, null, ct);
-        return inReach && await supervision.CanActAsSupervisorAsync(UserId, student.Id, ct) ? new StudentIepRights(IepRight.Change, student)
-            : inReach && await IsOnCareTeamAsync(student, ct) ? new StudentIepRights(IepRight.Read, student, UserId)
-            : await ReadsBranchAsync(student.BranchId, ct)
-                || (await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId) ? new StudentIepRights(IepRight.Read, student)
-            : StudentIepRights.None;
+        if (inReach && await supervision.CanActAsSupervisorAsync(UserId, student.Id, ct))
+        {
+            return new StudentIepRights(IepRight.Change, student, ReadsMedications: true);
+        }
+
+        // Someone can be a teacher on the care team and hold one of the other roles as well.
+        TeacherOrSpecialist? member = inReach ? await OnCareTeamAsync(student, ct) : null;
+        bool readsBranch = await ReadsBranchAsync(student.BranchId, ct);
+        return member is null && !readsBranch && !(await users.GetOrganizationAdministratorsAsync(ct)).Contains(UserId)
+            ? StudentIepRights.None
+            : new StudentIepRights(
+                IepRight.Read, student, MemberId: member?.UserId,
+                ReadsMedications: member is { IsSpecialist: true } || readsBranch && await users.HoldsBranchManagerRoleAsync(UserId, student.BranchId, ct));
     }
 
     /// <summary>The same for the student of an IEP; none when there is no such IEP.</summary>
@@ -95,9 +109,11 @@ internal sealed class IepAccess(
         return inReach.FindAll(s => supervised.Contains(s.Id) || onTeam.Contains(s.Id) && worksIn.Contains(s.BranchId));
     }
 
-    private async Task<bool> IsOnCareTeamAsync(StudentSummary student, CancellationToken ct) =>
+    /// <summary>As what the caller works in the branch while they are on the care team; null when they are not.</summary>
+    private async Task<TeacherOrSpecialist?> OnCareTeamAsync(StudentSummary student, CancellationToken ct) =>
         (await careTeams.GetMembersAsync([student.Id], ct)).Any(m => m.UserId == UserId)
-            && (await users.GetTeachersAndSpecialistsAsync([student.BranchId], [UserId], ct)).Count > 0;
+            ? (await users.GetTeachersAndSpecialistsAsync([student.BranchId], [UserId], ct)).SingleOrDefault()
+            : null;
 
     private async Task<bool> ReadsBranchAsync(Guid branchId, CancellationToken ct) =>
         await scope.CanAccessBranchAsync(branchId, StudentsPermissions.StudentsView, ct)

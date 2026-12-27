@@ -20,13 +20,13 @@ internal sealed class IepMessageWrites(
     public static string LinkTo(Guid iepId) => $"/iep/ieps/{iepId}";
 
     /// <param name="except">Who acted; null when nobody did.</param>
-    /// <param name="objectiveId">What it is about, when that is one objective and not the whole IEP.</param>
+    /// <param name="subjectId">What it is about, when that is one thing on the IEP and not the whole IEP.</param>
     public async Task ToSupervisorsAsync(
-        Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? objectiveId = null)
+        Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? subjectId = null)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
-            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, ct, date, objectiveId: objectiveId);
+            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, ct, date, subjectId: subjectId);
         }
     }
 
@@ -47,7 +47,7 @@ internal sealed class IepMessageWrites(
         if (await FindAsync(studentId, ct) is { } student
             && (await supervision.CanActAsSupervisorAsync(userId, student.Id, ct) || (await careTeams.WithAccessAsync(student, ct)).Contains(userId)))
         {
-            await SendAsync(student, iepId, key, [userId], null, ct, reason: reason, objectiveId: objectiveId);
+            await SendAsync(student, iepId, key, [userId], null, ct, reason: reason, subjectId: objectiveId);
         }
     }
 
@@ -55,7 +55,7 @@ internal sealed class IepMessageWrites(
 
     private Task SendAsync(
         StudentSummary student, Guid iepId, string key, IEnumerable<Guid> to, Guid? except, CancellationToken ct, DateOnly? date = null, string? reason = null,
-        Guid? objectiveId = null) =>
+        Guid? subjectId = null) =>
         sender.SendInAppAsync(
             [.. to.Where(u => u != except).Distinct()], key,
             new Dictionary<string, string>
@@ -66,7 +66,7 @@ internal sealed class IepMessageWrites(
                 ["date"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 ["reason"] = reason ?? string.Empty,
             },
-            student.Id, LinkTo(iepId), subjectId: objectiveId ?? iepId, ct);
+            student.Id, LinkTo(iepId), subjectId: subjectId ?? iepId, ct);
 }
 
 /// <summary>Tells the Supervisors of the student's branch that there is a Draft to finish. Not the one who approved the diagnosis:
@@ -104,7 +104,7 @@ internal sealed class PendingObjectiveSentNotification(IepDbContext db, IepWorkW
         if (await db.Objectives.AnyAsync(o => o.Id == e.ObjectiveId && o.OwnText == OwnTextState.Waiting && o.SentAt <= e.OccurredAtUtc, ct))
         {
             await work.MarkPendingObjectivesAsync(e.IepId, OwnTextState.Waiting, e.ObjectiveId, ct);
-            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepPendingObjectiveSent, e.By, ct, objectiveId: e.ObjectiveId);
+            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepPendingObjectiveSent, e.By, ct, subjectId: e.ObjectiveId);
         }
     }
 }
