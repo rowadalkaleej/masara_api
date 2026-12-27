@@ -176,6 +176,7 @@ public sealed record IepItem(
     IReadOnlyList<IepSessionFormItem> SessionForms,
     IepClassTimetable? ClassTimetable,
     IReadOnlyList<IepClassTimetable>? EarlierClassTimetables,
+    IepOptionalSections Sections,
     bool CanEdit,
     bool CanSwitchTemplate,
     bool CanAddObjective,
@@ -186,7 +187,7 @@ public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
 /// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the performance of an
-/// objective, the service or the accommodation. Null for the other fields.</param>
+/// objective, the service, the accommodation, or the entry of an optional section. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
@@ -197,7 +198,11 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>SessionServiceChanged</c>, <c>SessionServiceEnded</c>, <c>ServiceProviderChanged</c>, <c>SupportServiceAdded</c>,
 /// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c>, <c>MedicationsChanged</c>,
 /// <c>AccommodationAdded</c>, <c>AccommodationChanged</c>, <c>AccommodationRemoved</c>, <c>PlacementChosen</c>, <c>SessionFormAdded</c>,
-/// <c>SessionFormRemoved</c> and <c>ClassTimetableAttached</c>. A corrected
+/// <c>SessionFormRemoved</c>, <c>ClassTimetableAttached</c>, <c>SectionAdded</c>, <c>SectionRemoved</c>, <c>BehaviourAdded</c>,
+/// <c>BehaviourChanged</c>, <c>BehaviourRemoved</c>, <c>TransitionPlanChanged</c>, <c>TransitionPlanRemoved</c>, <c>TransitionActionAdded</c>,
+/// <c>TransitionActionChanged</c>, <c>TransitionActionRemoved</c>, <c>FamilyRoleChanged</c>, <c>FamilyPracticeAdded</c>,
+/// <c>FamilyPracticeChanged</c>, <c>FamilyPracticeRemoved</c>, <c>ConsultationAdded</c>, <c>ConsultationChanged</c> and
+/// <c>ConsultationRemoved</c>. A corrected
 /// baseline, a stop and a rejection have their <c>reason</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);

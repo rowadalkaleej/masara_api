@@ -17,7 +17,7 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
-    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support)
+    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support, IepSectionReads sections)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
     /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
@@ -26,9 +26,7 @@ internal sealed class IepReads(
     /// <param name="access">The caller's, to the student of the IEP.</param>
     public async Task<IepItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
     {
-        IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Goals).Include(i => i.Points)
-            .Include(i => i.Objectives).ThenInclude(o => o.Sources).Include(i => i.PresentLevels).Include(i => i.SessionForms).AsSplitQuery()
-            .SingleAsync(i => i.Id == id, ct);
+        IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Objectives).ThenInclude(o => o.Sources).WithParts().SingleAsync(i => i.Id == id, ct);
         StudentSummary student = access.Student!;
         Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
         IReadOnlyDictionary<Guid, IepPerson> people = await PeopleAsync(
@@ -50,9 +48,13 @@ internal sealed class IepReads(
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
             iep.FamilyPriorities, iep.StudentViews, careTeam, required, await services.ItemAsync(iep, access, ct),
-            parts.Accommodations, IepSupportReads.PlacementOf(iep), parts.SessionForms, parts.Timetable, parts.EarlierTimetables, canEdit,
+            parts.Accommodations, IepSupportReads.PlacementOf(iep), parts.SessionForms, parts.Timetable, parts.EarlierTimetables,
+            await sections.ItemAsync(iep, access, ct), canEdit,
             canEdit && iep.Status == IepStatus.Draft, access.MayAddObjective && iep.IsOpen, iep.Version);
     }
+
+    /// <summary>It says nothing on a Draft, nor of a Pending objective.</summary>
+    public static string? StatusOf(IndividualPlan iep, IepObjective o) => iep.Status == IepStatus.Draft || o.IsPending ? null : o.Status.ToString();
 
     public static IepStudent StudentOf(StudentSummary student) => new(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn);
 
@@ -110,7 +112,7 @@ internal sealed class IepReads(
         bool bySupervisor = isOpen && shown.Access.Right == IepRight.Change;
         return new IepObjectiveItem(
             o.Id, o.CatalogObjectiveId, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn),
-            new IepText(o.CriterionAr, o.CriterionEn), shown.Iep.Status == IepStatus.Draft || o.IsPending ? null : o.Status.ToString(), o.IsPending,
+            new IepText(o.CriterionAr, o.CriterionEn), StatusOf(shown.Iep, o), o.IsPending,
             o.OwnText is { } state
                 ? new IepOwnText(state.ToString(), shown.People[o.AuthorId!.Value], o.SentAt!.Value, o.RejectReason, o.DecidedBy is { } by ? shown.People[by] : null, o.DecidedAt)
                 : null,

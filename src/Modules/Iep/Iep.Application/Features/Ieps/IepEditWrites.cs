@@ -21,6 +21,16 @@ internal sealed record ObjectiveToChange(IepToChange In, IepObjective Objective)
     public IndividualPlan Iep => In.Iep;
 }
 
+internal static class IepParts
+{
+    /// <summary>With everything that the IEP decides about itself, but for the objectives, which each caller includes as it needs
+    /// them.</summary>
+    public static IQueryable<IndividualPlan> WithParts(this IQueryable<IndividualPlan> ieps) =>
+        ieps.Include(i => i.Goals).Include(i => i.Points).Include(i => i.PresentLevels).Include(i => i.SessionForms)
+            .Include(i => i.Behaviours).ThenInclude(b => b.Strategies).Include(i => i.Transition!.Actions).Include(i => i.FamilyPractices)
+            .Include(i => i.Consultations).AsSplitQuery();
+}
+
 /// <summary>The way of every edit of an IEP: who may do it and in which status, its line in the history, and the event that tells
 /// the care team.</summary>
 internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads ieps, ICurrentUser user, TimeProvider clock)
@@ -50,6 +60,14 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
     {
         StudentIepRights rights = await access.ToIepAsync(id, ct);
         return RefusalOf(rights, rights.MaySuggest, IepErrors.SuggestCareTeamOnly) is { } refusal
+            ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
+    }
+
+    /// <summary>The same for who may log a consultation on it.</summary>
+    public async Task<Result<IepToChange>> FindToAddConsultationAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        return RefusalOf(rights, rights.MayAddConsultation, IepErrors.ConsultationCareTeamOnly) is { } refusal
             ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
     }
 
@@ -102,11 +120,16 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
         return await SaveAsync(found, kind, found.Iep.Changed(changes, now), now, ct);
     }
 
-    /// <summary>Saves an edit, with its line in the history and its event.</summary>
+    /// <summary>Saves an edit, with its line in the history and its event, and one for each optional section that it changed.</summary>
     public async Task<IepItem> SaveAsync(IepToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, DateTimeOffset now, CancellationToken ct)
     {
         db.History.Add(IepHistoryEntry.Of(found.Iep.Id, kind, changes, UserId, now));
         db.Outbox().Enqueue(new IepEdited(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, UserId));
+        foreach (IepSection section in found.Iep.TakeChangedSections())
+        {
+            Tell(new IepSectionChanged(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, section.ToString(), UserId));
+        }
+
         await db.SaveChangesAsync(ct);
         return await ItemAsync(found, ct);
     }
@@ -122,10 +145,7 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
     {
         await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);
         return new IepToChange(
-            await db.Ieps.Include(i => i.Goals).Include(i => i.Points).Include(i => i.Objectives).Include(i => i.PresentLevels)
-                .Include(i => i.SessionForms).AsSplitQuery()
-                .SingleAsync(i => i.Id == id, ct),
-            rights);
+            await db.Ieps.Include(i => i.Objectives).WithParts().SingleAsync(i => i.Id == id, ct), rights);
     }
 
     private static Result<IepToChange> Open(IepToChange found, uint? expectedVersion, Error? unlessDraft) =>

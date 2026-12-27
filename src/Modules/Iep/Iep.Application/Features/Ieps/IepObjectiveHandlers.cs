@@ -230,8 +230,7 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
     }
 }
 
-internal sealed class ChangeIepObjectiveHandler(
-    IepEditWrites edits, ISkillItemDirectory skillItems, IPickedEntryDirectory picked, IDefinitionDirectory definitions)
+internal sealed class ChangeIepObjectiveHandler(IepEditWrites edits, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
     : ICommandHandler<ChangeIepObjectiveCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepObjectiveCommand command, CancellationToken ct = default)
@@ -258,7 +257,13 @@ internal sealed class ChangeIepObjectiveHandler(
             return IepErrors.ObjectiveNotForPoints;
         }
 
-        PickedEntry? strategy = v.StrategyId is not { } id ? null : id == objective.StrategyId ? objective.Strategy : await StrategyAsync(id, ct);
+        if (v.MeasurementType != nameof(MeasurementType.Quantity) && iep.MeasuresBehaviour(objective))
+        {
+            return IepErrors.ObjectiveMeasuresBehaviour;
+        }
+
+        PickedEntry? strategy = v.StrategyId is not { } id ? null
+            : (await strategies.PickAsync([id], objective.Strategy is { } known ? [known] : [], ct)).SingleOrDefault();
         if (v.StrategyId is not null && strategy is null)
         {
             return IepErrors.StrategyNotOffered;
@@ -271,14 +276,6 @@ internal sealed class ChangeIepObjectiveHandler(
             v.MasteryRule!.Sessions, v.MasteryRule.Consecutive, strategy, v.Priority);
         return await edits.SaveAsync(
             found.Value.In, IepHistoryKind.ObjectiveChanged, (i, now) => i.ChangeObjective(objective, next, points.Value!, now), ct);
-    }
-
-    /// <summary>First kept and then read: what is active now cannot be deleted before the IEP that has it is saved.</summary>
-    private async Task<PickedEntry?> StrategyAsync(Guid id, CancellationToken ct)
-    {
-        await picked.KeepAsync([id], ct);
-        return await definitions.GetAsync(id, ct) is { Type: CatalogDefinitions.TeachingStrategy, IsActive: true } s
-            ? new PickedEntry(s.Id, s.Code, s.NameAr, s.NameEn) : null;
     }
 }
 

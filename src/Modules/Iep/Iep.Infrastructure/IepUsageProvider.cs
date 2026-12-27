@@ -20,6 +20,7 @@ internal sealed class IepUsageProvider(IepDbContext db) : IDefinitionUsageProvid
             .Union(db.SupportServices.Where(s => s.ServiceId == definitionId).Select(s => s.IepId))
             .Union(db.Accommodations.Where(a => a.AccommodationId == definitionId).Select(a => a.IepId))
             .Union(db.AccommodationSubjects.Where(s => s.SubjectId == definitionId).Select(s => s.IepId))
+            .Union(db.BehaviourStrategies.Where(s => s.StrategyId == definitionId).Select(s => s.IepId))
             .Union(db.SessionForms.Where(f => f.SessionFormId == definitionId).Select(f => f.IepId))
             .CountAsync(ct)),
     ];

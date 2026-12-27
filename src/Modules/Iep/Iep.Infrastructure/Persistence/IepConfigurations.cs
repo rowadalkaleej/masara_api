@@ -54,6 +54,15 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.HasMany(i => i.Objectives).WithOne().HasForeignKey(o => o.IepId);
         b.HasMany(i => i.PresentLevels).WithOne().HasForeignKey(l => l.IepId);
         b.HasMany(i => i.SessionForms).WithOne().HasForeignKey(f => f.IepId);
+
+        // The optional sections.
+        b.Ignore(i => i.FamilyContact);
+        b.Property(i => i.FamilyContactHow).HasMaxLength(FamilyContact.ContactMaxLength);
+        b.Property(i => i.FamilyContactHowOften).HasMaxLength(FamilyContact.ContactMaxLength);
+        b.HasMany(i => i.Behaviours).WithOne().HasForeignKey(e => e.IepId);
+        b.HasOne(i => i.Transition).WithOne().HasForeignKey<IepTransition>(t => t.IepId);
+        b.HasMany(i => i.FamilyPractices).WithOne().HasForeignKey(p => p.IepId);
+        b.HasMany(i => i.Consultations).WithOne().HasForeignKey(c => c.IepId);
     }
 }
 

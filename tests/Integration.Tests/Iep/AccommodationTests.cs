@@ -48,7 +48,13 @@ public sealed class AccommodationTests(ApiFactory factory) : IepServiceTestBase(
 
         JsonElement line = (await HistoryAsync(w.Huda, iep))[0];
         Assert.Equal(("AccommodationAdded", "layla"), (Text(line, "kind"), NameOf(line.GetProperty("by"))));
-        Assert.Equal([("accommodation", null, "Entry A-CURRICULUM"), ("subjects", null, "Subject ARB\nSubject MTH"), ("note", null, "نص أقصر")], ChangesOf(line));
+        Assert.Equal([("subjects", null, "Subject ARB\nSubject MTH"), ("note", null, "نص أقصر")], ChangesOf(line));
+        Assert.All(line.GetProperty("changes").EnumerateArray(), c => Assert.Equal("Entry A-CURRICULUM", Text(c.GetProperty("of"), "en")));
+
+        // With nothing else to say, its name is the line.
+        line = (await HistoryAsync(w.Huda, iep))[1];
+        Assert.Equal([("accommodation", null, "Entry A-TEACHINGMETHOD")], ChangesOf(line));
+        Assert.True(IsNull(line.GetProperty("changes")[0], "of"));
         await DrainOutboxAsync();
         Assert.Equal(6, (await ToldAsync(w.Mohamed, ServiceEditedKey)).Length);
         Assert.Equal(6, await RaisedAsync("IepAccommodationsChanged"));

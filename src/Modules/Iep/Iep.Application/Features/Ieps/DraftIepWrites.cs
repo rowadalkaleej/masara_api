@@ -70,6 +70,7 @@ internal sealed class DraftIepWrites(
             iep.AttachSessionForm(form);
         }
 
+        iep.SettleFamilyRole(now);
         return iep;
     }
 

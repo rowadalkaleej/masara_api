@@ -191,6 +191,9 @@ internal sealed class IepObjective : IAuditable
     public string? FamilyActivityAr { get; private set; }
     public string? FamilyActivityEn { get; private set; }
 
+    /// <summary>The suggested family activity went to the family role once, so it does not go there again.</summary>
+    public bool IsFamilyActivityTaken { get; private set; }
+
     [AuditIgnore]
     public string? StopReason { get; private set; }
     public DateTimeOffset? StoppedAt { get; private set; }
@@ -353,6 +356,21 @@ internal sealed class IepObjective : IAuditable
         ResponsibleId = userId;
         return [ChangeOf("responsible", before, after)];
     }
+
+    /// <summary>The family activity that the catalog suggests, the first time; null after that, and when there is none.</summary>
+    public BilingualText? TakeFamilyActivity()
+    {
+        if (IsFamilyActivityTaken || (FamilyActivityAr, FamilyActivityEn) == (null, null))
+        {
+            return null;
+        }
+
+        IsFamilyActivityTaken = true;
+        return new BilingualText(FamilyActivityAr, FamilyActivityEn);
+    }
+
+    /// <summary>It can go to the family role again.</summary>
+    public void ReturnFamilyActivity() => IsFamilyActivityTaken = false;
 
     /// <param name="covered">The points it covers.</param>
     public IReadOnlyList<IepChange> Stop(string reason, IReadOnlyList<IepPoint> covered, Guid by, DateTimeOffset now)

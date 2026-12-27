@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227004254_AccommodationsPlacementAndForms";
+    public override string LastMigrationId => "20261227012356_OptionalSections";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -415,6 +415,172 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("iep_accommodation_subjects", "iep");
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepBehaviour", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Behaviour")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("Replacement")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid>("ResponsibleId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("WhatToDo")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex("ObjectiveId");
+
+                b.ToTable("iep_behaviours", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepBehaviourStrategy", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepBehaviourId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StrategyCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("StrategyId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("StrategyNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("StrategyNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex("StrategyId");
+
+                b.HasIndex("IepBehaviourId", "StrategyId")
+                    .IsUnique();
+
+                b.ToTable("iep_behaviour_strategies", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepConsultation", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("CorrectedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CorrectedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("HeldOn")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Notes")
+                    .HasColumnType("text");
+
+                b.Property<string>("Outcome")
+                    .HasColumnType("text");
+
+                b.Property<string>("Participants")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<string>("Topic")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.ToTable("iep_consultations", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepFamilyPractice", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("InstructionAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("InstructionEn")
+                    .HasColumnType("text");
+
+                b.Property<bool>("IsPrefilled")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex("ObjectiveId")
+                    .IsUnique();
+
+                b.ToTable("iep_family_practices", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepGoal", b =>
             {
                 b.Property<Guid>("Id")
@@ -555,6 +721,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<bool>("IsBaselineCorrected")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsFamilyActivityTaken")
                     .HasColumnType("boolean");
 
                 b.Property<bool>("MasteryConsecutive")
@@ -875,6 +1044,59 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTransition", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("ExpectedOn")
+                    .HasColumnType("date");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.HasKey("IepId");
+
+                b.ToTable("iep_transitions", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTransitionAction", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<DateTimeOffset?>("DoneAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DoneBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("DueOn")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ResponsibleId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.ToTable("iep_transition_actions", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_transition_actions_done", "(\"DoneAt\" IS NULL) = (\"DoneBy\" IS NULL)");
+                    });
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>
             {
                 b.Property<Guid>("Id")
@@ -882,6 +1104,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateOnly>("ActivateBy")
                     .HasColumnType("date");
+
+                b.PrimitiveCollection<string[]>("AddedSections")
+                    .IsRequired()
+                    .HasColumnType("text[]");
 
                 b.Property<int>("AgeInMonths")
                     .HasColumnType("integer");
@@ -931,6 +1157,17 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid>("EducationalDiagnosisId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("FamilyContactHow")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("FamilyContactHowOften")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("FamilyGuidance")
+                    .HasColumnType("text");
 
                 b.Property<string>("FamilyPriorities")
                     .HasColumnType("text");
@@ -1362,6 +1599,59 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepBehaviour", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("Behaviours")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.NoAction);
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepBehaviourStrategy", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepBehaviour", null)
+                    .WithMany("Strategies")
+                    .HasForeignKey("IepBehaviourId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepConsultation", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("Consultations")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepFamilyPractice", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany("FamilyPractices")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepGoal", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
@@ -1448,6 +1738,24 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTransition", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithOne("Transition")
+                    .HasForeignKey("Iep.Domain.Ieps.IepTransition", "IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTransitionAction", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepTransition", null)
+                    .WithMany("Actions")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.MedicalSupport", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
@@ -1494,13 +1802,29 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Subjects");
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepBehaviour", b =>
+            {
+                b.Navigation("Strategies");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
             {
                 b.Navigation("Sources");
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTransition", b =>
+            {
+                b.Navigation("Actions");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>
             {
+                b.Navigation("Behaviours");
+
+                b.Navigation("Consultations");
+
+                b.Navigation("FamilyPractices");
+
                 b.Navigation("Goals");
 
                 b.Navigation("Objectives");
@@ -1510,6 +1834,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("PresentLevels");
 
                 b.Navigation("SessionForms");
+
+                b.Navigation("Transition");
             });
 #pragma warning restore 612, 618
     }
