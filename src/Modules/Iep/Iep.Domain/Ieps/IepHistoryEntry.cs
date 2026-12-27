@@ -64,12 +64,41 @@ internal enum IepHistoryKind
 
     /// <summary>Also when it takes the place of another file.</summary>
     ClassTimetableAttached,
+
+    /// <summary>A Supervisor added a hidden optional section.</summary>
+    SectionAdded,
+
+    /// <summary>It is hidden again.</summary>
+    SectionRemoved,
+    BehaviourAdded,
+    BehaviourChanged,
+    BehaviourRemoved,
+
+    /// <summary>Also when it is started.</summary>
+    TransitionPlanChanged,
+
+    /// <summary>With its actions.</summary>
+    TransitionPlanRemoved,
+    TransitionActionAdded,
+
+    /// <summary>Also when it is ticked as done.</summary>
+    TransitionActionChanged,
+    TransitionActionRemoved,
+
+    /// <summary>How the school contacts the family, and the guidance.</summary>
+    FamilyRoleChanged,
+    FamilyPracticeAdded,
+    FamilyPracticeChanged,
+    FamilyPracticeRemoved,
+    ConsultationAdded,
+    ConsultationChanged,
+    ConsultationRemoved,
 }
 
 /// <summary>One value that changed; null for none.</summary>
 /// <param name="Field">A name that the screens translate.</param>
 /// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level, the performance of an
-/// objective, a service or an accommodation.</param>
+/// objective, a service, an accommodation, or an entry of an optional section.</param>
 internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
 
 /// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a

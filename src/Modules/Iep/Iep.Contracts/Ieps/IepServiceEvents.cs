@@ -25,6 +25,11 @@ public sealed record IepAccommodationsChanged(Guid EventId, DateTimeOffset Occur
 /// <summary>The IEP got a placement, or another one.</summary>
 public sealed record IepPlacementChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;
 
+/// <summary>What an optional section says changed, or whether it is on the IEP. <see cref="Section"/>: <c>BehaviourPlan</c>,
+/// <c>TransitionPlan</c> or <c>FamilyRole</c>. Never raised for the consultation, which is for staff only.</summary>
+public sealed record IepSectionChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, string Section, Guid By) : IIntegrationEvent;
+
 /// <summary>Something was suggested for the IEP and waits for a Supervisor.</summary>
 public sealed record IepSuggestionMade(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SuggestionId, Guid By) : IIntegrationEvent;
 

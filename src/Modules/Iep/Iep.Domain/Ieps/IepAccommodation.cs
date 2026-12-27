@@ -79,8 +79,7 @@ internal sealed class IepAccommodation : IAuditable
     }
 
     /// <summary>What the IEP loses when it is taken off.</summary>
-    public IReadOnlyList<IepChange> Removal() =>
-        [.. ServiceValue.Added(ValuesOf(Terms), IepValue.Of(Entry)).Select(c => c with { Before = c.After, After = null })];
+    public IReadOnlyList<IepChange> Removal() => ServiceValue.Removed(ValuesOf(Terms), IepValue.Of(Entry));
 
     private static ServiceValue[] ValuesOf(AccommodationTerms terms) =>
     [

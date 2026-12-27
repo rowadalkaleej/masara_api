@@ -19,7 +19,7 @@ internal enum IepStatus
 /// the branch: who may do what goes by the branch the student is in now. The names it takes from the catalog are copies, so a
 /// later change there leaves it as it is. The audit log leaves out what it says about the student.
 /// </summary>
-internal sealed class IndividualPlan : IAuditable
+internal sealed partial class IndividualPlan : IAuditable
 {
     /// <summary>From the approval of the diagnosis to the day the IEP should be active.</summary>
     public const int DaysToActivate = 14;
@@ -183,23 +183,22 @@ internal sealed class IndividualPlan : IAuditable
         IepSettings next = Settings.ReplacedBy(template.Settings, SettingsChangedByHand);
         IReadOnlyList<IepChange> settings = Settings.ChangesTo(next).Changes;
         Take(template.Entry);
-        Take(next);
         ChangedAt = now;
-        return [change, .. settings];
+        return [change, .. settings, .. TakeWithSections(next, now)];
     }
 
     /// <summary>Marks the settings that differ as changed by hand.</summary>
     public IReadOnlyList<IepChange> ChangeSettings(IepSettings next, DateTimeOffset now)
     {
         (IReadOnlyList<string> settings, IReadOnlyList<IepChange> changes) = Settings.ChangesTo(next);
-        if (changes.Count > 0)
+        if (changes.Count == 0)
         {
-            Take(next);
-            SettingsChangedByHand = [.. SettingsChangedByHand.Union(settings)];
-            ChangedAt = now;
+            return changes;
         }
 
-        return changes;
+        SettingsChangedByHand = [.. SettingsChangedByHand.Union(settings)];
+        ChangedAt = now;
+        return [.. changes, .. TakeWithSections(next, now)];
     }
 
     /// <summary>Ends the first screen of a Draft.</summary>
@@ -352,7 +351,7 @@ internal sealed class IndividualPlan : IAuditable
         }
 
         IepObjective added = AddObjective(objective, covered.Count > 0 ? covered[0].GoalId : GoalOf(domain, subject).Id, covered, responsibleId);
-        return Changed(AdditionOf(added, covered), now);
+        return Changed([.. AdditionOf(added, covered), .. SettleFamilyRole(now)], now);
     }
 
     /// <summary>A person puts an objective in own words on it, for these points.</summary>
@@ -389,8 +388,9 @@ internal sealed class IndividualPlan : IAuditable
             point.CoverWith(null);
         }
 
+        IReadOnlyList<IepChange> inSections = LeaveSections(objective, now);
         objectives.Remove(objective);
-        return Changed([.. AdditionOf(objective, covered).Select(c => c with { Before = c.After, After = null })], now);
+        return Changed([.. AdditionOf(objective, covered).Select(c => c with { Before = c.After, After = null }), .. inSections], now);
     }
 
     private static IReadOnlyList<IepChange> AdditionOf(IepObjective added, IReadOnlyList<IepPoint> covered) =>

@@ -33,6 +33,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepSessionForm> SessionForms => Set<IepSessionForm>();
     public DbSet<ClassTimetable> ClassTimetables => Set<ClassTimetable>();
     public DbSet<ClassTimetableOpening> ClassTimetableOpenings => Set<ClassTimetableOpening>();
+    public DbSet<IepBehaviourStrategy> BehaviourStrategies => Set<IepBehaviourStrategy>();
     public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
     public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
 

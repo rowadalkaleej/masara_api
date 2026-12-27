@@ -78,6 +78,35 @@ internal static class IepErrors
     public static readonly Error ClassTimetableNotFound = Error.NotFound("iep.class_timetable.not_found", "The IEP has no such timetable.");
     public static readonly Error ClassTimetableFileType = Error.BadRequest("iep.class_timetable.file_type", "The file must be a PDF, JPEG or PNG.");
     public static readonly Error ClassTimetableTooLarge = Error.BadRequest("iep.class_timetable.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error SectionNotAdded = Error.Conflict("iep.sections.not_added", "No Supervisor added this section by hand.");
+    public static readonly Error SectionInSettings =
+        Error.Conflict("iep.sections.in_settings", "The settings of the IEP show this section. Change it there.");
+    public static readonly Error SectionNotEmpty = Error.Conflict("iep.sections.not_empty", "Something was written in this section, so it stays.");
+    public static readonly Error BehaviourNotFound = Error.NotFound("iep.behaviour_plan.not_found", "The behaviour plan has no such entry.");
+    public static readonly Error BehaviourStrategyNotOffered =
+        Error.BadRequest("iep.behaviour_plan.strategy_not_offered", "One of these is not an active teaching strategy.");
+    public static readonly Error BehaviourResponsibleNotOnCareTeam = Error.BadRequest(
+        "iep.behaviour_plan.responsible_not_on_care_team", "The responsible person is not a care team member who works in the student's branch.");
+    public static readonly Error BehaviourObjectiveNotQuantity =
+        Error.BadRequest("iep.behaviour_plan.objective_not_quantity", "Only a Quantity objective measures a behaviour.");
+
+    /// <summary>The entry has to let go of it first.</summary>
+    public static readonly Error ObjectiveMeasuresBehaviour = Error.Conflict(
+        "iep.objectives.measures_behaviour", "The behaviour plan is linked to this objective, so it stays a Quantity objective.");
+    public static readonly Error TransitionNotFound = Error.NotFound("iep.transition_plan.not_found", "The IEP has no transition plan.");
+    public static readonly Error TransitionActionNotFound = Error.NotFound("iep.transition_plan.action_not_found", "The transition plan has no such action.");
+    public static readonly Error TransitionResponsibleNotStaff = Error.BadRequest(
+        "iep.transition_plan.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
+    public static readonly Error FamilyPracticeNotFound = Error.NotFound("iep.family_role.not_found", "The family role has no such objective to practise.");
+    public static readonly Error FamilyPracticeAlreadyAdded = Error.Conflict("iep.family_role.already_added", "The family practises this objective already.");
+    public static readonly Error FamilyPracticePending =
+        Error.Conflict("iep.family_role.objective_pending", "A Pending objective is not practised at home before it is approved.");
+    public static readonly Error ConsultationNotFound = Error.NotFound("iep.consultation.not_found", "The IEP has no such consultation.");
+    public static readonly Error ConsultationOnActiveOnly =
+        Error.Conflict("iep.consultation.active_only", "A consultation is logged on an Active IEP only.");
+    public static readonly Error ConsultationCareTeamOnly =
+        Error.Forbidden("iep.consultation.care_team_only", "Only a care team member or a Supervisor adds a consultation.");
+    public static readonly Error ConsultationInFuture = Error.BadRequest("iep.consultation.in_future", "The day of a consultation is not after today.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");

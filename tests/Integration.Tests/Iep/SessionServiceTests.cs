@@ -42,7 +42,11 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         Assert.Equal([("SessionServiceAdded", "layla"), ("SessionServiceAdded", "huda")],
             history.Take(2).Select(h => (Text(h, "kind"), Text(h.GetProperty("by"), "fullName"))));
         Assert.Contains(("sessionsPerWeek", null, "2"), ChangesOf(history[1]));
-        Assert.Contains(("service", null, "Entry SPEECH"), ChangesOf(history[1]));
+
+        // Each line has the service as its subject, so no line repeats its name.
+        Assert.DoesNotContain(ChangesOf(history[1]), c => c.Field == "service");
+        Assert.All(history[1].GetProperty("changes").EnumerateArray(), c =>
+            Assert.StartsWith("Entry SPEECH (", Text(c.GetProperty("of"), "en"), StringComparison.Ordinal));
         await DrainOutboxAsync();
         Assert.Equal(2, (await ToldAsync(w.Mohamed, ServiceEditedKey)).Length);
         Assert.Equal(2, await RaisedAsync("IepServiceAdded"));
