@@ -151,6 +151,15 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepSuggestionWaiting, "اقتراح للخطة الفردية بانتظار قراركم", "A suggestion for an IEP waits for your decision",
             "قُدّم اقتراح للخطة التربوية الفردية للطالب {student}. افتحوا الخطة لاعتماده أو رفضه.",
             "Something was suggested for the IEP of {student}. Open the IEP to approve or reject it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepSessionChangeProposed, "تعديل على جلسة بانتظار قراركم", "A change of a session waits for your decision",
+            "اقتُرح تعديل على جلسة مكتملة في الخطة التربوية الفردية للطالب {student}. تبقى القيم السابقة معتمدة إلى أن تقبلوه أو ترفضوه.",
+            "A change of a Complete session was proposed in the IEP of {student}. The earlier values count until you accept or reject it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepSessionChangeAccepted, "قبول تعديل اقترحتموه على جلسة", "Your change of a session was accepted",
+            "قُبل التعديل الذي اقترحتموه على جلسة في الخطة التربوية الفردية للطالب {student}.",
+            "The change of a session that you proposed in the IEP of {student} was accepted.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepSessionChangeRejected, "رفض تعديل اقترحتموه على جلسة", "Your change of a session was rejected",
+            "رُفض التعديل الذي اقترحتموه على جلسة في الخطة التربوية الفردية للطالب {student}. السبب: {reason}",
+            "The change of a session that you proposed in the IEP of {student} was rejected. Reason: {reason}") { InAppOnly = true },
         new(NotificationTemplateKeys.IepToRead, "الخطة الفردية متاحة لكم", "The IEP is available to you",
             "أتاحت لكم المدرسة الاطلاع على الخطة التربوية الفردية للطالب {student}.", "The school has made the IEP of {student} available to you.")
         {

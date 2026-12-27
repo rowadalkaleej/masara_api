@@ -229,7 +229,8 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
     }
 }
 
-internal sealed class ChangeIepObjectiveHandler(IepDbContext db, IepEditWrites edits, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
+internal sealed class ChangeIepObjectiveHandler(
+    SessionRecordReads records, IepEditWrites edits, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
     : ICommandHandler<ChangeIepObjectiveCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepObjectiveCommand command, CancellationToken ct = default)
@@ -261,10 +262,10 @@ internal sealed class ChangeIepObjectiveHandler(IepDbContext db, IepEditWrites e
             return IepErrors.ObjectiveMeasuresBehaviour;
         }
 
-        // A result means nothing in another measure, also one that nobody has signed yet.
+        // A result means nothing in another measure, also one that nobody has signed or decided on yet.
         MeasurementType type = Enum.Parse<MeasurementType>(v.MeasurementType!);
         QuantityUnit? quantity = v.Unit is { } unit ? new QuantityUnit(Written.OrNull(unit), v.Direction!) : null;
-        if (!objective.IsMeasuredIn(type, quantity?.Unit) && await db.SessionResults.AnyAsync(r => r.ObjectiveId == objective.Id, ct))
+        if (!objective.IsMeasuredIn(type, quantity?.Unit) && await records.IsMeasuredAsync(objective, ct))
         {
             return IepErrors.ObjectiveMeasureInUse;
         }

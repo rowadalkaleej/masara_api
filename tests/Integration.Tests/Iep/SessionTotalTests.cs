@@ -200,15 +200,14 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
     }
 
     [Fact]
-    public async Task AnIepThatEnded_KeepsItsSessions_AndAReopenedOneHasWhatItsNewEndDateGives()
+    public async Task AnIepThatEnded_HasItsPlannedSessionsNotHeld_AndAReopenedOneHasWhatItsNewEndDateGives()
     {
         using SectionWorld w = await TuesdayAsync();
         JsonElement iep = await ActiveAsync(w);
         JsonElement service = Assert.Single(SessionServices(iep));
         await PlanAsync(w.Huda, iep, service, (1, Wednesday), (2, Thursday), (3, NextSunday), (4, "2030-01-21"));
-        string all = await LineOfAsync(w.Huda, iep, service);
         await ReadAsync(TryCancelIepAsync(w.Huda, iep));
-        Assert.Equal(all, await LineOfAsync(w.Mohamed, iep, service));
+        Assert.Equal($"1@{Wednesday}:NotHeld 2@{Thursday}:NotHeld 3@{NextSunday}:NotHeld 4@2030-01-21:NotHeld", await LineOfAsync(w.Mohamed, iep, service));
         Assert.Empty(await ItemsAsync(w.Mohamed, "/api/v1/iep/sessions/mine"));
 
         // It ends sooner than before, so half of them go.

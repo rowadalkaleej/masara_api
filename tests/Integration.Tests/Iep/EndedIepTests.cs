@@ -22,12 +22,14 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
     [
         "Iep.AddIepObjective", "Iep.ChangeIepObjective", "Iep.RemoveIepObjective", "Iep.WritePendingObjective", "Iep.RewordPendingObjective",
         "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", "Iep.CorrectConsultation", ViewOfAReview,
-        "Iep.StartSession", "Iep.UndoSessionStart", "Iep.RecordSession", "Iep.SignSession", "Iep.CompleteSession",
+        "Iep.StartSession", "Iep.UndoSessionStart", "Iep.RecordSession", "Iep.SignSession", "Iep.CompleteSession", "Iep.MarkSessionNotHeld", "Iep.SetSessionBack",
+        "Iep.ChangeSession",
     ];
 
-    /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> has, and
-    /// reopening it, which <see cref="IepReopenTests"/> has.</summary>
-    private static readonly HashSet<string> AllowedAfterTheEnd = ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep"];
+    /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> and
+    /// <see cref="GuardianSessionTests"/> have, and reopening it, which <see cref="IepReopenTests"/> has.</summary>
+    private static readonly HashSet<string> AllowedAfterTheEnd =
+        ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep", "Iep.SetSessionGuardianView"];
 
     /// <summary>The one thing that only the care team does: a Supervisor who is not on it is refused, whatever the status.</summary>
     private const string ViewOfAReview = "Iep.WriteReviewView";
@@ -210,6 +212,12 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.RecordSession"] = record,
             ["Iep.SignSession"] = record,
             ["Iep.CompleteSession"] = record,
+            ["Iep.MarkSessionNotHeld"] = new { reason = "StudentAbsent" },
+            ["Iep.SetSessionBack"] = null,
+            ["Iep.SetSubstitute"] = new { userId = (Guid?)null },
+            ["Iep.ChangeSession"] = new { record = new { results = Array.Empty<object>() }, reason = "سبب" },
+            ["Iep.AcceptSessionChange"] = null,
+            ["Iep.RejectSessionChange"] = reason,
         };
         var requests = bodies.ToDictionary(
             b => b.Key, b => (Func<HttpContent?>)(() => b.Value is null ? null : JsonContent.Create(b.Value)));

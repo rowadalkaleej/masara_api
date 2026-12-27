@@ -35,6 +35,9 @@ internal sealed record ResultValue(int? Score, decimal? Quantity, int? Correct, 
     /// <summary>Nothing at all: the objective was not worked on. A note or the help alone is not blank, and no result either.</summary>
     public static readonly ResultValue Blank = new(null, null, null, null, null, null);
 
+    /// <summary>The correct answers of the attempts, with at most two decimals; null for another measure.</summary>
+    public decimal? ToPercentage() => Correct is { } correct && Attempts is { } attempts ? decimal.Round(100m * correct / attempts, 2) : null;
+
     /// <summary>Why this is no result of the objective; null when it is one.</summary>
     public Error? RefusalFor(IepObjective objective)
     {
@@ -71,9 +74,6 @@ internal sealed class SessionResult
     public string? Note { get; private set; }
 
     public ResultValue Value => new(Score, Quantity, Correct, Attempts, HelpGiven, Note);
-
-    /// <summary>Only of a percent.</summary>
-    public decimal? Percentage => Correct is { } correct && Attempts is { } attempts ? decimal.Round(100m * correct / attempts, 2) : null;
 
     public static SessionResult Of(Guid sessionId, IepObjective objective, ResultValue value)
     {

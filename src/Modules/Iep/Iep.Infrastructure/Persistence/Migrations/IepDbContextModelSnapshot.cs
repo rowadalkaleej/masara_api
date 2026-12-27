@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227104629_SessionRecords";
+    public override string LastMigrationId => "20261227125517_SessionChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2002,8 +2002,24 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("InternalNote")
                     .HasColumnType("text");
 
+                b.Property<bool>("IsHiddenFromGuardians")
+                    .HasColumnType("boolean");
+
                 b.Property<int>("Minutes")
                     .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("NotHeldAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("NotHeldBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("NotHeldReason")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("NotHeldText")
+                    .HasColumnType("text");
 
                 b.Property<int>("Number")
                     .HasColumnType("integer");
@@ -2045,6 +2061,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid?>("SubstituteId")
+                    .HasColumnType("uuid");
+
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
                     .ValueGeneratedOnAddOrUpdate()
@@ -2057,6 +2076,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("RoomId");
 
+                b.HasIndex("SubstituteId");
+
                 b.HasIndex("SessionServiceId", "PlannedDate");
 
                 b.ToTable("iep_sessions", "iep", t =>
@@ -2065,15 +2086,77 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_iep_sessions_complete", "(\"Status\" <> 'Complete' OR (\"HeldDate\" IS NOT NULL AND \"ActualMinutes\" IS NOT NULL)) AND (\"CompletedBy\" IS NULL) = (\"CompletedAt\" IS NULL) AND (\"CompletedBy\" IS NULL OR \"Status\" = 'Complete')");
 
+                        t.HasCheckConstraint("ck_iep_sessions_not_held", "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
+
                         t.HasCheckConstraint("ck_iep_sessions_numbers", "\"Number\" > 0 AND \"Minutes\" > 0");
 
-                        t.HasCheckConstraint("ck_iep_sessions_planned", "\"Status\" <> 'Planned' OR (\"RecordedBy\" IS NULL AND \"HeldDate\" IS NULL AND \"ActualMinutes\" IS NULL AND \"SessionNote\" IS NULL AND \"InternalNote\" IS NULL)");
+                        t.HasCheckConstraint("ck_iep_sessions_planned", "\"Status\" NOT IN ('Planned', 'NotHeld') OR (\"RecordedBy\" IS NULL AND \"HeldDate\" IS NULL AND \"ActualMinutes\" IS NULL AND \"SessionNote\" IS NULL AND \"InternalNote\" IS NULL)");
 
                         t.HasCheckConstraint("ck_iep_sessions_recorded", "\"Status\" NOT IN ('Draft', 'Incomplete', 'Complete') OR \"RecordedBy\" IS NOT NULL");
 
                         t.HasCheckConstraint("ck_iep_sessions_running", "\"RunningSince\" IS NULL OR \"Status\" = 'Draft'");
 
                         t.HasCheckConstraint("ck_iep_sessions_signed", "(\"Status\" IN ('Incomplete', 'Complete')) = (\"SignedBy\" IS NOT NULL) AND (\"SignedBy\" IS NULL) = (\"SignedAt\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_iep_sessions_substitute", "\"SubstituteId\" IS NULL OR \"SubstituteId\" <> \"ProviderId\"");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("After")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Before")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("MadeAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("MadeBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("RejectCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("RejectReason")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SessionId");
+
+                b.HasIndex(new[] { "SessionId" }, "ux_iep_session_changes_one_waiting")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Waiting'");
+
+                b.ToTable("iep_session_changes", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_session_changes_decided", "(\"Status\" IN ('Accepted', 'Rejected')) = (\"DecidedAt\" IS NOT NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL OR \"RejectCode\" IS NOT NULL) AND (\"Status\" = 'Rejected') = (\"RejectReason\" IS NOT NULL OR \"RejectCode\" IS NOT NULL) AND (\"RejectReason\" IS NULL OR \"RejectCode\" IS NULL)");
                     });
             });
 
@@ -2515,6 +2598,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Iep.Domain.Ieps.SessionService", null)
                     .WithMany()
                     .HasForeignKey("SessionServiceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionChange", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

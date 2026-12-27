@@ -85,7 +85,7 @@ public sealed class NextIepActivationTests(ApiFactory factory) : ClassTestBase(f
         Assert.Equal(("Rejected", "IepEnded"), (StateOf(Own(current)), Text(Own(current).GetProperty("ownText"), "rejectCode")));
         JsonElement line = (await HistoryAsync(w.Mohamed, iep)).Single(l => Text(l, "kind") == "Completed");
         JsonElement activated = (await HistoryAsync(w.Mohamed, next))[0];
-        Assert.Equal([("status", "Active", "Completed"), ("how", null, "NextActivated")], ChangesOf(line));
+        Assert.Equal([("status", "Active", "Completed"), ("how", null, "NextActivated"), ("sessionsNotHeld", null, "4")], ChangesOf(line));
         Assert.Equal(("huda", "Activated", Text(line, "at")), (NameOf(line.GetProperty("by")), Text(activated, "kind"), Text(activated, "at")));
         string raised = await Factory.ScalarAsync<string>("select content::text from shared.outbox_messages where type like 'Iep.Contracts.Ieps.IepEnded,%'");
         Assert.Contains("NextActivated", raised, StringComparison.Ordinal);

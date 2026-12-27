@@ -99,7 +99,8 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.RemoveIepReview", "Iep.WriteReviewView",
         "Iep.AddExtraSession", "Iep.GetIepSessions", "Iep.ListMySessions", "Iep.ListUndatedSessions", "Iep.SetPlannedDate",
         "Iep.CompleteSession", "Iep.GetSession", "Iep.ListMySessionsNeedingAction", "Iep.RecordSession", "Iep.SignSession", "Iep.StartSession",
-        "Iep.UndoSessionStart",
+        "Iep.UndoSessionStart", "Iep.AcceptSessionChange", "Iep.ChangeSession", "Iep.ListGuardianSessions", "Iep.MarkSessionNotHeld",
+        "Iep.RejectSessionChange", "Iep.SetSessionBack", "Iep.SetSessionGuardianView", "Iep.SetSubstitute",
         "Iep.GetClassAccommodations", "Iep.ListMyClassAccommodations", "Iep.MarkClassAccommodationsSeen",
 
         // Conversations go by who the caller is, not by a permission.

@@ -37,7 +37,10 @@ public sealed class IepCancelTests(ApiFactory factory) : IepServiceTestBase(fact
         Assert.Equal(isActive, !IsNull(read, "startDate"));
         JsonElement line = (await HistoryAsync(w.Mohamed, iep)).Single(l => Text(l, "kind") == "Cancelled");
         Assert.Equal("huda", NameOf(line.GetProperty("by")));
-        Assert.Equal([("status", isActive ? "Active" : "Draft", "Cancelled"), ("reason", null, "انتقل إلى مدرسة أخرى.")], ChangesOf(line));
+
+        // The Draft has no sessions, and the Active one two a week for 29 weeks.
+        (string?, string?, string?)[] sessions = isActive ? [("sessionsNotHeld", null, "58")] : [];
+        Assert.Equal([("status", isActive ? "Active" : "Draft", "Cancelled"), ("reason", null, "انتقل إلى مدرسة أخرى."), .. sessions], ChangesOf(line));
 
         // The Supervisor cancelled the IEP, and decided nothing about the objective.
         JsonElement own = Own(read).GetProperty("ownText");

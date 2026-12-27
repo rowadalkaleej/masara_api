@@ -5,13 +5,14 @@ namespace Iep.Contracts.Ieps;
 // ---- before the end
 
 /// <summary>Something on an Active IEP that nobody has finished.</summary>
-/// <param name="Kind">Waiting for a Supervisor: <c>PendingObjective</c>, <c>SupportServiceSuggestion</c> or
-/// <c>AccommodationSuggestion</c>. Else <c>ObjectiveWithoutResponsible</c>, when nobody who has access is responsible for it, or
-/// <c>EmptySection</c>, an optional section that the settings require and that has no entry.</param>
-/// <param name="Id">Of the objective or of the suggestion; null for a section.</param>
-/// <param name="Name">The performance of the objective, or the name of what was suggested; null for a section.</param>
+/// <param name="Kind">Waiting for a Supervisor: <c>PendingObjective</c>, <c>SupportServiceSuggestion</c>,
+/// <c>AccommodationSuggestion</c> or <c>SessionChange</c>. Else <c>ObjectiveWithoutResponsible</c>, when nobody who has access is responsible for it,
+/// <c>EmptySection</c>, an optional section that the settings require and that has no entry, or <c>DraftSession</c> or <c>IncompleteSession</c>.</param>
+/// <param name="Id">Of the objective, the suggestion, the change or the session; null for a section.</param>
+/// <param name="Name">The performance of the objective, the name of what was suggested, or that of the service of a session; null for a section.</param>
 /// <param name="Section"><c>BehaviourPlan</c>, <c>TransitionPlan</c>, <c>FamilyRole</c> or <c>Consultation</c>; null for the others.</param>
-public sealed record IepUnfinished(string Kind, Guid? Id, IepText? Name, string? Section);
+/// <param name="SessionId">Only of a session or a change of one, like <paramref name="SessionNumber"/>.</param>
+public sealed record IepUnfinished(string Kind, Guid? Id, IepText? Name, string? Section, Guid? SessionId = null, int? SessionNumber = null);
 
 /// <summary>Where an Active IEP stands around its end date, by the day it is in the branch of the student.</summary>
 /// <param name="Period"><c>Notice</c>: its notice period, the end date included. <c>Grace</c>: the end date is past, and the IEP is still
@@ -34,7 +35,8 @@ public sealed record ChangeIepEndDateCommand(Guid Id, DateOnly? EndDate, IReadOn
 public sealed record IepEndItem(string How, DateTimeOffset At, IepPerson? By, string? Reason);
 
 /// <summary>Completes an Active IEP. Refused while something waits for a Supervisor.</summary>
-public sealed record CompleteIepCommand(Guid Id, uint? ExpectedVersion) : ICommand<IepCompletion>;
+/// <param name="EndAnyway">Its Draft and Incomplete sessions stay unfinished. Without it they refuse the end.</param>
+public sealed record CompleteIepCommand(Guid Id, bool EndAnyway, uint? ExpectedVersion) : ICommand<IepCompletion>;
 
 /// <param name="CanStartReDiagnosis">As on the IEP: the moment to ask is now.</param>
 public sealed record IepCompletion(IepItem Iep, bool CanStartReDiagnosis);

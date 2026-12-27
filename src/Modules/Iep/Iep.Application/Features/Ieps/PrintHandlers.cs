@@ -4,6 +4,7 @@ using Education.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -44,7 +45,10 @@ internal sealed class IepCalendarReads(IepDbContext db, IBranchCalendar calendar
 
         List<SessionService> sessions = await db.SessionServices.AsNoTracking().Where(s => s.IepId == iepId).OrderBy(s => s.AddedAt).ThenBy(s => s.Id).ToListAsync(ct);
         Guid[] serviceIds = [.. sessions.Select(s => s.Id)];
-        ILookup<(Guid Service, DateOnly Week), int> withDay = (await db.Sessions.Where(s => serviceIds.Contains(s.SessionServiceId) && s.PlannedDate != null)
+
+        // What the end of the IEP took is no longer planned. One that somebody marked as Not held was.
+        ILookup<(Guid Service, DateOnly Week), int> withDay = (await db.Sessions
+            .Where(s => serviceIds.Contains(s.SessionServiceId) && s.PlannedDate != null && s.NotHeldReason != NotHeldReason.IepEnded)
             .GroupBy(s => new { s.SessionServiceId, s.PlannedDate }).Select(g => new { g.Key.SessionServiceId, g.Key.PlannedDate, Count = g.Count() })
             .ToListAsync(ct)).ToLookup(d => (d.SessionServiceId, week.FirstFrom(d.PlannedDate!.Value)), d => d.Count);
         List<SupportService> support = await db.SupportServices.AsNoTracking().Where(s => s.IepId == iepId && s.AddedAt != null)

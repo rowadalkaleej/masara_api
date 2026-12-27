@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
 using Iep.Contracts.Ieps;
 using Microsoft.AspNetCore.Builder;
@@ -12,9 +13,17 @@ namespace Iep.Infrastructure.Endpoints;
 /// route: the handler answers 404 to anyone who is not the child's guardian. Nothing here is written.</summary>
 internal sealed class GuardianIepEndpoints : IEndpoint
 {
-    public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/api/v1/iep/my-children/{studentId:guid}/ieps",
-                async (Guid studentId, [FromQuery] Guid? termId, IQueryHandler<GetGuardianIepQuery, GuardianIepPage> h, CancellationToken ct) =>
-                    R.Ok(await h.HandleAsync(new GetGuardianIepQuery(studentId, termId), ct)))
-            .WithTags("Iep: guardian's view").RequireAuthorization().WithName("Iep.GetGuardianIep");
+    public void MapEndpoint(IEndpointRouteBuilder app)
+    {
+        RouteGroupBuilder g = app.MapGroup("/api/v1/iep/my-children/{studentId:guid}/ieps").WithTags("Iep: guardian's view").RequireAuthorization();
+
+        g.MapGet("/", async (Guid studentId, [FromQuery] Guid? termId, IQueryHandler<GetGuardianIepQuery, GuardianIepPage> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetGuardianIepQuery(studentId, termId), ct)))
+            .WithName("Iep.GetGuardianIep");
+
+        g.MapGet("/{iepId:guid}/sessions", async (Guid studentId, Guid iepId, [FromQuery] Guid? termId, [FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListGuardianSessionsQuery, PageResponse<GuardianSession>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListGuardianSessionsQuery(studentId, iepId, termId, page ?? 1, pageSize ?? 20), ct)))
+            .WithName("Iep.ListGuardianSessions");
+    }
 }

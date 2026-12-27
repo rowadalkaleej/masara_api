@@ -47,7 +47,9 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListMySessionsNeedingActionQuery(page ?? 1, pageSize ?? 20), ct)))
             .WithName("Iep.ListMySessionsNeedingAction");
 
-        MapRecord(g.MapGroup("/sessions/{sessionId:guid}"));
+        RouteGroupBuilder one = g.MapGroup("/sessions/{sessionId:guid}");
+        MapRecord(one);
+        MapAround(one);
     }
 
     /// <summary>One session and what is recorded in it. Each change answers with the session as <c>GET</c> gives it.</summary>
@@ -83,6 +85,60 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new CompleteSessionCommand(sessionId, b.Record, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Iep.CompleteSession");
     }
+
+    /// <summary>What happens around the record. Each answers with the session in the same way.</summary>
+    private static void MapAround(RouteGroupBuilder g)
+    {
+        g.MapPost("/not-held", async (Guid sessionId, [FromBody] NotHeldRequest b, HttpContext http,
+                ICommandHandler<MarkSessionNotHeldCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new MarkSessionNotHeldCommand(sessionId, b.Reason, b.Text, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.MarkSessionNotHeld");
+
+        g.MapPost("/set-back", async (Guid sessionId, HttpContext http, ICommandHandler<SetSessionBackCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetSessionBackCommand(sessionId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.SetSessionBack");
+
+        g.MapPut("/substitute", async (Guid sessionId, [FromBody] SubstituteRequest b, HttpContext http,
+                ICommandHandler<SetSubstituteCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SetSubstituteCommand(sessionId, b.UserId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.SetSubstitute");
+
+        g.MapPost("/changes", async (Guid sessionId, [FromBody] ChangeRequest b, HttpContext http, ICommandHandler<ChangeSessionCommand, IepSessionRecord> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new ChangeSessionCommand(sessionId, b.Record, b.Reason, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.ChangeSession");
+
+        g.MapPost("/changes/{changeId:guid}/accept", async (Guid sessionId, Guid changeId, HttpContext http,
+                ICommandHandler<AcceptSessionChangeCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new AcceptSessionChangeCommand(sessionId, changeId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.AcceptSessionChange");
+
+        g.MapPost("/changes/{changeId:guid}/reject", async (Guid sessionId, Guid changeId, [FromBody] RejectChangeRequest b, HttpContext http,
+                ICommandHandler<RejectSessionChangeCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new RejectSessionChangeCommand(sessionId, changeId, b.Reason, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.RejectSessionChange");
+
+        g.MapPut("/guardian-view", async (Guid sessionId, [FromBody] SessionGuardianViewRequest b, HttpContext http,
+                ICommandHandler<SetSessionGuardianViewCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new SetSessionGuardianViewCommand(sessionId, b.IsHidden, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.SetSessionGuardianView");
+    }
+
+    internal sealed record NotHeldRequest(string? Reason, string? Text);
+
+    /// <param name="UserId">Null for nobody.</param>
+    internal sealed record SubstituteRequest(Guid? UserId);
+
+    internal sealed record ChangeRequest(SessionRecordValues? Record, string? Reason);
+
+    internal sealed record RejectChangeRequest(string? Reason);
+
+    internal sealed record SessionGuardianViewRequest(bool? IsHidden);
 
     internal sealed record PlannedDateRequest(DateOnly? PlannedDate);
 

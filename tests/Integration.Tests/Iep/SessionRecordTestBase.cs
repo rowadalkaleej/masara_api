@@ -78,6 +78,27 @@ public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBas
 
     protected static string[] KindsOf(JsonElement[] history, int newest) => [.. history.Take(newest).Select(h => Text(h, "kind")!)];
 
+    /// <summary>The session once Mohamed started it and signed it with a score of 5 for Looks: it is Complete.</summary>
+    internal static async Task<JsonElement> CompleteAsync(Recording r, int index)
+    {
+        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[index]));
+        return await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[index], Record(Score(Own(r.Iep, Looks), 5))));
+    }
+
+    /// <summary>The Complete session with a change that Mohamed proposed: another score for Looks.</summary>
+    internal static async Task<JsonElement> ProposeAsync(Recording r, int index, int score = 8)
+    {
+        JsonElement session = await CompleteAsync(r, index);
+        return await ReadAsync(TryChangeSessionAsync(r.Mohamed, session, Record(Score(Own(r.Iep, Looks), score))));
+    }
+
+    /// <summary>What a card of the board says: "5", or "-" without a result.</summary>
+    protected static string ResultOf(JsonElement session, string performance) => ResultOn(Card(session, performance));
+
+    /// <summary>For a test after the objective was Mastered: no route does that yet.</summary>
+    protected Task MasterAsync(JsonElement objective) =>
+        Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(objective)));
+
     private static string NameOfCard(JsonElement card) => Text(card.GetProperty("performance"), "en")!;
 
     private static string ResultOn(JsonElement card) =>

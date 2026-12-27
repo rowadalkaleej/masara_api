@@ -53,14 +53,19 @@ internal sealed record StudentIepRights(
     public bool MayEdit(IepObjective objective) =>
         Right == IepRight.Change || MemberId is { } member && (objective.ResponsibleId == member || objective.IsPending && objective.AuthorId == member);
 
-    /// <summary>A Supervisor any session, and its provider while they are on the care team. Nobody else reads what a Draft says.</summary>
-    public bool MayRecord(Session session) => Right == IepRight.Change || MemberId is { } member && session.ProviderId == member;
+    /// <summary>A Supervisor any session, and who holds it while they are on the care team. Nobody else reads what a Draft says, also not the provider
+    /// while a substitute holds it.</summary>
+    public bool MayRecord(Session session) => Right == IepRight.Change || MemberId is { } member && session.HolderId == member;
 
     /// <summary>Why who may record a session records no result of this objective; null when they do. A provider has those that they are responsible for,
-    /// and a Supervisor all of the IEP.</summary>
-    public ResultRefusal? RefusalOfResult(IepObjective objective) =>
-        Right != IepRight.Change && (MemberId is null || objective.ResponsibleId != MemberId) ? ResultRefusal.NotYours
+    /// a substitute those of the provider, and a Supervisor all of the IEP. This is the one place for it.</summary>
+    /// <param name="session">With its results. A Complete one keeps what was recorded before the objective was Mastered or Stopped, or had nobody
+    /// responsible any more. That can be wrong, and is still put right.</param>
+    public ResultRefusal? RefusalOfResult(Session session, IepObjective objective) =>
+        Right != IepRight.Change && (MemberId is not { } member || objective.ResponsibleId != (session.SubstituteId == member ? session.ProviderId : member))
+            ? ResultRefusal.NotYours
         : objective.IsPending ? ResultRefusal.Pending
+        : session.Status == SessionStatus.Complete && session.ResultOf(objective.Id) is not null ? null
         : objective.Status switch
         {
             IepObjectiveStatus.Mastered => ResultRefusal.Mastered,
@@ -73,7 +78,7 @@ internal sealed record StudentIepRights(
 /// The one place for who may do what with an IEP, by the branch the student is in now. The Supervisors of that branch and the
 /// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, add objectives to it,
 /// change those they are responsible for and the Pending ones they wrote, suggest support services and accommodations, log
-/// consultations, correct those they logged, add their own view to a review, and record the sessions they give. The Branch Managers and Academic Coordinators of the
+/// consultations, correct those they logged, add their own view to a review, and record the sessions they hold. The Branch Managers and Academic Coordinators of the
 /// branch only read it, and so do the Organization Administrators in every branch. It goes by the staff roles held, as in Diagnosis, never by a permission: everyone else gets
 /// nothing, the Platform Administrator and the guardians included. The medications have fewer readers: the
 /// Supervisors, the care team members who are specialists in the branch, and its Branch Managers. Who teaches the student's group and
@@ -149,9 +154,23 @@ internal sealed class IepAccess(
         return inReach.FindAll(s => supervised.Contains(s.Id) || onTeam.Contains(s));
     }
 
-    /// <summary>Those of the students on whose care team the caller is with access now, for a list. Being their Supervisor does not count.</summary>
-    public async Task<IReadOnlyList<StudentSummary>> WhereOnCareTeamAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct) =>
-        await InReachAsync(studentIds, ct) is { Count: > 0 } inReach ? await OnCareTeamAsync(inReach, ct) : [];
+    /// <summary>What the caller may do for those of the students on whose care team they are with access now, for a list. Being their Supervisor alone does
+    /// not count. Nothing is said of the medications.</summary>
+    public async Task<IReadOnlyList<StudentIepRights>> OnCareTeamsAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    {
+        if (await InReachAsync(studentIds, ct) is not { Count: > 0 } inReach || await OnCareTeamAsync(inReach, ct) is not { Count: > 0 } onTeam)
+        {
+            return [];
+        }
+
+        IReadOnlyList<Guid> supervised = await supervision.WhereCanActAsSupervisorAsync(UserId, [.. onTeam.Select(s => s.Id)], ct);
+        return
+        [
+            .. onTeam.Select(s => supervised.Contains(s.Id)
+                ? new StudentIepRights(IepRight.Change, s, IsOnCareTeam: true)
+                : new StudentIepRights(IepRight.Read, s, MemberId: UserId, IsOnCareTeam: true)),
+        ];
+    }
 
     /// <summary>Those of the students whose group the caller teaches now. It gives the accommodations of their Active IEPs and nothing else,
     /// whatever other access the caller has or has not.</summary>

@@ -20,9 +20,9 @@ public sealed record IepSessionResult(
 /// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>.</param>
 /// <param name="Responsible">Null when nobody is.</param>
 /// <param name="Result">Null when it was not worked on.</param>
-/// <param name="CanRecord">The caller records its result now.</param>
+/// <param name="CanRecord">The caller can send another result for it now: while the session is recorded, or in a change of a Complete one.</param>
 /// <param name="NotRecordedBecause">What is in the way on the objective itself: <c>NotYours</c>, <c>Mastered</c>, <c>Stopped</c> or
-/// <c>NoResponsible</c>. Null when only the session is in the way, which <see cref="IepSessionRecord.CanRecord"/> says.</param>
+/// <c>NoResponsible</c>. The last three are not in the way of a result that a Complete session has. Null when only the session is in the way.</param>
 public sealed record IepSessionObjective(
     Guid ObjectiveId, IepText Performance, IepText Condition, IepText Criterion, string MeasurementType, IepText? Unit, decimal? Target, string? Direction,
     int? Trials, string Status, IepPerson? Responsible, IepSessionResult? Result, bool CanRecord, string? NotRecordedBecause);
@@ -41,12 +41,13 @@ public sealed record IepOfSession(Guid Id, string Status, DateOnly? StartDate, D
 /// <param name="CompletedBy">Who completed it after it was signed as Incomplete; null when the signature itself made it Complete.</param>
 /// <param name="Missing">What it needs to be Complete: <c>Result</c> (no objective has one), <c>HeldDate</c>, <c>ActualMinutes</c>. Null when nothing is
 /// recorded yet, and when it is hidden.</param>
-/// <param name="Board">Every objective that the caller may record in this session, and each one that has a result in it.</param>
+/// <param name="Board">Every objective that the caller may record in this session, or name in a change of it now, and each one that has a result in it.</param>
 /// <param name="CanUndoStart">It is a Draft without a result or a note.</param>
 /// <param name="CanRecord">The caller saves the record.</param>
 /// <param name="CanSign">The caller signs it: it is a Draft. Something can still be missing.</param>
 /// <param name="CanComplete">The caller saves and completes it: it is Incomplete. Something can still be missing.</param>
-/// <param name="Version">Of the session. It moves with every change of the record.</param>
+/// <param name="Changes">Every change since it was Complete, the newest first, those that were rejected too.</param>
+/// <param name="Version">Of the session. It moves with every change of the record, and with each proposal and decision.</param>
 public sealed record IepSessionRecord(
     Guid Id,
     IepStudent Student,
@@ -56,11 +57,19 @@ public sealed record IepSessionRecord(
     int Number,
     int? Total,
     IepPerson Provider,
+    IepPerson? Substitute,
     int Minutes,
     DateOnly? PlannedDate,
     DateOnly? HeldDate,
     string Status,
     string Priority,
+    IepSessionNotHeld? NotHeld,
+    bool IsEnteredLate,
+    bool NeedsRecording,
+    bool IsUnfinished,
+    bool HasWaitingChange,
+    bool IsHiddenFromGuardian,
+    bool IsReadByGuardian,
     bool IsMine,
     bool IsContentHidden,
     DateTimeOffset? RunningSince,
@@ -74,11 +83,19 @@ public sealed record IepSessionRecord(
     DateTimeOffset? CompletedAt,
     IReadOnlyList<string>? Missing,
     IReadOnlyList<IepSessionObjective> Board,
+    IReadOnlyList<IepSessionChange> Changes,
     bool CanStart,
     bool CanUndoStart,
     bool CanRecord,
     bool CanSign,
     bool CanComplete,
+    bool CanMarkNotHeld,
+    bool CanSetBack,
+    bool CanSetSubstitute,
+    bool CanChange,
+    bool CanPropose,
+    bool CanDecide,
+    bool CanSetGuardianView,
     uint Version);
 
 /// <summary>For whoever reads the IEP.</summary>
@@ -127,12 +144,12 @@ public sealed record SignSessionCommand(Guid SessionId, SessionRecordValues? Rec
 public sealed record CompleteSessionCommand(Guid SessionId, SessionRecordValues? Record, uint? ExpectedVersion)
     : ICommand<IepSessionRecord>, ISessionRecordCommand;
 
-/// <summary>A session of the caller that still needs something from them: it is not Complete yet.</summary>
+/// <summary>A session of the caller that still needs something from them.</summary>
 /// <param name="RunningSince">Null when it does not run.</param>
-/// <param name="Missing">Of an Incomplete one, as on <see cref="IepSessionRecord"/>; null of a Draft.</param>
+/// <param name="Missing">Of an Incomplete one, as on <see cref="IepSessionRecord"/>; null of the others.</param>
 public sealed record SessionNeedingAction(
     IepStudent Student, Guid IepId, IepSession Session, DateTimeOffset? RunningSince, IReadOnlyList<string>? Missing);
 
-/// <summary>The Draft and Incomplete sessions whose provider the caller is, over the students of <see cref="ListMySessionsQuery"/>. The Drafts come
-/// first, and in both what was held longest ago.</summary>
+/// <summary>The sessions that the caller holds and that need recording, are a Draft or are Incomplete, over the students of
+/// <see cref="ListMySessionsQuery"/>. In this order, and in each the longest ago first.</summary>
 public sealed record ListMySessionsNeedingActionQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<SessionNeedingAction>>;

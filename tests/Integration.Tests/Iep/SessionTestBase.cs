@@ -97,7 +97,7 @@ public abstract class SessionTestBase(ApiFactory factory) : ClassTestBase(factor
         }
     }
 
-    /// <summary>For a test about every status: no route gives <c>NotHeld</c> yet. In the database, with what the status needs there.</summary>
+    /// <summary>For a test about every status. In the database, with what the status needs there.</summary>
     protected Task SetSessionStatusAsync(JsonElement service, int number, string status) => Factory.ExecuteAsync(
         """
         update iep.iep_sessions set "Status" = @status,
@@ -105,7 +105,10 @@ public abstract class SessionTestBase(ApiFactory factory) : ClassTestBase(factor
             "HeldDate" = case when @status = 'Complete' then date '2030-01-15' end,
             "ActualMinutes" = case when @status = 'Complete' then "Minutes" end,
             "SignedBy" = case when @status in ('Incomplete', 'Complete') then "ProviderId" end,
-            "SignedAt" = case when @status in ('Incomplete', 'Complete') then now() end
+            "SignedAt" = case when @status in ('Incomplete', 'Complete') then now() end,
+            "NotHeldReason" = case when @status = 'NotHeld' then 'StudentAbsent' end,
+            "NotHeldBy" = case when @status = 'NotHeld' then "ProviderId" end,
+            "NotHeldAt" = case when @status = 'NotHeld' then now() end
         where "SessionServiceId" = @service and "Number" = @number
         """,
         ("status", status), ("service", Id(service)), ("number", number));
@@ -133,6 +136,39 @@ public abstract class SessionTestBase(ApiFactory factory) : ClassTestBase(factor
 
     protected static Task<HttpResponseMessage> TryCompleteSessionAsync(HttpClient client, JsonElement session, object record, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/complete"), new { record }, version);
+
+    // ---- around the record
+
+    protected static Task<HttpResponseMessage> TryNotHeldAsync(
+        HttpClient client, JsonElement session, string? reason = "StudentAbsent", string? text = null, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/not-held"), new { reason, text }, version);
+
+    protected static Task<HttpResponseMessage> TrySetBackAsync(HttpClient client, JsonElement session, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/set-back"), null, version);
+
+    protected static Task<HttpResponseMessage> TrySubstituteAsync(HttpClient client, JsonElement session, Guid? userId, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, SessionUrl(session, "/substitute"), new { userId }, version);
+
+    protected static Task<HttpResponseMessage> TryChangeSessionAsync(
+        HttpClient client, JsonElement session, object record, string? reason = "أُدخلت بالخطأ.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/changes"), new { record, reason }, version);
+
+    protected static Task<HttpResponseMessage> TryAcceptAsync(HttpClient client, JsonElement session, JsonElement change, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, $"/changes/{Id(change)}/accept"), null, version);
+
+    protected static Task<HttpResponseMessage> TryRejectAsync(
+        HttpClient client, JsonElement session, JsonElement change, string? reason = "القيمة الأولى صحيحة.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, $"/changes/{Id(change)}/reject"), new { reason }, version);
+
+    protected static Task<HttpResponseMessage> TryHideSessionAsync(HttpClient client, JsonElement session, bool? isHidden, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, SessionUrl(session, "/guardian-view"), new { isHidden }, version);
+
+    /// <summary>The changes of the session, the newest first.</summary>
+    protected static JsonElement[] ChangesIn(JsonElement session) => [.. session.GetProperty("changes").EnumerateArray()];
+
+    /// <summary>Completes the IEP although it has Draft or Incomplete sessions.</summary>
+    protected static Task<HttpResponseMessage> TryEndAnywayAsync(HttpClient client, JsonElement iep, bool endAnyway = true) =>
+        TryPostAsync(client, iep, "complete", new { endAnyway });
 
     /// <summary>Held on the first day for 45 minutes, without notes.</summary>
     protected static object Record(params object[] results) => RecordOf(Today, 45, null, null, results);

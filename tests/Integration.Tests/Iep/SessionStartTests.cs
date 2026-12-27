@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -16,7 +17,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
     {
         using Recording r = await RecordingAsync();
         await DrainOutboxAsync();
-        string before = (await OnlyIepAsync(r.Huda, r.World.Student)).GetRawText();
+        JsonElement before = await OnlyIepAsync(r.Huda, r.World.Student);
         int told = (await ToldAsync(r.Huda, ServiceEditedKey)).Length;
         JsonElement planned = await ReadSessionAsync(r.Mohamed, r.Sessions[0]);
         Assert.Equal((true, false, false), (Is(planned, "canStart"), Is(planned, "canRecord"), Is(planned, "isContentHidden")));
@@ -51,8 +52,19 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         string of = Text(line.GetProperty("changes")[0].GetProperty("of"), "en")!;
         Assert.True(of.StartsWith("Entry SPEECH (", StringComparison.Ordinal) && of.EndsWith("), 1", StringComparison.Ordinal), of);
         await DrainOutboxAsync();
-        Assert.Equal(before, (await OnlyIepAsync(r.Huda, r.World.Student)).GetRawText());
+        JsonElement after = await OnlyIepAsync(r.Huda, r.World.Student);
+        Assert.Equal(WithoutUnfinished(before), WithoutUnfinished(after));
+        JsonElement unfinished = Assert.Single(after.GetProperty("ending").GetProperty("unfinished").EnumerateArray());
+        Assert.Equal(("DraftSession", Id(draft)), (Text(unfinished, "kind"), Id(unfinished)));
         Assert.Equal(told, (await ToldAsync(r.Huda, ServiceEditedKey)).Length);
+    }
+
+    /// <summary>All that the IEP says, but for what nobody has finished on it: a Draft is that.</summary>
+    private static string WithoutUnfinished(JsonElement iep)
+    {
+        JsonNode all = JsonNode.Parse(iep.GetRawText())!;
+        Assert.True(all["ending"]!.AsObject().Remove("unfinished"));
+        return all.ToJsonString();
     }
 
     [Fact]

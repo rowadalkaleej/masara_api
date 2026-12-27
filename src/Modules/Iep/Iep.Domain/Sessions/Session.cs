@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Iep.Domain.Ieps;
 using SharedKernel;
 
@@ -6,7 +7,7 @@ namespace Iep.Domain.Sessions;
 /// <summary>Stored and sent by name.</summary>
 internal enum SessionStatus
 {
-    /// <summary>It is to be held. Only such a one is moved, renumbered or removed.</summary>
+    /// <summary>It is to be held. Only such a one is moved, renumbered or removed, gets a substitute, or is marked as Not held.</summary>
     Planned,
 
     /// <summary>Somebody records it and has not signed it.</summary>
@@ -15,7 +16,23 @@ internal enum SessionStatus
     /// <summary>Signed, and something that it needs is missing.</summary>
     Incomplete,
     Complete,
+
+    /// <summary>It did not take place, for a reason. Nothing is recorded in it.</summary>
     NotHeld,
+}
+
+/// <summary>Why a session was not held. Stored and sent by name.</summary>
+internal enum NotHeldReason
+{
+    StudentAbsent,
+    StaffAbsent,
+    SchoolClosed,
+
+    /// <summary>With a text that says it.</summary>
+    Other,
+
+    /// <summary>The IEP ended while it was Planned. Only the system gives it, and takes it back when the IEP is reopened.</summary>
+    IepEnded,
 }
 
 /// <summary>How important it is to hold it. Stored and sent by name.</summary>
@@ -35,17 +52,26 @@ internal enum SessionGap
     ActualMinutes,
 }
 
-/// <summary>What the record of a session says beside its results.</summary>
-/// <param name="HeldDate">Null while nobody said it, like <paramref name="ActualMinutes"/>.</param>
-/// <param name="InternalNote">For the staff.</param>
-internal sealed record SessionDetails(DateOnly? HeldDate, int? ActualMinutes, string? SessionNote, string? InternalNote);
-
 /// <summary>A Session of a session service (glossary: Session). It names the service, and the service names the IEP. It has a day at most, and never a
 /// clock time. Not audited: an IEP can have thousands, its history has a line for each act, and what a Draft says is for few.</summary>
 internal sealed class Session
 {
     /// <summary>A sanity limit: one day.</summary>
     public const int MaxActualMinutes = 24 * 60;
+
+    /// <summary>One that was entered more days than this after it was held was entered late. It is no setting.</summary>
+    public const int LateAfterDays = 7;
+
+    /// <summary>What the guardians read, once a Supervisor shows them the sessions of the IEP: those that took place and those that did not. Not one that
+    /// a Supervisor hides, nor what the end of the IEP took. This is the one place for it, for one session and for a query.</summary>
+    public static readonly Expression<Func<Session, bool>> ReadByGuardians = s => !s.IsHiddenFromGuardians
+        && (s.Status == SessionStatus.Complete || s.Status == SessionStatus.NotHeld && s.NotHeldReason != Sessions.NotHeldReason.IepEnded);
+
+    /// <summary>A Draft or an Incomplete one. Once its IEP ended it is unfinished: it stays, and never counts. Also for a query.</summary>
+    public static readonly Expression<Func<Session, bool>> InWork = s => s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete;
+
+    private static readonly Func<Session, bool> AreReadByGuardians = ReadByGuardians.Compile();
+    private static readonly Func<Session, bool> AreInWork = InWork.Compile();
 
     private readonly List<SessionResult> results = [];
 
@@ -59,8 +85,15 @@ internal sealed class Session
     /// <summary>Its place in the service, from 1: the 3 of "Session 3 of 24".</summary>
     public int Number { get; private set; }
 
-    /// <summary>The user who gives it.</summary>
+    /// <summary>The user whose session it is, by its service. That stays so while somebody else holds it.</summary>
     public Guid ProviderId { get; private set; }
+
+    /// <summary>Who holds it in place of the provider (glossary: Substitute); null for nobody.</summary>
+    public Guid? SubstituteId { get; private set; }
+
+    /// <summary>Who holds it. Every rule about who records it goes by this. <see cref="HeldBy"/> is the same for a query, in words of its own: this one
+    /// could not use the indexes on the two columns.</summary>
+    public Guid HolderId => SubstituteId ?? ProviderId;
 
     /// <summary>How long it is planned to be.</summary>
     public int Minutes { get; private set; }
@@ -95,6 +128,19 @@ internal sealed class Session
     public Guid? CompletedBy { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
 
+    /// <summary>Only of one that was not held, like its moment.</summary>
+    public NotHeldReason? NotHeldReason { get; private set; }
+
+    /// <summary>Only of <see cref="Sessions.NotHeldReason.Other"/>.</summary>
+    public string? NotHeldText { get; private set; }
+
+    /// <summary>Null when the system did it, because the IEP ended.</summary>
+    public Guid? NotHeldBy { get; private set; }
+    public DateTimeOffset? NotHeldAt { get; private set; }
+
+    /// <summary>A Supervisor keeps it from the guardians, also while they read the others.</summary>
+    public bool IsHiddenFromGuardians { get; private set; }
+
     /// <summary>PostgreSQL <c>xmin</c>, of the session alone: the version of the IEP does not move with it.</summary>
     public uint Version { get; private set; }
 
@@ -103,30 +149,14 @@ internal sealed class Session
 
     public bool IsPlanned => Status == SessionStatus.Planned;
 
-    /// <summary>What it still needs to be Complete. This is the one place for it.</summary>
-    public IReadOnlyList<SessionGap> Missing
-    {
-        get
-        {
-            List<SessionGap> missing = [];
-            if (results.Count == 0)
-            {
-                missing.Add(SessionGap.Result);
-            }
+    public bool IsInWork => AreInWork(this);
 
-            if (HeldDate is null)
-            {
-                missing.Add(SessionGap.HeldDate);
-            }
+    public bool IsReadByGuardians => AreReadByGuardians(this);
 
-            if (ActualMinutes is null)
-            {
-                missing.Add(SessionGap.ActualMinutes);
-            }
+    public SessionDetails Details => new(HeldDate, ActualMinutes, SessionNote, InternalNote);
 
-            return missing;
-        }
-    }
+    /// <summary>What it still needs to be Complete.</summary>
+    public IReadOnlyList<SessionGap> Missing => MissingIn(results.Count, HeldDate, ActualMinutes);
 
     /// <summary>Why it is not started now; null when it can be. So for each of these refusals.</summary>
     public Error? StartRefusal => IsPlanned ? null : IepErrors.SessionAlreadyStarted;
@@ -146,6 +176,55 @@ internal sealed class Session
 
     public Error? CompleteRefusal => RecordRefusal ?? (Status == SessionStatus.Incomplete ? null : IepErrors.SessionNotSigned);
 
+    public Error? NotHeldRefusal => IsPlanned ? null : IepErrors.SessionNotPlanned;
+
+    /// <summary>What the end of the IEP took comes back with the IEP, and by nobody's hand.</summary>
+    public Error? SetBackRefusal =>
+        Status == SessionStatus.NotHeld && NotHeldReason != Sessions.NotHeldReason.IepEnded ? null : IepErrors.SessionNotMarkedNotHeld;
+
+    public Error? SubstituteRefusal => IsPlanned ? null : IepErrors.SessionNotPlanned;
+
+    /// <summary>Before it is Complete it is recorded freely.</summary>
+    public Error? ChangeRefusal => Status == SessionStatus.Complete ? null : IepErrors.SessionChangeOnCompleteOnly;
+
+    /// <summary>What a record needs to be that of a Complete session. This is the one place for it.</summary>
+    /// <param name="results">How many objectives have one.</param>
+    public static IReadOnlyList<SessionGap> MissingIn(int results, DateOnly? heldDate, int? actualMinutes)
+    {
+        List<SessionGap> missing = [];
+        if (results == 0)
+        {
+            missing.Add(SessionGap.Result);
+        }
+
+        if (heldDate is null)
+        {
+            missing.Add(SessionGap.HeldDate);
+        }
+
+        if (actualMinutes is null)
+        {
+            missing.Add(SessionGap.ActualMinutes);
+        }
+
+        return missing;
+    }
+
+    /// <summary>Those that this person holds.</summary>
+    public static Expression<Func<Session, bool>> HeldBy(Guid userId) =>
+        s => s.SubstituteId == userId || s.SubstituteId == null && s.ProviderId == userId;
+
+    /// <summary>Those that need recording, when their IEP is Active: the day has passed, and nobody said what became of them.
+    /// <see cref="NeedsRecording"/> is the same for one session. It depends on the day, so it cannot be compiled once for both.</summary>
+    /// <param name="today">In the branch.</param>
+    public static Expression<Func<Session, bool>> NeedsRecordingOn(DateOnly today) => s => s.Status == SessionStatus.Planned && s.PlannedDate < today;
+
+    /// <param name="today">In the branch.</param>
+    public bool NeedsRecording(DateOnly today) => IsPlanned && PlannedDate < today;
+
+    /// <param name="entryDate">The day of the signature, in the branch; null before it.</param>
+    public bool IsEnteredLate(DateOnly? entryDate) => entryDate?.DayNumber - HeldDate?.DayNumber > LateAfterDays;
+
     public static Session Of(SessionService service, int number) =>
         new()
         {
@@ -161,13 +240,55 @@ internal sealed class Session
     /// <param name="today">In the branch.</param>
     public void Follow(SessionService service, int number, DateOnly today)
     {
-        ProviderId = GoesTo(service, today) ? service.ProviderId : ProviderId;
+        if (GoesTo(service, today))
+        {
+            GiveTo(service.ProviderId);
+        }
+
         (Number, Minutes) = (number, service.SessionMinutes);
+    }
+
+    /// <summary>As the history names it: with its service and who gives that now, and its number.</summary>
+    public IepValue Named(SessionService service, IepValue provider)
+    {
+        IepValue of = service.Named(provider);
+        return new IepValue(null, $"{of.Ar}, {Number}", $"{of.En}, {Number}");
     }
 
     /// <summary>It is no longer in the past, so the provider that the service has now gives it.</summary>
     /// <param name="day">Today or later; null for none.</param>
-    public void PlanFor(DateOnly? day, SessionService service) => (PlannedDate, ProviderId) = (day, service.ProviderId);
+    public void PlanFor(DateOnly? day, SessionService service)
+    {
+        PlannedDate = day;
+        GiveTo(service.ProviderId);
+    }
+
+    /// <param name="userId">Not the provider; null for nobody.</param>
+    public void SetSubstitute(Guid? userId)
+    {
+        Require(SubstituteRefusal);
+        SubstituteId = userId;
+    }
+
+    /// <summary>Its day, its provider and its substitute stay.</summary>
+    /// <param name="text">Of <see cref="Sessions.NotHeldReason.Other"/>, and of no other reason.</param>
+    public void MarkNotHeld(NotHeldReason reason, string? text, Guid by, DateTimeOffset now)
+    {
+        Require(NotHeldRefusal);
+        (Status, NotHeldReason, NotHeldText, NotHeldBy, NotHeldAt) = (SessionStatus.NotHeld, reason, text, by, now);
+    }
+
+    /// <summary>It is Planned as before, and takes what the service says by now, as after a start that was undone.</summary>
+    /// <param name="today">In the branch.</param>
+    public void SetBack(SessionService service, DateOnly today)
+    {
+        Require(SetBackRefusal);
+        (Status, NotHeldReason, NotHeldText, NotHeldBy, NotHeldAt) = (SessionStatus.Planned, null, null, null, null);
+        Follow(service, Number, today);
+    }
+
+    /// <summary>In any status.</summary>
+    public void HideFromGuardians(bool isHidden) => IsHiddenFromGuardians = isHidden;
 
     /// <summary>It is a Draft, and runs from now on.</summary>
     /// <param name="today">In the branch.</param>
@@ -187,34 +308,20 @@ internal sealed class Session
         Follow(service, Number, today);
     }
 
+    /// <summary>What somebody records before it is Complete.</summary>
     /// <returns>Whether something changed.</returns>
-    public bool Take(SessionDetails next)
+    public bool Take(RecordEdit edit)
     {
         Require(RecordRefusal);
-        SessionDetails before = new(HeldDate, ActualMinutes, SessionNote, InternalNote);
-        (HeldDate, ActualMinutes, SessionNote, InternalNote) = (next.HeldDate, next.ActualMinutes, next.SessionNote, next.InternalNote);
-        return next != before;
+        return Write(edit);
     }
 
-    /// <summary>The result of the objective, in place of the one that it has.</summary>
-    public void Take(IepObjective objective, ResultValue value)
+    /// <summary>What a Supervisor changes on a Complete one, or accepts. The signature stays as it is.</summary>
+    public void Change(RecordEdit edit)
     {
-        Require(RecordRefusal);
-        if (ResultOf(objective.Id) is { } result)
-        {
-            result.Take(value);
-        }
-        else
-        {
-            results.Add(SessionResult.Of(Id, objective, value));
-        }
-    }
-
-    /// <summary>The objective was not worked on.</summary>
-    public void Clear(Guid objectiveId)
-    {
-        Require(RecordRefusal);
-        results.RemoveAll(r => r.ObjectiveId == objectiveId);
+        Require(ChangeRefusal);
+        Write(edit);
+        Require(Missing.Count == 0 ? null : IepErrors.SessionMissing(Missing));
     }
 
     /// <returns>Whether it was running.</returns>
@@ -226,6 +333,9 @@ internal sealed class Session
     }
 
     public SessionResult? ResultOf(Guid objectiveId) => results.Find(r => r.ObjectiveId == objectiveId);
+
+    /// <summary>What it says about the objective: blank when that was not worked on.</summary>
+    public ResultValue ValueOf(Guid objectiveId) => ResultOf(objectiveId)?.Value ?? ResultValue.Blank;
 
     /// <param name="userId">Who recorded last.</param>
     /// <returns>Whether it was somebody else before.</returns>
@@ -250,6 +360,33 @@ internal sealed class Session
         Require(CompleteRefusal ?? (Missing.Count == 0 ? null : IepErrors.SessionMissing(Missing)));
         (Status, CompletedBy, CompletedAt) = (SessionStatus.Complete, by, now);
     }
+
+    /// <returns>Whether something changed.</returns>
+    private bool Write(RecordEdit edit)
+    {
+        SessionDetails before = Details;
+        (HeldDate, ActualMinutes, SessionNote, InternalNote) = edit.Details;
+        foreach (ResultEdit next in edit.Results)
+        {
+            if (next.Value == ResultValue.Blank)
+            {
+                results.RemoveAll(r => r.ObjectiveId == next.Objective.Id);
+            }
+            else if (ResultOf(next.Objective.Id) is { } result)
+            {
+                result.Take(next.Value);
+            }
+            else
+            {
+                results.Add(SessionResult.Of(Id, next.Objective, next.Value));
+            }
+        }
+
+        return edit.Results.Count > 0 || edit.Details != before;
+    }
+
+    /// <summary>Nobody stands in for themselves: a substitute who becomes the provider is no substitute any more.</summary>
+    private void GiveTo(Guid providerId) => (ProviderId, SubstituteId) = (providerId, SubstituteId == providerId ? null : SubstituteId);
 
     /// <summary>A handler asks for the refusal first, and answers with it.</summary>
     private static void Require(Error? refusal)

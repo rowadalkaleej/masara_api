@@ -126,6 +126,16 @@ public static class NotificationTemplateKeys
     /// decision.</summary>
     public const string IepSuggestionWaiting = "iep.suggestion_waiting";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: somebody proposed a change of a Complete session, which waits for a
+    /// decision.</summary>
+    public const string IepSessionChangeProposed = "iep.session_change_proposed";
+
+    /// <summary>To who proposed it, in the app only: a Supervisor accepted the change.</summary>
+    public const string IepSessionChangeAccepted = "iep.session_change_accepted";
+
+    /// <summary>To who proposed it, in the app only: the change was rejected. With the reason.</summary>
+    public const string IepSessionChangeRejected = "iep.session_change_rejected";
+
     /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
     public const string IepToRead = "iep.to_read";
 
@@ -179,7 +189,7 @@ public static class NotificationTemplateKeys
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
-        IepReviewReminder,
+        IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -190,6 +200,7 @@ public static class NotificationTemplateKeys
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
+        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

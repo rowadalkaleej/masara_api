@@ -5,6 +5,7 @@ using FluentValidation;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -13,7 +14,7 @@ using Students.Contracts;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>What stands before the end of an IEP: where it is in time, and what nobody has finished.</summary>
-internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, BranchDateReads dates)
+internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, WaitingChangeReads waitingChanges, BranchDateReads dates)
 {
     /// <summary>Null when there is nothing to say: it is not Active, or its notice period has not begun.</summary>
     /// <param name="iep">With its objectives and its parts.</param>
@@ -44,8 +45,23 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, Bran
             .. iep.Objectives.Where(o => o.OwnText == OwnTextState.Waiting).OrderBy(o => o.SentAt).ThenBy(o => o.Id)
                 .Select(o => new IepUnfinished("PendingObjective", o.Id, NameOf(o), null)),
             .. suggested.Select(id => new IepUnfinished(names[id].Kind, id, names[id].Name, null)),
+            .. (await waitingChanges.OfAsync(iep.Id, ct))
+                .Select(c => new IepUnfinished("SessionChange", c.Id, new IepText(c.Service.NameAr, c.Service.NameEn), null, c.SessionId, c.Number)),
         ];
     }
+
+    /// <summary>The Draft and Incomplete sessions, the Drafts first. Of a Draft it says nothing but that it is one.</summary>
+    public async Task<IReadOnlyList<IepUnfinished>> UnfinishedSessionsAsync(Guid iepId, CancellationToken ct) =>
+    [
+        .. (await (
+            from s in db.Sessions.Where(Session.InWork)
+            join v in db.SessionServices on s.SessionServiceId equals v.Id
+            where v.IepId == iepId
+            orderby s.Status != SessionStatus.Draft, v.ServiceNameEn, v.Id, s.Number
+            select new { s.Id, s.Status, s.Number, v.ServiceNameAr, v.ServiceNameEn }).ToListAsync(ct))
+        .Select(s => new IepUnfinished(
+            s.Status == SessionStatus.Draft ? "DraftSession" : "IncompleteSession", s.Id, new IepText(s.ServiceNameAr, s.ServiceNameEn), null, s.Id, s.Number)),
+    ];
 
     /// <summary>What else nobody has finished.</summary>
     /// <param name="iep">With its objectives and its parts.</param>
@@ -57,6 +73,7 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, Bran
             .. iep.Objectives.Where(o => !o.IsPending && !o.IsReadOnly && !(o.ResponsibleId is { } responsible && careTeam.Contains(responsible)))
                 .OrderBy(o => o.Priority ?? int.MaxValue).ThenBy(o => o.Id).Select(o => new IepUnfinished("ObjectiveWithoutResponsible", o.Id, NameOf(o), null)),
             .. Enum.GetValues<IepSection>().Where(iep.IsUnfilled).Select(s => new IepUnfinished("EmptySection", null, null, s.ToString())),
+            .. await UnfinishedSessionsAsync(iep.Id, ct),
         ];
     }
 
@@ -64,7 +81,7 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, Bran
 }
 
 /// <summary>The end of an IEP, in whatever way it comes. Whoever ends one has taken the lock of its student's IEPs.</summary>
-internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, BranchDateReads dates)
+internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, SessionEndWrites sessions, BranchDateReads dates)
 {
     /// <summary>Saves it. What still waits for a Supervisor is rejected by the system: nobody can decide on it any more.</summary>
     /// <param name="iep">With its objectives.</param>
@@ -83,7 +100,13 @@ internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, Br
             waiting.RejectAsEnded(now);
         }
 
-        IReadOnlyList<IepChange> changes = iep.End(how, reason, by, now);
+        // One number for all of them: there can be thousands.
+        int notHeld = await sessions.EndAsync(iep, now, ct);
+        IReadOnlyList<IepChange> changes =
+        [
+            .. iep.End(how, reason, by, now),
+            .. notHeld == 0 ? Array.Empty<IepChange>() : [new IepChange("sessionsNotHeld", null, IepValue.Of((decimal?)notHeld))],
+        ];
         IepHistoryKind kind = how == IepEndKind.Cancelled ? IepHistoryKind.Cancelled : IepHistoryKind.Completed;
         if (how == IepEndKind.NextActivated)
         {
@@ -204,6 +227,11 @@ internal sealed class CompleteIepHandler(IepEditWrites edits, IepEndReads ending
         if (waiting.Count > 0)
         {
             return IepErrors.CompletionWaiting(waiting);
+        }
+
+        if (!command.EndAnyway && await ending.UnfinishedSessionsAsync(iep.Id, ct) is { Count: > 0 } unfinished)
+        {
+            return IepErrors.CompletionUnfinished(unfinished);
         }
 
         await ends.EndAsync(iep, found.Value.Rights.Student!, IepEndKind.ByHand, null, edits.UserId, clock.GetUtcNow(), ct);

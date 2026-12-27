@@ -68,7 +68,7 @@ internal sealed class IepStepReads(IepDbContext db)
             keeps.Add(Review);
         }
 
-        if (await db.Sessions.AnyAsync(s => db.SessionServices.Any(v => v.Id == s.SessionServiceId && v.IepId == iepId), ct))
+        if (await db.Sessions.OfIep(db, iepId).AnyAsync(ct))
         {
             keeps.Add(Session);
         }
@@ -153,7 +153,7 @@ internal sealed class GetIepCarryOverHandler(IepDbContext db, IepAccess access, 
                 IepReads.Entry(goal.Domain), goal.Subject is { } subject ? IepReads.Entry(subject) : null, o.Status.ToString(),
                 o.StoppedBy is { } by ? new IepObjectiveStop(o.StopReason!, people[by], o.StoppedAt!.Value) : null,
                 IsTicked: taken is null && o.Status != IepObjectiveStatus.Stopped, o.MeasurementType.ToString(),
-                o.UnitAr is null && o.UnitEn is null ? null : new IepText(o.UnitAr, o.UnitEn), o.Direction, o.Target, baseline.Value, baseline.On,
+                IepReads.TextOf(o.UnitAr, o.UnitEn), o.Direction, o.Target, baseline.Value, baseline.On,
                 o.ResponsibleId is { } responsible && careTeam.Contains(responsible) ? people[responsible] : null,
                 [.. earlier.PointsOf(o).Select(p => new IepText(p.NameAr, p.NameEn))], taken);
         }

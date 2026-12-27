@@ -80,6 +80,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "iep.iep_history.Changes", // the names of entries as they were, without their ids
         "iep.iep_objectives.StoppedPoints", // points of the IEP
         "iep.iep_deletions.PrintedBy", // users
+        "iep.iep_session_changes.Before", "iep.iep_session_changes.After", // the record of a session, with the objectives of the IEP
     ];
 
     /// <summary>What an id column of any table is called when it names something other than a catalog entry. A name that ends in
@@ -89,6 +90,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "BranchId", "ScopeId",
         "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "ResponsibleId", "SessionId", "FamilyId",
         "ProviderId", // of a session service
+        "SubstituteId", // of a session
         "AccessStamp",
         "StudentId", "FromStudentId", "ToStudentId", "NationalityId", "EducationLevelId",
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",

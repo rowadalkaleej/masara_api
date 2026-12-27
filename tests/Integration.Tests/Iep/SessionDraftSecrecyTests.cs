@@ -157,18 +157,20 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
             .. Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
                 .Where(e => e.RoutePattern.RawText!.StartsWith("/api/v1/iep/sessions/{sessionId:guid}", StringComparison.Ordinal)),
         ];
-        Assert.Equal(7, routes.Length);
+        Assert.Equal(14, routes.Length);
 
         foreach (RouteEndpoint route in routes)
         {
-            string action = route.RoutePattern.RawText!["/api/v1/iep/sessions/{sessionId:guid}".Length..].TrimEnd('/');
+            string action = route.RoutePattern.RawText!["/api/v1/iep/sessions/{sessionId:guid}".Length..].TrimEnd('/')
+                .Replace("{changeId:guid}", Guid.CreateVersion7().ToString(), StringComparison.Ordinal);
             HttpMethod method = new(Assert.Single(route.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods));
             foreach (JsonElement session in sessions[..3])
             {
                 foreach (HttpClient stranger in new[] { c.Noura, guardian })
                 {
                     await AssertRefusedAsync(HttpStatusCode.NotFound, SessionNotFound, SendVersionedAsync(
-                        stranger, method, SessionUrl(session, action), method == HttpMethod.Get ? null : new { plannedDate = InDays(1), record = Record() }, null));
+                        stranger, method, SessionUrl(session, action),
+                        method == HttpMethod.Get ? null : new { plannedDate = InDays(1), record = Record(), reason = "StudentAbsent", isHidden = true }, null));
                 }
             }
         }

@@ -185,7 +185,8 @@ internal sealed class IepReads(
         iep.SessionsWithoutImprovement, iep.DaysWithoutSession, iep.FollowUpCheckDays, new IepMasteryRule(iep.MasterySessions, iep.MasteryConsecutive),
         iep.GuardianSees, iep.SettingsChangedByHand);
 
-    private static IepText? TextOf(string? ar, string? en) => ar is null && en is null ? null : new IepText(ar, en);
+    /// <summary>Null when neither language has one, such as the unit of what is no quantity.</summary>
+    public static IepText? TextOf(string? ar, string? en) => ar is null && en is null ? null : new IepText(ar, en);
 
     public static IepEntry Entry(PickedEntry entry) => new(entry.Id, entry.Code, entry.NameAr, entry.NameEn);
 }

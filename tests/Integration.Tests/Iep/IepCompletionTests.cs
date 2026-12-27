@@ -51,7 +51,7 @@ public sealed class IepCompletionTests(ApiFactory factory) : IepServiceTestBase(
         // The history says that the system did it.
         JsonElement[] lines = (await HistoryAsync(mohamed, iep))[..2];
         Assert.All(lines, l => Assert.True(IsNull(l, "by")));
-        Assert.Equal([("status", "Active", "Completed"), ("how", null, "ByItself")], ChangesOf(lines.Single(l => Text(l, "kind") == "Completed")));
+        Assert.Equal([("status", "Active", "Completed"), ("how", null, "ByItself"), ("sessionsNotHeld", null, "6")], ChangesOf(lines.Single(l => Text(l, "kind") == "Completed")));
         Assert.Equal([("ownText", "Waiting", "Rejected"), ("reasonCode", null, "IepEnded")], ChangesOf(lines.Single(l => Text(l, "kind") == "PendingObjectiveRejected")));
 
         // The author is told as of any rejection. Nobody can send it again, so nothing handles the message.
@@ -155,7 +155,7 @@ public sealed class IepCompletionTests(ApiFactory factory) : IepServiceTestBase(
         AssertNow(ended, "at");
         JsonElement line = (await HistoryAsync(w.Huda, iep))[0];
         Assert.Equal(("Completed", "layla"), (Text(line, "kind"), NameOf(line.GetProperty("by"))));
-        Assert.Equal([("status", "Active", "Completed"), ("how", null, "ByHand")], ChangesOf(line));
+        Assert.Equal([("status", "Active", "Completed"), ("how", null, "ByHand"), ("sessionsNotHeld", null, "30")], ChangesOf(line));
 
         // What a Supervisor rejected before keeps their reason.
         Assert.Equal(("الهدف واسع جدا.", true), (Text(Own(read).GetProperty("ownText"), "rejectReason"), IsNull(Own(read).GetProperty("ownText"), "rejectCode")));

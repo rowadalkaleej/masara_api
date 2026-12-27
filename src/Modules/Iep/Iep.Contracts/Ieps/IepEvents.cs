@@ -20,6 +20,15 @@ public sealed record PendingObjectiveSent(Guid EventId, DateTimeOffset OccurredA
 /// <param name="By">Null when the system did, because the IEP ended.</param>
 public sealed record PendingObjectiveRejected(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, Guid? By) : IIntegrationEvent;
 
+/// <summary><see cref="By"/> proposed a change of a Complete session, which waits for a Supervisor's decision.</summary>
+public sealed record SessionChangeProposed(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, Guid ChangeId, Guid By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> accepted or rejected a proposed change. The session has the reason.</summary>
+/// <param name="By">Null when the system rejected it, because the IEP ended.</param>
+public sealed record SessionChangeDecided(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, Guid ChangeId, Guid? By) : IIntegrationEvent;
+
 /// <summary><see cref="By"/> activated a Draft IEP. It is in force from <see cref="StartDate"/> to <see cref="EndDate"/>, both included.
 /// <see cref="SessionServiceIds"/> are its session services that run: the IEP has the provider, the numbers and the total of each.</summary>
 public sealed record IepActivated(
@@ -33,8 +42,9 @@ public sealed record IepShownToGuardian(Guid EventId, DateTimeOffset OccurredAtU
 /// <summary>Something changed in parts of an IEP that the guardians see, or <see cref="By"/> showed them these parts beside the ones they saw.
 /// Raised at most once for each edit, and not for what they do not see within such a part.</summary>
 /// <param name="Parts">By their names in the catalog.</param>
+/// <param name="SessionId">The session that is shown again, when it is about that alone.</param>
 public sealed record IepVisiblePartsChanged(
-    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, IReadOnlyList<string> Parts, Guid By) : IIntegrationEvent;
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, IReadOnlyList<string> Parts, Guid By, Guid? SessionId = null) : IIntegrationEvent;
 
 /// <summary>A Draft IEP should be active within a few days. Raised once for each IEP.</summary>
 public sealed record IepActivationNear(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId) : IIntegrationEvent;
