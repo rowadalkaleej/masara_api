@@ -25,15 +25,24 @@ public sealed record IepActivated(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly StartDate, DateOnly EndDate, IReadOnlyList<Guid> SessionServiceIds, Guid By)
     : IIntegrationEvent;
 
-/// <summary>The guardians see something of an IEP of which they saw nothing: <see cref="By"/> confirmed it with the activation, or
-/// later.</summary>
+/// <summary>The guardians see something of an IEP of which they saw nothing: <see cref="By"/> confirmed it with the activation or
+/// later, or showed a Cancelled one.</summary>
 public sealed record IepShownToGuardian(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;
+
+/// <summary>Something changed in parts of an IEP that the guardians see, or <see cref="By"/> showed them these parts beside the ones they saw.
+/// Raised at most once for each edit, and not for what they do not see within such a part.</summary>
+/// <param name="Parts">By their names in the catalog.</param>
+public sealed record IepVisiblePartsChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, IReadOnlyList<string> Parts, Guid By) : IIntegrationEvent;
 
 /// <summary>A Draft IEP should be active within a few days. Raised once for each IEP.</summary>
 public sealed record IepActivationNear(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId) : IIntegrationEvent;
 
 /// <summary>An Active IEP is near <see cref="EndDate"/>, its last day. Raised once for each end date.</summary>
 public sealed record IepNoticeStarted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly EndDate) : IIntegrationEvent;
+
+/// <summary>A term is near <see cref="TermEnd"/>, its last day, while the IEP is Active. Raised once for each IEP and term.</summary>
+public sealed record IepTermEndNear(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid TermId, DateOnly TermEnd) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> moved the end date of an Active IEP to a later day. A service without an end date of its own goes along.</summary>
 public sealed record IepEndDateChanged(

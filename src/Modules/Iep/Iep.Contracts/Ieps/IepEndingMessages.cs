@@ -34,8 +34,7 @@ public sealed record IepEndItem(string How, DateTimeOffset At, IepPerson? By, st
 /// <summary>Completes an Active IEP. Refused while something waits for a Supervisor.</summary>
 public sealed record CompleteIepCommand(Guid Id, uint? ExpectedVersion) : ICommand<IepCompletion>;
 
-/// <param name="CanStartReDiagnosis">The caller can start a re-diagnosis of the student now, by the route of Diagnosis for it. Nothing
-/// starts by itself.</param>
+/// <param name="CanStartReDiagnosis">As on the IEP: the moment to ask is now.</param>
 public sealed record IepCompletion(IepItem Iep, bool CanStartReDiagnosis);
 
 /// <summary>Stops a Draft or an Active IEP. What waits for a Supervisor is rejected.</summary>

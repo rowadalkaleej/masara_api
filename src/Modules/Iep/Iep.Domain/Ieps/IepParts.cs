@@ -29,6 +29,11 @@ internal sealed class IepGoal : IAuditable
 
     public PickedEntry? Subject => SubjectId is { } id ? new PickedEntry(id, SubjectCode!, SubjectNameAr!, SubjectNameEn!) : null;
 
+    /// <summary>What the history calls it: the domain, and the subject when it has one.</summary>
+    public IepValue Name => Subject is { } subject
+        ? new IepValue(null, $"{DomainNameAr} - {subject.NameAr}", $"{DomainNameEn} - {subject.NameEn}")
+        : IepValue.Of(Domain);
+
     public static IepGoal Of(Guid iepId, PickedEntry domain, PickedEntry? subject) => new()
     {
         Id = Guid.CreateVersion7(),

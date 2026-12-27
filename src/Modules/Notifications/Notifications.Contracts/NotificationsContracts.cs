@@ -128,8 +128,15 @@ public static class NotificationTemplateKeys
     /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
     public const string IepToRead = "iep.to_read";
 
+    /// <summary>To the guardians when something changed in what they see of the IEP, or they are shown more of it; outside the app it carries the
+    /// link only.</summary>
+    public const string IepNewsToRead = "iep.news_to_read";
+
     /// <summary>To the Supervisors of the student's branch and the care team, in the app only: an Active IEP is near its end date.</summary>
     public const string IepNoticeStarted = "iep.notice_started";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a term is near its end, and they can review the Active IEP.</summary>
+    public const string IepReviewReminder = "iep.review_reminder";
 
     /// <summary>To the Supervisors of the branch a student moved to, in the app only: the Active IEP needs new providers.</summary>
     public const string IepProvidersToSet = "iep.providers_to_set";
@@ -170,7 +177,8 @@ public static class NotificationTemplateKeys
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
-        IepToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
+        IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
+        IepReviewReminder,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -180,13 +188,13 @@ public static class NotificationTemplateKeys
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
-        IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
+        IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =
-        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool, IepToRead];
+        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool, IepToRead, IepNewsToRead];
 
     /// <summary>Those that link to a conversation.</summary>
     public static IReadOnlyList<string> OfConversations { get; } = [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded];
@@ -206,8 +214,10 @@ public interface INotificationSender
     /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
     /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
     /// only.</summary>
+    /// <param name="unlessUnread">Passes over who has an unread notification of the same day with the same link. For news that can come many
+    /// times in a row, and that the reader finds all together where the link leads.</param>
     Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId, Guid branchId,
-        string link, CancellationToken ct = default);
+        string link, bool unlessUnread = false, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,

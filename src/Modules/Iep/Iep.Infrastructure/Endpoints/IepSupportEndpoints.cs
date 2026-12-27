@@ -1,13 +1,11 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
-using BuildingBlocks.Web.Results;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
 
 namespace Iep.Infrastructure.Endpoints;
 
@@ -80,38 +78,21 @@ internal sealed class IepSupportEndpoints : IEndpoint
 
     private static void MapClassTimetable(RouteGroupBuilder g)
     {
-        g.MapPut("/class-timetable", AttachClassTimetableAsync)
-            .DisableAntiforgery()
-            .WithMetadata(new RequestSizeLimitAttribute(AttachClassTimetableCommand.MaxBytes + 1024 * 1024))
-            .WithName("Iep.AttachClassTimetable");
+        g.MapPut("/class-timetable", (Guid id, HttpContext http, IFormFile? file, [FromServices] ICommandHandler<AttachClassTimetableCommand, IepItem> h,
+                CancellationToken ct) =>
+                IepFileHttp.AttachAsync(http, file, IepErrors.ClassTimetableTooLarge, (content, version) =>
+                    h.HandleAsync(new AttachClassTimetableCommand(id, file?.FileName, content, version), ct), ct))
+            .TakesIepFile().WithName("Iep.AttachClassTimetable");
 
         g.MapGet("/class-timetables/{timetableId:guid}/file", async (Guid id, Guid timetableId, HttpContext http,
-                ICommandHandler<OpenClassTimetableCommand, ClassTimetableFile> h, CancellationToken ct) =>
-            {
-                Result<ClassTimetableFile> result = await h.HandleAsync(new OpenClassTimetableCommand(id, timetableId), ct);
-                return result.IsSuccess
-                    ? UploadHttp.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
-            })
+                ICommandHandler<OpenClassTimetableCommand, IepFileContent> h, CancellationToken ct) =>
+                IepFileHttp.Serve(http, await h.HandleAsync(new OpenClassTimetableCommand(id, timetableId), ct)))
             .WithName("Iep.OpenClassTimetable");
 
         g.MapGet("/class-timetables/{timetableId:guid}/openings", async (Guid id, Guid timetableId,
-                IQueryHandler<ListClassTimetableOpeningsQuery, IReadOnlyList<ClassTimetableOpeningItem>> h, CancellationToken ct) =>
+                IQueryHandler<ListClassTimetableOpeningsQuery, IReadOnlyList<IepFileOpeningItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListClassTimetableOpeningsQuery(id, timetableId), ct)))
             .WithName("Iep.ListClassTimetableOpenings");
-    }
-
-    /// <summary>Multipart form: a file field <c>file</c>.</summary>
-    private static async Task<IResult> AttachClassTimetableAsync(
-        Guid id, HttpContext http, IFormFile? file, [FromServices] ICommandHandler<AttachClassTimetableCommand, IepItem> handler, CancellationToken ct)
-    {
-        if (file?.Length > AttachClassTimetableCommand.MaxBytes)
-        {
-            return Result.Failure(IepErrors.ClassTimetableTooLarge).ToProblem();
-        }
-
-        byte[] content = await UploadHttp.ReadAsync(file, ct);
-        return R.OkWithETag(
-            http, await handler.HandleAsync(new AttachClassTimetableCommand(id, file?.FileName, content, IfMatch.Read(http.Request)), ct), i => i.Version);
     }
 
     internal sealed record PlacementRequest(string? Kind, int? PeriodsPerWeek, string? SharedActivities);

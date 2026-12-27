@@ -94,7 +94,7 @@ internal sealed class DiagnosisMessages(IStudentDirectory students, IUserDirecto
 
     /// <summary>For the guardians: at most one link a day outside the app.</summary>
     private Task SendNewlyShownAsync(IReadOnlyCollection<Guid> to, StudentSummary student, string templateKey, string link, CancellationToken ct) =>
-        sender.SendNewlyShownAsync(to, templateKey, DataOf(student), student.Id, student.BranchId, link, ct);
+        sender.SendNewlyShownAsync(to, templateKey, DataOf(student), student.Id, student.BranchId, link, ct: ct);
 
     private static Dictionary<string, string> DataOf(StudentSummary student) => new()
     {

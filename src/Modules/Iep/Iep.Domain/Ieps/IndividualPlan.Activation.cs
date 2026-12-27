@@ -25,8 +25,14 @@ internal sealed partial class IndividualPlan
     public Guid? GuardianViewBy { get; private set; }
     public DateTimeOffset? GuardianViewAt { get; private set; }
 
+    /// <summary>A Supervisor chose to show it to the guardians although it is Cancelled. False in every other status.</summary>
+    public bool IsCancelledShown { get; private set; }
+
+    /// <summary>The parts that the guardians see now. A Cancelled IEP is hidden from them until a Supervisor shows it.</summary>
+    public IReadOnlyList<string> PartsSeenByGuardians => Status == IepStatus.Cancelled && !IsCancelledShown ? [] : GuardianView ?? [];
+
     /// <summary>Whether the guardians see any part of it.</summary>
-    public bool IsVisibleToGuardians => GuardianView is { Count: > 0 };
+    public bool IsVisibleToGuardians => PartsSeenByGuardians.Count > 0;
 
     /// <summary>The last day that its length gives.</summary>
     /// <param name="yearEnd">Of the current academic year; null when there is none.</param>
@@ -89,5 +95,20 @@ internal sealed partial class IndividualPlan
         return Changed([change], now);
 
         static IepValue? ShownAs(IReadOnlyList<string>? parts) => parts is null ? null : IepValue.Of(string.Join(',', parts));
+    }
+
+    /// <summary>Shows a Cancelled IEP to the guardians, or hides it again.</summary>
+    public IReadOnlyList<IepChange> ShowCancelled(bool isShown, DateTimeOffset now)
+    {
+        if (isShown == IsCancelledShown)
+        {
+            return [];
+        }
+
+        IepChange change = new("cancelledShown", ShownAs(IsCancelledShown), ShownAs(isShown));
+        IsCancelledShown = isShown;
+        return Changed([change], now);
+
+        static IepValue? ShownAs(bool value) => IepValue.Of(value ? "true" : "false");
     }
 }

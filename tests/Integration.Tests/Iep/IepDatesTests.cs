@@ -8,8 +8,6 @@ namespace Integration.Tests.Iep;
 /// Each test runs on 15 January 2030 in Riyadh, unless it says otherwise.</summary>
 public sealed class IepDatesTests(ApiFactory factory) : IepServiceTestBase(factory)
 {
-    private const string Years = "/api/v1/education/academic-years";
-
     [Fact]
     public async Task OnTheStandardTemplate_ItEndsWithTheAcademicYear_AndStartsOnTheDayItIsInTheBranch()
     {
@@ -110,17 +108,5 @@ public sealed class IepDatesTests(ApiFactory factory) : IepServiceTestBase(facto
         // Nothing was filled in, and what somebody wrote stays.
         Assert.Equal([(null, null), ("2030-01-01", "2030-01-21"), ("2030-02-10", "2030-03-10"), (null, null)],
             SessionServices(read).Select(s => (Text(s, "startDate"), Text(s, "endDate"))));
-    }
-
-    /// <summary>The current academic year of every branch.</summary>
-    private static async Task YearAsync(SectionWorld w, string startDate, string endDate, params (string Name, string Start, string End)[] terms)
-    {
-        Guid year = Id(await SendAsync(w.Ahmed, HttpMethod.Post, Years, new { nameAr = "العام", nameEn = "Year", startDate, endDate }, HttpStatusCode.Created));
-        foreach ((string name, string start, string end) in terms)
-        {
-            await SendAsync(w.Ahmed, HttpMethod.Post, $"{Years}/{year}/terms", new { nameAr = name, nameEn = name, startDate = start, endDate = end }, HttpStatusCode.OK);
-        }
-
-        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Years}/{year}/activate", new { }, HttpStatusCode.OK);
     }
 }

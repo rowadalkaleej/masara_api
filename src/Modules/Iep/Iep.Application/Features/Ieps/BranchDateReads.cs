@@ -37,5 +37,11 @@ internal sealed class BranchDateReads(ISettingsReader settings)
     /// <summary>The last date that it can be anywhere: no clock is a whole day ahead of UTC.</summary>
     public static DateOnly LatestDate(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime).AddDays(1);
 
+    /// <summary>The first date that it can be anywhere: no clock is a whole day behind UTC.</summary>
+    public static DateOnly EarliestDate(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime).AddDays(-1);
+
     public static DateOnly DateIn(TimeZoneInfo zone, DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+
+    /// <param name="moment">Null when it has not come.</param>
+    public static DateOnly? DateIn(TimeZoneInfo zone, DateTimeOffset? moment) => moment is { } at ? DateIn(zone, at) : null;
 }

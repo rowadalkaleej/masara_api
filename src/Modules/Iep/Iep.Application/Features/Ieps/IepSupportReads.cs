@@ -8,8 +8,8 @@ namespace Iep.Application.Features.Ieps;
 
 /// <param name="EarlierTimetables">Null for who may not open them.</param>
 internal sealed record IepSupportParts(
-    IepAccommodations Accommodations, IReadOnlyList<IepSessionFormItem> SessionForms, IepClassTimetable? Timetable,
-    IReadOnlyList<IepClassTimetable>? EarlierTimetables, IepTeamMeetingItem? TeamMeeting);
+    IepAccommodations Accommodations, IReadOnlyList<IepSessionFormItem> SessionForms, IepFileItem? Timetable,
+    IReadOnlyList<IepFileItem>? EarlierTimetables, IepTeamMeetingItem? TeamMeeting);
 
 /// <summary>The accommodations, the session forms, the class timetable and the team meeting of an IEP as the API shows them.</summary>
 internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
@@ -23,11 +23,9 @@ internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
             .Where(s => s.IepId == iep.Id && s.Kind == SuggestionKind.Accommodation).ToDictionaryAsync(s => s.Id, ct);
         bool supervises = access.Right == IepRight.Change;
         List<ClassTimetable> timetables = await db.ClassTimetables.AsNoTracking()
-            .Where(t => t.IepId == iep.Id && (supervises || t.ReplacedAt == null))
-            .OrderByDescending(t => t.AttachedAt).ThenByDescending(t => t.Id).ToListAsync(ct);
+            .Where(t => t.IepId == iep.Id && (supervises || t.ReplacedAt == null)).ToListAsync(ct);
         IepTeamMeeting? meeting = await db.TeamMeetings.AsNoTracking().SingleOrDefaultAsync(m => m.IepId == iep.Id, ct);
-        List<MeetingCopy> copies = await db.MeetingCopies.AsNoTracking().Where(c => c.IepId == iep.Id && (supervises || c.ReplacedAt == null))
-            .OrderByDescending(c => c.AttachedAt).ThenByDescending(c => c.Id).ToListAsync(ct);
+        List<MeetingCopy> copies = await db.MeetingCopies.AsNoTracking().Where(c => c.IepId == iep.Id && (supervises || c.ReplacedAt == null)).ToListAsync(ct);
         IEnumerable<Guid?> named =
         [
             .. suggestions.Values.Select(s => (Guid?)s.SuggestedBy), .. suggestions.Values.Select(s => s.DecidedBy),
@@ -35,6 +33,8 @@ internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
             meeting?.RecordedBy, .. copies.Select(c => (Guid?)c.AttachedBy),
         ];
         var people = (await users.GetManyAsync(named.OfType<Guid>().Distinct(), ct)).ToDictionary(u => u.Id, IepServiceReads.PersonOf);
+        (IepFileItem? timetable, IReadOnlyList<IepFileItem>? earlierTimetables) = IepFileReads.ItemsOf(timetables, supervises, people);
+        (IepFileItem? copy, IReadOnlyList<IepFileItem>? earlierCopies) = IepFileReads.ItemsOf(copies, supervises, people);
 
         return new IepSupportParts(
             new IepAccommodations(
@@ -48,20 +48,13 @@ internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
                 .. iep.SessionForms.OrderBy(f => f.SessionFormCode, StringComparer.Ordinal).Select(f => new IepSessionFormItem(
                     f.Id, IepReads.Entry(f.Entry), f.AddedBy is { } by ? people[by] : null, f.AddedAt)),
             ],
-            timetables.Where(t => t.ReplacedAt is null).Select(TimetableOf).SingleOrDefault(),
-            supervises ? [.. timetables.Where(t => t.ReplacedAt is not null).Select(TimetableOf)] : null,
+            timetable, earlierTimetables,
             meeting is null ? null : new IepTeamMeetingItem(
-                meeting.HeldOn, meeting.Attendees, people[meeting.RecordedBy], meeting.RecordedAt,
-                copies.Where(c => c.ReplacedAt is null).Select(CopyOf).SingleOrDefault(),
-                supervises ? [.. copies.Where(c => c.ReplacedAt is not null).Select(CopyOf)] : null));
+                meeting.HeldOn, meeting.Attendees, people[meeting.RecordedBy], meeting.RecordedAt, copy, earlierCopies));
 
         IepAccommodationItem AccommodationOf(IepAccommodation a) => new(
             a.Id, IepReads.Entry(a.Entry), a.Type.ToString(), a.Subjects.Count == 0, SubjectsOf(a), a.Note,
             a.SuggestionId is { } id ? SuggestionOf(suggestions[id], people) : null);
-
-        IepClassTimetable TimetableOf(ClassTimetable t) => new(t.Id, t.FileName, t.ContentType, t.SizeBytes, people[t.AttachedBy], t.AttachedAt, t.ReplacedAt);
-
-        IepMeetingCopy CopyOf(MeetingCopy c) => new(c.Id, c.FileName, c.ContentType, c.SizeBytes, people[c.AttachedBy], c.AttachedAt, c.ReplacedAt);
     }
 
     /// <summary>By the six types, then by code.</summary>

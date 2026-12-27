@@ -157,9 +157,17 @@ internal static class TemplateSeeder
             // Nothing about the child leaves the app: the link only.
             Outside = new(NotificationTemplateKeys.IepToRead, "مسارة", "Masara", "{link}", "{link}"),
         },
+        new(NotificationTemplateKeys.IepNewsToRead, "جديد في الخطة الفردية", "Something new in the IEP",
+            "في الخطة التربوية الفردية للطالب {student} ما هو جديد للاطلاع.", "There is something new to read in the IEP of {student}.")
+        {
+            Outside = new(NotificationTemplateKeys.IepNewsToRead, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.IepNoticeStarted, "الخطة الفردية تقترب من نهايتها", "An IEP is near its end",
             "آخر يوم في الخطة التربوية الفردية للطالب {student} هو {date}. افتحوا الخطة للاطلاع على ما لم يكتمل بعد.",
             "The last day of the IEP of {student} is {date}. Open it to see what is not finished yet.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepReviewReminder, "نهاية الفصل الدراسي ومراجعة الخطة الفردية", "End of term: an IEP you can review",
+            "ينتهي الفصل الدراسي يوم {date}. يمكنكم تسجيل مراجعة للخطة التربوية الفردية للطالب {student} إن رأيتم ذلك مفيدًا.",
+            "The term ends on {date}. You can record a review of the IEP of {student} if you find it useful.") { InAppOnly = true },
         new(NotificationTemplateKeys.IepProvidersToSet, "خطة فردية انتقلت إلى فرعكم", "An IEP moved to your branch",
             "انتقل الطالب {student} إلى فرعكم ومعه خطته التربوية الفردية المفعّلة. اختاروا مقدّمين جددًا لخدمات الجلسات وأعيدوا إسناد الجلسات المخطط لها، وراجعوا ما ينتظر قراركم في الخطة.",
             "{student} moved to your branch with an Active IEP. Set new providers for its session services and reassign the Planned sessions, and see what else waits on it.") { InAppOnly = true },

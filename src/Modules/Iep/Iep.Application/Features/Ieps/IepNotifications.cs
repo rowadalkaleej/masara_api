@@ -83,16 +83,20 @@ internal sealed class IepMessageWrites(
         }
     }
 
-    /// <summary>The guardians who see the student among their children, with a link to the page of the child: at most one a day outside the
+    /// <summary>The page on which the guardians read what they are shown of the IEPs of their child.</summary>
+    public static string GuardianLinkTo(Guid studentId) => $"/my-children/{studentId}/iep";
+
+    /// <summary>The guardians who see the student among their children, with a link to their page of the IEP: at most one a day outside the
     /// app.</summary>
     /// <param name="except">Who acted. They may be one of them.</param>
-    public async Task ToGuardiansAsync(Guid studentId, string key, Guid except, CancellationToken ct)
+    /// <param name="unlessUnread">Not who has a message of today that leads there and that they did not read.</param>
+    public async Task ToGuardiansAsync(Guid studentId, string key, Guid except, bool unlessUnread, CancellationToken ct)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
             await sender.SendNewlyShownAsync(
                 [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != except)], key, DataOf(student), student.Id, student.BranchId,
-                $"/my-children/{studentId}", ct);
+                GuardianLinkTo(studentId), unlessUnread, ct);
         }
     }
 
@@ -133,14 +137,14 @@ internal sealed class IepDraftCreatedNotification(IepWorkWrites work, IepMessage
     }
 }
 
-/// <summary>Tells the guardians that they can read the IEP. Not when it was hidden again or ended by now.</summary>
+/// <summary>Tells the guardians that they can read the IEP. Not when it was hidden again by now.</summary>
 internal sealed class IepShownToGuardianNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<IepShownToGuardian>
 {
     public async Task HandleAsync(IepShownToGuardian e, CancellationToken ct)
     {
-        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId && i.Status == IepStatus.Active, ct) is { IsVisibleToGuardians: true })
+        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId, ct) is { IsVisibleToGuardians: true })
         {
-            await messages.ToGuardiansAsync(e.StudentId, NotificationTemplateKeys.IepToRead, e.By, ct);
+            await messages.ToGuardiansAsync(e.StudentId, NotificationTemplateKeys.IepToRead, e.By, unlessUnread: false, ct);
         }
     }
 }
@@ -189,6 +193,23 @@ internal sealed class IepNoticeStartedNotification(IepDbContext db, IepWorkWrite
         {
             await work.MarkNoticeAsync(e.IepId, toldAnew: true, ct);
             await messages.ToStaffAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepNoticeStarted, e.EndDate, ct);
+        }
+    }
+}
+
+/// <summary>Reminds the Supervisors that they can review the IEP. Not when it ended or somebody recorded a review by now. The reminder of the
+/// term before is handled.</summary>
+internal sealed class IepReviewReminderNotification(IStudentDirectory students, IepWorkWrites work, IepMessageWrites messages)
+    : IIntegrationEventHandler<IepTermEndNear>
+{
+    public async Task HandleAsync(IepTermEndNear e, CancellationToken ct)
+    {
+        await work.LockAsync(e.StudentId, ct);
+        StudentSummary student = (await students.GetAsync([e.StudentId], ct)).Single();
+        if (await work.WantsReviewAsync(student, e.IepId, ct))
+        {
+            await work.MarkAsync(NotificationTemplateKeys.IepReviewReminder, e.IepId, waits: false, ct);
+            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepReviewReminder, null, ct, e.TermEnd);
         }
     }
 }

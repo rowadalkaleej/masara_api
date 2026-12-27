@@ -4,8 +4,8 @@ using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
 
-/// <summary>masara_docs issue 82: what a Supervisor confirms that the guardian sees of an IEP, and how the guardian is told. There is no page
-/// for the guardian yet.</summary>
+/// <summary>masara_docs issue 82: what a Supervisor confirms that the guardian sees of an IEP, and how the guardian is told. What they
+/// read is in <see cref="GuardianIepTests"/>.</summary>
 public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBase(factory)
 {
     private const string ToReadKey = "iep.to_read";
@@ -57,10 +57,10 @@ public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBas
 
         await DrainOutboxAsync();
         JsonElement told = Assert.Single(await ToldAsync(guardian, ToReadKey));
-        Assert.Equal($"/my-children/{w.Student}", Text(told, "link"));
+        Assert.Equal($"/my-children/{w.Student}/iep", Text(told, "link"));
         Assert.Contains("سالم", Text(told, "bodyAr"), StringComparison.Ordinal);
         string line = Assert.Single(Factory.Console.Lines, l => l.Contains("[notifications:console]", StringComparison.Ordinal));
-        Assert.EndsWith($"| مسارة | http://localhost:4200/my-children/{w.Student}", line.TrimEnd(), StringComparison.Ordinal);
+        Assert.EndsWith($"| مسارة | http://localhost:4200/my-children/{w.Student}/iep", line.TrimEnd(), StringComparison.Ordinal);
         foreach (HttpClient other in new[] { w.Huda, w.Layla, w.Omar, w.Ahmed, w.Mohamed })
         {
             Assert.Empty(await ToldAsync(other, ToReadKey));
@@ -69,6 +69,7 @@ public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBas
 
     [Theory]
     [InlineData("Consultation")]
+    [InlineData("Reviews")]
     [InlineData("InternalNotes")]
     [InlineData("GroupSessionMedia")]
     public async Task WhatIsNeverShown_IsRefusedByName(string part)
@@ -118,8 +119,8 @@ public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBas
         AssertView(read, "layla", canChange: true, "Services", "Placement");
 
         await SetStatusAsync(Id(iep), "Completed");
-        await AssertRefusedAsync(HttpStatusCode.Conflict, NotOpenIep, TryShowAsync(w.Huda, iep, Standard));
-        AssertView(await OnlyIepAsync(w.Huda, w.Student), "layla", canChange: false, "Services", "Placement");
+        AssertView(await ReadAsync(TryShowAsync(w.Huda, iep, "Placement")), "huda", canChange: true, "Placement");
+        AssertView(await OnlyIepAsync(w.Mohamed, w.Student), "huda", canChange: false, "Placement");
     }
 
     [Fact]

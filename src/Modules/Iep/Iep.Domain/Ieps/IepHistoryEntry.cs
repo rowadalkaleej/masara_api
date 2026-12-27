@@ -97,7 +97,7 @@ internal enum IepHistoryKind
     /// <summary>The Draft became Active, with its dates and what the guardians see.</summary>
     Activated,
 
-    /// <summary>A Supervisor changed what the guardians see of an Active IEP.</summary>
+    /// <summary>A Supervisor changed what the guardians see of an IEP, or whether they see a Cancelled one.</summary>
     GuardianViewChanged,
 
     /// <summary>Also when it is corrected.</summary>
@@ -105,6 +105,19 @@ internal enum IepHistoryKind
 
     /// <summary>Also when it takes the place of another file.</summary>
     MeetingCopyAttached,
+
+    /// <summary>With the decision for each goal.</summary>
+    ReviewRecorded,
+    ReviewCorrected,
+
+    /// <summary>With all that it said, the views included.</summary>
+    ReviewRemoved,
+
+    /// <summary>A care team member added their view, or changed it.</summary>
+    ReviewViewWritten,
+
+    /// <summary>Also when it takes the place of another file.</summary>
+    ReviewFileAttached,
 
     /// <summary>A Supervisor moved the end date of an Active IEP to a later day.</summary>
     EndDateChanged,
@@ -119,7 +132,8 @@ internal enum IepHistoryKind
 /// <summary>One value that changed; null for none.</summary>
 /// <param name="Field">A name that the screens translate.</param>
 /// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level, the performance of an
-/// objective, a service, an accommodation, or an entry of an optional section.</param>
+/// objective, a service, an accommodation, an entry of an optional section, or a review. A goal and an author within a review have its date with
+/// them.</param>
 internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
 
 /// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a
