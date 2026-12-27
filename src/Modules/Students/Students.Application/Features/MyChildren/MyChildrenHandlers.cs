@@ -41,7 +41,7 @@ internal sealed class ParentAccess(StudentsDbContext db, ICurrentUser currentUse
             : null;
 }
 
-internal sealed class ListMyChildrenHandler(StudentsDbContext db, ParentAccess parent, FamilyReads family, Education.Contracts.IEducationDirectory education)
+internal sealed class ListMyChildrenHandler(StudentsDbContext db, ParentAccess parent, FamilyReads family, EnrolmentReads enrolments, Education.Contracts.IEducationDirectory education)
     : IQueryHandler<ListMyChildrenQuery, IReadOnlyList<MyChildItem>>
 {
     public async Task<Result<IReadOnlyList<MyChildItem>>> HandleAsync(ListMyChildrenQuery query, CancellationToken ct = default)
@@ -50,13 +50,12 @@ internal sealed class ListMyChildrenHandler(StudentsDbContext db, ParentAccess p
             .OrderBy(x => x.Student.DateOfBirth).ToListAsync(ct);
         Guid[] ids = [.. rows.Select(r => r.Student.Id)];
         Dictionary<Guid, string> branches = await family.BranchNamesAsync(rows.Select(r => r.Student.BranchId), ct);
-        var running = (await db.Enrolments.AsNoTracking().Where(e => ids.Contains(e.StudentId) && e.Status == EnrolmentStatus.Enrolled)
-            .OrderByDescending(e => e.CreatedAt).ToListAsync(ct)).GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.First());
-        var grades = (await education.GetGradesAsync(running.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
-        var groups = (await education.GetGroupsAsync(running.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
+        Dictionary<Guid, Enrolment> current = await enrolments.CurrentAsync(ids, ct);
+        var grades = (await education.GetGradesAsync(current.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
+        var groups = (await education.GetGroupsAsync(current.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
         return Result.Success<IReadOnlyList<MyChildItem>>([.. rows.Select(r =>
         {
-            Enrolment? e = running.GetValueOrDefault(r.Student.Id);
+            Enrolment? e = current.GetValueOrDefault(r.Student.Id);
             Education.Contracts.StructureSummary? grade = e is null ? null : grades.GetValueOrDefault(e.GradeId);
             Education.Contracts.GroupSummary? group = e is null ? null : groups.GetValueOrDefault(e.GroupId);
             return new MyChildItem(r.Student.Id, r.Student.FullNameAr, r.Student.FullNameEn, r.Student.StudentNumber, r.Student.BranchId,

@@ -29,15 +29,33 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
     /// <summary>See <see cref="IEducationDirectory.KeepYearAsync"/>.</summary>
     public Task<bool> KeepYearAsync(Guid yearId, CancellationToken ct) => education.KeepYearAsync(yearId, ct);
 
-    /// <summary>Commands that can add an enrolment without changing the running one, enrolling and transferring, run one after the
-    /// other for one student from here on. Taken after <see cref="KeepYearAsync"/>, always in this order. Everything that the
+    /// <summary>Commands that can add an enrolment without changing the running one, enrolling and transferring, and withdrawing, which
+    /// asks whether another one is running, run one after the other for one student from here on. Taken after <see cref="KeepYearAsync"/>, always in this order. Everything that the
     /// command decides on is read after this, the student too, because a tracked row stays as it was read first.</summary>
     public Task LockStudentAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync("students.enrolments", studentId, ct);
 
-    /// <summary>The year of an enrolment, which never changes: the only thing that is read before the lock of the year. Not the
-    /// enrolment itself, because a tracked row stays as it was read first.</summary>
-    public Task<Guid?> YearOfAsync(Guid enrolmentId, CancellationToken ct) =>
-        db.Enrolments.Where(e => e.Id == enrolmentId).Select(e => (Guid?)e.AcademicYearId).FirstOrDefaultAsync(ct);
+    /// <summary>What the locks of an enrolment need. Neither ever changes, so they are the only things that are read before the locks. Not
+    /// the enrolment itself, because a tracked row stays as it was read first.</summary>
+    public Task<LockedBy?> LockedByAsync(Guid enrolmentId, CancellationToken ct) =>
+        db.Enrolments.Where(e => e.Id == enrolmentId).Select(e => new LockedBy(e.AcademicYearId, e.StudentId)).FirstOrDefaultAsync(ct);
+
+    internal sealed record LockedBy(Guid YearId, Guid StudentId);
+
+    /// <summary>Whether the student has a running enrolment in an open year besides <paramref name="exceptId"/>. One of a closed year
+    /// does not count: it is about to be completed.</summary>
+    public async Task<bool> IsEnrolledElsewhereAsync(Guid studentId, Guid exceptId, CancellationToken ct)
+    {
+        foreach (Guid year in await db.Enrolments.Where(e => e.StudentId == studentId && e.Id != exceptId && e.Status == EnrolmentStatus.Enrolled)
+            .Select(e => e.AcademicYearId).Distinct().ToListAsync(ct))
+        {
+            if (await education.IsYearOpenAsync(year, ct))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Checks the target of an enrolment in an open year and gives the programme to use (the group's when none is given).</summary>
     public async Task<Result<Guid?>> CheckTargetAsync(Guid branchId, Guid yearId, Guid gradeId, Guid groupId, Guid? programId, CancellationToken ct)
@@ -78,6 +96,18 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
         List<Enrolment> rows = await db.Enrolments.AsNoTracking()
             .Where(e => e.StudentId == studentId && e.AcademicYearId == yearId && e.Id != exceptId).ToListAsync(ct);
         return rows.Any(e => (e.EndTermId is { } end ? seq.GetValueOrDefault(end, int.MaxValue) : int.MaxValue) >= fromSequence);
+    }
+
+    /// <summary>For each student, the enrolment that says which grade and group they are in: the running one or, between two years, the
+    /// one that was completed last. A student who was withdrawn since has none.</summary>
+    public async Task<Dictionary<Guid, Enrolment>> CurrentAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    {
+        List<Enrolment> rows = await db.Enrolments.AsNoTracking().Where(e => studentIds.Contains(e.StudentId))
+            .OrderByDescending(e => e.CreatedAt).ToListAsync(ct);
+        return rows.GroupBy(e => e.StudentId)
+            .Select(of => of.FirstOrDefault(e => e.Status == EnrolmentStatus.Enrolled) ?? of.First())
+            .Where(e => e.Status is EnrolmentStatus.Enrolled or EnrolmentStatus.Completed)
+            .ToDictionary(e => e.StudentId);
     }
 
     public async Task<IReadOnlyList<EnrolmentItem>> ItemsAsync(IReadOnlyList<Enrolment> rows, CancellationToken ct)

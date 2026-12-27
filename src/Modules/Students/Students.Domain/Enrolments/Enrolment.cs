@@ -10,6 +10,8 @@ internal enum EnrolmentStatus : short
     Moved = 2,
 
     Withdrawn = 3,
+
+    /// <summary>Ended with its year. The student has not left. Runs again when the year is reopened.</summary>
     Completed = 4,
 }
 
@@ -74,6 +76,12 @@ internal sealed class Enrolment : IAuditable
         EndTermId = lastTermId;
         Status = status;
     }
+
+    /// <summary>Its year was completed while it was running. It keeps no last term: it ran to the end of the year.</summary>
+    public void Complete() => Status = EnrolmentStatus.Completed;
+
+    /// <summary>The year that completed it was reopened.</summary>
+    public void Reopen() => Status = EnrolmentStatus.Enrolled;
 
     public void SetStudySystem(string? value) => StudySystem = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

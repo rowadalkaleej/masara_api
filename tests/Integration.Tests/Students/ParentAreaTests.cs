@@ -35,6 +35,26 @@ public sealed class ParentAreaTests(ApiFactory factory) : AcceptanceBase(factory
         return client;
     }
 
+    /// <summary>The year is completed and no other one has started (masara_docs, issue 235).</summary>
+    [Fact]
+    public async Task BetweenTwoYears_TheParentSignsIn_AndSeesTheLastGrade()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid child = (await StudentFileTests.RegisterAsync(ahmed, Riyadh, StudentFileTests.Student(await StudentFileTests.SaudiAsync(ahmed), "1200000109"))).GetProperty("id").GetGuid();
+        await FamilyTests.AddGuardianAsync(ahmed, child,
+            new { parent = FamilyTests.Father("1000000109", "0505550109", "p9@parents.test"), link = new { relation = "Father", hasAccess = true } });
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{child}/enrolments",
+            new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA }, HttpStatusCode.Created);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/education/academic-years/{w.Year}/complete", new { }, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+
+        using HttpClient parent = await FatherAsync("p9@parents.test", "0505550109");
+        JsonElement seen = (await parent.GetFromJsonAsync<JsonElement>(TestApi.Url($"{Students}/my-children"))).EnumerateArray().Single();
+
+        Assert.Equal((child, "1A"), (seen.GetProperty("studentId").GetGuid(), seen.GetProperty("groupNameEn").GetString()));
+    }
+
     [Fact]
     public async Task ParentSignsInByPhone_AndSeesOnlyOwnChildren()
     {
