@@ -23,6 +23,15 @@ internal sealed class NotificationMarks(NotificationsDbContext db, TimeProvider 
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.HandledAt, now), ct);
     }
 
+    public async Task MarkHandledExceptAsync(string templateKey, string link, IReadOnlyCollection<Guid> stillWaiting, CancellationToken ct = default)
+    {
+        DateTimeOffset now = clock.GetUtcNow();
+        await AmbientTransactions.EnlistAsync(db, ct);
+        await db.Notifications
+            .Where(n => n.Link == link && n.TemplateKey == templateKey && n.HandledAt == null && n.SubjectId != null && !stillWaiting.Contains(n.SubjectId.Value))
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.HandledAt, now), ct);
+    }
+
     public async Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
         DateTimeOffset othersBefore, CancellationToken ct = default)
     {

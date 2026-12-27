@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226221106_SetUpAndEditIeps";
+    public override string LastMigrationId => "20261226230845_PendingObjectives";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -334,13 +334,16 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("AuthorId")
+                    .HasColumnType("uuid");
+
                 b.Property<decimal?>("Baseline")
                     .HasColumnType("numeric");
 
                 b.Property<DateOnly?>("BaselineOn")
                     .HasColumnType("date");
 
-                b.Property<Guid>("CatalogObjectiveId")
+                b.Property<Guid?>("CatalogObjectiveId")
                     .HasColumnType("uuid");
 
                 b.Property<string>("ConditionAr")
@@ -354,6 +357,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("CriterionEn")
                     .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
 
                 b.Property<string>("Direction")
                     .HasMaxLength(20)
@@ -374,6 +383,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("IsBaselineCorrected")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("MasteryConsecutive")
                     .HasColumnType("boolean");
 
@@ -382,6 +394,13 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("MeasurementType")
                     .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int?>("MinimumAttempts")
+                    .HasColumnType("integer");
+
+                b.Property<string>("OwnText")
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
@@ -394,8 +413,32 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Priority")
                     .HasColumnType("integer");
 
+                b.Property<string>("RejectReason")
+                    .HasColumnType("text");
+
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("SentAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("StopReason")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("StoppedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("StoppedBy")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<Guid[]>("StoppedPoints")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
 
                 b.Property<string>("StrategyCode")
                     .HasMaxLength(30)
@@ -415,6 +458,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<decimal?>("Target")
                     .HasColumnType("numeric");
 
+                b.Property<int?>("Trials")
+                    .HasColumnType("integer");
+
                 b.Property<string>("UnitAr")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
@@ -425,6 +471,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("AuthorId")
+                    .HasFilter("\"OwnText\" = 'Rejected'");
+
                 b.HasIndex("CatalogObjectiveId");
 
                 b.HasIndex("GoalId");
@@ -432,9 +481,60 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("StrategyId");
 
                 b.HasIndex("IepId", "CatalogObjectiveId")
+                    .IsUnique()
+                    .HasFilter("\"Status\" <> 'Stopped'");
+
+                b.ToTable("iep_objectives", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
+
+                        t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
+
+                        t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null) = (\"OwnText\" is not distinct from 'Rejected')");
+
+                        t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjectiveSource", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DiagnosisCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DiagnosisNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("DiagnosisNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex("ObjectiveId", "DiagnosisId")
                     .IsUnique();
 
-                b.ToTable("iep_objectives", "iep");
+                b.ToTable("iep_objective_sources", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepPoint", b =>
@@ -818,6 +918,21 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjectiveSource", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany("Sources")
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepPoint", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IepGoal", null)
@@ -845,6 +960,11 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("IepId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
+            {
+                b.Navigation("Sources");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>

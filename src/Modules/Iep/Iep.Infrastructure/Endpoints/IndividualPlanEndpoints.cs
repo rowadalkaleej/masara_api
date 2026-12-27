@@ -33,6 +33,13 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
 
         MapSetUp(g);
         MapEdits(g);
+        MapObjectives(g);
+        MapPendingObjectives(g);
+
+        app.MapGet("/api/v1/iep/pending-objectives/mine",
+                async (IQueryHandler<ListMyPendingObjectivesQuery, IReadOnlyList<MyPendingObjective>> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListMyPendingObjectivesQuery(), ct)))
+            .WithTags("Iep: IEPs").RequireAuthorization().WithName("Iep.ListMyPendingObjectives");
     }
 
     private static void MapSetUp(RouteGroupBuilder g)
@@ -63,6 +70,12 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChangeIepSettingsCommand(id, body.Settings, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.ChangeIepSettings");
 
+        g.MapPost("/present-levels", async (Guid id, [FromBody] NewPresentLevelRequest body, HttpContext http,
+                ICommandHandler<AddPresentLevelCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(
+                    http, await h.HandleAsync(new AddPresentLevelCommand(id, body.DomainId, body.Strengths, body.Needs, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.AddPresentLevel");
+
         g.MapPut("/present-levels/{levelId:guid}", async (Guid id, Guid levelId, [FromBody] PresentLevelRequest body, HttpContext http,
                 ICommandHandler<ChangePresentLevelCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(
@@ -80,6 +93,71 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
             .WithName("Iep.ChangeStudentViews");
     }
 
+    private static void MapObjectives(RouteGroupBuilder g)
+    {
+        g.MapGet("/objective-offer", async (Guid id, [FromQuery] Guid[]? points, IQueryHandler<GetIepObjectiveOfferQuery, IepObjectiveOffer> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetIepObjectiveOfferQuery(id, points ?? []), ct)))
+            .WithName("Iep.GetIepObjectiveOffer");
+
+        g.MapPost("/objectives", async (Guid id, [FromBody] NewObjectiveRequest body, HttpContext http,
+                ICommandHandler<AddIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new AddIepObjectiveCommand(id, body.ObjectiveId, body.PointIds, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.AddIepObjective");
+
+        g.MapPut("/objectives/{objectiveId:guid}", async (Guid id, Guid objectiveId, [FromBody] ObjectiveRequest body, HttpContext http,
+                ICommandHandler<ChangeIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ChangeIepObjectiveCommand(id, objectiveId, body.Objective, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.ChangeIepObjective");
+
+        g.MapPut("/objectives/{objectiveId:guid}/responsible", async (Guid id, Guid objectiveId, [FromBody] ResponsibleRequest body, HttpContext http,
+                ICommandHandler<ChangeResponsibleCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ChangeResponsibleCommand(id, objectiveId, body.UserId, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.ChangeResponsible");
+
+        g.MapPut("/objectives/{objectiveId:guid}/baseline", async (Guid id, Guid objectiveId, [FromBody] BaselineRequest body, HttpContext http,
+                ICommandHandler<CorrectBaselineCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(
+                    http, await h.HandleAsync(new CorrectBaselineCommand(id, objectiveId, body.Baseline, body.BaselineOn, body.Reason, IfMatch.Read(http.Request)), ct),
+                    i => i.Version))
+            .WithName("Iep.CorrectBaseline");
+
+        g.MapPost("/objectives/{objectiveId:guid}/stop", async (Guid id, Guid objectiveId, [FromBody] StopRequest body, HttpContext http,
+                ICommandHandler<StopIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new StopIepObjectiveCommand(id, objectiveId, body.Reason, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.StopIepObjective");
+
+        g.MapDelete("/objectives/{objectiveId:guid}", async (Guid id, Guid objectiveId, HttpContext http,
+                ICommandHandler<RemoveIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new RemoveIepObjectiveCommand(id, objectiveId, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.RemoveIepObjective");
+    }
+
+    private static void MapPendingObjectives(RouteGroupBuilder g)
+    {
+        g.MapPost("/pending-objectives", async (Guid id, [FromBody] NewPendingObjectiveRequest body, HttpContext http,
+                ICommandHandler<WritePendingObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(
+                    http,
+                    await h.HandleAsync(new WritePendingObjectiveCommand(id, body.Wording, body.PointIds, body.DomainId, body.SubjectId, IfMatch.Read(http.Request)), ct),
+                    i => i.Version))
+            .WithName("Iep.WritePendingObjective");
+
+        g.MapPut("/objectives/{objectiveId:guid}/wording", async (Guid id, Guid objectiveId, [FromBody] WordingRequest body, HttpContext http,
+                ICommandHandler<RewordPendingObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new RewordPendingObjectiveCommand(id, objectiveId, body.Wording, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.RewordPendingObjective");
+
+        g.MapPost("/objectives/{objectiveId:guid}/approve", async (Guid id, Guid objectiveId, HttpContext http,
+                ICommandHandler<ApprovePendingObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ApprovePendingObjectiveCommand(id, objectiveId, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.ApprovePendingObjective");
+
+        g.MapPost("/objectives/{objectiveId:guid}/reject", async (Guid id, Guid objectiveId, [FromBody] RejectRequest body, HttpContext http,
+                ICommandHandler<RejectPendingObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new RejectPendingObjectiveCommand(id, objectiveId, body.Reason, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.RejectPendingObjective");
+    }
+
     internal sealed record AgeRangeRequest(Guid? AgeRangeId);
 
     internal sealed record TemplateRequest(Guid? TemplateId);
@@ -88,5 +166,23 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
 
     internal sealed record PresentLevelRequest(IepText? Strengths, IepText? Needs);
 
+    internal sealed record NewPresentLevelRequest(Guid? DomainId, IepText? Strengths, IepText? Needs);
+
     internal sealed record TextRequest(string? Text);
+
+    internal sealed record NewObjectiveRequest(Guid? ObjectiveId, IReadOnlyList<Guid>? PointIds);
+
+    internal sealed record ObjectiveRequest(IepObjectiveValues? Objective);
+
+    internal sealed record ResponsibleRequest(Guid? UserId);
+
+    internal sealed record BaselineRequest(decimal? Baseline, DateOnly? BaselineOn, string? Reason);
+
+    internal sealed record StopRequest(string? Reason);
+
+    internal sealed record NewPendingObjectiveRequest(IepObjectiveWording? Wording, IReadOnlyList<Guid>? PointIds, Guid? DomainId, Guid? SubjectId);
+
+    internal sealed record WordingRequest(IepObjectiveWording? Wording);
+
+    internal sealed record RejectRequest(string? Reason);
 }

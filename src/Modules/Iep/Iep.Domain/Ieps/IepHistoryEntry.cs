@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Iep.Domain.Ieps;
@@ -18,11 +19,31 @@ internal enum IepHistoryKind
     PresentLevelChanged,
     FamilyPrioritiesChanged,
     StudentViewsChanged,
+    PresentLevelAdded,
+    ObjectiveAdded,
+    ObjectiveChanged,
+    ResponsibleChanged,
+
+    /// <summary>With the reason, like the one after it.</summary>
+    BaselineCorrected,
+    ObjectiveStopped,
+    PendingObjectiveWritten,
+
+    /// <summary>Its wording was changed, or it was sent again after a rejection.</summary>
+    PendingObjectiveChanged,
+    PendingObjectiveApproved,
+
+    /// <summary>With the reason.</summary>
+    PendingObjectiveRejected,
+
+    /// <summary>Taken off a Draft, or a Pending objective that was withdrawn.</summary>
+    ObjectiveRemoved,
 }
 
 /// <summary>One value that changed; null for none.</summary>
 /// <param name="Field">A name that the screens translate.</param>
-/// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level.</param>
+/// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level, or the performance of an
+/// objective.</param>
 internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
 
 /// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a
@@ -32,6 +53,11 @@ internal sealed record IepValue(string? Value, string? Ar, string? En)
     public static IepValue Of(PickedEntry entry) => new(null, entry.NameAr, entry.NameEn);
 
     public static IepValue? Of(string? value) => value is null ? null : new IepValue(value, null, null);
+
+    /// <summary>Without the zeros that a number has after its last decimal.</summary>
+    public static IepValue? Of(decimal? value) => Of(value?.ToString("0.############", CultureInfo.InvariantCulture));
+
+    public static IepValue? Of(DateOnly? value) => Of(value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
     public static IepValue? Of(BilingualText text) => text is { Ar: null, En: null } ? null : new IepValue(null, text.Ar, text.En);
 }

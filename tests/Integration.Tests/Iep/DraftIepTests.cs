@@ -297,15 +297,4 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
         await EditEntryAsync(w, $"{Catalog}/iep-templates/{Id(standard)}",
             a => a["masteryRule"] = new System.Text.Json.Nodes.JsonObject { ["sessions"] = sessions, ["consecutive"] = consecutive });
     }
-
-    private static async Task<Guid> SubjectAsync(SectionWorld w, string code) => Id(await SendAsync(
-        w.Ahmed, HttpMethod.Post, "/api/v1/education/subjects", new { code, nameAr = $"مادة {code}", nameEn = $"Subject {code}" }, HttpStatusCode.Created));
-
-    /// <summary>A rating of Speech that every student is offered.</summary>
-    private static async Task<Guid> StandardItemAsync(SectionWorld w, string code, Guid skillArea)
-    {
-        Guid item = await EntryAsync(w, "skill-items", code, skillArea, new { type = "Rating", discipline = w.Entries.Speech });
-        await SendAsync(w.Layla, HttpMethod.Put, $"{Catalog}/standard-set/{item}", null, HttpStatusCode.NoContent);
-        return item;
-    }
 }
