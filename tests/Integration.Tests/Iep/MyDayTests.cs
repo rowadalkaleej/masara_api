@@ -58,7 +58,9 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
         Assert.Equal((5, Wednesday, Thursday), (NumberIn(started), Text(started, "plannedDate"), Text(started, "heldDate")));
         today = await GetAsync(mohamed, MyToday);
         Assert.Equal((5, 5), (Number(today, "left"), NumberIn(today.GetProperty("running").GetProperty("session"))));
-        Assert.Equal(started.GetProperty("runningSince").GetRawText(), today.GetProperty("running").GetProperty("runningSince").GetRawText());
+        // The database keeps a moment to the microsecond.
+        Assert.Equal(started.GetProperty("runningSince").GetDateTimeOffset(), today.GetProperty("running").GetProperty("runningSince").GetDateTimeOffset(),
+            TimeSpan.FromMicroseconds(1));
     }
 
     [Fact]
