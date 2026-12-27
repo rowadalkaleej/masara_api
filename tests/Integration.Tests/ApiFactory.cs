@@ -154,6 +154,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Seed:EducationStarter", "false");
         // Every test signs in from the same address; the rate-limit test sets its own low limit.
         builder.UseSetting("RateLimiting:AuthLogin:PermitLimit", "100000");
+        // Only warnings and errors go to the console. `dotnet test` keeps all that is printed for its file with the results, and above
+        // about 1 GB, which every SQL command soon makes, it writes no file and says nothing of it.
+        builder.UseSetting("Serilog:WriteTo:0:Args:restrictedToMinimumLevel", "Warning");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
@@ -165,6 +168,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
                 options => options.TokenValidationParameters.LifetimeValidator = (from, until, _, _) =>
                     IsWithin(from, until, DateTime.UtcNow) || IsWithin(from, until, Clock.GetUtcNow().UtcDateTime));
             services.AddSingleton<BuildingBlocks.Email.IEmailSender>(Emails);
+            // This one would print everything again, whatever its level: Serilog hands it all to the providers.
+            services.Remove(services.Single(s => s.ImplementationType == typeof(Microsoft.Extensions.Logging.Console.ConsoleLoggerProvider)));
             services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Console);
             services.AddSingleton<global::Configuration.Contracts.Settings.ISettingDefinitionProvider, TestSettings>();
         });
