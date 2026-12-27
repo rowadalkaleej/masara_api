@@ -160,6 +160,12 @@ internal sealed class SessionResultConfiguration : IEntityTypeConfiguration<Sess
         b.Property(r => r.MeasurementType).HasConversion<string>().HasMaxLength(20);
         b.Property(r => r.HelpGiven).HasConversion<string>().HasMaxLength(20);
         b.HasOne<IepObjective>().WithMany().HasForeignKey(r => r.ObjectiveId).OnDelete(DeleteBehavior.Restrict);
+
+        // Named here, because EF takes the filtered index below for one of the foreign key and leaves this one out.
+        b.HasIndex(r => r.ObjectiveId);
+
+        // One follow-up check for each mastery, in whatever session. The lock of the student's IEPs sees to it first.
+        b.HasIndex(r => new { r.ObjectiveId, r.CheckOfMastery }, "ux_iep_session_results_one_check").IsUnique().HasFilter("\"CheckOfMastery\" IS NOT NULL");
     }
 }
 

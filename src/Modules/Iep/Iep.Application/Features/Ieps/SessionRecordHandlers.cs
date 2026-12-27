@@ -13,7 +13,7 @@ using SharedKernel;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>One session with its record, as the API shows it.</summary>
-internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, SessionReads sessions)
+internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, SessionReads sessions, FollowUpCheckReads followUps)
 {
     /// <summary>The empty id when there is no such session.</summary>
     public Task<Guid> IepOfAsync(Guid sessionId, CancellationToken ct) =>
@@ -35,10 +35,11 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
         IepSession item = (await sessions.ItemsAsync([session], await sessions.ViewsAsync(iep, [on.Service], rights, ct), ct))[0];
         bool isHidden = SessionReads.IsHidden(session, rights);
         bool takesResults = item.CanRecord || item.CanChange || item.CanPropose;
+        ChecksOnRecord checks = await followUps.OfAsync(iep.Id, rights.Student!, ct);
         IepObjective[] onBoard = isHidden ? [] :
         [
             .. IepReads.InOrder(iep.Objectives.Where(o => session.ResultOf(o.Id) is not null
-                || (item.CanStart || takesResults) && !o.IsPending && rights.RefusalOfResult(session, o) is not ResultRefusal.NotYours)),
+                || (item.CanStart || takesResults) && !o.IsPending && RefusalOf(o) is not ResultRefusal.NotYours)),
         ];
         List<SessionChange> changes = await db.SessionChanges.AsNoTracking().Where(c => c.SessionId == session.Id)
             .OrderByDescending(c => c.MadeAt).ThenByDescending(c => c.Id).ToListAsync(ct);
@@ -57,7 +58,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
             isHidden ? null : PersonOf(session.RecordedBy),
             PersonOf(session.SignedBy), session.SignedAt, PersonOf(session.CompletedBy), session.CompletedAt,
             isHidden || session.RecordedBy is null ? null : MissingOf(session),
-            [.. onBoard.Select(o => ObjectiveOf(o, session.ResultOf(o.Id), rights.RefusalOfResult(session, o), takesResults, PersonOf(o.ResponsibleId)))],
+            [.. onBoard.Select(o => ObjectiveOf(o, session.ResultOf(o.Id), RefusalOf(o), takesResults, PersonOf(o.ResponsibleId)))],
             [
                 .. changes.Select(c => new IepSessionChange(
                     c.Id, c.Status.ToString(), people[c.MadeBy], c.MadeAt, c.Reason, RecordOf(c.ReadBefore()), RecordOf(c.ReadAfter()), PersonOf(c.DecidedBy),
@@ -70,6 +71,8 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
             CanComplete: item.CanRecord && session.CompleteRefusal is null,
             item.CanMarkNotHeld, item.CanSetBack, item.CanSetSubstitute, item.CanChange, item.CanPropose, item.CanDecide, item.CanSetGuardianView,
             item.Version);
+
+        ResultRefusal? RefusalOf(IepObjective o) => rights.RefusalOfResult(session, o, session.ResultOf(o.Id)?.CheckOfMastery, checks, session.HeldDate);
 
         IepPerson? PersonOf(Guid? id) => id is { } known ? people[known] : null;
 
@@ -98,7 +101,8 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
     private static IepSessionObjective ObjectiveOf(IepObjective o, SessionResult? result, ResultRefusal? refusal, bool takesResults, IepPerson? responsible) => new(
         o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn), new IepText(o.CriterionAr, o.CriterionEn),
         o.MeasurementType.ToString(), IepReads.TextOf(o.UnitAr, o.UnitEn), o.Target, o.Direction, o.Trials, o.Status.ToString(), responsible,
-        result is null ? null : ResultOf(result.Value), takesResults && refusal is null, refusal?.ToString());
+        result is null ? null : ResultOf(result.Value), takesResults && refusal is null, refusal?.ToString(),
+        result is null ? o.Status == IepObjectiveStatus.Mastered && refusal is null : result.CheckOfMastery is not null);
 
     private static IepSessionResult ResultOf(ResultValue v) =>
         new(v.Score, v.Quantity, v.Correct, v.Attempts, v.ToPercentage(), v.Help?.ToString(), v.Note);

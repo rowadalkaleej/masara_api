@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using BuildingBlocks.Events;
 using BuildingBlocks.Persistence;
 using Diagnosis.Contracts;
@@ -26,6 +27,7 @@ internal sealed class IepWorkWrites(
         NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
         NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
         NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder, NotificationTemplateKeys.IepRuleMet,
+        NotificationTemplateKeys.IepRuleNoLongerMet, NotificationTemplateKeys.IepCheckNotReached,
     ];
 
     /// <summary>Taken by whoever tells and whoever marks, before they read what waits. Without it, work that is done while the message goes
@@ -40,6 +42,8 @@ internal sealed class IepWorkWrites(
         await MarkReassignedAsync(studentId, iepId, ct);
         await MarkSuggestionsAsync(iepId, ct);
         await MarkRuleMetAsync(iepId, null, ct);
+        await MarkRuleNoLongerMetAsync(iepId, null, ct);
+        await MarkCheckNotReachedAsync(iepId, null, ct);
         await MarkDraftAsync(iepId, ct);
         await MarkNoticeAsync(iepId, toldAnew: false, ct);
         StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
@@ -178,11 +182,25 @@ internal sealed class IepWorkWrites(
 
     /// <summary>That the mastery rule of an objective is met waits while it is Rule met and the IEP is Active.</summary>
     /// <param name="again">One that became Rule met once more: what was told before is handled, because it is told anew.</param>
-    public async Task MarkRuleMetAsync(Guid iepId, Guid? again, CancellationToken ct)
+    public Task MarkRuleMetAsync(Guid iepId, Guid? again, CancellationToken ct) =>
+        MarkObjectivesAsync(NotificationTemplateKeys.IepRuleMet, iepId, o => o.Status == IepObjectiveStatus.RuleMet, again, ct);
+
+    /// <summary>That the rule of a Mastered objective is no longer met waits until it is met again, or the objective is reopened.</summary>
+    /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
+    public Task MarkRuleNoLongerMetAsync(Guid iepId, Guid? again, CancellationToken ct) =>
+        MarkObjectivesAsync(NotificationTemplateKeys.IepRuleNoLongerMet, iepId, o => o.RuleSinceMastery == MasteryRuleState.NoLongerMet, again, ct);
+
+    /// <summary>That a follow-up check does not reach the target waits until it does, or the objective is reopened.</summary>
+    /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
+    public Task MarkCheckNotReachedAsync(Guid iepId, Guid? again, CancellationToken ct) =>
+        MarkObjectivesAsync(NotificationTemplateKeys.IepCheckNotReached, iepId, o => o.IsCheckNotReached, again, ct);
+
+    /// <summary>What was told with this key is handled, but for the objectives of an Active IEP that still wait.</summary>
+    private async Task MarkObjectivesAsync(string key, Guid iepId, Expression<Func<IepObjective, bool>> waits, Guid? again, CancellationToken ct)
     {
         Guid[] waiting = await db.Ieps.Where(i => i.Id == iepId && i.Status == IepStatus.Active)
-            .SelectMany(i => i.Objectives).Where(o => o.Status == IepObjectiveStatus.RuleMet && o.Id != again).Select(o => o.Id).ToArrayAsync(ct);
-        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepRuleMet, IepMessageWrites.LinkTo(iepId), waiting, ct);
+            .SelectMany(i => i.Objectives).Where(waits).Where(o => o.Id != again).Select(o => o.Id).ToArrayAsync(ct);
+        await marks.MarkHandledExceptAsync(key, IepMessageWrites.LinkTo(iepId), waiting, ct);
     }
 
     /// <summary>It waits while someone who is not on the care team is responsible for an objective that is worked on.</summary>

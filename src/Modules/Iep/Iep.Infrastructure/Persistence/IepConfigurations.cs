@@ -208,6 +208,14 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
 
             // A Pending objective has no status.
             t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
+
+            // What belongs to a mastery is there while it is Mastered, and only then.
+            t.HasCheckConstraint(
+                "ck_iep_objectives_mastered",
+                "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) "
+                + "and (\"MasteredAt\" is null) = (\"RuleSinceMastery\" is null) "
+                + "and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckNotReached\"))");
+            t.HasCheckConstraint("ck_iep_objectives_reopened", "(\"ReopenedAt\" is null) = (\"ReopenedOn\" is null)");
         });
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
@@ -215,9 +223,11 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         b.Ignore(o => o.Performance);
         b.Ignore(o => o.IsReadOnly);
         b.Ignore(o => o.IsPending);
+        b.Ignore(o => o.CurrentMastery);
         b.Property(o => o.OwnText).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.RejectCode).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(o => o.RuleSinceMastery).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.MeasurementType).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.UnitAr).HasMaxLength(50);
         b.Property(o => o.UnitEn).HasMaxLength(50);

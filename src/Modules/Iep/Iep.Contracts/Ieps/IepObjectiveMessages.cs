@@ -80,6 +80,12 @@ public sealed record CorrectBaselineCommand(
 /// <summary>Final. The points can get another objective after it.</summary>
 public sealed record StopIepObjectiveCommand(Guid Id, Guid ObjectiveId, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
 
+/// <param name="Reason">Needed unless the objective is <c>RuleMet</c>. One that is sent then is kept too.</param>
+public sealed record MasterIepObjectiveCommand(Guid Id, Guid ObjectiveId, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>A Mastered objective is in progress again. Only the sessions from then on count toward its mastery rule.</summary>
+public sealed record ReopenIepObjectiveCommand(Guid Id, Guid ObjectiveId, uint? ExpectedVersion) : ICommand<IepItem>;
+
 /// <summary>What the student does, in which condition, and how well. Each is in Arabic, in English or in both.</summary>
 public sealed record IepObjectiveWording(IepText? Performance, IepText? Condition, IepText? Criterion);
 

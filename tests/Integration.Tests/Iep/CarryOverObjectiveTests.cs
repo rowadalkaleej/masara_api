@@ -37,9 +37,14 @@ public sealed class CarryOverObjectiveTests(ApiFactory factory) : IepSectionTest
         Assert.Equal("لم يعد مناسبا.", Text(says.GetProperty("stop"), "reason"));
 
         // It is read as things are now: what is mastered or approved since the Draft was made counts.
-        await MasterAsync(looks);
+        await MasterAsync(w, iep, looks);
         await ReadAsync(TryApproveObjectiveAsync(w.Huda, iep, Own(iep)));
         Assert.Equal([("Tells a story", "NotStarted", true), ("Entry SAYS", "Stopped", false)], TickedIn(await OfferedAsync(w.Huda, next)));
+
+        // Once it is reopened it can go on again.
+        await ReadAsync(TryReopenObjectiveAsync(w.Huda, iep, looks));
+        Assert.Contains(("Entry LOOKS", "InProgress", true), TickedIn(await OfferedAsync(w.Huda, next)));
+        await MasterAsync(w, iep, looks);
 
         // An objective that was stopped and is on the IEP again is offered once.
         iep = await ReadAsync(TryAddObjectiveAsync(w.Huda, iep, Id(says, "catalogObjectiveId", iep), ["Entry WORDS"]));
@@ -113,7 +118,7 @@ public sealed class CarryOverObjectiveTests(ApiFactory factory) : IepSectionTest
         JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
         JsonElement next = await PrepareNextAsync(w.Huda, iep);
-        await MasterAsync(ObjectiveNamed(iep, "SAYS"));
+        await MasterAsync(w, iep, ObjectiveNamed(iep, "SAYS"));
         Guid looks = Id(ObjectiveNamed(iep, "LOOKS"));
 
         await AssertInvalidAsync(TryPostAsync(w.Huda, next, "carry-over", new { }), "objectiveIds");
@@ -203,7 +208,6 @@ public sealed class CarryOverObjectiveTests(ApiFactory factory) : IepSectionTest
     private static Guid Id(JsonElement offered, string property, JsonElement iep) =>
         ObjectivesOf(iep).Single(o => Id(o) == Id(offered)).GetProperty(property).GetGuid();
 
-    /// <summary>No route confirms that an objective is mastered yet.</summary>
-    private Task MasterAsync(JsonElement objective) =>
-        Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(objective)));
+    private static Task MasterAsync(SectionWorld w, JsonElement iep, JsonElement objective) =>
+        ReadAsync(TryMasterAsync(w.Huda, iep, objective, "يتقن المهارة في البيت."));
 }
