@@ -23,8 +23,9 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
         "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", ViewOfAReview,
     ];
 
-    /// <summary>What a Supervisor changes on an ended IEP too: what the guardians see of it. <see cref="GuardianIepTests"/> has them.</summary>
-    private static readonly HashSet<string> AllowedAfterTheEnd = ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep"];
+    /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> has, and
+    /// reopening it, which <see cref="IepReopenTests"/> has.</summary>
+    private static readonly HashSet<string> AllowedAfterTheEnd = ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep"];
 
     /// <summary>The one thing that only the care team does: a Supervisor who is not on it is refused, whatever the status.</summary>
     private const string ViewOfAReview = "Iep.WriteReviewView";
@@ -193,6 +194,9 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.ChangeIepEndDate"] = new { endDate = InDays(300) },
             ["Iep.CompleteIep"] = null,
             ["Iep.CancelIep"] = reason,
+            ["Iep.PrepareNextIep"] = null,
+            ["Iep.CarryObjectivesOver"] = new { objectiveIds = new[] { other } },
+            ["Iep.DeleteDraftIep"] = reason,
         };
         var requests = bodies.ToDictionary(
             b => b.Key, b => (Func<HttpContent?>)(() => b.Value is null ? null : JsonContent.Create(b.Value)));

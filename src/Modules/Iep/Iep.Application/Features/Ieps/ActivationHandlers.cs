@@ -24,8 +24,17 @@ internal sealed record DraftStanding(
 
 /// <summary>What an activation is decided on. The page before it and the activation itself read the same.</summary>
 internal sealed class ActivationReads(
-    IepDbContext db, CareTeamReads careTeams, IepReads ieps, CalendarReads calendar, BranchDateReads dates)
+    IepDbContext db, CareTeamReads careTeams, IepReads ieps, IepEndReads ends, CalendarReads calendar, BranchDateReads dates)
 {
+    /// <summary>What the activation does to the Active IEP of the student. It ends as one that ends by itself: nobody decides any more on what
+    /// waits.</summary>
+    public async Task<IepToEnd> ToEndAsync(Guid activeIepId, StudentSummary student, CancellationToken ct)
+    {
+        IndividualPlan active = await db.Ieps.AsNoTracking().Include(i => i.Objectives).WithParts().SingleAsync(i => i.Id == activeIepId, ct);
+        return new IepToEnd(
+            active.Id, active.StartDate!.Value, active.EndDate!.Value, await ends.WaitingAsync(active, ct), await ends.UnfinishedAsync(active, student, ct));
+    }
+
     /// <param name="iep">With its objectives and its parts.</param>
     public async Task<DraftStanding> StandingAsync(IndividualPlan iep, StudentSummary student, DateTimeOffset now, CancellationToken ct)
     {
@@ -102,7 +111,8 @@ internal sealed class GetIepActivationHandler(IepDbContext db, IepAccess access,
         DraftStanding standing = await activation.StandingAsync(iep, rights.Student!, clock.GetUtcNow(), ct);
         return new IepActivation(
             standing.Today, standing.ProposedEnd, [.. standing.TermsLeft.Select(t => new IepTermEnd(t.Id, t.NameAr, t.NameEn, t.EndDate))], standing.Missing,
-            await activation.WarningsAsync(iep, rights.Student!, standing.Today, ct), standing.ActiveIepId, iep.GuardianSees);
+            await activation.WarningsAsync(iep, rights.Student!, standing.Today, ct), standing.ActiveIepId, iep.GuardianSees,
+            standing.ActiveIepId is { } active ? await activation.ToEndAsync(active, rights.Student!, ct) : null);
     }
 }
 
@@ -112,8 +122,9 @@ internal sealed class ActivateIepValidator : AbstractValidator<ActivateIepComman
 }
 
 /// <summary>One step, without a chain of approvals. The student's lock is taken before anything is read that this decides on, so of two at
-/// once the second finds what the first did.</summary>
-internal sealed class ActivateIepHandler(IepEditWrites edits, ActivationReads activation, TimeProvider clock) : ICommandHandler<ActivateIepCommand, IepItem>
+/// once the second finds what the first did. The Active IEP that the command names is Completed at the same moment.</summary>
+internal sealed class ActivateIepHandler(IepDbContext db, IepEditWrites edits, ActivationReads activation, IepEndWrites ends, TimeProvider clock)
+    : ICommandHandler<ActivateIepCommand, IepItem>
 {
     private static readonly ValidationError EndDateNeeded =
         new([new FieldError("endDate", ValidationErrorCodes.Required, "The length of the IEP gives no end date now, so name one.")]);
@@ -135,9 +146,9 @@ internal sealed class ActivateIepHandler(IepEditWrites edits, ActivationReads ac
         IndividualPlan iep = found.Value!.Iep;
         DateTimeOffset now = clock.GetUtcNow();
         DraftStanding standing = await activation.StandingAsync(iep, found.Value.Rights.Student!, now, ct);
-        if (standing.ActiveIepId is { } active)
+        if (standing.ActiveIepId is { } another && another != command.EndsIepId)
         {
-            return IepErrors.AnotherIsActive(active);
+            return IepErrors.AnotherIsActive(another);
         }
 
         if (standing.Missing.Count > 0)
@@ -153,6 +164,14 @@ internal sealed class ActivateIepHandler(IepEditWrites edits, ActivationReads ac
         if (end < standing.Today)
         {
             return ServiceDates.EndsBeforeItStarts;
+        }
+
+        // Saved before the next one becomes Active: the database never holds two.
+        if (standing.ActiveIepId is { } current)
+        {
+            await ends.EndAsync(
+                await db.Ieps.Include(i => i.Objectives).SingleAsync(i => i.Id == current, ct), found.Value.Rights.Student!, IepEndKind.NextActivated, null,
+                edits.UserId, now, ct);
         }
 
         IReadOnlyList<IepChange> changes = iep.Activate(standing.Today, end, guardianView.Value!, edits.UserId, now);

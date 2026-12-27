@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227041345_GuardianIepAndPrinting";
+    public override string LastMigrationId => "20261227043125_NextIep";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -584,6 +584,35 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("iep_consultations", "iep");
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepDeletion", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("DeletedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("DeletedBy")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<Guid[]>("PrintedBy")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("IepId");
+
+                b.HasIndex("StudentId");
+
+                b.ToTable("iep_deletions", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepFamilyPractice", b =>
             {
                 b.Property<Guid>("Id")
@@ -715,6 +744,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateOnly?>("BaselineOn")
                     .HasColumnType("date");
+
+                b.Property<Guid?>("CarriedOverFromId")
+                    .HasColumnType("uuid");
 
                 b.Property<Guid?>("CatalogObjectiveId")
                     .HasColumnType("uuid");
@@ -854,6 +886,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AuthorId")
                     .HasFilter("\"OwnText\" = 'Rejected'");
 
+                b.HasIndex("CarriedOverFromId");
+
                 b.HasIndex("CatalogObjectiveId");
 
                 b.HasIndex("GoalId");
@@ -863,6 +897,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("IepId", "CatalogObjectiveId")
                     .IsUnique()
                     .HasFilter("\"Status\" <> 'Stopped'");
+
+                b.HasIndex(new[] { "IepId", "CarriedOverFromId" }, "ux_iep_objectives_carried_over_once")
+                    .IsUnique()
+                    .HasFilter("\"CarriedOverFromId\" IS NOT NULL");
 
                 b.ToTable("iep_objectives", "iep", t =>
                     {
@@ -1416,6 +1454,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("NoticeDays")
                     .HasColumnType("integer");
 
+                b.Property<DateTimeOffset?>("ObjectivesChosenAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("PlacementKind")
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
@@ -1425,6 +1466,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("PlacementSharedActivities")
                     .HasColumnType("text");
+
+                b.Property<Guid?>("PreparedFromId")
+                    .HasColumnType("uuid");
 
                 b.Property<int?>("SessionsWithoutImprovement")
                     .HasColumnType("integer");
@@ -1494,6 +1538,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("EndDate")
                     .HasFilter("\"Status\" = 'Active'");
+
+                b.HasIndex("PreparedFromId");
 
                 b.HasIndex("TemplateId");
 
@@ -2078,6 +2124,11 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
             {
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("CarriedOverFromId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
                 b.HasOne("Iep.Domain.Ieps.IepGoal", null)
                     .WithMany()
                     .HasForeignKey("GoalId")
@@ -2211,6 +2262,14 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("IepId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("PreparedFromId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.MedicalSupport", b =>

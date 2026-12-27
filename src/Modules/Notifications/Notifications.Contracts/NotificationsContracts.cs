@@ -102,7 +102,8 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch, in the app only: a medical diagnosis came after the approval.</summary>
     public const string MedicalDiagnosisAdded = "diagnosis.medical_diagnosis_added";
 
-    /// <summary>To the Supervisors of the student's branch, in the app only: an approved diagnosis gave the student a Draft IEP.</summary>
+    /// <summary>To the Supervisors of the student's branch, in the app only: the student has a new Draft IEP, from an approved diagnosis or prepared
+    /// from the Active one.</summary>
     public const string IepDraftCreated = "iep.draft_created";
 
     /// <summary>To the care team, in the app only: a Supervisor changed something on the IEP.</summary>
@@ -238,6 +239,10 @@ public interface INotificationMarks
     /// <summary>The same for everyone who was told with this key and link, whoever they were: of all those about a subject, only the ones
     /// about one of <paramref name="stillWaiting"/> stay. One without a subject stays as it is.</summary>
     Task MarkHandledExceptAsync(string templateKey, string link, IReadOnlyCollection<Guid> stillWaiting, CancellationToken ct = default);
+
+    /// <summary>What the link leads to was deleted: nothing about it waits for anybody any more, and these lead nowhere. They stay in the list with
+    /// what they said.</summary>
+    Task MarkGoneAsync(string link, CancellationToken ct = default);
 
     /// <summary>The user has seen these where the link leads.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,

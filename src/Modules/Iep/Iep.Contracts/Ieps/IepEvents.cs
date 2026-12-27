@@ -2,12 +2,13 @@ using BuildingBlocks.Events;
 
 namespace Iep.Contracts.Ieps;
 
-/// <summary>The system made a Draft IEP from an approved diagnosis. <see cref="ApprovedBy"/> approved the diagnosis, or had
-/// the Draft made anew after one was cancelled.</summary>
+/// <summary>There is a new Draft IEP. <see cref="ApprovedBy"/> approved the diagnosis that gave it, had it made anew, or prepared it from the
+/// Active one.</summary>
 public sealed record IepDraftCreated(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ApprovedBy) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> changed something on the IEP. Raised once for each line that an edit adds to its history, which says
-/// what changed. When the IEP ends it is raised once, whatever was rejected with it.</summary>
+/// what changed. When the IEP ends it is raised once, whatever was rejected with it, and not at all when it ends because the next one is activated:
+/// that one raises it.</summary>
 /// <param name="By">Null when it ended by itself.</param>
 public sealed record IepEdited(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid? By) : IIntegrationEvent;
 
@@ -49,10 +50,21 @@ public sealed record IepEndDateChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly PreviousEndDate, DateOnly EndDate, Guid By) : IIntegrationEvent;
 
 /// <summary>An IEP ended, and is read only from now on.</summary>
-/// <param name="How"><c>ByItself</c> or <c>ByHand</c>: it is Completed. <c>Cancelled</c>: it is Cancelled, and may have been a Draft.
-/// Another way of being completed is another value.</param>
+/// <param name="How"><c>ByItself</c>, <c>ByHand</c> or <c>NextActivated</c>: it is Completed, the last because <paramref name="By"/> activated the
+/// next one at the same moment. <c>Cancelled</c>: it is Cancelled, and may have been a Draft. Another way of being completed is another value.</param>
 /// <param name="StartDate">Null for a Draft, which never was in force.</param>
 /// <param name="EndedOn">The day in the branch of the student, which can be before or after the end date of the IEP.</param>
 /// <param name="By">Null when it ended by itself.</param>
 public sealed record IepEnded(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, string How, DateOnly? StartDate, DateOnly EndedOn, Guid? By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> made an IEP that had ended Active again. It is in force until <see cref="EndDate"/>, its new last day. What its end
+/// did to the sessions is undone by whoever keeps them.</summary>
+/// <param name="EndedHow">As on <see cref="IepEnded"/>, like <paramref name="EndedOn"/>.</param>
+/// <param name="SessionServiceIds">Its session services that run, as on <see cref="IepActivated"/>.</param>
+public sealed record IepReopened(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, string EndedHow, DateOnly EndedOn, DateOnly StartDate, DateOnly EndDate,
+    IReadOnlyList<Guid> SessionServiceIds, Guid By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> deleted a Draft IEP. Nothing of it can be read any more.</summary>
+public sealed record IepDraftDeleted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;

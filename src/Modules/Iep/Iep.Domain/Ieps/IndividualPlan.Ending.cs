@@ -13,6 +13,9 @@ internal enum IepEndKind
 
     /// <summary>A Supervisor cancelled it, with a reason.</summary>
     Cancelled,
+
+    /// <summary>Completed because a Supervisor activated the next one.</summary>
+    NextActivated,
 }
 
 /// <summary>Why the system, and no person, rejected something. Stored and sent by name, for the screens to put into words. The audit
@@ -83,5 +86,24 @@ internal sealed partial class IndividualPlan
         IepChange why = reason is null ? new("how", null, IepValue.Of(how.ToString())) : new("reason", null, IepValue.Of(reason));
         (Status, EndedHow, EndedAt, EndedBy, CancelReason) = (next, how, now, by, reason);
         return Changed([status, why], now);
+    }
+
+    /// <summary>Undoes the end of an IEP that was Active before. What the end rejected stays rejected. The guardians see the parts that were
+    /// confirmed, also of one that was Cancelled.</summary>
+    /// <param name="endedOn">The day it ended, in the branch of the student.</param>
+    public IReadOnlyList<IepChange> Reopen(DateOnly nextEnd, string reason, DateOnly endedOn, DateTimeOffset now)
+    {
+        IepChange[] changes =
+        [
+            new("status", IepValue.Of(Status.ToString()), IepValue.Of(nameof(IepStatus.Active))),
+            new("endDate", IepValue.Of(EndDate), IepValue.Of(nextEnd)),
+            new("endedOn", IepValue.Of(endedOn), null),
+            new("how", IepValue.Of(EndedHow.ToString()), null),
+            new("cancelReason", IepValue.Of(CancelReason), null),
+            new("reason", null, IepValue.Of(reason)),
+        ];
+        (Status, EndDate, IsCancelledShown) = (IepStatus.Active, nextEnd, false);
+        (EndedHow, EndedAt, EndedBy, CancelReason) = (null, null, null, null);
+        return Changed([.. changes.Where(c => c.Before != c.After)], now);
     }
 }

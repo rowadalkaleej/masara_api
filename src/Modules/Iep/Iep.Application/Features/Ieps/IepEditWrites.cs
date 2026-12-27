@@ -63,7 +63,8 @@ internal sealed class IepEditWrites(
     public async Task<Result<IepToChange>> FindAlsoEndedAsync(Guid id, uint? expectedVersion, CancellationToken ct)
     {
         StudentIepRights rights = await access.ToIepAsync(id, ct);
-        return RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal ? refusal : InVersion(await LoadAsync(id, rights, ct), expectedVersion);
+        return RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal ? refusal
+            : await LoadAsync(id, rights, ct) is { } found ? InVersion(found, expectedVersion) : IepErrors.IepNotFound;
     }
 
     /// <summary>The same for who may add an objective.</summary>
@@ -92,7 +93,11 @@ internal sealed class IepEditWrites(
             return refusal;
         }
 
-        IepToChange found = await LoadAsync(id, rights, ct);
+        if (await LoadAsync(id, rights, ct) is not { } found)
+        {
+            return IepErrors.IepNotFound;
+        }
+
         if (found.Iep.Objectives.SingleOrDefault(o => o.Id == objectiveId) is not { } objective)
         {
             return IepErrors.ObjectiveNotFound;
@@ -163,14 +168,15 @@ internal sealed class IepEditWrites(
         Guid id, uint? expectedVersion, Func<StudentIepRights, bool> may, Error? refusal, CancellationToken ct, Error? unlessDraft = null)
     {
         StudentIepRights rights = await access.ToIepAsync(id, ct);
-        return RefusalOf(rights, may(rights), refusal) is { } refused ? refused : Open(await LoadAsync(id, rights, ct), expectedVersion, unlessDraft);
+        return RefusalOf(rights, may(rights), refusal) is { } refused ? refused
+            : await LoadAsync(id, rights, ct) is { } found ? Open(found, expectedVersion, unlessDraft) : IepErrors.IepNotFound;
     }
 
-    private async Task<IepToChange> LoadAsync(Guid id, StudentIepRights rights, CancellationToken ct)
+    /// <returns>Null when it was deleted while the caller waited for the lock.</returns>
+    private async Task<IepToChange?> LoadAsync(Guid id, StudentIepRights rights, CancellationToken ct)
     {
         await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);
-        return new IepToChange(
-            await db.Ieps.Include(i => i.Objectives).WithParts().SingleAsync(i => i.Id == id, ct), rights);
+        return await db.Ieps.Include(i => i.Objectives).WithParts().SingleOrDefaultAsync(i => i.Id == id, ct) is { } iep ? new IepToChange(iep, rights) : null;
     }
 
     /// <summary>An IEP that ended gives the same refusal to every change.</summary>

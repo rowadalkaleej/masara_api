@@ -244,7 +244,8 @@ internal sealed class ListMyPendingObjectivesHandler(IepDbContext db, IepAccess 
                 o.IepId,
                 o.PerformanceAr,
                 o.PerformanceEn,
-                Reason = o.RejectReason!,
+                o.RejectReason,
+                o.RejectCode,
                 Since = o.DecidedAt!.Value,
                 i.StudentId,
             }).ToListAsync(ct);
@@ -252,7 +253,8 @@ internal sealed class ListMyPendingObjectivesHandler(IepDbContext db, IepAccess 
         return Result.Success<IReadOnlyList<MyPendingObjective>>(
         [
             .. rejected.Where(r => students.ContainsKey(r.StudentId)).OrderBy(r => r.Since).ThenBy(r => r.Id).Select(r => new MyPendingObjective(
-                r.Id, r.IepId, new IepText(r.PerformanceAr, r.PerformanceEn), IepReads.StudentOf(students[r.StudentId]), nameof(OwnTextState.Rejected), r.Reason, r.Since)),
+                r.Id, r.IepId, new IepText(r.PerformanceAr, r.PerformanceEn), IepReads.StudentOf(students[r.StudentId]), nameof(OwnTextState.Rejected),
+                r.RejectReason, r.Since, r.RejectCode?.ToString())),
         ]);
     }
 }

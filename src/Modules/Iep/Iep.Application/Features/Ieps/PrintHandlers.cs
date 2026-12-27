@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -114,6 +115,14 @@ internal sealed class PrintIepHandler(
         }
 
         (Guid me, DateTimeOffset now, StudentSummary student) = (user.UserId ?? Guid.Empty, clock.GetUtcNow(), rights.Student!);
+
+        // Somebody can be deleting it.
+        await db.Database.LockAsync(IepLocks.Student, student.Id, ct);
+        if (!await db.Ieps.AnyAsync(i => i.Id == command.Id, ct))
+        {
+            return IepErrors.IepNotFound;
+        }
+
         db.Printings.Add(IepPrinting.Of(command.Id, me, now));
         await db.SaveChangesAsync(ct);
 

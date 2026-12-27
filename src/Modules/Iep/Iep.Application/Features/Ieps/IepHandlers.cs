@@ -9,7 +9,8 @@ using SharedKernel;
 
 namespace Iep.Application.Features.Ieps;
 
-internal sealed class ListStudentIepsHandler(IepDbContext db, IepAccess access, NextStepReads next) : IQueryHandler<ListStudentIepsQuery, IReadOnlyList<IepSummary>>
+internal sealed class ListStudentIepsHandler(IepAccess access, IepStepReads steps, NextStepReads next)
+    : IQueryHandler<ListStudentIepsQuery, IReadOnlyList<IepSummary>>
 {
     public async Task<Result<IReadOnlyList<IepSummary>>> HandleAsync(ListStudentIepsQuery query, CancellationToken ct = default)
     {
@@ -19,10 +20,10 @@ internal sealed class ListStudentIepsHandler(IepDbContext db, IepAccess access, 
             return IepErrors.StudentNotFound;
         }
 
-        List<IndividualPlan> ieps = await db.Ieps.AsNoTracking().Where(i => i.StudentId == query.StudentId)
-            .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).ToListAsync(ct);
+        List<IndividualPlan> ieps = [.. (await steps.AllOfAsync(query.StudentId, ct)).OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)];
+        IReadOnlyDictionary<Guid, IepSteps> can = await steps.OfAsync(rights, ieps, ct);
         bool canMakeNewDraft = ieps.Count > 0 && rights.Right == IepRight.Change && (await next.DiagnosisForDraftAsync(rights.Student!, ieps, ct)).IsSuccess;
-        return ieps.ConvertAll(i => IepReads.SummaryOf(i, canMakeNewDraft && i == ieps[0]));
+        return ieps.ConvertAll(i => IepReads.SummaryOf(i, canMakeNewDraft && i == ieps[0], can[i.Id]));
     }
 }
 

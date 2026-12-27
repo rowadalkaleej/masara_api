@@ -18,7 +18,7 @@ namespace Iep.Application.Features.Ieps;
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, CareTeamReads careTeamReads, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
     IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support, IepSectionReads sections,
-    IepReviewReads reviews, IepEndReads ends, NextStepReads next)
+    IepReviewReads reviews, IepEndReads ends, NextStepReads next, IepStepReads steps, CarryOverReads carryOver)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
     /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
@@ -45,6 +45,9 @@ internal sealed class IepReads(
         bool canEdit = access.Right == IepRight.Change && iep.IsOpen;
         bool canEditActive = canEdit && iep.Status == IepStatus.Active;
         IepSupportParts parts = await support.ItemAsync(iep, access, ct);
+        List<IndividualPlan> all = await steps.AllOfAsync(student.Id, ct);
+        IndividualPlan? earlier = all.SingleOrDefault(i => i.Id == iep.PreparedFromId);
+        IepSteps can = (await steps.OfAsync(access, all, ct))[iep.Id];
         return new IepItem(
             iep.Id, StudentOf(student), iep.Status.ToString(), iep.EducationalDiagnosisId,
             iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt,
@@ -64,8 +67,12 @@ internal sealed class IepReads(
             access.MayAddObjective && iep.IsOpen, await ends.EndingAsync(iep, student, ct),
             iep.EndedHow is { } how ? new IepEndItem(how.ToString(), iep.EndedAt!.Value, iep.EndedBy is { } endedBy ? people[endedBy] : null, iep.CancelReason) : null,
             CanChangeEndDate: canEditActive, CanComplete: canEditActive, CanCancel: canEdit, CanPrint: access.Right == IepRight.Change,
-            CanStartReDiagnosis: access.Right == IepRight.Change && await next.CanStartReDiagnosisAsync(student, ct), iep.Version);
+            CanStartReDiagnosis: access.Right == IepRight.Change && await next.CanStartReDiagnosisAsync(student, ct),
+            earlier is null ? null : PreparedFromOf(earlier), await carryOver.OfAsync(iep, earlier, access, ct),
+            can.CanPrepareNext, can.CanReopen, can.CanDelete, iep.Version);
     }
+
+    public static IepPreparedFrom PreparedFromOf(IndividualPlan earlier) => new(earlier.Id, earlier.Status.ToString(), earlier.StartDate, earlier.EndDate);
 
     /// <summary>Those that are worked on first, by priority.</summary>
     public static IEnumerable<IepObjective> InOrder(IEnumerable<IepObjective> objectives) =>
@@ -76,8 +83,9 @@ internal sealed class IepReads(
 
     public static IepStudent StudentOf(StudentSummary student) => new(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn);
 
-    public static IepSummary SummaryOf(IndividualPlan iep, bool canMakeNewDraft) =>
-        new(iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, AgeRangeOf(iep), Entry(iep.Template), canMakeNewDraft);
+    public static IepSummary SummaryOf(IndividualPlan iep, bool canMakeNewDraft, IepSteps can) => new(
+        iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, AgeRangeOf(iep), Entry(iep.Template), canMakeNewDraft,
+        iep.PreparedFromId, can.CanPrepareNext, can.CanReopen, can.CanDelete);
 
     public async Task<IReadOnlyDictionary<Guid, IepPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         (await users.GetManyAsync(ids.Distinct(), ct)).ToDictionary(u => u.Id, u => new IepPerson(u.Id, u.FullName, u.FullNameEn));

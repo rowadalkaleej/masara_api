@@ -6,7 +6,8 @@ namespace Iep.Domain.Ieps;
 /// <summary>What was done. Stored by name.</summary>
 internal enum IepHistoryKind
 {
-    /// <summary>The system made the Draft when a Supervisor approved the diagnosis.</summary>
+    /// <summary>The Draft was made: a Supervisor approved the diagnosis, or had it made. With the IEP before it, and what did not come
+    /// along.</summary>
     Created,
     AgeRangeChosen,
 
@@ -122,11 +123,17 @@ internal enum IepHistoryKind
     /// <summary>A Supervisor moved the end date of an Active IEP to a later day.</summary>
     EndDateChanged,
 
-    /// <summary>With how: by a Supervisor, or by itself.</summary>
+    /// <summary>With how: by a Supervisor, by itself, or because the next one was activated.</summary>
     Completed,
 
     /// <summary>With the reason.</summary>
     Cancelled,
+
+    /// <summary>A Supervisor chose which objectives of the earlier IEP go on. Without changes when they chose none.</summary>
+    ObjectivesCarriedOver,
+
+    /// <summary>An IEP that ended is Active again, with the reason, the new end date and how it had ended.</summary>
+    Reopened,
 }
 
 /// <summary>One value that changed; null for none.</summary>

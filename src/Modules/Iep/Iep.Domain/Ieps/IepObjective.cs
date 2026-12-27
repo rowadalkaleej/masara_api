@@ -111,6 +111,9 @@ internal sealed class IepObjective : IAuditable
     /// that joined the catalog.</summary>
     public Guid? CatalogObjectiveId { get; private set; }
 
+    /// <summary>The objective of the earlier IEP that this one goes on with. Null for one that began here.</summary>
+    public Guid? CarriedOverFromId { get; private set; }
+
     // Own words can say something about the student.
     [AuditIgnore]
     public string? PerformanceAr { get; private set; }
@@ -260,6 +263,48 @@ internal sealed class IepObjective : IAuditable
         IepObjective written = Of(iepId, goalId, objective, covered, responsibleId);
         (written.OwnText, written.AuthorId, written.SentAt) = (OwnTextState.Waiting, authorId, now);
         return written;
+    }
+
+    /// <summary>The same objective on the next IEP: with its wording, how it is measured and where it came from. Nobody has worked on it there
+    /// yet.</summary>
+    /// <param name="responsibleId">Null when nobody is.</param>
+    public IepObjective CarryTo(Guid iepId, Guid goalId, StartingBaseline baseline, Guid? responsibleId)
+    {
+        IepObjective next = new()
+        {
+            Id = Guid.CreateVersion7(),
+            IepId = iepId,
+            GoalId = goalId,
+            CatalogObjectiveId = CatalogObjectiveId,
+            CarriedOverFromId = Id,
+            OwnText = OwnText,
+            AuthorId = AuthorId,
+            SentAt = SentAt,
+            DecidedAt = DecidedAt,
+            DecidedBy = DecidedBy,
+            MeasurementType = MeasurementType,
+            UnitAr = UnitAr,
+            UnitEn = UnitEn,
+            Direction = Direction,
+            Trials = Trials,
+            MinimumAttempts = MinimumAttempts,
+            Baseline = baseline.Value,
+            BaselineOn = baseline.On,
+            IsBaselineCorrected = baseline.IsCorrected,
+            Target = Target,
+            MasterySessions = MasterySessions,
+            MasteryConsecutive = MasteryConsecutive,
+            HasDefaultRule = HasDefaultRule,
+            Priority = Priority,
+            ResponsibleId = responsibleId,
+            FamilyActivityAr = FamilyActivityAr,
+            FamilyActivityEn = FamilyActivityEn,
+            IsFamilyActivityTaken = IsFamilyActivityTaken,
+        };
+        next.Take(new ObjectiveWords(Performance, new BilingualText(ConditionAr, ConditionEn), new BilingualText(CriterionAr, CriterionEn)));
+        next.Take(Strategy);
+        next.sources.AddRange(sources.Select(s => IepObjectiveSource.Of(iepId, next.Id, s.Diagnosis)));
+        return next;
     }
 
     /// <summary>Changes the wording of a Pending objective. One that was rejected is sent again by it, also with the same wording: what was

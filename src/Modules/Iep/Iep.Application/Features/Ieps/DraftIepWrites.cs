@@ -16,11 +16,13 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>
 /// Fills a Draft IEP: the points and the present level from the diagnosis, the shape and the settings from the IEP template of
 /// the student's age, the linked session forms, and an objective where the catalog links exactly one to a point. It never picks
-/// among several and never writes one.
+/// among several and never writes one. Without a new diagnosis, all of that comes from the current IEP. Either way the Draft takes what
+/// <see cref="CarryOverWrites"/> carries over from the IEP before it.
 /// </summary>
 internal sealed class DraftIepWrites(
     IepDbContext db, IApprovedDiagnosisDirectory diagnoses, IStudentDirectory students, CareTeamReads careTeams, IIepTemplateDirectory templates,
-    ISkillItemDirectory skillItems, ObjectiveOfferReads offers, SessionFormOfferReads forms, IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
+    ISkillItemDirectory skillItems, ObjectiveOfferReads offers, SessionFormOfferReads forms, IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates,
+    CarryOverWrites carryOver)
 {
     /// <summary>The outcome of a diagnosis that gives an IEP.</summary>
     public const string Eligible = "Eligible";
@@ -52,7 +54,31 @@ internal sealed class DraftIepWrites(
     /// <param name="by">Who approved the diagnosis, or asked for a new Draft.</param>
     public async Task<Guid> AddAsync(Guid diagnosisId, Guid by, DateTimeOffset now, CancellationToken ct)
     {
-        IndividualPlan iep = await WriteAsync((await diagnoses.GetAsync([diagnosisId], ct)).Single(), by, now, ct);
+        ApprovedDiagnosis diagnosis = (await diagnoses.GetAsync([diagnosisId], ct)).Single();
+        StudentSummary student = (await students.GetAsync([diagnosis.StudentId], ct)).Single();
+        IndividualPlan iep = await WriteAsync(diagnosis, student, by, now, ct);
+        IndividualPlan? earlier = await carryOver.EarlierAsync(student.Id, ct);
+        return Add(iep, earlier is null ? [] : await carryOver.CarryAsync(earlier, iep, student, by, now, ct), by, now);
+    }
+
+    /// <summary>The same for the next IEP without a re-diagnosis.</summary>
+    /// <param name="current">The Active one, with its parts and its objectives. It does not change.</param>
+    /// <param name="by">Who asked for it.</param>
+    public async Task<Guid> AddNextAsync(IndividualPlan current, StudentSummary student, Guid by, DateTimeOffset now, CancellationToken ct)
+    {
+        DateOnly today = BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), now);
+
+        // The student is without an IEP when the current one ends before the next one is active.
+        DateOnly activateBy = current.EndDate!.Value < today ? today : current.EndDate.Value;
+        IReadOnlySet<Guid> retired = await carryOver.RetiredAsync(current.SessionForms.Select(f => f.SessionFormId), ct);
+        var next = IndividualPlan.NextOf(current, activateBy, StudentAge.InMonths(student.DateOfBirth, today), retired, by, now);
+        return Add(
+            next, [.. await carryOver.CarryAsync(current, next, student, by, now, ct), .. CarryOverWrites.LeftOutForms(current, retired)], by, now);
+    }
+
+    /// <param name="carried">What the history says of the IEP before it.</param>
+    private Guid Add(IndividualPlan iep, IReadOnlyList<IepChange> carried, Guid by, DateTimeOffset now)
+    {
         db.Ieps.Add(iep);
         db.History.Add(IepHistoryEntry.Of(
             iep.Id, IepHistoryKind.Created,
@@ -61,15 +87,15 @@ internal sealed class DraftIepWrites(
                 .. iep.AgeRange is { } range ? [new IepChange("ageRange", null, IepValue.Of(range.Entry))] : Array.Empty<IepChange>(),
                 .. iep.SessionForms.Count > 0
                     ? [new IepChange("sessionForms", null, IepValue.NamesOf(iep.SessionForms.Select(f => f.Entry)))] : Array.Empty<IepChange>(),
+                .. carried,
             ],
             by, now));
         db.Outbox().Enqueue(new IepDraftCreated(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, by));
         return iep.Id;
     }
 
-    private async Task<IndividualPlan> WriteAsync(ApprovedDiagnosis diagnosis, Guid by, DateTimeOffset now, CancellationToken ct)
+    private async Task<IndividualPlan> WriteAsync(ApprovedDiagnosis diagnosis, StudentSummary student, Guid by, DateTimeOffset now, CancellationToken ct)
     {
-        StudentSummary student = (await students.GetAsync([diagnosis.StudentId], ct)).Single();
         TimeZoneInfo zone = await dates.ZoneAsync(student.BranchId, ct);
         int age = StudentAge.InMonths(student.DateOfBirth, BranchDateReads.DateIn(zone, now));
 
@@ -86,8 +112,8 @@ internal sealed class DraftIepWrites(
         CatalogContent catalog = await KeepAsync(age, diagnosis, added, disciplines, ct);
 
         var iep = IndividualPlan.Draft(
-            diagnosis.StudentId, diagnosis.Id, BranchDateReads.DateIn(zone, diagnosis.ApprovedAt), age, AgeRangeOf(catalog.Starting.AgeRange),
-            TemplateOf(catalog.Starting.Template), by, now);
+            diagnosis.StudentId, diagnosis.Id, BranchDateReads.DateIn(zone, diagnosis.ApprovedAt).AddDays(IndividualPlan.DaysToActivate), age,
+            AgeRangeOf(catalog.Starting.AgeRange), TemplateOf(catalog.Starting.Template), by, now);
         await AddPointsAsync(iep, added, catalog, zone, ct);
         await AddObjectivesAsync(iep, added, catalog, careTeam, ct);
         AddPresentLevels(iep, diagnosis, catalog.Places);

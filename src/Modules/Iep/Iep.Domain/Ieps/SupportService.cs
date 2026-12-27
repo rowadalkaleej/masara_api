@@ -62,6 +62,14 @@ internal sealed class SupportService : IAuditable
         return service;
     }
 
+    /// <summary>The same service on the next IEP, where nobody has to suggest it again.</summary>
+    public SupportService CarryTo(Guid iepId, Guid by, DateTimeOffset now)
+    {
+        SupportService next = Of(iepId, Terms, suggestionId: null);
+        (next.AddedAt, next.AddedBy) = (now, by);
+        return next;
+    }
+
     /// <param name="responsible">Who is responsible, as the history shows them.</param>
     public IReadOnlyList<IepChange> Add(IepValue responsible, Guid by, DateTimeOffset now)
     {

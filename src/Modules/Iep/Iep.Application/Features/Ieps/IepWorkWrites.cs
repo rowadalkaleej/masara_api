@@ -178,6 +178,16 @@ internal sealed class IepWorkDoneHandler(IepWorkWrites work) : IIntegrationEvent
     }
 }
 
+/// <summary>The same when an IEP ended. One that ends because the next one is activated has no <see cref="IepEdited"/>.</summary>
+internal sealed class IepEndedWorkHandler(IepWorkWrites work) : IIntegrationEventHandler<IepEnded>
+{
+    public async Task HandleAsync(IepEnded e, CancellationToken ct)
+    {
+        await work.LockAsync(e.StudentId, ct);
+        await work.MarkDoneAsync(e.StudentId, e.IepId, ct);
+    }
+}
+
 /// <summary>Diagnosis raises it too when someone joins the care team or is back on it, by being added or by being given a section. A provider
 /// can have access again with it.</summary>
 internal sealed class BackOnCareTeamHandler(IepDbContext db, IStudentDirectory students, IepWorkWrites work) : IIntegrationEventHandler<SupervisorWorkChanged>

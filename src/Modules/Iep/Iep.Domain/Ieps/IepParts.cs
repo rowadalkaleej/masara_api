@@ -140,6 +140,11 @@ internal sealed class IepPoint : IAuditable
         AuthorId = item.AuthorId,
     };
 
+    /// <summary>The same point on another IEP of the student. No objective covers it there yet.</summary>
+    public IepPoint CopyTo(Guid iepId, Guid goalId) => Of(iepId, goalId, new AssessedItem(
+        SkillItemId, NameAr, NameEn, Type, UnitAr is null && UnitEn is null ? null : new BilingualText(UnitAr, UnitEn), Target, Direction, Rating, Value, IsYes,
+        ScoredOn, IsStrength, Priority, AuthorId));
+
     /// <param name="objectiveId">Null when none covers it any more.</param>
     public void CoverWith(Guid? objectiveId) => ObjectiveId = objectiveId;
 
