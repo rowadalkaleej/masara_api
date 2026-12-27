@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227012356_OptionalSections";
+    public override string LastMigrationId => "20261227015513_ActivateIeps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1044,6 +1044,30 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTeamMeeting", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Attendees")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateOnly>("HeldOn")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("RecordedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("RecordedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("IepId");
+
+                b.ToTable("iep_team_meetings", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepTransition", b =>
             {
                 b.Property<Guid>("IepId")
@@ -1158,6 +1182,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("EducationalDiagnosisId")
                     .HasColumnType("uuid");
 
+                b.Property<DateOnly?>("EndDate")
+                    .HasColumnType("date");
+
                 b.Property<string>("FamilyContactHow")
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)");
@@ -1186,6 +1213,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.PrimitiveCollection<string[]>("GuardianSees")
                     .IsRequired()
                     .HasColumnType("text[]");
+
+                b.PrimitiveCollection<string[]>("GuardianView")
+                    .HasColumnType("text[]");
+
+                b.Property<DateTimeOffset?>("GuardianViewAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("GuardianViewBy")
+                    .HasColumnType("uuid");
 
                 b.Property<bool>("IsAgeRangeChosen")
                     .HasColumnType("boolean");
@@ -1229,6 +1265,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.PrimitiveCollection<string[]>("SettingsChangedByHand")
                     .IsRequired()
                     .HasColumnType("text[]");
+
+                b.Property<DateOnly?>("StartDate")
+                    .HasColumnType("date");
 
                 b.Property<string>("Status")
                     .IsRequired()
@@ -1294,6 +1333,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("ieps", "iep", t =>
                     {
+                        t.HasCheckConstraint("ck_ieps_active_dates", "\"Status\" <> 'Active' OR \"StartDate\" IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_ieps_dates", "(\"StartDate\" IS NULL) = (\"EndDate\" IS NULL) AND \"EndDate\" >= \"StartDate\"");
+
+                        t.HasCheckConstraint("ck_ieps_draft", "\"Status\" <> 'Draft' OR (\"StartDate\" IS NULL AND \"GuardianView\" IS NULL)");
+
                         t.HasCheckConstraint("ck_ieps_partial_inclusion", "\"PlacementKind\" IS NOT DISTINCT FROM 'PartialInclusion' OR (\"PlacementPeriodsPerWeek\" IS NULL AND \"PlacementSharedActivities\" IS NULL)");
                     });
             });
@@ -1312,6 +1357,73 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("IepId");
 
                 b.ToTable("iep_medical_support", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.MeetingCopy", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AttachedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AttachedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ReplacedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex(new[] { "IepId" }, "ux_iep_meeting_copies_one_current")
+                    .IsUnique()
+                    .HasFilter("\"ReplacedAt\" IS NULL");
+
+                b.ToTable("iep_meeting_copies", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.MeetingCopyOpening", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("MeetingCopyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OpenedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("MeetingCopyId");
+
+                b.ToTable("iep_meeting_copy_openings", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
@@ -1738,6 +1850,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepTeamMeeting", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithOne()
+                    .HasForeignKey("Iep.Domain.Ieps.IepTeamMeeting", "IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepTransition", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
@@ -1762,6 +1883,24 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .WithOne()
                     .HasForeignKey("Iep.Domain.Ieps.MedicalSupport", "IepId")
                     .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.MeetingCopy", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.MeetingCopyOpening", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.MeetingCopy", null)
+                    .WithMany()
+                    .HasForeignKey("MeetingCopyId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
 

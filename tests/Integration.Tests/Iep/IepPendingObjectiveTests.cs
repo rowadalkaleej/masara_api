@@ -45,8 +45,7 @@ public sealed class IepPendingObjectiveTests(ApiFactory factory) : IepTestBase(f
         Assert.Equal([("objective", null, "Tells a story"), ("points", null, "Entry NAME\nEntry EYE")], ChangesOf(line));
 
         // It has no status on an Active IEP either, and is not stopped.
-        await SetStatusAsync(Id(iep), "Active");
-        own = Own(await OnlyIepAsync(w.Huda, w.Student));
+        own = Own(await ActivateAsync(w, iep));
         Assert.True(IsNull(own, "status"));
         Assert.False(Is(own, "canStop"));
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.pending", TryStopAsync(w.Huda, iep, own));
@@ -187,8 +186,7 @@ public sealed class IepPendingObjectiveTests(ApiFactory factory) : IepTestBase(f
         Assert.Equal((true, false, true, false), await MayAsync(w.Mohamed));
         await AssertRefusedAsync(HttpStatusCode.Forbidden, NotYoursObjective, TryRewordAsync(rami, iep, own));
         await AssertRefusedAsync(HttpStatusCode.Conflict, NotPending, TryRewordAsync(w.Mohamed, iep, own));
-        await SetStatusAsync(Id(iep), "Active");
-        Assert.Equal("NotStarted", Text(Own(await OnlyIepAsync(w.Huda, w.Student)), "status"));
+        Assert.Equal("NotStarted", Text(Own(await ActivateAsync(w, iep)), "status"));
 
         async Task<(bool Edit, bool Wording, bool Remove, bool Decide)> MayAsync(HttpClient client)
         {

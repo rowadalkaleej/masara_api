@@ -151,6 +151,12 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepSuggestionWaiting, "اقتراح للخطة الفردية بانتظار قراركم", "A suggestion for an IEP waits for your decision",
             "قُدّم اقتراح للخطة التربوية الفردية للطالب {student}. افتحوا الخطة لاعتماده أو رفضه.",
             "Something was suggested for the IEP of {student}. Open the IEP to approve or reject it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepToRead, "الخطة الفردية متاحة لكم", "The IEP is available to you",
+            "أتاحت لكم المدرسة الاطلاع على الخطة التربوية الفردية للطالب {student}.", "The school has made the IEP of {student} available to you.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.IepToRead, "مسارة", "Masara", "{link}", "{link}"),
+        },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

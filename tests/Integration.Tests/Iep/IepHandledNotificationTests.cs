@@ -1,5 +1,8 @@
 using System.Text.Json;
+using BuildingBlocks.Events;
+using Iep.Contracts.Ieps;
 using Integration.Tests.Diagnosis;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Integration.Tests.Iep;
 
@@ -10,6 +13,7 @@ public sealed class IepHandledNotificationTests(ApiFactory factory) : IepTestBas
     private const string SentKey = "iep.pending_objective_sent";
     private const string RejectedKey = "iep.pending_objective_rejected";
     private const string ReassignKey = "iep.objectives_to_reassign";
+    private const string NearKey = "iep.activation_near";
 
     [Fact]
     public async Task APendingObjective_IsHandledForEverySupervisor_OnceItIsApprovedRejectedOrWithdrawn_AndTheOthersStillWait()
@@ -222,6 +226,53 @@ public sealed class IepHandledNotificationTests(ApiFactory factory) : IepTestBas
 
         // Nobody has done anything for the objective, so neither message is handled.
         await AssertWaitingAsync(reem, ReassignKey, waiting: 2, handled: 0);
+    }
+
+    [Fact]
+    public async Task ADraft_IsHandledForEverySupervisor_OnceItIsActivated()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+        await DrainOutboxAsync();
+        await AssertWaitingAsync(reem, DraftCreatedKey, waiting: 1, handled: 0);
+
+        // Three days before the "activate by" date. Every edit until then left the Draft waiting.
+        MoveTo(11, 10);
+        await RunJobAsync("iep.activation-reminders");
+        await AssertLaterAsync(created: (1, 0), near: (1, 0));
+
+        using HttpClient huda = await Factory.SignInAsync("huda@masara.test", NewPassword, Riyadh);
+        await ReadAsync(TryActivateAsync(huda, iep, InDays(100)));
+        await DrainOutboxAsync();
+
+        await AssertLaterAsync(created: (0, 1), near: (0, 1));
+        await AssertWaitingAsync(huda, NearKey, waiting: 0, handled: 1);
+
+        async Task AssertLaterAsync((int Waiting, int Handled) created, (int Waiting, int Handled) near)
+        {
+            using HttpClient later = await Factory.SignInAsync("reem@masara.test", NewPassword, Riyadh);
+            await AssertWaitingAsync(later, DraftCreatedKey, created.Waiting, created.Handled);
+            await AssertWaitingAsync(later, NearKey, near.Waiting, near.Handled);
+        }
+    }
+
+    [Fact]
+    public async Task ADraftThatIsToldOfOnlyAfterItWasActivated_IsNotTold()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await DrainOutboxAsync();
+
+        await using (AsyncServiceScope scope = Factory.Services.CreateAsyncScope())
+        {
+            await Assert.Single(scope.ServiceProvider.GetServices<IIntegrationEventHandler<IepDraftCreated>>()).HandleAsync(
+                new IepDraftCreated(Guid.CreateVersion7(), Factory.Clock.GetUtcNow(), Id(iep), w.Student, await HudaIdAsync()), CancellationToken.None);
+        }
+
+        await AssertWaitingAsync(reem, DraftCreatedKey, waiting: 0, handled: 1);
     }
 
     /// <summary>As when handling the event failed: it waits, and those after it go first.</summary>

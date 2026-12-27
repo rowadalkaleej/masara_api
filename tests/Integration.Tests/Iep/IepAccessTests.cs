@@ -81,10 +81,9 @@ public sealed class IepAccessTests(ApiFactory factory) : IepTestBase(factory)
         using SectionWorld w = await SectionWorldAsync();
         Guid iep = Id(await DraftAsync(w));
 
-        // No route changes the status yet.
         foreach ((string status, bool canEdit) in new[] { ("Active", true), ("Completed", false), ("Cancelled", false) })
         {
-            await Factory.ExecuteAsync("update iep.ieps set \"Status\" = @status where \"Id\" = @id", ("status", status), ("id", iep));
+            await SetStatusAsync(iep, status);
             JsonElement read = await GetAsync(w.Huda, IepUrl(iep));
             Assert.Equal((status, canEdit, false), (Text(read, "status"), Is(read, "canEdit"), Is(read, "canSwitchTemplate")));
         }

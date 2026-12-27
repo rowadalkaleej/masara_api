@@ -129,8 +129,7 @@ public sealed class FamilyRoleTests(ApiFactory factory) : IepSectionTestBase(fac
     {
         using SectionWorld w = await SectionWorldAsync();
         await TwoObjectivesAsync(w);
-        JsonElement iep = await DraftAsync(w);
-        await SetStatusAsync(Id(iep), "Active");
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         JsonElement read = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.family_role.objective_pending",
             TryPostAsync(w.Huda, iep, "family-role/practices", Practice(Id(Own(read)), "Tell stories")));

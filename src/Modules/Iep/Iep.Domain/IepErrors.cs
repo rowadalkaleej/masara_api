@@ -107,6 +107,14 @@ internal static class IepErrors
     public static readonly Error ConsultationCareTeamOnly =
         Error.Forbidden("iep.consultation.care_team_only", "Only a care team member or a Supervisor adds a consultation.");
     public static readonly Error ConsultationInFuture = Error.BadRequest("iep.consultation.in_future", "The day of a consultation is not after today.");
+    public static readonly Error ActivateOnDraftOnly = Error.Conflict("iep.activation.draft_only", "Only a Draft IEP is activated.");
+    public static readonly Error GuardianViewOnActiveOnly = Error.Conflict(
+        "iep.guardian_view.active_only", "What the guardian sees is confirmed with the activation. After that it is changed on the Active IEP.");
+    public static readonly Error MeetingNotFound = Error.NotFound("iep.team_meeting.not_found", "No team meeting is recorded on the IEP.");
+    public static readonly Error MeetingInFuture = Error.BadRequest("iep.team_meeting.in_future", "The day of a team meeting is not after today.");
+    public static readonly Error MeetingCopyNotFound = Error.NotFound("iep.team_meeting.copy_not_found", "The IEP has no such signed copy.");
+    public static readonly Error MeetingCopyFileType = Error.BadRequest("iep.team_meeting.file_type", "The file must be a PDF, JPEG or PNG.");
+    public static readonly Error MeetingCopyTooLarge = Error.BadRequest("iep.team_meeting.file_too_large", "The file is larger than 10 MB.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");
@@ -117,4 +125,16 @@ internal static class IepErrors
     public static Error RoomNameTakenInactive(Guid roomId, string roomName) =>
         Error.Conflict("iep.rooms.name_taken_inactive", "A deactivated room of this branch has this name.")
             .WithExtension("roomId", roomId).WithExtension("roomName", roomName);
+
+    /// <summary>Names everything that is missing, and not only the first thing.</summary>
+    public static Error ActivationIncomplete(IReadOnlyList<string> missing) =>
+        Error.Conflict("iep.activation.incomplete", $"The IEP cannot be activated yet. Missing: {string.Join(", ", missing)}.").WithExtension("missing", missing);
+
+    /// <summary>A student never has two Active IEPs.</summary>
+    public static Error AnotherIsActive(Guid activeIepId) =>
+        Error.Conflict("iep.activation.another_active", "The student has an Active IEP.").WithExtension("activeIepId", activeIepId);
+
+    /// <param name="parts">Those of the request that no guardian is ever shown.</param>
+    public static Error NeverShownToGuardian(IReadOnlyList<string> parts) =>
+        Error.BadRequest("iep.guardian_view.never_shown", $"A guardian is never shown this: {string.Join(", ", parts)}.").WithExtension("parts", parts);
 }

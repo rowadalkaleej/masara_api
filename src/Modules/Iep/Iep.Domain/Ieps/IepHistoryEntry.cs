@@ -93,6 +93,18 @@ internal enum IepHistoryKind
     ConsultationAdded,
     ConsultationChanged,
     ConsultationRemoved,
+
+    /// <summary>The Draft became Active, with its dates and what the guardians see.</summary>
+    Activated,
+
+    /// <summary>A Supervisor changed what the guardians see of an Active IEP.</summary>
+    GuardianViewChanged,
+
+    /// <summary>Also when it is corrected.</summary>
+    TeamMeetingRecorded,
+
+    /// <summary>Also when it takes the place of another file.</summary>
+    MeetingCopyAttached,
 }
 
 /// <summary>One value that changed; null for none.</summary>

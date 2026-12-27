@@ -134,10 +134,14 @@ public sealed record IepRequiredSpecialization(IepEntry Specialization, bool IsC
 
 /// <summary>An IEP in the list of its student.</summary>
 /// <param name="Status"><c>Draft</c>, <c>Active</c>, <c>Completed</c> or <c>Cancelled</c>.</param>
-public sealed record IepSummary(Guid Id, string Status, DateTimeOffset CreatedAt, DateOnly ActivateBy, IepAgeRange? AgeRange, IepEntry Template);
+/// <param name="StartDate">Null until it is activated, like <paramref name="EndDate"/>.</param>
+public sealed record IepSummary(
+    Guid Id, string Status, DateTimeOffset CreatedAt, DateOnly ActivateBy, DateOnly? StartDate, DateOnly? EndDate, IepAgeRange? AgeRange, IepEntry Template);
 
 /// <summary>The whole IEP, as its reader may see it.</summary>
 /// <param name="ActivateBy">A reminder: nothing is blocked before or after it.</param>
+/// <param name="StartDate">The day it was activated, which never changes. Null on a Draft, like <paramref name="EndDate"/>, its last day. An
+/// empty date on a service means these.</param>
 /// <param name="AgeInMonths">The student's age on the day the IEP was made.</param>
 /// <param name="AgeRange">Null when the age is in no Age range.</param>
 /// <param name="SetUpAt">When a Supervisor pressed start on the first screen; null until then.</param>
@@ -148,8 +152,11 @@ public sealed record IepSummary(Guid Id, string Status, DateTimeOffset CreatedAt
 /// <param name="ClassTimetable">The timetable of the student's regular class; null without one.</param>
 /// <param name="EarlierClassTimetables">Those that were replaced, the newest first, for a Supervisor; null for anyone else, who may not
 /// open them.</param>
+/// <param name="TeamMeeting">Null while none was recorded.</param>
+/// <param name="GuardianView">What the guardian sees; null until the IEP is activated, when they see nothing.</param>
 /// <param name="CanEdit">The caller changes this IEP, in the status it has now.</param>
 /// <param name="CanSwitchTemplate">The caller gives it another template: only while it is a Draft.</param>
+/// <param name="CanActivate">The caller activates it while it is a Draft. What still stands in the way is in <see cref="IepActivation"/>.</param>
 /// <param name="CanAddObjective">The caller picks from the objectives that are offered, or writes one in own words.</param>
 public sealed record IepItem(
     Guid Id,
@@ -158,6 +165,8 @@ public sealed record IepItem(
     Guid EducationalDiagnosisId,
     DateTimeOffset CreatedAt,
     DateOnly ActivateBy,
+    DateOnly? StartDate,
+    DateOnly? EndDate,
     int AgeInMonths,
     IepAgeRange? AgeRange,
     IepEntry Template,
@@ -177,8 +186,11 @@ public sealed record IepItem(
     IepClassTimetable? ClassTimetable,
     IReadOnlyList<IepClassTimetable>? EarlierClassTimetables,
     IepOptionalSections Sections,
+    IepTeamMeetingItem? TeamMeeting,
+    IepGuardianView? GuardianView,
     bool CanEdit,
     bool CanSwitchTemplate,
+    bool CanActivate,
     bool CanAddObjective,
     uint Version);
 
@@ -201,8 +213,8 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>SessionFormRemoved</c>, <c>ClassTimetableAttached</c>, <c>SectionAdded</c>, <c>SectionRemoved</c>, <c>BehaviourAdded</c>,
 /// <c>BehaviourChanged</c>, <c>BehaviourRemoved</c>, <c>TransitionPlanChanged</c>, <c>TransitionPlanRemoved</c>, <c>TransitionActionAdded</c>,
 /// <c>TransitionActionChanged</c>, <c>TransitionActionRemoved</c>, <c>FamilyRoleChanged</c>, <c>FamilyPracticeAdded</c>,
-/// <c>FamilyPracticeChanged</c>, <c>FamilyPracticeRemoved</c>, <c>ConsultationAdded</c>, <c>ConsultationChanged</c> and
-/// <c>ConsultationRemoved</c>. A corrected
+/// <c>FamilyPracticeChanged</c>, <c>FamilyPracticeRemoved</c>, <c>ConsultationAdded</c>, <c>ConsultationChanged</c>,
+/// <c>ConsultationRemoved</c>, <c>Activated</c>, <c>GuardianViewChanged</c>, <c>TeamMeetingRecorded</c> and <c>MeetingCopyAttached</c>. A corrected
 /// baseline, a stop and a rejection have their <c>reason</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);

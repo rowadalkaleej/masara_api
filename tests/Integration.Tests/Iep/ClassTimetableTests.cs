@@ -78,8 +78,7 @@ public sealed class ClassTimetableTests(ApiFactory factory) : IepServiceTestBase
     public async Task AReplacedTimetable_StaysAsHistory_ThatOnlySupervisorsSeeAndOpen()
     {
         using SectionWorld w = await SectionWorldAsync();
-        JsonElement iep = await DraftAsync(w);
-        await SetStatusAsync(Id(iep), "Active");
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         Guid first = Id((await ReadAsync(TryAttachAsync(w.Huda, iep, "first.pdf", "%PDF-1.7 first"u8.ToArray()))).GetProperty("classTimetable"));
         Guid second = Id((await ReadAsync(TryAttachAsync(w.Layla, iep, "second.pdf"))).GetProperty("classTimetable"));
 

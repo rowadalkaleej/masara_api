@@ -18,8 +18,6 @@ internal sealed class SessionServiceConfiguration : IEntityTypeConfiguration<Ses
         b.HasKey(s => s.Id);
         b.Property(s => s.Id).ValueGeneratedNever();
         b.Ignore(s => s.Entry);
-        b.Ignore(s => s.CalculatedTotal);
-        b.Ignore(s => s.Total);
         b.Property(s => s.ServiceCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(s => s.ServiceNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(s => s.ServiceNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);

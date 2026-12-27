@@ -125,6 +125,9 @@ public static class NotificationTemplateKeys
     /// decision.</summary>
     public const string IepSuggestionWaiting = "iep.suggestion_waiting";
 
+    /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
+    public const string IepToRead = "iep.to_read";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -150,6 +153,7 @@ public static class NotificationTemplateKeys
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
+        IepToRead,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -161,10 +165,10 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
     ];
 
-    /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it
+    /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =
-        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool];
+        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool, IepToRead];
 
     /// <summary>Those that link to a conversation.</summary>
     public static IReadOnlyList<string> OfConversations { get; } = [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded];

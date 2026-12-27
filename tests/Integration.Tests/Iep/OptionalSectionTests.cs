@@ -34,7 +34,7 @@ public sealed class OptionalSectionTests(ApiFactory factory) : IepSectionTestBas
         Assert.Equal([("section", null, "BehaviourPlan")], ChangesOf(line));
         Assert.Equal(2, (await HistoryAsync(w.Huda, iep)).Length);
 
-        await SetStatusAsync(Id(iep), "Active");
+        await ActivateAsync(w, iep);
         read = await ReadAsync(TryDeleteAsync(w.Huda, iep, "sections/BehaviourPlan"));
         Assert.False(IsShown(read, "behaviourPlan"));
         Assert.Equal("SectionRemoved", Text((await HistoryAsync(w.Huda, iep))[0], "kind"));

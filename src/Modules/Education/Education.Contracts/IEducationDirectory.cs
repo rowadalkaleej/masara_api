@@ -21,6 +21,9 @@ public interface IEducationDirectory
     /// <summary>The current academic year of every branch (the one active year), if any.</summary>
     Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default);
 
+    /// <summary>Academic years by id, whatever their status.</summary>
+    Task<IReadOnlyList<AcademicYearSummary>> GetYearsAsync(IEnumerable<Guid> academicYearIds, CancellationToken ct = default);
+
     Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default);
 
     /// <summary>The groups of a branch in a year, by code (the enrolment picker, students plan ST3).</summary>
@@ -69,6 +72,8 @@ public sealed record GradeSubjectPeriodSummary(Guid GradeSubjectId, Guid GradeId
 public sealed record GroupSummary(
     Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, string Status, int Capacity,
     Guid? GradeId = null, Guid? ProgramId = null);
+
+public sealed record AcademicYearSummary(Guid Id, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, string Status);
 
 /// <summary>A regular term of the organization calendar.</summary>
 public sealed record TermSummary(Guid Id, Guid AcademicYearId, int Sequence, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, string Status);

@@ -50,8 +50,7 @@ public sealed class ConsultationTests(ApiFactory factory) : IepSectionTestBase(f
     public async Task OnlyASupervisorCorrectsOrRemovesAnEntry_AndItKeepsItsAuthor()
     {
         using SectionWorld w = await SectionWorldAsync();
-        JsonElement iep = await DraftAsync(w);
-        await SetStatusAsync(Id(iep), "Active");
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         JsonElement read = await ReadAsync(TryPostAsync(w.Mohamed, iep, "consultations", Entry("النطق", InDays(0))));
         string url = $"consultations/{Id(Entries(read)[0])}";
 
