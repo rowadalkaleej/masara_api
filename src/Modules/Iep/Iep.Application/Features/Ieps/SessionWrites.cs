@@ -34,8 +34,7 @@ internal sealed class SessionWrites(IepDbContext db, BranchDateReads dates, IepR
         ILookup<Guid, Session> sessions = (await db.Sessions.Where(s => ids.Contains(s.SessionServiceId)).ToListAsync(ct)).ToLookup(s => s.SessionServiceId);
         SessionSet[] sets =
         [
-            .. services.Select(s => new SessionSet(
-                s, [.. sessions[s.Id]], s.TotalIn(edit.Iep.StartDate, edit.Iep.EndDate)!.Value, mayGrow: !s.HasEnded(today))),
+            .. services.Select(s => new SessionSet(s, [.. sessions[s.Id]], s.TotalIn(edit.Iep.StartDate, edit.Iep.EndDate)!.Value, today)),
         ];
         if (Array.Find(sets, s => s.Service.TotalByHand < s.Recorded) is { } below)
         {

@@ -152,6 +152,41 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
     }
 
     [Fact]
+    public async Task APlannedOneWhoseDayHasPassed_StaysWithThePreviousProvider_UntilItGetsAnotherDayOrNone()
+    {
+        using SectionWorld w = await TuesdayAsync();
+        (await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh)).Dispose();
+        Guid ramiId = await JoinCareTeamAsync(w.World, "rami@masara.test");
+        JsonElement iep = await ActiveAsync(w, sessionsPerWeek: 3);
+        JsonElement service = Assert.Single(SessionServices(iep));
+        await PlanAsync(w.Huda, iep, service, (1, Today), (2, Today), (3, Wednesday), (4, Thursday));
+        MoveToDate(Wednesday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+        using HttpClient mohamed = await MohamedAsync();
+        using HttpClient rami = await LaterAsync("rami");
+
+        // Those of yesterday stay. That of today, the later one and the two without a day go.
+        await ReadAsync(TryPutAsync(huda, iep, UrlOf(service, "/provider"), new { providerId = ramiId }));
+        Assert.Equal([w.MohamedId, w.MohamedId, ramiId, ramiId, ramiId, ramiId], await ProvidersAsync());
+        Assert.Contains(("sessionsMoved", null, "4"), ChangesOf((await HistoryAsync(huda, iep))[0]));
+        Assert.Equal(2, Number(Assert.Single(await ItemsAsync(mohamed, "/api/v1/iep/sessions/mine")), "sessions"));
+        Assert.Equal(4, Number(Assert.Single(await ItemsAsync(rami, "/api/v1/iep/sessions/mine")), "sessions"));
+
+        // A later edit does not move them either, and says nothing of it.
+        await ReadAsync(TryTotalAsync(huda, iep, service, 7));
+        Assert.Equal([w.MohamedId, w.MohamedId, ramiId, ramiId, ramiId, ramiId, ramiId], await ProvidersAsync());
+        Assert.DoesNotContain("sessionsMoved", ChangesOf((await HistoryAsync(huda, iep))[0]).Select(c => c.Field));
+
+        // They are no longer in the past.
+        await PlanAsync(huda, iep, service, (1, Thursday));
+        await ReadAsync(TryPlanAsync(huda, (await SessionsOfAsync(huda, iep, service))[1], null));
+        Assert.All(await ProvidersAsync(), p => Assert.Equal(ramiId, p));
+        Assert.Empty(await ItemsAsync(mohamed, "/api/v1/iep/sessions/mine"));
+
+        async Task<Guid[]> ProvidersAsync() => [.. (await SessionsOfAsync(huda, iep, service)).Select(s => Id(s.GetProperty("provider")))];
+    }
+
+    [Fact]
     public async Task ALaterEndDate_BringsNewOnes_ToTheServicesThatRunLongerByIt()
     {
         using SectionWorld w = await TuesdayAsync();

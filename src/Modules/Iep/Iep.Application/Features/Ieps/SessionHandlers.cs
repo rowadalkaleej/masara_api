@@ -286,11 +286,11 @@ internal sealed class SetPlannedDateHandler(
                 return refused;
             }
 
-            IepValue of = service.Named(await ieps.NameAsync(session.ProviderId, ct));
+            IepValue of = service.Named(await ieps.NameAsync(service.ProviderId, ct));
             IepChange change = new(
                 "plannedDate", IepValue.Of(session.PlannedDate), IepValue.Of(command.PlannedDate),
                 new IepValue(null, $"{of.Ar}, {session.Number}", $"{of.En}, {session.Number}"));
-            session.PlanFor(command.PlannedDate);
+            session.PlanFor(command.PlannedDate, service);
             db.History.Add(IepHistoryEntry.Of(iep.Id, IepHistoryKind.PlannedDateChanged, [change], user.UserId, clock.GetUtcNow()));
             await db.SaveChangesAsync(ct);
         }

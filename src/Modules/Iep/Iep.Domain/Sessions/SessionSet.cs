@@ -7,14 +7,15 @@ internal sealed class SessionSet
 {
     private readonly IReadOnlyCollection<Session> sessions;
     private readonly int missing;
+    private readonly DateOnly today;
 
     /// <param name="sessions">Every one that the service has.</param>
     /// <param name="total">How many it should have.</param>
-    /// <param name="mayGrow">False for a service that has ended: it gets no new ones.</param>
-    public SessionSet(SessionService service, IReadOnlyCollection<Session> sessions, int total, bool mayGrow)
+    /// <param name="today">In the branch. A service that has ended by then gets no new ones.</param>
+    public SessionSet(SessionService service, IReadOnlyCollection<Session> sessions, int total, DateOnly today)
     {
-        (Service, this.sessions) = (service, sessions);
-        missing = mayGrow ? Math.Max(total - sessions.Count, 0) : 0;
+        (Service, this.sessions, this.today) = (service, sessions, today);
+        missing = !service.HasEnded(today) ? Math.Max(total - sessions.Count, 0) : 0;
         Removed =
         [
             .. sessions.Where(s => s.IsPlanned).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate).ThenByDescending(s => s.Number)
@@ -35,7 +36,7 @@ internal sealed class SessionSet
     public int Recorded => sessions.Count(s => !s.IsPlanned);
 
     /// <summary>The Planned ones that stay and go to another provider.</summary>
-    public int Moved => Staying.Count(s => s.ProviderId != Service.ProviderId);
+    public int Moved => Staying.Count(s => s.GoesTo(Service, today));
 
     private IEnumerable<Session> Staying => sessions.Except(Removed).Where(s => s.IsPlanned).OrderBy(s => s.Number);
 
@@ -49,7 +50,7 @@ internal sealed class SessionSet
         foreach (Session staying in Staying.ToArray())
         {
             free.MoveNext();
-            staying.Follow(Service, free.Current);
+            staying.Follow(Service, free.Current, today);
         }
 
         List<Session> added = [];

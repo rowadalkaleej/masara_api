@@ -58,20 +58,26 @@ internal sealed class Session
 
     public bool IsPlanned => Status == SessionStatus.Planned;
 
-    public static Session Of(SessionService service, int number)
-    {
-        Session session = new()
+    public static Session Of(SessionService service, int number) =>
+        new()
         {
-            Id = Guid.CreateVersion7(), SessionServiceId = service.Id, Status = SessionStatus.Planned, Priority = SessionPriority.Normal,
+            Id = Guid.CreateVersion7(), SessionServiceId = service.Id, Number = number, ProviderId = service.ProviderId, Minutes = service.SessionMinutes,
+            Status = SessionStatus.Planned, Priority = SessionPriority.Normal,
         };
-        session.Follow(service, number);
-        return session;
-    }
+
+    /// <summary>Whether it goes to the provider that the service has now. One whose day has passed stays: who had it can have held it.</summary>
+    /// <param name="today">In the branch.</param>
+    public bool GoesTo(SessionService service, DateOnly today) => ProviderId != service.ProviderId && !(PlannedDate < today);
 
     /// <summary>Takes what the service says now.</summary>
-    public void Follow(SessionService service, int number) =>
-        (Number, ProviderId, Minutes) = (number, service.ProviderId, service.SessionMinutes);
+    /// <param name="today">In the branch.</param>
+    public void Follow(SessionService service, int number, DateOnly today)
+    {
+        ProviderId = GoesTo(service, today) ? service.ProviderId : ProviderId;
+        (Number, Minutes) = (number, service.SessionMinutes);
+    }
 
-    /// <param name="day">Null for none.</param>
-    public void PlanFor(DateOnly? day) => PlannedDate = day;
+    /// <summary>It is no longer in the past, so the provider that the service has now gives it.</summary>
+    /// <param name="day">Today or later; null for none.</param>
+    public void PlanFor(DateOnly? day, SessionService service) => (PlannedDate, ProviderId) = (day, service.ProviderId);
 }
