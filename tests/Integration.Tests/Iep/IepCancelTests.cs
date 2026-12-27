@@ -20,6 +20,9 @@ public sealed class IepCancelTests(ApiFactory factory) : IepServiceTestBase(fact
         JsonElement iep = await DraftAsync(w);
         iep = isActive ? await ActivateAsync(w, iep) : iep;
         iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry EYE"]));
+
+        // The Supervisors are told before the cancel: of one that waits no more they would not be.
+        await DrainOutboxAsync();
         foreach (string? none in new[] { null, "", "  " })
         {
             await AssertInvalidAsync(TryCancelIepAsync(w.Huda, iep, none), "reason");
