@@ -167,6 +167,9 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepSessionChangeRejected, "رفض تعديل اقترحتموه على جلسة", "Your change of a session was rejected",
             "رُفض التعديل الذي اقترحتموه على جلسة في الخطة التربوية الفردية للطالب {student}. السبب: {reason}",
             "The change of a session that you proposed in the IEP of {student} was rejected. Reason: {reason}") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepRuleMet, "هدف حقّق قاعدة الإتقان", "The mastery rule of an objective is met",
+            "تحقّقت قاعدة الإتقان لأحد أهداف الخطة التربوية الفردية للطالب {student}. يبقى الهدف بانتظار تأكيد المشرف.",
+            "The mastery rule of an objective in the IEP of {student} is met. The objective waits for a Supervisor to confirm it.") { InAppOnly = true },
         new(NotificationTemplateKeys.ClassScheduleApproved, "اعتماد الجدول الأسبوعي للجلسات", "Your Class Schedule is approved",
             "اعتُمد الجدول الأسبوعي للجلسات من {from} إلى {to}. عدد جلساتكم فيه: {count}.",
             "The Class Schedule from {from} to {to} was approved. Your sessions in it: {count}.")

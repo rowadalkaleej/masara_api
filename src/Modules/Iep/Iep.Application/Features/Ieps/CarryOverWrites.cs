@@ -80,7 +80,7 @@ internal sealed class CarryOverWrites(IepDbContext db, IDefinitionDirectory defi
 
 /// <summary>What a Supervisor has to do with what came from an earlier IEP: what needs somebody else or another
 /// end date, and which objectives go on.</summary>
-internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, IUserDirectory users, BranchDateReads dates)
+internal sealed class CarryOverReads(IepDbContext db, ProgressReads progress, CareTeamReads careTeams, IUserDirectory users, BranchDateReads dates)
 {
     /// <summary>Null on an IEP that is no Draft or that was prepared from no other one, and for who may not change it.</summary>
     /// <param name="iep">With its parts.</param>
@@ -99,9 +99,15 @@ internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, I
             && await db.Ieps.AsNoTracking().Include(i => i.Objectives).ThenInclude(o => o.Sources).WithParts().SingleAsync(i => i.Id == id, ct) is { } earlier
             && OffersObjectives(iep, earlier) ? earlier : null;
 
-    /// <summary>What an objective starts from on the next IEP. This is the one place for it: the latest result of a session comes here, once
-    /// results count. Until then the objective keeps the baseline it had.</summary>
-    public static StartingBaseline LatestResultOf(IepObjective objective) => new(objective.Baseline, objective.BaselineOn, objective.IsBaselineCorrected);
+    /// <summary>What each of the objectives starts from on the next IEP, by its id: the latest result of a session that counts. Without one it keeps the
+    /// baseline it had. This is the one place for it.</summary>
+    public async Task<IReadOnlyDictionary<Guid, StartingBaseline>> BaselinesAsync(IReadOnlyCollection<IepObjective> objectives, CancellationToken ct)
+    {
+        IReadOnlyDictionary<Guid, ObjectiveProgress> now = await progress.OfAsync(objectives, ct);
+        return objectives.ToDictionary(o => o.Id, o => now[o.Id].LatestCounted is { } latest
+            ? new StartingBaseline(latest.Shown, latest.HeldDate, IsCorrected: false, IsFromSession: true)
+            : new StartingBaseline(o.Baseline, o.BaselineOn, o.IsBaselineCorrected, o.IsBaselineFromSession));
+    }
 
     private async Task<IReadOnlyList<IepToSettle>> ToSettleAsync(
         IndividualPlan iep, IndividualPlan earlier, StudentSummary student, CancellationToken ct)

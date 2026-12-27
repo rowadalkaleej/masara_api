@@ -139,6 +139,10 @@ public static class NotificationTemplateKeys
     /// <summary>To who proposed it, in the app only: the change was rejected. With the reason.</summary>
     public const string IepSessionChangeRejected = "iep.session_change_rejected";
 
+    /// <summary>To the Supervisors of the student's branch and who is responsible for the objective, in the app only: its mastery rule is met, and it waits for
+    /// a Supervisor to confirm it.</summary>
+    public const string IepRuleMet = "iep.rule_met";
+
     /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
     public const string IepToRead = "iep.to_read";
 
@@ -199,6 +203,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
+        IepRuleMet,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -209,7 +214,7 @@ public static class NotificationTemplateKeys
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
-        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged,
+        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

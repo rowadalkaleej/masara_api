@@ -21,7 +21,8 @@ internal sealed record SessionToChange(Session Session, ServiceOnIep On, Student
 /// <summary>The way of every change of one session: who may do it and in which status, and its line in the history of the IEP. It is no edit of the IEP:
 /// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
-    IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, BranchDateReads dates, ICurrentUser user, TimeProvider clock)
+    IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, ProgressWrites progress, BranchDateReads dates, ICurrentUser user,
+    TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -157,7 +158,7 @@ internal sealed class SessionEditWrites(
         SessionStatus before = session.Status;
         step(session, UserId, clock.GetUtcNow());
         await LogStatusAsync(found.Value, kind, before, ct);
-        return await SaveAsync(found.Value, ct);
+        return session.Status == SessionStatus.Complete ? await SaveCompleteAsync(found.Value, [], ct) : await SaveAsync(found.Value, ct);
     }
 
     /// <summary>A line of the history about one of its values.</summary>
@@ -180,6 +181,19 @@ internal sealed class SessionEditWrites(
     {
         await db.SaveChangesAsync(ct);
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
+    }
+
+    /// <summary>The same for one that is Complete now, or that is and says something else: its objectives follow it. First it is saved, because their progress is
+    /// worked out from what is stored.</summary>
+    /// <param name="before">The objectives that had a result in it before the change, in which one can have been cleared.</param>
+    public async Task<IepSessionRecord> SaveCompleteAsync(SessionToChange found, IEnumerable<Guid> before, CancellationToken ct)
+    {
+        await db.SaveChangesAsync(ct);
+        await progress.FollowProgressAsync(found.On.Iep, [.. before.Union(found.Session.Results.Select(r => r.ObjectiveId))], UserId, ct);
+        await db.SaveChangesAsync(ct);
+
+        // The board says where each objective stands by now.
+        return await records.ItemAsync(found.Session, await records.ServiceOfAsync(found.Session, ct), found.Rights, ct);
     }
 
     private static Error? RefusalOf(SessionToChange found, ResultEdit edit) =>

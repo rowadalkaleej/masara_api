@@ -354,7 +354,7 @@ internal sealed class CorrectBaselineHandler(IepEditWrites edits, BranchDateRead
 
         return await edits.SaveAsync(
             iep, IepHistoryKind.BaselineCorrected,
-            (i, now) => i.Changed(objective.CorrectBaseline(command.Baseline!.Value, command.BaselineOn!.Value, command.Reason!.Trim()), now), ct);
+            (i, now) => i.CorrectBaseline(objective, command.Baseline!.Value, command.BaselineOn!.Value, command.Reason!.Trim(), now), ct);
     }
 }
 

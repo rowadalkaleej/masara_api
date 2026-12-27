@@ -117,10 +117,12 @@ internal sealed class PrintIepHandler(
     }
 
     /// <summary>A suggestion and a Pending objective are no part of the IEP. The points of a Pending one are printed as those without an
-    /// objective. The reviews and the consultation are not for the guardians, and a printed copy can reach them.</summary>
+    /// objective. The reviews and the consultation are not for the guardians, and a printed copy can reach them. Nor is that a mastery rule is met: on paper
+    /// such an objective is in progress, as on their page.</summary>
     private static IepItem OnPaper(IepItem iep)
     {
-        IepConsultationLog consultation = iep.Sections.Consultation;
+        (IepConsultationLog consultation, IepBehaviourPlan behaviours, IepFamilyRole family) =
+            (iep.Sections.Consultation, iep.Sections.BehaviourPlan, iep.Sections.FamilyRole);
         return iep with
         {
             AcademicServices = [.. iep.AcademicServices.Select(GoalOf)],
@@ -130,15 +132,25 @@ internal sealed class PrintIepHandler(
             Reviews = new IepReviews([], CanRecord: false),
             Sections = iep.Sections with
             {
+                BehaviourPlan = behaviours with
+                {
+                    Entries = [.. behaviours.Entries.Select(b => b.Objective is { } o ? b with { Objective = o with { Status = StatusOf(o.Status) } } : b)],
+                },
+                FamilyRole = family with
+                {
+                    Practices = [.. family.Practices.Select(p => p with { Objective = p.Objective with { Status = StatusOf(p.Objective.Status) } })],
+                },
                 Consultation = consultation with { Section = consultation.Section with { IsShown = false, HasEntry = false }, Entries = [] },
             },
         };
 
         static IepGoalItem GoalOf(IepGoalItem goal) => goal with
         {
-            Objectives = [.. goal.Objectives.Where(o => !o.IsPending)],
+            Objectives = [.. goal.Objectives.Where(o => !o.IsPending).Select(o => o with { Status = StatusOf(o.Status) })],
             PointsWithoutObjective = [.. goal.PointsWithoutObjective, .. goal.Objectives.Where(o => o.IsPending).SelectMany(o => o.Points)],
         };
+
+        static string? StatusOf(string? status) => status == nameof(IepObjectiveStatus.RuleMet) ? nameof(IepObjectiveStatus.InProgress) : status;
     }
 }
 

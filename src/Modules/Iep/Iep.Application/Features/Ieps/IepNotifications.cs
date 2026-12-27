@@ -30,14 +30,20 @@ internal sealed class IepMessageWrites(
     /// <param name="subjectId">What it is about, when that is one thing on the IEP and not the whole IEP.</param>
     /// <param name="more">What else the text names.</param>
     /// <param name="link">Null for the IEP. What is marked later has to go by the same link.</param>
+    /// <param name="also">A care team member who is told beside them, while they have access.</param>
     public async Task ToSupervisorsAsync(
         Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? subjectId = null,
-        IReadOnlyDictionary<string, string>? more = null, string? link = null)
+        IReadOnlyDictionary<string, string>? more = null, string? link = null, Guid? also = null)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
-            await SendAsync(
-                student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, subjectId ?? iepId, ct, date, more: more, link: link);
+            IEnumerable<Guid> to = await users.GetSupervisorsOfBranchAsync(student.BranchId, ct);
+            if (also is { } member && (await careTeams.WithAccessAsync(student, ct)).Contains(member))
+            {
+                to = to.Append(member);
+            }
+
+            await SendAsync(student, iepId, key, to, except, subjectId ?? iepId, ct, date, more: more, link: link);
         }
     }
 
@@ -273,7 +279,7 @@ internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICar
         await work.LockAsync(e.StudentId, ct);
         Guid[] ieps = await db.Ieps
             .Where(i => i.StudentId == e.StudentId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active)
-                && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status == IepObjectiveStatus.NotStarted))
+                && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status != IepObjectiveStatus.Mastered && o.Status != IepObjectiveStatus.Stopped))
             .OrderBy(i => i.CreatedAt).Select(i => i.Id).ToArrayAsync(ct);
         if (ieps.Length == 0 || (await careTeams.GetMembersAsync([e.StudentId], ct)).Any(m => m.UserId == e.UserId))
         {

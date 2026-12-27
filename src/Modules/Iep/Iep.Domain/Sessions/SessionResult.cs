@@ -38,6 +38,9 @@ internal sealed record ResultValue(int? Score, decimal? Quantity, int? Correct, 
     /// <summary>The correct answers of the attempts, with at most two decimals; null for another measure.</summary>
     public decimal? ToPercentage() => Correct is { } correct && Attempts is { } attempts ? decimal.Round(100m * correct / attempts, 2) : null;
 
+    /// <summary>The result as one number in the measure of the objective, not rounded. A blank one has none.</summary>
+    public decimal ToNumber() => Score ?? Quantity ?? 100m * Correct!.Value / Attempts!.Value;
+
     /// <summary>Why this is no result of the objective; null when it is one.</summary>
     public Error? RefusalFor(IepObjective objective)
     {

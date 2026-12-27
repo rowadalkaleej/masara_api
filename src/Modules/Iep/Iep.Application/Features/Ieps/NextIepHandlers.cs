@@ -138,6 +138,7 @@ internal sealed class GetIepCarryOverHandler(IepDbContext db, IepAccess access, 
         }
 
         IReadOnlyList<IepObjective> offered = [.. IepReads.InOrder(earlier.ObjectivesToCarry())];
+        IReadOnlyDictionary<Guid, StartingBaseline> baselines = await carryOver.BaselinesAsync(offered, ct);
         IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(rights.Student!, ct);
         IReadOnlyDictionary<Guid, IepPerson> people =
             await ieps.PeopleAsync(offered.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy }).OfType<Guid>(), ct);
@@ -146,7 +147,7 @@ internal sealed class GetIepCarryOverHandler(IepDbContext db, IepAccess access, 
         IepObjectiveToCarry ItemOf(IepObjective o)
         {
             IepGoal goal = earlier.Goals.Single(g => g.Id == o.GoalId);
-            StartingBaseline baseline = CarryOverReads.LatestResultOf(o);
+            StartingBaseline baseline = baselines[o.Id];
             Guid? taken = iep.TakenFrom(o)?.Id;
             return new IepObjectiveToCarry(
                 o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn), new IepText(o.CriterionAr, o.CriterionEn),
@@ -200,13 +201,14 @@ internal sealed class CarryObjectivesOverHandler(IepEditWrites edits, CarryOverR
         }
 
         DateTimeOffset now = clock.GetUtcNow();
+        IReadOnlyDictionary<Guid, StartingBaseline> baselines = await carryOver.BaselinesAsync(chosen, ct);
         IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(found.Value.Rights.Student!, ct);
         bool isFirst = iep.ChooseObjectives(now);
         List<IepChange> changes = [];
         foreach (IepObjective objective in chosen)
         {
             changes.AddRange(iep.TakeObjective(
-                earlier, objective, CarryOverReads.LatestResultOf(objective),
+                earlier, objective, baselines[objective.Id],
                 objective.ResponsibleId is { } responsible && careTeam.Contains(responsible) ? responsible : null, now));
         }
 

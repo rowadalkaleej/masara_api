@@ -25,7 +25,7 @@ internal sealed class IepWorkWrites(
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
         NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
         NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
-        NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder,
+        NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder, NotificationTemplateKeys.IepRuleMet,
     ];
 
     /// <summary>Taken by whoever tells and whoever marks, before they read what waits. Without it, work that is done while the message goes
@@ -39,6 +39,7 @@ internal sealed class IepWorkWrites(
         await MarkPendingObjectivesAsync(iepId, OwnTextState.Rejected, null, ct);
         await MarkReassignedAsync(studentId, iepId, ct);
         await MarkSuggestionsAsync(iepId, ct);
+        await MarkRuleMetAsync(iepId, null, ct);
         await MarkDraftAsync(iepId, ct);
         await MarkNoticeAsync(iepId, toldAnew: false, ct);
         StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
@@ -122,7 +123,7 @@ internal sealed class IepWorkWrites(
 
         Guid[] subjects =
         [
-            iepId, .. await db.Objectives.Where(o => o.IepId == iepId && o.OwnText != null).Select(o => o.Id).ToArrayAsync(ct),
+            iepId, .. await db.Objectives.Where(o => o.IepId == iepId).Select(o => o.Id).ToArrayAsync(ct),
             .. await db.Suggestions.Where(s => s.IepId == iepId).Select(s => s.Id).ToArrayAsync(ct),
         ];
         DateTimeOffset now = clock.GetUtcNow();
@@ -175,11 +176,20 @@ internal sealed class IepWorkWrites(
         await marks.MarkHandledExceptAsync(key, IepMessageWrites.LinkTo(iepId), waiting, ct);
     }
 
+    /// <summary>That the mastery rule of an objective is met waits while it is Rule met and the IEP is Active.</summary>
+    /// <param name="again">One that became Rule met once more: what was told before is handled, because it is told anew.</param>
+    public async Task MarkRuleMetAsync(Guid iepId, Guid? again, CancellationToken ct)
+    {
+        Guid[] waiting = await db.Ieps.Where(i => i.Id == iepId && i.Status == IepStatus.Active)
+            .SelectMany(i => i.Objectives).Where(o => o.Status == IepObjectiveStatus.RuleMet && o.Id != again).Select(o => o.Id).ToArrayAsync(ct);
+        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepRuleMet, IepMessageWrites.LinkTo(iepId), waiting, ct);
+    }
+
     /// <summary>It waits while someone who is not on the care team is responsible for an objective that is worked on.</summary>
     public async Task MarkReassignedAsync(Guid studentId, Guid iepId, CancellationToken ct)
     {
         Guid[] responsible = await db.Ieps.Where(i => i.Id == iepId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active))
-            .SelectMany(i => i.Objectives).Where(o => o.Status == IepObjectiveStatus.NotStarted && o.ResponsibleId != null)
+            .SelectMany(i => i.Objectives).Where(o => o.Status != IepObjectiveStatus.Mastered && o.Status != IepObjectiveStatus.Stopped && o.ResponsibleId != null)
             .Select(o => o.ResponsibleId!.Value).Distinct().ToArrayAsync(ct);
         bool waits = responsible.Except((await careTeams.GetMembersAsync([studentId], ct)).Select(m => m.UserId)).Any();
         await MarkAsync(NotificationTemplateKeys.IepObjectivesToReassign, iepId, waits, ct);

@@ -92,6 +92,60 @@ public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBas
         return await ReadAsync(TryChangeSessionAsync(r.Mohamed, session, Record(Score(Own(r.Iep, Looks), score))));
     }
 
+    /// <summary>One session for each of these results, from the first one on, that this person started and signed: all are Complete and were held on the first
+    /// day, so they count in the order of their numbers.</summary>
+    internal static async Task HoldEachAsync(HttpClient client, IEnumerable<JsonElement> sessions, params object[] results)
+    {
+        foreach ((JsonElement session, object result) in sessions.Zip(results))
+        {
+            await ReadAsync(TryStartAsync(client, session));
+            await ReadAsync(TrySignSessionAsync(client, session, Record(result)));
+        }
+    }
+
+    /// <summary>The sessions once the service has as many. The first four are those of the recording.</summary>
+    internal static async Task<JsonElement[]> SessionsAsync(Recording r, int total)
+    {
+        await ReadAsync(TryTotalAsync(r.Huda, r.Iep, r.Service, total));
+        return await SessionsOfAsync(r.Huda, r.Iep, r.Service);
+    }
+
+    /// <summary>The IEP once Huda gave the objective another baseline, target, mastery rule or minimum of attempts, as far as they are given.</summary>
+    internal static async Task<JsonElement> MeasureAsync(
+        Recording r, string performance, decimal? baseline = null, decimal? target = null, (int Sessions, bool Consecutive)? rule = null, int? minimumAttempts = null)
+    {
+        JsonElement iep = await OnlyIepAsync(r.Huda, r.World.Student);
+        if (baseline is { } value)
+        {
+            iep = await ReadAsync(TryCorrectBaselineAsync(r.Huda, iep, Own(iep, performance), value, Today));
+        }
+
+        return await ReadAsync(TryEditObjectiveAsync(r.Huda, iep, Own(iep, performance), v =>
+        {
+            v["target"] = target ?? v["target"]!.GetValue<decimal>();
+            v["minimumAttempts"] = minimumAttempts ?? v["minimumAttempts"]?.GetValue<int>();
+            if (rule is { } next)
+            {
+                v["masteryRule"] = new JsonObject { ["sessions"] = next.Sessions, ["consecutive"] = next.Consecutive };
+            }
+        }));
+    }
+
+    /// <summary>Where the objective stands for this reader now: "InProgress 50% of 3, 8", with "-" for what there is none of.</summary>
+    internal static async Task<string> StandingAsync(HttpClient client, Recording r, string performance)
+    {
+        JsonElement objective = Own(await OnlyIepAsync(client, r.World.Student), performance);
+        JsonElement progress = objective.GetProperty("progress");
+        string latest = IsNull(progress, "latest") ? "-" : InText(NumberOf(progress.GetProperty("latest"), "value"));
+        return $"{Text(objective, "status")} {InText(NumberOf(progress, "percent"))}% of {Number(progress, "basedOn")}, {latest}";
+    }
+
+    /// <summary>"12.5%, 1 of 3 mastered".</summary>
+    protected static string AverageOf(JsonElement progress) =>
+        $"{InText(NumberOf(progress, "percent"))}%, {Number(progress, "mastered")} of {Number(progress, "of")} mastered";
+
+    private static string InText(decimal? number) => number?.ToString("0.###", CultureInfo.InvariantCulture) ?? "-";
+
     /// <summary>What a card of the board says: "5", or "-" without a result.</summary>
     protected static string ResultOf(JsonElement session, string performance) => ResultOn(Card(session, performance));
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Integration.Tests.Iep;
 
@@ -128,15 +129,29 @@ public sealed class SessionSigningTests(ApiFactory factory) : SessionRecordTestB
     }
 
     [Fact]
-    public async Task NoSession_ChangesWhereAnObjectiveStands()
+    public async Task ACompleteSession_ChangesWhereItsObjectivesStand_AndNothingElseOnTheIep()
     {
         using Recording r = await RecordingAsync();
-        string before = (await OnlyIepAsync(r.Huda, r.World.Student)).GetRawText();
+        JsonElement before = await OnlyIepAsync(r.Huda, r.World.Student);
 
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
         await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 10), Count(Own(r.Iep, Says), 100))));
 
-        Assert.Equal(before, (await OnlyIepAsync(r.Huda, r.World.Student)).GetRawText());
+        JsonElement after = await OnlyIepAsync(r.Huda, r.World.Student);
+        Assert.Equal(["InProgress", "InProgress", "NotStarted", "NotStarted"], new[] { Looks, Says, Answers, Shares }.Select(o => Text(Own(after, o), "status")));
+        Assert.Equal(WithoutStandings(before), WithoutStandings(after));
+    }
+
+    /// <summary>All that the IEP says, but for the status and the progress of its objectives.</summary>
+    private static string WithoutStandings(JsonElement iep)
+    {
+        JsonNode all = JsonNode.Parse(iep.GetRawText())!;
+        foreach (JsonNode? objective in all["skillServices"]!.AsArray().SelectMany(g => g!["objectives"]!.AsArray()))
+        {
+            Assert.True(objective!.AsObject().Remove("status") && objective.AsObject().Remove("progress"));
+        }
+
+        return all.ToJsonString();
     }
 
     [Theory]

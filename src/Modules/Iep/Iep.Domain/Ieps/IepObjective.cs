@@ -11,9 +11,11 @@ internal enum MeasurementType
     PercentCorrect,
 }
 
-/// <summary>Of an objective of an Active IEP. On a Draft it says nothing yet. Stored by name.</summary>
+/// <summary>Of an objective of an Active IEP. On a Draft it says nothing yet. Stored by name. The audit log shows the numbers, so a new one goes
+/// last.</summary>
 internal enum IepObjectiveStatus
 {
+    /// <summary>No Complete session has a result of it.</summary>
     NotStarted,
 
     /// <summary>A Supervisor confirmed it. Read only.</summary>
@@ -21,6 +23,12 @@ internal enum IepObjectiveStatus
 
     /// <summary>A Supervisor ended it before it was mastered. Read only.</summary>
     Stopped,
+
+    /// <summary>It has results, and its mastery rule is not met.</summary>
+    InProgress,
+
+    /// <summary>Its mastery rule is met, and it waits for a Supervisor to confirm it. It is still worked on.</summary>
+    RuleMet,
 }
 
 /// <summary>Where an objective in somebody's own words stands. Stored by name.</summary>
@@ -110,6 +118,7 @@ internal sealed class IepObjective : IAuditable
     public const int MaxQuantity = 1_000_000;
 
     private readonly List<IepObjectiveSource> sources = [];
+    private readonly List<ObjectiveMark> marks = [];
 
     private IepObjective()
     {
@@ -165,7 +174,7 @@ internal sealed class IepObjective : IAuditable
     /// <summary>In place of the reason, when the system rejected it. Then nobody decided.</summary>
     public SystemRejection? RejectCode { get; private set; }
 
-    /// <summary>Says nothing while <see cref="IsPending"/>.</summary>
+    /// <summary>Says nothing while <see cref="IsPending"/>. Only <see cref="Become(IepObjectiveStatus)"/> sets it.</summary>
     public IepObjectiveStatus Status { get; private set; }
     public MeasurementType MeasurementType { get; private set; }
 
@@ -192,6 +201,9 @@ internal sealed class IepObjective : IAuditable
 
     /// <summary>A Supervisor set the baseline, so it no longer follows the points.</summary>
     public bool IsBaselineCorrected { get; private set; }
+
+    /// <summary>The baseline is the latest result of the objective on the earlier IEP, so it does not follow the points either.</summary>
+    public bool IsBaselineFromSession { get; private set; }
     public decimal? Target { get; private set; }
     public int MasterySessions { get; private set; }
     public bool MasteryConsecutive { get; private set; }
@@ -231,6 +243,9 @@ internal sealed class IepObjective : IAuditable
 
     public IReadOnlyList<IepObjectiveSource> Sources => sources;
 
+    /// <summary>When its target, mastery rule and baseline changed. Only its chart loads them.</summary>
+    public IReadOnlyList<ObjectiveMark> Marks => marks;
+
     public PickedEntry? Strategy => StrategyId is { } id ? new PickedEntry(id, StrategyCode!, StrategyNameAr!, StrategyNameEn!) : null;
 
     public BilingualText Performance => new(PerformanceAr, PerformanceEn);
@@ -240,7 +255,7 @@ internal sealed class IepObjective : IAuditable
     public bool IsPending => OwnText is OwnTextState.Waiting or OwnTextState.Rejected;
 
     /// <summary>Nobody works on it any more: it stays for reference.</summary>
-    public bool IsReadOnly => Status != IepObjectiveStatus.NotStarted;
+    public bool IsReadOnly => Status is IepObjectiveStatus.Mastered or IepObjectiveStatus.Stopped;
 
     /// <param name="covered">The most important first; empty for an objective of a domain without points.</param>
     public static IepObjective Of(Guid iepId, Guid goalId, PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId)
@@ -311,6 +326,7 @@ internal sealed class IepObjective : IAuditable
             Baseline = baseline.Value,
             BaselineOn = baseline.On,
             IsBaselineCorrected = baseline.IsCorrected,
+            IsBaselineFromSession = baseline.IsFromSession,
             Target = Target,
             MasterySessions = MasterySessions,
             MasteryConsecutive = MasteryConsecutive,
@@ -380,7 +396,7 @@ internal sealed class IepObjective : IAuditable
 
     /// <summary>
     /// The baseline is read again when the objective covers other points or is measured in another way. One that a Supervisor
-    /// corrected stays when only the points change: in another measure its number means nothing.
+    /// corrected or that a session gave stays when only the points change: in another measure its number means nothing.
     /// </summary>
     /// <param name="before">The points it covered, the most important first, like <paramref name="covered"/>.</param>
     /// <returns>What changed: nothing when it is as it was.</returns>
@@ -393,7 +409,7 @@ internal sealed class IepObjective : IAuditable
         (Target, Trials, MinimumAttempts, Priority) = (next.Target, next.Trials, next.MinimumAttempts, next.Priority);
         (MasterySessions, MasteryConsecutive, HasDefaultRule) = (next.MasterySessions, next.MasteryConsecutive, HasDefaultRule && !otherRule);
         Take(next.Strategy);
-        if (otherMeasure || !IsBaselineCorrected && !before.ToHashSet().SetEquals(covered))
+        if (otherMeasure || !IsBaselineCorrected && !IsBaselineFromSession && !before.ToHashSet().SetEquals(covered))
         {
             TakeBaselineOf(covered);
         }
@@ -418,7 +434,7 @@ internal sealed class IepObjective : IAuditable
             ChangeOf("baselineOn", IepValue.Of(BaselineOn), IepValue.Of(on)),
             ChangeOf("reason", null, IepValue.Of(reason)),
         ];
-        (Baseline, BaselineOn, IsBaselineCorrected) = (baseline, on, true);
+        (Baseline, BaselineOn, IsBaselineCorrected, IsBaselineFromSession) = (baseline, on, true, false);
         return [.. changes.Where(c => c.Before != c.After)];
     }
 
@@ -453,9 +469,39 @@ internal sealed class IepObjective : IAuditable
     /// <param name="covered">The points it covers.</param>
     public IReadOnlyList<IepChange> Stop(string reason, IReadOnlyList<IepPoint> covered, Guid by, DateTimeOffset now)
     {
-        IepChange status = ChangeOf("status", IepValue.Of(Status.ToString()), IepValue.Of(nameof(IepObjectiveStatus.Stopped)));
-        (Status, StopReason, StoppedAt, StoppedBy, StoppedPoints) = (IepObjectiveStatus.Stopped, reason, now, by, [.. covered.Select(p => p.Id)]);
-        return [status, ChangeOf("reason", null, IepValue.Of(reason))];
+        (StopReason, StoppedAt, StoppedBy, StoppedPoints) = (reason, now, by, [.. covered.Select(p => p.Id)]);
+        return [Become(IepObjectiveStatus.Stopped), ChangeOf("reason", null, IepValue.Of(reason))];
+    }
+
+    /// <summary>Takes the status that its sessions give it. What a Supervisor decided stays, and a Pending one has none.</summary>
+    /// <returns>Whether it became Rule met by this, or is no longer.</returns>
+    public bool Follow(ObjectiveProgress progress)
+    {
+        if (IsReadOnly || IsPending)
+        {
+            return false;
+        }
+
+        bool wasMet = Status == IepObjectiveStatus.RuleMet;
+        Become(progress.Status);
+        return wasMet != (Status == IepObjectiveStatus.RuleMet);
+    }
+
+    /// <summary>The one way to another status.</summary>
+    private IepChange Become(IepObjectiveStatus next)
+    {
+        IepChange change = ChangeOf("status", IepValue.Of(Status.ToString()), IepValue.Of(next.ToString()));
+        Status = next;
+        return change;
+    }
+
+    /// <summary>Makes a change of it, and marks for the chart what is another one after it.</summary>
+    public IReadOnlyList<IepChange> Marked(Func<IReadOnlyList<IepChange>> change, DateTimeOffset now)
+    {
+        (ProgressTerms before, MeasurementType type, BilingualText unit) = (ProgressTerms.Of(this), MeasurementType, new BilingualText(UnitAr, UnitEn));
+        IReadOnlyList<IepChange> changes = change();
+        marks.AddRange(IsMeasuredIn(type, unit) ? ObjectiveMark.Between(Id, before, ProgressTerms.Of(this), now) : [ObjectiveMark.OfMeasure(Id, now)]);
+        return changes;
     }
 
     /// <summary>A change of one of its fields, which names the objective.</summary>
@@ -497,7 +543,7 @@ internal sealed class IepObjective : IAuditable
         IepPoint[] scored = [.. covered.Where(p => ScoreOf(p) is not null)];
         Baseline = scored.Length == 0 ? null : decimal.Round(scored.Average(p => ScoreOf(p)!.Value), 2);
         BaselineOn = scored.Max(p => p.ScoredOn);
-        IsBaselineCorrected = false;
+        (IsBaselineCorrected, IsBaselineFromSession) = (false, false);
 
         decimal? ScoreOf(IepPoint point) => MeasurementType switch
         {

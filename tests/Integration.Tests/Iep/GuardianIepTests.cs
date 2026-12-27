@@ -25,7 +25,9 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
             "ar baseline baselineOn condition criterion direction domain en measurementType objectives performance status subject target unit"),
         ["Services"] = ("services", "ar en endDate fullName fullNameEn mode provider service sessionMinutes sessionsPerWeek startDate"),
         ["Accommodations"] = ("accommodations", "accommodation ar en forAllSubjects note subjects type"),
-        ["Progress"] = null,
+
+        // No session was held yet, so no objective has a latest result with its value and date: GuardianProgressTests has one.
+        ["Progress"] = ("progress", "ar domain en goals latest mastered measurementType objectives of percent performance status subject unit"),
         ["Placement"] = ("placement", "kind periodsPerWeek sharedActivities"),
         ["SupportServices"] = ("supportServices", "activities ar en endDate goal outsideCentre service startDate"),
         ["TransitionPlan"] = ("transitionPlan", "actions description dueDate expectedDate isDone type"),
@@ -293,7 +295,9 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         using SectionWorld w = await SectionWorldAsync();
         using HttpClient guardian = await GuardianAsync(SalemsPhone);
         JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
-        await ReadAsync(TryShowAsync(w.Huda, iep, All));
+
+        // The progress is what the sessions say, so it is the one part that follows them.
+        await ReadAsync(TryShowAsync(w.Huda, iep, [.. All.Where(p => p != "Progress")]));
         string before = (await ReadMineAsync(guardian, w.Student)).GetRawText();
         long news = await RaisedAsync("IepVisiblePartsChanged");
         JsonElement service = Assert.Single(SessionServices(iep));
@@ -313,9 +317,9 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
             },
         }, null));
 
-        // Neither the day nor the number of sessions is news to them, nor what was recorded, and the page is as it was.
+        // Neither the day nor the number of sessions is news to them, nor what was recorded, and the page is as it was, but for the objective that has begun.
         string after = (await ReadMineAsync(guardian, w.Student)).GetRawText();
-        Assert.Equal(before, after);
+        Assert.Equal(before.Replace("\"NotStarted\"", "\"InProgress\"", StringComparison.Ordinal), after);
         Assert.All(["plannedDate", "heldDate", "totalSessions", "extraSessions", "SECRET", session.ToString()],
             hidden => Assert.DoesNotContain(hidden, after, StringComparison.Ordinal));
         Assert.Equal(news, await RaisedAsync("IepVisiblePartsChanged"));

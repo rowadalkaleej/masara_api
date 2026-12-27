@@ -27,8 +27,8 @@ internal sealed class ReopenIepValidator : AbstractValidator<ReopenIepCommand>
 /// <summary>Undoes an end that came too early. The IEP passed the checks of an activation once, and they are no rule for later, so they are not asked
 /// again.</summary>
 internal sealed class ReopenIepHandler(
-    IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionEndWrites endedSessions, SessionWrites sessions, BranchDateReads dates,
-    TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
+    IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionEndWrites endedSessions, SessionWrites sessions, ProgressWrites progress,
+    BranchDateReads dates, TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
 {
     private static readonly ValidationError EndsInThePast =
         new([new FieldError("endDate", ValidationErrorCodes.Range, "The end date is not before today.")]);
@@ -69,6 +69,7 @@ internal sealed class ReopenIepHandler(
 
         // The staff were told of an end that did not hold, so they are told again, also of the same date.
         db.EndNotices.RemoveRange(await db.EndNotices.Where(n => n.IepId == iep.Id).ToListAsync(ct));
+        await progress.TellRuleMetAgainAsync(iep, ct);
 
         Guid[] running = await db.SessionServices.Where(s => s.IepId == iep.Id && (s.EndDate == null || s.EndDate > today)).Select(s => s.Id).ToArrayAsync(ct);
         edits.Tell(new IepReopened(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, endedHow, endedOn, start, end, running, edits.UserId));
