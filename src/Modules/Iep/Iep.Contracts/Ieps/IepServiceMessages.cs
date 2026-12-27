@@ -10,10 +10,11 @@ namespace Iep.Contracts.Ieps;
 /// <param name="StartDate">Null means that of the IEP. So for <paramref name="EndDate"/>, the last day.</param>
 /// <param name="TotalSessions">Null while a date is not known and nobody set it by hand.</param>
 /// <param name="IsTotalByHand">A Supervisor set it. It stays when the dates or the sessions per week change.</param>
+/// <param name="ExtraSessions">Those that somebody added to a calculated total, which has them in it. A total by hand grows instead.</param>
 /// <param name="HasEnded">Its end date has come.</param>
 public sealed record IepSessionServiceItem(
     Guid Id, IepEntry Service, IepPerson Provider, int SessionsPerWeek, int SessionMinutes, string Mode, string OfferedMode, DateOnly? StartDate,
-    DateOnly? EndDate, int? TotalSessions, bool IsTotalByHand, bool HasEnded);
+    DateOnly? EndDate, int? TotalSessions, bool IsTotalByHand, int ExtraSessions, bool HasEnded);
 
 /// <summary>What became of a suggestion.</summary>
 /// <param name="Status"><c>Waiting</c>, <c>Approved</c> or <c>Rejected</c>.</param>
@@ -104,15 +105,19 @@ public sealed record AddSessionServiceCommand(
     uint? ExpectedVersion) : ICommand<IepItem>, ISessionServiceValues;
 
 /// <summary>Everything but the provider and the total, which have commands of their own. Another entry only on a Draft.</summary>
+/// <param name="ConfirmedDays">The days of sessions that the Supervisor saw and lets go, one for each session. When the change removes a session with
+/// another day, nothing is saved, and the refusal names every day that would go. So in each command that has it. Null for none.</param>
 public sealed record ChangeSessionServiceCommand(
     Guid Id, Guid SessionServiceId, Guid? ServiceId, int? SessionsPerWeek, int? SessionMinutes, string? Mode, DateOnly? StartDate, DateOnly? EndDate,
-    uint? ExpectedVersion) : ICommand<IepItem>, ISessionServiceValues;
+    IReadOnlyList<DateOnly>? ConfirmedDays, uint? ExpectedVersion) : ICommand<IepItem>, ISessionServiceValues;
 
 /// <param name="TotalSessions">Null goes back to the calculated one.</param>
-public sealed record SetTotalSessionsCommand(Guid Id, Guid SessionServiceId, int? TotalSessions, uint? ExpectedVersion) : ICommand<IepItem>;
+public sealed record SetTotalSessionsCommand(
+    Guid Id, Guid SessionServiceId, int? TotalSessions, IReadOnlyList<DateOnly>? ConfirmedDays, uint? ExpectedVersion) : ICommand<IepItem>;
 
 /// <param name="EndDate">Its last day.</param>
-public sealed record EndSessionServiceCommand(Guid Id, Guid SessionServiceId, DateOnly? EndDate, uint? ExpectedVersion) : ICommand<IepItem>;
+public sealed record EndSessionServiceCommand(
+    Guid Id, Guid SessionServiceId, DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays, uint? ExpectedVersion) : ICommand<IepItem>;
 
 /// <summary>Takes one off a Draft, also when it came from an earlier IEP. On an Active IEP it is ended instead.</summary>
 public sealed record RemoveSessionServiceCommand(Guid Id, Guid SessionServiceId, uint? ExpectedVersion) : ICommand<IepItem>;

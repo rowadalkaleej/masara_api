@@ -85,7 +85,7 @@ internal sealed class AddSessionServiceHandler(IepDbContext db, IepEditWrites ed
             edit.Iep.Id, terms.Value!, provider, await ieps.NameAsync(provider, ct), edits.UserId, clock.GetUtcNow());
         db.SessionServices.Add(service);
         return await services.SaveAsync(
-            edit, IepHistoryKind.SessionServiceAdded, changes,
+            new PartToChange<SessionService>(edit, service), IepHistoryKind.SessionServiceAdded, changes, null,
             now => new IepServiceAdded(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
     }
 }
@@ -121,17 +121,14 @@ internal sealed class ChangeSessionServiceHandler(IepEditWrites edits, IepServic
 
         IReadOnlyList<IepChange> changes = service.Change(terms.Value!, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
-            edit, IepHistoryKind.SessionServiceChanged, changes,
+            found.Value, IepHistoryKind.SessionServiceChanged, changes, command.ConfirmedDays,
             now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
     }
 }
 
 internal sealed class SetTotalSessionsValidator : AbstractValidator<SetTotalSessionsCommand>
 {
-    /// <summary>A sanity limit: the most sessions per week for nearly four years.</summary>
-    private const int MaxTotal = 10_000;
-
-    public SetTotalSessionsValidator() => RuleFor(c => c.TotalSessions).InclusiveBetween(1, MaxTotal);
+    public SetTotalSessionsValidator() => RuleFor(c => c.TotalSessions).InclusiveBetween(1, SessionService.MaxTotal);
 }
 
 internal sealed class SetTotalSessionsHandler(IepEditWrites edits, IepServiceWrites services, IepReads ieps)
@@ -148,7 +145,7 @@ internal sealed class SetTotalSessionsHandler(IepEditWrites edits, IepServiceWri
         (IepToChange edit, SessionService service) = found.Value!;
         IReadOnlyList<IepChange> changes = service.SetTotal(command.TotalSessions, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
-            edit, IepHistoryKind.SessionServiceChanged, changes,
+            found.Value, IepHistoryKind.SessionServiceChanged, changes, command.ConfirmedDays,
             now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
     }
 }
@@ -178,7 +175,7 @@ internal sealed class EndSessionServiceHandler(IepEditWrites edits, IepServiceWr
 
         IReadOnlyList<IepChange> changes = service.End(end, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
-            edit, IepHistoryKind.SessionServiceEnded, changes,
+            found.Value, IepHistoryKind.SessionServiceEnded, changes, command.ConfirmedDays,
             now => new IepServiceEnded(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, end, edits.UserId), ct);
     }
 }
@@ -214,7 +211,7 @@ internal sealed class ChangeServiceProviderValidator : AbstractValidator<ChangeS
 }
 
 internal sealed class ChangeServiceProviderHandler(
-    IepEditWrites edits, IepServiceWrites services, BranchDateReads dates, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
+    IepEditWrites edits, IepServiceWrites services, SessionWrites sessions, BranchDateReads dates, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
     : ICommandHandler<ChangeServiceProviderCommand, ServiceProviderChange>
 {
     public async Task<Result<ServiceProviderChange>> HandleAsync(ChangeServiceProviderCommand command, CancellationToken ct = default)
@@ -241,6 +238,17 @@ internal sealed class ChangeServiceProviderHandler(
         foreach ((IepObjective objective, Guid taker) in handedOver)
         {
             changes.AddRange(objective.GiveTo(taker, objective.ResponsibleId is { } before ? names[before] : null, names[taker]));
+        }
+
+        if (next != previous)
+        {
+            Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(edit, [service], null, ct);
+            if (followed.IsFailure)
+            {
+                return followed.Error;
+            }
+
+            changes.AddRange(followed.Value!);
         }
 
         IepItem iep = await SaveAsync(edit, service, previous, changes, ct);

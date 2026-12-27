@@ -26,7 +26,8 @@ internal sealed class ReopenIepValidator : AbstractValidator<ReopenIepCommand>
 
 /// <summary>Undoes an end that came too early. The IEP passed the checks of an activation once, and they are no rule for later, so they are not asked
 /// again.</summary>
-internal sealed class ReopenIepHandler(IepDbContext db, IepEditWrites edits, IepStepReads steps, BranchDateReads dates, TimeProvider clock)
+internal sealed class ReopenIepHandler(
+    IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionWrites sessions, BranchDateReads dates, TimeProvider clock)
     : ICommandHandler<ReopenIepCommand, IepItem>
 {
     private static readonly ValidationError EndsInThePast =
@@ -58,6 +59,12 @@ internal sealed class ReopenIepHandler(IepDbContext db, IepEditWrites edits, Iep
         (DateOnly endBefore, bool wasVisible) = (iep.EndDate!.Value, iep.IsVisibleToGuardians);
         IReadOnlyList<IepChange> changes = iep.Reopen(end, command.Reason!.Trim(), endedOn, now);
 
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, command.ConfirmedDays, ct);
+        if (followed.IsFailure)
+        {
+            return followed.Error;
+        }
+
         // The staff were told of an end that did not hold, so they are told again, also of the same date.
         db.EndNotices.RemoveRange(await db.EndNotices.Where(n => n.IepId == iep.Id).ToListAsync(ct));
 
@@ -71,7 +78,7 @@ internal sealed class ReopenIepHandler(IepDbContext db, IepEditWrites edits, Iep
             edits.Tell(new IepAccommodationsChanged(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, edits.UserId, IsActive: true));
         }
 
-        return await edits.SaveAsync(found.Value, IepHistoryKind.Reopened, changes, now, ct);
+        return await edits.SaveAsync(found.Value, IepHistoryKind.Reopened, [.. changes, .. followed.Value!], now, ct);
     }
 
     /// <summary>A Cancelled one was hidden from them, unless a Supervisor had shown it. Else what is new to them is the last day of the

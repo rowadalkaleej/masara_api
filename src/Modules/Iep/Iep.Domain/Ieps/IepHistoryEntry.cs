@@ -138,6 +138,12 @@ internal enum IepHistoryKind
 
     /// <summary>An IEP that ended is Active again, with the reason, the new end date and how it had ended.</summary>
     Reopened,
+
+    /// <summary>A Supervisor added a session to a service, beyond its total.</summary>
+    ExtraSessionAdded,
+
+    /// <summary>The Planned date of one session was set, changed or cleared.</summary>
+    PlannedDateChanged,
 }
 
 /// <summary>One value that changed; null for none.</summary>

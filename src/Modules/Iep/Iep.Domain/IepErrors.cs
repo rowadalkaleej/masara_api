@@ -57,9 +57,15 @@ internal static class IepErrors
         Error.Conflict("iep.services.entry_draft_only", "On an Active IEP a service stays the same entry. End it and add the right one.");
     public static readonly Error ServiceRemovedOnDraftOnly = Error.Conflict(
         "iep.services.remove_draft_only", "A service is removed from a Draft IEP only. On an Active one it is ended.");
-    public static readonly Error ServiceEnded = Error.Conflict("iep.services.ended", "The service has ended, so it gets no other provider.");
+    public static readonly Error ServiceEnded = Error.Conflict("iep.services.ended", "The service has ended, so it gets no other provider and no more sessions.");
     public static readonly Error ProviderNotOnCareTeam =
         Error.BadRequest("iep.services.provider_not_on_care_team", "The provider is not a care team member who works in the student's branch.");
+    public static readonly Error SessionNotFound = Error.NotFound("iep.sessions.not_found", "The session was not found.");
+    public static readonly Error SessionsOnActiveOnly = Error.Conflict("iep.sessions.active_only", "Only an Active IEP has sessions.");
+    public static readonly Error SessionNotPlanned = Error.Conflict("iep.sessions.not_planned", "Only a Planned session gets another day.");
+    public static readonly Error SessionsAtLimit = Error.Conflict("iep.sessions.at_limit", "The service has as many sessions as a service can have.");
+    public static readonly Error SessionDayPast = Error.BadRequest("iep.sessions.day_past", "The day of a session is not before today.");
+    public static readonly Error SessionDayNoSchool = Error.BadRequest("iep.sessions.no_school_day", "The branch has no school on this day of the week.");
     public static readonly Error ResponsibleNotStaff =
         Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
     public static readonly Error SuggestCareTeamOnly =
@@ -196,6 +202,22 @@ internal static class IepErrors
     /// <summary>Names each thing, so that somebody can decide on it.</summary>
     public static Error CompletionWaiting(IReadOnlyList<object> waiting) =>
         Error.Conflict("iep.completion.waiting", "The IEP is not completed while something on it waits for a Supervisor.").WithExtension("waiting", waiting);
+
+    /// <param name="days">Of the sessions that would go, in order: one for each session, so a day can be there twice.</param>
+    public static Error SessionsWithDayToRemove(IReadOnlyList<DateOnly> days) =>
+        Error.Conflict("iep.sessions.removes_days", $"This removes {days.Count} sessions that have a day. Confirm these days first.")
+            .WithExtension("count", days.Count).WithExtension("days", days);
+
+    /// <param name="recorded">How many sessions of the service are no longer Planned.</param>
+    public static Error TotalBelowRecorded(int recorded) =>
+        Error.Conflict("iep.sessions.total_below_recorded", $"{recorded} sessions of the service are recorded, and these stay.").WithExtension("recorded", recorded);
+
+    /// <param name="lastDay">The last one that a session of the IEP can have.</param>
+    public static Error SessionDayAfterEnd(DateOnly lastDay) =>
+        Error.BadRequest("iep.sessions.day_after_end", "The IEP and its grace period are over by this day.").WithExtension("lastDay", lastDay);
+
+    public static Error SessionDayOff(string name) =>
+        Error.BadRequest("iep.sessions.day_off", $"The branch has a day off: {name}.").WithExtension("dayOffName", name);
 
     /// <param name="goalIds">The goals that the review needs a decision for.</param>
     public static Error ReviewDecisionPerGoal(IReadOnlyList<Guid> goalIds) =>

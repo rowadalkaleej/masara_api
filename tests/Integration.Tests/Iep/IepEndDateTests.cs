@@ -41,7 +41,7 @@ public sealed class IepEndDateTests(ApiFactory factory) : IepSectionTestBase(fac
 
         JsonElement line = (await HistoryAsync(w.Mohamed, iep))[0];
         Assert.Equal(("EndDateChanged", "huda"), (Text(line, "kind"), NameOf(line.GetProperty("by"))));
-        Assert.Equal([("endDate", "2030-01-28", "2030-02-28")], ChangesOf(line));
+        Assert.Equal([("endDate", "2030-01-28", "2030-02-28"), ("sessions", "4", "14"), ("sessions", "0", "6")], ChangesOf(line));
         Assert.Equal(1, await RaisedAsync("IepEndDateChanged"));
         string raised = await Factory.ScalarAsync<string>("select content::text from shared.outbox_messages where type like 'Iep.Contracts.Ieps.IepEndDateChanged,%'");
         Assert.All(["2030-01-28", "2030-02-28"], d => Assert.Contains(d, raised, StringComparison.Ordinal));

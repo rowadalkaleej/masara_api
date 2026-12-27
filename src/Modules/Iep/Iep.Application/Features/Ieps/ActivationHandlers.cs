@@ -131,7 +131,8 @@ internal sealed class ActivateIepValidator : AbstractValidator<ActivateIepComman
 
 /// <summary>One step, without a chain of approvals. The student's lock is taken before anything is read that this decides on, so of two at
 /// once the second finds what the first did. The Active IEP that the command names is Completed at the same moment.</summary>
-internal sealed class ActivateIepHandler(IepDbContext db, IepEditWrites edits, ActivationReads activation, IepEndWrites ends, TimeProvider clock)
+internal sealed class ActivateIepHandler(
+    IepDbContext db, IepEditWrites edits, ActivationReads activation, IepEndWrites ends, SessionWrites sessions, TimeProvider clock)
     : ICommandHandler<ActivateIepCommand, IepItem>
 {
     private static readonly ValidationError EndDateNeeded =
@@ -188,12 +189,18 @@ internal sealed class ActivateIepHandler(IepDbContext db, IepEditWrites edits, A
         }
 
         IReadOnlyList<IepChange> changes = iep.Activate(standing.Today, end, guardianView.Value!, edits.UserId, now);
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, null, ct);
+        if (followed.IsFailure)
+        {
+            return followed.Error;
+        }
+
         edits.Tell(new IepActivated(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, standing.Today, end, standing.RunningServices, edits.UserId));
         if (iep.IsVisibleToGuardians)
         {
             edits.Tell(new IepShownToGuardian(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, edits.UserId));
         }
 
-        return await edits.SaveAsync(found.Value, IepHistoryKind.Activated, changes, now, ct);
+        return await edits.SaveAsync(found.Value, IepHistoryKind.Activated, [.. changes, .. followed.Value!], now, ct);
     }
 }

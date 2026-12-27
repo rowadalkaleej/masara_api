@@ -43,12 +43,14 @@ internal sealed class IepServiceEndpoints : IEndpoint
         g.MapPut("/{serviceId:guid}", async (Guid id, Guid serviceId, [FromBody] SessionServiceRequest b, HttpContext http,
                 ICommandHandler<ChangeSessionServiceCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new ChangeSessionServiceCommand(
-                    id, serviceId, b.ServiceId, b.SessionsPerWeek, b.SessionMinutes, b.Mode, b.StartDate, b.EndDate, IfMatch.Read(http.Request)), ct), i => i.Version))
+                    id, serviceId, b.ServiceId, b.SessionsPerWeek, b.SessionMinutes, b.Mode, b.StartDate, b.EndDate, b.ConfirmedDays, IfMatch.Read(http.Request)), ct),
+                    i => i.Version))
             .WithName("Iep.ChangeSessionService");
 
         g.MapPut("/{serviceId:guid}/total", async (Guid id, Guid serviceId, [FromBody] TotalRequest b, HttpContext http,
                 ICommandHandler<SetTotalSessionsCommand, IepItem> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new SetTotalSessionsCommand(id, serviceId, b.TotalSessions, IfMatch.Read(http.Request)), ct), i => i.Version))
+                R.OkWithETag(http, await h.HandleAsync(
+                    new SetTotalSessionsCommand(id, serviceId, b.TotalSessions, b.ConfirmedDays, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.SetTotalSessions");
 
         g.MapPut("/{serviceId:guid}/provider", async (Guid id, Guid serviceId, [FromBody] ProviderRequest b, HttpContext http,
@@ -57,9 +59,10 @@ internal sealed class IepServiceEndpoints : IEndpoint
                     new ChangeServiceProviderCommand(id, serviceId, b.ProviderId, b.TakenOver, IfMatch.Read(http.Request)), ct), c => c.Iep.Version))
             .WithName("Iep.ChangeServiceProvider");
 
-        g.MapPost("/{serviceId:guid}/end", async (Guid id, Guid serviceId, [FromBody] EndRequest b, HttpContext http,
+        g.MapPost("/{serviceId:guid}/end", async (Guid id, Guid serviceId, [FromBody] EndSessionServiceRequest b, HttpContext http,
                 ICommandHandler<EndSessionServiceCommand, IepItem> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new EndSessionServiceCommand(id, serviceId, b.EndDate, IfMatch.Read(http.Request)), ct), i => i.Version))
+                R.OkWithETag(http, await h.HandleAsync(
+                    new EndSessionServiceCommand(id, serviceId, b.EndDate, b.ConfirmedDays, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.EndSessionService");
 
         g.MapDelete("/{serviceId:guid}", async (Guid id, Guid serviceId, HttpContext http, ICommandHandler<RemoveSessionServiceCommand, IepItem> h,
@@ -131,9 +134,12 @@ internal sealed class IepServiceEndpoints : IEndpoint
         Guid? ServiceId, Guid? ProviderId, int? SessionsPerWeek, int? SessionMinutes, string? Mode, DateOnly? StartDate, DateOnly? EndDate);
 
     internal sealed record SessionServiceRequest(
-        Guid? ServiceId, int? SessionsPerWeek, int? SessionMinutes, string? Mode, DateOnly? StartDate, DateOnly? EndDate);
+        Guid? ServiceId, int? SessionsPerWeek, int? SessionMinutes, string? Mode, DateOnly? StartDate, DateOnly? EndDate,
+        IReadOnlyList<DateOnly>? ConfirmedDays);
 
-    internal sealed record TotalRequest(int? TotalSessions);
+    internal sealed record TotalRequest(int? TotalSessions, IReadOnlyList<DateOnly>? ConfirmedDays);
+
+    internal sealed record EndSessionServiceRequest(DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays);
 
     internal sealed record ProviderRequest(Guid? ProviderId, IReadOnlyList<ObjectiveTakenOver>? TakenOver);
 

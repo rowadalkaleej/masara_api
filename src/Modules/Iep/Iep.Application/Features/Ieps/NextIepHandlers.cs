@@ -20,6 +20,7 @@ internal sealed class IepStepReads(IepDbContext db)
     // What keeps a Draft from being deleted. The names are sent.
     private const string Attachment = "Attachment";
     private const string Review = "Review";
+    private const string Session = "Session";
 
     /// <summary>Every IEP of the student, without its parts.</summary>
     public Task<List<IndividualPlan>> AllOfAsync(Guid studentId, CancellationToken ct) =>
@@ -51,8 +52,8 @@ internal sealed class IepStepReads(IepDbContext db)
             : all.SingleOrDefault(i => i.Status == IepStatus.Active) is { } active ? IepErrors.AnotherIsActive(active.Id)
             : student.IsApplicantOrEnrolled ? null : IepErrors.StudentLeft;
 
-    /// <summary>What the Draft has that is not deleted with it, by name: an attachment, also one that was replaced, or a review. This is the one place
-    /// for it: a session is named here too, once there are any.</summary>
+    /// <summary>What the Draft has that is not deleted with it, by name: an attachment, also one that was replaced, a review or a session. This is the
+    /// one place for it. No route gives a Draft one of the last two.</summary>
     public async Task<IReadOnlyList<string>> WhatKeepsAsync(Guid iepId, CancellationToken ct)
     {
         List<string> keeps = [];
@@ -65,6 +66,11 @@ internal sealed class IepStepReads(IepDbContext db)
         if (await db.Reviews.AnyAsync(r => r.IepId == iepId, ct))
         {
             keeps.Add(Review);
+        }
+
+        if (await db.Sessions.AnyAsync(s => db.SessionServices.Any(v => v.Id == s.SessionServiceId && v.IepId == iepId), ct))
+        {
+            keeps.Add(Session);
         }
 
         return keeps;

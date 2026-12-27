@@ -63,6 +63,11 @@ internal sealed partial class IndividualPlan
     /// <summary>To its last day: 0 on that day, and below 0 after it.</summary>
     public int? DaysLeft(DateOnly today) => EndDate?.DayNumber - today.DayNumber;
 
+    /// <summary>The last day that a session can be planned for: the last one of the grace period. Null on a Draft. Nothing limits the end date, so it
+    /// stays some weeks before the last date there is.</summary>
+    public DateOnly? LastSessionDay =>
+        EndDate is { } end ? DateOnly.FromDayNumber(Math.Min(end.DayNumber + GraceDays, DateOnly.MaxValue.DayNumber - 30)) : null;
+
     /// <summary>The services without an end date of their own go along: theirs is read from here.</summary>
     public IReadOnlyList<IepChange> ChangeEndDate(DateOnly next, DateTimeOffset now)
     {

@@ -33,11 +33,11 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
         var people = (await users.GetManyAsync(named.OfType<Guid>(), ct)).ToDictionary(u => u.Id, PersonOf);
         return new IepServices(
             [
-                .. sessions.OrderBy(s => s.HasEnded(today)).ThenBy(s => s.AddedAt).ThenBy(s => s.Id).Select(s => new IepSessionServiceItem(
+                .. InOrder(sessions, today).Select(s => new IepSessionServiceItem(
                     s.Id, IepReads.Entry(s.Entry), people[s.ProviderId], s.SessionsPerWeek, s.SessionMinutes,
                     (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(), s.EntryMode.ToString(), s.StartDate, s.EndDate,
                     s.TotalIn(iep.StartDate, iep.EndDate),
-                    s.TotalByHand is not null, s.HasEnded(today))),
+                    s.TotalByHand is not null, s.ExtraSessions, s.HasEnded(today))),
             ],
             [.. support.Where(s => s.AddedAt is not null).OrderBy(s => s.HasEnded(today)).ThenBy(s => s.AddedAt).ThenBy(s => s.Id).Select(SupportOf)],
             [.. support.Where(s => s.AddedAt is null).Select(SupportOf).OrderBy(s => s.Suggestion!.DecidedAt is not null).ThenByDescending(s => s.Suggestion!.SuggestedAt)],
@@ -49,6 +49,10 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
             s.Id, IepReads.Entry(s.Entry), s.Goal, s.Activities, s.StartDate, s.EndDate, people[s.ResponsibleId], s.OutsideCentre, s.HasEnded(today),
             s.SuggestionId is { } id ? IepSupportReads.SuggestionOf(suggestions[id], people) : null);
     }
+
+    /// <summary>Those that run first.</summary>
+    public static IEnumerable<SessionService> InOrder(IEnumerable<SessionService> services, DateOnly today) =>
+        services.OrderBy(s => s.HasEnded(today)).ThenBy(s => s.AddedAt).ThenBy(s => s.Id);
 
     public static IepPerson PersonOf(UserSummary user) => new(user.Id, user.FullName, user.FullNameEn);
 }

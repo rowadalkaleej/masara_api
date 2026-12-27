@@ -421,7 +421,7 @@ public sealed partial class ClassAccommodationTests(ApiFactory factory) : ClassT
             strengths = text, needs = text, instruction = text, wording = Words(),
             objective = new { measurementType = "Rating", target = 8, masteryRule = new { sessions = 3, consecutive = true }, pointIds = new[] { id } },
             text = "نص", reason = "سبب", baseline = 5, baselineOn = date, sessionsPerWeek = 2, sessionMinutes = 45, mode = "Individual", totalSessions = 10,
-            endDate = date, goal = "نص", activities = "نص", forAllSubjects = true, kind = "FullInclusion", section = "BehaviourPlan",
+            confirmedDays = new[] { date }, endDate = date, goal = "نص", activities = "نص", forAllSubjects = true, kind = "FullInclusion", section = "BehaviourPlan",
             behaviour = "نص", likelyReason = "Attention", replacementBehaviour = "نص", whatToDo = "نص", type = "NextStage", expectedDate = date,
             description = "نص", dueDate = date, isDone = true, contactHow = "نص", heldOn = date, participants = "نص", topic = "نص", attendees = "نص",
             guardianSees = GoalsAndServices, isShown = true, objectiveIds = new[] { id }, reviewedOn = date, recommendations = "نص", decisions = new[] { new { goalId = id, decision = "Continue" } },

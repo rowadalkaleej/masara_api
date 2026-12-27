@@ -3,6 +3,7 @@ using BuildingBlocks.Outbox;
 using Iep.Domain.Absences;
 using Iep.Domain.Ieps;
 using Iep.Domain.Rooms;
+using Iep.Domain.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -25,6 +26,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepObjectiveSource> ObjectiveSources => Set<IepObjectiveSource>();
     public DbSet<PresentLevel> PresentLevels => Set<PresentLevel>();
     public DbSet<SessionService> SessionServices => Set<SessionService>();
+    public DbSet<Session> Sessions => Set<Session>();
     public DbSet<SupportService> SupportServices => Set<SupportService>();
     public DbSet<IepSuggestion> Suggestions => Set<IepSuggestion>();
     public DbSet<MedicalSupport> MedicalSupport => Set<MedicalSupport>();

@@ -14,7 +14,7 @@ namespace Iep.Application.Features.Ieps;
 internal sealed record PartToChange<TPart>(IepToChange Edit, TPart Part);
 
 /// <summary>What the edits of the session services and the support services share.</summary>
-internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, ServiceOfferReads offer)
+internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, ServiceOfferReads offer, SessionWrites sessions)
 {
     /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>
     public async Task<Result<PartToChange<SessionService>>> FindSessionServiceAsync(
@@ -54,6 +54,21 @@ internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, Ser
         }
 
         return await offer.PickAsync(edit.Iep.StudentId, id, ct) is { } picked ? picked : IepErrors.ServiceNotOffered;
+    }
+
+    /// <summary>The same for a session service, whose sessions follow the edit (<see cref="SessionWrites"/>).</summary>
+    /// <param name="confirmedDays">Of the sessions that may go; null when the edit never makes fewer.</param>
+    public async Task<Result<IepItem>> SaveAsync(
+        PartToChange<SessionService> found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, IReadOnlyList<DateOnly>? confirmedDays,
+        Func<DateTimeOffset, IIntegrationEvent> message, CancellationToken ct)
+    {
+        if (changes.Count == 0)
+        {
+            return await edits.ItemAsync(found.Edit, ct);
+        }
+
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(found.Edit, [found.Part], confirmedDays, ct);
+        return followed.IsFailure ? followed.Error : await edits.SaveAsync(found.Edit, kind, [.. changes, .. followed.Value!], message, ct);
     }
 
     /// <summary>Saves an edit that changed something, with its event for other modules.</summary>

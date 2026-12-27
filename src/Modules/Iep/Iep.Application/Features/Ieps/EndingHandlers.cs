@@ -140,7 +140,8 @@ internal sealed class ChangeIepEndDateValidator : AbstractValidator<ChangeIepEnd
     public ChangeIepEndDateValidator() => RuleFor(c => c.EndDate).NotNull();
 }
 
-internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<ChangeIepEndDateCommand, IepItem>
+internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, SessionWrites sessions, BranchDateReads dates, TimeProvider clock)
+    : ICommandHandler<ChangeIepEndDateCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepEndDateCommand command, CancellationToken ct = default)
     {
@@ -162,18 +163,22 @@ internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, BranchDateRea
             return IepErrors.EndDateNotLater;
         }
 
-        return await edits.SaveAsync(found.Value, IepHistoryKind.EndDateChanged, Move, ct);
-
-        IReadOnlyList<IepChange> Move(IndividualPlan i, DateTimeOffset now)
+        DateTimeOffset now = clock.GetUtcNow();
+        IReadOnlyList<IepChange> changes = iep.ChangeEndDate(next, now);
+        if (changes.Count == 0)
         {
-            IReadOnlyList<IepChange> changes = i.ChangeEndDate(next, now);
-            if (changes.Count > 0)
-            {
-                edits.Tell(new IepEndDateChanged(Guid.CreateVersion7(), now, i.Id, i.StudentId, before, next, edits.UserId));
-            }
-
-            return changes;
+            return await edits.ItemAsync(found.Value, ct);
         }
+
+        // It never moves to an earlier day, so there are never fewer sessions to confirm.
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, null, ct);
+        if (followed.IsFailure)
+        {
+            return followed.Error;
+        }
+
+        edits.Tell(new IepEndDateChanged(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, before, next, edits.UserId));
+        return await edits.SaveAsync(found.Value, IepHistoryKind.EndDateChanged, [.. changes, .. followed.Value!], now, ct);
     }
 }
 

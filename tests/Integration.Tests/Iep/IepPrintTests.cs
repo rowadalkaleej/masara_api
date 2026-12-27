@@ -150,6 +150,29 @@ public sealed class IepPrintTests(ApiFactory factory) : IepSectionTestBase(facto
         Assert.False(Is(print.GetProperty("calendar"), "isCut"));
     }
 
+    [Fact]
+    public async Task ASessionService_SaysForEachWeek_HowManyOfItsSessionsHaveADayInIt()
+    {
+        MoveToDate("2030-01-15", 10);
+        using SectionWorld w = await SectionWorldAsync();
+        Guid speech = await ServiceAsync(w, "SPEECH");
+        JsonElement iep = await DraftAsync(w);
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId));
+        iep = await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, "Group"));
+        await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), "2030-03-21"));
+        JsonElement[] sessions = await ItemsAsync(w.Huda, $"{IepUrl(Id(iep))}/{UrlOf(SessionServices(iep)[0], "/sessions/undated")}");
+        foreach ((JsonElement session, string day) in sessions.Zip(["2030-01-15", "2030-01-17", "2030-01-20", "2030-02-05"]))
+        {
+            await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Put, $"/api/v1/iep/sessions/{Id(session)}/planned-date", new { plannedDate = day }, null));
+        }
+
+        JsonElement[] rows = [.. (await PrintAsync(w.Huda, iep)).GetProperty("calendar").GetProperty("sessionServices").EnumerateArray()];
+
+        int[][] counts = [.. rows.Select(r => r.GetProperty("sessions").EnumerateArray().Select(n => n.GetInt32()).ToArray())];
+        Assert.Equal([2, 1, 0, 1, .. Enumerable.Repeat(0, 16)], counts[0]);
+        Assert.Equal(Enumerable.Repeat(0, 20), counts[1]);
+    }
+
     [Theory]
     [InlineData("2030-01-17", "2030-01-13")] // Thursday, the last school day of its week
     [InlineData("2030-01-18", "2030-01-20")] // Friday: the week that comes

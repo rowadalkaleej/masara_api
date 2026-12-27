@@ -41,7 +41,7 @@ internal sealed class IepNextEndpoints : IEndpoint
 
         g.MapPost("/reopen", async (Guid id, [FromBody] ReopenRequest b, HttpContext http, ICommandHandler<ReopenIepCommand, IepItem> h,
                 CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new ReopenIepCommand(id, b.Reason, b.EndDate, IfMatch.Read(http.Request)), ct), i => i.Version))
+                R.OkWithETag(http, await h.HandleAsync(new ReopenIepCommand(id, b.Reason, b.EndDate, b.ConfirmedDays, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.ReopenIep");
 
         // Not a DELETE: it needs a reason, and a body of a DELETE does not get through everywhere.
@@ -57,7 +57,7 @@ internal sealed class IepNextEndpoints : IEndpoint
 
     internal sealed record CarryOverRequest(IReadOnlyList<Guid>? ObjectiveIds);
 
-    internal sealed record ReopenRequest(string? Reason, DateOnly? EndDate);
+    internal sealed record ReopenRequest(string? Reason, DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays);
 
     internal sealed record DeleteRequest(string? Reason);
 }

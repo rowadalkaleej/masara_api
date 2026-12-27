@@ -1,5 +1,7 @@
 using BuildingBlocks.Definitions;
 using Iep.Domain.Ieps;
+using Iep.Domain.Rooms;
+using Iep.Domain.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -14,6 +16,9 @@ internal sealed class SessionServiceConfiguration : IEntityTypeConfiguration<Ses
         {
             t.HasCheckConstraint("ck_iep_session_services_dates", "\"EndDate\" >= \"StartDate\"");
             t.HasCheckConstraint("ck_iep_session_services_numbers", "\"SessionsPerWeek\" > 0 AND \"SessionMinutes\" > 0 AND \"TotalByHand\" > 0");
+
+            // The extra ones are counted beside a calculated total only.
+            t.HasCheckConstraint("ck_iep_session_services_extra", "\"ExtraSessions\" >= 0 AND (\"ExtraSessions\" = 0 OR \"TotalByHand\" IS NULL)");
         });
         b.HasKey(s => s.Id);
         b.Property(s => s.Id).ValueGeneratedNever();
@@ -25,6 +30,27 @@ internal sealed class SessionServiceConfiguration : IEntityTypeConfiguration<Ses
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(s => s.IepId);
         b.HasIndex(s => s.IepId);
         b.HasIndex(s => s.ServiceId);
+    }
+}
+
+internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
+{
+    public void Configure(EntityTypeBuilder<Session> b)
+    {
+        // ux_iep_sessions_number (a number once in a service) is checked when the transaction ends, because renumbering gives a number to one row
+        // before the other lets go of it. Only a constraint can wait, so it is raw SQL in the migration.
+        b.ToTable("iep_sessions", t => t.HasCheckConstraint("ck_iep_sessions_numbers", "\"Number\" > 0 AND \"Minutes\" > 0"));
+        b.HasKey(s => s.Id);
+        b.Property(s => s.Id).ValueGeneratedNever();
+        b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(s => s.Priority).HasConversion<string>().HasMaxLength(20);
+        b.Property(s => s.Version).IsRowVersion();
+
+        // Neither a service nor a Room is deleted while a session names it.
+        b.HasOne<SessionService>().WithMany().HasForeignKey(s => s.SessionServiceId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Room>().WithMany().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(s => new { s.SessionServiceId, s.PlannedDate });
+        b.HasIndex(s => s.ProviderId);
     }
 }
 

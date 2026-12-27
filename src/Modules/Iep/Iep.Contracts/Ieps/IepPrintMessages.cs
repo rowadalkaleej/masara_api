@@ -15,10 +15,15 @@ public sealed record IepWeek(int Number, DateOnly StartDate, DateOnly EndDate, i
 /// <param name="FirstWeek">Null when no week of the calendar has it, like <paramref name="LastWeek"/>.</param>
 public sealed record IepWeekRow(Guid Id, IepText Name, int? FirstWeek, int? LastWeek);
 
+/// <summary>The same for a session service.</summary>
+/// <param name="Sessions">For each week of the calendar, in their order, how many of its sessions have a day in it. A weekend belongs to the week
+/// that comes after it.</param>
+public sealed record IepSessionWeekRow(Guid Id, IepText Name, int? FirstWeek, int? LastWeek, IReadOnlyList<int> Sessions);
+
 /// <summary>The Ministry's calendar of weeks 1 to 20, worked out when it is asked for. That of a longer IEP goes on after week 20.</summary>
 /// <param name="IsCut">The IEP is longer than the calendar can be.</param>
 public sealed record IepCalendar(
-    IReadOnlyList<IepWeek> Weeks, bool IsCut, IReadOnlyList<IepWeekRow> Objectives, IReadOnlyList<IepWeekRow> SessionServices,
+    IReadOnlyList<IepWeek> Weeks, bool IsCut, IReadOnlyList<IepWeekRow> Objectives, IReadOnlyList<IepSessionWeekRow> SessionServices,
     IReadOnlyList<IepWeekRow> SupportServices);
 
 /// <summary>Everything the printed page needs.</summary>
