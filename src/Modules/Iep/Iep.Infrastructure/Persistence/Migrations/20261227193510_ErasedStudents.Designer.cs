@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261227190100_ErasedStudents")]
-partial class _20261227190100_ErasedStudents
+[Migration("20261227193510_ErasedStudents")]
+partial class _20261227193510_ErasedStudents
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -369,20 +369,17 @@ partial class _20261227190100_ErasedStudents
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<DateOnly?>("EndDate")
-                    .HasColumnType("date");
-
                 b.Property<string>("Medications")
                     .HasColumnType("text");
 
                 b.Property<string>("StaffNote")
                     .HasColumnType("text");
 
-                b.Property<DateOnly?>("StartDate")
-                    .HasColumnType("date");
-
                 b.Property<Guid>("StudentId")
                     .HasColumnType("uuid");
+
+                b.Property<int?>("Year")
+                    .HasColumnType("integer");
 
                 b.HasKey("Id");
 

@@ -13,8 +13,8 @@ using Students.Infrastructure.Persistence;
 namespace Students.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(StudentsDbContext))]
-[Migration("20261227185356_ErasedStudents")]
-partial class _20261227185356_ErasedStudents
+[Migration("20261227193506_ErasedStudents")]
+partial class _20261227193506_ErasedStudents
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -269,10 +269,10 @@ partial class _20261227185356_ErasedStudents
                 b.Property<Guid>("AcademicYearId")
                     .HasColumnType("uuid");
 
-                b.Property<int>("AgeFrom")
+                b.Property<int?>("AgeFrom")
                     .HasColumnType("integer");
 
-                b.Property<int>("AgeTo")
+                b.Property<int?>("AgeTo")
                     .HasColumnType("integer");
 
                 b.Property<Guid>("AnonymousStudentId")

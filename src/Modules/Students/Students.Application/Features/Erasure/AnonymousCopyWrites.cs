@@ -29,6 +29,7 @@ internal sealed class AnonymousCopyWrites(StudentsDbContext db, IEducationDirect
         List<StudentTraits> others = await OthersAsync(id, [.. exact.Select(y => y.AcademicYearId).Distinct()], ct);
         var left = Rarity.Resolve(exact, others).Zip(enrolments).ToDictionary(p => p.Second.Id, p => p.First);
         StudentTraits any = left.Values.First();
+        erasure.HidesDiagnosis = any.Broadness >= Broadness.CategoryOnly;
         db.AnonymousStudents.Add(new AnonymousStudent
         {
             Id = erasure.AnonymousId,

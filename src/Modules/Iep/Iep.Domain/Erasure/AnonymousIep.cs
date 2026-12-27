@@ -36,7 +36,7 @@ internal sealed class AnonymousObjective
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid AnonymousGoalId { get; init; }
 
-    /// <summary>Null for one in somebody's own words, which are gone.</summary>
+    /// <summary>Null for one in somebody's own words, which are gone, and when it would tell of a diagnosis that is too rare.</summary>
     public Guid? CatalogObjectiveId { get; init; }
     public IepObjectiveStatus Status { get; init; }
     public MeasurementType MeasurementType { get; init; }
@@ -67,8 +67,8 @@ internal sealed class KeptMedicalSupport
 {
     public Guid Id { get; init; }
     public Guid StudentId { get; init; }
-    public DateOnly? StartDate { get; init; }
-    public DateOnly? EndDate { get; init; }
+    /// <summary>In which the IEP began. Its dates would lead from here to the anonymous IEP.</summary>
+    public int? Year { get; init; }
     public string? StaffNote { get; init; }
     public string? Medications { get; init; }
 }

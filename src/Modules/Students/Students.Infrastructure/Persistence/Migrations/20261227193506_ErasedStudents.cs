@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Students.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261227185356_ErasedStudents : Migration
+internal partial class _20261227193506_ErasedStudents : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -69,8 +69,8 @@ internal partial class _20261227185356_ErasedStudents : Migration
                 AnonymousStudentId = table.Column<Guid>(type: "uuid", nullable: false),
                 AcademicYearId = table.Column<Guid>(type: "uuid", nullable: false),
                 BranchId = table.Column<Guid>(type: "uuid", nullable: false),
-                AgeFrom = table.Column<int>(type: "integer", nullable: false),
-                AgeTo = table.Column<int>(type: "integer", nullable: false),
+                AgeFrom = table.Column<int>(type: "integer", nullable: true),
+                AgeTo = table.Column<int>(type: "integer", nullable: true),
                 GradeId = table.Column<Guid>(type: "uuid", nullable: true),
                 StageId = table.Column<Guid>(type: "uuid", nullable: true),
                 ProgramId = table.Column<Guid>(type: "uuid", nullable: true),

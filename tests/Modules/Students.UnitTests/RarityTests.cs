@@ -19,7 +19,7 @@ public class RarityTests
     public void FiveAlike_StayAsTheyAre_AndFourDoNot()
     {
         Assert.Equal(Broadness.Exact, Resolve(Child(), Enumerable.Repeat(Child(), 4)));
-        Assert.Equal(Broadness.NoDiagnosisOrGrade, Resolve(Child(), Enumerable.Repeat(Child(), 3)));
+        Assert.Equal(Broadness.NoAge, Resolve(Child(), Enumerable.Repeat(Child(), 3)));
         Assert.Equal(Broadness.Exact, Resolve(Child(city: "Riyadh"), Enumerable.Repeat(Child(city: " riyadh "), 4)));
     }
 
@@ -32,6 +32,7 @@ public class RarityTests
         Assert.Equal(Broadness.StageOnly, Resolve(Child(), Enumerable.Repeat(Child(grade: Grade2), 4)));
         Assert.Equal(Broadness.NoDiagnosisOrGrade, Resolve(Child(), Enumerable.Repeat(Child(category: Sensory), 4)));
         Assert.Equal(Broadness.NoDiagnosisOrGrade, Resolve(Child(), Enumerable.Repeat(Child(stage: Kindergarten, grade: Grade2), 4)));
+        Assert.Equal(Broadness.NoAge, Resolve(Child(age: 18), Enumerable.Repeat(Child(age: 7), 4)));
     }
 
     [Fact]
@@ -46,7 +47,7 @@ public class RarityTests
     public void WhatIsLeft_IsWhatTheStepSays()
     {
         StudentTraits left = Rarity.Resolve([Child(age: 7)], [])[0];
-        Assert.Equal((null, 6, 8, null, null), (left.City, left.AgeFrom, left.AgeTo, left.GradeId, left.StageId));
+        Assert.Equal(new StudentTraits(Year, null, null, null, null, null, left.DiagnosisIds, left.CategoryIds, Broadness.NoAge), left);
         Assert.Empty(left.DiagnosisIds);
         Assert.Empty(left.CategoryIds);
     }
@@ -55,7 +56,7 @@ public class RarityTests
     [Fact]
     public void TheRangesOfTwoYears_DoNotGiveTheAgeAway()
     {
-        IReadOnlyList<StudentTraits> left = Rarity.Resolve([Child(age: 9, year: NextYear), Child(age: 8)], []);
+        IReadOnlyList<StudentTraits> left = StudentTraits.Broader([Child(age: 9, year: NextYear), Child(age: 8)], Broadness.AgeRange);
         Assert.Equal([(7, 9), (6, 8)], left.Select(y => (y.AgeFrom, y.AgeTo)));
     }
 

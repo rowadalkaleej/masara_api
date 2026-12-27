@@ -1,5 +1,6 @@
 using BuildingBlocks.Erasure;
 using BuildingBlocks.Persistence;
+using Iep.Application.Features.Ieps;
 using Iep.Domain.Erasure;
 using Iep.Domain.Ieps;
 using Iep.Domain.Sessions;
@@ -14,13 +15,10 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
     public async Task EraseAsync(StudentErasure erasure, CancellationToken ct)
     {
         await AmbientTransactions.EnlistAsync(db, ct);
-        if (erasure.Rest)
-        {
-            await SayWhatGoesAsync(erasure, ct);
-            await CopyAsync(erasure, ct);
-            await DeleteAsync(erasure.StudentId, ct);
-        }
-
+        await db.Database.LockAsync(IepLocks.Student, erasure.StudentId, ct);
+        await SayWhatGoesAsync(erasure, ct);
+        await CopyAsync(erasure, ct);
+        await DeleteAsync(erasure.StudentId, ct);
         if (erasure.Medical)
         {
             await db.KeptMedicalSupport.Where(m => m.StudentId == erasure.StudentId).ExecuteDeleteAsync(ct);
@@ -69,8 +67,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
             {
                 Id = Guid.CreateVersion7(),
                 StudentId = erasure.StudentId,
-                StartDate = i.StartDate,
-                EndDate = i.EndDate,
+                Year = i.StartDate?.Year,
                 StaffNote = support[i.Id].StaffNote,
                 Medications = support[i.Id].Medications,
             }));
@@ -78,7 +75,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
 
         if (erasure.LeavesResults)
         {
-            await CopyResultsAsync([.. plans.Where(i => i.Status != IepStatus.Draft).Select(i => (i.Id, new AnonymousIep
+            await CopyResultsAsync(erasure.HidesDiagnosis, [.. plans.Where(i => i.Status != IepStatus.Draft).Select(i => (i.Id, new AnonymousIep
             {
                 AnonymousStudentId = erasure.AnonymousId,
                 Status = i.Status,
@@ -90,7 +87,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task CopyResultsAsync(IReadOnlyList<(Guid IepId, AnonymousIep Copy)> plans, CancellationToken ct)
+    private async Task CopyResultsAsync(bool hidesDiagnosis, IReadOnlyList<(Guid IepId, AnonymousIep Copy)> plans, CancellationToken ct)
     {
         var copies = plans.ToDictionary(p => p.IepId, p => p.Copy.Id);
         Guid[] ids = [.. copies.Keys];
@@ -104,7 +101,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
             .ToDictionary(o => o.Id, o => new AnonymousObjective
             {
                 AnonymousGoalId = goals[o.GoalId].Id,
-                CatalogObjectiveId = o.CatalogObjectiveId,
+                CatalogObjectiveId = hidesDiagnosis ? null : o.CatalogObjectiveId,
                 Status = o.Status,
                 MeasurementType = o.MeasurementType,
                 Baseline = o.Baseline,

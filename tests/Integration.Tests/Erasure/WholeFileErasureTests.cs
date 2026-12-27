@@ -61,6 +61,11 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
         using Recording r = await RecordingAsync();
         await FillAsync(r);
         Guid student = r.World.Student;
+        // One from the catalog, which offers it for a diagnosis: Salem's is too rare to be told.
+        await Factory.ExecuteAsync("""
+            update iep.iep_objectives set "CatalogObjectiveId" = gen_random_uuid(), "OwnText" = null, "AuthorId" = null, "SentAt" = null where "Id" = @id
+            """, ("id", Id(Own(r.Iep, Looks))));
+        string[] files = Stored();
         string records = await RecordsAsync();
         long entries = await Factory.ScalarAsync<long>("select count(*) from shared.audit_logs where module = 'diagnosis' and new_values is not null");
         Assert.True(entries > 0);
@@ -78,7 +83,27 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
             join iep.anonymous_ieps i on i."Id" = g."AnonymousIepId" join students.anonymous_students s on s."Id" = i."AnonymousStudentId"
             """));
 
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.anonymous_objectives where \"CatalogObjectiveId\" is not null"));
+        Assert.Equal(2030, await Factory.ScalarAsync<int>("select max(\"Year\") from iep.kept_medical_support"));
+
+        // What came after it goes too: a photo, and an IEP of the diagnosis that is still there.
+        string[] left = Stored();
+        Assert.True(left.Length < files.Length);
+        using (MultipartFormDataContent form = new() { { new ByteArrayContent(TestApi.Png), "file", "photo.png" } })
+        {
+            HttpResponseMessage photo = await r.World.Ahmed.PutAsync(TestApi.Url($"{Students}/{student}/photo"), form);
+            Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
+        }
+
+        await ApproveAgainAsync(r.World.Huda, await Factory.ScalarAsync<Guid>(
+            "select \"Id\" from diagnosis.educational_diagnoses where \"PreviousDiagnosisId\" is not null"), r.World.World.Catalog.Developmental);
+        await DrainOutboxAsync();
+        Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from iep.ieps"));
+
         await Factory.Services.EraseAsync(student, ErasureParts.Medical);
+
+        Assert.Empty(Stored().Except(files));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.ieps"));
 
         Assert.Empty(await FindAsync(Medication));
         Assert.Equal("students.erasures", Assert.Single(await FindAsync(student.ToString())));

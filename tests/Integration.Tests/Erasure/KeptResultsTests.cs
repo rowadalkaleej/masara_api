@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using SharedKernel;
 using Students.Contracts.Erasure;
 
 namespace Integration.Tests.Erasure;
@@ -64,7 +66,7 @@ public sealed class KeptResultsTests(ApiFactory factory) : ErasureTestBase(facto
     }
 
     [Fact]
-    public async Task WithFewerThanFiveInTheYear_NeitherCityNorGradeStay()
+    public async Task WithFewerThanFiveInTheYear_NoneOfTheTraitsStays()
     {
         using HttpClient ahmed = await AhmedAsync();
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
@@ -74,7 +76,7 @@ public sealed class KeptResultsTests(ApiFactory factory) : ErasureTestBase(facto
 
         Assert.Equal(1, await CountAsync("""
             students.anonymous_students s join students.anonymous_enrolments e on e."AnonymousStudentId" = s."Id"
-            where s."City" is null and s."Broadness" = 5 and e."GradeId" is null and e."StageId" is null and e."ProgramId" is null and e."AgeTo" = e."AgeFrom" + 2
+            where s."City" is null and s."Broadness" = 6 and e."GradeId" is null and e."StageId" is null and e."ProgramId" is null and e."AgeFrom" is null and e."AgeTo" is null
             """));
     }
 
@@ -100,7 +102,53 @@ public sealed class KeptResultsTests(ApiFactory factory) : ErasureTestBase(facto
         Assert.Equal(1, await CountAsync("identity.users where \"Id\" = @id", ("id", teacher)));
     }
 
+    [Fact]
+    public async Task AGuardianWhoWasTakenOffTheStudentEarlier_GoesToo()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1500000160");
+        Guid aunt = (await FamilyTests.AddGuardianAsync(ahmed, student, new
+        {
+            parent = FamilyTests.Father("1000000161", "0505550161", "aunt161@parents.test"), link = new { relation = "Aunt", hasAccess = true },
+        })).GetProperty("userId").GetGuid();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"{Students}/{student}/parents/{aunt}", null, HttpStatusCode.NoContent);
+
+        StudentErased erased = await EraseAsync(student, ErasureParts.All);
+
+        Assert.Equal(0, await CountAsync("identity.users where \"Id\" = @id", ("id", aunt)));
+        Assert.Equal(2, erased.Recipients.Count(r => r.Kind == RecipientKind.Guardian));
+    }
+
     // ---- an erasure that does not get to its end
+
+    [Fact]
+    public async Task AStudentWhoComesBackMeanwhile_IsNotErased()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1500000170");
+        await using NpgsqlConnection connection = new(Factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlTransaction rival = await connection.BeginTransactionAsync();
+        await using (NpgsqlCommand comesBack = new("update students.students set \"Status\" = (select \"Status\" from students.students where \"Id\" = @other) where \"Id\" = @id", connection, rival))
+        {
+            Guid active = await RegisterAsync(ahmed, "1500000171");
+            await SetStatusAsync(ahmed, active, "Active");
+            comesBack.Parameters.AddWithValue("id", student);
+            comesBack.Parameters.AddWithValue("other", active);
+            await comesBack.ExecuteNonQueryAsync();
+        }
+
+        Task<Result<StudentErased>> erasing = TryEraseAsync(student, ErasureParts.All);
+        for (int i = 0; await Factory.WaitingRequestsAsync() == 0; i++)
+        {
+            Assert.True(i < 200 && !erasing.IsCompleted, "The erasure did not wait for the student.");
+            await Task.Delay(50);
+        }
+
+        await rival.CommitAsync();
+        Assert.Equal("students.erasure.student_active", (await erasing).Error.Code);
+        Assert.Equal(1, await CountAsync("students.students where \"Id\" = @id and \"FamilyId\" is not null", ("id", student)));
+    }
 
     [Fact]
     public async Task AFailureInTheLastModule_LeavesEverything_AndASecondRunFinishes()

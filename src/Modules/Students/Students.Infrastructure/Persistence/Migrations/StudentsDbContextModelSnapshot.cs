@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227185356_ErasedStudents";
+    public override string LastMigrationId => "20261227193506_ErasedStudents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -271,10 +271,10 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("AcademicYearId")
                     .HasColumnType("uuid");
 
-                b.Property<int>("AgeFrom")
+                b.Property<int?>("AgeFrom")
                     .HasColumnType("integer");
 
-                b.Property<int>("AgeTo")
+                b.Property<int?>("AgeTo")
                     .HasColumnType("integer");
 
                 b.Property<Guid>("AnonymousStudentId")

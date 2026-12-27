@@ -13,12 +13,8 @@ internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites c
     public async Task EraseAsync(StudentErasure erasure, CancellationToken ct)
     {
         Guid id = erasure.StudentId;
-        if (erasure.Rest)
-        {
-            await copy.AddAsync(erasure, ct);
-            await EraseRestAsync(erasure, await db.Students.SingleAsync(s => s.Id == id, ct), ct);
-        }
-
+        await copy.AddAsync(erasure, ct);
+        await EraseRestAsync(erasure, await db.Students.SingleAsync(s => s.Id == id, ct), ct);
         if (erasure.Medical)
         {
             await db.Students.Where(s => s.Id == id).ExecuteDeleteAsync(ct);

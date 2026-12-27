@@ -9,12 +9,13 @@ internal enum Broadness : short
     CategoryOnly = 3,
     StageOnly = 4,
     NoDiagnosisOrGrade = 5,
+    NoAge = 6,
 }
 
 /// <summary>What could point to one child: a student in one school year. An anonymous one has what its broadness left.</summary>
-/// <param name="AgeFrom">In whole years, on the first day of the school year.</param>
+/// <param name="AgeFrom">In whole years, on the first day of the school year. Null once the age is gone.</param>
 internal sealed record StudentTraits(
-    Guid AcademicYearId, string? City, int AgeFrom, int AgeTo, Guid? GradeId, Guid? StageId,
+    Guid AcademicYearId, string? City, int? AgeFrom, int? AgeTo, Guid? GradeId, Guid? StageId,
     IReadOnlySet<Guid> DiagnosisIds, IReadOnlySet<Guid> CategoryIds, Broadness Broadness = Broadness.Exact)
 {
     private const int YearsInRange = 3;
@@ -23,13 +24,13 @@ internal sealed record StudentTraits(
     public static IReadOnlyList<StudentTraits> Broader(IReadOnlyList<StudentTraits> years, Broadness to)
     {
         // The range is that of the youngest year, moved along. A range of its own for each year would give the age away.
-        int first = years.Count == 0 ? 0 : years.Min(y => y.AgeFrom);
+        int first = years.Min(y => y.AgeFrom) ?? 0;
         int below = first % YearsInRange;
         return [.. years.Select(y => y with
         {
             City = to >= Broadness.NoCity ? null : y.City,
-            AgeFrom = to >= Broadness.AgeRange ? y.AgeFrom - below : y.AgeFrom,
-            AgeTo = to >= Broadness.AgeRange ? y.AgeFrom - below + YearsInRange - 1 : y.AgeTo,
+            AgeFrom = to >= Broadness.NoAge ? null : to >= Broadness.AgeRange ? y.AgeFrom - below : y.AgeFrom,
+            AgeTo = to >= Broadness.NoAge ? null : to >= Broadness.AgeRange ? y.AgeFrom - below + YearsInRange - 1 : y.AgeTo,
             DiagnosisIds = to >= Broadness.CategoryOnly ? new HashSet<Guid>() : y.DiagnosisIds,
             CategoryIds = to >= Broadness.NoDiagnosisOrGrade ? new HashSet<Guid>() : y.CategoryIds,
             GradeId = to >= Broadness.StageOnly ? null : y.GradeId,
@@ -43,7 +44,7 @@ internal sealed record StudentTraits(
         other.AcademicYearId == AcademicYearId
         && other.Broadness <= Broadness
         && (Broadness >= Broadness.NoCity || string.Equals(City?.Trim(), other.City?.Trim(), StringComparison.OrdinalIgnoreCase))
-        && other.AgeFrom >= AgeFrom && other.AgeTo <= AgeTo
+        && (Broadness >= Broadness.NoAge || other.AgeFrom >= AgeFrom && other.AgeTo <= AgeTo)
         && (Broadness >= Broadness.NoDiagnosisOrGrade
             || CategoryIds.SetEquals(other.CategoryIds)
             && (Broadness >= Broadness.CategoryOnly || DiagnosisIds.SetEquals(other.DiagnosisIds))
@@ -64,7 +65,7 @@ internal static class Rarity
         foreach (Broadness step in Enum.GetValues<Broadness>())
         {
             IReadOnlyList<StudentTraits> left = StudentTraits.Broader(years, step);
-            if (step == Broadness.NoDiagnosisOrGrade || left.All(y => others.Count(y.IsSharedBy) + 1 >= FewestAlike))
+            if (step == Broadness.NoAge || left.All(y => others.Count(y.IsSharedBy) + 1 >= FewestAlike))
             {
                 return left;
             }

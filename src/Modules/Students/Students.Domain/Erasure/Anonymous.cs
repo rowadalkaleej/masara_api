@@ -30,9 +30,9 @@ internal sealed class AnonymousEnrolment
     public Guid AcademicYearId { get; init; }
     public Guid BranchId { get; init; }
 
-    /// <summary>In whole years on the first day of the school year. The same number twice unless it was made a range.</summary>
-    public int AgeFrom { get; init; }
-    public int AgeTo { get; init; }
+    /// <summary>In whole years on the first day of the school year. The same number twice unless it was made a range, and null when even that was too rare.</summary>
+    public int? AgeFrom { get; init; }
+    public int? AgeTo { get; init; }
     public Guid? GradeId { get; init; }
     public Guid? StageId { get; init; }
     public Guid? ProgramId { get; init; }

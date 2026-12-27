@@ -30,9 +30,8 @@ public enum RecipientKind
 }
 
 /// <summary>What is erased, and what the erasers tell each other and the command.</summary>
-/// <param name="rest">Everything but the medical part.</param>
-/// <param name="medical">The diagnoses, the medical support, and the student.</param>
-public sealed class StudentErasure(Guid studentId, bool rest, bool medical, IReadOnlyList<ErasedGuardian> guardians)
+/// <param name="medical">Also the diagnoses, the medical support, and the student. Without it only everything else goes.</param>
+public sealed class StudentErasure(Guid studentId, bool medical, IReadOnlyList<ErasedGuardian> guardians)
 {
     private readonly HashSet<Guid> ids = [studentId];
     private readonly HashSet<string> files = new(StringComparer.Ordinal);
@@ -40,7 +39,6 @@ public sealed class StudentErasure(Guid studentId, bool rest, bool medical, IRea
     private readonly HashSet<(RecipientKind Kind, Guid? UserId, string? Name)> recipients = [];
 
     public Guid StudentId { get; } = studentId;
-    public bool Rest { get; } = rest;
     public bool Medical { get; } = medical;
 
     /// <summary>What the anonymous rows of all modules have in common. Not one with the time in it, which would lead back to the erasure.</summary>
@@ -48,6 +46,9 @@ public sealed class StudentErasure(Guid studentId, bool rest, bool medical, IRea
 
     /// <summary>Whether the Students module kept an anonymous student. Without one the results of the other modules would belong to nobody, and go too.</summary>
     public bool LeavesResults { get; set; }
+
+    /// <summary>Whether the diagnosis of that student was too rare to be told. Then nothing that is offered for a diagnosis may stay either.</summary>
+    public bool HidesDiagnosis { get; set; }
 
     public IReadOnlyList<ErasedGuardian> Guardians { get; } = guardians;
 

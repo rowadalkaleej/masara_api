@@ -31,7 +31,8 @@ internal sealed class EraseStudentHandler(
 {
     public async Task<Result<StudentErased>> HandleAsync(EraseStudentCommand command, CancellationToken ct = default)
     {
-        await db.Database.LockAsync("students.erasure", command.StudentId, ct);
+        // Whoever enrols the student or changes their status writes this row, so it is over before the check or waits until the end.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.students WHERE \"Id\" = {command.StudentId} FOR UPDATE", ct);
         if (await db.Students.AsNoTracking().Where(s => s.Id == command.StudentId).Select(s => (StudentStatus?)s.Status).SingleOrDefaultAsync(ct) is not { } status)
         {
             return StudentsErrors.StudentNotFound;
@@ -42,13 +43,20 @@ internal sealed class EraseStudentHandler(
             return StudentsErrors.ErasureStudentActive;
         }
 
-        bool rest = command.Parts.HasFlag(ErasureParts.Rest);
-        if (!rest && !await IsRestErasedAsync(command.StudentId, ct))
+        if (!command.Parts.HasFlag(ErasureParts.Rest) && !await IsRestErasedAsync(command.StudentId, ct))
         {
             return StudentsErrors.ErasureRestFirst;
         }
 
-        StudentErasure erasure = new(command.StudentId, rest, command.Parts.HasFlag(ErasureParts.Medical), await GuardiansWhoGoAsync(command.StudentId, ct));
+        // The rest even when it went years ago: a photo or a Draft IEP can have come after it, and nothing may outlive the student.
+        IReadOnlyList<FormerGuardian> former = await FormerGuardiansAsync(command.StudentId, ct);
+        StudentErasure erasure = new(
+            command.StudentId, command.Parts.HasFlag(ErasureParts.Medical), await GuardiansWhoGoAsync(command.StudentId, former, ct));
+        foreach (FormerGuardian guardian in former.Where(g => g.HadAccess))
+        {
+            erasure.Received(RecipientKind.Guardian, guardian.UserId);
+        }
+
         foreach (IStudentEraser eraser in erasers.OrderBy(e => e.Order))
         {
             await eraser.EraseAsync(erasure, ct);
@@ -65,8 +73,8 @@ internal sealed class EraseStudentHandler(
         {
             Id = Guid.CreateVersion7(),
             StudentId = command.StudentId,
-            Rest = erasure.Rest,
-            Medical = erasure.Medical,
+            Rest = command.Parts.HasFlag(ErasureParts.Rest),
+            Medical = command.Parts.HasFlag(ErasureParts.Medical),
             Reason = command.Reason.ToString(),
             ErasedAt = now,
             ErasedBy = command.By,
@@ -88,11 +96,21 @@ internal sealed class EraseStudentHandler(
         && !await db.Guardians.AnyAsync(g => g.StudentId == studentId, ct)
         && !await db.Enrolments.AnyAsync(e => e.StudentId == studentId, ct);
 
+    /// <summary>Those who were taken off the student before. Only the audit log still knows them.</summary>
+    private async Task<IReadOnlyList<FormerGuardian>> FormerGuardiansAsync(Guid studentId, CancellationToken ct) =>
+        await db.Database.SqlQuery<FormerGuardian>($"""
+            SELECT (v.link ->> 'UserId')::uuid AS "UserId", bool_or(coalesce((v.link ->> 'HasAccess')::boolean, false)) AS "HadAccess"
+            FROM shared.audit_logs a CROSS JOIN LATERAL (VALUES (a.old_values), (a.new_values)) v(link)
+            WHERE a.entity_name = 'StudentGuardian' AND v.link ->> 'StudentId' = {studentId.ToString()} AND v.link ->> 'UserId' IS NOT NULL
+            GROUP BY 1
+            """).ToListAsync(ct);
+
     /// <summary>The guardians without another child here, whether that one left or not. An account of the staff stays.</summary>
-    private async Task<IReadOnlyList<ErasedGuardian>> GuardiansWhoGoAsync(Guid studentId, CancellationToken ct)
+    private async Task<IReadOnlyList<ErasedGuardian>> GuardiansWhoGoAsync(Guid studentId, IReadOnlyList<FormerGuardian> former, CancellationToken ct)
     {
-        Guid[] only = await db.Guardians.Where(g => g.StudentId == studentId && !db.Guardians.Any(o => o.UserId == g.UserId && o.StudentId != studentId))
-            .Select(g => g.UserId).Distinct().ToArrayAsync(ct);
+        Guid[] all = [.. await db.Guardians.Where(g => g.StudentId == studentId).Select(g => g.UserId).ToListAsync(ct), .. former.Select(g => g.UserId)];
+        Guid[] others = await db.Guardians.Where(g => all.Contains(g.UserId) && g.StudentId != studentId).Select(g => g.UserId).ToArrayAsync(ct);
+        Guid[] only = [.. all.Except(others)];
         return [.. (await parents.GetManyAsync(only, ct)).Where(p => !p.IsStaff).Select(p => new ErasedGuardian(p.Id, p.Email, p.Phone))];
     }
 
@@ -101,8 +119,10 @@ internal sealed class EraseStudentHandler(
         var names = (await users.GetManyAsync(erasure.Recipients.Select(r => r.UserId).OfType<Guid>(), ct)).ToDictionary(u => u.Id, u => u.FullName);
         return [.. erasure.Recipients
             .Select(r => (r.Kind, Name: r.UserId is { } user ? names.GetValueOrDefault(user) : r.Name))
-            .Where(r => r.Name is not null).Distinct()
+            .Where(r => r.Name is not null)
             .OrderBy(r => r.Kind).ThenBy(r => r.Name, StringComparer.Ordinal)
             .Select(r => new DataRecipient(r.Kind, r.Name!))];
     }
+
+    private sealed record FormerGuardian(Guid UserId, bool HadAccess);
 }
