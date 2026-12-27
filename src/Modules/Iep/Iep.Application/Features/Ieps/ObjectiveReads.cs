@@ -14,10 +14,17 @@ internal sealed class CareTeamReads(ICareTeamDirectory careTeams, IUserDirectory
 {
     /// <summary>The care team members who work in the student's branch now: the others have no access, so they cannot be
     /// responsible.</summary>
-    public async Task<IReadOnlySet<Guid>> WithAccessAsync(StudentSummary student, CancellationToken ct)
+    public async Task<IReadOnlySet<Guid>> WithAccessAsync(StudentSummary student, CancellationToken ct) =>
+        (await WithAccessAsync([student], ct))[student.Id].ToHashSet();
+
+    /// <summary>The same for each of the students, by the id of the student.</summary>
+    public async Task<ILookup<Guid, Guid>> WithAccessAsync(IReadOnlyCollection<StudentSummary> students, CancellationToken ct)
     {
-        Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
-        return (await users.GetTeachersAndSpecialistsAsync([student.BranchId], members, ct)).Select(w => w.UserId).ToHashSet();
+        var branches = students.ToDictionary(s => s.Id, s => s.BranchId);
+        IReadOnlyList<CareTeamMembership> members = await careTeams.GetMembersAsync([.. branches.Keys], ct);
+        var working = (await users.GetTeachersAndSpecialistsAsync(branches.Values.Distinct(), members.Select(m => m.UserId).Distinct(), ct))
+            .Select(w => (w.BranchId, w.UserId)).ToHashSet();
+        return members.Where(m => working.Contains((branches[m.StudentId], m.UserId))).ToLookup(m => m.StudentId, m => m.UserId);
     }
 }
 

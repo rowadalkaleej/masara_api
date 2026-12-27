@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Organization.Contracts.Directory;
 using Students.Application.Features.MyChildren;
 using Students.Contracts;
+using Students.Domain.Enrolments;
 using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Students;
@@ -36,6 +37,14 @@ internal sealed class StudentDirectory(StudentsDbContext db, IEducationDirectory
 
     public async Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default) =>
         (await db.Students.AsNoTracking().Where(s => s.BranchId == branchId).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+
+    public async Task<IReadOnlyList<StudentGroup>> GetGroupsAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. studentIds.Distinct()];
+        return await db.Enrolments.AsNoTracking()
+            .Where(e => ids.Contains(e.StudentId) && e.Status == EnrolmentStatus.Enrolled && db.Students.Any(s => s.Id == e.StudentId && s.BranchId == e.BranchId))
+            .Select(e => new StudentGroup(e.StudentId, e.GroupId, e.GradeId)).ToListAsync(ct);
+    }
 
     public async Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default)
     {

@@ -54,5 +54,8 @@ internal sealed class UnreliableStudents(IStudentDirectory real, StudentsTrouble
 
     public Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default) => real.GetIdsInBranchAsync(branchId, ct);
 
+    public Task<IReadOnlyList<StudentGroup>> GetGroupsAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default) =>
+        real.GetGroupsAsync(studentIds, ct);
+
     public Task<EnrolmentSummary?> GetEnrolmentAsync(Guid enrolmentId, CancellationToken ct = default) => real.GetEnrolmentAsync(enrolmentId, ct);
 }

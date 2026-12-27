@@ -95,7 +95,9 @@ internal sealed class AccommodationWrites(
 
     public Task<IepItem> SaveAsync(IepToChange edit, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct) =>
         edits.SaveAsync(
-            edit, kind, changes, now => new IepAccommodationsChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, edits.UserId), ct);
+            edit, kind, changes,
+            now => new IepAccommodationsChanged(
+                Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, edits.UserId, IsActive: edit.Iep.Status == IepStatus.Active), ct);
 
     public static AccommodationType TypeOf(OfferedEntry entry) =>
         Enum.Parse<AccommodationType>(entry.Attributes.GetProperty(CatalogAttributes.Type).GetString()!);
@@ -142,7 +144,8 @@ internal sealed class AddIepAccommodationHandler(IepDbContext db, IepEditWrites 
 
 internal sealed class ChangeIepAccommodationValidator : AccommodationValidator<ChangeIepAccommodationCommand>;
 
-internal sealed class ChangeIepAccommodationHandler(AccommodationWrites accommodations) : ICommandHandler<ChangeIepAccommodationCommand, IepItem>
+internal sealed class ChangeIepAccommodationHandler(AccommodationWrites accommodations, TimeProvider clock)
+    : ICommandHandler<ChangeIepAccommodationCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepAccommodationCommand command, CancellationToken ct = default)
     {
@@ -156,7 +159,7 @@ internal sealed class ChangeIepAccommodationHandler(AccommodationWrites accommod
         Result<AccommodationTerms> terms = await accommodations.TermsAsync(accommodation, command, ct);
         return terms.IsFailure
             ? terms.Error
-            : await accommodations.SaveAsync(edit, IepHistoryKind.AccommodationChanged, accommodation.Change(terms.Value!), ct);
+            : await accommodations.SaveAsync(edit, IepHistoryKind.AccommodationChanged, accommodation.Change(terms.Value!, clock.GetUtcNow()), ct);
     }
 }
 

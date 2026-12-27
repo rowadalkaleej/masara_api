@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227025458_EndIeps";
+    public override string LastMigrationId => "20261227031244_AccommodationLooks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -231,6 +231,22 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.AccommodationLook", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TeacherId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("SeenUpTo")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("IepId", "TeacherId");
+
+                b.ToTable("accommodation_looks", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.ActivationReminder", b =>
             {
                 b.Property<Guid>("IepId")
@@ -355,6 +371,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("AddedBy")
                     .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
@@ -1695,6 +1714,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId");
 
                 b.ToTable("rooms", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.AccommodationLook", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.ActivationReminder", b =>

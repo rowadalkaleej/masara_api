@@ -142,20 +142,24 @@ public sealed class IepHandledNotificationTests(ApiFactory factory) : IepTestBas
     }
 
     [Fact]
-    public async Task AfterTheStudentMoved_ItIsHandledForTheSupervisorsOfTheOldBranchToo()
+    public async Task AMoveOfTheStudent_HandlesItForTheSupervisorsWhoLoseTheAccess_AndTheDecisionForWhoKeepsIt()
     {
         using SectionWorld w = await SectionWorldAsync();
+        await CreateUserAsync(w.Ahmed, "reem", Supervisor, Riyadh, Jeddah);
+        using HttpClient reem = await SignInNewUserAsync("reem", Riyadh);
         JsonElement iep = await DraftAsync(w);
         iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry EYE"]));
         await DrainOutboxAsync();
+        await AssertWaitingAsync(w.Huda, SentKey, waiting: 1, handled: 0);
         await MoveToJeddahAsync(w.Ahmed, w.Student);
         await DrainOutboxAsync();
-        await AssertWaitingAsync(w.Huda, SentKey, waiting: 1, handled: 0);
+        await AssertWaitingAsync(w.Huda, SentKey, waiting: 0, handled: 1);
+        await AssertWaitingAsync(reem, SentKey, waiting: 1, handled: 0);
 
         await ReadAsync(TryApproveObjectiveAsync(w.Omar, iep, Own(iep)));
         await DrainOutboxAsync();
 
-        await AssertWaitingAsync(w.Huda, SentKey, waiting: 0, handled: 1);
+        await AssertWaitingAsync(reem, SentKey, waiting: 0, handled: 1);
     }
 
     [Fact]

@@ -2,18 +2,31 @@ using BuildingBlocks.Events;
 using BuildingBlocks.Persistence;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.CareTeam;
+using Identity.Contracts.Users;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
+using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>What people were asked to do on an IEP, until somebody did it: then the notification is handled for everyone who was told. What
 /// still waits is read from the IEP as it is now, so it does not matter in which order the events come, or how often.</summary>
-internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeams, INotificationMarks marks)
+internal sealed class IepWorkWrites(
+    IepDbContext db, IStudentDirectory students, IUserDirectory users, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams,
+    CareTeamReads careTeamReads, IepServiceReads services, INotificationMarks marks, TimeProvider clock)
 {
+    /// <summary>Every message that asks somebody to do something on an IEP.</summary>
+    private static readonly string[] AsksForWork =
+    [
+        NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
+        NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
+        NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
+        NotificationTemplateKeys.IepNoticeStarted,
+    ];
+
     /// <summary>Taken by whoever tells and whoever marks, before they read what waits. Without it, work that is done while the message goes
     /// out would be marked before the notification exists.</summary>
     public Task LockAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync(IepLocks.Student, studentId, ct);
@@ -27,6 +40,11 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
         await MarkSuggestionsAsync(iepId, ct);
         await MarkDraftAsync(iepId, ct);
         await MarkNoticeAsync(iepId, toldAnew: false, ct);
+        StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
+        await MarkProvidersAsync(student, iepId, ct);
+        await MarkLeftAsync(student, iepId, ct);
+        await MarkAsync(
+            NotificationTemplateKeys.IepEligibilityChanged, iepId, await db.Ieps.AnyAsync(i => i.Id == iepId && i.Status == IepStatus.Active, ct), ct);
     }
 
     /// <summary>That an IEP is near its end waits until it ended, or got another end date.</summary>
@@ -35,7 +53,60 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
     {
         bool waits = !toldAnew && await db.Ieps.AnyAsync(
             i => i.Id == iepId && i.Status == IepStatus.Active && db.EndNotices.Any(n => n.IepId == i.Id && n.EndDate == i.EndDate), ct);
-        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepNoticeStarted, IepMessageWrites.LinkTo(iepId), waits ? [iepId] : [], ct);
+        await MarkAsync(NotificationTemplateKeys.IepNoticeStarted, iepId, waits, ct);
+    }
+
+    /// <summary>What was told with this key about the IEP as a whole is handled, unless it still waits.</summary>
+    public Task MarkAsync(string key, Guid iepId, bool waits, CancellationToken ct) =>
+        marks.MarkHandledExceptAsync(key, IepMessageWrites.LinkTo(iepId), waits ? [iepId] : [], ct);
+
+    /// <summary>Whether a session service of the Active IEP that still runs has a provider without access, as after a move of the
+    /// student.</summary>
+    public async Task<bool> NeedsProviderAsync(StudentSummary student, Guid iepId, CancellationToken ct)
+    {
+        List<SessionService> all = await db.SessionServices.AsNoTracking()
+            .Where(s => s.IepId == iepId && db.Ieps.Any(i => i.Id == iepId && i.Status == IepStatus.Active)).ToListAsync(ct);
+        if (all.Count == 0)
+        {
+            return false;
+        }
+
+        DateOnly today = await services.TodayAsync(student, ct);
+        IReadOnlySet<Guid> withAccess = await careTeamReads.WithAccessAsync(student, ct);
+        return all.Exists(s => !s.HasEnded(today) && !withAccess.Contains(s.ProviderId));
+    }
+
+    public async Task MarkProvidersAsync(StudentSummary student, Guid iepId, CancellationToken ct) =>
+        await MarkAsync(NotificationTemplateKeys.IepProvidersToSet, iepId, await NeedsProviderAsync(student, iepId, ct), ct);
+
+    /// <summary>It waits while the student is away and nobody ended the IEP.</summary>
+    public async Task MarkLeftAsync(StudentSummary student, Guid iepId, CancellationToken ct) =>
+        await MarkAsync(
+            NotificationTemplateKeys.IepStudentLeft, iepId,
+            !student.IsApplicantOrEnrolled
+                && await db.Ieps.AnyAsync(i => i.Id == iepId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active), ct), ct);
+
+    /// <summary>The student moved from this branch: nothing on the IEP waits any more for the Supervisors and the care team members who lost
+    /// their access with it. The link leads them nowhere.</summary>
+    public async Task MarkForWhoLostAccessAsync(StudentSummary student, Guid fromBranchId, Guid iepId, CancellationToken ct)
+    {
+        IReadOnlySet<Guid> withAccess = await careTeamReads.WithAccessAsync(student, ct);
+        List<Guid> lost = [];
+        foreach (Guid user in (await users.GetSupervisorsOfBranchAsync(fromBranchId, ct))
+            .Union((await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)).Except(withAccess))
+        {
+            if (!await supervision.CanActAsSupervisorAsync(user, student.Id, ct))
+            {
+                lost.Add(user);
+            }
+        }
+
+        Guid[] subjects =
+        [
+            iepId, .. await db.Objectives.Where(o => o.IepId == iepId && o.OwnText != null).Select(o => o.Id).ToArrayAsync(ct),
+            .. await db.Suggestions.Where(s => s.IepId == iepId).Select(s => s.Id).ToArrayAsync(ct),
+        ];
+        await marks.MarkHandledAsync(lost, AsksForWork, IepMessageWrites.LinkTo(iepId), subjects, clock.GetUtcNow(), ct);
     }
 
     /// <summary>A Draft waits to be finished and activated.</summary>
@@ -43,11 +114,9 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
 
     private async Task MarkDraftAsync(Guid iepId, CancellationToken ct)
     {
-        Guid[] waiting = await IsDraftAsync(iepId, ct) ? [iepId] : [];
-        foreach (string key in new[] { NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear })
-        {
-            await marks.MarkHandledExceptAsync(key, IepMessageWrites.LinkTo(iepId), waiting, ct);
-        }
+        bool waits = await IsDraftAsync(iepId, ct);
+        await MarkAsync(NotificationTemplateKeys.IepDraftCreated, iepId, waits, ct);
+        await MarkAsync(NotificationTemplateKeys.IepActivationNear, iepId, waits, ct);
     }
 
     /// <summary>What was suggested, of whatever kind, waits until a Supervisor decides on it, while the IEP is open.</summary>
@@ -78,7 +147,7 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
             .SelectMany(i => i.Objectives).Where(o => o.Status == IepObjectiveStatus.NotStarted && o.ResponsibleId != null)
             .Select(o => o.ResponsibleId!.Value).Distinct().ToArrayAsync(ct);
         bool waits = responsible.Except((await careTeams.GetMembersAsync([studentId], ct)).Select(m => m.UserId)).Any();
-        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepObjectivesToReassign, IepMessageWrites.LinkTo(iepId), waits ? [iepId] : [], ct);
+        await MarkAsync(NotificationTemplateKeys.IepObjectivesToReassign, iepId, waits, ct);
     }
 }
 
@@ -91,8 +160,9 @@ internal sealed class IepWorkDoneHandler(IepWorkWrites work) : IIntegrationEvent
     }
 }
 
-/// <summary>Diagnosis raises it too when someone is back on the care team, by being added or by being given a section.</summary>
-internal sealed class BackOnCareTeamHandler(IepDbContext db, IepWorkWrites work) : IIntegrationEventHandler<SupervisorWorkChanged>
+/// <summary>Diagnosis raises it too when someone joins the care team or is back on it, by being added or by being given a section. A provider
+/// can have access again with it.</summary>
+internal sealed class BackOnCareTeamHandler(IepDbContext db, IStudentDirectory students, IepWorkWrites work) : IIntegrationEventHandler<SupervisorWorkChanged>
 {
     public async Task HandleAsync(SupervisorWorkChanged e, CancellationToken ct)
     {
@@ -104,9 +174,11 @@ internal sealed class BackOnCareTeamHandler(IepDbContext db, IepWorkWrites work)
         }
 
         await work.LockAsync(e.StudentId, ct);
+        StudentSummary student = (await students.GetAsync([e.StudentId], ct)).Single();
         foreach (Guid iep in ieps)
         {
             await work.MarkReassignedAsync(e.StudentId, iep, ct);
+            await work.MarkProvidersAsync(student, iep, ct);
         }
     }
 }

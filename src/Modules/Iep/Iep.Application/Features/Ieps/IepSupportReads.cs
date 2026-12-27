@@ -38,10 +38,7 @@ internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
 
         return new IepSupportParts(
             new IepAccommodations(
-                [
-                    .. accommodations.Where(a => a.AddedAt is not null).OrderBy(a => a.Type).ThenBy(a => a.AccommodationCode, StringComparer.Ordinal)
-                        .Select(AccommodationOf),
-                ],
+                [.. InOrder(accommodations.Where(a => a.AddedAt is not null)).Select(AccommodationOf)],
                 [
                     .. accommodations.Where(a => a.AddedAt is null).Select(AccommodationOf).OrderBy(a => a.Suggestion!.DecidedAt is not null)
                         .ThenByDescending(a => a.Suggestion!.SuggestedAt),
@@ -59,14 +56,20 @@ internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
                 supervises ? [.. copies.Where(c => c.ReplacedAt is not null).Select(CopyOf)] : null));
 
         IepAccommodationItem AccommodationOf(IepAccommodation a) => new(
-            a.Id, IepReads.Entry(a.Entry), a.Type.ToString(), a.Subjects.Count == 0,
-            [.. a.Subjects.OrderBy(s => s.SubjectCode, StringComparer.Ordinal).Select(s => IepReads.Entry(s.Subject))], a.Note,
+            a.Id, IepReads.Entry(a.Entry), a.Type.ToString(), a.Subjects.Count == 0, SubjectsOf(a), a.Note,
             a.SuggestionId is { } id ? SuggestionOf(suggestions[id], people) : null);
 
         IepClassTimetable TimetableOf(ClassTimetable t) => new(t.Id, t.FileName, t.ContentType, t.SizeBytes, people[t.AttachedBy], t.AttachedAt, t.ReplacedAt);
 
         IepMeetingCopy CopyOf(MeetingCopy c) => new(c.Id, c.FileName, c.ContentType, c.SizeBytes, people[c.AttachedBy], c.AttachedAt, c.ReplacedAt);
     }
+
+    /// <summary>By the six types, then by code.</summary>
+    public static IEnumerable<IepAccommodation> InOrder(IEnumerable<IepAccommodation> accommodations) =>
+        accommodations.OrderBy(a => a.Type).ThenBy(a => a.AccommodationCode, StringComparer.Ordinal);
+
+    public static IReadOnlyList<IepEntry> SubjectsOf(IepAccommodation a) =>
+        [.. a.Subjects.OrderBy(s => s.SubjectCode, StringComparer.Ordinal).Select(s => IepReads.Entry(s.Subject))];
 
     public static IepPlacementItem? PlacementOf(IndividualPlan iep) =>
         iep.Placement is { } p ? new IepPlacementItem(p.Kind.ToString(), p.PeriodsPerWeek, p.SharedActivities) : null;
