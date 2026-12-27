@@ -20,7 +20,7 @@ internal abstract class ConsultationValidator<T> : AbstractValidator<T>
     }
 }
 
-internal sealed class ConsultationReads(IepServiceReads dates)
+internal sealed class ConsultationReads(BranchDateReads dates)
 {
     public async Task<Result<ConsultationTerms>> TermsAsync(IepToChange edit, IConsultationValues values, CancellationToken ct) =>
         values.HeldOn > await dates.TodayAsync(edit.Rights.Student!, ct)

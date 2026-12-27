@@ -25,7 +25,7 @@ public interface ITeacherDirectory
     Task<IReadOnlyList<TeachingAssignmentRef>> GetTeachersOfAsync(Guid branchId, Guid gradeSubjectId, Guid? groupId, Guid termId, CancellationToken ct = default);
 
     /// <summary>Who teaches these groups now, each teacher once for a group: a subject of the group or of its whole grade, or as its class
-    /// teacher, in the current term of the current year. A group of another year has nobody. Someone whose teaching role was taken away
+    /// teacher, in the current term of the current year, by the date in the group's branch. A group of another year has nobody. Someone whose teaching role was taken away
     /// keeps their assignments and is still among them.</summary>
     Task<IReadOnlyList<GroupTeacher>> GetTeachersOfGroupsAsync(IReadOnlyCollection<TaughtGroup> groups, CancellationToken ct = default);
 }

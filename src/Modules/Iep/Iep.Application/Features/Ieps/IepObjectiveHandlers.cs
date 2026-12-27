@@ -21,9 +21,9 @@ internal sealed class GetIepObjectiveOfferHandler(IepDbContext db, IepAccess acc
     public async Task<Result<IepObjectiveOffer>> HandleAsync(GetIepObjectiveOfferQuery query, CancellationToken ct = default)
     {
         StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
-        if (!rights.MayAddObjective)
+        if (IepAccess.RefusalOf(rights, rights.MayAddObjective) is { } refusal)
         {
-            return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.IepSupervisorOnly;
+            return refusal;
         }
 
         IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Points).Include(i => i.Objectives).AsSplitQuery().SingleAsync(i => i.Id == query.Id, ct);
@@ -187,7 +187,6 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
         private const int MaxUnitLength = 50;
         private const int MaxSessions = 100;
         private const int MaxAttempts = 1000;
-        private const int MaxQuantity = 1_000_000;
         private const int HighestPriority = 999;
 
         public ValuesValidator()
@@ -199,7 +198,7 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
                     .Must(t => t is null || t == decimal.Truncate(t.Value)).WithErrorCode(ValidationErrorCodes.Range));
             When(v => v.MeasurementType == CatalogDefinitions.QuantityType, () =>
             {
-                RuleFor(v => v.Target).InclusiveBetween(0, MaxQuantity);
+                RuleFor(v => v.Target).InclusiveBetween(0, IepObjective.MaxQuantity);
                 RuleFor(v => v.Unit).NotNull();
                 RuleFor(v => v.Unit!.Ar).NotEmpty().MaximumLength(MaxUnitLength).When(v => v.Unit is not null);
                 RuleFor(v => v.Unit!.En).NotEmpty().MaximumLength(MaxUnitLength).When(v => v.Unit is not null);
@@ -318,10 +317,8 @@ internal sealed class CorrectBaselineValidator : AbstractValidator<CorrectBaseli
     }
 }
 
-internal sealed class CorrectBaselineHandler(IepEditWrites edits, BranchDateReads dates, TimeProvider clock) : ICommandHandler<CorrectBaselineCommand, IepItem>
+internal sealed class CorrectBaselineHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<CorrectBaselineCommand, IepItem>
 {
-    private const int MaxQuantity = 1_000_000;
-
     public async Task<Result<IepItem>> HandleAsync(CorrectBaselineCommand command, CancellationToken ct = default)
     {
         Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: true, ct);
@@ -335,14 +332,14 @@ internal sealed class CorrectBaselineHandler(IepEditWrites edits, BranchDateRead
         {
             MeasurementType.Rating => CatalogDefinitions.HighestRating,
             MeasurementType.PercentCorrect => 100,
-            _ => MaxQuantity,
+            _ => IepObjective.MaxQuantity,
         };
         if (command.Baseline < 0 || command.Baseline > highest)
         {
             return IepErrors.BaselineOutOfRange;
         }
 
-        if (command.BaselineOn > BranchDateReads.DateIn(await dates.ZoneAsync(iep.Rights.Student!.BranchId, ct), clock.GetUtcNow()))
+        if (command.BaselineOn > await dates.TodayAsync(iep.Rights.Student!, ct))
         {
             return IepErrors.BaselineInFuture;
         }

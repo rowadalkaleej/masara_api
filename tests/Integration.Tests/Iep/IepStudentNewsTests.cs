@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Integration.Tests.Diagnosis;
+using Integration.Tests.Students;
 
 namespace Integration.Tests.Iep;
 
@@ -272,6 +273,51 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
     }
 
     [Fact]
+    public async Task AStudentWhoIsEnrolledAgain_IsBack_SoTheMessageIsHandled()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        using ClassWorld c = await ClassWorldAsync(w);
+        await ActivateAsync(w, await DraftAsync(w));
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/enrolments/{c.Enrolment}/withdraw", new { }, HttpStatusCode.OK);
+        await DrainOutboxAsync();
+        await AssertWaitingAsync(reem, LeftKey, waiting: 1, handled: 0);
+
+        // The enrolment that ended still has the current term.
+        await EnrolAsync(w, c.School, c.School.T3);
+        await DrainOutboxAsync();
+
+        await AssertWaitingAsync(reem, LeftKey, waiting: 0, handled: 1);
+        await AssertWaitingAsync(w.Huda, LeftKey, waiting: 0, handled: 1);
+    }
+
+    [Fact]
+    public async Task AFirstEnrolment_TellsTheStaffNothing()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(w.Ahmed, Riyadh, Jeddah);
+        await ActivateAsync(w, await DraftAsync(w));
+        await DrainOutboxAsync();
+        string[] before = await ToldOfAllAsync();
+
+        await EnrolAsync(w, school, school.T2);
+        await DrainOutboxAsync();
+
+        Assert.Equal(before, await ToldOfAllAsync());
+
+        async Task<string[]> ToldOfAllAsync()
+        {
+            List<string> told = [];
+            foreach (HttpClient client in new[] { w.Huda, w.Omar, w.Layla, w.Mohamed })
+            {
+                told.Add((await GetAsync(client, "/api/v1/notifications/me?pageSize=100")).GetRawText());
+            }
+
+            return [.. told];
+        }
+    }
+
+    [Fact]
     public async Task NobodyIsTold_OfAStudentWhoLeft_WithoutAnOpenIep()
     {
         using SectionWorld w = await SectionWorldAsync();
@@ -324,6 +370,10 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
         Assert.Empty(await ToldAsync(w.Huda, EligibilityKey));
         Assert.Equal(iep.GetRawText(), (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
     }
+
+    private static Task EnrolAsync(SectionWorld w, SchoolWorld school, Guid startTerm) =>
+        SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/enrolments",
+            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA, startTermId = startTerm }, HttpStatusCode.Created);
 
     private static (string, string)[] PartsOf(JsonElement iep) =>
         [.. iep.EnumerateObject().Where(p => p.Name is not (CanReDiagnose or CanPrepareNext)).Select(p => (p.Name, p.Value.GetRawText()))];

@@ -1,10 +1,13 @@
 using BuildingBlocks;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
 using Diagnosis.Contracts.CareTeam;
 using Identity.Contracts.Users;
+using Iep.Domain;
 using Iep.Domain.Ieps;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using SharedKernel;
 using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
@@ -95,13 +98,24 @@ internal sealed class IepAccess(
 
     /// <summary>The same for the student of an IEP; none when there is no such IEP.</summary>
     public async Task<StudentIepRights> ToIepAsync(Guid iepId, CancellationToken ct) =>
-        await db.Ieps.Where(i => i.Id == iepId).Select(i => (Guid?)i.StudentId).SingleOrDefaultAsync(ct) is Guid studentId
-            ? await ToStudentAsync(studentId, ct)
-            : StudentIepRights.None;
+        await StudentOfAsync(iepId, ct) is { } studentId ? await ToStudentAsync(studentId, ct) : StudentIepRights.None;
 
-    /// <summary>With the student as they are once the lock of their IEPs is taken: they can have left while the caller waited for it.</summary>
-    public async Task<StudentIepRights> AfterLockAsync(StudentIepRights rights, CancellationToken ct) =>
-        rights with { Student = (await students.GetAsync([rights.Student!.Id], ct)).Single() };
+    /// <summary>The same for a command, which holds the lock of the student's IEPs from here on. While it waited for the lock, the student can have
+    /// moved or left, and the caller can have lost their role or their place on the care team.</summary>
+    public async Task<StudentIepRights> LockStudentAsync(Guid studentId, CancellationToken ct)
+    {
+        await db.Database.LockAsync(IepLocks.Student, studentId, ct);
+        return await ToStudentAsync(studentId, ct);
+    }
+
+    /// <summary>The same for the student of an IEP, which somebody can have deleted meanwhile; none when there was no such IEP.</summary>
+    public async Task<StudentIepRights> LockIepAsync(Guid iepId, CancellationToken ct) =>
+        await StudentOfAsync(iepId, ct) is { } studentId ? await LockStudentAsync(studentId, ct) : StudentIepRights.None;
+
+    /// <summary>Why the caller may not; null when they may. A reader is told so, and for everyone else there is no such IEP.</summary>
+    /// <param name="refusal">What a reader is told; null for the refusal of what only a Supervisor does.</param>
+    public static Error? RefusalOf(StudentIepRights rights, bool may, Error? refusal = null) =>
+        may ? null : rights.Right == IepRight.None ? IepErrors.IepNotFound : refusal ?? IepErrors.IepSupervisorOnly;
 
     /// <summary>Those of the students whose objectives the caller works on (<see cref="StudentIepRights.MayAddObjective"/>), for a
     /// list.</summary>
@@ -133,6 +147,9 @@ internal sealed class IepAccess(
     /// lets the guardians read (<see cref="GuardianIepReads"/>) and nothing else.</summary>
     public async Task<StudentSummary?> OwnChildAsync(Guid studentId, CancellationToken ct) =>
         (await students.GetChildrenAsync(UserId, ct)).Contains(studentId) ? (await students.GetAsync([studentId], ct)).SingleOrDefault() : null;
+
+    private Task<Guid?> StudentOfAsync(Guid iepId, CancellationToken ct) =>
+        db.Ieps.Where(i => i.Id == iepId).Select(i => (Guid?)i.StudentId).SingleOrDefaultAsync(ct);
 
     /// <summary>A deactivated branch is out of reach of its own staff.</summary>
     private async Task<List<StudentSummary>> InReachAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -303,9 +302,8 @@ public sealed class IepObjectiveOfferTests(ApiFactory factory) : IepTestBase(fac
         Guid looks = await ObjectiveAsync(w, "LOOKS", goal, [w.Entries.Eye]);
         Guid watches = await ObjectiveAsync(w, "WATCHES", goal, [w.Entries.Eye]);
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryAddObjectiveAsync(w.Mohamed, iep, looks, ["Entry EYE"]),
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryAddObjectiveAsync(w.Mohamed, iep, looks, ["Entry EYE"]),
             () => TryAddObjectiveAsync(w.Huda, iep, looks, ["Entry EYE"]),
             () => TryAddObjectiveAsync(w.Layla, iep, watches, ["Entry EYE"]));
 

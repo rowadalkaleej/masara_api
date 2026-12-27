@@ -35,6 +35,22 @@ internal sealed record TermSpan(TermSummary? Term, DateOnly From, DateOnly To)
     public bool Holds(DateOnly? first, DateOnly? last) => !(first > To) && !(last < From);
 }
 
+/// <summary>The first and the last day of a service within its IEP. One that came along from an earlier IEP can have begun before this
+/// one.</summary>
+internal sealed record ServiceDays(DateOnly First, DateOnly Last)
+{
+    /// <param name="iep">One that was activated.</param>
+    /// <param name="start">Null: that of the IEP. So for <paramref name="end"/>.</param>
+    /// <returns>Null when no day of it is within the IEP.</returns>
+    public static ServiceDays? Within(IndividualPlan iep, DateOnly? start, DateOnly? end)
+    {
+        (DateOnly first, DateOnly last) = (iep.StartDate!.Value, iep.EndDate!.Value);
+        first = start > first ? start.Value : first;
+        last = end < last ? end.Value : last;
+        return first <= last ? new ServiceDays(first, last) : null;
+    }
+}
+
 /// <summary>What the guardians see of an IEP, built part by part from what a Supervisor confirmed. It never starts from the answer for the
 /// staff.</summary>
 internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users)
@@ -91,17 +107,25 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users)
             .Where(s => term.Holds(s.StartDate, s.EndDate)).OrderBy(s => s.AddedAt).ThenBy(s => s.Id)];
         var providers = (await users.GetManyAsync(services.Select(s => s.ProviderId).Distinct(), ct))
             .ToDictionary(u => u.Id, u => new GuardianProvider(u.FullName, u.FullNameEn));
-        return services.ConvertAll(s => new GuardianService(
-            NameOf(s.Entry), providers[s.ProviderId], s.SessionsPerWeek, s.SessionMinutes, (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(),
-            s.StartDate ?? iep.StartDate!.Value, s.EndDate ?? iep.EndDate!.Value));
+        return
+        [
+            .. from s in services
+               let days = ServiceDays.Within(iep, s.StartDate, s.EndDate)
+               where days is not null
+               select new GuardianService(
+                   NameOf(s.Entry), providers[s.ProviderId], s.SessionsPerWeek, s.SessionMinutes,
+                   (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(), days.First, days.Last),
+        ];
     }
 
     /// <summary>Without those that are only suggested, like the accommodations.</summary>
     private async Task<IReadOnlyList<GuardianSupportService>> SupportServicesAsync(IndividualPlan iep, TermSpan term, CancellationToken ct) =>
     [
-        .. (await db.SupportServices.AsNoTracking().Where(s => s.IepId == iep.Id && s.AddedAt != null).ToListAsync(ct))
-            .Where(s => term.Holds(s.StartDate, s.EndDate)).OrderBy(s => s.AddedAt).ThenBy(s => s.Id).Select(s => new GuardianSupportService(
-                NameOf(s.Entry), s.Goal, s.Activities, s.StartDate ?? iep.StartDate!.Value, s.EndDate ?? iep.EndDate!.Value, s.OutsideCentre)),
+        .. from s in await db.SupportServices.AsNoTracking().Where(s => s.IepId == iep.Id && s.AddedAt != null).ToListAsync(ct)
+           let days = ServiceDays.Within(iep, s.StartDate, s.EndDate)
+           where days is not null && term.Holds(s.StartDate, s.EndDate)
+           orderby s.AddedAt, s.Id
+           select new GuardianSupportService(NameOf(s.Entry), s.Goal, s.Activities, days.First, days.Last, s.OutsideCentre),
     ];
 
     private async Task<IReadOnlyList<GuardianAccommodation>> AccommodationsAsync(IndividualPlan iep, CancellationToken ct) =>

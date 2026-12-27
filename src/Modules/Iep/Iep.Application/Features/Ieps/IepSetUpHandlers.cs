@@ -17,10 +17,10 @@ internal sealed class GetIepSetUpOptionsHandler(IepDbContext db, IepAccess acces
 {
     public async Task<Result<IepSetUpOptions>> HandleAsync(GetIepSetUpOptionsQuery query, CancellationToken ct = default)
     {
-        IepRight right = (await access.ToIepAsync(query.Id, ct)).Right;
-        if (right != IepRight.Change)
+        StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
+        if (IepAccess.RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal)
         {
-            return right == IepRight.None ? IepErrors.IepNotFound : IepErrors.IepSupervisorOnly;
+            return refusal;
         }
 
         IndividualPlan iep = await db.Ieps.AsNoTracking().SingleAsync(i => i.Id == query.Id, ct);

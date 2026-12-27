@@ -162,6 +162,69 @@ public sealed class NextIepTests(ApiFactory factory) : IepSectionTestBase(factor
     }
 
     [Fact]
+    public async Task AServiceThatWillHaveEndedWhenTheNextIepStarts_IsNamed_UntilItIsSettled()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        (Guid speech, Guid motor, Guid play) = (await ServiceAsync(w, "SPEECH"), await ServiceAsync(w, "MOTOR"), await ServiceAsync(w, "PLAY"));
+        (Guid after, Guid open) = (await ServiceAsync(w, "AFTER"), await ServiceAsync(w, "OPEN"));
+        JsonElement iep = await DraftAsync(w);
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, endDate: InDays(100)));
+        await AddSessionAsync(w.Huda, iep, Session(motor, w.MohamedId, endDate: InDays(50)));
+        await AddSessionAsync(w.Huda, iep, Session(after, w.MohamedId, endDate: InDays(101)));
+        await AddSessionAsync(w.Huda, iep, Session(open, w.MohamedId));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "support-services", Support(play, w.MohamedId, endDate: InDays(100))));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "support-services", Support(open, w.MohamedId)));
+        iep = await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), InDays(100)));
+
+        JsonElement next = await PrepareNextAsync(w.Huda, iep);
+
+        // They came along at the same moment, so nothing says which is the first.
+        Assert.Equal(
+            [("SessionServiceEnds", "Entry MOTOR"), ("SessionServiceEnds", "Entry SPEECH"), ("SupportServiceEnds", "Entry PLAY")], ToSettle(next).Order());
+        (string first, string second) = (UrlOf(WithCode(SessionServices(next), "SPEECH")), UrlOf(WithCode(SessionServices(next), "MOTOR")));
+        JsonElement support = WithCode(SupportServices(next), "PLAY");
+        Assert.Equal(
+            new[] { Id(WithCode(SessionServices(next), "SPEECH")), Id(WithCode(SessionServices(next), "MOTOR")), Id(support) }.Order(),
+            next.GetProperty("carriedOver").GetProperty("toSettle").EnumerateArray().Select(Id).Order());
+
+        // Another date that is still too early settles nothing. A later one does, and so do no date at all and a removal.
+        next = await ReadAsync(TryPutAsync(w.Huda, next, first, Session(speech, null, "Individual", 2, 45, endDate: InDays(99))));
+        Assert.Equal(3, ToSettle(next).Length);
+        next = await ReadAsync(TryPutAsync(w.Huda, next, first, Session(speech, null, "Individual", 2, 45, endDate: InDays(200))));
+        Assert.Equal([("SessionServiceEnds", "Entry MOTOR"), ("SupportServiceEnds", "Entry PLAY")], ToSettle(next));
+        next = await ReadAsync(TryPutAsync(w.Huda, next, $"support-services/{Id(support)}", Support(play, w.MohamedId)));
+        Assert.Equal([("SessionServiceEnds", "Entry MOTOR")], ToSettle(next));
+        next = await ReadAsync(TryDeleteAsync(w.Huda, next, second));
+        Assert.Empty(ToSettle(next));
+    }
+
+    [Fact]
+    public async Task OnceTheEarlierIepEnded_AServiceIsNamedFromItsLastDayOn_AndBlocksNothing()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        (Guid speech, Guid open) = (await ServiceAsync(w, "SPEECH"), await ServiceAsync(w, "OPEN"));
+        JsonElement iep = await DraftAsync(w);
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, endDate: InDays(20)));
+        await AddSessionAsync(w.Huda, iep, Session(open, w.MohamedId));
+        iep = await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), InDays(100)));
+        JsonElement next = await PrepareNextAsync(w.Huda, iep);
+        await ReadAsync(TryPostAsync(w.Huda, next, "carry-over", new { objectiveIds = new[] { Id(Own(iep, "Counts to ten")) } }));
+        (string?, string?)[] named = [("SessionServiceEnds", "Entry SPEECH")];
+        Assert.Equal(named, ToSettle(await GetAsync(w.Huda, IepUrl(Id(next)))));
+
+        // The next one can start today by now.
+        await ReadAsync(TryCompleteAsync(w.Huda, iep));
+        Assert.Empty(ToSettle(await GetAsync(w.Huda, IepUrl(Id(next)))));
+
+        // Just after midnight in the branch, where UTC is still on the day before.
+        MoveTo(20, 1);
+        using HttpClient huda = await LaterAsync("huda");
+        Assert.Equal(named, ToSettle(await GetAsync(huda, IepUrl(Id(next)))));
+        Assert.Empty(Strings(await ActivationAsync(huda, next), "missing"));
+        Assert.Equal("Active", Text(await ReadAsync(TryActivateAsync(huda, next, InDays(100))), "status"));
+    }
+
+    [Fact]
     public async Task ItIsPreparedFromAnActiveIepOnly_WithoutADraftBesideIt_AndForAStudentWhoIsThere()
     {
         using SectionWorld w = await SectionWorldAsync();
@@ -329,6 +392,8 @@ public sealed class NextIepTests(ApiFactory factory) : IepSectionTestBase(factor
     }
 
     private static JsonElement[] ActionsOf(JsonElement iep) => [.. SectionOf(iep, "transitionPlan").GetProperty("actions").EnumerateArray()];
+
+    private static JsonElement WithCode(JsonElement[] services, string code) => services.Single(s => CodeOf(s) == code);
 
     private static string? CodeOf(JsonElement service) => Text(service.GetProperty("service"), "code");
 

@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -152,9 +151,8 @@ public sealed class FamilyRoleTests(ApiFactory factory) : IepSectionTestBase(fac
         JsonElement iep = await DraftAsync(w);
         Guid says = Id(ObjectiveNamed(iep, "SAYS"));
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPostAsync(w.Huda, iep, "family-role/practices", Practice(says, "One")),
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPostAsync(w.Huda, iep, "family-role/practices", Practice(says, "One")),
             () => TryPostAsync(w.Layla, iep, "family-role/practices", Practice(says, "Two")));
 
         await ReadAsync(Task.FromResult(answers[0]));

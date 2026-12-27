@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -179,9 +178,8 @@ public sealed class IepEditTests(ApiFactory factory) : IepTestBase(factory)
         string level = $"present-levels/{Id(Assert.Single(iep.GetProperty("presentLevel").EnumerateArray()))}";
 
         // Each waits for whoever has the IEPs of the student. The first changes only a part of the IEP.
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPutAsync(w.Huda, iep, level, new { strengths = new { ar = "أ", en = "a" }, needs = new { } }, Version(iep)),
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPutAsync(w.Huda, iep, level, new { strengths = new { ar = "أ", en = "a" }, needs = new { } }, Version(iep)),
             () => TryPutAsync(w.Layla, iep, "family-priorities", new { text = "ب" }, Version(iep)));
 
         JsonElement first = await ReadAsync(Task.FromResult(answers[0]));

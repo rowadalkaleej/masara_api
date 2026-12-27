@@ -18,7 +18,7 @@ internal sealed class RecordTeamMeetingValidator : AbstractValidator<RecordTeamM
     }
 }
 
-internal sealed class RecordTeamMeetingHandler(IepDbContext db, IepEditWrites edits, IepServiceReads dates, TimeProvider clock)
+internal sealed class RecordTeamMeetingHandler(IepDbContext db, IepEditWrites edits, BranchDateReads dates, TimeProvider clock)
     : ICommandHandler<RecordTeamMeetingCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(RecordTeamMeetingCommand command, CancellationToken ct = default)

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -215,9 +214,8 @@ public sealed class IepCompletionTests(ApiFactory factory) : IepServiceTestBase(
         using HttpClient huda = await LaterAsync("huda");
         Func<Task<HttpResponseMessage>> byHand = () => TryCompleteAsync(huda, iep);
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            supervisorFirst ? [byHand, JobAsync] : [JobAsync, byHand]);
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, supervisorFirst ? [byHand, JobAsync] : [JobAsync, byHand]);
 
         if (supervisorFirst)
         {

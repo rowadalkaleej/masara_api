@@ -11,8 +11,9 @@ public sealed record IepPreparedFrom(Guid Id, string Status, DateOnly? StartDate
 /// <summary>Something that came from the earlier IEP, or did not, and that a Supervisor has to look at.</summary>
 /// <param name="Kind">What the catalog no longer offers did not come along: <c>LeftOutSessionService</c>, <c>LeftOutSupportService</c>,
 /// <c>LeftOutAccommodation</c> or <c>LeftOutSessionForm</c>. What came along and needs somebody else: <c>SessionServiceProvider</c>,
-/// <c>SupportServiceResponsible</c>, <c>BehaviourResponsible</c> or <c>TransitionActionResponsible</c>. <c>AgeRange</c>: the student is no longer
-/// of that age.</param>
+/// <c>SupportServiceResponsible</c>, <c>BehaviourResponsible</c> or <c>TransitionActionResponsible</c>. A service whose own end date
+/// comes before this IEP is expected to start: <c>SessionServiceEnds</c> or <c>SupportServiceEnds</c>. <c>AgeRange</c>: the student is no longer of
+/// that age.</param>
 /// <param name="Id">Of the part on this IEP; null for what was left out, and for the Age range.</param>
 /// <param name="Name">In both languages when it comes from the catalog; the same text in both when somebody wrote it.</param>
 public sealed record IepToSettle(string Kind, Guid? Id, IepText Name);

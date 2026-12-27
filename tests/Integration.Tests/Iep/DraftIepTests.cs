@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using BuildingBlocks.Events;
-using BuildingBlocks.Persistence;
 using global::Diagnosis.Contracts;
 using Integration.Tests.Diagnosis;
 using Microsoft.Extensions.DependencyInjection;
@@ -214,13 +213,13 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
         using SectionWorld w = await SectionWorldAsync();
         await ApproveForIepAsync(w);
 
-        await DeliverInTurnAsync(w.Student, w.Diagnosis, w.Diagnosis);
+        await DeliverInTurnAsync(w, w.Diagnosis, w.Diagnosis);
         JsonElement draft = await OnlyIepAsync(w.Huda, w.Student);
 
         // The one from the approval itself comes last.
         await DrainOutboxAsync();
         await SetStatusAsync(Id(draft), "Active");
-        await DeliverInTurnAsync(w.Student, w.Diagnosis);
+        await DeliverInTurnAsync(w, w.Diagnosis);
         Assert.Equal(Id(draft), Id(await OnlyIepAsync(w.Huda, w.Student)));
         Assert.Equal(1, (await GetAsync(w.Huda, $"{IepUrl(Id(draft))}/history")).GetProperty("totalCount").GetInt32());
     }
@@ -233,7 +232,7 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
         Guid second = await StartAsync(w.Huda, w.Student);
         await ApproveAgainAsync(w.Huda, second, w.World.Catalog.Developmental);
 
-        await DeliverInTurnAsync(w.Student, second, w.Diagnosis);
+        await DeliverInTurnAsync(w, second, w.Diagnosis);
 
         Assert.Equal(second, (await OnlyIepAsync(w.Huda, w.Student)).GetProperty("educationalDiagnosisId").GetGuid());
     }
@@ -274,12 +273,10 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
 
     /// <summary>Delivers the approvals of these diagnoses to the module, each as an event of its own, while somebody else holds the
     /// IEPs of the student: they wait for each other and get them in this order.</summary>
-    private async Task DeliverInTurnAsync(Guid student, params Guid[] diagnoses)
+    private async Task DeliverInTurnAsync(SectionWorld w, params Guid[] diagnoses)
     {
         Guid huda = await HudaIdAsync();
-        await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", student))],
-            [.. diagnoses.Select(d => (Func<Task<HttpResponseMessage>>)(() => DeliverAsync(d)))]);
+        await InTurnAsync(w, [.. diagnoses.Select(d => (Func<Task<HttpResponseMessage>>)(() => DeliverAsync(d)))]);
 
         async Task<HttpResponseMessage> DeliverAsync(Guid diagnosis)
         {
@@ -287,7 +284,7 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
             IIntegrationEventHandler<EducationalDiagnosisApproved> handler = scope.ServiceProvider
                 .GetServices<IIntegrationEventHandler<EducationalDiagnosisApproved>>().Single(h => h.GetType().GenericTypeArguments[0].Name == "IepDbContext");
             await handler.HandleAsync(new EducationalDiagnosisApproved(
-                Guid.CreateVersion7(), Factory.Clock.GetUtcNow(), diagnosis, student, "FirstDiagnosis", "Eligible", huda), CancellationToken.None);
+                Guid.CreateVersion7(), Factory.Clock.GetUtcNow(), diagnosis, w.Student, "FirstDiagnosis", "Eligible", huda), CancellationToken.None);
             return new HttpResponseMessage(HttpStatusCode.OK);
         }
     }

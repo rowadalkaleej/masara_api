@@ -105,9 +105,9 @@ internal sealed class GetIepActivationHandler(IepDbContext db, IepAccess access,
     public async Task<Result<IepActivation>> HandleAsync(GetIepActivationQuery query, CancellationToken ct = default)
     {
         StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
-        if (rights.Right != IepRight.Change)
+        if (IepAccess.RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal)
         {
-            return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.IepSupervisorOnly;
+            return refusal;
         }
 
         IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Objectives).WithParts().SingleAsync(i => i.Id == query.Id, ct);

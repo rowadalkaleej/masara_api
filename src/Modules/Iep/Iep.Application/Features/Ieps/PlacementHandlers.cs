@@ -11,7 +11,7 @@ internal sealed class ChooseIepPlacementValidator : AbstractValidator<ChooseIepP
 {
     public ChooseIepPlacementValidator()
     {
-        RuleFor(c => c.Kind).NotEmpty().Must(k => k is null || Enum.GetNames<PlacementKind>().Contains(k)).WithErrorCode(ValidationErrorCodes.Invalid);
+        RuleFor(c => c.Kind).IsNameOf<ChooseIepPlacementCommand, PlacementKind>();
         RuleFor(c => c.PeriodsPerWeek).InclusiveBetween(1, IepPlacement.MaxPeriodsPerWeek);
         RuleFor(c => c.SharedActivities).MaximumLength(Written.NoteMaxLength);
         When(c => c.Kind != nameof(PlacementKind.PartialInclusion), () =>
@@ -22,7 +22,7 @@ internal sealed class ChooseIepPlacementValidator : AbstractValidator<ChooseIepP
     }
 }
 
-internal sealed class ChooseIepPlacementHandler(IepEditWrites edits, TimeProvider clock) : ICommandHandler<ChooseIepPlacementCommand, IepItem>
+internal sealed class ChooseIepPlacementHandler(IepEditWrites edits) : ICommandHandler<ChooseIepPlacementCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChooseIepPlacementCommand command, CancellationToken ct = default)
     {
@@ -32,10 +32,7 @@ internal sealed class ChooseIepPlacementHandler(IepEditWrites edits, TimeProvide
             return found.Error;
         }
 
-        IndividualPlan iep = found.Value!.Iep;
         IepPlacement chosen = new(Enum.Parse<PlacementKind>(command.Kind!), command.PeriodsPerWeek, Written.OrNull(command.SharedActivities));
-        return await edits.SaveAsync(
-            found.Value, IepHistoryKind.PlacementChosen, iep.ChoosePlacement(chosen, clock.GetUtcNow()),
-            now => new IepPlacementChanged(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, edits.UserId), ct);
+        return await edits.SaveAsync(found.Value!, IepHistoryKind.PlacementChosen, (i, now) => i.ChoosePlacement(chosen, now), ct);
     }
 }

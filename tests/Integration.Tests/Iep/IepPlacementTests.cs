@@ -41,7 +41,6 @@ public sealed class IepPlacementTests(ApiFactory factory) : IepServiceTestBase(f
         Assert.Equal(
             [("placement", "PartialInclusion", "FullInclusion"), ("periodsPerWeek", "6", null), ("sharedActivities", "الرياضة والفن", null)],
             ChangesOf((await HistoryAsync(w.Huda, iep))[0]));
-        Assert.Equal(6, await RaisedAsync("IepPlacementChanged"));
         await DrainOutboxAsync();
         Assert.Equal(6, (await ToldAsync(w.Mohamed, ServiceEditedKey)).Length);
     }

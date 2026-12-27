@@ -6,7 +6,7 @@ namespace Iep.Application.Features.Ieps;
 
 /// <summary>The date it is somewhere: on the clock of the school, in the time zone set for the branch. Just after midnight there,
 /// UTC is still on the day before.</summary>
-internal sealed class BranchDateReads(ISettingsReader settings)
+internal sealed class BranchDateReads(ISettingsReader settings, TimeProvider clock)
 {
     private static readonly string DefaultTimeZone =
         new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
@@ -17,6 +17,9 @@ internal sealed class BranchDateReads(ISettingsReader settings)
             await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct), out TimeZoneInfo? known)
             ? known
             : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
+
+    /// <summary>On the clock of the branch the student is in.</summary>
+    public async Task<DateOnly> TodayAsync(StudentSummary student, CancellationToken ct) => DateIn(await ZoneAsync(student.BranchId, ct), clock.GetUtcNow());
 
     /// <summary>By student, the date it is in their branch.</summary>
     public async Task<IReadOnlyDictionary<Guid, DateOnly>> TodayOfAsync(IEnumerable<StudentSummary> students, DateTimeOffset now, CancellationToken ct)

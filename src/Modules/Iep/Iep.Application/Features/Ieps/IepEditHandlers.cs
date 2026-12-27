@@ -50,7 +50,7 @@ internal sealed class ChangeIepSettingsValidator : AbstractValidator<ChangeIepSe
     }
 }
 
-internal sealed class ChangeIepSettingsHandler(IepEditWrites edits, IepServiceReads dates) : ICommandHandler<ChangeIepSettingsCommand, IepItem>
+internal sealed class ChangeIepSettingsHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<ChangeIepSettingsCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepSettingsCommand command, CancellationToken ct = default)
     {

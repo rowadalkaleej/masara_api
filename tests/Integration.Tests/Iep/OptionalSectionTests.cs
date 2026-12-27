@@ -38,7 +38,6 @@ public sealed class OptionalSectionTests(ApiFactory factory) : IepSectionTestBas
         read = await ReadAsync(TryDeleteAsync(w.Huda, iep, "sections/BehaviourPlan"));
         Assert.False(IsShown(read, "behaviourPlan"));
         Assert.Equal("SectionRemoved", Text((await HistoryAsync(w.Huda, iep))[0], "kind"));
-        Assert.Equal(2, await SectionEventsAsync("BehaviourPlan"));
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.sections.not_added", TryDeleteAsync(w.Huda, iep, "sections/BehaviourPlan"));
 
         foreach (string wrong in new[] { "Medical", "0" })

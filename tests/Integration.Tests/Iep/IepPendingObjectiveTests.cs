@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -355,9 +354,8 @@ public sealed class IepPendingObjectiveTests(ApiFactory factory) : IepTestBase(f
         Func<Task<HttpResponseMessage>> approve = () => TryApproveObjectiveAsync(w.Huda, iep, own);
         Func<Task<HttpResponseMessage>> reject = () => TryRejectObjectiveAsync(w.Layla, iep, own);
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            approvalFirst ? approve : reject, approvalFirst ? reject : approve, approve);
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, approvalFirst ? approve : reject, approvalFirst ? reject : approve, approve);
 
         await ReadAsync(Task.FromResult(answers[0]));
         await AssertRefusedAsync(HttpStatusCode.Conflict, NotWaiting, Task.FromResult(answers[1]));

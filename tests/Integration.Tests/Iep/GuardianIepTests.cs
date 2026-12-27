@@ -100,6 +100,37 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
     }
 
     [Fact]
+    public async Task TheDaysOfAService_AreThoseWithinTheIep()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Guid speech = await ServiceAsync(w, "SPEECH");
+        JsonElement iep = await DraftAsync(w);
+        (string? Start, string? End)[] own =
+        [
+            (InDays(-30), InDays(300)), (InDays(-30), InDays(40)), (InDays(20), InDays(300)), (InDays(20), InDays(40)), (null, null),
+
+            // These two have no day within the IEP.
+            (InDays(-30), InDays(-1)), (InDays(101), null),
+        ];
+        foreach ((string? start, string? end) in own)
+        {
+            await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, startDate: start, endDate: end));
+            await ReadAsync(TryPostAsync(w.Huda, iep, "support-services", Support(speech, w.MohamedId, startDate: start, endDate: end)));
+        }
+
+        await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), InDays(100), ["Services", "SupportServices"]));
+
+        JsonElement mine = Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        (string?, string?)[] shown =
+            [(InDays(0), InDays(100)), (InDays(0), InDays(40)), (InDays(20), InDays(100)), (InDays(20), InDays(40)), (InDays(0), InDays(100))];
+        Assert.Equal(shown, DaysOf("services"));
+        Assert.Equal(shown, DaysOf("supportServices"));
+
+        (string?, string?)[] DaysOf(string part) => [.. mine.GetProperty(part).EnumerateArray().Select(s => (Text(s, "startDate"), Text(s, "endDate")))];
+    }
+
+    [Fact]
     public async Task ADraft_LooksLikeNoIepAtAll_AndSoDoesOneWithNothingConfirmed()
     {
         using SectionWorld w = await SectionWorldAsync();

@@ -71,9 +71,18 @@ internal sealed class IepObjectiveSource : IAuditable
     public Guid Id { get; private set; }
     public Guid IepId { get; private set; }
     public Guid ObjectiveId { get; private set; }
+
+    // As in the medical diagnosis itself.
+    [AuditIgnore]
     public Guid DiagnosisId { get; private set; }
+
+    [AuditIgnore]
     public string DiagnosisCode { get; private set; } = string.Empty;
+
+    [AuditIgnore]
     public string DiagnosisNameAr { get; private set; } = string.Empty;
+
+    [AuditIgnore]
     public string DiagnosisNameEn { get; private set; } = string.Empty;
 
     public PickedEntry Diagnosis => new(DiagnosisId, DiagnosisCode, DiagnosisNameAr, DiagnosisNameEn);
@@ -96,6 +105,9 @@ internal sealed class IepObjective : IAuditable
 {
     /// <summary>With fewer attempts in a session, a percent says too little.</summary>
     public const int DefaultMinimumAttempts = 5;
+
+    /// <summary>The highest target of a quantity, and its highest baseline.</summary>
+    public const int MaxQuantity = 1_000_000;
 
     private readonly List<IepObjectiveSource> sources = [];
 
@@ -157,8 +169,11 @@ internal sealed class IepObjective : IAuditable
     public IepObjectiveStatus Status { get; private set; }
     public MeasurementType MeasurementType { get; private set; }
 
-    // Only of a quantity. It starts with those of the first quantity it covers.
+    // Only of a quantity. It starts with those of the first quantity it covers. The unit can be in own words too.
+    [AuditIgnore]
     public string? UnitAr { get; private set; }
+
+    [AuditIgnore]
     public string? UnitEn { get; private set; }
     public string? Direction { get; private set; }
 
@@ -194,7 +209,12 @@ internal sealed class IepObjective : IAuditable
     public string? StrategyCode { get; private set; }
     public string? StrategyNameAr { get; private set; }
     public string? StrategyNameEn { get; private set; }
+
+    // It becomes the instruction of a family practice, which is left out too.
+    [AuditIgnore]
     public string? FamilyActivityAr { get; private set; }
+
+    [AuditIgnore]
     public string? FamilyActivityEn { get; private set; }
 
     /// <summary>The suggested family activity went to the family role once, so it does not go there again.</summary>
