@@ -71,7 +71,7 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
         Assert.Equal(entries, await Factory.ScalarAsync<long>("select count(*) from shared.audit_logs where module = 'diagnosis' and new_values is not null"));
         Assert.Equal("iep.kept_medical_support", Assert.Single(await FindAsync(Medication)));
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.ieps"));
-        // The one signed session, with its month and without its day. The change that nobody accepted is no result.
+        // The one Complete session, with its month and without its day. An Incomplete one and a change that nobody accepted are no result.
         Assert.Equal("Complete 5 2030-01-01", await Factory.ScalarAsync<string>("""
             select string_agg(concat('Complete ', r."Score", ' ', r."Month"), ', ') from iep.anonymous_session_results r
             join iep.anonymous_objectives o on o."Id" = r."AnonymousObjectiveId" join iep.anonymous_goals g on g."Id" = o."AnonymousGoalId"
@@ -103,6 +103,8 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
             new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA }, HttpStatusCode.Created);
         await ProposeAsync(r, 0);
         await ReadAsync(TryNotHeldAsync(r.Mohamed, r.Sessions[1]));
+        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[2]));
+        await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[2], RecordOf(Today, null, null, null, Score(Own(iep, Looks), 3)), finishLater: true));
 
         // The IEP.
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/staff-note", new { text = "SECRET-NOTE" }));

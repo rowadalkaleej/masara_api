@@ -47,7 +47,7 @@ internal sealed class AnonymousObjective
     public bool MasteryConsecutive { get; init; }
 }
 
-/// <summary>The result of an objective in a signed session.</summary>
+/// <summary>The result of an objective in a Complete session. No other one counts.</summary>
 internal sealed class AnonymousSessionResult
 {
     public Guid Id { get; init; } = Guid.NewGuid();

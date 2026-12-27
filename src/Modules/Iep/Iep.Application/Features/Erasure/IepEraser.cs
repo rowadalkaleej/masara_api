@@ -116,7 +116,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         db.AnonymousObjectives.AddRange(objectives.Values);
 
         var results = await db.SessionResults
-            .Join(db.Sessions.Where(s => s.Status == SessionStatus.Complete || s.Status == SessionStatus.Incomplete), r => r.SessionId, s => s.Id, (r, s) => new { Result = r, Session = s })
+            .Join(db.Sessions.Where(s => s.Status == SessionStatus.Complete), r => r.SessionId, s => s.Id, (r, s) => new { Result = r, Session = s })
             .Join(db.SessionServices.Where(x => ids.Contains(x.IepId)), x => x.Session.SessionServiceId, s => s.Id, (x, s) => new { x.Result, x.Session.HeldDate, s.ServiceId })
             .AsNoTracking().ToListAsync(ct);
         db.AnonymousSessionResults.AddRange(results.Where(r => objectives.ContainsKey(r.Result.ObjectiveId)).Select(r => new AnonymousSessionResult
