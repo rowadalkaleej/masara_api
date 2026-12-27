@@ -109,6 +109,10 @@ internal sealed class NextStepReads(IApprovedDiagnosisDirectory diagnoses)
     public async Task<bool> CanStartReDiagnosisAsync(StudentSummary student, CancellationToken ct) =>
         student.IsApplicantOrEnrolled && await LatestAsync(student, ct) is { IsAnotherOpen: false };
 
+    /// <summary>The last approved diagnosis when it does not say Eligible; null when it does.</summary>
+    public async Task<LatestDiagnosis?> NoLongerEligibleAsync(StudentSummary student, CancellationToken ct) =>
+        await LatestAsync(student, ct) is { Outcome: not DraftIepWrites.Eligible } latest ? latest : null;
+
     /// <summary>The diagnosis that a new Draft is made from, or why none is made.</summary>
     /// <param name="ieps">All of the student.</param>
     public async Task<Result<Guid>> DiagnosisForDraftAsync(StudentSummary student, IReadOnlyCollection<IndividualPlan> ieps, CancellationToken ct)
@@ -239,6 +243,7 @@ internal sealed class MakeDraftIepHandler(
         }
 
         await db.Database.LockAsync(IepLocks.Student, command.StudentId, ct);
+        rights = await access.AfterLockAsync(rights, ct);
         Result<Guid> diagnosis = await next.DiagnosisForDraftAsync(rights.Student!, await steps.AllOfAsync(command.StudentId, ct), ct);
         if (diagnosis.IsFailure)
         {

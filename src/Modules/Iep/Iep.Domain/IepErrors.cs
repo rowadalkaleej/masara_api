@@ -55,6 +55,8 @@ internal static class IepErrors
         Error.BadRequest("iep.services.mode_not_offered", "The catalog does not offer this service in this way, individual or group.");
     public static readonly Error ServiceEntryOnDraftOnly =
         Error.Conflict("iep.services.entry_draft_only", "On an Active IEP a service stays the same entry. End it and add the right one.");
+    public static readonly Error ServiceRemovedOnDraftOnly = Error.Conflict(
+        "iep.services.remove_draft_only", "A service is removed from a Draft IEP only. On an Active one it is ended.");
     public static readonly Error ServiceEnded = Error.Conflict("iep.services.ended", "The service has ended, so it gets no other provider.");
     public static readonly Error ProviderNotOnCareTeam =
         Error.BadRequest("iep.services.provider_not_on_care_team", "The provider is not a care team member who works in the student's branch.");
@@ -106,8 +108,14 @@ internal static class IepErrors
         Error.Conflict("iep.consultation.active_only", "A consultation is logged on an Active IEP only.");
     public static readonly Error ConsultationCareTeamOnly =
         Error.Forbidden("iep.consultation.care_team_only", "Only a care team member or a Supervisor adds a consultation.");
+    public static readonly Error ConsultationNotYours =
+        Error.Forbidden("iep.consultation.not_yours", "Only a Supervisor or who added it corrects a consultation.");
     public static readonly Error ConsultationInFuture = Error.BadRequest("iep.consultation.in_future", "The day of a consultation is not after today.");
     public static readonly Error ActivateOnDraftOnly = Error.Conflict("iep.activation.draft_only", "Only a Draft IEP is activated.");
+
+    /// <summary>The rule is that of <see cref="StudentLeft"/>.</summary>
+    public static readonly Error ActivationStudentLeft = Error.Conflict(
+        "iep.activation.student_left", "The student is neither an applicant nor enrolled, so the IEP is not activated.");
     public static readonly Error GuardianViewNeedsActivation = Error.Conflict(
         "iep.guardian_view.active_only", "What the guardian sees is confirmed with the activation. An IEP that was never activated shows them nothing.");
     public static readonly Error ShowCancelledOnly = Error.Conflict(

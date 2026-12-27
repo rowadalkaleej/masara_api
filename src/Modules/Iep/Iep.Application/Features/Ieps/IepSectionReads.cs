@@ -50,7 +50,7 @@ internal sealed class IepSectionReads(IUserDirectory users)
                 [
                     .. iep.Consultations.OrderByDescending(c => c.HeldOn).ThenByDescending(c => c.AddedAt).Select(c => new IepConsultationItem(
                         c.Id, c.HeldOn, c.Participants, c.Topic, c.Outcome, c.Notes, people[c.AddedBy], c.AddedAt, c.CorrectedBy is { } by ? people[by] : null,
-                        c.CorrectedAt)),
+                        c.CorrectedAt, iep.IsOpen && access.MayCorrect(c))),
                 ],
                 iep.Status == IepStatus.Active && access.MayAddConsultation));
 

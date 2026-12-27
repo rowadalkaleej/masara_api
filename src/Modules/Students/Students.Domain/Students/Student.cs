@@ -165,6 +165,11 @@ internal sealed class Student : IAuditable
     public NoorRecord Noor { get; private set; } = NoorRecord.Empty;
     public Guid? FamilyId { get; private set; }
     public StudentStatus Status { get; private set; }
+
+    /// <summary>When the student left the school: the moment the status was entered. Null while the student has not left, and
+    /// for one who left before this was kept. How long the student's data is kept counts from here (masara_docs, ADR 1).</summary>
+    public DateTimeOffset? LeftAt { get; private set; }
+
     public string? Notes { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -178,10 +183,10 @@ internal sealed class Student : IAuditable
         {
             Id = Guid.CreateVersion7(),
             BranchId = branchId,
-            Status = status,
             CreatedAt = now,
             CreatedBy = by,
         };
+        student.SetStatus(status, now);
         student.Update(personal);
         student.SetId(personal.IdType, personal.IdNumber);
         return student;
@@ -230,9 +235,24 @@ internal sealed class Student : IAuditable
 
     public void SetFamily(Guid? familyId) => FamilyId = familyId;
 
-    public void SetStatus(StudentStatus status) => Status = status;
+    /// <summary>Another status of a student who left already does not change when that was, also when it is not known.</summary>
+    public void SetStatus(StudentStatus status, DateTimeOffset now)
+    {
+        if (!HasLeft(status))
+        {
+            LeftAt = null;
+        }
+        else if (!HasLeft(Status))
+        {
+            LeftAt = now;
+        }
+
+        Status = status;
+    }
 
     public void MoveToBranch(Guid branchId) => BranchId = branchId;
+
+    private static bool HasLeft(StudentStatus status) => status is StudentStatus.Withdrawn or StudentStatus.Transferred or StudentStatus.Graduated;
 
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

@@ -43,6 +43,9 @@ internal enum IepHistoryKind
     SessionServiceChanged,
     SessionServiceEnded,
 
+    /// <summary>Taken off a Draft, with all that it said.</summary>
+    SessionServiceRemoved,
+
     /// <summary>With the objectives that somebody took over at the same time.</summary>
     ServiceProviderChanged,
 
@@ -50,6 +53,7 @@ internal enum IepHistoryKind
     SupportServiceAdded,
     SupportServiceChanged,
     SupportServiceEnded,
+    SupportServiceRemoved,
     StaffMedicalNoteChanged,
 
     /// <summary>Says only that they changed: not every reader of the history may read them.</summary>

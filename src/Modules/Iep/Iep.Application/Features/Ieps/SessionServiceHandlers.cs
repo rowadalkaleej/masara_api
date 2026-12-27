@@ -183,6 +183,26 @@ internal sealed class EndSessionServiceHandler(IepEditWrites edits, IepServiceWr
     }
 }
 
+/// <summary>No event for other modules: they work with the services of an Active IEP, and <see cref="IepActivated"/> names those.</summary>
+internal sealed class RemoveSessionServiceHandler(IepDbContext db, IepEditWrites edits, IepServiceWrites services, IepReads ieps)
+    : ICommandHandler<RemoveSessionServiceCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(RemoveSessionServiceCommand command, CancellationToken ct = default)
+    {
+        Result<PartToChange<SessionService>> found = await services.FindSessionServiceAsync(
+            command.Id, command.SessionServiceId, command.ExpectedVersion, ct, IepErrors.ServiceRemovedOnDraftOnly);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        (IepToChange edit, SessionService service) = found.Value!;
+        IReadOnlyList<IepChange> removal = service.Removal(await ieps.NameAsync(service.ProviderId, ct));
+        db.SessionServices.Remove(service);
+        return await edits.SaveAsync(edit, IepHistoryKind.SessionServiceRemoved, (i, now) => i.Changed(removal, now), ct);
+    }
+}
+
 internal sealed class ChangeServiceProviderValidator : AbstractValidator<ChangeServiceProviderCommand>
 {
     public ChangeServiceProviderValidator()

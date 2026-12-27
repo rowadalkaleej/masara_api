@@ -16,9 +16,11 @@ internal sealed record PartToChange<TPart>(IepToChange Edit, TPart Part);
 /// <summary>What the edits of the session services and the support services share.</summary>
 internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, ServiceOfferReads offer)
 {
-    public async Task<Result<PartToChange<SessionService>>> FindSessionServiceAsync(Guid iepId, Guid id, uint? expectedVersion, CancellationToken ct)
+    /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>
+    public async Task<Result<PartToChange<SessionService>>> FindSessionServiceAsync(
+        Guid iepId, Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null)
     {
-        Result<IepToChange> found = await edits.FindAsync(iepId, expectedVersion, ct);
+        Result<IepToChange> found = await edits.FindAsync(iepId, expectedVersion, ct, unlessDraft);
         return found.IsFailure ? found.Error
             : await db.SessionServices.SingleOrDefaultAsync(s => s.Id == id && s.IepId == iepId, ct) is { } service
                 ? new PartToChange<SessionService>(found.Value!, service)
@@ -26,9 +28,11 @@ internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, Ser
     }
 
     /// <summary>Not one that was only suggested.</summary>
-    public async Task<Result<PartToChange<SupportService>>> FindSupportServiceAsync(Guid iepId, Guid id, uint? expectedVersion, CancellationToken ct)
+    /// <param name="unlessDraft">As for a session service.</param>
+    public async Task<Result<PartToChange<SupportService>>> FindSupportServiceAsync(
+        Guid iepId, Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null)
     {
-        Result<IepToChange> found = await edits.FindAsync(iepId, expectedVersion, ct);
+        Result<IepToChange> found = await edits.FindAsync(iepId, expectedVersion, ct, unlessDraft);
         return found.IsFailure ? found.Error
             : await db.SupportServices.SingleOrDefaultAsync(s => s.Id == id && s.IepId == iepId && s.AddedAt != null, ct) is { } service
                 ? new PartToChange<SupportService>(found.Value!, service)

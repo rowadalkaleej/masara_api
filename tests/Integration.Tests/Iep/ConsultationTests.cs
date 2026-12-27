@@ -7,6 +7,8 @@ namespace Integration.Tests.Iep;
 /// <summary>masara_docs issue 81: the consultation log of an Active IEP.</summary>
 public sealed class ConsultationTests(ApiFactory factory) : IepSectionTestBase(factory)
 {
+    private const string EntryNotYours = "iep.consultation.not_yours";
+
     [Fact]
     public async Task ACareTeamMemberAndTheSupervisors_LogConsultations_OnAnActiveIepOnly()
     {
@@ -47,7 +49,7 @@ public sealed class ConsultationTests(ApiFactory factory) : IepSectionTestBase(f
     }
 
     [Fact]
-    public async Task OnlyASupervisorCorrectsOrRemovesAnEntry_AndItKeepsItsAuthor()
+    public async Task ASupervisorCorrectsOrRemovesAnEntry_AndItKeepsItsAuthor()
     {
         using SectionWorld w = await SectionWorldAsync();
         JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
@@ -55,7 +57,6 @@ public sealed class ConsultationTests(ApiFactory factory) : IepSectionTestBase(f
         string url = $"consultations/{Id(Entries(read)[0])}";
 
         // Also not who wrote it.
-        await AssertRefusedAsync(HttpStatusCode.Forbidden, IepSupervisorOnly, TryPutAsync(w.Mohamed, iep, url, Entry("القراءة", InDays(0))));
         await AssertRefusedAsync(HttpStatusCode.Forbidden, IepSupervisorOnly, TryDeleteAsync(w.Mohamed, iep, url));
 
         read = await ReadAsync(TryPutAsync(w.Huda, iep, url, Entry("القراءة", InDays(0), "كتاب كل أسبوع")));
@@ -67,6 +68,70 @@ public sealed class ConsultationTests(ApiFactory factory) : IepSectionTestBase(f
         Assert.Empty(Entries(read));
         Assert.Equal("ConsultationRemoved", Text((await HistoryAsync(w.Huda, iep))[0], "kind"));
         await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.consultation.not_found", TryDeleteAsync(w.Layla, iep, url));
+    }
+
+    [Fact]
+    public async Task WhoAddedAnEntry_CorrectsIt_AndTheHistoryKeepsTheOldText()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient sara = await SaraAsync();
+        using HttpClient rami = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
+        await JoinCareTeamAsync(w.World, "rami@masara.test");
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "consultations", Entry("السلوك", InDays(-1))));
+        JsonElement read = await ReadAsync(TryPostAsync(w.Mohamed, iep, "consultations", Entry("النطق", InDays(0), "تمارين")));
+        (string own, string ofHuda) = ($"consultations/{Id(Entries(read)[0])}", $"consultations/{Id(Entries(read)[1])}");
+
+        // The entry says it to each reader: that of Mohamed first, then that of Huda.
+        foreach ((HttpClient client, bool[] may) in new (HttpClient, bool[])[]
+        {
+            (w.Mohamed, [true, false]), (w.Huda, [true, true]), (w.Layla, [true, true]), (rami, [false, false]), (sara, [false, false]),
+        })
+        {
+            Assert.Equal(may, Entries(await OnlyIepAsync(client, w.Student)).Select(e => Is(e, "canEdit")));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, EntryNotYours, TryPutAsync(rami, iep, own, Entry("القراءة", InDays(0))));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, EntryNotYours, TryPutAsync(w.Mohamed, iep, ofHuda, Entry("القراءة", InDays(0))));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, IepSupervisorOnly, TryPutAsync(sara, iep, own, Entry("القراءة", InDays(0))));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, IepNotFound, TryPutAsync(w.Omar, iep, own, Entry("القراءة", InDays(0))));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.consultation.not_found",
+            TryPutAsync(w.Mohamed, iep, $"consultations/{Guid.CreateVersion7()}", Entry("القراءة", InDays(0))));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryPutAsync(w.Mohamed, iep, own, Entry("القراءة", InDays(0)), Version(read) + 1));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.consultation.in_future", TryPutAsync(w.Mohamed, iep, own, Entry("القراءة", InDays(1))));
+        await DrainOutboxAsync();
+        int told = (await ToldAsync(rami, ServiceEditedKey)).Length;
+
+        read = await ReadAsync(TryPutAsync(w.Mohamed, iep, own, Entry("القراءة", InDays(0)), Version(read)));
+
+        JsonElement entry = Entries(read)[0];
+        Assert.Equal(("القراءة", w.MohamedId, w.MohamedId), (Text(entry, "topic"), Id(entry.GetProperty("addedBy")), Id(entry.GetProperty("correctedBy"))));
+        JsonElement line = (await HistoryAsync(w.Huda, iep))[0];
+        Assert.Equal(("ConsultationChanged", w.MohamedId), (Text(line, "kind"), Id(line.GetProperty("by"))));
+        Assert.Equal([("topic", "النطق", "القراءة"), ("outcome", "تمارين", null)], ChangesOf(line));
+        await DrainOutboxAsync();
+        Assert.Equal(told + 1, (await ToldAsync(rami, ServiceEditedKey)).Length);
+    }
+
+    [Fact]
+    public async Task WhoAddedAnEntry_NoLongerCorrectsIt_OffTheCareTeam_OrOnceTheIepEnded()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        JsonElement read = await ReadAsync(TryPostAsync(w.Mohamed, iep, "consultations", Entry("النطق", InDays(0))));
+        string own = $"consultations/{Id(Entries(read)[0])}";
+
+        await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
+        await AssertRefusedAsync(HttpStatusCode.NotFound, IepNotFound, TryPutAsync(w.Mohamed, iep, own, Entry("القراءة", InDays(0))));
+        await AddMemberAsync(w.Huda, w.Student, w.MohamedId);
+        await ReadAsync(TryPutAsync(w.Mohamed, iep, own, Entry("القراءة", InDays(0))));
+
+        await ReadAsync(TryCompleteAsync(w.Huda, iep));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NotOpenIep, TryPutAsync(w.Mohamed, iep, own, Entry("النطق", InDays(0))));
+        foreach (HttpClient client in new[] { w.Mohamed, w.Huda })
+        {
+            Assert.False(Is(Assert.Single(Entries(await OnlyIepAsync(client, w.Student))), "canEdit"));
+        }
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
     private static readonly HashSet<string> ForTheCareTeam =
     [
         "Iep.AddIepObjective", "Iep.ChangeIepObjective", "Iep.RemoveIepObjective", "Iep.WritePendingObjective", "Iep.RewordPendingObjective",
-        "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", ViewOfAReview,
+        "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", "Iep.CorrectConsultation", ViewOfAReview,
     ];
 
     /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> has, and
@@ -152,9 +152,11 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.SetTotalSessions"] = new { totalSessions = 5 },
             ["Iep.ChangeServiceProvider"] = new { providerId = w.MohamedId },
             ["Iep.EndSessionService"] = new { endDate = InDays(5) },
+            ["Iep.RemoveSessionService"] = null,
             ["Iep.AddSupportService"] = Support(other, w.MohamedId),
             ["Iep.ChangeSupportService"] = Support(other, w.MohamedId),
             ["Iep.EndSupportService"] = new { endDate = InDays(5) },
+            ["Iep.RemoveSupportService"] = null,
             ["Iep.SuggestSupportService"] = Support(other, w.MohamedId),
             ["Iep.ApproveSuggestion"] = null,
             ["Iep.RejectSuggestion"] = reason,

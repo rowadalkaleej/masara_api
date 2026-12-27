@@ -7,6 +7,7 @@ internal sealed partial class IndividualPlan
     public const string Required = "Required";
 
     // What can be missing, beside the sections. The names are sent.
+    public const string StudentLeft = "StudentLeft";
     public const string NeedsPlacement = "Placement";
     public const string NeedsObjective = "ApprovedObjective";
     public const string NeedsSessionService = "SessionService";
@@ -44,10 +45,17 @@ internal sealed partial class IndividualPlan
     /// one is not in it.</summary>
     /// <param name="services">Its session services.</param>
     /// <param name="careTeam">The care team members with access.</param>
+    /// <param name="hasStudentLeft">The student is neither an applicant nor enrolled. It is named first: no edit of the IEP settles it.</param>
     /// <param name="today">In the branch of the student.</param>
-    public IReadOnlyList<string> MissingToActivate(IEnumerable<SessionService> services, IReadOnlySet<Guid> careTeam, DateOnly today)
+    public IReadOnlyList<string> MissingToActivate(
+        IEnumerable<SessionService> services, IReadOnlySet<Guid> careTeam, bool hasStudentLeft, DateOnly today)
     {
         List<string> missing = [];
+        if (hasStudentLeft)
+        {
+            missing.Add(StudentLeft);
+        }
+
         if (Placement is null)
         {
             missing.Add(NeedsPlacement);

@@ -24,7 +24,8 @@ internal sealed record DraftStanding(
 
 /// <summary>What an activation is decided on. The page before it and the activation itself read the same.</summary>
 internal sealed class ActivationReads(
-    IepDbContext db, CareTeamReads careTeams, IepReads ieps, IepEndReads ends, CalendarReads calendar, BranchDateReads dates)
+    IepDbContext db, CareTeamReads careTeams, IepReads ieps, IepEndReads ends, NextStepReads next, CalendarReads calendar,
+    BranchDateReads dates)
 {
     /// <summary>What the activation does to the Active IEP of the student. It ends as one that ends by itself: nobody decides any more on what
     /// waits.</summary>
@@ -40,7 +41,8 @@ internal sealed class ActivationReads(
     {
         DateOnly today = BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), now);
         List<SessionService> services = await db.SessionServices.AsNoTracking().Where(s => s.IepId == iep.Id).ToListAsync(ct);
-        IReadOnlyList<string> missing = iep.MissingToActivate(services, await careTeams.WithAccessAsync(student, ct), today);
+        IReadOnlyList<string> missing = iep.MissingToActivate(
+            services, await careTeams.WithAccessAsync(student, ct), hasStudentLeft: !student.IsApplicantOrEnrolled, today);
         Guid? active = await db.Ieps.Where(i => i.StudentId == iep.StudentId && i.Status == IepStatus.Active && i.Id != iep.Id)
             .Select(i => (Guid?)i.Id).SingleOrDefaultAsync(ct);
 
@@ -50,23 +52,29 @@ internal sealed class ActivationReads(
             [.. services.Where(s => !s.HasEnded(today)).Select(s => s.Id)]);
     }
 
-    /// <summary>The optional parts that it does without. What is only suggested is not on the IEP.</summary>
+    /// <summary>That the student is no longer Eligible, and the optional parts that the IEP does without. What is only suggested is not on
+    /// it.</summary>
     public async Task<IReadOnlyList<IepActivationWarning>> WarningsAsync(IndividualPlan iep, StudentSummary student, DateOnly today, CancellationToken ct)
     {
         List<IepActivationWarning> warnings = [];
+        if (await next.NoLongerEligibleAsync(student, ct) is { } last)
+        {
+            warnings.Add(new IepActivationWarning("NoLongerEligible", Diagnosis: new IepLastDiagnosis(last.Id, last.Outcome)));
+        }
+
         if (!await db.Accommodations.AnyAsync(a => a.IepId == iep.Id && a.AddedAt != null, ct))
         {
-            warnings.Add(new IepActivationWarning("NoAccommodation", null));
+            warnings.Add(new IepActivationWarning("NoAccommodation"));
         }
 
         if (!await db.SupportServices.AnyAsync(s => s.IepId == iep.Id && s.AddedAt != null && (s.EndDate == null || s.EndDate > today), ct))
         {
-            warnings.Add(new IepActivationWarning("NoSupportService", null));
+            warnings.Add(new IepActivationWarning("NoSupportService"));
         }
 
         if (iep.IsUnfilled(IepSection.Consultation))
         {
-            warnings.Add(new IepActivationWarning("NoConsultation", null));
+            warnings.Add(new IepActivationWarning("NoConsultation"));
         }
 
         IReadOnlyList<EntryName> uncovered = await ieps.UncoveredSpecializationsAsync(student, ct);
@@ -146,6 +154,11 @@ internal sealed class ActivateIepHandler(IepDbContext db, IepEditWrites edits, A
         IndividualPlan iep = found.Value!.Iep;
         DateTimeOffset now = clock.GetUtcNow();
         DraftStanding standing = await activation.StandingAsync(iep, found.Value.Rights.Student!, now, ct);
+        if (standing.Missing.Contains(IndividualPlan.StudentLeft))
+        {
+            return IepErrors.ActivationStudentLeft;
+        }
+
         if (standing.ActiveIepId is { } another && another != command.EndsIepId)
         {
             return IepErrors.AnotherIsActive(another);

@@ -7,18 +7,25 @@ namespace Iep.Contracts.Ieps;
 /// <summary>The end of a term of the current academic year, to choose as the end date.</summary>
 public sealed record IepTermEnd(Guid TermId, string NameAr, string NameEn, DateOnly EndDate);
 
-/// <summary>An optional part that the IEP does without. It blocks nothing.</summary>
+/// <summary>An optional part that the IEP does without, or that the student is no longer Eligible. It blocks nothing.</summary>
 /// <param name="Kind"><c>NoAccommodation</c>, <c>NoSupportService</c>, <c>NoConsultation</c> when the settings require one, which is logged
-/// on an Active IEP only, or <c>UncoveredSpecialization</c>.</param>
-/// <param name="Specialization">Only of the last: the required one that no care team member with access holds.</param>
-public sealed record IepActivationWarning(string Kind, IepEntry? Specialization);
+/// on an Active IEP only, <c>UncoveredSpecialization</c>, or <c>NoLongerEligible</c> when the last approved diagnosis of the student does not
+/// say Eligible.</param>
+/// <param name="Specialization">Only of <c>UncoveredSpecialization</c>: the required one that no care team member with access holds.</param>
+/// <param name="Diagnosis">Only of <c>NoLongerEligible</c>: that last one.</param>
+public sealed record IepActivationWarning(string Kind, IepEntry? Specialization = null, IepLastDiagnosis? Diagnosis = null);
+
+/// <param name="Id">Of the educational diagnosis.</param>
+/// <param name="Outcome"><c>NotEligible</c> or <c>UnderObservation</c>.</param>
+public sealed record IepLastDiagnosis(Guid Id, string Outcome);
 
 /// <summary>What a Supervisor sees before they activate a Draft IEP, as things are now.</summary>
 /// <param name="StartDate">Today in the branch of the student.</param>
 /// <param name="EndDate">What the length in the settings gives, and what an activation without an end date takes. Null when that is the end
 /// of the academic year, and no year is current or it is over: then the request has to name one.</param>
 /// <param name="TermEnds">Of the current academic year, those that are not past.</param>
-/// <param name="Missing">Everything that stands in the way: <c>Placement</c>, <c>ApprovedObjective</c> (with a responsible person who has
+/// <param name="Missing">Everything that stands in the way: <c>StudentLeft</c> when the student is neither an applicant nor enrolled, which has a
+/// refusal of its own, <c>Placement</c>, <c>ApprovedObjective</c> (with a responsible person who has
 /// access), <c>SessionService</c> (that still runs, with a provider who has access), and the names of the sections that the settings
 /// require and that have no entry.</param>
 /// <param name="ActiveIepId">The Active IEP of the student, which the activation has to name; null when there is none.</param>

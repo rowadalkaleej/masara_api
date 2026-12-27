@@ -98,7 +98,6 @@ public sealed class OptionalSectionTests(ApiFactory factory) : IepSectionTestBas
             behaviour = "يصرخ", likelyReason = "Attention", strategyIds = new[] { strategy }, responsibleId = w.MohamedId, replacementBehaviour = "يرفع يده", whatToDo = "نتجاهل",
         };
         object action = new { description = "زيارة", responsibleId = w.MohamedId, dueDate = "2030-01-01" };
-        object entry = new { heldOn = InDays(0), participants = "محمد", topic = "النطق" };
         (HttpMethod Method, string Part, object? Body)[] requests =
         [
             (HttpMethod.Post, "sections", new { section = "FamilyRole" }), (HttpMethod.Delete, "sections/FamilyRole", null),
@@ -108,7 +107,8 @@ public sealed class OptionalSectionTests(ApiFactory factory) : IepSectionTestBas
             (HttpMethod.Put, $"transition-plan/actions/{any}/done", new { isDone = true }), (HttpMethod.Delete, $"transition-plan/actions/{any}", null),
             (HttpMethod.Put, "family-role", new { guidance = "أ" }), (HttpMethod.Post, "family-role/practices", Practice(any, "Read")),
             (HttpMethod.Put, $"family-role/practices/{any}", Practice(any, "Read")), (HttpMethod.Delete, $"family-role/practices/{any}", null),
-            (HttpMethod.Put, $"consultations/{any}", entry), (HttpMethod.Delete, $"consultations/{any}", null),
+            // Who added one corrects it too: ConsultationTests.
+            (HttpMethod.Delete, $"consultations/{any}", null),
         ];
 
         await AssertOnlySupervisorsAsync(w, iep, requests);

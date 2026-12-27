@@ -10,7 +10,7 @@ internal sealed record SessionServiceTerms(
     PickedEntry Entry, ServiceMode EntryMode, int SessionsPerWeek, int SessionMinutes, bool IsGroup, DateOnly? StartDate, DateOnly? EndDate);
 
 /// <summary>A session service of an IEP (glossary: Session service). An IEP can have the same entry of the catalog several times,
-/// each with a provider of its own. It is never deleted: one that stops gets an end date.</summary>
+/// each with a provider of its own. One that stops gets an end date. It is removed from a Draft only.</summary>
 internal sealed class SessionService : IAuditable
 {
     private SessionService()
@@ -72,8 +72,11 @@ internal sealed class SessionService : IAuditable
     {
         SessionService service = new() { Id = Guid.CreateVersion7(), IepId = iepId, ProviderId = providerId, AddedAt = now, AddedBy = by };
         service.Take(terms);
-        return (service, ServiceValue.Added([.. service.Values, new ServiceValue("provider", provider)], service.Named(provider)));
+        return (service, ServiceValue.Added(service.ValuesWith(provider), service.Named(provider)));
     }
+
+    /// <summary>What goes with it when it is taken off the IEP, a total by hand included.</summary>
+    public IReadOnlyList<IepChange> Removal(IepValue provider) => ServiceValue.Removed(ValuesWith(provider), Named(provider));
 
     /// <summary>The same service on the next IEP, with the dates and the total that somebody set.</summary>
     public SessionService CarryTo(Guid iepId, Guid by, DateTimeOffset now)
@@ -116,6 +119,8 @@ internal sealed class SessionService : IAuditable
         ProviderId = providerId;
         return new IepChange("provider", before, after, IepValue.Of(Entry));
     }
+
+    private ServiceValue[] ValuesWith(IepValue provider) => [.. Values, new ServiceValue("provider", provider)];
 
     /// <summary>With its provider: an IEP can have the same entry twice.</summary>
     private IepValue Named(IepValue provider) => new(null, $"{ServiceNameAr} ({provider.Ar})", $"{ServiceNameEn} ({provider.En})");

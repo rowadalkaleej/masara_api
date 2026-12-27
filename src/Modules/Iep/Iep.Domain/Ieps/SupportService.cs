@@ -11,7 +11,8 @@ internal sealed record SupportServiceTerms(
     PickedEntry Entry, string Goal, string Activities, DateOnly? StartDate, DateOnly? EndDate, Guid ResponsibleId, string? OutsideCentre);
 
 /// <summary>A support service of an IEP (glossary: Support service). It has no sessions, and naming someone in it gives them no
-/// access. One that was only suggested is not part of the IEP. It is never deleted: one that stops gets an end date.</summary>
+/// access. One that was only suggested is not part of the IEP. One that stops gets an end date. It is removed
+/// from a Draft only.</summary>
 internal sealed class SupportService : IAuditable
 {
     public const int CentreMaxLength = 200;
@@ -76,6 +77,9 @@ internal sealed class SupportService : IAuditable
         (AddedAt, AddedBy) = (now, by);
         return ServiceValue.Added(ValuesOf(Terms, responsible), IepValue.Of(Entry));
     }
+
+    /// <summary>What goes with it when it is taken off the IEP.</summary>
+    public IReadOnlyList<IepChange> Removal(IepValue responsible) => ServiceValue.Removed(ValuesOf(Terms, responsible), IepValue.Of(Entry));
 
     /// <param name="before">Who is responsible until now, as the history shows them.</param>
     /// <param name="after">Who is from now on.</param>
