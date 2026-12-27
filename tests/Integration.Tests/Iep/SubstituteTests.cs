@@ -8,7 +8,7 @@ namespace Integration.Tests.Iep;
 /// in.</summary>
 public sealed class SubstituteTests(ApiFactory factory) : SessionRecordTestBase(factory)
 {
-    private const string NotOnCareTeam = "iep.services.provider_not_on_care_team";
+    private const string NotOnCareTeam = "iep.sessions.substitute_not_on_care_team";
     private const string NotYourResult = "iep.session_results.not_yours";
 
     [Fact]

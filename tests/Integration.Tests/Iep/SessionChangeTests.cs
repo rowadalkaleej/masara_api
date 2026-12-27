@@ -214,6 +214,43 @@ public sealed class SessionChangeTests(ApiFactory factory) : SessionRecordTestBa
     }
 
     [Fact]
+    public async Task TheBoardOfACompleteSession_HasWhatTheCallerCanSendInAChange_AndForTheOthersWhatWasWorkedOn()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient sara = await SaraAsync();
+        JsonElement complete = await CompleteAsync(r, 0);
+
+        Assert.Equal($"{Answers}:-, {Looks}:5, {Says}:-", await BoardAsync(r.Mohamed));
+        Assert.Equal($"{Answers}:-, {Looks}:5, {Says}:-, {Shares}:-", await BoardAsync(r.Huda));
+        Assert.Equal($"{Looks}:5!", await BoardAsync(r.Rami));
+        Assert.Equal($"{Looks}:5!", await BoardAsync(sara));
+        Assert.False(Is(await ReadSessionAsync(r.Huda, complete), "canRecord"));
+
+        // The result that is there is put right, and a new one on the same kind of objective is not added.
+        await MasterAsync(Own(r.Iep, Looks));
+        await MasterAsync(Own(r.Iep, Answers));
+        await Factory.ExecuteAsync("update iep.iep_objectives set \"ResponsibleId\" = null where \"Id\" = @id", ("id", Id(Own(r.Iep, Shares))));
+        Assert.Equal($"{Answers}:-!, {Looks}:5, {Says}:-", await BoardAsync(r.Mohamed));
+        JsonElement read = await ReadSessionAsync(r.Huda, complete);
+        Assert.Equal($"{Answers}:-!, {Looks}:5, {Says}:-, {Shares}:-!", BoardOf(read));
+        Assert.Equal(("Mastered", null, "NoResponsible"), (Text(Card(read, Answers), "notRecordedBecause"), Text(Card(read, Looks), "notRecordedBecause"),
+            Text(Card(read, Shares), "notRecordedBecause")));
+
+        // What the board offers is taken: a forgotten objective and the correction. While that waits nobody sends another one.
+        JsonElement proposed = await ReadAsync(TryChangeSessionAsync(r.Mohamed, complete, Record(Score(Own(r.Iep, Looks), 6), Count(Own(r.Iep, Says), 2))));
+        Assert.Equal($"{Looks}:5!", BoardOf(proposed));
+        Assert.Equal($"{Looks}:5!", await BoardAsync(r.Huda));
+        await ReadAsync(TryAcceptAsync(r.Huda, complete, ChangesIn(proposed)[0]));
+        Assert.Equal($"{Answers}:-!, {Looks}:6, {Says}:2", await BoardAsync(r.Mohamed));
+
+        // Once the IEP ended there is nothing to change.
+        await ReadAsync(TryCancelIepAsync(r.Huda, r.Iep));
+        Assert.Equal($"{Looks}:6!, {Says}:2!", await BoardAsync(r.Huda));
+
+        async Task<string> BoardAsync(HttpClient client) => BoardOf(await ReadSessionAsync(client, complete));
+    }
+
+    [Fact]
     public async Task TwoProposalsAtOnce_LeaveOneThatWaits_AndTheDatabaseKeepsItSo()
     {
         using Recording r = await RecordingAsync();
@@ -258,7 +295,7 @@ public sealed class SessionChangeTests(ApiFactory factory) : SessionRecordTestBa
         Assert.Equal("6", ResultOf(corrected, Looks));
         JsonElement proposed = await ReadAsync(TryChangeSessionAsync(r.Mohamed, complete, Record(Blank(Own(r.Iep, Looks)))));
         JsonElement cleared = await ReadAsync(TryAcceptAsync(r.Huda, complete, ChangesIn(proposed)[0]));
-        Assert.Equal($"{Says}:3!", BoardOf(cleared));
+        Assert.Equal($"{Answers}:-, {Looks}:-!, {Says}:3, {Shares}:-", BoardOf(cleared));
 
         foreach (HttpClient client in new[] { r.Mohamed, r.Huda })
         {
@@ -283,7 +320,7 @@ public sealed class SessionChangeTests(ApiFactory factory) : SessionRecordTestBa
         Assert.Equal("7", ResultOf(await ReadAsync(TryChangeSessionAsync(r.Huda, proposed, Record(Score(Own(r.Iep, Looks), 7)))), Looks));
         JsonElement cleared = await ReadAsync(TryChangeSessionAsync(
             r.Huda, proposed, Record(Blank(Own(r.Iep, Looks)), Count(Own(r.Iep, Says), 1))));
-        Assert.Equal($"{Says}:1!", BoardOf(cleared));
+        Assert.Equal($"{Answers}:-, {Looks}:-!, {Says}:1, {Shares}:-", BoardOf(cleared));
 
         // A new one is refused, when it is accepted and when a Supervisor adds it.
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.session_results.no_responsible", TryAcceptAsync(r.Huda, other, ChangesIn(other)[0]));

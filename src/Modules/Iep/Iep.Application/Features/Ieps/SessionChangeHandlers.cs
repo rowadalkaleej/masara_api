@@ -82,7 +82,7 @@ internal sealed class SessionChangeWrites(IepDbContext db, SessionEditWrites edi
     public async Task<Result<(SessionToChange Found, SessionChange Change)>> FindWaitingAsync(
         Guid sessionId, Guid changeId, uint? expectedVersion, CancellationToken ct)
     {
-        Result<SessionToChange> found = await edits.FindToChangeAsync(sessionId, expectedVersion, _ => null, ct);
+        Result<SessionToChange> found = await edits.FindToChangeAsync(sessionId, expectedVersion, _ => null, alsoEnded: false, ct);
         return found.IsFailure ? found.Error
             : await db.SessionChanges.SingleOrDefaultAsync(c => c.Id == changeId && c.SessionId == sessionId, ct) is not { } change
                 ? IepErrors.SessionChangeNotFound

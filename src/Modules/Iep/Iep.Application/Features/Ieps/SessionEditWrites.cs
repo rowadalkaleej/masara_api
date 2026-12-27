@@ -64,7 +64,7 @@ internal sealed class SessionEditWrites(
     /// <summary>The same for who may change the IEP.</summary>
     /// <param name="alsoEnded">An IEP that ended allows it too.</param>
     public Task<Result<SessionToChange>> FindToChangeAsync(
-        Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, CancellationToken ct, bool alsoEnded = false) =>
+        Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, bool alsoEnded, CancellationToken ct) =>
         FindAsync(sessionId, expectedVersion, (r, _) => r.Right == IepRight.Change, null, statusRefusal, alsoEnded, ct);
 
     /// <summary>The same, with the record that the caller sent. It saves nothing, so a refusal here or later leaves everything as it was.</summary>
@@ -182,18 +182,9 @@ internal sealed class SessionEditWrites(
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
     }
 
-    private static Error? RefusalOf(SessionToChange found, ResultEdit edit)
-    {
-        (Session session, IepObjective objective) = (found.Session, edit.Objective);
-        ResultRefusal? refusal = found.Rights.RefusalOfResult(session, objective);
-
-        // A Complete session keeps what was recorded before the objective was Mastered or Stopped, or had nobody responsible any more. That can be wrong,
-        // and is still put right.
-        bool isCorrection = refusal is ResultRefusal.Mastered or ResultRefusal.Stopped or ResultRefusal.NoResponsible
-            && session.Status == SessionStatus.Complete && session.ResultOf(objective.Id) is not null;
-        return refusal is { } because && !isCorrection ? IepErrors.ResultRefused(because, objective.Id)
-            : edit.Value == ResultValue.Blank ? null : edit.Value.RefusalFor(objective);
-    }
+    private static Error? RefusalOf(SessionToChange found, ResultEdit edit) =>
+        found.Rights.RefusalOfResult(found.Session, edit.Objective) is { } refusal ? IepErrors.ResultRefused(refusal, edit.Objective.Id)
+            : edit.Value == ResultValue.Blank ? null : edit.Value.RefusalFor(edit.Objective);
 
     private async Task LogAsync(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct)
     {

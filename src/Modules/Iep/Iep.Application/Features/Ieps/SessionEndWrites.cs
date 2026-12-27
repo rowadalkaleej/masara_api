@@ -15,17 +15,18 @@ internal sealed class SessionEndWrites(IepDbContext db, IepReads ieps)
     /// <returns>How many are Not held by this.</returns>
     public async Task<int> EndAsync(IndividualPlan iep, DateTimeOffset now, CancellationToken ct)
     {
-        int notHeld = await OfIep(iep.Id).Where(s => s.Status == SessionStatus.Planned).ExecuteUpdateAsync(
+        int notHeld = await db.Sessions.OfIep(db, iep.Id).Where(s => s.Status == SessionStatus.Planned).ExecuteUpdateAsync(
             u => u.SetProperty(s => s.Status, SessionStatus.NotHeld).SetProperty(s => s.NotHeldReason, (NotHeldReason?)NotHeldReason.IepEnded)
                 .SetProperty(s => s.NotHeldAt, (DateTimeOffset?)now), ct);
-        await OfIep(iep.Id).Where(s => s.RunningSince != null).ExecuteUpdateAsync(u => u.SetProperty(s => s.RunningSince, (DateTimeOffset?)null), ct);
+        await db.Sessions.OfIep(db, iep.Id).Where(s => s.RunningSince != null)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.RunningSince, (DateTimeOffset?)null), ct);
         await RejectWaitingAsync(iep, now, ct);
         return notHeld;
     }
 
     /// <summary>Those that the end took are Planned again. Whoever calls it then brings the services to their totals.</summary>
     public Task ReopenAsync(Guid iepId, CancellationToken ct) =>
-        OfIep(iepId).Where(s => s.NotHeldReason == NotHeldReason.IepEnded).ExecuteUpdateAsync(
+        db.Sessions.OfIep(db, iepId).Where(s => s.NotHeldReason == NotHeldReason.IepEnded).ExecuteUpdateAsync(
             u => u.SetProperty(s => s.Status, SessionStatus.Planned).SetProperty(s => s.NotHeldReason, (NotHeldReason?)null)
                 .SetProperty(s => s.NotHeldAt, (DateTimeOffset?)null), ct);
 
@@ -53,7 +54,4 @@ internal sealed class SessionEndWrites(IepDbContext db, IepReads ieps)
             db.Outbox().Enqueue(new SessionChangeDecided(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, session.Id, change.Id, null));
         }
     }
-
-    private IQueryable<Session> OfIep(Guid iepId) =>
-        db.Sessions.Where(s => db.SessionServices.Any(v => v.Id == s.SessionServiceId && v.IepId == iepId));
 }

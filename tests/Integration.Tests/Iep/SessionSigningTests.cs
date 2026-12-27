@@ -24,8 +24,9 @@ public sealed class SessionSigningTests(ApiFactory factory) : SessionRecordTestB
         Assert.True(IsNull(signed, "completedBy") && IsNull(signed, "completedAt") && IsNull(signed, "runningSince"));
         Assert.Empty(MissingIn(signed));
 
-        // Only what was worked on is on it.
-        Assert.Equal($"{Looks}:9!", BoardOf(signed));
+        // He can propose a change of it, so the ones that he may record are on it too. Who only reads has those that were worked on.
+        Assert.Equal($"{Answers}:-, {Looks}:9, {Says}:-", BoardOf(signed));
+        Assert.Equal($"{Looks}:9!", BoardOf(await ReadSessionAsync(r.Rami, signed)));
         Assert.True(IsNull(Card(signed, Looks), "notRecordedBecause"));
         Assert.Equal((false, false, false, false),
             (Is(signed, "canRecord"), Is(signed, "canSign"), Is(signed, "canComplete"), Is(signed, "canUndoStart")));
@@ -93,7 +94,7 @@ public sealed class SessionSigningTests(ApiFactory factory) : SessionRecordTestB
 
         JsonElement complete = await ReadAsync(TryCompleteSessionAsync(r.Huda, saved, Record(Score(Own(r.Iep, Looks), 4)), Version(saved)));
 
-        Assert.Equal(("Complete", $"{Looks}:4!"), (Text(complete, "status"), BoardOf(complete)));
+        Assert.Equal(("Complete", $"{Answers}:-, {Looks}:4, {Says}:-, {Shares}:-"), (Text(complete, "status"), BoardOf(complete)));
         Assert.Equal((r.World.MohamedId, "huda", "huda"), (Id(complete.GetProperty("signedBy")), NameOf(complete.GetProperty("completedBy")),
             NameOf(complete.GetProperty("recordedBy"))));
         Assert.Equal(saved.GetProperty("signedAt").GetRawText(), complete.GetProperty("signedAt").GetRawText());

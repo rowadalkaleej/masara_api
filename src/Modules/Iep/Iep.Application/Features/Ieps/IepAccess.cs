@@ -58,11 +58,14 @@ internal sealed record StudentIepRights(
     public bool MayRecord(Session session) => Right == IepRight.Change || MemberId is { } member && session.HolderId == member;
 
     /// <summary>Why who may record a session records no result of this objective; null when they do. A provider has those that they are responsible for,
-    /// a substitute those of the provider, and a Supervisor all of the IEP.</summary>
+    /// a substitute those of the provider, and a Supervisor all of the IEP. This is the one place for it.</summary>
+    /// <param name="session">With its results. A Complete one keeps what was recorded before the objective was Mastered or Stopped, or had nobody
+    /// responsible any more. That can be wrong, and is still put right.</param>
     public ResultRefusal? RefusalOfResult(Session session, IepObjective objective) =>
         Right != IepRight.Change && (MemberId is not { } member || objective.ResponsibleId != (session.SubstituteId == member ? session.ProviderId : member))
             ? ResultRefusal.NotYours
         : objective.IsPending ? ResultRefusal.Pending
+        : session.Status == SessionStatus.Complete && session.ResultOf(objective.Id) is not null ? null
         : objective.Status switch
         {
             IepObjectiveStatus.Mastered => ResultRefusal.Mastered,

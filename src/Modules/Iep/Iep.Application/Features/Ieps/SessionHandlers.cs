@@ -56,7 +56,7 @@ internal sealed class SessionReads(IepDbContext db, IepReads ieps, BranchDateRea
                 s.Id, s.SessionServiceId, IepReads.Entry(on.Service.Entry), s.Number, on.Total, people[s.ProviderId], PersonOf(s.SubstituteId), s.Minutes,
                 s.PlannedDate, IsHidden(s, rights) ? null : s.HeldDate, s.Status.ToString(), s.Priority.ToString(),
                 s.NotHeldReason is { } reason ? new IepSessionNotHeld(reason.ToString(), s.NotHeldText, PersonOf(s.NotHeldBy), s.NotHeldAt!.Value) : null,
-                IsEnteredLate: s.IsEnteredLate(clock.DateOf(s.SignedAt)), NeedsRecording: isActive && s.IsOverdue(clock.Today),
+                IsEnteredLate: s.IsEnteredLate(clock.DateOf(s.SignedAt)), NeedsRecording: isActive && s.NeedsRecording(clock.Today),
                 IsUnfinished: !on.Iep.IsOpen && s.IsInWork, HasWaitingChange: waits, s.IsHiddenFromGuardians,
                 IsReadByGuardian: GuardianPart.ShowsSessions(on.Iep) && s.IsReadByGuardians, IsMine: s.HolderId == user.UserId,
                 CanStart: records && s.StartRefusal is null, CanRecord: records && s.RecordRefusal is null,
@@ -216,11 +216,11 @@ internal sealed class ListMySessionsNeedingActionHandler(
         (int page, int size) = PageResponse<SessionNeedingAction>.Normalize(query.Page, query.PageSize);
         DateTimeOffset now = clock.GetUtcNow();
         IQueryable<Session> mine = db.Sessions.AsNoTracking().Where(Session.HeldBy(me));
-        IQueryable<Session> inWork = mine.Where(s => s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete);
+        IQueryable<Session> inWork = mine.Where(Session.InWork);
 
         // Which students they are says which branches, and so which day it is. Until then a day counts that has passed anywhere.
         (IReadOnlyList<StudentIepRights> students, IReadOnlyDictionary<Guid, IndividualPlan> ieps) =
-            await whose.OfAsync(inWork.Concat(mine.Where(Session.OverdueOn(BranchDateReads.LatestDate(now)))), ct);
+            await whose.OfAsync(inWork.Concat(mine.Where(Session.NeedsRecordingOn(BranchDateReads.LatestDate(now)))), ct);
         if (students.Count == 0)
         {
             return PageResponse<SessionNeedingAction>.Empty(page, size, 0);
@@ -232,7 +232,7 @@ internal sealed class ListMySessionsNeedingActionHandler(
         foreach (IGrouping<DateOnly, Guid> on in services.GroupBy(v => v.Value.Clock.Today, v => v.Key))
         {
             Guid[] there = [.. on];
-            ids = ids.Concat(mine.Where(Session.OverdueOn(on.Key)).Where(s => there.Contains(s.SessionServiceId)).Select(s => s.Id));
+            ids = ids.Concat(mine.Where(Session.NeedsRecordingOn(on.Key)).Where(s => there.Contains(s.SessionServiceId)).Select(s => s.Id));
         }
 
         Guid[] serviceIds = [.. services.Keys];
@@ -379,7 +379,7 @@ internal sealed class SetPlannedDateHandler(
     public async Task<Result<IepSession>> HandleAsync(SetPlannedDateCommand command, CancellationToken ct = default)
     {
         Result<SessionToChange> found = await edits.FindToChangeAsync(
-            command.SessionId, command.ExpectedVersion, s => s.IsPlanned ? null : IepErrors.SessionNotPlanned, ct);
+            command.SessionId, command.ExpectedVersion, s => s.IsPlanned ? null : IepErrors.SessionNotPlanned, alsoEnded: false, ct);
         if (found.IsFailure)
         {
             return found.Error;

@@ -178,7 +178,7 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
 
     private static GuardianObjective ObjectiveOf(IepObjective o) => new(
         PerformanceOf(o), new IepText(o.ConditionAr, o.ConditionEn), new IepText(o.CriterionAr, o.CriterionEn), StatusOf(o.Status), o.MeasurementType.ToString(),
-        o.UnitAr is null && o.UnitEn is null ? null : new IepText(o.UnitAr, o.UnitEn), o.Direction, o.Baseline, o.BaselineOn, o.Target);
+        IepReads.TextOf(o.UnitAr, o.UnitEn), o.Direction, o.Baseline, o.BaselineOn, o.Target);
 
     /// <summary>A status that is not named here is one that only the staff knows: a guardian reads that the child is working on it.</summary>
     private static string StatusOf(IepObjectiveStatus status) =>

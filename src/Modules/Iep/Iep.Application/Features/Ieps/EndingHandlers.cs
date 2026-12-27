@@ -54,9 +54,9 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, Wait
     public async Task<IReadOnlyList<IepUnfinished>> UnfinishedSessionsAsync(Guid iepId, CancellationToken ct) =>
     [
         .. (await (
-            from s in db.Sessions
+            from s in db.Sessions.Where(Session.InWork)
             join v in db.SessionServices on s.SessionServiceId equals v.Id
-            where v.IepId == iepId && (s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete)
+            where v.IepId == iepId
             orderby s.Status != SessionStatus.Draft, v.ServiceNameEn, v.Id, s.Number
             select new { s.Id, s.Status, s.Number, v.ServiceNameAr, v.ServiceNameEn }).ToListAsync(ct))
         .Select(s => new IepUnfinished(

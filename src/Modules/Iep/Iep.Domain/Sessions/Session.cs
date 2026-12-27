@@ -67,7 +67,11 @@ internal sealed class Session
     public static readonly Expression<Func<Session, bool>> ReadByGuardians = s => !s.IsHiddenFromGuardians
         && (s.Status == SessionStatus.Complete || s.Status == SessionStatus.NotHeld && s.NotHeldReason != Sessions.NotHeldReason.IepEnded);
 
+    /// <summary>A Draft or an Incomplete one. Once its IEP ended it is unfinished: it stays, and never counts. Also for a query.</summary>
+    public static readonly Expression<Func<Session, bool>> InWork = s => s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete;
+
     private static readonly Func<Session, bool> AreReadByGuardians = ReadByGuardians.Compile();
+    private static readonly Func<Session, bool> AreInWork = InWork.Compile();
 
     private readonly List<SessionResult> results = [];
 
@@ -87,7 +91,8 @@ internal sealed class Session
     /// <summary>Who holds it in place of the provider (glossary: Substitute); null for nobody.</summary>
     public Guid? SubstituteId { get; private set; }
 
-    /// <summary>Who holds it. Every rule about who records it goes by this, and <see cref="HeldBy"/> is the same for a query.</summary>
+    /// <summary>Who holds it. Every rule about who records it goes by this. <see cref="HeldBy"/> is the same for a query, in words of its own: this one
+    /// could not use the indexes on the two columns.</summary>
     public Guid HolderId => SubstituteId ?? ProviderId;
 
     /// <summary>How long it is planned to be.</summary>
@@ -144,8 +149,7 @@ internal sealed class Session
 
     public bool IsPlanned => Status == SessionStatus.Planned;
 
-    /// <summary>A Draft or an Incomplete one. Once its IEP ended it is unfinished: it stays, and never counts.</summary>
-    public bool IsInWork => Status is SessionStatus.Draft or SessionStatus.Incomplete;
+    public bool IsInWork => AreInWork(this);
 
     public bool IsReadByGuardians => AreReadByGuardians(this);
 
@@ -211,12 +215,12 @@ internal sealed class Session
         s => s.SubstituteId == userId || s.SubstituteId == null && s.ProviderId == userId;
 
     /// <summary>Those that need recording, when their IEP is Active: the day has passed, and nobody said what became of them.
-    /// <see cref="IsOverdue"/> is the same for one session.</summary>
+    /// <see cref="NeedsRecording"/> is the same for one session. It depends on the day, so it cannot be compiled once for both.</summary>
     /// <param name="today">In the branch.</param>
-    public static Expression<Func<Session, bool>> OverdueOn(DateOnly today) => s => s.Status == SessionStatus.Planned && s.PlannedDate < today;
+    public static Expression<Func<Session, bool>> NeedsRecordingOn(DateOnly today) => s => s.Status == SessionStatus.Planned && s.PlannedDate < today;
 
     /// <param name="today">In the branch.</param>
-    public bool IsOverdue(DateOnly today) => IsPlanned && PlannedDate < today;
+    public bool NeedsRecording(DateOnly today) => IsPlanned && PlannedDate < today;
 
     /// <param name="entryDate">The day of the signature, in the branch; null before it.</param>
     public bool IsEnteredLate(DateOnly? entryDate) => entryDate?.DayNumber - HeldDate?.DayNumber > LateAfterDays;

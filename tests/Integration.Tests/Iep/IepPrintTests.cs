@@ -171,6 +171,13 @@ public sealed class IepPrintTests(ApiFactory factory) : IepSectionTestBase(facto
         int[][] counts = [.. rows.Select(r => r.GetProperty("sessions").EnumerateArray().Select(n => n.GetInt32()).ToArray())];
         Assert.Equal([2, 1, 0, 1, .. Enumerable.Repeat(0, 16)], counts[0]);
         Assert.Equal(Enumerable.Repeat(0, 20), counts[1]);
+
+        // Somebody marked the one of the second week as Not held: it was planned. Those that the end of the IEP took are not counted.
+        await ReadAsync(SendVersionedAsync(
+            w.Mohamed, HttpMethod.Post, $"/api/v1/iep/sessions/{Id(sessions[2])}/not-held", new { reason = "StudentAbsent" }, null));
+        await ReadAsync(TryCompleteAsync(w.Huda, iep));
+        JsonElement ended = (await PrintAsync(w.Huda, iep)).GetProperty("calendar").GetProperty("sessionServices")[0];
+        Assert.Equal([0, 1, .. Enumerable.Repeat(0, 18)], ended.GetProperty("sessions").EnumerateArray().Select(n => n.GetInt32()));
     }
 
     [Theory]

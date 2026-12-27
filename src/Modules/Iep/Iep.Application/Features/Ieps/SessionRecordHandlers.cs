@@ -34,10 +34,11 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
         IndividualPlan iep = on.Iep;
         IepSession item = (await sessions.ItemsAsync([session], await sessions.ViewsAsync(iep, [on.Service], rights, ct), ct))[0];
         bool isHidden = SessionReads.IsHidden(session, rights);
+        bool takesResults = item.CanRecord || item.CanChange || item.CanPropose;
         IepObjective[] onBoard = isHidden ? [] :
         [
             .. IepReads.InOrder(iep.Objectives.Where(o => session.ResultOf(o.Id) is not null
-                || (item.CanStart || item.CanRecord) && !o.IsPending && rights.RefusalOfResult(session, o) is not ResultRefusal.NotYours)),
+                || (item.CanStart || takesResults) && !o.IsPending && rights.RefusalOfResult(session, o) is not ResultRefusal.NotYours)),
         ];
         List<SessionChange> changes = await db.SessionChanges.AsNoTracking().Where(c => c.SessionId == session.Id)
             .OrderByDescending(c => c.MadeAt).ThenByDescending(c => c.Id).ToListAsync(ct);
@@ -56,7 +57,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
             isHidden ? null : PersonOf(session.RecordedBy),
             PersonOf(session.SignedBy), session.SignedAt, PersonOf(session.CompletedBy), session.CompletedAt,
             isHidden || session.RecordedBy is null ? null : MissingOf(session),
-            [.. onBoard.Select(o => ObjectiveOf(o, session.ResultOf(o.Id), rights.RefusalOfResult(session, o), item.CanRecord, PersonOf(o.ResponsibleId)))],
+            [.. onBoard.Select(o => ObjectiveOf(o, session.ResultOf(o.Id), rights.RefusalOfResult(session, o), takesResults, PersonOf(o.ResponsibleId)))],
             [
                 .. changes.Select(c => new IepSessionChange(
                     c.Id, c.Status.ToString(), people[c.MadeBy], c.MadeAt, c.Reason, RecordOf(c.ReadBefore()), RecordOf(c.ReadAfter()), PersonOf(c.DecidedBy),
@@ -78,7 +79,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
                 .. from o in IepReads.InOrder(iep.Objectives)
                    join r in record.Results on o.Id equals r.ObjectiveId
                    select new IepKeptResult(
-                       o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), r.MeasurementType.ToString(), UnitOf(r.UnitAr, r.UnitEn), ResultOf(r.Value)),
+                       o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), r.MeasurementType.ToString(), IepReads.TextOf(r.UnitAr, r.UnitEn), ResultOf(r.Value)),
             ]);
     }
 
@@ -94,22 +95,13 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
     public static ResultValue ValueOf(SessionResultValues v) =>
         new(v.Score, v.Quantity, v.Correct, v.Attempts, v.HelpGiven is { } help ? Enum.Parse<HelpGiven>(help) : null, Written.OrNull(v.Note));
 
-    private static IepSessionObjective ObjectiveOf(IepObjective o, SessionResult? result, ResultRefusal? refusal, bool canRecord, IepPerson? responsible) => new(
+    private static IepSessionObjective ObjectiveOf(IepObjective o, SessionResult? result, ResultRefusal? refusal, bool takesResults, IepPerson? responsible) => new(
         o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn), new IepText(o.CriterionAr, o.CriterionEn),
-        o.MeasurementType.ToString(), UnitOf(o.UnitAr, o.UnitEn), o.Target, o.Direction, o.Trials, o.Status.ToString(), responsible,
-        result is null ? null : ResultOf(result.Value), canRecord && refusal is null, refusal?.ToString());
+        o.MeasurementType.ToString(), IepReads.TextOf(o.UnitAr, o.UnitEn), o.Target, o.Direction, o.Trials, o.Status.ToString(), responsible,
+        result is null ? null : ResultOf(result.Value), takesResults && refusal is null, refusal?.ToString());
 
     private static IepSessionResult ResultOf(ResultValue v) =>
         new(v.Score, v.Quantity, v.Correct, v.Attempts, v.ToPercentage(), v.Help?.ToString(), v.Note);
-
-    private static IepText? UnitOf(string? ar, string? en) => ar is null && en is null ? null : new IepText(ar, en);
-}
-
-internal static class SessionChangeQueries
-{
-    /// <summary>Those of the sessions of one IEP.</summary>
-    public static IQueryable<SessionChange> OfIep(this IQueryable<SessionChange> changes, IepDbContext db, Guid iepId) =>
-        changes.Where(c => db.Sessions.Any(s => s.Id == c.SessionId && db.SessionServices.Any(v => v.Id == s.SessionServiceId && v.IepId == iepId)));
 }
 
 internal sealed class GetSessionHandler(IepDbContext db, IepAccess access, SessionRecordReads records) : IQueryHandler<GetSessionQuery, IepSessionRecord>

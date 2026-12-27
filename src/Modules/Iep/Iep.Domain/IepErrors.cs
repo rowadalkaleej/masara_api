@@ -80,6 +80,8 @@ internal static class IepErrors
         "iep.sessions.not_marked_not_held", "Only a session that somebody marked as Not held is set back.");
     public static readonly Error SubstituteIsProvider = Error.BadRequest(
         "iep.sessions.substitute_is_provider", "The provider gives the session already. Name somebody else, or nobody.");
+    public static readonly Error SubstituteNotOnCareTeam = Error.BadRequest(
+        "iep.sessions.substitute_not_on_care_team", "The substitute is not a care team member who works in the student's branch.");
     public static readonly Error SessionChangeNotFound = Error.NotFound("iep.session_changes.not_found", "The session has no such change.");
     public static readonly Error SessionChangeOnCompleteOnly = Error.Conflict(
         "iep.session_changes.complete_only", "Only a Complete session is changed with a reason. The others are recorded.");

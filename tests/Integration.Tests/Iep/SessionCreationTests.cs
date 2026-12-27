@@ -42,8 +42,10 @@ public sealed class SessionCreationTests(ApiFactory factory) : SessionTestBase(f
         // It has a day at most, and nothing of a clock time.
         Assert.Equal(
             [
-                "id", "sessionServiceId", "service", "number", "total", "provider", "minutes", "plannedDate", "heldDate", "status", "priority", "isMine",
-                "canStart", "canRecord", "version",
+                "id", "sessionServiceId", "service", "number", "total", "provider", "substitute", "minutes", "plannedDate", "heldDate", "status", "priority",
+                "notHeld", "isEnteredLate", "needsRecording", "isUnfinished", "hasWaitingChange", "isHiddenFromGuardian", "isReadByGuardian", "isMine",
+                "canStart", "canRecord", "canMarkNotHeld", "canSetBack", "canSetSubstitute", "canChange", "canPropose", "canDecide", "canSetGuardianView",
+                "version",
             ],
             group[0].EnumerateObject().Select(p => p.Name));
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.iep_sessions where \"RoomId\" is not null"));

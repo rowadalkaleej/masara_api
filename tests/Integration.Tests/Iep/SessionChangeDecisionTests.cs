@@ -23,7 +23,7 @@ public sealed class SessionChangeDecisionTests(ApiFactory factory) : SessionReco
         await ReadAsync(TryAcceptAsync(r.Huda, complete, ChangesIn(proposed)[0], Version(proposed)));
 
         JsonElement accepted = await ReadSessionAsync(r.Huda, complete);
-        Assert.Equal(("Complete", $"{Answers}:1/2!, {Looks}:8!", 30, "نص", "داخلي"), (Text(accepted, "status"), BoardOf(accepted), Number(accepted, "actualMinutes"),
+        Assert.Equal(("Complete", $"{Answers}:1/2, {Looks}:8, {Says}:-, {Shares}:-", 30, "نص", "داخلي"), (Text(accepted, "status"), BoardOf(accepted), Number(accepted, "actualMinutes"),
             Text(accepted, "sessionNote"), Text(accepted, "internalNote")));
         Assert.Equal(("أحسن", "Verbal"),
             (Text(Card(accepted, Looks).GetProperty("result"), "note"), Text(Card(accepted, Answers).GetProperty("result"), "helpGiven")));

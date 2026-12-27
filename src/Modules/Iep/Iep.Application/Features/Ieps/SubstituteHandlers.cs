@@ -13,7 +13,8 @@ internal sealed class SetSubstituteHandler(SessionEditWrites edits, CareTeamRead
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(SetSubstituteCommand command, CancellationToken ct = default)
     {
-        Result<SessionToChange> found = await edits.FindToChangeAsync(command.SessionId, command.ExpectedVersion, s => s.SubstituteRefusal, ct);
+        Result<SessionToChange> found = await edits.FindToChangeAsync(
+            command.SessionId, command.ExpectedVersion, s => s.SubstituteRefusal, alsoEnded: false, ct);
         if (found.IsFailure)
         {
             return found.Error;
@@ -28,7 +29,7 @@ internal sealed class SetSubstituteHandler(SessionEditWrites edits, CareTeamRead
 
         if (next is { } user && !(await careTeams.WithAccessAsync(found.Value.Rights.Student!, ct)).Contains(user))
         {
-            return IepErrors.ProviderNotOnCareTeam;
+            return IepErrors.SubstituteNotOnCareTeam;
         }
 
         if (next != before)

@@ -6,7 +6,7 @@ using Integration.Tests.Diagnosis;
 namespace Integration.Tests.Iep;
 
 /// <summary>masara_docs issue 91: a session that is recorded some days after it was held, and one whose day passes. With the mutable clock.</summary>
-public sealed class LateSessionTests(ApiFactory factory) : SessionRecordTestBase(factory)
+public sealed class EntryAndNeedsRecordingTests(ApiFactory factory) : SessionRecordTestBase(factory)
 {
     [Theory]
     [InlineData("2030-01-22", false)] // day 7

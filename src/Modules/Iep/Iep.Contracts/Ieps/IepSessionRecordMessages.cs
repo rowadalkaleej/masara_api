@@ -20,9 +20,9 @@ public sealed record IepSessionResult(
 /// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>.</param>
 /// <param name="Responsible">Null when nobody is.</param>
 /// <param name="Result">Null when it was not worked on.</param>
-/// <param name="CanRecord">The caller records its result now.</param>
+/// <param name="CanRecord">The caller can send another result for it now: while the session is recorded, or in a change of a Complete one.</param>
 /// <param name="NotRecordedBecause">What is in the way on the objective itself: <c>NotYours</c>, <c>Mastered</c>, <c>Stopped</c> or
-/// <c>NoResponsible</c>. Null when only the session is in the way, which <see cref="IepSessionRecord.CanRecord"/> says.</param>
+/// <c>NoResponsible</c>. The last three are not in the way of a result that a Complete session has. Null when only the session is in the way.</param>
 public sealed record IepSessionObjective(
     Guid ObjectiveId, IepText Performance, IepText Condition, IepText Criterion, string MeasurementType, IepText? Unit, decimal? Target, string? Direction,
     int? Trials, string Status, IepPerson? Responsible, IepSessionResult? Result, bool CanRecord, string? NotRecordedBecause);
@@ -41,7 +41,7 @@ public sealed record IepOfSession(Guid Id, string Status, DateOnly? StartDate, D
 /// <param name="CompletedBy">Who completed it after it was signed as Incomplete; null when the signature itself made it Complete.</param>
 /// <param name="Missing">What it needs to be Complete: <c>Result</c> (no objective has one), <c>HeldDate</c>, <c>ActualMinutes</c>. Null when nothing is
 /// recorded yet, and when it is hidden.</param>
-/// <param name="Board">Every objective that the caller may record in this session, and each one that has a result in it.</param>
+/// <param name="Board">Every objective that the caller may record in this session, or name in a change of it now, and each one that has a result in it.</param>
 /// <param name="CanUndoStart">It is a Draft without a result or a note.</param>
 /// <param name="CanRecord">The caller saves the record.</param>
 /// <param name="CanSign">The caller signs it: it is a Draft. Something can still be missing.</param>

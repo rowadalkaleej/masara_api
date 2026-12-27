@@ -188,6 +188,26 @@ public sealed class GuardianSessionTests(ApiFactory factory) : SessionRecordTest
         static IEnumerable<(string?, string?)> DaysIn(JsonElement page) => ItemsIn(page).Select(i => (Text(i, "status"), Text(i, "heldDate")));
     }
 
+    /// <summary>Its planned day is in the next term, and the IEP had ended by then.</summary>
+    [Fact]
+    public async Task OneThatWasPlannedForAfterTheEndOfTheIep_BelongsToItsLastDay()
+    {
+        using Recording r = await RecordingAsync();
+        await YearAsync(r.World, "2029-09-01", "2030-06-30", ("T2", "2030-01-05", "2030-01-19"), ("T3", "2030-01-20", "2030-06-20"));
+        await ShowAsync(r);
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, "2030-01-21"));
+        await ReadAsync(TryNotHeldAsync(r.Mohamed, r.Sessions[0]));
+        await ReadAsync(TryCompleteAsync(r.Huda, r.Iep));
+        MoveToDate("2030-01-22", 10);
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement[] terms = [.. (await GetAsync(guardian, $"/api/v1/iep/my-children/{r.World.Student}/ieps")).GetProperty("terms").EnumerateArray()];
+
+        JsonElement shown = Assert.Single(ItemsIn(await PageAsync(guardian, r, $"?termId={Id(terms.Single(t => Text(t, "nameEn") == "T2"))}")));
+
+        Assert.Equal(("NotHeld", "2030-01-21"), (Text(shown, "status"), Text(shown, "plannedDate")));
+        Assert.Empty(ItemsIn(await PageAsync(guardian, r)));
+    }
+
     [Fact]
     public async Task TheyAreTold_WhenASessionThatTheyCanRead_IsShownAgain_AndWhenThePartIsShownWithOneInIt()
     {
