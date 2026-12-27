@@ -19,7 +19,7 @@ internal sealed class SessionEndWrites(IepDbContext db, IepReads ieps)
             u => u.SetProperty(s => s.Status, SessionStatus.NotHeld).SetProperty(s => s.NotHeldReason, (NotHeldReason?)NotHeldReason.IepEnded)
                 .SetProperty(s => s.NotHeldAt, (DateTimeOffset?)now), ct);
         IQueryable<Session> open = db.Sessions.OfIep(db, iep.Id).Where(s => s.RunningSince != null);
-        foreach (Session left in (await open.AsNoTracking().ToListAsync(ct)).Where(s => s.IsOpenTooLong(now)))
+        foreach (Session left in (await open.AsNoTracking().ToListAsync(ct)).Where(s => s.IsLeftOpenTooLong(now)))
         {
             db.Outbox().Enqueue(new LeftOpenSessionClosed(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, left.Id));
         }

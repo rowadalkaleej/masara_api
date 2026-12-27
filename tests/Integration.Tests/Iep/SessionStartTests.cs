@@ -80,7 +80,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         {
             JsonElement started = await ReadAsync(TryStartAsync(mohamed, session));
             Assert.Equal((planned, Thursday, false, false),
-                (Text(started, "plannedDate"), Text(started, "heldDate"), IsNull(started, "runningSince"), Is(started, "isOpenTooLong")));
+                (Text(started, "plannedDate"), Text(started, "heldDate"), IsNull(started, "runningSince"), Is(started, "isLeftOpenTooLong")));
             await ReadAsync(TryRecordAsync(mohamed, session, Record()));
         }
     }

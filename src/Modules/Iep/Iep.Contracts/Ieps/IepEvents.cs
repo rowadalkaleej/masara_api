@@ -34,7 +34,7 @@ public sealed record SessionChangeDecided(
 public sealed record SessionLeftOpen(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, DateTimeOffset RunningSince) : IIntegrationEvent;
 
-/// <summary>A session that was open too long was saved for later, signed or undone, or its IEP ended.</summary>
+/// <summary>A session that was left open too long was saved for later, signed or undone, or its IEP ended.</summary>
 public sealed record LeftOpenSessionClosed(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId) : IIntegrationEvent;
 
 /// <summary>An objective became Rule met, or it is no longer: by a session that <see cref="By"/> completed or changed, or by their edit of the objective.</summary>

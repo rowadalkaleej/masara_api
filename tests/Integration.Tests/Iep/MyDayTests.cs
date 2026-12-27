@@ -122,7 +122,7 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
     }
 
     [Fact]
-    public async Task OneThatIsOpenTooLong_StandsApart_AndIsNotTheRunningOne()
+    public async Task OneThatWasLeftOpenTooLong_StandsApart_AndIsNotTheRunningOne()
     {
         using Recording r = await RecordingAsync();
         await PlanAsync(r.Huda, r.Iep, r.Service, (2, Today));
@@ -134,7 +134,7 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
 
         Assert.True(IsNull(today, "running"));
         JsonElement open = Assert.Single(ListIn(today, "leftOpen"));
-        Assert.Equal((1, true), (NumberIn(open.GetProperty("session")), Is(open, "isOpenTooLong")));
+        Assert.Equal((1, true), (NumberIn(open.GetProperty("session")), Is(open, "isLeftOpenTooLong")));
         Assert.True(Is(Assert.Single(ListIn(today)).GetProperty("session"), "canStart"));
     }
 

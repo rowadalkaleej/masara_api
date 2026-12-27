@@ -144,6 +144,24 @@ public sealed class RunningSessionTests(ApiFactory factory) : ClassScheduleTestB
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStart_ThatAWriterWithoutTheLocksOvertakes_IsRefusedWithTheReason(bool isRoom)
+    {
+        using Recording r = await RecordingAsync();
+        (JsonElement[] others, _) = await BothInOneRoomAsync(r);
+
+        // Mohamed's session with another student runs in the Room Blue. Rami starts one in that Room, or Mohamed one without a Room.
+        (HttpClient client, JsonElement session) = isRoom ? (r.Rami, r.Sessions[0]) : (r.Mohamed, r.Sessions[1]);
+        Task<HttpResponseMessage> answer = Factory.SendWhileAnotherCommitsAsync(
+            "update iep.iep_sessions set \"Status\" = 'Draft', \"RecordedBy\" = \"ProviderId\", \"RunningSince\" = @now where \"Id\" = @running",
+            [("now", Factory.Clock.GetUtcNow()), ("running", Id(others[0]))], () => TryStartAsync(client, session));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, isRoom ? RoomBusy : TeacherBusy, answer);
+        Assert.Equal("Planned", Text(await ReadSessionAsync(r.Huda, session), "status"));
+    }
+
     // ---- one that already took place
 
     [Fact]
@@ -161,7 +179,7 @@ public sealed class RunningSessionTests(ApiFactory factory) : ClassScheduleTestB
 
         Assert.Equal([("Draft", Wednesday, Wednesday, 45), ("Draft", null, Thursday, 45)],
             new[] { late, withoutDay }.Select(s => (Text(s, "status"), Text(s, "plannedDate"), Text(s, "heldDate"), Number(s, "actualMinutes") ?? 0)));
-        Assert.All([late, withoutDay], s => Assert.True(IsNull(s, "runningSince") && !Is(s, "isOpenTooLong") && Is(s, "canUndoStart") && Is(s, "canSign")));
+        Assert.All([late, withoutDay], s => Assert.True(IsNull(s, "runningSince") && !Is(s, "isLeftOpenTooLong") && Is(s, "canUndoStart") && Is(s, "canSign")));
 
         // One of a later day was not held yet. It can be started.
         Assert.Equal((true, false), (Is(await ReadSessionAsync(mohamed, r.Sessions[1]), "canStart"), Is(await ReadSessionAsync(mohamed, r.Sessions[1]), "canEnterAsHeld")));
@@ -185,7 +203,7 @@ public sealed class RunningSessionTests(ApiFactory factory) : ClassScheduleTestB
         using (HttpClient before = await MohamedAsync())
         {
             await AssertRefusedAsync(HttpStatusCode.Conflict, StudentBusy, TryStartAsync(before, r.Sessions[1]));
-            Assert.False(Is(await ReadSessionAsync(before, r.Sessions[0]), "isOpenTooLong"));
+            Assert.False(Is(await ReadSessionAsync(before, r.Sessions[0]), "isLeftOpenTooLong"));
         }
 
         Factory.Clock.Advance(TimeSpan.FromMinutes(2));
@@ -196,15 +214,15 @@ public sealed class RunningSessionTests(ApiFactory factory) : ClassScheduleTestB
 
         // Who may record it sees the warning, on the session and in the list. For the others it says nothing.
         Assert.All([await ReadSessionAsync(mohamed, r.Sessions[0]), await ReadSessionAsync(huda, r.Sessions[0])],
-            s => Assert.Equal((true, false, "7"), (Is(s, "isOpenTooLong"), IsNull(s, "runningSince"), ResultOf(s, Looks))));
-        Assert.False(Is(await ReadSessionAsync(rami, r.Sessions[0]), "isOpenTooLong"));
-        Assert.Equal([(1, true), (2, false)], (await ItemsAsync(mohamed, NeedingAction)).Select(i => (NumberIn(i.GetProperty("session")), Is(i, "isOpenTooLong"))).Order());
+            s => Assert.Equal((true, false, "7"), (Is(s, "isLeftOpenTooLong"), IsNull(s, "runningSince"), ResultOf(s, Looks))));
+        Assert.False(Is(await ReadSessionAsync(rami, r.Sessions[0]), "isLeftOpenTooLong"));
+        Assert.Equal([(1, true), (2, false)], (await ItemsAsync(mohamed, NeedingAction)).Select(i => (NumberIn(i.GetProperty("session")), Is(i, "isLeftOpenTooLong"))).Order());
 
         JsonElement saved = await ReadAsync(TryRecordAsync(mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 8)), keepRunning: true));
-        Assert.Equal((true, "8"), (Is(saved, "isOpenTooLong"), ResultOf(saved, Looks)));
-        Assert.False(Is(await ReadSessionAsync(mohamed, r.Sessions[1]), "isOpenTooLong"));
+        Assert.Equal((true, "8"), (Is(saved, "isLeftOpenTooLong"), ResultOf(saved, Looks)));
+        Assert.False(Is(await ReadSessionAsync(mohamed, r.Sessions[1]), "isLeftOpenTooLong"));
         JsonElement signed = await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[0], Record()));
-        Assert.Equal(("Complete", false), (Text(signed, "status"), Is(signed, "isOpenTooLong")));
+        Assert.Equal(("Complete", false), (Text(signed, "status"), Is(signed, "isLeftOpenTooLong")));
     }
 
     [Theory]

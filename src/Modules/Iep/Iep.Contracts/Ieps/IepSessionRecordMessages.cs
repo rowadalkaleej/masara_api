@@ -35,7 +35,7 @@ public sealed record IepOfSession(Guid Id, string Status, DateOnly? StartDate, D
 /// <param name="IsContentHidden">It is a Draft that the caller may not read. Then everything from <paramref name="RunningSince"/> to
 /// <paramref name="Board"/> is null or empty, as if nothing was recorded, and so is the held date.</param>
 /// <param name="RunningSince">Since when it is open: started, and not yet saved for later or signed. Null when it is not.</param>
-/// <param name="IsOpenTooLong">It is open for twice its planned length or longer. It no longer counts as running, and is saved as before.</param>
+/// <param name="IsLeftOpenTooLong">It is open for twice its planned length or longer. It no longer counts as running, and is saved as before.</param>
 /// <param name="ActualMinutes">How long it really was.</param>
 /// <param name="RecordedBy">Who changed the record last.</param>
 /// <param name="SignedBy">Null before it is signed.</param>
@@ -74,7 +74,7 @@ public sealed record IepSessionRecord(
     bool IsMine,
     bool IsContentHidden,
     DateTimeOffset? RunningSince,
-    bool IsOpenTooLong,
+    bool IsLeftOpenTooLong,
     int? ActualMinutes,
     string? SessionNote,
     string? InternalNote,
@@ -150,10 +150,10 @@ public sealed record CompleteSessionCommand(Guid SessionId, SessionRecordValues?
     : ICommand<IepSessionRecord>, ISessionRecordCommand;
 
 /// <summary>A session of the caller that still needs something from them.</summary>
-/// <param name="RunningSince">As on <see cref="IepSessionRecord"/>, like <paramref name="IsOpenTooLong"/>.</param>
+/// <param name="RunningSince">As on <see cref="IepSessionRecord"/>, like <paramref name="IsLeftOpenTooLong"/>.</param>
 /// <param name="Missing">Of an Incomplete one, as on <see cref="IepSessionRecord"/>; null of the others.</param>
 public sealed record SessionNeedingAction(
-    IepStudent Student, Guid IepId, IepSession Session, DateTimeOffset? RunningSince, bool IsOpenTooLong, IReadOnlyList<string>? Missing);
+    IepStudent Student, Guid IepId, IepSession Session, DateTimeOffset? RunningSince, bool IsLeftOpenTooLong, IReadOnlyList<string>? Missing);
 
 /// <summary>The sessions that the caller holds and that need recording, are a Draft or are Incomplete, over the students of
 /// <see cref="ListMySessionsQuery"/>. In this order, and in each the longest ago first.</summary>

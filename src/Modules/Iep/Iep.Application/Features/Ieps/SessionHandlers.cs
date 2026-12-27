@@ -255,7 +255,7 @@ internal sealed class ListMySessionsNeedingActionHandler(
             {
                 ServiceView view = services[session.SessionServiceId];
                 return new SessionNeedingAction(
-                    IepReads.StudentOf(view.Rights.Student!), view.On.Iep.Id, item, session.RunningSince, session.IsOpenTooLong(now),
+                    IepReads.StudentOf(view.Rights.Student!), view.On.Iep.Id, item, session.RunningSince, session.IsLeftOpenTooLong(now),
                     session.Status == SessionStatus.Incomplete ? SessionRecordReads.MissingOf(session) : null);
             }),
         ], page, size, total);

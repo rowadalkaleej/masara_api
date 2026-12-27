@@ -48,7 +48,8 @@ internal partial class _20261227184846_SessionsLeftOpen : Migration
             """);
 
         // Who holds a session and a Room are in one running session at a moment. A session runs for twice its planned length at most, here in seconds since a fixed
-        // moment, because an index takes no calculation that could depend on a time zone.
+        // moment, because an index takes no calculation that could depend on a time zone. The 120 is Session.LongestRun in seconds for each minute: another limit
+        // needs these constraints anew.
         foreach ((string name, string of) in new[] { ("teacher", "COALESCE(\"SubstituteId\", \"ProviderId\")"), ("room", "\"RoomId\"") })
         {
             migrationBuilder.Sql(

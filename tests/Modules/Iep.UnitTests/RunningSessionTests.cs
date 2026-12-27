@@ -82,11 +82,11 @@ public sealed class RunningSessionTests
 
     private static SessionUse Use(Guid student, Guid teacher, Guid? room) => new(Guid.CreateVersion7(), student, teacher, room);
 
-    private static (bool IsRunning, bool IsOpenTooLong) StateAt(Session session, DateTimeOffset now)
+    private static (bool IsRunning, bool IsLeftOpenTooLong) StateAt(Session session, DateTimeOffset now)
     {
         // The query and the code say the same.
         Assert.Equal(session.IsRunning(now), Session.RunningAt(now).Compile()(session));
-        return (session.IsRunning(now), session.IsOpenTooLong(now));
+        return (session.IsRunning(now), session.IsLeftOpenTooLong(now));
     }
 
     private static Session Planned(DateOnly? day)

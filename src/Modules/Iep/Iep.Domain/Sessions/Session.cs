@@ -63,7 +63,8 @@ internal sealed class Session
     /// <summary>One that was entered more days than this after it was held was entered late. It is no setting.</summary>
     public const int LateAfterDays = 7;
 
-    /// <summary>It runs for so many times its planned length at most. Then it was left open too long. It is no setting.</summary>
+    /// <summary>It runs for so many times its planned length at most. Then it was left open too long. It is no setting. The constraints
+    /// ex_iep_sessions_running_teacher and ex_iep_sessions_running_room have it too, in the migration SessionsLeftOpen.</summary>
     private const int LongestRun = 2;
 
     /// <summary>What the guardians read, once a Supervisor shows them the sessions of the IEP: those that took place and those that did not. Not one that
@@ -248,7 +249,7 @@ internal sealed class Session
     public bool IsRunning(DateTimeOffset now) => AreRunning(this, now);
 
     /// <summary>Nobody saved it, and it no longer counts as running (glossary: Left open too long).</summary>
-    public bool IsOpenTooLong(DateTimeOffset now) => RunningSince is not null && !IsRunning(now);
+    public bool IsLeftOpenTooLong(DateTimeOffset now) => RunningSince is not null && !IsRunning(now);
 
     /// <summary>Those that need recording, when their IEP is Active: the day has passed, and nobody said what became of them.
     /// <see cref="NeedsRecording"/> is the same for one session. It depends on the day, so it cannot be compiled once for both.</summary>

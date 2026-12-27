@@ -114,7 +114,7 @@ internal sealed class GetMyTodayHandler(IepDbContext db, MyDayReads days, Runnin
         return new MyToday(
             (await days.BranchAsync(students, ct)).Today, left.Length, left,
             open.Where(m => m.Session.IsRunning(now)).Select(m => OpenOf(m, now)).FirstOrDefault(),
-            [.. open.Where(m => m.Session.IsOpenTooLong(now)).Select(m => OpenOf(m, now))],
+            [.. open.Where(m => m.Session.IsLeftOpenTooLong(now)).Select(m => OpenOf(m, now))],
             [
                 .. mine.Where(IsDoneToday).GroupBy(m => m.Session.PlannedDate).OrderByDescending(g => g.Key ?? DateOnly.MinValue)
                     .SelectMany(MyDayReads.InOrder).Select(m => ItemOf(m, [])),
@@ -134,7 +134,7 @@ internal sealed class GetMyTodayHandler(IepDbContext db, MyDayReads days, Runnin
         [.. busy.Select(p => IepErrors.SessionBusy(p).Code)]);
 
     private static SessionNeedingAction OpenOf(MySession m, DateTimeOffset now) =>
-        new(m.Student, m.IepId, m.Item, m.Session.RunningSince, m.Session.IsOpenTooLong(now), null);
+        new(m.Student, m.IepId, m.Item, m.Session.RunningSince, m.Session.IsLeftOpenTooLong(now), null);
 }
 
 internal sealed class GetMyWeekValidator : AbstractValidator<GetMyWeekQuery>

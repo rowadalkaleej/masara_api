@@ -18,8 +18,8 @@ namespace Iep.Application.Features.Ieps;
 /// <param name="IsRecordChanged">What the caller sent is another record than there was.</param>
 internal sealed record SessionToChange(Session Session, ServiceOnIep On, StudentIepRights Rights, bool IsRecordChanged = false)
 {
-    /// <summary>It was open too long when it was read.</summary>
-    public bool WasOpenTooLong { get; init; }
+    /// <summary>It was left open too long when it was read.</summary>
+    public bool WasLeftOpenTooLong { get; init; }
 }
 
 /// <summary>The way of every change of one session: who may do it and in which status, and its line in the history of the IEP. It is no edit of the IEP:
@@ -58,7 +58,7 @@ internal sealed class SessionEditWrites(
         return !alsoEnded && on.Iep.Status != IepStatus.Active ? on.Iep.IsOpen ? IepErrors.SessionsOnActiveOnly : IepErrors.IepNotOpen
             : statusRefusal(session) is { } notNow ? notNow
             : expectedVersion is { } expected && expected != session.Version ? ConcurrencyErrors.Conflict
-            : new SessionToChange(session, on, rights) { WasOpenTooLong = session.IsOpenTooLong(clock.GetUtcNow()) };
+            : new SessionToChange(session, on, rights) { WasLeftOpenTooLong = session.IsLeftOpenTooLong(clock.GetUtcNow()) };
     }
 
     /// <summary>The same for who may record it.</summary>
@@ -205,7 +205,7 @@ internal sealed class SessionEditWrites(
     /// <summary>However it was closed, nobody has to do it any more.</summary>
     private void TellClosed(SessionToChange found)
     {
-        if (found.WasOpenTooLong && found.Session.RunningSince is null)
+        if (found.WasLeftOpenTooLong && found.Session.RunningSince is null)
         {
             Tell(new LeftOpenSessionClosed(Guid.CreateVersion7(), clock.GetUtcNow(), found.On.Iep.Id, found.On.Iep.StudentId, found.Session.Id));
         }

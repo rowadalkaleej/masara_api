@@ -20,7 +20,7 @@ public sealed record TodaySession(
 /// <param name="Sessions">The Planned ones: those of today by priority and order, then those of earlier days, the oldest first, and last those whose student or
 /// Room is busy now.</param>
 /// <param name="Running">The one that the caller has running; null for none.</param>
-/// <param name="LeftOpen">Those that are open too long, the longest first.</param>
+/// <param name="LeftOpen">Those that are left open too long, the longest first.</param>
 /// <param name="Done">Those that are finished today: held today and Complete, or Not held and planned for today or marked today.</param>
 public sealed record MyToday(
     DateOnly? Today, int Left, IReadOnlyList<TodaySession> Sessions, SessionNeedingAction? Running, IReadOnlyList<SessionNeedingAction> LeftOpen,

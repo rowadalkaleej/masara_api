@@ -20,7 +20,7 @@ internal sealed class IepWorkWrites(
     CareTeamReads careTeamReads, WaitingChangeReads waitingChanges, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
 {
     /// <summary>Every message that asks somebody to do something and leads to the IEP. That a change of a session waits and that one was left
-    /// open too long lead to the session.</summary>
+    /// left open too long lead to the session.</summary>
     private static readonly string[] AsksForWork =
     [
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,

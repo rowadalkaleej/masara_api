@@ -51,7 +51,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
             item.NotHeld, item.IsEnteredLate, item.NeedsRecording, item.IsUnfinished, item.HasWaitingChange, item.IsHiddenFromGuardian, item.IsReadByGuardian,
             item.IsMine, isHidden,
             isHidden ? null : session.RunningSince,
-            IsOpenTooLong: !isHidden && session.IsOpenTooLong(clock.GetUtcNow()),
+            IsLeftOpenTooLong: !isHidden && session.IsLeftOpenTooLong(clock.GetUtcNow()),
             isHidden ? null : session.ActualMinutes,
             isHidden ? null : session.SessionNote,
             isHidden ? null : session.InternalNote,
@@ -159,7 +159,14 @@ internal sealed class StartSessionHandler(SessionEditWrites edits, RunningSessio
         }
 
         await edits.LogStatusAsync(found.Value!, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
-        return await edits.SaveAsync(found.Value, ct);
+        try
+        {
+            return await edits.SaveAsync(found.Value, ct);
+        }
+        catch (DbUpdateException ex) when (RunningSessionChecks.RefusalOf(ex) is { } busy)
+        {
+            return busy;
+        }
     }
 }
 

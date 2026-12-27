@@ -3,6 +3,7 @@ using Iep.Domain;
 using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SharedKernel;
 
 namespace Iep.Application.Features.Ieps;
@@ -40,6 +41,18 @@ internal sealed class RunningSessionChecks(IepDbContext db, IepAccess access)
         Session running = await db.Sessions.AsNoTracking().SingleAsync(s => s.Id == by.SessionId, ct);
         return (await access.ToStudentAsync(by.StudentId, ct)).MayRecord(running) ? refusal.WithExtension("runningSessionId", running.Id) : refusal;
     }
+
+    /// <summary>The same when the database refused to save the start, because a writer that took no lock was faster. It says who or what is busy, and nothing about
+    /// the other session. Null when it refused something else.</summary>
+    public static Error? RefusalOf(DbUpdateException refused) =>
+        refused.InnerException is PostgresException { SqlState: PostgresErrorCodes.ExclusionViolation } violation
+            ? violation.ConstraintName switch
+            {
+                "ex_iep_sessions_running_teacher" => IepErrors.SessionBusy(BusyPart.Teacher),
+                "ex_iep_sessions_running_room" => IepErrors.SessionBusy(BusyPart.Room),
+                _ => null,
+            }
+            : null;
 
     /// <summary>The running sessions that share something with one of these, the one that runs longest first.</summary>
     public async Task<IReadOnlyList<SessionUse>> RunningWithAsync(IReadOnlyCollection<SessionUse> wanted, DateTimeOffset now, CancellationToken ct)

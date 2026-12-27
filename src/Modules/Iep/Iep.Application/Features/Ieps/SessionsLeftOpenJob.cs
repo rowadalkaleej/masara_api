@@ -9,7 +9,7 @@ using Notifications.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
-/// <summary>Raises <see cref="SessionLeftOpen"/> once for each run of a session that is open too long. The notice and its event are saved together, and a second
+/// <summary>Raises <see cref="SessionLeftOpen"/> once for each run of a session that is left open too long. The notice and its event are saved together, and a second
 /// round finds the notice. That the session no longer counts as running does not wait for this: it is worked out from the clock.</summary>
 internal sealed class SessionsLeftOpenJob(IepDbContext db, TimeProvider clock) : IPeriodicJob
 {
@@ -24,7 +24,7 @@ internal sealed class SessionsLeftOpenJob(IepDbContext db, TimeProvider clock) :
             join i in db.Ieps on v.IepId equals i.Id
             where s.RunningSince != null && !db.LeftOpenNotices.Any(n => n.SessionId == s.Id && n.RunningSince == s.RunningSince)
             select new { Session = s, IepId = i.Id, i.StudentId }).AsNoTracking().ToListAsync(ct);
-        foreach (var left in open.Where(o => o.Session.IsOpenTooLong(now)))
+        foreach (var left in open.Where(o => o.Session.IsLeftOpenTooLong(now)))
         {
             db.LeftOpenNotices.Add(LeftOpenNotice.For(left.Session, now));
             db.Outbox().Enqueue(new SessionLeftOpen(
