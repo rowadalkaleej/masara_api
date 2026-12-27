@@ -11,6 +11,7 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
     private const string ProvidersKey = "iep.providers_to_set";
     private const string LeftKey = "iep.student_left";
     private const string CanReDiagnose = "canStartReDiagnosis";
+    private const string CanPrepareNext = "canPrepareNext";
     private const string EligibilityKey = "iep.eligibility_changed";
     private const string SentKey = "iep.pending_objective_sent";
     private const string RejectedKey = "iep.pending_objective_rejected";
@@ -254,9 +255,10 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
 
         Assert.Empty(await ToldAsync(w.Omar, LeftKey));
 
-        // Only a re-diagnosis cannot be started any more, which is about the student.
+        // Only a re-diagnosis cannot be started any more, nor the next IEP prepared, which is about the student.
         JsonElement after = await OnlyIepAsync(w.Huda, w.Student);
         Assert.Equal((true, false), (Is(before, CanReDiagnose), Is(after, CanReDiagnose)));
+        Assert.Equal((active, false), (Is(before, CanPrepareNext), Is(after, CanPrepareNext)));
         Assert.Equal(PartsOf(before), PartsOf(after));
         Assert.Equal(lines, (await HistoryAsync(w.Huda, iep)).Length);
 
@@ -324,5 +326,5 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
     }
 
     private static (string, string)[] PartsOf(JsonElement iep) =>
-        [.. iep.EnumerateObject().Where(p => p.Name != CanReDiagnose).Select(p => (p.Name, p.Value.GetRawText()))];
+        [.. iep.EnumerateObject().Where(p => p.Name is not (CanReDiagnose or CanPrepareNext)).Select(p => (p.Name, p.Value.GetRawText()))];
 }

@@ -23,7 +23,8 @@ internal sealed class IepActivationEndpoints : IEndpoint
 
         g.MapPost("/activate", async (Guid id, [FromBody] ActivateRequest b, HttpContext http, ICommandHandler<ActivateIepCommand, IepItem> h,
                 CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new ActivateIepCommand(id, b.EndDate, b.GuardianSees, IfMatch.Read(http.Request)), ct), i => i.Version))
+                R.OkWithETag(http, await h.HandleAsync(new ActivateIepCommand(id, b.EndDate, b.GuardianSees, b.EndsIepId, IfMatch.Read(http.Request)), ct),
+                    i => i.Version))
             .WithName("Iep.ActivateIep");
 
         g.MapPut("/guardian-view", async (Guid id, [FromBody] GuardianViewRequest b, HttpContext http, ICommandHandler<ChangeGuardianViewCommand, IepItem> h,
@@ -63,7 +64,7 @@ internal sealed class IepActivationEndpoints : IEndpoint
             .WithName("Iep.ListMeetingCopyOpenings");
     }
 
-    internal sealed record ActivateRequest(DateOnly? EndDate, IReadOnlyList<string>? GuardianSees);
+    internal sealed record ActivateRequest(DateOnly? EndDate, IReadOnlyList<string>? GuardianSees, Guid? EndsIepId);
 
     internal sealed record GuardianViewRequest(IReadOnlyList<string>? GuardianSees);
 

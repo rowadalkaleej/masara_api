@@ -41,6 +41,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
     public DbSet<EndNotice> EndNotices => Set<EndNotice>();
     public DbSet<IepPrinting> Printings => Set<IepPrinting>();
+    public DbSet<IepDeletion> Deletions => Set<IepDeletion>();
     public DbSet<ReviewReminder> ReviewReminders => Set<ReviewReminder>();
     public DbSet<AccommodationLook> AccommodationLooks => Set<AccommodationLook>();
 

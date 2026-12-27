@@ -123,8 +123,8 @@ internal sealed class IepMessageWrites(
     };
 }
 
-/// <summary>Tells the Supervisors of the student's branch that there is a Draft to finish. Not the one who approved the diagnosis:
-/// they know that a Draft comes of it. Nobody when it is no longer a Draft by now.</summary>
+/// <summary>Tells the Supervisors of the student's branch that there is a Draft to finish. Not the one who approved the diagnosis or had it made:
+/// they know. Nobody when it is no longer a Draft by now.</summary>
 internal sealed class IepDraftCreatedNotification(IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<IepDraftCreated>
 {
     public async Task HandleAsync(IepDraftCreated e, CancellationToken ct)
@@ -149,10 +149,17 @@ internal sealed class IepShownToGuardianNotification(IepDbContext db, IepMessage
     }
 }
 
-internal sealed class IepEditedNotification(IepMessageWrites messages) : IIntegrationEventHandler<IepEdited>
+/// <summary>Not when it was deleted by now.</summary>
+internal sealed class IepEditedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<IepEdited>
 {
-    public Task HandleAsync(IepEdited e, CancellationToken ct) =>
-        messages.ToCareTeamAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepEdited, e.By, ct);
+    public async Task HandleAsync(IepEdited e, CancellationToken ct)
+    {
+        await work.LockAsync(e.StudentId, ct);
+        if (await db.Ieps.AnyAsync(i => i.Id == e.IepId, ct))
+        {
+            await messages.ToCareTeamAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepEdited, e.By, ct);
+        }
+    }
 }
 
 /// <summary>Not when it is no longer a Draft by now.</summary>

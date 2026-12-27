@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -215,12 +214,6 @@ public sealed class IepCancelTests(ApiFactory factory) : IepServiceTestBase(fact
         Assert.Equal(("Cancelled", cancelFirst), (Text(read, "status"), IsNull(read, "startDate")));
         Assert.Equal(cancelFirst ? 0 : 1, await RaisedAsync("IepActivated"));
     }
-
-    private Task<HttpResponseMessage[]> InTurnAsync(SectionWorld w, params Func<Task<HttpResponseMessage>>[] requests) =>
-        Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))], requests);
-
-    private static Task<HttpResponseMessage> TryMakeDraftAsync(HttpClient client, Guid student) => client.PostAsync(TestApi.Url(IepsOf(student)), null);
 
     /// <summary>Whether the list offers a new Draft, for each IEP, the newest first.</summary>
     private static async Task<IReadOnlyList<bool>> OfferedAsync(HttpClient client, Guid student) =>

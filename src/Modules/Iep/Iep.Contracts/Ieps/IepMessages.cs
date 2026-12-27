@@ -140,9 +140,11 @@ public sealed record IepRequiredSpecialization(IepEntry Specialization, bool IsC
 /// <param name="StartDate">Null until it is activated, like <paramref name="EndDate"/>.</param>
 /// <param name="CanMakeNewDraft">Only on the newest one: the caller can have a new Draft made from the last approved diagnosis
 /// (<see cref="MakeDraftIepCommand"/>).</param>
+/// <param name="PreparedFromId">The IEP in this list that it was prepared from; null when there was none.</param>
+/// <param name="CanPrepareNext">As on <see cref="IepItem"/>, like the two after it.</param>
 public sealed record IepSummary(
     Guid Id, string Status, DateTimeOffset CreatedAt, DateOnly ActivateBy, DateOnly? StartDate, DateOnly? EndDate, IepAgeRange? AgeRange, IepEntry Template,
-    bool CanMakeNewDraft);
+    bool CanMakeNewDraft, Guid? PreparedFromId, bool CanPrepareNext, bool CanReopen, bool CanDelete);
 
 /// <summary>The whole IEP, as its reader may see it.</summary>
 /// <param name="ActivateBy">A reminder: nothing is blocked before or after it.</param>
@@ -173,6 +175,12 @@ public sealed record IepSummary(
 /// <param name="CanPrint">The caller prints it, in any status.</param>
 /// <param name="CanStartReDiagnosis">The caller can start a re-diagnosis of the student now, whatever the status of the IEP, by the route of
 /// Diagnosis for it. Nothing starts by itself.</param>
+/// <param name="PreparedFrom">The IEP before it, when its placement, services and accommodations came from there; null when they did not.</param>
+/// <param name="CarriedOver">Only on a Draft that was prepared from another IEP, and only for who may change it.</param>
+/// <param name="CanPrepareNext">The caller prepares the next IEP from it: it is Active, and the student has no Draft and did not leave.</param>
+/// <param name="CanReopen">The caller makes it Active again: it ended after it was Active, no other IEP is Active, and the student did not
+/// leave.</param>
+/// <param name="CanDelete">The caller deletes it: it is a Draft, and has no attachment or review.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -215,6 +223,11 @@ public sealed record IepItem(
     bool CanCancel,
     bool CanPrint,
     bool CanStartReDiagnosis,
+    IepPreparedFrom? PreparedFrom,
+    IepCarriedOver? CarriedOver,
+    bool CanPrepareNext,
+    bool CanReopen,
+    bool CanDelete,
     uint Version);
 
 /// <summary>A name in both languages, or a <paramref name="Value"/> that is the same in both.</summary>
@@ -226,7 +239,7 @@ public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 /// the date after the name, in brackets. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
-/// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
+/// <param name="Kind"><c>Created</c>: the Draft was made when this person approved the diagnosis, or because they asked for it. The others are edits:
 /// <c>AgeRangeChosen</c>, <c>TemplateSwitched</c>, <c>SetUp</c>, <c>SettingsChanged</c>, <c>PresentLevelChanged</c>,
 /// <c>FamilyPrioritiesChanged</c>, <c>StudentViewsChanged</c>, <c>PresentLevelAdded</c>, <c>ObjectiveAdded</c>, <c>ObjectiveChanged</c>,
 /// <c>ResponsibleChanged</c>, <c>BaselineCorrected</c>, <c>ObjectiveStopped</c>, <c>PendingObjectiveWritten</c>, <c>PendingObjectiveChanged</c>,
@@ -240,8 +253,8 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>FamilyPracticeChanged</c>, <c>FamilyPracticeRemoved</c>, <c>ConsultationAdded</c>, <c>ConsultationChanged</c>,
 /// <c>ConsultationRemoved</c>, <c>Activated</c>, <c>GuardianViewChanged</c>, <c>TeamMeetingRecorded</c>, <c>MeetingCopyAttached</c>,
 /// <c>ReviewRecorded</c>, <c>ReviewCorrected</c>, <c>ReviewRemoved</c>, <c>ReviewViewWritten</c>, <c>ReviewFileAttached</c>,
-/// <c>EndDateChanged</c>, <c>Completed</c> and <c>Cancelled</c>. A corrected baseline, a stop, a rejection and a cancel have their
-/// <c>reason</c>, and a rejection by the system has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
+/// <c>EndDateChanged</c>, <c>Completed</c>, <c>Cancelled</c>, <c>ObjectivesCarriedOver</c>, which has no changes in it when none went on, and
+/// <c>Reopened</c>. A corrected baseline, a stop, a rejection, a cancel and a reopening have their <c>reason</c>, and a rejection by the system has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted; null when the system did.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson? By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

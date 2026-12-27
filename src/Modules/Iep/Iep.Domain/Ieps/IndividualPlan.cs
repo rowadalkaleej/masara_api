@@ -37,7 +37,7 @@ internal sealed partial class IndividualPlan : IAuditable
     public Guid Id { get; private set; }
     public Guid StudentId { get; private set; }
 
-    /// <summary>The approved diagnosis it was made from.</summary>
+    /// <summary>The approved diagnosis it was made from. The next IEP without a re-diagnosis has that of the current one.</summary>
     public Guid EducationalDiagnosisId { get; private set; }
     public IepStatus Status { get; private set; }
 
@@ -100,7 +100,7 @@ internal sealed partial class IndividualPlan : IAuditable
     public Guid? SetUpBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    /// <summary>The Supervisor who approved the diagnosis.</summary>
+    /// <summary>The Supervisor who approved the diagnosis, or who had the Draft made.</summary>
     public Guid CreatedBy { get; private set; }
 
     /// <summary>The last edit; null while there is none. It moves the version also when only a part of the IEP changes, which has a
@@ -132,10 +132,9 @@ internal sealed partial class IndividualPlan : IAuditable
     /// <summary>Whether anything in it may still change.</summary>
     public bool IsOpen => Status is IepStatus.Draft or IepStatus.Active;
 
-    /// <param name="approvedOn">The day the diagnosis was approved.</param>
-    /// <param name="ageRange">The one that holds the age; null when none does.</param>
+    /// <param name="ageRange">Null when it has none.</param>
     public static IndividualPlan Draft(
-        Guid studentId, Guid educationalDiagnosisId, DateOnly approvedOn, int ageInMonths, PickedAgeRange? ageRange, PickedTemplate template, Guid by,
+        Guid studentId, Guid educationalDiagnosisId, DateOnly activateBy, int ageInMonths, PickedAgeRange? ageRange, PickedTemplate template, Guid by,
         DateTimeOffset now)
     {
         IndividualPlan draft = new()
@@ -144,7 +143,7 @@ internal sealed partial class IndividualPlan : IAuditable
             StudentId = studentId,
             EducationalDiagnosisId = educationalDiagnosisId,
             Status = IepStatus.Draft,
-            ActivateBy = approvedOn.AddDays(DaysToActivate),
+            ActivateBy = activateBy,
             AgeInMonths = ageInMonths,
             CreatedAt = now,
             CreatedBy = by,

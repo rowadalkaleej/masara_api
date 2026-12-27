@@ -70,6 +70,14 @@ internal sealed class IepAccommodation : IAuditable
         return accommodation;
     }
 
+    /// <summary>The same accommodation on the next IEP, with its subjects and its note. Nobody has to suggest it again.</summary>
+    public IepAccommodation CarryTo(Guid iepId, Guid by, DateTimeOffset now)
+    {
+        IepAccommodation next = Of(iepId, Terms, suggestionId: null);
+        (next.AddedAt, next.AddedBy) = (now, by);
+        return next;
+    }
+
     public IReadOnlyList<IepChange> Add(Guid by, DateTimeOffset now)
     {
         (AddedAt, AddedBy) = (now, by);

@@ -79,6 +79,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "notifications.notifications.SubjectId", // a message of a conversation
         "iep.iep_history.Changes", // the names of entries as they were, without their ids
         "iep.iep_objectives.StoppedPoints", // points of the IEP
+        "iep.iep_deletions.PrintedBy", // users
     ];
 
     /// <summary>What an id column of any table is called when it names something other than a catalog entry. A name that ends in

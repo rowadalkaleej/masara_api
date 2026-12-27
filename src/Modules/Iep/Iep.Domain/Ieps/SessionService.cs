@@ -75,6 +75,17 @@ internal sealed class SessionService : IAuditable
         return (service, ServiceValue.Added([.. service.Values, new ServiceValue("provider", provider)], service.Named(provider)));
     }
 
+    /// <summary>The same service on the next IEP, with the dates and the total that somebody set.</summary>
+    public SessionService CarryTo(Guid iepId, Guid by, DateTimeOffset now)
+    {
+        SessionService next = new()
+        {
+            Id = Guid.CreateVersion7(), IepId = iepId, ProviderId = ProviderId, TotalByHand = TotalByHand, AddedAt = now, AddedBy = by,
+        };
+        next.Take(new SessionServiceTerms(Entry, EntryMode, SessionsPerWeek, SessionMinutes, IsGroup, StartDate, EndDate));
+        return next;
+    }
+
     /// <returns>What changed, as after each edit: nothing when it is as it was.</returns>
     public IReadOnlyList<IepChange> Change(SessionServiceTerms terms, IepValue provider)
     {

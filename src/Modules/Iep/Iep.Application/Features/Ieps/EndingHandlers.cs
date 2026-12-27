@@ -48,7 +48,9 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, IepS
         ];
     }
 
-    private async Task<IReadOnlyList<IepUnfinished>> UnfinishedAsync(IndividualPlan iep, StudentSummary student, CancellationToken ct)
+    /// <summary>What else nobody has finished.</summary>
+    /// <param name="iep">With its objectives and its parts.</param>
+    public async Task<IReadOnlyList<IepUnfinished>> UnfinishedAsync(IndividualPlan iep, StudentSummary student, CancellationToken ct)
     {
         IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(student, ct);
         return
@@ -83,7 +85,17 @@ internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, Br
         }
 
         IReadOnlyList<IepChange> changes = iep.End(how, reason, by, now);
-        history.Record(iep, how == IepEndKind.Cancelled ? IepHistoryKind.Cancelled : IepHistoryKind.Completed, changes, by, now);
+        IepHistoryKind kind = how == IepEndKind.Cancelled ? IepHistoryKind.Cancelled : IepHistoryKind.Completed;
+        if (how == IepEndKind.NextActivated)
+        {
+            // The care team is told once for the one act, of the next IEP.
+            db.History.Add(IepHistoryEntry.Of(iep.Id, kind, changes, by, now));
+        }
+        else
+        {
+            history.Record(iep, kind, changes, by, now);
+        }
+
         DateOnly endedOn = BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), now);
         db.Outbox().Enqueue(new IepEnded(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, how.ToString(), iep.StartDate, endedOn, by));
         await db.SaveChangesAsync(ct);
@@ -213,9 +225,9 @@ internal sealed class CancelIepHandler(IepEditWrites edits, IepEndWrites ends, T
     }
 }
 
-/// <summary>For a Supervisor, after a Draft was cancelled. The rest is as when a diagnosis is approved.</summary>
+/// <summary>For a Supervisor, after a Draft was cancelled or deleted. The rest is as when a diagnosis is approved.</summary>
 internal sealed class MakeDraftIepHandler(
-    IepDbContext db, IepAccess access, IepReads ieps, NextStepReads next, DraftIepWrites drafts, IepEditWrites edits, TimeProvider clock)
+    IepDbContext db, IepAccess access, IepReads ieps, IepStepReads steps, NextStepReads next, DraftIepWrites drafts, IepEditWrites edits, TimeProvider clock)
     : ICommandHandler<MakeDraftIepCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(MakeDraftIepCommand command, CancellationToken ct = default)
@@ -227,8 +239,7 @@ internal sealed class MakeDraftIepHandler(
         }
 
         await db.Database.LockAsync(IepLocks.Student, command.StudentId, ct);
-        List<IndividualPlan> all = await db.Ieps.AsNoTracking().Where(i => i.StudentId == command.StudentId).ToListAsync(ct);
-        Result<Guid> diagnosis = await next.DiagnosisForDraftAsync(rights.Student!, all, ct);
+        Result<Guid> diagnosis = await next.DiagnosisForDraftAsync(rights.Student!, await steps.AllOfAsync(command.StudentId, ct), ct);
         if (diagnosis.IsFailure)
         {
             return diagnosis.Error;

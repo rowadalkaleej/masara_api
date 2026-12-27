@@ -103,9 +103,12 @@ public sealed record RemoveIepObjectiveCommand(Guid Id, Guid ObjectiveId, uint? 
 
 /// <summary>A rejected Pending objective that the caller wrote.</summary>
 /// <param name="State">Always <c>Rejected</c>.</param>
+/// <param name="RejectReason">Null when the system rejected it.</param>
 /// <param name="Since">When it was rejected.</param>
+/// <param name="RejectCode">In place of the reason when the system rejected it, as on <see cref="IepOwnText"/>. It is the caller's again once the
+/// IEP was reopened.</param>
 public sealed record MyPendingObjective(
-    Guid ObjectiveId, Guid IepId, IepText Performance, IepStudent Student, string State, string RejectReason, DateTimeOffset Since);
+    Guid ObjectiveId, Guid IepId, IepText Performance, IepStudent Student, string State, string? RejectReason, DateTimeOffset Since, string? RejectCode);
 
 /// <summary>What waits for the caller: the Pending objectives they wrote that were rejected, on the open IEPs of the students they still work
 /// with. The longest ago first.</summary>

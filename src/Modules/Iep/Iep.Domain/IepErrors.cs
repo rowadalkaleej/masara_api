@@ -142,6 +142,26 @@ internal static class IepErrors
     public static readonly Error DiagnosisInUse = Error.Conflict(
         "iep.new_draft.diagnosis_in_use", "The last approved diagnosis of the student gave an IEP that was not cancelled.");
     public static readonly Error StudentLeft = Error.Conflict("iep.new_draft.student_left", "The student is neither an applicant nor enrolled.");
+    public static readonly Error PrepareFromActiveOnly = Error.Conflict("iep.next_iep.active_only", "The next IEP is prepared from the Active one.");
+    public static readonly Error CarryOverOnDraftOnly = Error.Conflict(
+        "iep.carry_over.draft_only", "The objectives that go on are chosen while the next IEP is a Draft.");
+
+    /// <summary>After a re-diagnosis its weak points give the objectives.</summary>
+    public static readonly Error NothingToCarryOver = Error.Conflict(
+        "iep.carry_over.not_prepared", "The Draft was not prepared from another IEP, so there are no objectives to take over.");
+    public static readonly Error MasteredNotCarriedOver = Error.Conflict("iep.carry_over.mastered", "A Mastered objective does not go on.");
+    public static readonly Error PendingNotCarriedOver = Error.Conflict(
+        "iep.carry_over.pending", "A Pending objective does not go on. A Supervisor approves it first, or it is written again.");
+    public static readonly Error ReplacedNotCarriedOver = Error.Conflict(
+        "iep.carry_over.replaced", "The earlier IEP has this objective again since it was stopped. Only the later one can go on.");
+    public static readonly Error ReopenEndedOnly = Error.Conflict("iep.reopening.ended_only", "Only a Completed or a Cancelled IEP is reopened.");
+
+    /// <summary>It would become Active without the checks of an activation.</summary>
+    public static readonly Error ReopenNeverActive = Error.Conflict(
+        "iep.reopening.never_active", "The IEP was cancelled as a Draft and never was Active. Make a new Draft instead.");
+
+    /// <summary>What was ever Active stays, and can only be cancelled.</summary>
+    public static readonly Error DeleteDraftOnly = Error.Conflict("iep.deletion.draft_only", "Only a Draft IEP is deleted. An Active one is cancelled.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");
@@ -157,9 +177,13 @@ internal static class IepErrors
     public static Error ActivationIncomplete(IReadOnlyList<string> missing) =>
         Error.Conflict("iep.activation.incomplete", $"The IEP cannot be activated yet. Missing: {string.Join(", ", missing)}.").WithExtension("missing", missing);
 
-    /// <summary>A student never has two Active IEPs.</summary>
+    /// <summary>A student never has two Active IEPs. An activation can name this one, which is then completed with it.</summary>
     public static Error AnotherIsActive(Guid activeIepId) =>
         Error.Conflict("iep.activation.another_active", "The student has an Active IEP.").WithExtension("activeIepId", activeIepId);
+
+    /// <param name="keeps">What the Draft has that is not deleted, by name.</param>
+    public static Error DraftKept(IReadOnlyList<string> keeps) =>
+        Error.Conflict("iep.deletion.in_use", $"The Draft cannot be deleted. It has: {string.Join(", ", keeps)}. Cancel it instead.").WithExtension("keeps", keeps);
 
     /// <summary>Names each thing, so that somebody can decide on it.</summary>
     public static Error CompletionWaiting(IReadOnlyList<object> waiting) =>

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -159,6 +160,11 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         HttpClient client, JsonElement iep, string? endDate = null, string[]? guardianSees = null, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/activate", new { endDate, guardianSees = guardianSees ?? GoalsAndServices }, version);
 
+    /// <summary>The same with the confirmation that this Active IEP is completed with it.</summary>
+    protected static Task<HttpResponseMessage> TryActivateNextAsync(HttpClient client, JsonElement next, Guid ends, string? endDate, string[]? guardianSees = null) =>
+        SendVersionedAsync(
+            client, HttpMethod.Post, $"{IepUrl(Id(next))}/activate", new { endDate, guardianSees = guardianSees ?? GoalsAndServices, endsIepId = ends }, null);
+
     /// <summary>What a Supervisor sees before they activate it.</summary>
     protected static Task<JsonElement> ActivationAsync(HttpClient client, JsonElement iep) => GetAsync(client, $"{IepUrl(Id(iep))}/activation");
 
@@ -204,6 +210,27 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
 
     protected static Task<HttpResponseMessage> TryMoveEndAsync(HttpClient client, JsonElement iep, string? endDate, uint? version = null) =>
         TryPutAsync(client, iep, "end-date", new { endDate }, version);
+
+    // ---- after it, and beside it
+
+    /// <summary>The next IEP as the answer has it, once the Active one was prepared from.</summary>
+    protected static Task<JsonElement> PrepareNextAsync(HttpClient client, JsonElement iep) => ReadAsync(TryPrepareNextAsync(client, iep), HttpStatusCode.Created);
+
+    protected static Task<HttpResponseMessage> TryPrepareNextAsync(HttpClient client, JsonElement iep, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/next", null, version);
+
+    protected static Task<HttpResponseMessage> TryReopenAsync(HttpClient client, JsonElement iep, string? endDate, string? reason = "أُغلقت مبكرا.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/reopen", new { reason, endDate }, version);
+
+    protected static Task<HttpResponseMessage> TryDeleteDraftAsync(HttpClient client, JsonElement iep, string? reason = "أُنشئت بالخطأ.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/delete", new { reason }, version);
+
+    protected static Task<HttpResponseMessage> TryMakeDraftAsync(HttpClient client, Guid student) => client.PostAsync(TestApi.Url(IepsOf(student)), null);
+
+    /// <summary>Answers each once those before it wait for the lock of the student's IEPs, so they get it in this order.</summary>
+    internal Task<HttpResponseMessage[]> InTurnAsync(SectionWorld w, params Func<Task<HttpResponseMessage>>[] requests) =>
+        Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))], requests);
 
     /// <summary>The job that completes the IEPs whose grace period ran out.</summary>
     protected Task RunCompletionsAsync() => RunJobAsync("iep.completions");

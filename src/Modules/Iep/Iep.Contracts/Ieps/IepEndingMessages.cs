@@ -26,7 +26,8 @@ public sealed record ChangeIepEndDateCommand(Guid Id, DateOnly? EndDate, uint? E
 // ---- the end
 
 /// <summary>In which way an IEP ended.</summary>
-/// <param name="How"><c>ByItself</c>, <c>ByHand</c> or <c>Cancelled</c>.</param>
+/// <param name="How"><c>ByItself</c>, <c>ByHand</c>, <c>Cancelled</c> or <c>NextActivated</c>: completed because <paramref name="By"/> activated
+/// the next one.</param>
 /// <param name="By">Null when it ended by itself.</param>
 /// <param name="Reason">Only of a cancelled one.</param>
 public sealed record IepEndItem(string How, DateTimeOffset At, IepPerson? By, string? Reason);
@@ -40,5 +41,5 @@ public sealed record IepCompletion(IepItem Iep, bool CanStartReDiagnosis);
 /// <summary>Stops a Draft or an Active IEP. What waits for a Supervisor is rejected.</summary>
 public sealed record CancelIepCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
 
-/// <summary>Has a new Draft IEP made from the last approved diagnosis of the student, after the one it gave was cancelled.</summary>
+/// <summary>Has a new Draft IEP made from the last approved diagnosis of the student, after the one it gave was cancelled or deleted.</summary>
 public sealed record MakeDraftIepCommand(Guid StudentId) : ICommand<IepItem>;

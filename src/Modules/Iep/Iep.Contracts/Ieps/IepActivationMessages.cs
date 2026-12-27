@@ -21,8 +21,9 @@ public sealed record IepActivationWarning(string Kind, IepEntry? Specialization)
 /// <param name="Missing">Everything that stands in the way: <c>Placement</c>, <c>ApprovedObjective</c> (with a responsible person who has
 /// access), <c>SessionService</c> (that still runs, with a provider who has access), and the names of the sections that the settings
 /// require and that have no entry.</param>
-/// <param name="ActiveIepId">The Active IEP of the student, which stands in the way too; null when there is none.</param>
+/// <param name="ActiveIepId">The Active IEP of the student, which the activation has to name; null when there is none.</param>
 /// <param name="GuardianSees">The parts selected for the guardian before anybody confirms, from the settings.</param>
+/// <param name="Ends">What the activation does to that IEP; null when there is none.</param>
 public sealed record IepActivation(
     DateOnly StartDate,
     DateOnly? EndDate,
@@ -30,7 +31,13 @@ public sealed record IepActivation(
     IReadOnlyList<string> Missing,
     IReadOnlyList<IepActivationWarning> Warnings,
     Guid? ActiveIepId,
-    IReadOnlyList<string> GuardianSees);
+    IReadOnlyList<string> GuardianSees,
+    IepToEnd? Ends);
+
+/// <summary>The Active IEP that is Completed when the next one is activated.</summary>
+/// <param name="Rejected">What waits for a Supervisor on it: the system rejects it, because the IEP ends.</param>
+/// <param name="Unfinished">What else nobody has finished. It stays as it is.</param>
+public sealed record IepToEnd(Guid Id, DateOnly StartDate, DateOnly EndDate, IReadOnlyList<IepUnfinished> Rejected, IReadOnlyList<IepUnfinished> Unfinished);
 
 /// <summary>For who may activate the IEP, while it is a Draft.</summary>
 public sealed record GetIepActivationQuery(Guid Id) : IQuery<IepActivation>;
@@ -40,7 +47,10 @@ public sealed record GetIepActivationQuery(Guid Id) : IQuery<IepActivation>;
 /// <summary>Makes a Draft IEP the Active one of its student, from today.</summary>
 /// <param name="EndDate">Null for the one that the length gives.</param>
 /// <param name="GuardianSees">The parts that the Supervisor confirmed for the guardian. None: the guardian sees nothing.</param>
-public sealed record ActivateIepCommand(Guid Id, DateOnly? EndDate, IReadOnlyList<string>? GuardianSees, uint? ExpectedVersion) : ICommand<IepItem>;
+/// <param name="EndsIepId">The Active IEP that the Supervisor confirmed to complete with it. Without it, or with another one, the activation is
+/// refused while the student has an Active IEP. When the one it names has ended meanwhile, there is nothing left to complete.</param>
+public sealed record ActivateIepCommand(Guid Id, DateOnly? EndDate, IReadOnlyList<string>? GuardianSees, Guid? EndsIepId, uint? ExpectedVersion)
+    : ICommand<IepItem>;
 
 /// <summary>What the guardian sees of an IEP that was activated.</summary>
 /// <param name="Parts">The names of the parts, as the settings of the IEP have them.</param>

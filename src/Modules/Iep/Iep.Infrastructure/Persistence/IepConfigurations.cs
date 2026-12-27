@@ -65,6 +65,9 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.HasIndex(i => i.StudentId, "ux_ieps_one_active").IsUnique().HasFilter("\"Status\" = 'Active'");
         b.HasIndex(i => new { i.StudentId, i.CreatedAt });
         b.HasIndex(i => i.EducationalDiagnosisId);
+
+        // Only one that was Active is prepared from, and such an IEP is never deleted.
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(i => i.PreparedFromId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(i => i.AgeRangeId);
         b.HasIndex(i => i.TemplateId);
 
@@ -118,6 +121,18 @@ internal sealed class IepPrintingConfiguration : IEntityTypeConfiguration<IepPri
         b.HasKey(p => p.Id);
         b.Property(p => p.Id).ValueGeneratedNever();
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(p => p.IepId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+/// <summary>The IEP is gone, so nothing refers to it. The student and the people live in other schemas.</summary>
+internal sealed class IepDeletionConfiguration : IEntityTypeConfiguration<IepDeletion>
+{
+    public void Configure(EntityTypeBuilder<IepDeletion> b)
+    {
+        b.ToTable("iep_deletions");
+        b.HasKey(d => d.IepId);
+        b.Property(d => d.IepId).ValueGeneratedNever();
+        b.HasIndex(d => d.StudentId);
     }
 }
 
@@ -216,6 +231,10 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         // An objective is on an IEP once, beside those that were stopped.
         b.HasIndex(o => new { o.IepId, o.CatalogObjectiveId }).IsUnique().HasFilter("\"Status\" <> 'Stopped'");
         b.HasIndex(o => o.CatalogObjectiveId);
+
+        // One of the earlier IEP goes on here once.
+        b.HasOne<IepObjective>().WithMany().HasForeignKey(o => o.CarriedOverFromId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(o => new { o.IepId, o.CarriedOverFromId }, "ux_iep_objectives_carried_over_once").IsUnique().HasFilter("\"CarriedOverFromId\" IS NOT NULL");
         b.HasIndex(o => o.StrategyId);
 
         // For the home page of the author.

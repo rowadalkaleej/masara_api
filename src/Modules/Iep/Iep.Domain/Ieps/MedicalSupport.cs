@@ -21,6 +21,8 @@ internal sealed class MedicalSupport : IAuditable
 
     public static MedicalSupport Of(Guid iepId) => new() { IepId = iepId };
 
+    public MedicalSupport CarryTo(Guid iepId) => new() { IepId = iepId, StaffNote = StaffNote, Medications = Medications };
+
     /// <param name="text">Null for none.</param>
     public IReadOnlyList<IepChange> ChangeStaffNote(string? text)
     {

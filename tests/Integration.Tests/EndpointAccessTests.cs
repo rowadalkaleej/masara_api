@@ -92,6 +92,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.ActivateIep", "Iep.AttachMeetingCopy", "Iep.ChangeGuardianView", "Iep.GetIepActivation", "Iep.ListMeetingCopyOpenings",
         "Iep.OpenMeetingCopy", "Iep.RecordTeamMeeting",
         "Iep.CancelIep", "Iep.ChangeIepEndDate", "Iep.CompleteIep", "Iep.MakeDraftIep",
+        "Iep.CarryObjectivesOver", "Iep.DeleteDraftIep", "Iep.GetIepCarryOver", "Iep.GetIepNewDraft", "Iep.PrepareNextIep", "Iep.ReopenIep",
         "Iep.GetGuardianIep", "Iep.ListIepPrintings", "Iep.PrintIep", "Iep.ShowCancelledIep",
         "Iep.AttachReviewFile", "Iep.CorrectIepReview", "Iep.ListReviewFileOpenings", "Iep.OpenReviewFile", "Iep.RecordIepReview",
         "Iep.RemoveIepReview", "Iep.WriteReviewView",
