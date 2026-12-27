@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226210502_StudentLeftAt";
+    public override string LastMigrationId => "20261227185356_ErasedStudents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -261,6 +261,225 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId", "AcademicYearId", "GroupId");
 
                 b.ToTable("enrolments", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousEnrolment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("AgeFrom")
+                    .HasColumnType("integer");
+
+                b.Property<int>("AgeTo")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("AnonymousStudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("GradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("ProgramId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("StageId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AcademicYearId");
+
+                b.HasIndex("AnonymousStudentId");
+
+                b.ToTable("anonymous_enrolments", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousMark", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AnonymousStudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("IsAbsent")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsExempt")
+                    .HasColumnType("boolean");
+
+                b.Property<decimal?>("Mark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<Guid?>("MasteryLevelId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("MaxMark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<int?>("Period")
+                    .HasColumnType("integer");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("TermSequence")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AcademicYearId");
+
+                b.HasIndex("AnonymousStudentId");
+
+                b.HasIndex("MasteryLevelId");
+
+                b.ToTable("anonymous_marks", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousStudent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Broadness")
+                    .HasColumnType("smallint");
+
+                b.PrimitiveCollection<Guid[]>("CategoryIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<string>("City")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.PrimitiveCollection<Guid[]>("DiagnosisIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<short>("Gender")
+                    .HasColumnType("smallint");
+
+                b.HasKey("Id");
+
+                b.ToTable("anonymous_students", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousYearResult", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AcademicYearId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AnonymousStudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Average")
+                    .HasPrecision(5, 2)
+                    .HasColumnType("numeric(5,2)");
+
+                b.Property<decimal?>("ConductMark")
+                    .HasPrecision(6, 2)
+                    .HasColumnType("numeric(6,2)");
+
+                b.Property<Guid?>("GeneralGradeId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Gpa")
+                    .HasPrecision(4, 2)
+                    .HasColumnType("numeric(4,2)");
+
+                b.Property<short?>("Result")
+                    .HasColumnType("smallint");
+
+                b.Property<int?>("Session")
+                    .HasColumnType("integer");
+
+                b.Property<short>("Status")
+                    .HasColumnType("smallint");
+
+                b.Property<decimal?>("TotalWeighted")
+                    .HasPrecision(8, 2)
+                    .HasColumnType("numeric(8,2)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AcademicYearId");
+
+                b.HasIndex("AnonymousStudentId");
+
+                b.HasIndex("GeneralGradeId");
+
+                b.ToTable("anonymous_year_results", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.FileToDelete", b =>
+            {
+                b.Property<string>("StorageKey")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("StorageKey");
+
+                b.ToTable("files_to_delete", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.StudentErasureRecord", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ErasedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ErasedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("Medical")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<bool>("Rest")
+                    .HasColumnType("boolean");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StudentId");
+
+                b.ToTable("erasures", "students", t =>
+                    {
+                        t.HasCheckConstraint("ck_erasures_parts", "\"Rest\" OR \"Medical\"");
+                    });
             });
 
         modelBuilder.Entity("Students.Domain.Families.Family", b =>
@@ -1226,6 +1445,43 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("StudentId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousEnrolment", b =>
+            {
+                b.HasOne("Students.Domain.Erasure.AnonymousStudent", null)
+                    .WithMany()
+                    .HasForeignKey("AnonymousStudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousMark", b =>
+            {
+                b.HasOne("Students.Domain.Erasure.AnonymousStudent", null)
+                    .WithMany()
+                    .HasForeignKey("AnonymousStudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Students.Domain.Lists.MasteryLevel", null)
+                    .WithMany()
+                    .HasForeignKey("MasteryLevelId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.AnonymousYearResult", b =>
+            {
+                b.HasOne("Students.Domain.Erasure.AnonymousStudent", null)
+                    .WithMany()
+                    .HasForeignKey("AnonymousStudentId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Students.Domain.Lists.GeneralGrade", null)
+                    .WithMany()
+                    .HasForeignKey("GeneralGradeId")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Students.Domain.Families.StudentGuardian", b =>

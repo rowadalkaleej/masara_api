@@ -2,6 +2,7 @@ using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Students.Domain.Enrolments;
+using Students.Domain.Erasure;
 using Students.Domain.Families;
 using Students.Domain.Lists;
 using Students.Domain.Scores;
@@ -31,6 +32,12 @@ internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> opti
     public DbSet<SubjectScore> Scores => Set<SubjectScore>();
     public DbSet<SubjectTermLevel> TermLevels => Set<SubjectTermLevel>();
     public DbSet<YearResult> YearResults => Set<YearResult>();
+    public DbSet<AnonymousStudent> AnonymousStudents => Set<AnonymousStudent>();
+    public DbSet<AnonymousEnrolment> AnonymousEnrolments => Set<AnonymousEnrolment>();
+    public DbSet<AnonymousMark> AnonymousMarks => Set<AnonymousMark>();
+    public DbSet<AnonymousYearResult> AnonymousYearResults => Set<AnonymousYearResult>();
+    public DbSet<StudentErasureRecord> Erasures => Set<StudentErasureRecord>();
+    public DbSet<FileToDelete> FilesToDelete => Set<FileToDelete>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

@@ -96,6 +96,12 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
             .Select(g => new StructureSummary(g.Id, g.Code, g.NameAr, g.NameEn, g.IsActive))];
     }
 
+    public async Task<IReadOnlyDictionary<Guid, Guid>> GetStagesOfGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. gradeIds.Distinct()];
+        return await db.Grades.Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.StageId, ct);
+    }
+
     public async Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. programIds.Distinct()];
