@@ -45,10 +45,13 @@ public sealed record ActivateIepCommand(Guid Id, DateOnly? EndDate, IReadOnlyLis
 /// <summary>What the guardian sees of an IEP that was activated.</summary>
 /// <param name="Parts">The names of the parts, as the settings of the IEP have them.</param>
 /// <param name="ConfirmedBy">The last time.</param>
-/// <param name="CanChange">The caller changes it.</param>
-public sealed record IepGuardianView(IReadOnlyList<string> Parts, IepPerson ConfirmedBy, DateTimeOffset ConfirmedAt, bool CanChange);
+/// <param name="CanChange">The caller changes it, also on an IEP that ended.</param>
+/// <param name="IsCancelledShown">Only of a Cancelled IEP, which the guardian does not see until a Supervisor shows it; null for the
+/// others.</param>
+public sealed record IepGuardianView(
+    IReadOnlyList<string> Parts, IepPerson ConfirmedBy, DateTimeOffset ConfirmedAt, bool CanChange, bool? IsCancelledShown);
 
-/// <summary>Changes the choices on an Active IEP.</summary>
+/// <summary>Changes the choices on an IEP that was activated, also when it ended since.</summary>
 /// <param name="GuardianSees">All of them, as they are from now on.</param>
 public sealed record ChangeGuardianViewCommand(Guid Id, IReadOnlyList<string>? GuardianSees, uint? ExpectedVersion) : ICommand<IepItem>;
 

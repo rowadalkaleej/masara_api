@@ -37,9 +37,16 @@ internal sealed partial class NotificationSender(
         SendAsync(userIds, templateKey, data, studentId, link, subjectId, _ => false, ct);
 
     public async Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId,
-        Guid branchId, string link, CancellationToken ct = default)
+        Guid branchId, string link, bool unlessUnread = false, CancellationToken ct = default)
     {
         DateTimeOffset today = await StartOfTodayAsync(branchId, ct);
+        if (unlessUnread)
+        {
+            List<Guid> told = await db.Notifications.AsNoTracking().Where(n => userIds.Contains(n.UserId) && n.Link == link && n.CreatedAt >= today)
+                .Where(Notification.IsUnread).Select(n => n.UserId).Distinct().ToListAsync(ct);
+            userIds = [.. userIds.Except(told)];
+        }
+
         List<Guid> hadALink = await db.Deliveries.AsNoTracking()
             .Where(d => d.CreatedAt >= today && d.Channel != Channel.InApp && d.Status != DeliveryStatus.Failed)
             .Join(db.Notifications.Where(n => n.StudentId == studentId && userIds.Contains(n.UserId) && NotificationTemplateKeys.NewlyShown.Contains(n.TemplateKey)),

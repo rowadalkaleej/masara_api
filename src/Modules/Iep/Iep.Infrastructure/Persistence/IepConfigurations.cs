@@ -31,6 +31,10 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
                 "(\"Status\" IN ('Completed', 'Cancelled')) = (\"EndedAt\" IS NOT NULL) AND (\"EndedHow\" IS NULL) = (\"EndedAt\" IS NULL) "
                 + "AND (\"Status\" = 'Cancelled') = (\"EndedHow\" IS NOT DISTINCT FROM 'Cancelled') AND (\"Status\" = 'Cancelled') = (\"CancelReason\" IS NOT NULL) "
                 + "AND (\"EndedBy\" IS NULL) = (\"EndedHow\" IS NULL OR \"EndedHow\" = 'ByItself')");
+
+            // One that was cancelled as a Draft never had anything confirmed to show.
+            t.HasCheckConstraint(
+                "ck_ieps_cancelled_shown", "NOT \"IsCancelledShown\" OR (\"Status\" = 'Cancelled' AND \"GuardianView\" IS NOT NULL)");
         });
         b.HasKey(i => i.Id);
         b.Property(i => i.Id).ValueGeneratedNever();
@@ -40,6 +44,7 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.Ignore(i => i.Template);
         b.Ignore(i => i.Settings);
         b.Ignore(i => i.Placement);
+        b.Ignore(i => i.PartsSeenByGuardians);
         b.Ignore(i => i.IsVisibleToGuardians);
         b.Property(i => i.PlacementKind).HasConversion<string>().HasMaxLength(20);
         b.Property(i => i.AgeRangeCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
@@ -102,6 +107,17 @@ internal sealed class EndNoticeConfiguration : IEntityTypeConfiguration<EndNotic
         b.ToTable("end_notices");
         b.HasKey(n => new { n.IepId, n.EndDate });
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(n => n.IepId);
+    }
+}
+
+internal sealed class IepPrintingConfiguration : IEntityTypeConfiguration<IepPrinting>
+{
+    public void Configure(EntityTypeBuilder<IepPrinting> b)
+    {
+        b.ToTable("iep_printings");
+        b.HasKey(p => p.Id);
+        b.Property(p => p.Id).ValueGeneratedNever();
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(p => p.IepId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

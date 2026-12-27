@@ -40,6 +40,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
     public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
     public DbSet<EndNotice> EndNotices => Set<EndNotice>();
+    public DbSet<IepPrinting> Printings => Set<IepPrinting>();
     public DbSet<AccommodationLook> AccommodationLooks => Set<AccommodationLook>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

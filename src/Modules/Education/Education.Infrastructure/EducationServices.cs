@@ -81,6 +81,12 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
         return [.. (await db.AcademicTerms.AsNoTracking().Where(t => ids.Contains(t.Id)).ToListAsync(ct)).Select(ToSummary)];
     }
 
+    public async Task<IReadOnlyList<TermSummary>> GetTermsBegunByAsync(DateOnly day, CancellationToken ct = default) =>
+        [.. (await db.AcademicTerms.AsNoTracking()
+            .Where(t => t.Kind == TermKind.Regular && t.StartDate <= day
+                && db.AcademicYears.Any(y => y.Id == t.AcademicYearId && y.Status != AcademicYearStatus.Planned))
+            .OrderBy(t => t.StartDate).ThenBy(t => t.Sequence).ToListAsync(ct)).Select(ToSummary)];
+
     public async Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. gradeIds.Distinct()];

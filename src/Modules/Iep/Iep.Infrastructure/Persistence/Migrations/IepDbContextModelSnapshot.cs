@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227031244_AccommodationLooks";
+    public override string LastMigrationId => "20261227035656_GuardianIepAndPrinting";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -998,6 +998,27 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("iep_points", "iep");
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepPrinting", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("PrintedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("PrintedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.ToTable("iep_printings", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepSessionForm", b =>
             {
                 b.Property<Guid>("Id")
@@ -1282,6 +1303,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsAgeRangeChosen")
                     .HasColumnType("boolean");
 
+                b.Property<bool>("IsCancelledShown")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("Length")
                     .IsRequired()
                     .HasMaxLength(30)
@@ -1393,6 +1417,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ieps", "iep", t =>
                     {
                         t.HasCheckConstraint("ck_ieps_active_dates", "\"Status\" <> 'Active' OR \"StartDate\" IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_ieps_cancelled_shown", "NOT \"IsCancelledShown\" OR (\"Status\" = 'Cancelled' AND \"GuardianView\" IS NOT NULL)");
 
                         t.HasCheckConstraint("ck_ieps_dates", "(\"StartDate\" IS NULL) = (\"EndDate\" IS NULL) AND \"EndDate\" >= \"StartDate\"");
 
@@ -1909,6 +1935,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ObjectiveId")
                     .OnDelete(DeleteBehavior.NoAction);
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepPrinting", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepSessionForm", b =>

@@ -169,6 +169,7 @@ public sealed record IepSummary(
 /// <param name="CanChangeEndDate">The caller moves the end date to a later day: while it is Active.</param>
 /// <param name="CanComplete">The caller completes it: while it is Active. Something can still be in the way.</param>
 /// <param name="CanCancel">The caller cancels it: while it is a Draft or Active.</param>
+/// <param name="CanPrint">The caller prints it, in any status.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -208,6 +209,7 @@ public sealed record IepItem(
     bool CanChangeEndDate,
     bool CanComplete,
     bool CanCancel,
+    bool CanPrint,
     uint Version);
 
 /// <summary>A name in both languages, or a <paramref name="Value"/> that is the same in both.</summary>

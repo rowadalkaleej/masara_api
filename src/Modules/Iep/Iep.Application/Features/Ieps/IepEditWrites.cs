@@ -13,7 +13,8 @@ using SharedKernel;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>An IEP that the caller may change, in a status in which it changes.</summary>
-internal sealed record IepToChange(IndividualPlan Iep, StudentIepRights Rights);
+/// <param name="Objective">The one that is edited; null when the edit is about something else.</param>
+internal sealed record IepToChange(IndividualPlan Iep, StudentIepRights Rights, IepObjective? Objective = null);
 
 /// <summary>An objective that the caller may change, in a status in which it changes.</summary>
 internal sealed record ObjectiveToChange(IepToChange In, IepObjective Objective)
@@ -61,6 +62,13 @@ internal sealed class IepEditWrites(
         return RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, unlessDraft);
     }
 
+    /// <summary>The same for an edit that an IEP which ended allows too.</summary>
+    public async Task<Result<IepToChange>> FindAlsoEndedAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        return RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal ? refusal : InVersion(await LoadAsync(id, rights, ct), expectedVersion);
+    }
+
     /// <summary>The same for who may add an objective.</summary>
     public async Task<Result<IepToChange>> FindToAddObjectiveAsync(Guid id, uint? expectedVersion, CancellationToken ct)
     {
@@ -106,7 +114,7 @@ internal sealed class IepEditWrites(
         }
 
         Result<IepToChange> open = Open(found, expectedVersion, null);
-        return open.IsFailure ? open.Error : objective.IsReadOnly ? IepErrors.ObjectiveReadOnly : new ObjectiveToChange(found, objective);
+        return open.IsFailure ? open.Error : objective.IsReadOnly ? IepErrors.ObjectiveReadOnly : new ObjectiveToChange(found with { Objective = objective }, objective);
     }
 
     /// <summary>Saves an edit that changed something. Without changes there is nothing to save or to tell.</summary>
@@ -133,13 +141,20 @@ internal sealed class IepEditWrites(
         return await SaveAsync(found, kind, found.Iep.Changed(changes, now), now, ct);
     }
 
-    /// <summary>Saves an edit, with its line in the history and its event, and one for each optional section that it changed.</summary>
+    /// <summary>Saves an edit, with its line in the history and its event, one for each optional section that it changed, and one for what the
+    /// guardians see of it.</summary>
     public async Task<IepItem> SaveAsync(IepToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, DateTimeOffset now, CancellationToken ct)
     {
         history.Record(found.Iep, kind, changes, UserId, now);
-        foreach (IepSection section in found.Iep.TakeChangedSections())
+        IReadOnlyList<IepSection> sections = found.Iep.TakeChangedSections();
+        foreach (IepSection section in sections)
         {
             Tell(new IepSectionChanged(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, section.ToString(), UserId));
+        }
+
+        if (GuardianPart.ChangedBy(found, kind, changes, sections) is { Count: > 0 } news)
+        {
+            Tell(new IepVisiblePartsChanged(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, news, UserId));
         }
 
         await db.SaveChangesAsync(ct);
@@ -164,6 +179,8 @@ internal sealed class IepEditWrites(
     private static Result<IepToChange> Open(IepToChange found, uint? expectedVersion, Error? unlessDraft) =>
         !found.Iep.IsOpen ? IepErrors.IepNotOpen
             : unlessDraft is not null && found.Iep.Status != IepStatus.Draft ? unlessDraft
-            : expectedVersion is { } expected && expected != found.Iep.Version ? ConcurrencyErrors.Conflict
-            : found;
+            : InVersion(found, expectedVersion);
+
+    private static Result<IepToChange> InVersion(IepToChange found, uint? expectedVersion) =>
+        expectedVersion is { } expected && expected != found.Iep.Version ? ConcurrencyErrors.Conflict : found;
 }

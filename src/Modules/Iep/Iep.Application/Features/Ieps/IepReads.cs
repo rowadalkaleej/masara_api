@@ -42,8 +42,7 @@ internal sealed class IepReads(
         (IReadOnlyList<IepCareTeamMember> careTeam, IReadOnlyList<IepRequiredSpecialization> required) = await CareTeamAsync(iep, student, members, people, ct);
 
         // An Academic goal is left empty when an objective takes its last point to another subject.
-        ILookup<bool, IepGoalItem> goals = iep.Goals.Where(g => iep.Points.Any(p => p.GoalId == g.Id) || iep.Objectives.Any(o => o.GoalId == g.Id))
-            .OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null).ThenBy(g => g.SubjectCode, StringComparer.Ordinal)
+        ILookup<bool, IepGoalItem> goals = InOrder(iep.Goals.Where(g => iep.Points.Any(p => p.GoalId == g.Id) || iep.Objectives.Any(o => o.GoalId == g.Id)))
             .ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(shown, g));
         bool canEdit = access.Right == IepRight.Change && iep.IsOpen;
         bool canEditActive = canEdit && iep.Status == IepStatus.Active;
@@ -58,12 +57,23 @@ internal sealed class IepReads(
             parts.Accommodations, IepSupportReads.PlacementOf(iep), parts.SessionForms, parts.Timetable, parts.EarlierTimetables,
             await sections.ItemAsync(iep, access, ct), parts.TeamMeeting,
             iep.GuardianView is { } view
-                ? new IepGuardianView(view, people[iep.GuardianViewBy!.Value], iep.GuardianViewAt!.Value, canEditActive) : null,
+                ? new IepGuardianView(
+                    view, people[iep.GuardianViewBy!.Value], iep.GuardianViewAt!.Value, access.Right == IepRight.Change,
+                    iep.Status == IepStatus.Cancelled ? iep.IsCancelledShown : null)
+                : null,
             canEdit, CanSwitchTemplate: canEdit && iep.Status == IepStatus.Draft, CanActivate: canEdit && iep.Status == IepStatus.Draft,
             access.MayAddObjective && iep.IsOpen, await ends.EndingAsync(iep, student, ct),
             iep.EndedHow is { } how ? new IepEndItem(how.ToString(), iep.EndedAt!.Value, iep.EndedBy is { } endedBy ? people[endedBy] : null, iep.CancelReason) : null,
-            CanChangeEndDate: canEditActive, CanComplete: canEditActive, CanCancel: canEdit, iep.Version);
+            CanChangeEndDate: canEditActive, CanComplete: canEditActive, CanCancel: canEdit, CanPrint: access.Right == IepRight.Change, iep.Version);
     }
+
+    /// <summary>By domain, and by subject with the goal without one last.</summary>
+    public static IEnumerable<IepGoal> InOrder(IEnumerable<IepGoal> goals) =>
+        goals.OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null).ThenBy(g => g.SubjectCode, StringComparer.Ordinal);
+
+    /// <summary>Those that are worked on first, by priority.</summary>
+    public static IEnumerable<IepObjective> InOrder(IEnumerable<IepObjective> objectives) =>
+        objectives.OrderBy(o => o.IsReadOnly).ThenBy(o => o.Priority ?? int.MaxValue).ThenBy(o => o.PerformanceEn, StringComparer.Ordinal).ThenBy(o => o.Id);
 
     /// <summary>It says nothing on a Draft, nor of a Pending objective.</summary>
     public static string? StatusOf(IndividualPlan iep, IepObjective o) => iep.Status == IepStatus.Draft || o.IsPending ? null : o.Status.ToString();
@@ -128,8 +138,7 @@ internal sealed class IepReads(
     private static IepGoalItem GoalOf(Shown shown, IepGoal goal) => new(
         goal.Id, Entry(goal.Domain), goal.Subject is { } subject ? Entry(subject) : null,
         [
-            .. shown.Iep.Objectives.Where(o => o.GoalId == goal.Id).OrderBy(o => o.IsReadOnly).ThenBy(o => o.Priority ?? int.MaxValue)
-                .ThenBy(o => o.PerformanceEn, StringComparer.Ordinal).ThenBy(o => o.Id).Select(o => ObjectiveOf(shown, o)),
+            .. InOrder(shown.Iep.Objectives.Where(o => o.GoalId == goal.Id)).Select(o => ObjectiveOf(shown, o)),
         ],
         PointsOf(shown, p => p.GoalId == goal.Id && p.ObjectiveId is null));
 

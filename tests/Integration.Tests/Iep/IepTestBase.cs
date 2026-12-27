@@ -18,6 +18,8 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     protected const string StudentIepsNotFound = "iep.students.not_found";
     protected const string DraftCreatedKey = "iep.draft_created";
 
+    protected const string Years = "/api/v1/education/academic-years";
+
     private static readonly string[] ProgressOnly = ["Progress"];
 
     protected static string IepsOf(Guid student) => $"/api/v1/iep/students/{student}/ieps";
@@ -355,4 +357,16 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     /// <summary>Moves the clock on to this moment in Riyadh. Whoever signed in before has to sign in again.</summary>
     protected void MoveToDate(string date, int hour) => Factory.Clock.Advance(
         new DateTimeOffset(DateTime.Parse(date, CultureInfo.InvariantCulture).AddHours(hour), TimeSpan.FromHours(3)) - Factory.Clock.GetUtcNow());
+
+    /// <summary>The current academic year of every branch.</summary>
+    internal static async Task YearAsync(SectionWorld w, string startDate, string endDate, params (string Name, string Start, string End)[] terms)
+    {
+        Guid year = Id(await SendAsync(w.Ahmed, HttpMethod.Post, Years, new { nameAr = "العام", nameEn = "Year", startDate, endDate }, HttpStatusCode.Created));
+        foreach ((string name, string start, string end) in terms)
+        {
+            await SendAsync(w.Ahmed, HttpMethod.Post, $"{Years}/{year}/terms", new { nameAr = name, nameEn = name, startDate = start, endDate = end }, HttpStatusCode.OK);
+        }
+
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Years}/{year}/activate", new { }, HttpStatusCode.OK);
+    }
 }

@@ -83,16 +83,20 @@ internal sealed class IepMessageWrites(
         }
     }
 
-    /// <summary>The guardians who see the student among their children, with a link to the page of the child: at most one a day outside the
+    /// <summary>The page on which the guardians read what they are shown of the IEPs of their child.</summary>
+    public static string GuardianLinkTo(Guid studentId) => $"/my-children/{studentId}/iep";
+
+    /// <summary>The guardians who see the student among their children, with a link to their page of the IEP: at most one a day outside the
     /// app.</summary>
     /// <param name="except">Who acted. They may be one of them.</param>
-    public async Task ToGuardiansAsync(Guid studentId, string key, Guid except, CancellationToken ct)
+    /// <param name="unlessUnread">Not who has a message of today that leads there and that they did not read.</param>
+    public async Task ToGuardiansAsync(Guid studentId, string key, Guid except, bool unlessUnread, CancellationToken ct)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
             await sender.SendNewlyShownAsync(
                 [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != except)], key, DataOf(student), student.Id, student.BranchId,
-                $"/my-children/{studentId}", ct);
+                GuardianLinkTo(studentId), unlessUnread, ct);
         }
     }
 
@@ -133,14 +137,14 @@ internal sealed class IepDraftCreatedNotification(IepWorkWrites work, IepMessage
     }
 }
 
-/// <summary>Tells the guardians that they can read the IEP. Not when it was hidden again or ended by now.</summary>
+/// <summary>Tells the guardians that they can read the IEP. Not when it was hidden again by now.</summary>
 internal sealed class IepShownToGuardianNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<IepShownToGuardian>
 {
     public async Task HandleAsync(IepShownToGuardian e, CancellationToken ct)
     {
-        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId && i.Status == IepStatus.Active, ct) is { IsVisibleToGuardians: true })
+        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId, ct) is { IsVisibleToGuardians: true })
         {
-            await messages.ToGuardiansAsync(e.StudentId, NotificationTemplateKeys.IepToRead, e.By, ct);
+            await messages.ToGuardiansAsync(e.StudentId, NotificationTemplateKeys.IepToRead, e.By, unlessUnread: false, ct);
         }
     }
 }

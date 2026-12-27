@@ -97,7 +97,7 @@ internal enum IepHistoryKind
     /// <summary>The Draft became Active, with its dates and what the guardians see.</summary>
     Activated,
 
-    /// <summary>A Supervisor changed what the guardians see of an Active IEP.</summary>
+    /// <summary>A Supervisor changed what the guardians see of an IEP, or whether they see a Cancelled one.</summary>
     GuardianViewChanged,
 
     /// <summary>Also when it is corrected.</summary>

@@ -1,0 +1,417 @@
+using System.Net;
+using System.Text.Json;
+using Catalog.Contracts;
+using Integration.Tests.Diagnosis;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Integration.Tests.Iep;
+
+/// <summary>masara_docs issue 87: what a guardian reads of the IEPs of their child, in which term, and who lets them.</summary>
+public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(factory)
+{
+    private const string Header = "endDate endedOn id startDate status";
+    private const string OnlyCancelled = "iep.guardian_view.cancelled_only";
+    private const string NeverActivated = "iep.guardian_view.active_only";
+    private const string TermNotFound = "iep.guardian_terms.not_found";
+
+    /// <summary>For each part its field in the answer, and the names of all the fields in it. Null for a part with nothing to show yet.</summary>
+    private static readonly Dictionary<string, (string Field, string Within)?> Parts = new()
+    {
+        ["GoalsAndObjectives"] = (
+            "goalsAndObjectives",
+            "ar baseline baselineOn condition criterion direction domain en measurementType objectives performance status subject target unit"),
+        ["Services"] = ("services", "ar en endDate fullName fullNameEn mode provider service sessionMinutes sessionsPerWeek startDate"),
+        ["Accommodations"] = ("accommodations", "accommodation ar en forAllSubjects note subjects type"),
+        ["Progress"] = null,
+        ["Placement"] = ("placement", "kind periodsPerWeek sharedActivities"),
+        ["SupportServices"] = ("supportServices", "activities ar en endDate goal outsideCentre service startDate"),
+        ["TransitionPlan"] = ("transitionPlan", "actions description dueDate expectedDate isDone type"),
+        ["FamilyRole"] = ("familyRole", "ar contactHow contactHowOften en guidance instruction objective practices"),
+        ["SessionDetailsAndNotes"] = null,
+        ["PhotosVideosAndFiles"] = null,
+        ["BehaviourPlan"] = ("behaviourPlan", "ar behaviour en likelyReason replacementBehaviour strategies whatToDo"),
+        ["MedicalInformation"] = ("medicalInformation", "medications needToKnow"),
+    };
+
+    private static readonly string[] All = [.. CatalogDefinitions.GuardianParts];
+
+    [Fact]
+    public async Task EachPart_IsThereWhenItIsOn_AndLeavesNoTraceWhenItIsOff()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await FullAsync(w);
+
+        // A new part of the catalog fails here until somebody decides what it holds for a guardian.
+        Assert.Equal(All.Order(StringComparer.Ordinal), Parts.Keys.Order(StringComparer.Ordinal));
+        foreach (string part in All)
+        {
+            JsonElement only = await SeenWithAsync(part);
+            Assert.Equal(FieldsWith(part), Fields(only));
+            if (Parts[part] is { } shown)
+            {
+                Assert.Equal((part, shown.Within), (part, NamesWithin(only.GetProperty(shown.Field))));
+            }
+
+            string[] others = [.. All.Where(p => p != part)];
+            Assert.Equal(FieldsWith(others), Fields(await SeenWithAsync(others)));
+        }
+
+        async Task<JsonElement> SeenWithAsync(params string[] parts)
+        {
+            await ReadAsync(TryShowAsync(w.Huda, iep, parts));
+            return Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        }
+    }
+
+    [Fact]
+    public async Task WhatIsForTheStaff_IsNowhereInTheAnswer_WhateverIsOn()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await FullAsync(w);
+        await ReadAsync(TryShowAsync(w.Huda, iep, All));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "consultations", new { heldOn = InDays(0), participants = "STAFF-WITH", topic = "STAFF-TOPIC", notes = "STAFF-NOTES" }));
+        await ReadAsync(TryStopAsync(w.Huda, iep, ObjectiveNamed(iep, "SAYS"), "STAFF-REASON"));
+
+        JsonElement page = await ReadMineAsync(guardian, w.Student);
+
+        string text = page.GetRawText();
+        Assert.All(
+            ["STAFF-", "Tells a story", "Entry WAITING", "Entry LATER", "canEdit", "priority", "responsible", "pending", "suggest", "consultation"],
+            hidden => Assert.DoesNotContain(hidden, text, StringComparison.OrdinalIgnoreCase));
+        JsonElement mine = Assert.Single(IepsIn(page));
+        Assert.Equal(
+            [("Entry LOOKS", "NotStarted"), ("Entry SAYS", "Stopped")],
+            mine.GetProperty("goalsAndObjectives").EnumerateArray().SelectMany(g => g.GetProperty("objectives").EnumerateArray())
+                .Select(o => (Text(o.GetProperty("performance"), "en"), Text(o, "status"))));
+
+        // A service without dates of its own has those of the IEP, and the family practises only what is worked on.
+        JsonElement service = Assert.Single(mine.GetProperty("services").EnumerateArray().ToArray());
+        Assert.Equal((Text(mine, "startDate"), Text(mine, "endDate")), (Text(service, "startDate"), Text(service, "endDate")));
+        Assert.Equal("Entry LOOKS", Text(Assert.Single(mine.GetProperty("familyRole").GetProperty("practices").EnumerateArray().ToArray()).GetProperty("objective"), "en"));
+        Assert.Equal("METHYL-TEST 5 mg", Text(mine.GetProperty("medicalInformation"), "medications"));
+
+        // The medications are in no other part.
+        await ReadAsync(TryShowAsync(w.Huda, iep, [.. All.Where(p => p != "MedicalInformation")]));
+        Assert.DoesNotContain("METHYL", (await ReadMineAsync(guardian, w.Student)).GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADraft_LooksLikeNoIepAtAll_AndSoDoesOneWithNothingConfirmed()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        string none = (await ReadMineAsync(guardian, w.Student)).GetRawText();
+        Assert.Empty(IepsIn(JsonElement.Parse(none)));
+
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+        Assert.Equal(none, (await ReadMineAsync(guardian, w.Student)).GetRawText());
+        await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100), []));
+        Assert.Equal(none, (await ReadMineAsync(guardian, w.Student)).GetRawText());
+
+        await ReadAsync(TryShowAsync(w.Huda, iep, "Placement"));
+        Assert.Equal((Id(iep), "Active"), Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)).Select(i => (Id(i), Text(i, "status")))));
+        await ReadAsync(TryShowAsync(w.Huda, iep));
+        Assert.Equal(none, (await ReadMineAsync(guardian, w.Student)).GetRawText());
+    }
+
+    [Fact]
+    public async Task OnlyTheGuardianOfTheChild_ReadsThePage()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        await RegisterAsync(w.Ahmed, Riyadh, "1800000002");
+        using HttpClient other = await GuardianAsync("0580000002");
+        await ActivateAsync(w, await DraftAsync(w));
+
+        Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        foreach (HttpClient stranger in new[] { other, w.Huda, w.Layla, w.Omar, w.Mohamed, w.Ahmed })
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, StudentIepsNotFound, stranger.GetAsync(TestApi.Url(Mine(w.Student))));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentIepsNotFound, guardian.GetAsync(TestApi.Url(Mine(Guid.CreateVersion7()))));
+
+        // The parent area shows a child only while they are at the school.
+        await WithdrawAsync(w.Ahmed, w.Student);
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentIepsNotFound, guardian.GetAsync(TestApi.Url(Mine(w.Student))));
+    }
+
+    [Fact]
+    public async Task EveryRouteOfTheStaff_IsNotThereForAGuardian_AndTheirOwnOnlyReads()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        string before = (await OnlyIepAsync(w.Huda, w.Student)).GetRawText();
+        ILookup<bool, RouteEndpoint> routes = Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(r => r.RoutePattern.RawText is { } url && url.StartsWith("/api/v1/iep/", StringComparison.Ordinal))
+            .ToLookup(r => r.RoutePattern.RawText!.Contains("/my-children/", StringComparison.Ordinal));
+        RouteEndpoint[] ofOneIep =
+        [
+            .. routes[false].Where(r => r.RoutePattern.RawText!.Contains("/ieps/{", StringComparison.Ordinal)
+                || r.RoutePattern.RawText.EndsWith("/students/{studentId:guid}/ieps", StringComparison.Ordinal)),
+        ];
+        Assert.True(ofOneIep.Length > 50, $"Only {ofOneIep.Length} routes were found.");
+        Assert.All(Assert.Single(routes[true]).Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods, m => Assert.Equal("GET", m));
+
+        List<string> problems = [];
+        foreach (RouteEndpoint route in ofOneIep)
+        {
+            using HttpResponseMessage answer = await ClassAccommodationTests.CallAsync(guardian, route, w.Student, iep);
+            string text = await answer.Content.ReadAsStringAsync();
+            if (answer.StatusCode != HttpStatusCode.NotFound
+                || !text.Contains(IepNotFound, StringComparison.Ordinal) && !text.Contains(StudentIepsNotFound, StringComparison.Ordinal))
+            {
+                problems.Add($"{ClassAccommodationTests.NameOf(route)}: {(int)answer.StatusCode} {text}");
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+        Assert.Equal(before, (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
+    }
+
+    // ---- terms
+
+    [Fact]
+    public async Task ThePageOpensOnTheCurrentTerm_AndEarlierOnesStay_WithWhatRanInThem()
+    {
+        MoveToDate("2030-01-15", 10);
+        using SectionWorld w = await SectionWorldAsync();
+        await YearAsync(w, "2029-09-01", "2030-06-30", ("T1", "2029-09-01", "2029-12-20"), ("T2", "2030-01-05", "2030-03-28"), ("T3", "2030-04-07", "2030-06-20"));
+        await TwoObjectivesAsync(w);
+        Guid speech = await ServiceAsync(w, "SPEECH");
+        JsonElement iep = await DraftAsync(w);
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, "Individual"));
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, "Group", endDate: "2030-03-01"));
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, "Individual", startDate: "2030-05-01"));
+        iep = await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), "2030-06-30"));
+        await ReadAsync(TryStopAsync(w.Huda, iep, ObjectiveNamed(iep, "SAYS")));
+
+        // The first term was over before the IEP. What is planned for later shows in the current term.
+        HttpClient guardian = await GuardianAsync(SalemsPhone);
+        await AssertPageAsync("T2*", null, "LOOKS SAYS", services: 3);
+
+        // Between two terms, the one that ended stays the current one.
+        await MoveAsync("2030-04-02");
+        await AssertPageAsync("T2*", null, "LOOKS SAYS", services: 3);
+
+        await MoveAsync("2030-04-07");
+        await AssertPageAsync("T3* T2", null, "LOOKS", services: 2);
+        await AssertPageAsync("T3* T2", "T2", "LOOKS SAYS", services: 2);
+
+        // After the last one it stays too, also when a term of a year that is only planned has begun.
+        await MoveAsync("2030-07-20");
+        await AssertPageAsync("T3* T2", null, "LOOKS", services: 2);
+        using (HttpClient huda = await LaterAsync("huda"))
+        {
+            await ReadAsync(TryCompleteAsync(huda, iep));
+        }
+
+        await MoveAsync("2030-07-28");
+        using HttpClient ahmed = await AhmedAsync();
+        Guid next = Id(await SendAsync(ahmed, HttpMethod.Post, Years,
+            new { nameAr = "التالي", nameEn = "Next", startDate = "2030-07-22", endDate = "2031-06-30" }, HttpStatusCode.Created));
+        await SendAsync(ahmed, HttpMethod.Post, $"{Years}/{next}/terms",
+            new { nameAr = "N1", nameEn = "N1", startDate = "2030-07-25", endDate = "2030-12-20" }, HttpStatusCode.OK);
+        await AssertPageAsync("T3* T2", null, "LOOKS", services: 2);
+
+        // A Completed IEP stays under the terms in which it was in force. With the next year the page opens on a term without one.
+        Guid year = Id((await ListAsync(ahmed, Years)).Single(y => Text(y, "nameEn") == "Year"));
+        await SendAsync(ahmed, HttpMethod.Post, $"{Years}/{year}/complete", new { }, HttpStatusCode.OK);
+        await SendAsync(ahmed, HttpMethod.Post, $"{Years}/{next}/activate", new { }, HttpStatusCode.OK);
+        JsonElement open = await OpenAsync(null);
+        Assert.Equal(("N1* T3 T2", 0), (TermsOf(open), IepsIn(open).Length));
+        JsonElement completed = Assert.Single(IepsIn(await OpenAsync("T3")));
+        Assert.Equal(("Completed", "2030-07-20"), (Text(completed, "status"), Text(completed, "endedOn")));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, TermNotFound, guardian.GetAsync(TestApi.Url($"{Mine(w.Student)}?termId={Guid.CreateVersion7()}")));
+        guardian.Dispose();
+
+        async Task MoveAsync(string date)
+        {
+            MoveToDate(date, 10);
+            guardian.Dispose();
+            Factory.Console.Clear();
+            guardian = await GuardianAsync(SalemsPhone);
+        }
+
+        async Task<JsonElement> OpenAsync(string? term)
+        {
+            JsonElement page = await ReadMineAsync(guardian, w.Student);
+            return term is null
+                ? page
+                : await GetAsync(guardian, $"{Mine(w.Student)}?termId={Id(page.GetProperty("terms").EnumerateArray().Single(t => Text(t, "nameEn") == term))}");
+        }
+
+        async Task AssertPageAsync(string terms, string? term, string objectives, int services)
+        {
+            JsonElement page = await OpenAsync(term);
+            JsonElement mine = Assert.Single(IepsIn(page));
+            string worked = string.Join(' ', mine.GetProperty("goalsAndObjectives").EnumerateArray().SelectMany(g => g.GetProperty("objectives").EnumerateArray())
+                .Select(o => Text(o.GetProperty("performance"), "en")!["Entry ".Length..]).Order(StringComparer.Ordinal));
+            Assert.Equal((terms, objectives, services), (TermsOf(page), worked, mine.GetProperty("services").GetArrayLength()));
+        }
+    }
+
+    [Fact]
+    public async Task ATermInWhichOnlySomethingHiddenRan_IsNotListed()
+    {
+        MoveToDate("2030-01-15", 10);
+        using SectionWorld w = await SectionWorldAsync();
+        await YearAsync(w, "2029-09-01", "2030-06-30", ("T2", "2030-01-05", "2030-03-28"), ("T3", "2030-04-07", "2030-06-20"));
+        JsonElement iep = await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, await DraftAsync(w)), "2030-06-30"));
+        Guid second;
+        using (HttpClient guardian = await GuardianAsync(SalemsPhone))
+        {
+            second = (await ReadMineAsync(guardian, w.Student)).GetProperty("termId").GetGuid();
+        }
+
+        await ReadAsync(TryCancelIepAsync(w.Huda, iep));
+        MoveToDate("2030-04-10", 10);
+        Factory.Console.Clear();
+        using HttpClient later = await GuardianAsync(SalemsPhone);
+
+        Assert.Equal("T3*", TermsOf(await ReadMineAsync(later, w.Student)));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, TermNotFound, later.GetAsync(TestApi.Url($"{Mine(w.Student)}?termId={second}")));
+    }
+
+    // ---- after the end
+
+    [Fact]
+    public async Task ACancelledIep_IsHidden_UntilASupervisorShowsIt()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await AssertOnlySupervisorsAsync(w, iep, (HttpMethod.Put, "guardian-view/cancelled", new { isShown = true }));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, OnlyCancelled, TryShowCancelledAsync(w.Huda, iep, true));
+        await DrainOutboxAsync();
+        Assert.Single(await ToldAsync(guardian, "iep.to_read"));
+
+        await ReadAsync(TryCancelIepAsync(w.Huda, iep, "STAFF-REASON"));
+        await DrainOutboxAsync();
+        Assert.Empty(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        JsonElement read = await OnlyIepAsync(w.Huda, w.Student);
+        Assert.False(Is(read.GetProperty("guardianView"), "isCancelledShown"));
+        await AssertInvalidAsync(TryPutAsync(w.Huda, iep, "guardian-view/cancelled", new { }), "isShown");
+        await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryShowCancelledAsync(w.Huda, iep, true, Version(iep)));
+
+        read = await ReadAsync(TryShowCancelledAsync(w.Huda, iep, true));
+        Assert.True(Is(read.GetProperty("guardianView"), "isCancelledShown"));
+        Assert.False(Is(read, "canEdit"));
+        JsonElement line = (await HistoryAsync(w.Huda, iep))[0];
+        Assert.Equal("GuardianViewChanged", Text(line, "kind"));
+        Assert.Equal([("cancelledShown", "false", "true")], ChangesOf(line));
+        JsonElement page = await ReadMineAsync(guardian, w.Student);
+        Assert.Equal("Cancelled", Text(Assert.Single(IepsIn(page)), "status"));
+        Assert.DoesNotContain("STAFF-", page.GetRawText(), StringComparison.Ordinal);
+
+        // The same again is no edit. Being shown is news, and being hidden is none.
+        await ReadAsync(TryShowCancelledAsync(w.Layla, iep, true));
+        await DrainOutboxAsync();
+        Assert.Equal(2, (await ToldAsync(guardian, "iep.to_read")).Length);
+        await ReadAsync(TryShowCancelledAsync(w.Layla, iep, false));
+        await DrainOutboxAsync();
+        Assert.Empty(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        Assert.Equal(2, (await ToldAsync(guardian, "iep.to_read")).Length);
+    }
+
+    [Fact]
+    public async Task ACancelledDraft_CannotBeShown()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await DraftAsync(w);
+        await ReadAsync(TryCancelIepAsync(w.Huda, iep));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NeverActivated, TryShowCancelledAsync(w.Huda, iep, true));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NeverActivated, TryShowAsync(w.Huda, iep, "Services"));
+        Assert.Empty(IepsIn(await ReadMineAsync(guardian, w.Student)));
+    }
+
+    [Fact]
+    public async Task ACompletedIep_StaysVisible_AndItsPartsAreStillShownAndHidden()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await ReadAsync(TryCompleteAsync(w.Huda, iep));
+
+        JsonElement mine = Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        Assert.Equal((FieldsWith(GoalsAndServices), "Completed"), (Fields(mine), Text(mine, "status")));
+
+        await ReadAsync(TryShowAsync(w.Huda, iep, "Placement"));
+        Assert.Equal(FieldsWith("Placement"), Fields(Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)))));
+
+        // Nothing else of it changes.
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NotOpenIep, TryPutAsync(w.Huda, iep, "placement", new { kind = "ResourceRoom" }));
+    }
+
+    // ---- helpers
+
+    private static string Mine(Guid student) => $"/api/v1/iep/my-children/{student}/ieps";
+
+    private static Task<JsonElement> ReadMineAsync(HttpClient guardian, Guid student) => GetAsync(guardian, Mine(student));
+
+    private static JsonElement[] IepsIn(JsonElement page) => [.. page.GetProperty("ieps").EnumerateArray()];
+
+    /// <summary>The names of the terms, with a star at the current one.</summary>
+    private static string TermsOf(JsonElement page) =>
+        string.Join(' ', page.GetProperty("terms").EnumerateArray().Select(t => Text(t, "nameEn") + (Is(t, "isCurrent") ? "*" : string.Empty)));
+
+    private static Task<HttpResponseMessage> TryShowAsync(HttpClient client, JsonElement iep, params string[] parts) =>
+        TryPutAsync(client, iep, "guardian-view", new { guardianSees = parts });
+
+    private static Task<HttpResponseMessage> TryShowCancelledAsync(HttpClient client, JsonElement iep, bool isShown, uint? version = null) =>
+        TryPutAsync(client, iep, "guardian-view/cancelled", new { isShown }, version);
+
+    private static string Fields(JsonElement element) => string.Join(' ', element.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+
+    /// <summary>The fields of an IEP that shows these parts.</summary>
+    private static string FieldsWith(params string[] parts) =>
+        string.Join(' ', Header.Split(' ').Concat(parts.Select(p => Parts[p]?.Field).OfType<string>()).Order(StringComparer.Ordinal));
+
+    /// <summary>The name of every field at any depth, each once.</summary>
+    private static string NamesWithin(JsonElement element) => string.Join(' ', Names(element).Distinct().Order(StringComparer.Ordinal));
+
+    private static IEnumerable<string> Names(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Object => element.EnumerateObject().SelectMany(p => Names(p.Value).Prepend(p.Name)),
+        JsonValueKind.Array => element.EnumerateArray().SelectMany(Names),
+        _ => [],
+    };
+
+    /// <summary>An Active IEP that has something in every part, and beside it what only the staff may read.</summary>
+    private async Task<JsonElement> FullAsync(SectionWorld w)
+    {
+        await TwoObjectivesAsync(w);
+        Guid strategy = await StrategyAsync(w, "PRAISE");
+        (Guid speech, Guid social, Guid later) = (await ServiceAsync(w, "SPEECH"), await ServiceAsync(w, "SOCIAL"), await ServiceAsync(w, "LATER"));
+        (Guid time, Guid waiting, Guid math) = (await AccommodationAsync(w, "TIME"), await AccommodationAsync(w, "WAITING"), await SubjectAsync(w, "MATH"));
+        JsonElement iep = await DraftAsync(w);
+        await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "support-services", Support(social, w.MohamedId, outsideCentre: "مركز الأمل")));
+        await ReadAsync(TryPostAsync(w.Mohamed, iep, "suggestions/support-services", Support(later, w.MohamedId)));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "accommodations", new { accommodationId = time, forAllSubjects = false, subjectIds = new[] { math }, note = "10 دقائق" }));
+        await ReadAsync(TryPostAsync(w.Mohamed, iep, "suggestions/accommodations", new { accommodationId = waiting, forAllSubjects = true }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "placement", new { kind = "PartialInclusion", periodsPerWeek = 5, sharedActivities = "الرياضة" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "transition-plan", new { type = "NextStage", expectedDate = InDays(150) }));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "transition-plan/actions", new { description = "زيارة المدرسة", responsibleId = w.MohamedId, dueDate = InDays(90) }));
+
+        // It brings the family role on the IEP, and with it what the catalog suggests for LOOKS.
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-role", new { contactHow = "رسالة", contactHowOften = "كل أسبوع", guidance = "القراءة قبل النوم" }));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "behaviour-plan", new
+        {
+            behaviour = "يصرخ", likelyReason = "Attention", strategyIds = new[] { strategy }, responsibleId = w.MohamedId, replacementBehaviour = "يرفع يده", whatToDo = "نمدح",
+        }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/staff-note", new { text = "حساسية من الفول السوداني" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/medications", new { text = "METHYL-TEST 5 mg" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "STAFF-PRIORITIES" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "student-views", new { text = "STAFF-VIEWS" }));
+        iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
+        return await ActivateAsync(w, iep);
+    }
+}

@@ -23,6 +23,9 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
         "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation",
     ];
 
+    /// <summary>What a Supervisor changes on an ended IEP too: what the guardians see of it. <see cref="GuardianIepTests"/> has them.</summary>
+    private static readonly HashSet<string> AllowedAfterTheEnd = ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep"];
+
     [Theory]
     [InlineData("Completed")]
     [InlineData("Cancelled")]
@@ -177,7 +180,6 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.CorrectConsultation"] = consultation,
             ["Iep.RemoveConsultation"] = null,
             ["Iep.ActivateIep"] = new { endDate = InDays(50), guardianSees = GoalsAndServices },
-            ["Iep.ChangeGuardianView"] = new { guardianSees = GoalsAndServices },
             ["Iep.RecordTeamMeeting"] = new { heldOn = InDays(0), attendees = "محمد" },
             ["Iep.ChangeIepEndDate"] = new { endDate = InDays(300) },
             ["Iep.CompleteIep"] = null,
@@ -192,9 +194,10 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
 
     private static MultipartFormDataContent File() => new() { { new ByteArrayContent(Pdf), "file", "file.pdf" } };
 
-    /// <summary>Those under one IEP that are no GET.</summary>
+    /// <summary>Those under one IEP that are no GET, without <see cref="AllowedAfterTheEnd"/>.</summary>
     private IEnumerable<RouteEndpoint> Routes() => Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-        .Where(r => r.RoutePattern.RawText!.StartsWith(Prefix, StringComparison.Ordinal) && MethodOf(r) != HttpMethod.Get.Method);
+        .Where(r => r.RoutePattern.RawText!.StartsWith(Prefix, StringComparison.Ordinal) && MethodOf(r) != HttpMethod.Get.Method
+            && !AllowedAfterTheEnd.Contains(NameOf(r)));
 
     private static string MethodOf(RouteEndpoint route) => Assert.Single(route.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods);
 

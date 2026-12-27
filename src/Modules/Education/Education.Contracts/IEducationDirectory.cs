@@ -35,6 +35,10 @@ public interface IEducationDirectory
     /// <summary>Terms by id, any year.</summary>
     Task<IReadOnlyList<TermSummary>> GetTermsByIdAsync(IEnumerable<Guid> termIds, CancellationToken ct = default);
 
+    /// <summary>The regular terms that have begun by this day, the first one first, of every year but one that is only planned. The last one is
+    /// the current term: it stays so between two terms and after the last one.</summary>
+    Task<IReadOnlyList<TermSummary>> GetTermsBegunByAsync(DateOnly day, CancellationToken ct = default);
+
     /// <summary>Grades by id, active or not, with their names.</summary>
     Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
 

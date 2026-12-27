@@ -108,8 +108,11 @@ internal static class IepErrors
         Error.Forbidden("iep.consultation.care_team_only", "Only a care team member or a Supervisor adds a consultation.");
     public static readonly Error ConsultationInFuture = Error.BadRequest("iep.consultation.in_future", "The day of a consultation is not after today.");
     public static readonly Error ActivateOnDraftOnly = Error.Conflict("iep.activation.draft_only", "Only a Draft IEP is activated.");
-    public static readonly Error GuardianViewOnActiveOnly = Error.Conflict(
-        "iep.guardian_view.active_only", "What the guardian sees is confirmed with the activation. After that it is changed on the Active IEP.");
+    public static readonly Error GuardianViewNeedsActivation = Error.Conflict(
+        "iep.guardian_view.active_only", "What the guardian sees is confirmed with the activation. An IEP that was never activated shows them nothing.");
+    public static readonly Error ShowCancelledOnly = Error.Conflict(
+        "iep.guardian_view.cancelled_only", "Only a Cancelled IEP is shown to the guardian or hidden from them as a whole.");
+    public static readonly Error GuardianTermNotFound = Error.NotFound("iep.guardian_terms.not_found", "There is no such term to look back at.");
     public static readonly Error MeetingNotFound = Error.NotFound("iep.team_meeting.not_found", "No team meeting is recorded on the IEP.");
     public static readonly Error MeetingInFuture = Error.BadRequest("iep.team_meeting.in_future", "The day of a team meeting is not after today.");
     public static readonly Error MeetingCopyNotFound = Error.NotFound("iep.team_meeting.copy_not_found", "The IEP has no such signed copy.");

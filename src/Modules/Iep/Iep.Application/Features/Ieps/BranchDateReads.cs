@@ -38,4 +38,7 @@ internal sealed class BranchDateReads(ISettingsReader settings)
     public static DateOnly LatestDate(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime).AddDays(1);
 
     public static DateOnly DateIn(TimeZoneInfo zone, DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
+
+    /// <param name="moment">Null when it has not come.</param>
+    public static DateOnly? DateIn(TimeZoneInfo zone, DateTimeOffset? moment) => moment is { } at ? DateIn(zone, at) : null;
 }

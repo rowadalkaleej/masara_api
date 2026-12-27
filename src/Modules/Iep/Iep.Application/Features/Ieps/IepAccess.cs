@@ -50,7 +50,8 @@ internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student,
 /// Administrators in every branch. It goes by the staff roles held, as in Diagnosis, never by a permission: everyone else gets
 /// nothing, the Platform Administrator and the guardians included. The medications have fewer readers: the
 /// Supervisors, the care team members who are specialists in the branch, and its Branch Managers. Who teaches the student's group and
-/// is none of these gets nothing of the IEP but the view of <see cref="TeachesAsync"/>.
+/// is none of these gets nothing of the IEP but the view of <see cref="TeachesAsync"/>, and a guardian nothing but that of
+/// <see cref="OwnChildAsync"/>.
 /// </summary>
 internal sealed class IepAccess(
     IepDbContext db, IStudentDirectory students, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams, IUserDirectory users,
@@ -113,6 +114,11 @@ internal sealed class IepAccess(
         ILookup<Guid, Guid> teachers = await groupTeachers.OfAsync(inReach, ct);
         return inReach.FindAll(s => teachers[s.Id].Contains(UserId));
     }
+
+    /// <summary>The student when they are the caller's own child, by the rule of the parent area; null for anyone else. It gives what a Supervisor
+    /// lets the guardians read (<see cref="GuardianIepReads"/>) and nothing else.</summary>
+    public async Task<StudentSummary?> OwnChildAsync(Guid studentId, CancellationToken ct) =>
+        (await students.GetChildrenAsync(UserId, ct)).Contains(studentId) ? (await students.GetAsync([studentId], ct)).SingleOrDefault() : null;
 
     /// <summary>A deactivated branch is out of reach of its own staff.</summary>
     private async Task<List<StudentSummary>> InReachAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)

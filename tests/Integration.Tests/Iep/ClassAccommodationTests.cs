@@ -324,9 +324,10 @@ public sealed partial class ClassAccommodationTests(ApiFactory factory) : ClassT
 
     // ---- every route
 
-    private static string? NameOf(RouteEndpoint route) => route.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+    internal static string? NameOf(RouteEndpoint route) => route.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
 
-    private static async Task<HttpResponseMessage> CallAsync(HttpClient client, RouteEndpoint route, Guid student, JsonElement iep)
+    /// <summary>Sends a request to the route that its validator lets through.</summary>
+    internal static async Task<HttpResponseMessage> CallAsync(HttpClient client, RouteEndpoint route, Guid student, JsonElement iep)
     {
         string url = Parameter().Replace(route.RoutePattern.RawText!, p => p.Groups[1].Value switch
         {
@@ -371,7 +372,7 @@ public sealed partial class ClassAccommodationTests(ApiFactory factory) : ClassT
             endDate = date, goal = "نص", activities = "نص", forAllSubjects = true, kind = "FullInclusion", section = "BehaviourPlan",
             behaviour = "نص", likelyReason = "Attention", replacementBehaviour = "نص", whatToDo = "نص", type = "NextStage", expectedDate = date,
             description = "نص", dueDate = date, isDone = true, contactHow = "نص", heldOn = date, participants = "نص", topic = "نص", attendees = "نص",
-            guardianSees = GoalsAndServices,
+            guardianSees = GoalsAndServices, isShown = true,
         })!.AsObject();
         body["settings"] = JsonSerializer.SerializeToNode(SettingsWith(iep, _ => { }))!["settings"]!.DeepClone();
         return body;

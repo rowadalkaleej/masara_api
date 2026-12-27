@@ -11,8 +11,8 @@ using SharedKernel;
 
 namespace Iep.Infrastructure.Endpoints;
 
-/// <summary>Activating an IEP, what the guardian sees of it, and the team meeting, by the access rules of the other routes of the IEP. No
-/// route is for guardians.</summary>
+/// <summary>Activating an IEP, what the guardian sees of it, and the team meeting, by the access rules of the other routes of the IEP. None of
+/// these is for guardians.</summary>
 internal sealed class IepActivationEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -32,6 +32,11 @@ internal sealed class IepActivationEndpoints : IEndpoint
                 CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new ChangeGuardianViewCommand(id, b.GuardianSees, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.ChangeGuardianView");
+
+        g.MapPut("/guardian-view/cancelled", async (Guid id, [FromBody] ShowCancelledRequest b, HttpContext http,
+                ICommandHandler<ShowCancelledIepCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ShowCancelledIepCommand(id, b.IsShown, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.ShowCancelledIep");
 
         MapTeamMeeting(g.MapGroup("/team-meeting"));
     }
@@ -80,6 +85,8 @@ internal sealed class IepActivationEndpoints : IEndpoint
     internal sealed record ActivateRequest(DateOnly? EndDate, IReadOnlyList<string>? GuardianSees);
 
     internal sealed record GuardianViewRequest(IReadOnlyList<string>? GuardianSees);
+
+    internal sealed record ShowCancelledRequest(bool? IsShown);
 
     internal sealed record TeamMeetingRequest(DateOnly? HeldOn, string? Attendees);
 }
