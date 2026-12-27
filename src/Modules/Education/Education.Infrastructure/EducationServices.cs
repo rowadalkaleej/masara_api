@@ -90,14 +90,17 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
     public async Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. gradeIds.Distinct()];
-        return [.. (await db.Grades.AsNoTracking().Where(g => ids.Contains(g.Id)).ToListAsync(ct))
+        return [.. (await db.Grades.AsNoTracking().Where(g => ids.Contains(g.Id))
+                .Join(db.Stages, g => g.StageId, s => s.Id, (g, s) => new { Grade = g, Stage = s.Sequence })
+                .OrderBy(g => g.Stage).ThenBy(g => g.Grade.StageId).ThenBy(g => g.Grade.Sequence).ThenBy(g => g.Grade.Id).Select(g => g.Grade).ToListAsync(ct))
             .Select(g => new StructureSummary(g.Id, g.Code, g.NameAr, g.NameEn, g.IsActive))];
     }
 
     public async Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. programIds.Distinct()];
-        List<Domain.Structure.Program> programs = await db.Programs.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync(ct);
+        List<Domain.Structure.Program> programs = await db.Programs.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .OrderBy(p => p.Sequence).ThenBy(p => p.Id).ToListAsync(ct);
         List<Domain.Structure.ProgramGrade> grades = await db.ProgramGrades.AsNoTracking().Where(l => ids.Contains(l.ProgramId)).ToListAsync(ct);
         return [.. programs.Select(p => new ProgramSummary(p.Id, p.Code, p.NameAr, p.NameEn, p.IsActive,
             [.. grades.Where(l => l.ProgramId == p.Id).Select(l => l.GradeId)]))];

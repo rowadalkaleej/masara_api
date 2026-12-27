@@ -39,10 +39,10 @@ public interface IEducationDirectory
     /// the current term: it stays so between two terms and after the last one.</summary>
     Task<IReadOnlyList<TermSummary>> GetTermsBegunByAsync(DateOnly day, CancellationToken ct = default);
 
-    /// <summary>Grades by id, active or not, with their names.</summary>
+    /// <summary>Grades by id, active or not, with their names, in the order of the structure: by stage, and within a stage by grade.</summary>
     Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
 
-    /// <summary>Programs by id, active or not, with the grades each one covers.</summary>
+    /// <summary>Programs by id, active or not, with the grades each one covers, in the order of the structure.</summary>
     Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default);
 
     /// <summary>The subjects a grade has on <paramref name="date"/> (the organization's terms decide when an association

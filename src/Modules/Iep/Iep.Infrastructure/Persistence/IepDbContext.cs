@@ -3,6 +3,7 @@ using BuildingBlocks.Outbox;
 using Iep.Domain.Absences;
 using Iep.Domain.Ieps;
 using Iep.Domain.Rooms;
+using Iep.Domain.Schedules;
 using Iep.Domain.Sessions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -19,6 +20,9 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
 
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<TeacherAbsence> TeacherAbsences => Set<TeacherAbsence>();
+    public DbSet<ClassSchedule> ClassSchedules => Set<ClassSchedule>();
+    public DbSet<SchedulePlace> SchedulePlaces => Set<SchedulePlace>();
+    public DbSet<ClassScheduleChange> ClassScheduleChanges => Set<ClassScheduleChange>();
     public DbSet<IndividualPlan> Ieps => Set<IndividualPlan>();
     public DbSet<IepGoal> Goals => Set<IepGoal>();
     public DbSet<IepPoint> Points => Set<IepPoint>();

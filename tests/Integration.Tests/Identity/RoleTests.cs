@@ -78,6 +78,8 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
     [InlineData("company_admin", "diagnosis.referrals.send")]
     [InlineData("platform_admin", "iep.rooms.manage")]
     [InlineData("company_admin", "iep.rooms.manage")]
+    [InlineData("platform_admin", "iep.class_schedules.manage")]
+    [InlineData("company_admin", "iep.class_schedules.manage")]
     public async Task AdministratorRole_GainsNewPermissions_LosesWhatIsWithheldFromAdministrators_AndTheHeadSupervisorKeepsIt(string key, string code)
     {
         Guid role = await factory.RoleIdAsync(key);

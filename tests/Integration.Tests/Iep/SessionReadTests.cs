@@ -244,24 +244,4 @@ public sealed class SessionReadTests(ApiFactory factory) : SessionTestBase(facto
         Assert.Equal(3, Number(second, "totalCount"));
         Assert.Equal(Id(all[2].GetProperty("student")), Id(Assert.Single(second.GetProperty("items").EnumerateArray().ToArray()).GetProperty("student")));
     }
-
-    /// <summary>Another student of Mohamed's with a copy of the IEP, its service and its sessions. A second way through the diagnosis would tell the test
-    /// nothing.</summary>
-    private async Task CopyForAnotherStudentAsync(SectionWorld w, JsonElement iep, string idNumber)
-    {
-        Guid student = await RegisterAsync(w.Ahmed, Riyadh, idNumber);
-        await AddAsync(w.Huda, student, new { diagnosisId = w.World.Catalog.Autism });
-        await AddMemberAsync(w.Huda, student, w.MohamedId);
-        (Guid copy, Guid service) = (Guid.CreateVersion7(), Guid.CreateVersion7());
-        await Factory.ExecuteAsync(
-            """
-            insert into iep.ieps select r.* from iep.ieps i, jsonb_populate_record(i, jsonb_build_object('Id', @copy::text, 'StudentId', @student::text)) r
-                where i."Id" = @iep;
-            insert into iep.iep_session_services select r.* from iep.iep_session_services v,
-                jsonb_populate_record(v, jsonb_build_object('Id', @service::text, 'IepId', @copy::text)) r where v."IepId" = @iep;
-            insert into iep.iep_sessions select r.* from iep.iep_sessions s join iep.iep_session_services v on v."Id" = s."SessionServiceId",
-                jsonb_populate_record(s, jsonb_build_object('Id', gen_random_uuid()::text, 'SessionServiceId', @service::text)) r where v."IepId" = @iep;
-            """,
-            ("copy", copy), ("student", student), ("service", service), ("iep", Id(iep)));
-    }
 }

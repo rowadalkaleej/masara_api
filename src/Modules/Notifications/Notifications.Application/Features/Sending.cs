@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using BuildingBlocks.OneTimeCodes;
+using BuildingBlocks.Persistence;
 using Configuration.Contracts;
 using Configuration.Contracts.Settings;
 using Identity.Contracts.Parents;
@@ -42,9 +43,7 @@ internal sealed partial class NotificationSender(
         DateTimeOffset today = await StartOfTodayAsync(branchId, ct);
         if (unlessUnread)
         {
-            List<Guid> told = await db.Notifications.AsNoTracking().Where(n => userIds.Contains(n.UserId) && n.Link == link && n.CreatedAt >= today)
-                .Where(Notification.IsUnread).Select(n => n.UserId).Distinct().ToListAsync(ct);
-            userIds = [.. userIds.Except(told)];
+            userIds = await WithoutUnreadAsync(userIds, db.Notifications.Where(n => n.Link == link && n.CreatedAt >= today), ct);
         }
 
         List<Guid> hadALink = await db.Deliveries.AsNoTracking()
@@ -54,6 +53,25 @@ internal sealed partial class NotificationSender(
             .Distinct().ToListAsync(ct);
         await SendAsync(userIds, templateKey, data, studentId, link, null, user => !hadALink.Contains(user), ct);
     }
+
+    public async Task SendInAppUnlessUnreadAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, string link,
+        CancellationToken ct = default)
+    {
+        // The handler of an event has a transaction. This context joins it by itself only when it saves, and the locks have to last as long.
+        await AmbientTransactions.EnlistAsync(db, ct);
+        await db.Database.LockManyAsync($"notifications.unread:{templateKey}:{link}", userIds, ct);
+        await SendInAppAsync(
+            await WithoutUnreadAsync(userIds, db.Notifications.Where(n => n.TemplateKey == templateKey && n.Link == link), ct), templateKey, data, null, link,
+            ct: ct);
+    }
+
+    /// <summary>Those of the users who have none of these that is unread.</summary>
+    private static async Task<IReadOnlyCollection<Guid>> WithoutUnreadAsync(
+        IReadOnlyCollection<Guid> userIds, IQueryable<Notification> told, CancellationToken ct) =>
+        [
+            .. userIds.Except(await told.AsNoTracking().Where(n => userIds.Contains(n.UserId)).Where(Notification.IsUnread)
+                .Select(n => n.UserId).Distinct().ToListAsync(ct)),
+        ];
 
     /// <summary>Midnight on the clock of the branch. A stored time zone that this host does not know gives the default of the
     /// setting.</summary>

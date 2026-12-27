@@ -69,6 +69,10 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
                 "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) "
                 + "AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) "
                 + "AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
+
+            // A Room and an order are those of a day.
+            t.HasCheckConstraint("ck_iep_sessions_day", "\"PlannedDate\" IS NOT NULL OR (\"RoomId\" IS NULL AND \"DayOrder\" IS NULL)");
+            t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
             t.HasCheckConstraint("ck_iep_sessions_substitute", "\"SubstituteId\" IS NULL OR \"SubstituteId\" <> \"ProviderId\"");
         });
         b.HasKey(s => s.Id);
@@ -78,6 +82,8 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.Property(s => s.NotHeldReason).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.Version).IsRowVersion();
         b.Ignore(s => s.HolderId);
+        b.Ignore(s => s.Plan);
+        b.Ignore(s => s.PlanRefusal);
         b.Ignore(s => s.Details);
         b.Ignore(s => s.NotHeldRefusal);
         b.Ignore(s => s.SetBackRefusal);
@@ -99,6 +105,10 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.HasIndex(s => new { s.SessionServiceId, s.PlannedDate });
         b.HasIndex(s => s.ProviderId);
         b.HasIndex(s => s.SubstituteId);
+
+        // For the days of a branch: by the planned date, and by the held date of those that never had one.
+        b.HasIndex(s => s.PlannedDate).HasFilter("\"PlannedDate\" IS NOT NULL");
+        b.HasIndex(s => s.HeldDate).HasFilter("\"PlannedDate\" IS NULL AND \"HeldDate\" IS NOT NULL");
     }
 }
 

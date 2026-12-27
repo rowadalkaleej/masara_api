@@ -35,7 +35,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
 
     /// <summary>The branch scheduling settings belong to the supervisors: no other role holds them, administrators included.</summary>
     private static readonly string[] SupervisorsOnly =
-        ["education.branch_calendar.manage", "iep.absences.manage", "iep.rooms.manage"];
+        ["education.branch_calendar.manage", "iep.absences.manage", "iep.class_schedules.manage", "iep.rooms.manage"];
 
     /// <summary>What the supervisors hold alone, the Head Supervisor's catalog, the referrals that the school's staff send, and
     /// editing the items of a diagnosis section, which administrators only grant.</summary>

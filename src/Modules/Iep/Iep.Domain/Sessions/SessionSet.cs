@@ -11,21 +11,24 @@ internal sealed class SessionSet
 
     /// <param name="sessions">Every one that the service has.</param>
     /// <param name="total">How many it should have.</param>
+    /// <param name="placed">Those that have a place in the draft of a Class Schedule, by id.</param>
     /// <param name="today">In the branch. A service that has ended by then gets no new ones.</param>
-    public SessionSet(SessionService service, IReadOnlyCollection<Session> sessions, int total, DateOnly today)
+    public SessionSet(SessionService service, IReadOnlyCollection<Session> sessions, int total, IReadOnlySet<Guid> placed, DateOnly today)
     {
         (Service, this.sessions, this.today) = (service, sessions, today);
         missing = !service.HasEnded(today) ? Math.Max(total - sessions.Count, 0) : 0;
         Removed =
         [
-            .. sessions.Where(s => s.IsPlanned).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate).ThenByDescending(s => s.Number)
+            .. sessions.Where(s => s.IsPlanned).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate)
+                .ThenBy(s => placed.Contains(s.Id)).ThenByDescending(s => s.Number)
                 .Take(Math.Max(sessions.Count - total, 0)),
         ];
     }
 
     public SessionService Service { get; }
 
-    /// <summary>Only Planned ones: first those without a day, from the last number down, then those with one, from the latest day down.</summary>
+    /// <summary>Only Planned ones: first those without a day, from the last number down and those with a place last, then those with a
+    /// day, from the latest one down.</summary>
     public IReadOnlyList<Session> Removed { get; }
 
     public int CountBefore => sessions.Count;

@@ -142,7 +142,7 @@ internal enum IepHistoryKind
     /// <summary>A Supervisor added a session to a service, beyond its total.</summary>
     ExtraSessionAdded,
 
-    /// <summary>The Planned date of one session was set, changed or cleared.</summary>
+    /// <summary>The Planned date of one session was set, changed or cleared, or the approval of a Class Schedule set those of several.</summary>
     PlannedDateChanged,
 
     /// <summary>A session became a Draft. None of these five says what was recorded.</summary>

@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Iep.Infrastructure;
 
 /// <summary>The Iep module's registration, discovered by the host through <see cref="ModuleDiscovery"/>: the IEPs of the
-/// students, the Rooms of a branch and the absences of its teachers and specialists.</summary>
+/// students, the Rooms of a branch, the absences of its teachers and specialists and its Class Schedules.</summary>
 internal sealed class IepModule : IModule
 {
     public string Name => "Iep";
@@ -33,6 +33,7 @@ internal sealed class IepModule : IModule
             .As<IPeriodicJob>()
             .WithScopedLifetime()
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
+                || t.Name.EndsWith("Checks", StringComparison.Ordinal)
                 || t.Name.EndsWith("Reads", StringComparison.Ordinal)
                 || t.Name.EndsWith("Writes", StringComparison.Ordinal)), publicOnly: false)
             .AsSelf()

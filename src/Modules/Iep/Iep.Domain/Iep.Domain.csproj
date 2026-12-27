@@ -7,6 +7,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Iep.Application" />
     <InternalsVisibleTo Include="Iep.Infrastructure" />
+    <InternalsVisibleTo Include="Iep.UnitTests" />
   </ItemGroup>
 
 </Project>

@@ -67,6 +67,12 @@ internal static class IepErrors
     public static readonly Error SessionsAtLimit = Error.Conflict("iep.sessions.at_limit", "The service has as many sessions as a service can have.");
     public static readonly Error SessionDayPast = Error.BadRequest("iep.sessions.day_past", "The day of a session is not before today.");
     public static readonly Error SessionDayNoSchool = Error.BadRequest("iep.sessions.no_school_day", "The branch has no school on this day of the week.");
+    public static readonly Error SessionTeacherAbsent = Error.BadRequest(
+        "iep.sessions.teacher_absent", "Who holds the session is marked absent on this day.");
+    public static readonly Error SessionTeacherFull = Error.BadRequest(
+        "iep.sessions.teacher_full", "With this session the day of who holds it is longer than the school day.");
+    public static readonly Error SessionStudentFull = Error.BadRequest(
+        "iep.sessions.student_full", "With this session the day of the student is longer than the school day.");
     public static readonly Error SessionNotYours = Error.Forbidden("iep.sessions.not_yours", "Only who holds the session or a Supervisor does this.");
     public static readonly Error SessionAlreadyStarted = Error.Conflict("iep.sessions.already_started", "Only a Planned session is started.");
     public static readonly Error SessionNotDraft = Error.Conflict("iep.sessions.not_draft", "Only the start of a Draft session is undone.");
@@ -208,6 +214,23 @@ internal static class IepErrors
 
     /// <summary>What was ever Active stays, and can only be cancelled.</summary>
     public static readonly Error DeleteDraftOnly = Error.Conflict("iep.deletion.draft_only", "Only a Draft IEP is deleted. An Active one is cancelled.");
+    public static readonly Error ScheduleWeekOver = Error.Conflict(
+        "iep.class_schedule.week_over", "The week is over, so its Class Schedule no longer changes.");
+    public static readonly Error ScheduleAlreadyApproved = Error.Conflict(
+        "iep.class_schedule.already_approved", "The Class Schedule of this week is approved already. It is changed directly.");
+    public static readonly Error ScheduleSessionNotFound = Error.NotFound("iep.class_schedule.session_not_found", "The week has no such session.");
+    public static readonly Error ScheduleStudentNotFound = Error.NotFound(
+        "iep.class_schedule.student_not_found", "The student was not found in this branch.");
+
+    /// <summary>To another week it goes from the IEP.</summary>
+    public static readonly Error ScheduleDayInAnotherWeek = Error.BadRequest(
+        "iep.class_schedule.day_in_another_week", "Here a session only gets another day of the same week.");
+    public static readonly Error ScheduleNothingLeft = Error.Conflict(
+        "iep.class_schedule.nothing_left", "Each Planned session of the service has a day or a place already.");
+
+    /// <summary>Somebody placed, moved or removed one meanwhile.</summary>
+    public static readonly Error ScheduleOrderOutdated = Error.Conflict(
+        "iep.class_schedule.order_outdated", "The day has other sessions by now. Read it again.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");
@@ -285,6 +308,20 @@ internal static class IepErrors
 
     public static Error SessionDayOff(string name) =>
         Error.BadRequest("iep.sessions.day_off", $"The branch has a day off: {name}.").WithExtension("dayOffName", name);
+
+    /// <summary>Names the Room: from the IEP nobody chose it, the session has it already.</summary>
+    public static Error SessionRoomFull(Guid roomId, string roomName) =>
+        Error.BadRequest("iep.sessions.room_full", $"With this session the day of the room {roomName} is longer than the school day.")
+            .WithExtension("roomId", roomId).WithExtension("roomName", roomName);
+
+    /// <summary>It was deactivated, or it is one of another branch.</summary>
+    public static Error SessionRoomNotOffered(Guid roomId) =>
+        Error.BadRequest("iep.sessions.room_not_offered", "This is not an active room of the branch.").WithExtension("roomId", roomId);
+
+    /// <param name="problems">Each place that does not hold any more, with its code.</param>
+    public static Error ScheduleHasProblems(IReadOnlyList<object> problems) =>
+        Error.Conflict("iep.class_schedule.has_problems", $"{problems.Count} sessions cannot stand where they are planned. Move them or take them out first.")
+            .WithExtension("problems", problems);
 
     /// <param name="goalIds">The goals that the review needs a decision for.</param>
     public static Error ReviewDecisionPerGoal(IReadOnlyList<Guid> goalIds) =>

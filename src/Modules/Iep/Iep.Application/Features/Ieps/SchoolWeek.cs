@@ -38,3 +38,29 @@ internal sealed record SchoolWeek(DayOfWeek FirstDay, int LastDay)
 
     private static DayOfWeek DayAfter(DayOfWeek day, int days) => (DayOfWeek)(((int)day + days) % Days);
 }
+
+/// <summary>One week of a branch.</summary>
+/// <param name="From">The first of the seven days that belong to it: those of the break before it do.</param>
+/// <param name="First">The first school day.</param>
+/// <param name="Last">The last school day.</param>
+/// <param name="Days">The seven days, with what the calendar says of each.</param>
+internal sealed record BranchWeek(Guid BranchId, SchoolWeek Shape, DateOnly From, DateOnly First, DateOnly Last, IReadOnlyList<BranchCalendarDay> Days)
+{
+    public bool Has(DateOnly day) => day >= From && day <= Last;
+
+    /// <param name="today">In the branch.</param>
+    public bool IsOver(DateOnly today) => Last < today;
+}
+
+internal sealed class BranchWeekReads(IBranchCalendar calendar)
+{
+    /// <summary>The week that this day belongs to.</summary>
+    public async Task<BranchWeek> OfAsync(Guid branchId, DateOnly day, CancellationToken ct)
+    {
+        IReadOnlyList<BranchCalendarDay> around = await calendar.GetDaysAsync(branchId, day.AddDays(-6), day.AddDays(6), ct);
+        var shape = SchoolWeek.Of(around);
+        DateOnly first = shape.FirstFrom(day);
+        (DateOnly from, DateOnly last) = (shape.StartOfBreakBefore(first), shape.LastOf(first));
+        return new BranchWeek(branchId, shape, from, first, last, [.. around.Where(d => d.Date >= from && d.Date <= last)]);
+    }
+}

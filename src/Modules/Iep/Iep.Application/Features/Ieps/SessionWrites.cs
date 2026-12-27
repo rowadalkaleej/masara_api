@@ -32,9 +32,11 @@ internal sealed class SessionWrites(IepDbContext db, BranchDateReads dates, IepR
         DateOnly today = await dates.TodayAsync(edit.Rights.Student!, ct);
         Guid[] ids = [.. services.Select(s => s.Id)];
         ILookup<Guid, Session> sessions = (await db.Sessions.Where(s => ids.Contains(s.SessionServiceId)).ToListAsync(ct)).ToLookup(s => s.SessionServiceId);
+        IReadOnlySet<Guid> placed = (await db.SchedulePlaces.Where(p => db.Sessions.Any(s => s.Id == p.SessionId && ids.Contains(s.SessionServiceId)))
+            .Select(p => p.SessionId).ToListAsync(ct)).ToHashSet();
         SessionSet[] sets =
         [
-            .. services.Select(s => new SessionSet(s, [.. sessions[s.Id]], s.TotalIn(edit.Iep.StartDate, edit.Iep.EndDate)!.Value, today)),
+            .. services.Select(s => new SessionSet(s, [.. sessions[s.Id]], s.TotalIn(edit.Iep.StartDate, edit.Iep.EndDate)!.Value, placed, today)),
         ];
         if (Array.Find(sets, s => s.Service.TotalByHand < s.Recorded) is { } below)
         {
