@@ -68,22 +68,29 @@ internal sealed class IepSessionFormConfiguration : IEntityTypeConfiguration<Iep
     }
 }
 
-internal sealed class ClassTimetableConfiguration : IEntityTypeConfiguration<ClassTimetable>
+internal static class IepFileConfiguration
 {
-    public void Configure(EntityTypeBuilder<ClassTimetable> b)
+    /// <param name="oneCurrent">The name of the index that keeps an IEP to one current file of the kind.</param>
+    public static void IsFileOfAnIep<TFile>(this EntityTypeBuilder<TFile> b, string table, string oneCurrent)
+        where TFile : IepFile
     {
-        b.ToTable("iep_class_timetables");
+        b.ToTable(table);
         b.HasKey(t => t.Id);
         b.Property(t => t.Id).ValueGeneratedNever();
-        b.Property(t => t.FileName).HasMaxLength(ClassTimetable.FileNameMaxLength);
+        b.Property(t => t.FileName).HasMaxLength(IepFile.FileNameMaxLength);
         b.Property(t => t.ContentType).HasMaxLength(100);
         b.Property(t => t.StorageKey).HasMaxLength(300);
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(t => t.IepId).OnDelete(DeleteBehavior.Restrict);
 
         // One at a time, beside those that were replaced.
-        b.HasIndex(t => t.IepId, "ux_iep_class_timetables_one_current").IsUnique().HasFilter("\"ReplacedAt\" IS NULL");
+        b.HasIndex(t => t.IepId, oneCurrent).IsUnique().HasFilter("\"ReplacedAt\" IS NULL");
         b.HasIndex(t => t.IepId);
     }
+}
+
+internal sealed class ClassTimetableConfiguration : IEntityTypeConfiguration<ClassTimetable>
+{
+    public void Configure(EntityTypeBuilder<ClassTimetable> b) => b.IsFileOfAnIep("iep_class_timetables", "ux_iep_class_timetables_one_current");
 }
 
 internal sealed class ClassTimetableOpeningConfiguration : IEntityTypeConfiguration<ClassTimetableOpening>
@@ -94,5 +101,33 @@ internal sealed class ClassTimetableOpeningConfiguration : IEntityTypeConfigurat
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
         b.HasOne<ClassTimetable>().WithMany().HasForeignKey(o => o.ClassTimetableId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class IepTeamMeetingConfiguration : IEntityTypeConfiguration<IepTeamMeeting>
+{
+    public void Configure(EntityTypeBuilder<IepTeamMeeting> b)
+    {
+        b.ToTable("iep_team_meetings");
+        b.HasKey(m => m.IepId);
+        b.Property(m => m.IepId).ValueGeneratedNever();
+        b.Property(m => m.Attendees).HasMaxLength(IepTeamMeeting.AttendeesMaxLength);
+        b.HasOne<IndividualPlan>().WithOne().HasForeignKey<IepTeamMeeting>(m => m.IepId);
+    }
+}
+
+internal sealed class MeetingCopyConfiguration : IEntityTypeConfiguration<MeetingCopy>
+{
+    public void Configure(EntityTypeBuilder<MeetingCopy> b) => b.IsFileOfAnIep("iep_meeting_copies", "ux_iep_meeting_copies_one_current");
+}
+
+internal sealed class MeetingCopyOpeningConfiguration : IEntityTypeConfiguration<MeetingCopyOpening>
+{
+    public void Configure(EntityTypeBuilder<MeetingCopyOpening> b)
+    {
+        b.ToTable("iep_meeting_copy_openings");
+        b.HasKey(o => o.Id);
+        b.Property(o => o.Id).ValueGeneratedNever();
+        b.HasOne<MeetingCopy>().WithMany().HasForeignKey(o => o.MeetingCopyId).OnDelete(DeleteBehavior.Restrict);
     }
 }

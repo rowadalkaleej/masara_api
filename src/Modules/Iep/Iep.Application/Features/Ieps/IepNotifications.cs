@@ -12,8 +12,8 @@ using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
-/// <summary>Tells staff about an IEP, in the app only, with a link to it. The module sends it itself, as Conversations does, because
-/// Notifications comes before it in the order of the modules.</summary>
+/// <summary>Tells staff about an IEP, in the app only, with a link to it, and the guardians by the rule for what they are newly shown. The
+/// module sends it itself, as Conversations does, because Notifications comes before it in the order of the modules.</summary>
 internal sealed class IepMessageWrites(
     IStudentDirectory students, IUserDirectory users, CareTeamReads careTeams, ISpecialEducationSupervision supervision, INotificationSender sender)
 {
@@ -51,6 +51,19 @@ internal sealed class IepMessageWrites(
         }
     }
 
+    /// <summary>The guardians who see the student among their children, with a link to the page of the child: at most one a day outside the
+    /// app.</summary>
+    /// <param name="except">Who acted. They may be one of them.</param>
+    public async Task ToGuardiansAsync(Guid studentId, string key, Guid except, CancellationToken ct)
+    {
+        if (await FindAsync(studentId, ct) is { } student)
+        {
+            await sender.SendNewlyShownAsync(
+                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != except)], key, DataOf(student), student.Id, student.BranchId,
+                $"/my-children/{studentId}", ct);
+        }
+    }
+
     private async Task<StudentSummary?> FindAsync(Guid studentId, CancellationToken ct) => (await students.GetAsync([studentId], ct)).SingleOrDefault();
 
     private Task SendAsync(
@@ -58,23 +71,45 @@ internal sealed class IepMessageWrites(
         Guid? subjectId = null) =>
         sender.SendInAppAsync(
             [.. to.Where(u => u != except).Distinct()], key,
-            new Dictionary<string, string>
+            new Dictionary<string, string>(DataOf(student))
             {
-                ["studentAr"] = student.FullNameAr,
-                ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
-                ["number"] = student.StudentNumber,
                 ["date"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 ["reason"] = reason ?? string.Empty,
             },
             student.Id, LinkTo(iepId), subjectId: subjectId ?? iepId, ct);
+
+    private static Dictionary<string, string> DataOf(StudentSummary student) => new()
+    {
+        ["studentAr"] = student.FullNameAr,
+        ["studentEn"] = student.FullNameEn ?? student.FullNameAr,
+        ["number"] = student.StudentNumber,
+    };
 }
 
 /// <summary>Tells the Supervisors of the student's branch that there is a Draft to finish. Not the one who approved the diagnosis:
-/// they know that a Draft comes of it.</summary>
-internal sealed class IepDraftCreatedNotification(IepMessageWrites messages) : IIntegrationEventHandler<IepDraftCreated>
+/// they know that a Draft comes of it. Nobody when it is no longer a Draft by now.</summary>
+internal sealed class IepDraftCreatedNotification(IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<IepDraftCreated>
 {
-    public Task HandleAsync(IepDraftCreated e, CancellationToken ct) =>
-        messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepDraftCreated, e.ApprovedBy, ct);
+    public async Task HandleAsync(IepDraftCreated e, CancellationToken ct)
+    {
+        await work.LockAsync(e.StudentId, ct);
+        if (await work.IsDraftAsync(e.IepId, ct))
+        {
+            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepDraftCreated, e.ApprovedBy, ct);
+        }
+    }
+}
+
+/// <summary>Tells the guardians that they can read the IEP. Not when it was hidden again or ended by now.</summary>
+internal sealed class IepShownToGuardianNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<IepShownToGuardian>
+{
+    public async Task HandleAsync(IepShownToGuardian e, CancellationToken ct)
+    {
+        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId && i.Status == IepStatus.Active, ct) is { IsVisibleToGuardians: true })
+        {
+            await messages.ToGuardiansAsync(e.StudentId, NotificationTemplateKeys.IepToRead, e.By, ct);
+        }
+    }
 }
 
 internal sealed class IepEditedNotification(IepMessageWrites messages) : IIntegrationEventHandler<IepEdited>
@@ -84,10 +119,11 @@ internal sealed class IepEditedNotification(IepMessageWrites messages) : IIntegr
 }
 
 /// <summary>Not when it is no longer a Draft by now.</summary>
-internal sealed class IepActivationNearNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<IepActivationNear>
+internal sealed class IepActivationNearNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<IepActivationNear>
 {
     public async Task HandleAsync(IepActivationNear e, CancellationToken ct)
     {
+        await work.LockAsync(e.StudentId, ct);
         if (await db.Ieps.Where(i => i.Id == e.IepId && i.Status == IepStatus.Draft).Select(i => (DateOnly?)i.ActivateBy).SingleOrDefaultAsync(ct) is { } activateBy)
         {
             await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepActivationNear, null, ct, activateBy);

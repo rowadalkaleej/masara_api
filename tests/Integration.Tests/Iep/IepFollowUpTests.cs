@@ -65,7 +65,7 @@ public sealed class IepFollowUpTests(ApiFactory factory) : IepTestBase(factory)
         }
         else
         {
-            await SetStatusAsync(Id(iep), "Active");
+            await ActivateAsync(w, iep);
         }
 
         MoveTo(12, 10);

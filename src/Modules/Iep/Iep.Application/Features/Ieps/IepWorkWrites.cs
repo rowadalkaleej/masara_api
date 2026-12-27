@@ -25,6 +25,19 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
         await MarkPendingObjectivesAsync(iepId, OwnTextState.Rejected, null, ct);
         await MarkReassignedAsync(studentId, iepId, ct);
         await MarkSuggestionsAsync(iepId, ct);
+        await MarkDraftAsync(iepId, ct);
+    }
+
+    /// <summary>A Draft waits to be finished and activated.</summary>
+    public Task<bool> IsDraftAsync(Guid iepId, CancellationToken ct) => db.Ieps.AnyAsync(i => i.Id == iepId && i.Status == IepStatus.Draft, ct);
+
+    private async Task MarkDraftAsync(Guid iepId, CancellationToken ct)
+    {
+        Guid[] waiting = await IsDraftAsync(iepId, ct) ? [iepId] : [];
+        foreach (string key in new[] { NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear })
+        {
+            await marks.MarkHandledExceptAsync(key, IepMessageWrites.LinkTo(iepId), waiting, ct);
+        }
     }
 
     /// <summary>What was suggested, of whatever kind, waits until a Supervisor decides on it, while the IEP is open.</summary>

@@ -96,7 +96,7 @@ public sealed class BehaviourPlanTests(ApiFactory factory) : IepSectionTestBase(
         Guid model = await StrategyAsync(w, "MODEL");
         JsonElement first = await DraftAsync(w);
         Guid says = Id(ObjectiveNamed(first, "SAYS"));
-        await SetStatusAsync(Id(first), "Active");
+        await ActivateAsync(w, first);
 
         // A re-diagnosis gives the same student a Draft beside it.
         await ApproveAgainAsync(w.Huda, await StartAsync(w.Huda, w.Student), w.World.Catalog.Developmental);
@@ -153,8 +153,7 @@ public sealed class BehaviourPlanTests(ApiFactory factory) : IepSectionTestBase(
         using SectionWorld w = await SectionWorldAsync();
         await TwoObjectivesAsync(w);
         Guid model = await StrategyAsync(w, "MODEL");
-        JsonElement iep = await DraftAsync(w);
-        await SetStatusAsync(Id(iep), "Active");
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         JsonElement says = ObjectiveNamed(iep, "SAYS");
         JsonElement read = await ReadAsync(TryPostAsync(w.Huda, iep, "behaviour-plan", Entry([model], w.MohamedId, Id(says))));
 

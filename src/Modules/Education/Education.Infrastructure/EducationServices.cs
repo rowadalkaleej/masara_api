@@ -51,6 +51,13 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
 
     public Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default) => CurrentYear.GetAsync(db, ct);
 
+    public async Task<IReadOnlyList<AcademicYearSummary>> GetYearsAsync(IEnumerable<Guid> academicYearIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. academicYearIds.Distinct()];
+        return [.. (await db.AcademicYears.AsNoTracking().Where(y => ids.Contains(y.Id)).ToListAsync(ct))
+            .Select(y => new AcademicYearSummary(y.Id, y.NameAr, y.NameEn, y.StartDate, y.EndDate, y.Status.ToString()))];
+    }
+
     public async Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. groupIds.Distinct()];

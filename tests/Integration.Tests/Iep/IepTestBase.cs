@@ -134,9 +134,58 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         return await OnlyIepAsync(w.Huda, w.Student);
     }
 
-    /// <summary>No route changes the status yet.</summary>
-    protected Task SetStatusAsync(Guid iep, string status) =>
-        Factory.ExecuteAsync("update iep.ieps set \"Status\" = @status where \"Id\" = @id", ("status", status), ("id", iep));
+    /// <summary>For a status that no route gives yet, and for a test in which the edits of an activation would be in the way
+    /// (<see cref="ActivateAsync"/>). An Active IEP gets dates: from today, for 200 days.</summary>
+    protected Task SetStatusAsync(Guid iep, string status) => Factory.ExecuteAsync("""
+        update iep.ieps set "Status" = @status,
+            "StartDate" = case when @status = 'Active' then coalesce("StartDate", @start) else "StartDate" end,
+            "EndDate" = case when @status = 'Active' then coalesce("EndDate", @end) else "EndDate" end
+        where "Id" = @id
+        """, ("status", status), ("id", iep), ("start", DateOnly.FromDateTime(InRiyadh.Date)), ("end", DateOnly.FromDateTime(InRiyadh.Date).AddDays(200)));
+
+    // ---- activating it
+
+    protected static readonly string[] GoalsAndServices = ["GoalsAndObjectives", "Services"];
+
+    /// <summary>Activates it with these choices for the guardian, <see cref="GoalsAndServices"/> when none are given.</summary>
+    protected static Task<HttpResponseMessage> TryActivateAsync(
+        HttpClient client, JsonElement iep, string? endDate = null, string[]? guardianSees = null, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/activate", new { endDate, guardianSees = guardianSees ?? GoalsAndServices }, version);
+
+    /// <summary>What a Supervisor sees before they activate it.</summary>
+    protected static Task<JsonElement> ActivationAsync(HttpClient client, JsonElement iep) => GetAsync(client, $"{IepUrl(Id(iep))}/activation");
+
+    /// <summary>Adds what an activation needs and the IEP does not have: a placement, a service of Mohamed's with two sessions a week, and an
+    /// objective in his own words, "Counts to ten", that Huda approved.</summary>
+    internal static async Task<JsonElement> ReadyAsync(SectionWorld w, JsonElement iep)
+    {
+        iep = await GetAsync(w.Huda, IepUrl(Id(iep)));
+        if (!ObjectivesOf(iep).Any(o => !Is(o, "isPending") && !IsNull(o, "responsible")))
+        {
+            iep = await ReadAsync(TryWriteForAsync(
+                w.Mohamed, iep,
+                new { wording = Words(new { ar = "يعد إلى عشرة", en = "Counts to ten" }), pointIds = Array.Empty<Guid>(), domainId = await DomainAsync(w) }));
+            iep = await ReadAsync(TryApproveObjectiveAsync(w.Huda, iep, Own(iep, "Counts to ten")));
+        }
+
+        if (IsNull(iep, "placement"))
+        {
+            iep = await ReadAsync(TryPutAsync(w.Huda, iep, "placement", new { kind = "FullInclusion" }));
+        }
+
+        if (iep.GetProperty("services").GetProperty("sessionServices").GetArrayLength() == 0)
+        {
+            Guid service = await IepServiceTestBase.ServiceAsync(w, $"R{Guid.CreateVersion7().ToString("N")[^8..].ToUpperInvariant()}");
+            iep = await ReadAsync(SendVersionedAsync(
+                w.Huda, HttpMethod.Post, $"{IepUrl(Id(iep))}/session-services", new { serviceId = service, providerId = w.MohamedId, mode = "Individual" }, null));
+        }
+
+        return iep;
+    }
+
+    /// <summary>The IEP once Huda activated it for 200 days, with what it needed for that (<see cref="ReadyAsync"/>).</summary>
+    internal async Task<JsonElement> ActivateAsync(SectionWorld w, JsonElement iep) =>
+        await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), InDays(200)));
 
     // ---- editing it
 

@@ -197,7 +197,7 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
         await DrainOutboxAsync();
         Assert.Equal(draft.GetRawText(), (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
 
-        await SetStatusAsync(Id(draft), "Active");
+        await ActivateAsync(w, draft);
         Guid next = await StartAsync(w.Huda, w.Student);
         await ApproveAgainAsync(w.Huda, next, w.World.Catalog.Developmental);
         await DrainOutboxAsync();

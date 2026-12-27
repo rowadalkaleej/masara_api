@@ -197,7 +197,7 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
         await ReadAsync(TryEditObjectiveAsync(w.Layla, iep, looks, v => v["priority"] = 6));
 
         // Only a Supervisor does the rest, also for who is responsible.
-        await SetStatusAsync(Id(iep), "Active");
+        iep = await ActivateAsync(w, iep);
         foreach (HttpClient reader in new[] { w.Mohamed, rami, sara, coordinator, w.Ahmed })
         {
             await AssertRefusedAsync(HttpStatusCode.Forbidden, IepSupervisorOnly, TryGiveToAsync(reader, iep, looks, ramiId));
@@ -255,8 +255,7 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
         (JsonElement iep, JsonElement looks) = await WithLooksAsync(w);
         Assert.True(IsNull(looks, "status"));
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.stop_active_only", TryStopAsync(w.Huda, iep, looks));
-        await SetStatusAsync(Id(iep), "Active");
-        iep = await OnlyIepAsync(w.Huda, w.Student);
+        iep = await ActivateAsync(w, iep);
         Assert.Equal(("NotStarted", true), (Text(ObjectiveNamed(iep, "LOOKS"), "status"), Is(ObjectiveNamed(iep, "LOOKS"), "canStop")));
         await AssertInvalidAsync(TryStopAsync(w.Huda, iep, looks, " "), "reason");
 
@@ -310,7 +309,7 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
 
         // The same one can be added again. On an Active IEP it is stopped instead.
         iep = await ReadAsync(TryAddObjectiveAsync(w.Mohamed, iep, looks.GetProperty("catalogObjectiveId").GetGuid(), ["Entry EYE"]));
-        await SetStatusAsync(Id(iep), "Active");
+        await ActivateAsync(w, iep);
         Assert.Empty(await WhoMayRemoveAsync());
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.remove_draft_only", TryRemoveAsync(w.Huda, iep, ObjectiveNamed(iep, "LOOKS")));
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.remove_draft_only", TryRemoveAsync(w.Mohamed, iep, ObjectiveNamed(iep, "LOOKS")));
@@ -335,7 +334,7 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
     {
         using SectionWorld w = await SectionWorldAsync();
         (JsonElement iep, JsonElement looks) = await WithLooksAsync(w);
-        await SetStatusAsync(Id(iep), "Active");
+        await ActivateAsync(w, iep);
 
         // No route masters one yet.
         await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(looks)));

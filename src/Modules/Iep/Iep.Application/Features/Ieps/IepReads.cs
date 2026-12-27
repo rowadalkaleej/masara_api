@@ -16,7 +16,7 @@ namespace Iep.Application.Features.Ieps;
 
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
-    IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
+    IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, CareTeamReads careTeamReads, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
     IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support, IepSectionReads sections)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
@@ -30,7 +30,10 @@ internal sealed class IepReads(
         StudentSummary student = access.Student!;
         Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
         IReadOnlyDictionary<Guid, IepPerson> people = await PeopleAsync(
-            [.. members, .. iep.Points.Select(p => p.AuthorId), .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy, o.AuthorId, o.DecidedBy }).OfType<Guid>()], ct);
+            [
+                .. members, .. iep.Points.Select(p => p.AuthorId),
+                .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy, o.AuthorId, o.DecidedBy }).Append(iep.GuardianViewBy).OfType<Guid>(),
+            ], ct);
         Guid[] waiting = [.. iep.Points.Where(p => p.ObjectiveId is null).Select(p => p.SkillItemId)];
         Shown shown = new(
             iep, access, people, (await skillItems.GetObjectivesAsync(waiting, ct)).Where(i => i.Value.Count > 0).Select(i => i.Key).ToHashSet());
@@ -44,13 +47,17 @@ internal sealed class IepReads(
         IepSupportParts parts = await support.ItemAsync(iep, access, ct);
         return new IepItem(
             iep.Id, StudentOf(student), iep.Status.ToString(), iep.EducationalDiagnosisId,
-            iep.CreatedAt, iep.ActivateBy, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt, SettingsOf(iep), [.. goals[true]], [.. goals[false]],
+            iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt,
+            SettingsOf(iep), [.. goals[true]], [.. goals[false]],
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
             iep.FamilyPriorities, iep.StudentViews, careTeam, required, await services.ItemAsync(iep, access, ct),
             parts.Accommodations, IepSupportReads.PlacementOf(iep), parts.SessionForms, parts.Timetable, parts.EarlierTimetables,
-            await sections.ItemAsync(iep, access, ct), canEdit,
-            canEdit && iep.Status == IepStatus.Draft, access.MayAddObjective && iep.IsOpen, iep.Version);
+            await sections.ItemAsync(iep, access, ct), parts.TeamMeeting,
+            iep.GuardianView is { } view
+                ? new IepGuardianView(view, people[iep.GuardianViewBy!.Value], iep.GuardianViewAt!.Value, canEdit && iep.Status == IepStatus.Active) : null,
+            canEdit, CanSwitchTemplate: canEdit && iep.Status == IepStatus.Draft, CanActivate: canEdit && iep.Status == IepStatus.Draft,
+            access.MayAddObjective && iep.IsOpen, iep.Version);
     }
 
     /// <summary>It says nothing on a Draft, nor of a Pending objective.</summary>
@@ -59,7 +66,7 @@ internal sealed class IepReads(
     public static IepStudent StudentOf(StudentSummary student) => new(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn);
 
     public static IepSummary SummaryOf(IndividualPlan iep) =>
-        new(iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, AgeRangeOf(iep), Entry(iep.Template));
+        new(iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, AgeRangeOf(iep), Entry(iep.Template));
 
     public async Task<IReadOnlyDictionary<Guid, IepPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         (await users.GetManyAsync(ids.Distinct(), ct)).ToDictionary(u => u.Id, u => new IepPerson(u.Id, u.FullName, u.FullNameEn));
@@ -75,12 +82,7 @@ internal sealed class IepReads(
     private async Task<(IReadOnlyList<IepCareTeamMember> Members, IReadOnlyList<IepRequiredSpecialization> Required)> CareTeamAsync(
         IndividualPlan iep, StudentSummary student, IReadOnlyCollection<Guid> members, IReadOnlyDictionary<Guid, IepPerson> people, CancellationToken ct)
     {
-        CatalogBasis counting = (await basis.GetAsync([student.Id], ct))[student.Id];
-        Guid[] medicalIds = [.. counting.DiagnosisIds, .. new[] { counting.CategoryId }.OfType<Guid>()];
-        EntryName[] required = medicalIds.Length == 0 ? [] :
-        [
-            .. (await specializations.GetManyAsync(medicalIds, ct)).Values.SelectMany(s => s).DistinctBy(s => s.Id).OrderBy(s => s.Code, StringComparer.Ordinal),
-        ];
+        EntryName[] required = await RequiredAsync(student.Id, ct);
         var withAccess = (await users.GetTeachersAndSpecialistsAsync([student.BranchId], members, ct)).Select(w => w.UserId).ToHashSet();
         ILookup<Guid, Guid> held = (await teachers.GetSpecializationsAsync(members, ct))
             .SelectMany(t => t.SpecializationIds, (t, id) => (t.UserId, Id: id)).ToLookup(t => t.UserId, t => t.Id);
@@ -92,6 +94,30 @@ internal sealed class IepReads(
                     .OrderBy(m => m.User.FullName, StringComparer.Ordinal).ThenBy(m => m.User.Id),
             ],
             [.. required.Select(r => new IepRequiredSpecialization(new IepEntry(r.Id, r.Code, r.NameAr, r.NameEn), withAccess.Any(m => held[m].Contains(r.Id))))]);
+    }
+
+    /// <summary>The required specializations that no care team member with access holds.</summary>
+    public async Task<IReadOnlyList<EntryName>> UncoveredSpecializationsAsync(StudentSummary student, CancellationToken ct)
+    {
+        EntryName[] required = await RequiredAsync(student.Id, ct);
+        if (required.Length == 0)
+        {
+            return [];
+        }
+
+        var held = (await teachers.GetSpecializationsAsync([.. await careTeamReads.WithAccessAsync(student, ct)], ct)).SelectMany(t => t.SpecializationIds).ToHashSet();
+        return [.. required.Where(r => !held.Contains(r.Id))];
+    }
+
+    /// <summary>What the diagnoses and the category that count for the student require, by code.</summary>
+    private async Task<EntryName[]> RequiredAsync(Guid studentId, CancellationToken ct)
+    {
+        CatalogBasis counting = (await basis.GetAsync([studentId], ct))[studentId];
+        Guid[] medicalIds = [.. counting.DiagnosisIds, .. new[] { counting.CategoryId }.OfType<Guid>()];
+        return medicalIds.Length == 0 ? [] :
+        [
+            .. (await specializations.GetManyAsync(medicalIds, ct)).Values.SelectMany(s => s).DistinctBy(s => s.Id).OrderBy(s => s.Code, StringComparer.Ordinal),
+        ];
     }
 
     private static IepGoalItem GoalOf(Shown shown, IepGoal goal) => new(

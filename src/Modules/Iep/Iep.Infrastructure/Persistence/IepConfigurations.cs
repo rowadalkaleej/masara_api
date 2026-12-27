@@ -14,9 +14,17 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
 
     public void Configure(EntityTypeBuilder<IndividualPlan> b)
     {
-        b.ToTable("ieps", t => t.HasCheckConstraint(
-            "ck_ieps_partial_inclusion",
-            "\"PlacementKind\" IS NOT DISTINCT FROM 'PartialInclusion' OR (\"PlacementPeriodsPerWeek\" IS NULL AND \"PlacementSharedActivities\" IS NULL)"));
+        b.ToTable("ieps", t =>
+        {
+            t.HasCheckConstraint(
+                "ck_ieps_partial_inclusion",
+                "\"PlacementKind\" IS NOT DISTINCT FROM 'PartialInclusion' OR (\"PlacementPeriodsPerWeek\" IS NULL AND \"PlacementSharedActivities\" IS NULL)");
+            t.HasCheckConstraint("ck_ieps_dates", "(\"StartDate\" IS NULL) = (\"EndDate\" IS NULL) AND \"EndDate\" >= \"StartDate\"");
+
+            // The activation sets the dates, and what the guardians see.
+            t.HasCheckConstraint("ck_ieps_active_dates", "\"Status\" <> 'Active' OR \"StartDate\" IS NOT NULL");
+            t.HasCheckConstraint("ck_ieps_draft", "\"Status\" <> 'Draft' OR (\"StartDate\" IS NULL AND \"GuardianView\" IS NULL)");
+        });
         b.HasKey(i => i.Id);
         b.Property(i => i.Id).ValueGeneratedNever();
         b.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
@@ -24,6 +32,7 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.Ignore(i => i.Template);
         b.Ignore(i => i.Settings);
         b.Ignore(i => i.Placement);
+        b.Ignore(i => i.IsVisibleToGuardians);
         b.Property(i => i.PlacementKind).HasConversion<string>().HasMaxLength(20);
         b.Property(i => i.AgeRangeCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(i => i.AgeRangeNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);

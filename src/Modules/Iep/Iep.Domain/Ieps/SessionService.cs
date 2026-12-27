@@ -33,23 +33,27 @@ internal sealed class SessionService : IAuditable
     public DateOnly? StartDate { get; private set; }
     public DateOnly? EndDate { get; private set; }
 
-    /// <summary>The number of sessions that a Supervisor set; null while it is <see cref="CalculatedTotal"/>.</summary>
+    /// <summary>The number of sessions that a Supervisor set; null while it is calculated.</summary>
     public int? TotalByHand { get; private set; }
     public DateTimeOffset AddedAt { get; private set; }
     public Guid AddedBy { get; private set; }
 
     public PickedEntry Entry => new(ServiceId, ServiceCode, ServiceNameAr, ServiceNameEn);
 
-    /// <summary>Sessions per week times weeks, from the first day to the last. A part of a week counts as a whole one. Null until
-    /// both dates are known.</summary>
-    public int? CalculatedTotal =>
-        StartDate is { } start && EndDate is { } end ? SessionsPerWeek * ((end.DayNumber - start.DayNumber) / 7 + 1) : null;
-
     /// <summary>Its end date has come.</summary>
     /// <param name="today">In the branch of the student.</param>
     public bool HasEnded(DateOnly today) => EndDate <= today;
 
-    public int? Total => TotalByHand ?? CalculatedTotal;
+    /// <summary>What a Supervisor set, else sessions per week times weeks, from the first day to the last. A part of a week counts as a
+    /// whole one. An empty date is that of the IEP, and only the days within the IEP count. Null until both days are known.</summary>
+    /// <param name="iepStart">Null on a Draft, like <paramref name="iepEnd"/>.</param>
+    public int? TotalIn(DateOnly? iepStart, DateOnly? iepEnd)
+    {
+        DateOnly? first = StartDate is null || iepStart > StartDate ? iepStart : StartDate;
+        DateOnly? last = EndDate is null || iepEnd < EndDate ? iepEnd : EndDate;
+        return TotalByHand
+            ?? (first is not { } start || last is not { } end ? null : end < start ? 0 : SessionsPerWeek * ((end.DayNumber - start.DayNumber) / 7 + 1));
+    }
 
     private ServiceValue[] Values =>
     [

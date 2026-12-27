@@ -36,7 +36,8 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
             [
                 .. sessions.OrderBy(s => s.HasEnded(today)).ThenBy(s => s.AddedAt).ThenBy(s => s.Id).Select(s => new IepSessionServiceItem(
                     s.Id, IepReads.Entry(s.Entry), people[s.ProviderId], s.SessionsPerWeek, s.SessionMinutes,
-                    (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(), s.EntryMode.ToString(), s.StartDate, s.EndDate, s.Total,
+                    (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(), s.EntryMode.ToString(), s.StartDate, s.EndDate,
+                    s.TotalIn(iep.StartDate, iep.EndDate),
                     s.TotalByHand is not null, s.HasEnded(today))),
             ],
             [.. support.Where(s => s.AddedAt is not null).OrderBy(s => s.HasEnded(today)).ThenBy(s => s.AddedAt).ThenBy(s => s.Id).Select(SupportOf)],

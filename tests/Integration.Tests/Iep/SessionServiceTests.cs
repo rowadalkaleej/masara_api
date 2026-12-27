@@ -27,8 +27,9 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         Assert.Equal((2, 45), (Number(service, "sessionsPerWeek"), Number(service, "sessionMinutes")));
         Assert.Equal(("Individual", "Both"), (Text(service, "mode"), Text(service, "offeredMode")));
 
-        // Its dates are those of the IEP, which are not known yet, so there is no total.
-        Assert.All(["startDate", "endDate", "totalSessions"], property => Assert.True(IsNull(service, property)));
+        // Its dates are those of the IEP. A Draft has none, so there is no total. The Active one has 29 weeks, the last of them a part of one.
+        Assert.All(["startDate", "endDate"], property => Assert.True(IsNull(service, property)));
+        Assert.Equal(status == "Draft" ? null : 58, Number(service, "totalSessions"));
         Assert.Equal((false, false), (Is(service, "isTotalByHand"), Is(service, "hasEnded")));
         Assert.False(service.TryGetProperty("place", out _));
 
@@ -214,7 +215,7 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         JsonElement changed = await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service), Session(motor, null, "Group", 1, 20)));
         Assert.Equal((motor, "Group"), (Id(Assert.Single(SessionServices(changed)).GetProperty("service")), Text(SessionServices(changed)[0], "mode")));
 
-        await SetStatusAsync(Id(iep), "Active");
+        await ActivateAsync(w, iep);
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.services.entry_draft_only",
             TryPutAsync(w.Huda, iep, UrlOf(service), Session(speech, null, "Group", 1, 20)));
         await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service), Session(motor, null, "Group", 2, 20)));
@@ -362,7 +363,7 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
         iep = await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId));
         string provider = UrlOf(Assert.Single(SessionServices(iep)), "/provider");
-        await SetStatusAsync(Id(iep), "Active");
+        iep = await ActivateAsync(w, iep);
         (JsonElement looks, JsonElement says) = (ObjectiveNamed(iep, "LOOKS"), ObjectiveNamed(iep, "SAYS"));
         await ReadAsync(TryStopAsync(w.Huda, iep, looks));
         await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(says)));
