@@ -1,34 +1,21 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Messaging;
 using Integration.Tests.Acceptance;
 using Integration.Tests.Students;
-using Microsoft.Extensions.DependencyInjection;
 using SharedKernel;
 using Students.Contracts.Erasure;
 
 namespace Integration.Tests.Erasure;
 
-/// <summary>Erases a student as the guardian's request and the yearly run will: there is no endpoint yet.</summary>
+/// <summary>The students that the tests of an erasure share.</summary>
 public abstract class ErasureTestBase(ApiFactory factory) : AcceptanceBase(factory)
 {
     protected const string Students = "/api/v1/students";
 
-    protected static readonly Guid By = Guid.Parse("5b0f7a52-6e5f-4c0b-9d53-0d1f5cf5a001");
+    protected Task<Result<StudentErased>> TryEraseAsync(Guid student, ErasureParts parts, ErasureReason reason = ErasureReason.PeriodEnded) =>
+        Factory.Services.TryEraseAsync(student, parts, reason);
 
-    protected async Task<Result<StudentErased>> TryEraseAsync(Guid student, ErasureParts parts, ErasureReason reason = ErasureReason.PeriodEnded)
-    {
-        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<ICommandHandler<EraseStudentCommand, StudentErased>>()
-            .HandleAsync(new EraseStudentCommand(student, parts, reason, By));
-    }
-
-    protected async Task<StudentErased> EraseAsync(Guid student, ErasureParts parts)
-    {
-        Result<StudentErased> result = await TryEraseAsync(student, parts);
-        Assert.True(result.IsSuccess, result.IsSuccess ? null : result.Error.Code);
-        return result.Value!;
-    }
+    protected Task<StudentErased> EraseAsync(Guid student, ErasureParts parts) => Factory.Services.EraseAsync(student, parts);
 
     protected Task<long> CountAsync(string from, params (string Name, object Value)[] parameters) =>
         Factory.ScalarAsync<long>($"select count(*) from {from}", parameters);

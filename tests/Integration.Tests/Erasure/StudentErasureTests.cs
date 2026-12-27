@@ -47,7 +47,7 @@ public sealed class StudentErasureTests(ApiFactory factory) : ErasureTestBase(fa
 
         Assert.Equal(1, await CountAsync("""
             students.erasures where "Id" = @id and "StudentId" = @student and "Rest" and not "Medical" and "Reason" = 'PeriodEnded' and "ErasedBy" = @by
-            """, ("id", erased.Id), ("student", student), ("by", By)));
+            """, ("id", erased.Id), ("student", student), ("by", Erasing.By)));
     }
 
     [Fact]

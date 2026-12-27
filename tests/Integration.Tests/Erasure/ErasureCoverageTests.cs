@@ -127,12 +127,8 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         await EraseAsync(student, ErasureParts.All);
 
         string[] sql = [.. queries.Commands.Select(c => c.Replace("\"", "", StringComparison.Ordinal))];
-        HashSet<string> deleted = [.. sql.SelectMany(c => Regex.Matches(c, @"DELETE FROM (\w+\.\w+)", RegexOptions.IgnoreCase)).Select(m => m.Groups[1].Value)];
-        // The database takes these along.
-        IForeignKey[] keys = [.. Entities().SelectMany(e => e.GetForeignKeys()).Where(k => k.DeleteBehavior == DeleteBehavior.Cascade)];
-        while (keys.Any(k => deleted.Contains(TableOf(k.PrincipalEntityType)) && deleted.Add(TableOf(k.DeclaringEntityType))))
-        {
-        }
+        string[] deletes = [.. sql.SelectMany(c => Regex.Matches(c, @"DELETE FROM (\w+\.\w+)", RegexOptions.IgnoreCase)).Select(m => m.Groups[1].Value)];
+        (HashSet<string> deleted, string[] refused) = Work(deletes);
 
         if (deleted.Contains("identity.users"))
         {
@@ -141,7 +137,39 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
 
         Assert.Equal([], Erased.Except(deleted).Order());
         Assert.Equal([], deleted.Except(Erased).Except(["students.files_to_delete"]).Order());
+        // No student has a row in every table, so the order is worked out here: these fail as soon as one has.
+        Assert.True(refused.Length == 0, string.Join(Environment.NewLine, refused));
         Assert.Equal([], FileKeys.Where(k => !sql.Any(c => Regex.IsMatch(c, $@"SELECT\b.*\b{k[(k.LastIndexOf('.') + 1)..]}\b.*FROM {Regex.Escape(k[..k.LastIndexOf('.')])}\b", RegexOptions.Singleline))));
+    }
+
+    /// <summary>The tables that these statements empty, each with those the database takes along, and the keys that would refuse one of them because
+    /// the rows that name it are still there.</summary>
+    private (HashSet<string> Deleted, string[] Refused) Work(string[] deletes)
+    {
+        (string Child, string Parent, string Column, DeleteBehavior DeleteBehavior)[] keys = [.. Entities().SelectMany(e => e.GetForeignKeys()).Select(k => (TableOf(k.DeclaringEntityType), TableOf(k.PrincipalEntityType),
+            k.Properties[0].Name, k.DeleteBehavior)).Distinct()];
+        HashSet<string> deleted = [];
+        HashSet<string> refused = [];
+        foreach (string table in deletes)
+        {
+            // How many cascades away from the statement each table is.
+            Dictionary<string, int> now = new() { [table] = 0 };
+            string[] round = [table];
+            for (int step = 1; round.Length > 0; step++)
+            {
+                round = [.. keys.Where(k => k.DeleteBehavior == DeleteBehavior.Cascade && round.Contains(k.Parent) && now.TryAdd(k.Child, step)).Select(k => k.Child)];
+            }
+
+            // PostgreSQL checks a NO ACTION key in the round after the row was deleted, and not at the end of the statement: what goes one cascade later
+            // than the row it names can still be there.
+            refused.UnionWith(keys
+                .Where(k => k.DeleteBehavior is DeleteBehavior.Restrict or DeleteBehavior.NoAction && k.Child != k.Parent && now.ContainsKey(k.Parent) && !deleted.Contains(k.Child))
+                .Where(k => k.DeleteBehavior == DeleteBehavior.Restrict || !now.TryGetValue(k.Child, out int step) || step > now[k.Parent])
+                .Select(k => $"{k.Child}.{k.Column} before {k.Parent}, by {table}"));
+            deleted.UnionWith(now.Keys);
+        }
+
+        return (deleted, [.. refused.Order()]);
     }
 
     private static string TableOf(IReadOnlyEntityType entity) => $"{entity.GetSchema()}.{entity.GetTableName()}";

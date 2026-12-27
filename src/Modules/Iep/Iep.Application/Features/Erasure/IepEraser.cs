@@ -148,6 +148,8 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         await db.MeetingCopies.Where(f => ieps.Contains(f.IepId)).ExecuteDeleteAsync(ct);
         await db.Set<ReviewFileOpening>().Where(o => db.ReviewFiles.Any(f => f.Id == o.FileId && ieps.Contains(f.IepId))).ExecuteDeleteAsync(ct);
         await db.ReviewFiles.Where(f => ieps.Contains(f.IepId)).ExecuteDeleteAsync(ct);
+        // Its decisions name the goals of the IEP.
+        await db.Reviews.Where(r => ieps.Contains(r.IepId)).ExecuteDeleteAsync(ct);
         await db.Printings.Where(p => ieps.Contains(p.IepId)).ExecuteDeleteAsync(ct);
 
         // An IEP names the one it was prepared from, and its objectives those they go on with. So the last one goes first.

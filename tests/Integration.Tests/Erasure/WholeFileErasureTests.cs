@@ -1,0 +1,196 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BuildingBlocks.Erasure;
+using Integration.Tests.Conversations;
+using Integration.Tests.Diagnosis;
+using Integration.Tests.Iep;
+using Integration.Tests.Students;
+using Npgsql;
+using Students.Contracts.Erasure;
+
+namespace Integration.Tests.Erasure;
+
+/// <summary>A student with data in every module: after the erasure nothing in the database or among the files says who it was.</summary>
+public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTestBase(factory)
+{
+    private const string Centre = "مركز النطق التجريبي";
+    private const string OtherCentre = "مركز التأهيل التجريبي";
+    private const string Medication = "METHYL-TEST 5 mg";
+
+    /// <summary>What only the data of Salem and his father holds.</summary>
+    private static readonly string[] Traces =
+    [
+        "سالم خالد", "1800000001", "2800000001", "580000001", "g1800000001@parents.test", "Looks up", "يصرخ في الصف", "SECRET-", Centre, OtherCentre, Medication, "كيف نساعده",
+    ];
+
+    [Fact]
+    public async Task NothingSaysWhoItWas_AndNoFileIsLeft()
+    {
+        string[] filesBefore = Stored();
+        using Recording r = await RecordingAsync();
+        await FillAsync(r);
+        Guid[] ids = await IdsOfAsync(r.World.Student);
+        Guid father = await Factory.ScalarAsync<Guid>("select \"UserId\" from students.student_guardians where \"StudentId\" = @id", ("id", r.World.Student));
+        Assert.True(Stored().Except(filesBefore).Count() >= 8);
+        // The search finds what it looks for.
+        Assert.All(Traces, trace => Assert.NotEmpty(FindAsync(trace).GetAwaiter().GetResult()));
+
+        StudentErased erased = await Factory.Services.EraseAsync(r.World.Student, ErasureParts.All);
+
+        List<string> left = [];
+        foreach (string trace in Traces.Concat(ids.Select(i => i.ToString())))
+        {
+            left.AddRange((await FindAsync(trace)).Select(table => $"{trace} in {table}"));
+        }
+
+        // The log still says that somebody did something, by the id of an account that is gone.
+        Assert.Equal(
+            [.. new[] { $"{r.World.Student} in students.erasures", $"{father} in identity.security_events", $"{father} in shared.audit_logs" }.Order(StringComparer.Ordinal)],
+            left.Order(StringComparer.Ordinal));
+
+        Assert.Equal([], Stored().Except(filesBefore));
+        Assert.Equal(
+            ["Guardian", $"OutsideCentre {OtherCentre}", $"OutsideCentre {Centre}", "PrintedIep huda"],
+            erased.Recipients.Select(p => p.Kind == RecipientKind.Guardian ? "Guardian" : $"{p.Kind} {p.Name}"));
+    }
+
+    // ---- the file
+
+    private async Task FillAsync(Recording r)
+    {
+        SectionWorld w = r.World;
+        JsonElement iep = r.Iep;
+        await ProposeAsync(r, 0);
+        await ReadAsync(TryNotHeldAsync(r.Mohamed, r.Sessions[1]));
+
+        // The IEP.
+        await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/staff-note", new { text = "SECRET-NOTE" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/medications", new { text = Medication }));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "support-services", Support(await ServiceAsync(w, "SOCIAL"), w.MohamedId, outsideCentre: Centre)));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "accommodations", new { accommodationId = await AccommodationAsync(w, "TIME"), forAllSubjects = true }));
+        await ReadAsync(TryPostAsync(w.Mohamed, iep, "suggestions/support-services", Support(await ServiceAsync(w, "SWIM"), w.MohamedId)));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "behaviour-plan", new
+        {
+            behaviour = "يصرخ في الصف", likelyReason = "Attention", strategyIds = new[] { await EntryAsync(w, "teaching-strategies", "PRAISE") }, responsibleId = w.MohamedId,
+            replacementBehaviour = "يرفع يده", whatToDo = "نمدح",
+        }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "transition-plan", new { type = "NextStage", expectedDate = "2030-08-20" }));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "transition-plan/actions", new { description = "زيارة المدرسة", responsibleId = w.MohamedId, dueDate = "2030-03-01" }));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "family-role/practices", new { objectiveId = Id(Own(iep, Looks)), instruction = new { en = "Name things at dinner" } }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "team-meeting", new { heldOn = Today, attendees = "محمد" }));
+        iep = await UploadAsync(w.Huda, $"{IepUrl(Id(iep))}/team-meeting/signed-copy");
+        iep = await UploadAsync(w.Huda, $"{IepUrl(Id(iep))}/class-timetable");
+        iep = await ReadAsync(TryPostAsync(w.Huda, iep, "reviews", new
+        {
+            reviewedOn = Today, recommendations = "SECRET-REVIEW",
+            decisions = Services(iep, "academicServices").Concat(Services(iep)).Select(g => new { goalId = Id(g), decision = "Continue" }),
+        }));
+        await UploadAsync(w.Huda, $"{IepUrl(Id(iep))}/reviews/{Id(iep.GetProperty("reviews").GetProperty("items")[0])}/file");
+        await GetAsync(w.Huda, $"{IepUrl(Id(iep))}/print");
+        // Two after it: one that was deleted, and one that carries its objectives over.
+        Assert.True((await TryDeleteDraftAsync(w.Huda, await PrepareNextAsync(w.Huda, iep), "SECRET-REASON")).IsSuccessStatusCode);
+        await PrepareNextAsync(w.Huda, iep);
+        await DrainOutboxAsync();
+
+        // The diagnosis, begun again.
+        using HttpClient father = await GuardianAsync(SalemsPhone);
+        await UploadAsync(father, $"{Diagnosis}/my-children/{w.Student}/report-uploads", HttpStatusCode.Created);
+        Guid record = Id(Records(await PageAsync(w.Huda, w.Student))[0]);
+        using (MultipartFormDataContent form = new() { { new StringContent("Report"), "kind" }, { new ByteArrayContent(Pdf), "file", "سالم.pdf" } })
+        {
+            JsonElement attached = await ReadAsync(w.Huda.PostAsync(TestApi.Url($"{Diagnosis}/medical-diagnoses/{record}/files"), form), HttpStatusCode.Created);
+            (await OpenAsync(w.Huda, Id(Files(attached)[0]))).Dispose();
+        }
+
+        await SendVersionedAsync(w.Huda, HttpMethod.Put, $"{Diagnosis}/medical-diagnoses/{record}/guardian-visibility", new { isHidden = true }, null);
+        Guid again = Id(await SendAsync(w.Huda, HttpMethod.Post, $"{Diagnosis}/students/{w.Student}/re-diagnoses", new { useNewVersionOf = Array.Empty<Guid>() }, HttpStatusCode.Created));
+        await ReadAsync(TryConsentAsync(w.Huda, again, Today));
+        Guid consent = await Factory.ScalarAsync<Guid>("select \"Id\" from diagnosis.consents_on_file where \"EducationalDiagnosisId\" = @id", ("id", again));
+        Assert.Equal(HttpStatusCode.OK, (await w.Huda.GetAsync(TestApi.Url($"{DiagnosisUrl(again)}/consents/{consent}/file"))).StatusCode);
+        Guid section = Id(await PickAsync(w.Huda, again, w.Entries.Psychology));
+        await ReadAsync(TryOutsideReportAsync(w.Huda, section, OtherCentre, Pdf));
+        Assert.Equal(HttpStatusCode.OK, (await w.Huda.GetAsync(TestApi.Url($"{SectionUrl(section)}/outside-report/file"))).StatusCode);
+
+        // The conversations, with the father and moved here from another student.
+        const string conversations = "/api/v1/conversations";
+        Guid question = Id(await SendAsync(
+            father, HttpMethod.Post, $"{conversations}/questions", new { studentId = w.Student, title = "الواجبات", message = "كيف نساعده؟" }, HttpStatusCode.Created));
+        await ConversationTestBase.WriteWithFilesAsync(w.Huda, question, "SECRET-ANSWER", [TestFile.Image()]);
+        await GetAsync(father, $"{conversations}/{question}");
+        JsonElement offer = await GetAsync(w.Huda, $"{conversations}/activity-requests/offer?studentId={w.Student}");
+        JsonElement asked = await SendAsync(w.Huda, HttpMethod.Post, $"{conversations}/activity-requests", new
+        {
+            studentId = w.Student, title = "أنشطة", activities = new[] { new { sourceId = offer.GetProperty("activities")[0].GetProperty("sourceId").GetGuid() } }, message = "SECRET-ASK",
+        }, HttpStatusCode.Created);
+        await ConversationTestBase.PostFormAsync(
+            father, $"{conversations}/{Id(asked)}/activities/{Id(asked.GetProperty("activityRequest").GetProperty("activities")[0])}/done", [("note", "SECRET-DONE")], [TestFile.Image()],
+            HttpStatusCode.Created);
+        await DrainOutboxAsync();
+        await WithdrawAsync(w.Ahmed, w.Student);
+        await DrainOutboxAsync();
+    }
+
+    private static async Task<JsonElement> UploadAsync(HttpClient client, string url, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        using MultipartFormDataContent form = new() { { new ByteArrayContent(Pdf), "file", "سالم.pdf" } };
+        return await ReadAsync(expected == HttpStatusCode.Created ? client.PostAsync(TestApi.Url(url), form) : client.PutAsync(TestApi.Url(url), form), expected);
+    }
+
+    // ---- the search
+
+    private string[] Stored() => Directory.Exists(Factory.FilesFolder) ? Directory.GetFiles(Factory.FilesFolder, "*", SearchOption.AllDirectories) : [];
+
+    /// <summary>The tables with a row that holds the text in any column, also as JSON escapes it.</summary>
+    private async Task<string[]> FindAsync(string text)
+    {
+        string escaped = JsonSerializer.Serialize(text)[1..^1];
+        List<string> found = [];
+        await using NpgsqlConnection connection = new(Factory.ConnectionString);
+        await connection.OpenAsync();
+        foreach (string table in await TablesAsync(connection))
+        {
+            await using NpgsqlCommand command = new($"select exists (select 1 from {table} t where position(@text in t::text) > 0 or position(@escaped in t::text) > 0)", connection);
+            command.Parameters.AddWithValue("text", text);
+            command.Parameters.AddWithValue("escaped", escaped);
+            if ((bool)(await command.ExecuteScalarAsync())!)
+            {
+                found.Add(table.Replace("\"", "", StringComparison.Ordinal));
+            }
+        }
+
+        return [.. found];
+    }
+
+    private static async Task<string[]> TablesAsync(NpgsqlConnection connection)
+    {
+        await using NpgsqlCommand command = new("""
+            select array_agg(format('%I.%I', table_schema, table_name) order by table_schema, table_name) from information_schema.tables
+            where table_type = 'BASE TABLE' and table_schema not in ('pg_catalog', 'information_schema')
+            """, connection);
+        return (string[])(await command.ExecuteScalarAsync())!;
+    }
+
+    /// <summary>The student, the father, and what the modules made for them.</summary>
+    private async Task<Guid[]> IdsOfAsync(Guid student)
+    {
+        await using NpgsqlConnection connection = new(Factory.ConnectionString);
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = new("""
+            with plans as (select "Id" from iep.ieps where "StudentId" = @id union select "IepId" from iep.iep_deletions where "StudentId" = @id),
+                talks as (select "Id" from conversations.conversations where "StudentId" = @id),
+                diagnoses as (select "Id" from diagnosis.educational_diagnoses where "StudentId" = @id)
+            select array(select @id
+                union select "UserId" from students.student_guardians where "StudentId" = @id
+                union select "Id" from plans union select "Id" from talks union select "Id" from diagnoses
+                union select "Id" from iep.iep_objectives where "IepId" in (select "Id" from plans)
+                union select s."Id" from iep.iep_sessions s join iep.iep_session_services x on x."Id" = s."SessionServiceId" where x."IepId" in (select "Id" from plans)
+                union select "Id" from conversations.messages where "ConversationId" in (select "Id" from talks)
+                union select "Id" from diagnosis.sections where "EducationalDiagnosisId" in (select "Id" from diagnoses)
+                union select "Id" from diagnosis.medical_diagnoses where "StudentId" = @id
+                union select "Id" from diagnosis.referrals where "StudentId" = @id)
+            """, connection);
+        command.Parameters.AddWithValue("id", student);
+        return (Guid[])(await command.ExecuteScalarAsync())!;
+    }
+}
