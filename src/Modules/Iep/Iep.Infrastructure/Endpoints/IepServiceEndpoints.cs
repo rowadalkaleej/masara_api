@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Routing;
 
 namespace Iep.Infrastructure.Endpoints;
 
-/// <summary>The services of an IEP, by the access rules of the other routes of the IEP. No route deletes a service: one that stops gets
-/// an end date.</summary>
+/// <summary>The services of an IEP, by the access rules of the other routes of the IEP. A service is deleted from a Draft
+/// only: on an Active IEP it gets an end date.</summary>
 internal sealed class IepServiceEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -61,6 +61,11 @@ internal sealed class IepServiceEndpoints : IEndpoint
                 ICommandHandler<EndSessionServiceCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new EndSessionServiceCommand(id, serviceId, b.EndDate, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.EndSessionService");
+
+        g.MapDelete("/{serviceId:guid}", async (Guid id, Guid serviceId, HttpContext http, ICommandHandler<RemoveSessionServiceCommand, IepItem> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new RemoveSessionServiceCommand(id, serviceId, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.RemoveSessionService");
     }
 
     private static void MapSupportServices(RouteGroupBuilder g)
@@ -82,6 +87,11 @@ internal sealed class IepServiceEndpoints : IEndpoint
                 ICommandHandler<EndSupportServiceCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new EndSupportServiceCommand(id, serviceId, b.EndDate, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.EndSupportService");
+
+        g.MapDelete("/{serviceId:guid}", async (Guid id, Guid serviceId, HttpContext http, ICommandHandler<RemoveSupportServiceCommand, IepItem> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new RemoveSupportServiceCommand(id, serviceId, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.RemoveSupportService");
     }
 
     /// <summary>Each kind has a route to suggest one. Deciding is the same for all of them.</summary>

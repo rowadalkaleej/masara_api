@@ -12,6 +12,7 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
 {
     private const string Incomplete = "iep.activation.incomplete";
     private const string DraftOnly = "iep.activation.draft_only";
+    private const string StudentLeft = "iep.activation.student_left";
 
     private static readonly string[] Everything = ["Placement", "ApprovedObjective", "SessionService", "BehaviourPlan", "FamilyRole"];
 
@@ -151,6 +152,96 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
         await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryActivateAsync(w.Layla, iep, InDays(100), version: Version(iep) + 1));
 
         Assert.Equal("Active", Text(await ReadAsync(TryActivateAsync(w.Layla, iep, InDays(100), version: Version(iep))), "status"));
+    }
+
+    [Fact]
+    public async Task ForAStudentWhoLeft_ItIsRefused_AndThePageBeforeSaysSo_UntilTheyAreBack()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await DraftAsync(w);
+        await WithdrawAsync(w.Ahmed, w.Student);
+
+        // It is named beside what else is missing, and has a refusal of its own.
+        Assert.Equal(["StudentLeft", "Placement", "ApprovedObjective", "SessionService"], await MissingAsync());
+        await AssertRefusedAsync(HttpStatusCode.Conflict, StudentLeft, TryActivateAsync(w.Huda, iep, InDays(100)));
+        iep = await ReadyAsync(w, iep);
+        Assert.Equal(["StudentLeft"], await MissingAsync());
+        foreach (HttpClient supervisor in new[] { w.Huda, w.Layla })
+        {
+            await AssertRefusedAsync(HttpStatusCode.Conflict, StudentLeft, TryActivateAsync(supervisor, iep, InDays(100)));
+        }
+
+        Assert.Equal(("Draft", Version(iep)), (Text(await OnlyIepAsync(w.Huda, w.Student), "status"), Version(await OnlyIepAsync(w.Huda, w.Student))));
+        Assert.Equal(0, await RaisedAsync("IepActivated"));
+
+        await SendAsync(w.Ahmed, HttpMethod.Put, $"{Students}/{w.Student}/status", new { status = "Active" }, HttpStatusCode.OK);
+        Assert.Empty(await MissingAsync());
+        await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100)));
+
+        async Task<string[]> MissingAsync() => Strings(await ActivationAsync(w.Huda, iep), "missing");
+    }
+
+    [Fact]
+    public async Task TheNextIep_IsNotActivatedForAStudentWhoLeft_AndTheCurrentOneStaysActive()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement current = await ActivateAsync(w, await DraftAsync(w));
+        JsonElement next = await ReadyAsync(w, await PrepareNextAsync(w.Huda, current));
+        await WithdrawAsync(w.Ahmed, w.Student);
+
+        Assert.Equal(["StudentLeft"], Strings(await ActivationAsync(w.Huda, next), "missing"));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, StudentLeft, TryActivateNextAsync(w.Huda, next, Id(current), InDays(300)));
+
+        Assert.Equal(["Draft", "Active"], (await ListIepsAsync(w.Huda, w.Student)).Select(i => Text(i, "status")));
+        Assert.Equal(0, await RaisedAsync("IepEnded"));
+    }
+
+    [Fact]
+    public async Task AStudentWhoLeaves_WhileTheActivationWaits_IsSeen()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+
+        // Another change has the IEPs of the student, who is Withdrawn by the time it is done.
+        HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
+            "select pg_advisory_xact_lock(@key); update students.students set \"Status\" = 3 where \"Id\" = @student",
+            [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student)), ("student", w.Student)], () => TryActivateAsync(w.Huda, iep, InDays(100)));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, StudentLeft, Task.FromResult(refused));
+    }
+
+    [Theory]
+    [InlineData("NotEligible")]
+    [InlineData("UnderObservation")]
+    public async Task WhenTheLastDiagnosisNoLongerSaysEligible_ADraftWarns_AndIsActivatedAllTheSame(string outcome)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+        Assert.Empty(await NoLongerEligibleAsync(iep));
+
+        Guid again = await StartAsync(w.Huda, w.Student);
+        await ApproveAgainAsync(w.Huda, again, w.World.Catalog.Developmental, outcome);
+        await DrainOutboxAsync();
+
+        JsonElement diagnosis = Assert.Single(await NoLongerEligibleAsync(iep)).GetProperty("diagnosis");
+        Assert.Equal((again, outcome), (Id(diagnosis), Text(diagnosis, "outcome")));
+        Assert.Empty(Strings(await ActivationAsync(w.Huda, iep), "missing"));
+        Assert.Empty(await ToldAsync(w.Huda, "iep.eligibility_changed"));
+
+        // So does the next IEP, which has the diagnosis of the current one.
+        iep = await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100)));
+        Assert.Equal("Active", Text(iep, "status"));
+        JsonElement next = await PrepareNextAsync(w.Huda, iep);
+        Assert.Equal(again, Id(Assert.Single(await NoLongerEligibleAsync(next)).GetProperty("diagnosis")));
+
+        // Only the last one counts.
+        await ApproveAgainAsync(w.Huda, await StartAsync(w.Huda, w.Student), w.World.Catalog.Developmental);
+        Assert.Empty(await NoLongerEligibleAsync(next));
+
+        async Task<JsonElement[]> NoLongerEligibleAsync(JsonElement draft) =>
+        [
+            .. (await ActivationAsync(w.Huda, draft)).GetProperty("warnings").EnumerateArray().Where(x => Text(x, "kind") == "NoLongerEligible"),
+        ];
     }
 
     [Theory]

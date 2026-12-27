@@ -48,9 +48,11 @@ public sealed record IepFamilyRole(
 
 /// <param name="Participants">Who took part, as somebody wrote it.</param>
 /// <param name="CorrectedBy">Null while nobody corrected it, like <paramref name="CorrectedAt"/>.</param>
+/// <param name="CanEdit">The caller corrects it: a Supervisor, or who added it while they are on the care team. Only a Supervisor removes
+/// it.</param>
 public sealed record IepConsultationItem(
     Guid Id, DateOnly HeldOn, string Participants, string Topic, string? Outcome, string? Notes, IepPerson AddedBy, DateTimeOffset AddedAt, IepPerson? CorrectedBy,
-    DateTimeOffset? CorrectedAt);
+    DateTimeOffset? CorrectedAt, bool CanEdit);
 
 /// <param name="Entries">The last held first.</param>
 /// <param name="CanAddEntry">The caller logs one on this IEP, in the status it has now.</param>
@@ -166,7 +168,7 @@ public interface IConsultationValues
 public sealed record AddConsultationCommand(
     Guid Id, DateOnly? HeldOn, string? Participants, string? Topic, string? Outcome, string? Notes, uint? ExpectedVersion) : ICommand<IepItem>, IConsultationValues;
 
-/// <summary>By a Supervisor. The entry keeps the name of who added it.</summary>
+/// <summary>By a Supervisor, or by who added it while they are on the care team. The entry keeps the name of who added it.</summary>
 public sealed record CorrectConsultationCommand(
     Guid Id, Guid ConsultationId, DateOnly? HeldOn, string? Participants, string? Topic, string? Outcome, string? Notes, uint? ExpectedVersion)
     : ICommand<IepItem>, IConsultationValues;

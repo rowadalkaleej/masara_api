@@ -48,7 +48,7 @@ public sealed class SupportServiceTests(ApiFactory factory) : IepServiceTestBase
     }
 
     [Fact]
-    public async Task ASupportService_IsChangedAndEnded_AndNeverDeleted()
+    public async Task ASupportService_IsChangedAndEnded()
     {
         using SectionWorld w = await SectionWorldAsync();
         Guid social = await ServiceAsync(w, "SOCIAL");
@@ -61,8 +61,6 @@ public sealed class SupportServiceTests(ApiFactory factory) : IepServiceTestBase
         Assert.Equal(("يلعب مع زملائه", "huda"), (Text(SupportServices(changed)[0], "goal"), NameOf(SupportServices(changed)[0].GetProperty("responsible"))));
         Assert.Equal(["goal", "responsible"], ChangesOf((await HistoryAsync(w.Huda, iep))[0]).Select(c => c.Field));
 
-        using HttpResponseMessage deleted = await w.Huda.DeleteAsync(TestApi.Url($"{IepUrl(Id(iep))}/{url}"));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, deleted.StatusCode);
         changed = await ReadAsync(TryPostAsync(w.Huda, iep, $"{url}/end", new { endDate = InDays(0) }));
         Assert.Equal((InDays(0), true), (Text(Assert.Single(SupportServices(changed)), "endDate"), Is(SupportServices(changed)[0], "hasEnded")));
         Assert.Equal((1L, 1L, 1L), (await RaisedAsync("IepServiceAdded"), await RaisedAsync("IepServiceChanged"), await RaisedAsync("IepServiceEnded")));

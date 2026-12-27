@@ -44,7 +44,7 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
             [.. support.Where(s => s.AddedAt is null).Select(SupportOf).OrderBy(s => s.Suggestion!.DecidedAt is not null).ThenByDescending(s => s.Suggestion!.SuggestedAt)],
             [.. without.Select(id => people[id]).OrderBy(p => p.FullName, StringComparer.Ordinal).ThenBy(p => p.Id)],
             new IepMedicalSupport(medical?.StaffNote, access.ReadsMedications ? new IepMedications(medical?.Medications) : null),
-            iep.IsOpen && access.MaySuggest);
+            iep.IsOpen && access.MaySuggest, CanRemove: iep.Status == IepStatus.Draft && access.Right == IepRight.Change);
 
         IepSupportServiceItem SupportOf(SupportService s) => new(
             s.Id, IepReads.Entry(s.Entry), s.Goal, s.Activities, s.StartDate, s.EndDate, people[s.ResponsibleId], s.OutsideCentre, s.HasEnded(today),

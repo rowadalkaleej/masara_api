@@ -168,15 +168,13 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
     }
 
     [Fact]
-    public async Task AServiceThatStops_GetsAnEndDate_AndIsNeverDeleted()
+    public async Task AServiceThatStops_GetsAnEndDate_AndStaysOnTheIep()
     {
         using SectionWorld w = await SectionWorldAsync();
         Guid speech = await ServiceAsync(w, "SPEECH");
         JsonElement iep = await DraftAsync(w);
         JsonElement service = Assert.Single(SessionServices(await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, startDate: InDays(-20)))));
 
-        using HttpResponseMessage deleted = await w.Huda.DeleteAsync(TestApi.Url($"{IepUrl(Id(iep))}/{UrlOf(service)}"));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, deleted.StatusCode);
         await AssertInvalidAsync(TryPostAsync(w.Huda, iep, UrlOf(service, "/end"), new { }), "endDate");
         await AssertInvalidAsync(TryPostAsync(w.Huda, iep, UrlOf(service, "/end"), new { endDate = InDays(-21) }), "endDate");
 

@@ -60,22 +60,18 @@ internal sealed class CorrectConsultationHandler(IepEditWrites edits, Consultati
 {
     public async Task<Result<IepItem>> HandleAsync(CorrectConsultationCommand command, CancellationToken ct = default)
     {
-        Result<IepToChange> found = await edits.FindAsync(command.Id, command.ExpectedVersion, ct);
+        Result<ConsultationToCorrect> found = await edits.FindConsultationAsync(command.Id, command.ConsultationId, command.ExpectedVersion, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        if (found.Value!.Iep.Consultations.SingleOrDefault(c => c.Id == command.ConsultationId) is not { } entry)
-        {
-            return IepErrors.ConsultationNotFound;
-        }
-
-        Result<ConsultationTerms> terms = await consultations.TermsAsync(found.Value, command, ct);
+        (IepToChange edit, IepConsultation entry) = found.Value!;
+        Result<ConsultationTerms> terms = await consultations.TermsAsync(edit, command, ct);
         return terms.IsFailure
             ? terms.Error
             : await edits.SaveAsync(
-                found.Value, IepHistoryKind.ConsultationChanged, (i, now) => i.CorrectConsultation(entry, terms.Value!, edits.UserId, now), ct);
+                edit, IepHistoryKind.ConsultationChanged, (i, now) => i.CorrectConsultation(entry, terms.Value!, edits.UserId, now), ct);
     }
 }
 

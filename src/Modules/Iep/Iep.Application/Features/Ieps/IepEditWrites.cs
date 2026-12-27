@@ -22,6 +22,9 @@ internal sealed record ObjectiveToChange(IepToChange In, IepObjective Objective)
     public IndividualPlan Iep => In.Iep;
 }
 
+/// <summary>A consultation that the caller may correct, on an IEP that is open.</summary>
+internal sealed record ConsultationToCorrect(IepToChange In, IepConsultation Entry);
+
 internal static class IepParts
 {
     /// <summary>With everything that the IEP decides about itself, but for the objectives, which each caller includes as it needs
@@ -78,6 +81,30 @@ internal sealed class IepEditWrites(
     /// <summary>The same for who may log a consultation on it.</summary>
     public Task<Result<IepToChange>> FindToAddConsultationAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
         FindForAsync(id, expectedVersion, r => r.MayAddConsultation, IepErrors.ConsultationCareTeamOnly, ct);
+
+    /// <summary>A consultation of the IEP, for who may correct it: a Supervisor, or who added it.</summary>
+    public async Task<Result<ConsultationToCorrect>> FindConsultationAsync(Guid id, Guid consultationId, uint? expectedVersion, CancellationToken ct)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        if (RefusalOf(rights, rights.MayAddConsultation) is { } refusal)
+        {
+            return refusal;
+        }
+
+        if (await LoadAsync(id, rights, ct) is not { } found)
+        {
+            return IepErrors.IepNotFound;
+        }
+
+        IepConsultation? entry = found.Iep.Consultations.SingleOrDefault(c => c.Id == consultationId);
+        if (entry is not null && !rights.MayCorrect(entry))
+        {
+            return IepErrors.ConsultationNotYours;
+        }
+
+        Result<IepToChange> open = Open(found, expectedVersion, null);
+        return open.IsFailure ? open.Error : entry is null ? IepErrors.ConsultationNotFound : new ConsultationToCorrect(found, entry);
+    }
 
     /// <summary>The same for who may write a view of their own in a review.</summary>
     public Task<Result<IepToChange>> FindToWriteReviewViewAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
@@ -176,7 +203,9 @@ internal sealed class IepEditWrites(
     private async Task<IepToChange?> LoadAsync(Guid id, StudentIepRights rights, CancellationToken ct)
     {
         await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);
-        return await db.Ieps.Include(i => i.Objectives).WithParts().SingleOrDefaultAsync(i => i.Id == id, ct) is { } iep ? new IepToChange(iep, rights) : null;
+        return await db.Ieps.Include(i => i.Objectives).WithParts().SingleOrDefaultAsync(i => i.Id == id, ct) is { } iep
+            ? new IepToChange(iep, await access.AfterLockAsync(rights, ct))
+            : null;
     }
 
     /// <summary>An IEP that ended gives the same refusal to every change.</summary>

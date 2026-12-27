@@ -46,10 +46,12 @@ public sealed record IepMedicalSupport(
 /// <param name="ResponsibleWithoutService">Who is responsible for objectives and gives no session service that still runs. A warning:
 /// it blocks nothing. Empty on an IEP that is no longer open.</param>
 /// <param name="CanSuggest">The caller suggests something for this IEP, in the status it has now.</param>
+/// <param name="CanRemove">The caller takes a session service or a support service off that was added by mistake: only while the IEP is a
+/// Draft. A suggested one is rejected instead.</param>
 public sealed record IepServices(
     IReadOnlyList<IepSessionServiceItem> SessionServices, IReadOnlyList<IepSupportServiceItem> SupportServices,
     IReadOnlyList<IepSupportServiceItem> SuggestedSupportServices, IReadOnlyList<IepPerson> ResponsibleWithoutService, IepMedicalSupport MedicalSupport,
-    bool CanSuggest);
+    bool CanSuggest, bool CanRemove);
 
 // ---- what can be picked
 
@@ -112,6 +114,9 @@ public sealed record SetTotalSessionsCommand(Guid Id, Guid SessionServiceId, int
 /// <param name="EndDate">Its last day.</param>
 public sealed record EndSessionServiceCommand(Guid Id, Guid SessionServiceId, DateOnly? EndDate, uint? ExpectedVersion) : ICommand<IepItem>;
 
+/// <summary>Takes one off a Draft, also when it came from an earlier IEP. On an Active IEP it is ended instead.</summary>
+public sealed record RemoveSessionServiceCommand(Guid Id, Guid SessionServiceId, uint? ExpectedVersion) : ICommand<IepItem>;
+
 /// <summary>Somebody is responsible for this objective from now on.</summary>
 public sealed record ObjectiveTakenOver(Guid ObjectiveId, Guid ResponsibleId);
 
@@ -162,6 +167,9 @@ public sealed record ChangeSupportServiceCommand(
 
 /// <param name="EndDate">Its last day.</param>
 public sealed record EndSupportServiceCommand(Guid Id, Guid SupportServiceId, DateOnly? EndDate, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>As <see cref="RemoveSessionServiceCommand"/>. Not for one that is only suggested.</summary>
+public sealed record RemoveSupportServiceCommand(Guid Id, Guid SupportServiceId, uint? ExpectedVersion) : ICommand<IepItem>;
 
 /// <summary>By a care team member or a Supervisor. It is not part of the IEP until a Supervisor approves it.</summary>
 public sealed record SuggestSupportServiceCommand(

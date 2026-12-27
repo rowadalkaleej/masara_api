@@ -137,6 +137,26 @@ internal sealed class EndSupportServiceHandler(IepEditWrites edits, IepServiceWr
     }
 }
 
+/// <summary>Also one that came of a suggestion. The suggestion stays decided, as that of an accommodation that is removed.</summary>
+internal sealed class RemoveSupportServiceHandler(IepDbContext db, IepEditWrites edits, IepServiceWrites services, IepReads ieps)
+    : ICommandHandler<RemoveSupportServiceCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(RemoveSupportServiceCommand command, CancellationToken ct = default)
+    {
+        Result<PartToChange<SupportService>> found = await services.FindSupportServiceAsync(
+            command.Id, command.SupportServiceId, command.ExpectedVersion, ct, IepErrors.ServiceRemovedOnDraftOnly);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        (IepToChange edit, SupportService service) = found.Value!;
+        IReadOnlyList<IepChange> removal = service.Removal(await ieps.NameAsync(service.ResponsibleId, ct));
+        db.SupportServices.Remove(service);
+        return await edits.SaveAsync(edit, IepHistoryKind.SupportServiceRemoved, (i, now) => i.Changed(removal, now), ct);
+    }
+}
+
 internal sealed class SuggestSupportServiceValidator : SupportServiceValidator<SuggestSupportServiceCommand>;
 
 internal sealed class SuggestSupportServiceHandler(IepDbContext db, IepEditWrites edits, SuggestionWrites suggestions, SupportServiceWrites support)
