@@ -42,23 +42,4 @@ internal sealed class IepTeamMeeting : IAuditable
 /// <summary>The signed copy of the team meeting.</summary>
 internal sealed class MeetingCopy : IepFile;
 
-/// <summary>Somebody opened the file. A log.</summary>
-internal sealed class MeetingCopyOpening
-{
-    private MeetingCopyOpening()
-    {
-    }
-
-    public Guid Id { get; private set; }
-    public Guid MeetingCopyId { get; private set; }
-    public Guid OpenedBy { get; private set; }
-    public DateTimeOffset OpenedAt { get; private set; }
-
-    public static MeetingCopyOpening Of(Guid meetingCopyId, Guid by, DateTimeOffset now) => new()
-    {
-        Id = Guid.CreateVersion7(),
-        MeetingCopyId = meetingCopyId,
-        OpenedBy = by,
-        OpenedAt = now,
-    };
-}
+internal sealed class MeetingCopyOpening : IepFileOpening;

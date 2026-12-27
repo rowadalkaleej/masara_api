@@ -159,6 +159,7 @@ public sealed record IepSummary(
 /// <param name="EarlierClassTimetables">Those that were replaced, the newest first, for a Supervisor; null for anyone else, who may not
 /// open them.</param>
 /// <param name="TeamMeeting">Null while none was recorded.</param>
+/// <param name="Reviews">None is needed. That there is none is said nowhere else.</param>
 /// <param name="GuardianView">What the guardian sees; null until the IEP is activated, when they see nothing.</param>
 /// <param name="CanEdit">The caller changes this IEP, in the status it has now.</param>
 /// <param name="CanSwitchTemplate">The caller gives it another template: only while it is a Draft.</param>
@@ -170,6 +171,8 @@ public sealed record IepSummary(
 /// <param name="CanComplete">The caller completes it: while it is Active. Something can still be in the way.</param>
 /// <param name="CanCancel">The caller cancels it: while it is a Draft or Active.</param>
 /// <param name="CanPrint">The caller prints it, in any status.</param>
+/// <param name="CanStartReDiagnosis">The caller can start a re-diagnosis of the student now, whatever the status of the IEP, by the route of
+/// Diagnosis for it. Nothing starts by itself.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -195,10 +198,11 @@ public sealed record IepItem(
     IepAccommodations Accommodations,
     IepPlacementItem? Placement,
     IReadOnlyList<IepSessionFormItem> SessionForms,
-    IepClassTimetable? ClassTimetable,
-    IReadOnlyList<IepClassTimetable>? EarlierClassTimetables,
+    IepFileItem? ClassTimetable,
+    IReadOnlyList<IepFileItem>? EarlierClassTimetables,
     IepOptionalSections Sections,
     IepTeamMeetingItem? TeamMeeting,
+    IepReviews Reviews,
     IepGuardianView? GuardianView,
     bool CanEdit,
     bool CanSwitchTemplate,
@@ -210,6 +214,7 @@ public sealed record IepItem(
     bool CanComplete,
     bool CanCancel,
     bool CanPrint,
+    bool CanStartReDiagnosis,
     uint Version);
 
 /// <summary>A name in both languages, or a <paramref name="Value"/> that is the same in both.</summary>
@@ -217,7 +222,8 @@ public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
 /// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the performance of an
-/// objective, the service, the accommodation, or the entry of an optional section. Null for the other fields.</param>
+/// objective, the service, the accommodation, the entry of an optional section, or the date of a review. A goal or a person within a review has
+/// the date after the name, in brackets. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
@@ -233,6 +239,7 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>TransitionActionChanged</c>, <c>TransitionActionRemoved</c>, <c>FamilyRoleChanged</c>, <c>FamilyPracticeAdded</c>,
 /// <c>FamilyPracticeChanged</c>, <c>FamilyPracticeRemoved</c>, <c>ConsultationAdded</c>, <c>ConsultationChanged</c>,
 /// <c>ConsultationRemoved</c>, <c>Activated</c>, <c>GuardianViewChanged</c>, <c>TeamMeetingRecorded</c>, <c>MeetingCopyAttached</c>,
+/// <c>ReviewRecorded</c>, <c>ReviewCorrected</c>, <c>ReviewRemoved</c>, <c>ReviewViewWritten</c>, <c>ReviewFileAttached</c>,
 /// <c>EndDateChanged</c>, <c>Completed</c> and <c>Cancelled</c>. A corrected baseline, a stop, a rejection and a cancel have their
 /// <c>reason</c>, and a rejection by the system has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted; null when the system did.</param>

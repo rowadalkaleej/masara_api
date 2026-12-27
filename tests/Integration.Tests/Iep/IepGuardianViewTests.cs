@@ -69,6 +69,7 @@ public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBas
 
     [Theory]
     [InlineData("Consultation")]
+    [InlineData("Reviews")]
     [InlineData("InternalNotes")]
     [InlineData("GroupSessionMedia")]
     public async Task WhatIsNeverShown_IsRefusedByName(string part)

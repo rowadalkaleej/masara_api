@@ -121,13 +121,13 @@ internal sealed class PrintIepHandler(
         IepItem iep = await ieps.ItemAsync(command.Id, new StudentIepRights(IepRight.Read, student), ct);
         TimeZoneInfo zone = await dates.ZoneAsync(student.BranchId, ct);
         return new IepPrint(
-            BranchDateReads.DateIn(zone, now), (await ieps.PeopleAsync([me], ct))[me], WithoutWhatIsUndecided(iep),
+            BranchDateReads.DateIn(zone, now), (await ieps.PeopleAsync([me], ct))[me], OnPaper(iep),
             await calendars.OfAsync(command.Id, student, zone, ct));
     }
 
     /// <summary>A suggestion and a Pending objective are no part of the IEP. The points of a Pending one are printed as those without an
-    /// objective.</summary>
-    private static IepItem WithoutWhatIsUndecided(IepItem iep)
+    /// objective. The reviews are not for the guardians, and a printed copy can reach them.</summary>
+    private static IepItem OnPaper(IepItem iep)
     {
         return iep with
         {
@@ -135,6 +135,7 @@ internal sealed class PrintIepHandler(
             SkillServices = [.. iep.SkillServices.Select(GoalOf)],
             Services = iep.Services with { SuggestedSupportServices = [], ResponsibleWithoutService = [] },
             Accommodations = iep.Accommodations with { Suggested = [] },
+            Reviews = new IepReviews([], CanRecord: false),
         };
 
         static IepGoalItem GoalOf(IepGoalItem goal) => goal with

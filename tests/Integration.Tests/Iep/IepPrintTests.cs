@@ -49,10 +49,14 @@ public sealed class IepPrintTests(ApiFactory factory) : IepSectionTestBase(facto
         await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
         iep = await ActivateAsync(w, iep);
 
+        // The guardian never sees a review, and a printed copy can reach the family.
+        var decisions = Services(iep, "academicServices").Concat(Services(iep)).Select(g => new { goalId = Id(g), decision = "Continue" });
+        await ReadAsync(TryPostAsync(w.Huda, iep, "reviews", new { reviewedOn = InDays(0), recommendations = "REVIEW-TEXT", decisions }));
+
         JsonElement print = await PrintAsync(w.Huda, iep);
 
         string text = print.GetRawText();
-        Assert.All(["METHYL", "medications", "Tells a story", "SOCIAL", "Entry TIME"], hidden => Assert.DoesNotContain(hidden, text, StringComparison.Ordinal));
+        Assert.All(["METHYL", "REVIEW-TEXT", "medications", "Tells a story", "SOCIAL", "Entry TIME"], hidden => Assert.DoesNotContain(hidden, text, StringComparison.Ordinal));
         JsonElement printed = print.GetProperty("iep");
         Assert.Equal("حساسية", Text(Medical(printed), "staffNote"));
         Assert.Equal(["Entry LOOKS", "Entry SAYS"], ObjectivesOf(printed).Select(o => Text(o.GetProperty("performance"), "en")).Order(StringComparer.Ordinal));

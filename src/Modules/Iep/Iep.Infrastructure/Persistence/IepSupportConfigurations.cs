@@ -85,6 +85,16 @@ internal static class IepFileConfiguration
     public static void IsFileOfAnIep<TFile>(this EntityTypeBuilder<TFile> b, string table, string oneCurrent)
         where TFile : IepFile
     {
+        b.IsFileOfAPart(table);
+
+        // One at a time, beside those that were replaced.
+        b.HasIndex(t => t.IepId, oneCurrent).IsUnique().HasFilter("\"ReplacedAt\" IS NULL");
+    }
+
+    /// <summary>The same for a part of which an IEP can have several. The part says how it keeps to one current file.</summary>
+    public static void IsFileOfAPart<TFile>(this EntityTypeBuilder<TFile> b, string table)
+        where TFile : IepFile
+    {
         b.ToTable(table);
         b.HasKey(t => t.Id);
         b.Property(t => t.Id).ValueGeneratedNever();
@@ -92,10 +102,19 @@ internal static class IepFileConfiguration
         b.Property(t => t.ContentType).HasMaxLength(100);
         b.Property(t => t.StorageKey).HasMaxLength(300);
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(t => t.IepId).OnDelete(DeleteBehavior.Restrict);
-
-        // One at a time, beside those that were replaced.
-        b.HasIndex(t => t.IepId, oneCurrent).IsUnique().HasFilter("\"ReplacedAt\" IS NULL");
         b.HasIndex(t => t.IepId);
+    }
+
+    /// <param name="fileColumn">The name of the column with the file.</param>
+    public static void IsOpeningOf<TOpening, TFile>(this EntityTypeBuilder<TOpening> b, string table, string fileColumn)
+        where TOpening : IepFileOpening
+        where TFile : IepFile
+    {
+        b.ToTable(table);
+        b.HasKey(o => o.Id);
+        b.Property(o => o.Id).ValueGeneratedNever();
+        b.Property(o => o.FileId).HasColumnName(fileColumn);
+        b.HasOne<TFile>().WithMany().HasForeignKey(o => o.FileId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -106,13 +125,8 @@ internal sealed class ClassTimetableConfiguration : IEntityTypeConfiguration<Cla
 
 internal sealed class ClassTimetableOpeningConfiguration : IEntityTypeConfiguration<ClassTimetableOpening>
 {
-    public void Configure(EntityTypeBuilder<ClassTimetableOpening> b)
-    {
-        b.ToTable("iep_class_timetable_openings");
-        b.HasKey(o => o.Id);
-        b.Property(o => o.Id).ValueGeneratedNever();
-        b.HasOne<ClassTimetable>().WithMany().HasForeignKey(o => o.ClassTimetableId).OnDelete(DeleteBehavior.Restrict);
-    }
+    public void Configure(EntityTypeBuilder<ClassTimetableOpening> b) =>
+        b.IsOpeningOf<ClassTimetableOpening, ClassTimetable>("iep_class_timetable_openings", "ClassTimetableId");
 }
 
 internal sealed class IepTeamMeetingConfiguration : IEntityTypeConfiguration<IepTeamMeeting>
@@ -134,11 +148,6 @@ internal sealed class MeetingCopyConfiguration : IEntityTypeConfiguration<Meetin
 
 internal sealed class MeetingCopyOpeningConfiguration : IEntityTypeConfiguration<MeetingCopyOpening>
 {
-    public void Configure(EntityTypeBuilder<MeetingCopyOpening> b)
-    {
-        b.ToTable("iep_meeting_copy_openings");
-        b.HasKey(o => o.Id);
-        b.Property(o => o.Id).ValueGeneratedNever();
-        b.HasOne<MeetingCopy>().WithMany().HasForeignKey(o => o.MeetingCopyId).OnDelete(DeleteBehavior.Restrict);
-    }
+    public void Configure(EntityTypeBuilder<MeetingCopyOpening> b) =>
+        b.IsOpeningOf<MeetingCopyOpening, MeetingCopy>("iep_meeting_copy_openings", "MeetingCopyId");
 }

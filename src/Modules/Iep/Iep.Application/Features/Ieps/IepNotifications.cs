@@ -197,6 +197,23 @@ internal sealed class IepNoticeStartedNotification(IepDbContext db, IepWorkWrite
     }
 }
 
+/// <summary>Reminds the Supervisors that they can review the IEP. Not when it ended or somebody recorded a review by now. The reminder of the
+/// term before is handled.</summary>
+internal sealed class IepReviewReminderNotification(IStudentDirectory students, IepWorkWrites work, IepMessageWrites messages)
+    : IIntegrationEventHandler<IepTermEndNear>
+{
+    public async Task HandleAsync(IepTermEndNear e, CancellationToken ct)
+    {
+        await work.LockAsync(e.StudentId, ct);
+        StudentSummary student = (await students.GetAsync([e.StudentId], ct)).Single();
+        if (await work.WantsReviewAsync(student, e.IepId, ct))
+        {
+            await work.MarkAsync(NotificationTemplateKeys.IepReviewReminder, e.IepId, waits: false, ct);
+            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepReviewReminder, null, ct, e.TermEnd);
+        }
+    }
+}
+
 /// <summary>Tells the author, unless they rejected it themselves or no longer work on the IEP. Not when it was sent again or withdrawn by
 /// now, also when it was rejected once more since. Once the IEP ended it is only news: nobody can send the objective again.</summary>
 internal sealed class PendingObjectiveRejectedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages)

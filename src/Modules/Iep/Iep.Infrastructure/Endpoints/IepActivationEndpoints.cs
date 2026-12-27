@@ -1,13 +1,11 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
-using BuildingBlocks.Web.Results;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
-using SharedKernel;
 
 namespace Iep.Infrastructure.Endpoints;
 
@@ -48,38 +46,21 @@ internal sealed class IepActivationEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new RecordTeamMeetingCommand(id, b.HeldOn, b.Attendees, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.RecordTeamMeeting");
 
-        g.MapPut("/signed-copy", AttachMeetingCopyAsync)
-            .DisableAntiforgery()
-            .WithMetadata(new RequestSizeLimitAttribute(AttachMeetingCopyCommand.MaxBytes + 1024 * 1024))
-            .WithName("Iep.AttachMeetingCopy");
+        g.MapPut("/signed-copy", (Guid id, HttpContext http, IFormFile? file, [FromServices] ICommandHandler<AttachMeetingCopyCommand, IepItem> h,
+                CancellationToken ct) =>
+                IepFileHttp.AttachAsync(http, file, IepErrors.MeetingCopyTooLarge, (content, version) =>
+                    h.HandleAsync(new AttachMeetingCopyCommand(id, file?.FileName, content, version), ct), ct))
+            .TakesIepFile().WithName("Iep.AttachMeetingCopy");
 
         g.MapGet("/signed-copies/{copyId:guid}/file", async (Guid id, Guid copyId, HttpContext http,
-                ICommandHandler<OpenMeetingCopyCommand, MeetingCopyFile> h, CancellationToken ct) =>
-            {
-                Result<MeetingCopyFile> result = await h.HandleAsync(new OpenMeetingCopyCommand(id, copyId), ct);
-                return result.IsSuccess
-                    ? UploadHttp.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
-            })
+                ICommandHandler<OpenMeetingCopyCommand, IepFileContent> h, CancellationToken ct) =>
+                IepFileHttp.Serve(http, await h.HandleAsync(new OpenMeetingCopyCommand(id, copyId), ct)))
             .WithName("Iep.OpenMeetingCopy");
 
         g.MapGet("/signed-copies/{copyId:guid}/openings", async (Guid id, Guid copyId,
-                IQueryHandler<ListMeetingCopyOpeningsQuery, IReadOnlyList<MeetingCopyOpeningItem>> h, CancellationToken ct) =>
+                IQueryHandler<ListMeetingCopyOpeningsQuery, IReadOnlyList<IepFileOpeningItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListMeetingCopyOpeningsQuery(id, copyId), ct)))
             .WithName("Iep.ListMeetingCopyOpenings");
-    }
-
-    /// <summary>Multipart form: a file field <c>file</c>.</summary>
-    private static async Task<IResult> AttachMeetingCopyAsync(
-        Guid id, HttpContext http, IFormFile? file, [FromServices] ICommandHandler<AttachMeetingCopyCommand, IepItem> handler, CancellationToken ct)
-    {
-        if (file?.Length > AttachMeetingCopyCommand.MaxBytes)
-        {
-            return Result.Failure(IepErrors.MeetingCopyTooLarge).ToProblem();
-        }
-
-        byte[] content = await UploadHttp.ReadAsync(file, ct);
-        return R.OkWithETag(
-            http, await handler.HandleAsync(new AttachMeetingCopyCommand(id, file?.FileName, content, IfMatch.Read(http.Request)), ct), i => i.Version);
     }
 
     internal sealed record ActivateRequest(DateOnly? EndDate, IReadOnlyList<string>? GuardianSees);

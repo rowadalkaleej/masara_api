@@ -73,7 +73,7 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users)
     /// <summary>A goal without an objective that the guardians see is left out.</summary>
     private static IReadOnlyList<GuardianGoal> GoalsOf(IndividualPlan iep, IepObjective[] objectives) =>
     [
-        .. IepReads.InOrder(iep.Goals.Where(g => objectives.Any(o => o.GoalId == g.Id))).Select(g => new GuardianGoal(
+        .. IndividualPlan.InOrder(iep.Goals.Where(g => objectives.Any(o => o.GoalId == g.Id))).Select(g => new GuardianGoal(
             NameOf(g.Domain), g.Subject is { } subject ? NameOf(subject) : null, [.. objectives.Where(o => o.GoalId == g.Id).Select(ObjectiveOf)])),
     ];
 

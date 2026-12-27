@@ -61,8 +61,7 @@ internal sealed class AttachMeetingCopyValidator : AbstractValidator<AttachMeeti
 internal sealed class AttachMeetingCopyHandler(IepDbContext db, IepEditWrites edits, IepFileWrites files) : ICommandHandler<AttachMeetingCopyCommand, IepItem>
 {
     private static readonly IepFileKind Kind = new(
-        "meeting", "signedCopy", IepHistoryKind.MeetingCopyAttached, AttachMeetingCopyCommand.MaxBytes, IepErrors.MeetingCopyTooLarge,
-        IepErrors.MeetingCopyFileType);
+        "meeting", "signedCopy", IepHistoryKind.MeetingCopyAttached, IepErrors.MeetingCopyTooLarge, IepErrors.MeetingCopyFileType);
 
     public async Task<Result<IepItem>> HandleAsync(AttachMeetingCopyCommand command, CancellationToken ct = default)
     {
@@ -73,29 +72,14 @@ internal sealed class AttachMeetingCopyHandler(IepDbContext db, IepEditWrites ed
     }
 }
 
-internal sealed class OpenMeetingCopyHandler(IepFileReads files) : ICommandHandler<OpenMeetingCopyCommand, MeetingCopyFile>
+internal sealed class OpenMeetingCopyHandler(IepFileReads files) : ICommandHandler<OpenMeetingCopyCommand, IepFileContent>
 {
-    public async Task<Result<MeetingCopyFile>> HandleAsync(OpenMeetingCopyCommand command, CancellationToken ct = default)
-    {
-        Result<(Stream Content, MeetingCopy File)> opened = await files.OpenAsync<MeetingCopy>(
-            command.Id, command.MeetingCopyId, (by, now) => MeetingCopyOpening.Of(command.MeetingCopyId, by, now), IepErrors.MeetingCopyNotFound, ct);
-        return opened.IsFailure ? opened.Error : new MeetingCopyFile(opened.Value.Content, opened.Value.File.ContentType, opened.Value.File.FileName);
-    }
+    public Task<Result<IepFileContent>> HandleAsync(OpenMeetingCopyCommand command, CancellationToken ct = default) =>
+        files.OpenAsync<MeetingCopy, MeetingCopyOpening>(command.Id, command.MeetingCopyId, IepErrors.MeetingCopyNotFound, ct);
 }
 
-internal sealed class ListMeetingCopyOpeningsHandler(IepDbContext db, IepFileReads files, IepReads ieps)
-    : IQueryHandler<ListMeetingCopyOpeningsQuery, IReadOnlyList<MeetingCopyOpeningItem>>
+internal sealed class ListMeetingCopyOpeningsHandler(IepFileReads files) : IQueryHandler<ListMeetingCopyOpeningsQuery, IReadOnlyList<IepFileOpeningItem>>
 {
-    public async Task<Result<IReadOnlyList<MeetingCopyOpeningItem>>> HandleAsync(ListMeetingCopyOpeningsQuery query, CancellationToken ct = default)
-    {
-        if (await files.RefusalOfLogAsync<MeetingCopy>(query.Id, query.MeetingCopyId, IepErrors.MeetingCopyNotFound, ct) is { } refusal)
-        {
-            return refusal;
-        }
-
-        List<MeetingCopyOpening> openings = await db.MeetingCopyOpenings.AsNoTracking().Where(o => o.MeetingCopyId == query.MeetingCopyId)
-            .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id).ToListAsync(ct);
-        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(openings.Select(o => o.OpenedBy), ct);
-        return openings.ConvertAll(o => new MeetingCopyOpeningItem(people[o.OpenedBy], o.OpenedAt));
-    }
+    public Task<Result<IReadOnlyList<IepFileOpeningItem>>> HandleAsync(ListMeetingCopyOpeningsQuery query, CancellationToken ct = default) =>
+        files.OpeningsAsync<MeetingCopy, MeetingCopyOpening>(query.Id, query.MeetingCopyId, IepErrors.MeetingCopyNotFound, ct);
 }

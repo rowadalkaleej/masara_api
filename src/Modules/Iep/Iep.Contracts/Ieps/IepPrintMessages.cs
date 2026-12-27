@@ -23,7 +23,7 @@ public sealed record IepCalendar(
 
 /// <summary>Everything the printed page needs.</summary>
 /// <param name="PrintedOn">The day in the branch of the student.</param>
-/// <param name="Iep">What is part of the IEP: without medications, Pending objectives and suggestions. Nothing can be changed from it.</param>
+/// <param name="Iep">What is part of the IEP: without medications, Pending objectives, suggestions and reviews. Nothing can be changed from it.</param>
 /// <param name="Calendar">Null when the IEP was never activated, because then it has no dates.</param>
 public sealed record IepPrint(DateOnly PrintedOn, IepPerson PrintedBy, IepItem Iep, IepCalendar? Calendar);
 

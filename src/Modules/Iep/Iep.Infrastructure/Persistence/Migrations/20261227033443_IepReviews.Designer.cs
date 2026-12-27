@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261227035656_GuardianIepAndPrinting")]
-partial class _20261227035656_GuardianIepAndPrinting
+[Migration("20261227033443_IepReviews")]
+partial class _20261227033443_IepReviews
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -309,8 +309,9 @@ partial class _20261227035656_GuardianIepAndPrinting
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("ClassTimetableId")
-                    .HasColumnType("uuid");
+                b.Property<Guid>("FileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("ClassTimetableId");
 
                 b.Property<DateTimeOffset>("OpenedAt")
                     .HasColumnType("timestamp with time zone");
@@ -320,7 +321,7 @@ partial class _20261227035656_GuardianIepAndPrinting
 
                 b.HasKey("Id");
 
-                b.HasIndex("ClassTimetableId");
+                b.HasIndex("FileId");
 
                 b.ToTable("iep_class_timetable_openings", "iep");
             });
@@ -996,25 +997,96 @@ partial class _20261227035656_GuardianIepAndPrinting
                 b.ToTable("iep_points", "iep");
             });
 
-        modelBuilder.Entity("Iep.Domain.Ieps.IepPrinting", b =>
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReview", b =>
             {
                 b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("CorrectedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CorrectedBy")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
 
-                b.Property<DateTimeOffset>("PrintedAt")
+                b.Property<string>("Recommendations")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("RecordedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid>("PrintedBy")
+                b.Property<Guid>("RecordedBy")
                     .HasColumnType("uuid");
+
+                b.Property<DateOnly>("ReviewedOn")
+                    .HasColumnType("date");
 
                 b.HasKey("Id");
 
                 b.HasIndex("IepId");
 
-                b.ToTable("iep_printings", "iep");
+                b.ToTable("iep_reviews", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_reviews_corrected", "(\"CorrectedAt\" IS NULL) = (\"CorrectedBy\" IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReviewDecision", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Decision")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("GoalId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ReviewId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("GoalId");
+
+                b.HasIndex("ReviewId", "GoalId")
+                    .IsUnique();
+
+                b.ToTable("iep_review_decisions", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReviewView", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AuthorId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ReviewId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("WrittenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ReviewId", "AuthorId")
+                    .IsUnique();
+
+                b.ToTable("iep_review_views", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepSessionForm", b =>
@@ -1301,9 +1373,6 @@ partial class _20261227035656_GuardianIepAndPrinting
                 b.Property<bool>("IsAgeRangeChosen")
                     .HasColumnType("boolean");
 
-                b.Property<bool>("IsCancelledShown")
-                    .HasColumnType("boolean");
-
                 b.Property<string>("Length")
                     .IsRequired()
                     .HasMaxLength(30)
@@ -1416,8 +1485,6 @@ partial class _20261227035656_GuardianIepAndPrinting
                     {
                         t.HasCheckConstraint("ck_ieps_active_dates", "\"Status\" <> 'Active' OR \"StartDate\" IS NOT NULL");
 
-                        t.HasCheckConstraint("ck_ieps_cancelled_shown", "NOT \"IsCancelledShown\" OR (\"Status\" = 'Cancelled' AND \"GuardianView\" IS NOT NULL)");
-
                         t.HasCheckConstraint("ck_ieps_dates", "(\"StartDate\" IS NULL) = (\"EndDate\" IS NULL) AND \"EndDate\" >= \"StartDate\"");
 
                         t.HasCheckConstraint("ck_ieps_draft", "\"Status\" <> 'Draft' OR (\"StartDate\" IS NULL AND \"GuardianView\" IS NULL)");
@@ -1495,8 +1562,9 @@ partial class _20261227035656_GuardianIepAndPrinting
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("MeetingCopyId")
-                    .HasColumnType("uuid");
+                b.Property<Guid>("FileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("MeetingCopyId");
 
                 b.Property<DateTimeOffset>("OpenedAt")
                     .HasColumnType("timestamp with time zone");
@@ -1506,7 +1574,7 @@ partial class _20261227035656_GuardianIepAndPrinting
 
                 b.HasKey("Id");
 
-                b.HasIndex("MeetingCopyId");
+                b.HasIndex("FileId");
 
                 b.ToTable("iep_meeting_copy_openings", "iep");
             });
@@ -1557,6 +1625,101 @@ partial class _20261227035656_GuardianIepAndPrinting
                     .IsUnique();
 
                 b.ToTable("iep_present_levels", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewFile", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AttachedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AttachedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ReplacedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ReviewId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex("ReviewId");
+
+                b.HasIndex(new[] { "ReviewId" }, "ux_iep_review_files_one_current")
+                    .IsUnique()
+                    .HasFilter("\"ReplacedAt\" IS NULL");
+
+                b.ToTable("iep_review_files", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_review_files_current", "\"ReviewId\" IS NOT NULL OR \"ReplacedAt\" IS NOT NULL");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewFileOpening", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("ReviewFileId");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OpenedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FileId");
+
+                b.ToTable("iep_review_file_openings", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewReminder", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TermId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("RemindedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateOnly>("TermEnd")
+                    .HasColumnType("date");
+
+                b.HasKey("IepId", "TermId");
+
+                b.ToTable("review_reminders", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.SessionService", b =>
@@ -1771,7 +1934,7 @@ partial class _20261227035656_GuardianIepAndPrinting
             {
                 b.HasOne("Iep.Domain.Ieps.ClassTimetable", null)
                     .WithMany()
-                    .HasForeignKey("ClassTimetableId")
+                    .HasForeignKey("FileId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
@@ -1935,12 +2098,36 @@ partial class _20261227035656_GuardianIepAndPrinting
                     .OnDelete(DeleteBehavior.NoAction);
             });
 
-        modelBuilder.Entity("Iep.Domain.Ieps.IepPrinting", b =>
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReview", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
                     .WithMany()
                     .HasForeignKey("IepId")
-                    .OnDelete(DeleteBehavior.Restrict)
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReviewDecision", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepGoal", null)
+                    .WithMany()
+                    .HasForeignKey("GoalId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepReview", null)
+                    .WithMany("Decisions")
+                    .HasForeignKey("ReviewId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReviewView", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepReview", null)
+                    .WithMany("Views")
+                    .HasForeignKey("ReviewId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
@@ -2011,7 +2198,7 @@ partial class _20261227035656_GuardianIepAndPrinting
             {
                 b.HasOne("Iep.Domain.Ieps.MeetingCopy", null)
                     .WithMany()
-                    .HasForeignKey("MeetingCopyId")
+                    .HasForeignKey("FileId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });
@@ -2020,6 +2207,38 @@ partial class _20261227035656_GuardianIepAndPrinting
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
                     .WithMany("PresentLevels")
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewFile", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepReview", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewFileOpening", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.ReviewFile", null)
+                    .WithMany()
+                    .HasForeignKey("FileId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewReminder", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
                     .HasForeignKey("IepId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
@@ -2061,6 +2280,13 @@ partial class _20261227035656_GuardianIepAndPrinting
         modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
             {
                 b.Navigation("Sources");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepReview", b =>
+            {
+                b.Navigation("Decisions");
+
+                b.Navigation("Views");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepTransition", b =>
