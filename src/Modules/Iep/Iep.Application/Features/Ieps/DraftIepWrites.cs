@@ -1,11 +1,14 @@
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Outbox;
 using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.IepTemplates;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
 using Diagnosis.Contracts.EducationalDiagnoses;
+using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
+using Iep.Infrastructure.Persistence;
 using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
@@ -16,9 +19,12 @@ namespace Iep.Application.Features.Ieps;
 /// among several and never writes one.
 /// </summary>
 internal sealed class DraftIepWrites(
-    IStudentDirectory students, CareTeamReads careTeams, IIepTemplateDirectory templates, ISkillItemDirectory skillItems, ObjectiveOfferReads offers,
-    SessionFormOfferReads forms, IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
+    IepDbContext db, IApprovedDiagnosisDirectory diagnoses, IStudentDirectory students, CareTeamReads careTeams, IIepTemplateDirectory templates,
+    ISkillItemDirectory skillItems, ObjectiveOfferReads offers, SessionFormOfferReads forms, IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
 {
+    /// <summary>The outcome of a diagnosis that gives an IEP.</summary>
+    public const string Eligible = "Eligible";
+
     private const string AddToIep = "AddToIep";
 
     /// <summary>An item the diagnosis decided to add, with the section it is in.</summary>
@@ -41,7 +47,27 @@ internal sealed class DraftIepWrites(
         ];
     }
 
-    public async Task<IndividualPlan> WriteAsync(ApprovedDiagnosis diagnosis, Guid by, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Puts a Draft from this approved diagnosis on the context, with the first line of its history and its event. The caller took the
+    /// lock of the student's IEPs, found no Draft, and sees to it that it is saved.</summary>
+    /// <param name="by">Who approved the diagnosis, or asked for a new Draft.</param>
+    public async Task<Guid> AddAsync(Guid diagnosisId, Guid by, DateTimeOffset now, CancellationToken ct)
+    {
+        IndividualPlan iep = await WriteAsync((await diagnoses.GetAsync([diagnosisId], ct)).Single(), by, now, ct);
+        db.Ieps.Add(iep);
+        db.History.Add(IepHistoryEntry.Of(
+            iep.Id, IepHistoryKind.Created,
+            [
+                new IepChange("template", null, IepValue.Of(iep.Template)),
+                .. iep.AgeRange is { } range ? [new IepChange("ageRange", null, IepValue.Of(range.Entry))] : Array.Empty<IepChange>(),
+                .. iep.SessionForms.Count > 0
+                    ? [new IepChange("sessionForms", null, IepValue.NamesOf(iep.SessionForms.Select(f => f.Entry)))] : Array.Empty<IepChange>(),
+            ],
+            by, now));
+        db.Outbox().Enqueue(new IepDraftCreated(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, by));
+        return iep.Id;
+    }
+
+    private async Task<IndividualPlan> WriteAsync(ApprovedDiagnosis diagnosis, Guid by, DateTimeOffset now, CancellationToken ct)
     {
         StudentSummary student = (await students.GetAsync([diagnosis.StudentId], ct)).Single();
         TimeZoneInfo zone = await dates.ZoneAsync(student.BranchId, ct);

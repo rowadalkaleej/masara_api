@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227015513_ActivateIeps";
+    public override string LastMigrationId => "20261227025458_EndIeps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -309,6 +309,22 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ClassTimetableId");
 
                 b.ToTable("iep_class_timetable_openings", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.EndNotice", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("EndDate")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("ToldAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("IepId", "EndDate");
+
+                b.ToTable("end_notices", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepAccommodation", b =>
@@ -648,7 +664,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("DoneAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid>("DoneBy")
+                b.Property<Guid?>("DoneBy")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("IepId")
@@ -753,6 +769,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Priority")
                     .HasColumnType("integer");
 
+                b.Property<string>("RejectCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<string>("RejectReason")
                     .HasColumnType("text");
 
@@ -830,7 +850,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
 
-                        t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null) = (\"OwnText\" is not distinct from 'Rejected')");
+                        t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null or \"RejectCode\" is not null) = (\"OwnText\" is not distinct from 'Rejected') and (\"RejectReason\" is null or \"RejectCode\" is null)");
 
                         t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
                     });
@@ -1023,6 +1043,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Reason")
                     .HasColumnType("text");
 
+                b.Property<string>("RejectCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(20)
@@ -1040,7 +1064,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("iep_suggestions", "iep", t =>
                     {
-                        t.HasCheckConstraint("ck_iep_suggestions_decided", "(\"Status\" = 'Waiting') = (\"DecidedBy\" IS NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL)");
+                        t.HasCheckConstraint("ck_iep_suggestions_decided", "(\"Status\" = 'Waiting') = (\"DecidedAt\" IS NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL OR \"RejectCode\" IS NOT NULL) AND (\"RejectCode\" IS NULL OR \"Status\" = 'Rejected')");
                     });
             });
 
@@ -1162,6 +1186,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(30)
                     .HasColumnType("character varying(30)");
 
+                b.Property<string>("CancelReason")
+                    .HasColumnType("text");
+
                 b.Property<DateTimeOffset?>("ChangedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -1184,6 +1211,16 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateOnly?>("EndDate")
                     .HasColumnType("date");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("EndedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("EndedHow")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<string>("FamilyContactHow")
                     .HasMaxLength(200)
@@ -1319,6 +1356,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("EducationalDiagnosisId");
 
+                b.HasIndex("EndDate")
+                    .HasFilter("\"Status\" = 'Active'");
+
                 b.HasIndex("TemplateId");
 
                 b.HasIndex("StudentId", "CreatedAt");
@@ -1338,6 +1378,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_ieps_dates", "(\"StartDate\" IS NULL) = (\"EndDate\" IS NULL) AND \"EndDate\" >= \"StartDate\"");
 
                         t.HasCheckConstraint("ck_ieps_draft", "\"Status\" <> 'Draft' OR (\"StartDate\" IS NULL AND \"GuardianView\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_ieps_ended", "(\"Status\" IN ('Completed', 'Cancelled')) = (\"EndedAt\" IS NOT NULL) AND (\"EndedHow\" IS NULL) = (\"EndedAt\" IS NULL) AND (\"Status\" = 'Cancelled') = (\"EndedHow\" IS NOT DISTINCT FROM 'Cancelled') AND (\"Status\" = 'Cancelled') = (\"CancelReason\" IS NOT NULL) AND (\"EndedBy\" IS NULL) = (\"EndedHow\" IS NULL OR \"EndedHow\" = 'ByItself')");
 
                         t.HasCheckConstraint("ck_ieps_partial_inclusion", "\"PlacementKind\" IS NOT DISTINCT FROM 'PartialInclusion' OR (\"PlacementPeriodsPerWeek\" IS NULL AND \"PlacementSharedActivities\" IS NULL)");
                     });
@@ -1679,6 +1721,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ClassTimetableId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.EndNotice", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

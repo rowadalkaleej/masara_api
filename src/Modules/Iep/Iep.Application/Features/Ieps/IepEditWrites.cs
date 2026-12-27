@@ -31,9 +31,22 @@ internal static class IepParts
             .Include(i => i.Consultations).AsSplitQuery();
 }
 
+/// <summary>What every change of an IEP leaves behind, whoever makes it.</summary>
+internal sealed class IepHistoryWrites(IepDbContext db)
+{
+    /// <summary>The line in the history, and the event that tells the care team and handles what was asked for.</summary>
+    /// <param name="by">Null when the system did it.</param>
+    public void Record(IndividualPlan iep, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? by, DateTimeOffset now)
+    {
+        db.History.Add(IepHistoryEntry.Of(iep.Id, kind, changes, by, now));
+        db.Outbox().Enqueue(new IepEdited(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, by));
+    }
+}
+
 /// <summary>The way of every edit of an IEP: who may do it and in which status, its line in the history, and the event that tells
 /// the care team.</summary>
-internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads ieps, ICurrentUser user, TimeProvider clock)
+internal sealed class IepEditWrites(
+    IepDbContext db, IepAccess access, IepReads ieps, IepHistoryWrites history, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -123,8 +136,7 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
     /// <summary>Saves an edit, with its line in the history and its event, and one for each optional section that it changed.</summary>
     public async Task<IepItem> SaveAsync(IepToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, DateTimeOffset now, CancellationToken ct)
     {
-        db.History.Add(IepHistoryEntry.Of(found.Iep.Id, kind, changes, UserId, now));
-        db.Outbox().Enqueue(new IepEdited(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, UserId));
+        history.Record(found.Iep, kind, changes, UserId, now);
         foreach (IepSection section in found.Iep.TakeChangedSections())
         {
             Tell(new IepSectionChanged(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, section.ToString(), UserId));
@@ -148,9 +160,10 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
             await db.Ieps.Include(i => i.Objectives).WithParts().SingleAsync(i => i.Id == id, ct), rights);
     }
 
+    /// <summary>An IEP that ended gives the same refusal to every change.</summary>
     private static Result<IepToChange> Open(IepToChange found, uint? expectedVersion, Error? unlessDraft) =>
-        unlessDraft is not null && found.Iep.Status != IepStatus.Draft ? unlessDraft
-            : !found.Iep.IsOpen ? IepErrors.IepNotOpen
+        !found.Iep.IsOpen ? IepErrors.IepNotOpen
+            : unlessDraft is not null && found.Iep.Status != IepStatus.Draft ? unlessDraft
             : expectedVersion is { } expected && expected != found.Iep.Version ? ConcurrencyErrors.Conflict
             : found;
 }

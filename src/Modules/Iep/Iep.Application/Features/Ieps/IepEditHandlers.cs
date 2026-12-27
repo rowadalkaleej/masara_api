@@ -50,7 +50,7 @@ internal sealed class ChangeIepSettingsValidator : AbstractValidator<ChangeIepSe
     }
 }
 
-internal sealed class ChangeIepSettingsHandler(IepEditWrites edits) : ICommandHandler<ChangeIepSettingsCommand, IepItem>
+internal sealed class ChangeIepSettingsHandler(IepEditWrites edits, IepServiceReads dates) : ICommandHandler<ChangeIepSettingsCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepSettingsCommand command, CancellationToken ct = default)
     {
@@ -65,7 +65,13 @@ internal sealed class ChangeIepSettingsHandler(IepEditWrites edits) : ICommandHa
             s.Length!, s.LengthMonths, s.NoticeDays!.Value, s.GraceDays!.Value, s.BehaviourPlan!, s.TransitionPlan!, s.FamilyRole!, s.Consultation!,
             s.SessionsWithoutImprovement, s.DaysWithoutSession, s.FollowUpCheckDays, s.MasteryRule!.Sessions, s.MasteryRule.Consecutive,
             [.. CatalogDefinitions.GuardianParts.Where(p => s.GuardianSees!.Contains(p))]);
-        return await edits.SaveAsync(found.Value!, IepHistoryKind.SettingsChanged, (i, now) => i.ChangeSettings(next, now), ct);
+        IndividualPlan iep = found.Value!.Iep;
+        if (next.GraceDays < iep.GraceDays && iep.IsOverWith(next.GraceDays, await dates.TodayAsync(found.Value.Rights.Student!, ct)))
+        {
+            return IepErrors.GracePeriodOver;
+        }
+
+        return await edits.SaveAsync(found.Value, IepHistoryKind.SettingsChanged, (i, now) => i.ChangeSettings(next, now), ct);
     }
 }
 

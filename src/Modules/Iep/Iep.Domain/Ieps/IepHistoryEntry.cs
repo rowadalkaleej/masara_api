@@ -33,7 +33,7 @@ internal enum IepHistoryKind
     PendingObjectiveChanged,
     PendingObjectiveApproved,
 
-    /// <summary>With the reason.</summary>
+    /// <summary>With the reason, or with its code when the system did it.</summary>
     PendingObjectiveRejected,
 
     /// <summary>Taken off a Draft, or a Pending objective that was withdrawn.</summary>
@@ -105,6 +105,15 @@ internal enum IepHistoryKind
 
     /// <summary>Also when it takes the place of another file.</summary>
     MeetingCopyAttached,
+
+    /// <summary>A Supervisor moved the end date of an Active IEP to a later day.</summary>
+    EndDateChanged,
+
+    /// <summary>With how: by a Supervisor, or by itself.</summary>
+    Completed,
+
+    /// <summary>With the reason.</summary>
+    Cancelled,
 }
 
 /// <summary>One value that changed; null for none.</summary>
@@ -147,14 +156,14 @@ internal sealed class IepHistoryEntry
     public Guid IepId { get; private set; }
     public IepHistoryKind Kind { get; private set; }
 
-    /// <summary>The person who really acted.</summary>
-    public Guid DoneBy { get; private set; }
+    /// <summary>The person who really acted; null when the system did.</summary>
+    public Guid? DoneBy { get; private set; }
     public DateTimeOffset DoneAt { get; private set; }
 
     /// <summary>JSON array of <see cref="IepChange"/>.</summary>
     public string Changes { get; private set; } = "[]";
 
-    public static IepHistoryEntry Of(Guid iepId, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid by, DateTimeOffset now) => new()
+    public static IepHistoryEntry Of(Guid iepId, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? by, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         IepId = iepId,

@@ -28,10 +28,18 @@ public sealed record ApprovedDiagnosis(
     Guid Id, Guid StudentId, string Purpose, string Outcome, CatalogName Category, string? Degree, DateOnly? ReviewDate, DateTimeOffset ApprovedAt,
     IReadOnlyList<ApprovedSection> Sections);
 
+/// <summary>The approved diagnosis of a student that counts: the one approved last.</summary>
+/// <param name="Outcome">As on a <see cref="DiagnosisResult"/>.</param>
+/// <param name="IsAnotherOpen">Another diagnosis of the student is In progress or Submitted, while which no re-diagnosis is started.</param>
+public sealed record LatestDiagnosis(Guid StudentId, Guid Id, string Outcome, bool IsAnotherOpen);
+
 /// <summary>The approved diagnoses for the modules that build on them. An approved diagnosis never changes, so it is the same
 /// whenever it is asked. No note is in it, internal or not. It checks no access: that is for the one who asks.</summary>
 public interface IApprovedDiagnosisDirectory
 {
     /// <summary>Those of the educational diagnoses that are approved.</summary>
     Task<IReadOnlyList<ApprovedDiagnosis>> GetAsync(IReadOnlyCollection<Guid> educationalDiagnosisIds, CancellationToken ct = default);
+
+    /// <summary>One for each of the students who has an approved diagnosis.</summary>
+    Task<IReadOnlyList<LatestDiagnosis>> GetLatestAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct = default);
 }

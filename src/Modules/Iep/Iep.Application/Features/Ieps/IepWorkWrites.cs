@@ -26,6 +26,16 @@ internal sealed class IepWorkWrites(IepDbContext db, ICareTeamDirectory careTeam
         await MarkReassignedAsync(studentId, iepId, ct);
         await MarkSuggestionsAsync(iepId, ct);
         await MarkDraftAsync(iepId, ct);
+        await MarkNoticeAsync(iepId, toldAnew: false, ct);
+    }
+
+    /// <summary>That an IEP is near its end waits until it ended, or got another end date.</summary>
+    /// <param name="toldAnew">It is told of its end date now, so what was told before is handled.</param>
+    public async Task MarkNoticeAsync(Guid iepId, bool toldAnew, CancellationToken ct)
+    {
+        bool waits = !toldAnew && await db.Ieps.AnyAsync(
+            i => i.Id == iepId && i.Status == IepStatus.Active && db.EndNotices.Any(n => n.IepId == i.Id && n.EndDate == i.EndDate), ct);
+        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepNoticeStarted, IepMessageWrites.LinkTo(iepId), waits ? [iepId] : [], ct);
     }
 
     /// <summary>A Draft waits to be finished and activated.</summary>

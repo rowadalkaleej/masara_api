@@ -162,7 +162,7 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
         JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
         await SetStatusAsync(Id(iep), status);
 
-        await AssertRefusedAsync(HttpStatusCode.Conflict, DraftOnly, TryActivateAsync(w.Huda, iep, InDays(100)));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NotOpenIep, TryActivateAsync(w.Huda, iep, InDays(100)));
     }
 
     [Fact]

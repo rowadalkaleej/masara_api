@@ -9,18 +9,20 @@ using SharedKernel;
 
 namespace Iep.Application.Features.Ieps;
 
-internal sealed class ListStudentIepsHandler(IepDbContext db, IepAccess access) : IQueryHandler<ListStudentIepsQuery, IReadOnlyList<IepSummary>>
+internal sealed class ListStudentIepsHandler(IepDbContext db, IepAccess access, NextStepReads next) : IQueryHandler<ListStudentIepsQuery, IReadOnlyList<IepSummary>>
 {
     public async Task<Result<IReadOnlyList<IepSummary>>> HandleAsync(ListStudentIepsQuery query, CancellationToken ct = default)
     {
-        if ((await access.ToStudentAsync(query.StudentId, ct)).Right == IepRight.None)
+        StudentIepRights rights = await access.ToStudentAsync(query.StudentId, ct);
+        if (rights.Right == IepRight.None)
         {
             return IepErrors.StudentNotFound;
         }
 
         List<IndividualPlan> ieps = await db.Ieps.AsNoTracking().Where(i => i.StudentId == query.StudentId)
             .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).ToListAsync(ct);
-        return ieps.ConvertAll(IepReads.SummaryOf);
+        bool canMakeNewDraft = ieps.Count > 0 && rights.Right == IepRight.Change && (await next.DiagnosisForDraftAsync(rights.Student!, ieps, ct)).IsSuccess;
+        return ieps.ConvertAll(i => IepReads.SummaryOf(i, canMakeNewDraft && i == ieps[0]));
     }
 }
 
@@ -48,11 +50,11 @@ internal sealed class GetIepHistoryHandler(IepDbContext db, IepAccess access, Ie
         }
 
         List<IepHistoryEntry> entries = await history.OrderByDescending(h => h.DoneAt).ThenByDescending(h => h.Id).Skip(skip).Take(size).ToListAsync(ct);
-        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(entries.Select(h => h.DoneBy), ct);
+        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(entries.Select(h => h.DoneBy).OfType<Guid>(), ct);
         return new PageResponse<IepHistoryItem>(
         [
             .. entries.Select(h => new IepHistoryItem(
-                h.Id, h.Kind.ToString(), people[h.DoneBy], h.DoneAt,
+                h.Id, h.Kind.ToString(), h.DoneBy is { } by ? people[by] : null, h.DoneAt,
                 [.. h.ReadChanges().Select(c => new IepHistoryChange(c.Field, ValueOf(c.Before), ValueOf(c.After), ValueOf(c.Of)))])),
         ], page, size, total);
     }

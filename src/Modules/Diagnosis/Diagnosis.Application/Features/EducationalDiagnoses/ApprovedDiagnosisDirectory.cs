@@ -29,6 +29,14 @@ internal sealed class ApprovedDiagnosisDirectory(DiagnosisDbContext db) : IAppro
         ];
     }
 
+    public async Task<IReadOnlyList<LatestDiagnosis>> GetLatestAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. studentIds.Distinct()];
+        Guid[] open = await db.OpenEducationalDiagnoses.Where(d => ids.Contains(d.StudentId)).Select(d => d.StudentId).ToArrayAsync(ct);
+        var latest = await db.LatestApprovedDiagnoses.Where(d => ids.Contains(d.StudentId)).Select(d => new { d.StudentId, d.Id, d.Outcome }).ToListAsync(ct);
+        return latest.ConvertAll(d => new LatestDiagnosis(d.StudentId, d.Id, d.Outcome!, open.Contains(d.StudentId)));
+    }
+
     private static ApprovedSection ToSection(DiagnosisSection s, SectionResults results)
     {
         HashSet<Guid> weakPoints = [.. results.WeakPoints];

@@ -31,12 +31,17 @@ internal sealed class IepSuggestion : IAuditable
     public SuggestionStatus Status { get; private set; }
     public Guid SuggestedBy { get; private set; }
     public DateTimeOffset SuggestedAt { get; private set; }
+
+    /// <summary>Null while it waits, and when the system rejected it.</summary>
     public Guid? DecidedBy { get; private set; }
     public DateTimeOffset? DecidedAt { get; private set; }
 
     /// <summary>Why it was rejected; null when nobody wrote it.</summary>
     [AuditIgnore]
     public string? Reason { get; private set; }
+
+    /// <summary>In place of the reason, when the system rejected it.</summary>
+    public SystemRejection? RejectCode { get; private set; }
 
     public static IepSuggestion Of(Guid iepId, SuggestionKind kind, Guid by, DateTimeOffset now) => new()
     {
@@ -52,4 +57,8 @@ internal sealed class IepSuggestion : IAuditable
 
     public void Reject(string? reason, Guid by, DateTimeOffset now) =>
         (Status, Reason, DecidedBy, DecidedAt) = (SuggestionStatus.Rejected, reason, by, now);
+
+    /// <summary>By the system, because the IEP ended while it waited.</summary>
+    public void RejectAsEnded(DateTimeOffset now) =>
+        (Status, RejectCode, DecidedAt) = (SuggestionStatus.Rejected, SystemRejection.IepEnded, now);
 }

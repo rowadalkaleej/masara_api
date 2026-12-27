@@ -1,5 +1,6 @@
 using Configuration.Contracts;
 using Configuration.Contracts.Settings;
+using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
@@ -16,6 +17,25 @@ internal sealed class BranchDateReads(ISettingsReader settings)
             await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct), out TimeZoneInfo? known)
             ? known
             : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
+
+    /// <summary>By student, the date it is in their branch.</summary>
+    public async Task<IReadOnlyDictionary<Guid, DateOnly>> TodayOfAsync(IEnumerable<StudentSummary> students, DateTimeOffset now, CancellationToken ct)
+    {
+        Dictionary<Guid, DateOnly> today = [];
+        foreach (IGrouping<Guid, StudentSummary> inBranch in students.GroupBy(s => s.BranchId))
+        {
+            DateOnly there = DateIn(await ZoneAsync(inBranch.Key, ct), now);
+            foreach (StudentSummary student in inBranch)
+            {
+                today.Add(student.Id, there);
+            }
+        }
+
+        return today;
+    }
+
+    /// <summary>The last date that it can be anywhere: no clock is a whole day ahead of UTC.</summary>
+    public static DateOnly LatestDate(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime).AddDays(1);
 
     public static DateOnly DateIn(TimeZoneInfo zone, DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
 }

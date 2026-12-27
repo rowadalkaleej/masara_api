@@ -2,19 +2,22 @@ using BuildingBlocks.Events;
 
 namespace Iep.Contracts.Ieps;
 
-/// <summary>The system made a Draft IEP from an approved diagnosis. <see cref="ApprovedBy"/> approved the diagnosis.</summary>
+/// <summary>The system made a Draft IEP from an approved diagnosis. <see cref="ApprovedBy"/> approved the diagnosis, or had
+/// the Draft made anew after one was cancelled.</summary>
 public sealed record IepDraftCreated(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ApprovedBy) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> changed something on the IEP. Raised once for each line that an edit adds to its history, which says
-/// what changed.</summary>
-public sealed record IepEdited(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;
+/// what changed. When the IEP ends it is raised once, whatever was rejected with it.</summary>
+/// <param name="By">Null when it ended by itself.</param>
+public sealed record IepEdited(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid? By) : IIntegrationEvent;
 
 /// <summary>An objective in own words waits for a Supervisor's decision: <see cref="By"/> wrote it, or sent it again after a
 /// rejection.</summary>
 public sealed record PendingObjectiveSent(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, Guid By) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> rejected a Pending objective. The IEP has the reason.</summary>
-public sealed record PendingObjectiveRejected(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, Guid By) : IIntegrationEvent;
+/// <param name="By">Null when the system did, because the IEP ended.</param>
+public sealed record PendingObjectiveRejected(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, Guid? By) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> activated a Draft IEP. It is in force from <see cref="StartDate"/> to <see cref="EndDate"/>, both included.
 /// <see cref="SessionServiceIds"/> are its session services that run: the IEP has the provider, the numbers and the total of each.</summary>
@@ -28,3 +31,19 @@ public sealed record IepShownToGuardian(Guid EventId, DateTimeOffset OccurredAtU
 
 /// <summary>A Draft IEP should be active within a few days. Raised once for each IEP.</summary>
 public sealed record IepActivationNear(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId) : IIntegrationEvent;
+
+/// <summary>An Active IEP is near <see cref="EndDate"/>, its last day. Raised once for each end date.</summary>
+public sealed record IepNoticeStarted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly EndDate) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> moved the end date of an Active IEP to a later day. A service without an end date of its own goes along.</summary>
+public sealed record IepEndDateChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly PreviousEndDate, DateOnly EndDate, Guid By) : IIntegrationEvent;
+
+/// <summary>An IEP ended, and is read only from now on.</summary>
+/// <param name="How"><c>ByItself</c> or <c>ByHand</c>: it is Completed. <c>Cancelled</c>: it is Cancelled, and may have been a Draft.
+/// Another way of being completed is another value.</param>
+/// <param name="StartDate">Null for a Draft, which never was in force.</param>
+/// <param name="EndedOn">The day in the branch of the student, which can be before or after the end date of the IEP.</param>
+/// <param name="By">Null when it ended by itself.</param>
+public sealed record IepEnded(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, string How, DateOnly? StartDate, DateOnly EndedOn, Guid? By) : IIntegrationEvent;

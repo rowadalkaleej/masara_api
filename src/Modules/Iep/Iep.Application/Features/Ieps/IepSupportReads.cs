@@ -72,5 +72,6 @@ internal sealed class IepSupportReads(IepDbContext db, IUserDirectory users)
         iep.Placement is { } p ? new IepPlacementItem(p.Kind.ToString(), p.PeriodsPerWeek, p.SharedActivities) : null;
 
     public static IepSuggestionItem SuggestionOf(IepSuggestion s, IReadOnlyDictionary<Guid, IepPerson> people) => new(
-        s.Id, s.Status.ToString(), people[s.SuggestedBy], s.SuggestedAt, s.DecidedBy is { } by ? people[by] : null, s.DecidedAt, s.Reason);
+        s.Id, s.Status.ToString(), people[s.SuggestedBy], s.SuggestedAt, s.DecidedBy is { } by ? people[by] : null, s.DecidedAt, s.Reason,
+        s.RejectCode?.ToString());
 }

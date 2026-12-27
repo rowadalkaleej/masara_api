@@ -155,11 +155,16 @@ public sealed class IepSetUpTests(ApiFactory factory) : IepTestBase(factory)
         Guid template = await TemplateAsync(w, "TEENS", range);
         JsonElement iep = await DraftAsync(w);
 
-        foreach (string status in new[] { "Active", "Completed", "Cancelled" })
+        await SetStatusAsync(Id(iep), "Active");
+        await AssertRefusedAsync(HttpStatusCode.Conflict, TemplateDraftOnly, TryPutAsync(w.Huda, iep, "template", new { templateId = template }));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.ieps.not_draft", TryStartIepAsync(w.Huda, iep));
+
+        // One that ended gives every change the same refusal.
+        foreach (string status in new[] { "Completed", "Cancelled" })
         {
             await SetStatusAsync(Id(iep), status);
-            await AssertRefusedAsync(HttpStatusCode.Conflict, TemplateDraftOnly, TryPutAsync(w.Huda, iep, "template", new { templateId = template }));
-            await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.ieps.not_draft", TryStartIepAsync(w.Huda, iep));
+            await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.ieps.not_open", TryPutAsync(w.Huda, iep, "template", new { templateId = template }));
+            await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.ieps.not_open", TryStartIepAsync(w.Huda, iep));
         }
 
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.ieps.not_open", TryPutAsync(w.Huda, iep, "age-range", new { ageRangeId = range }));

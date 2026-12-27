@@ -54,9 +54,12 @@ public sealed record IepObjectiveStop(string Reason, IepPerson By, DateTimeOffse
 /// <summary>Where an objective in somebody's own words stands.</summary>
 /// <param name="State"><c>Waiting</c> for a Supervisor, <c>Rejected</c>, or <c>Approved</c> for this IEP.</param>
 /// <param name="SentAt">When it was last sent for a decision.</param>
-/// <param name="RejectReason">Only of a rejected one.</param>
-/// <param name="DecidedBy">Null while it waits, like <paramref name="DecidedAt"/>.</param>
-public sealed record IepOwnText(string State, IepPerson Author, DateTimeOffset SentAt, string? RejectReason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt);
+/// <param name="RejectReason">Only of one that a Supervisor rejected.</param>
+/// <param name="DecidedBy">Null while it waits, and when the system rejected it.</param>
+/// <param name="DecidedAt">Null while it waits.</param>
+/// <param name="RejectCode">In place of the reason when the system rejected it: <c>IepEnded</c>.</param>
+public sealed record IepOwnText(
+    string State, IepPerson Author, DateTimeOffset SentAt, string? RejectReason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt, string? RejectCode);
 
 /// <param name="CatalogObjectiveId">Null for one in own words.</param>
 /// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft, and of a Pending
@@ -135,8 +138,11 @@ public sealed record IepRequiredSpecialization(IepEntry Specialization, bool IsC
 /// <summary>An IEP in the list of its student.</summary>
 /// <param name="Status"><c>Draft</c>, <c>Active</c>, <c>Completed</c> or <c>Cancelled</c>.</param>
 /// <param name="StartDate">Null until it is activated, like <paramref name="EndDate"/>.</param>
+/// <param name="CanMakeNewDraft">Only on the newest one: the caller can have a new Draft made from the last approved diagnosis
+/// (<see cref="MakeDraftIepCommand"/>).</param>
 public sealed record IepSummary(
-    Guid Id, string Status, DateTimeOffset CreatedAt, DateOnly ActivateBy, DateOnly? StartDate, DateOnly? EndDate, IepAgeRange? AgeRange, IepEntry Template);
+    Guid Id, string Status, DateTimeOffset CreatedAt, DateOnly ActivateBy, DateOnly? StartDate, DateOnly? EndDate, IepAgeRange? AgeRange, IepEntry Template,
+    bool CanMakeNewDraft);
 
 /// <summary>The whole IEP, as its reader may see it.</summary>
 /// <param name="ActivateBy">A reminder: nothing is blocked before or after it.</param>
@@ -158,6 +164,11 @@ public sealed record IepSummary(
 /// <param name="CanSwitchTemplate">The caller gives it another template: only while it is a Draft.</param>
 /// <param name="CanActivate">The caller activates it while it is a Draft. What still stands in the way is in <see cref="IepActivation"/>.</param>
 /// <param name="CanAddObjective">The caller picks from the objectives that are offered, or writes one in own words.</param>
+/// <param name="Ending">Where an Active IEP stands around its end date; null before its notice period, and when it is not Active.</param>
+/// <param name="Ended">Null while it is open.</param>
+/// <param name="CanChangeEndDate">The caller moves the end date to a later day: while it is Active.</param>
+/// <param name="CanComplete">The caller completes it: while it is Active. Something can still be in the way.</param>
+/// <param name="CanCancel">The caller cancels it: while it is a Draft or Active.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -192,6 +203,11 @@ public sealed record IepItem(
     bool CanSwitchTemplate,
     bool CanActivate,
     bool CanAddObjective,
+    IepEnding? Ending,
+    IepEndItem? Ended,
+    bool CanChangeEndDate,
+    bool CanComplete,
+    bool CanCancel,
     uint Version);
 
 /// <summary>A name in both languages, or a <paramref name="Value"/> that is the same in both.</summary>
@@ -214,10 +230,11 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>BehaviourChanged</c>, <c>BehaviourRemoved</c>, <c>TransitionPlanChanged</c>, <c>TransitionPlanRemoved</c>, <c>TransitionActionAdded</c>,
 /// <c>TransitionActionChanged</c>, <c>TransitionActionRemoved</c>, <c>FamilyRoleChanged</c>, <c>FamilyPracticeAdded</c>,
 /// <c>FamilyPracticeChanged</c>, <c>FamilyPracticeRemoved</c>, <c>ConsultationAdded</c>, <c>ConsultationChanged</c>,
-/// <c>ConsultationRemoved</c>, <c>Activated</c>, <c>GuardianViewChanged</c>, <c>TeamMeetingRecorded</c> and <c>MeetingCopyAttached</c>. A corrected
-/// baseline, a stop and a rejection have their <c>reason</c>. <c>MedicationsChanged</c> has no changes in it.</param>
-/// <param name="By">The person who really acted.</param>
-public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
+/// <c>ConsultationRemoved</c>, <c>Activated</c>, <c>GuardianViewChanged</c>, <c>TeamMeetingRecorded</c>, <c>MeetingCopyAttached</c>,
+/// <c>EndDateChanged</c>, <c>Completed</c> and <c>Cancelled</c>. A corrected baseline, a stop, a rejection and a cancel have their
+/// <c>reason</c>, and a rejection by the system has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
+/// <param name="By">The person who really acted; null when the system did.</param>
+public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson? By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 
 /// <summary>Every IEP of the student, the newest first.</summary>
 public sealed record ListStudentIepsQuery(Guid StudentId) : IQuery<IReadOnlyList<IepSummary>>;

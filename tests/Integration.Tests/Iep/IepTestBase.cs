@@ -134,12 +134,17 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         return await OnlyIepAsync(w.Huda, w.Student);
     }
 
-    /// <summary>For a status that no route gives yet, and for a test in which the edits of an activation would be in the way
-    /// (<see cref="ActivateAsync"/>). An Active IEP gets dates: from today, for 200 days.</summary>
+    /// <summary>For a test in which what a route does besides would be in the way: the edits of an activation (<see cref="ActivateAsync"/>), or
+    /// the messages of an end. An Active IEP gets dates: from today, for 200 days. An ended one gets who, when and how, and an open one has
+    /// none of these.</summary>
     protected Task SetStatusAsync(Guid iep, string status) => Factory.ExecuteAsync("""
         update iep.ieps set "Status" = @status,
             "StartDate" = case when @status = 'Active' then coalesce("StartDate", @start) else "StartDate" end,
-            "EndDate" = case when @status = 'Active' then coalesce("EndDate", @end) else "EndDate" end
+            "EndDate" = case when @status = 'Active' then coalesce("EndDate", @end) else "EndDate" end,
+            "EndedAt" = case when @status in ('Completed', 'Cancelled') then now() end,
+            "EndedBy" = case when @status in ('Completed', 'Cancelled') then "CreatedBy" end,
+            "EndedHow" = case @status when 'Completed' then 'ByHand' when 'Cancelled' then 'Cancelled' end,
+            "CancelReason" = case @status when 'Cancelled' then 'By mistake' end
         where "Id" = @id
         """, ("status", status), ("id", iep), ("start", DateOnly.FromDateTime(InRiyadh.Date)), ("end", DateOnly.FromDateTime(InRiyadh.Date).AddDays(200)));
 
@@ -186,6 +191,23 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     /// <summary>The IEP once Huda activated it for 200 days, with what it needed for that (<see cref="ReadyAsync"/>).</summary>
     internal async Task<JsonElement> ActivateAsync(SectionWorld w, JsonElement iep) =>
         await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), InDays(200)));
+
+    // ---- ending it
+
+    protected static Task<HttpResponseMessage> TryCompleteAsync(HttpClient client, JsonElement iep, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/complete", null, version);
+
+    protected static Task<HttpResponseMessage> TryCancelIepAsync(HttpClient client, JsonElement iep, string? reason = "أُنشئت بالخطأ.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/cancel", new { reason }, version);
+
+    protected static Task<HttpResponseMessage> TryMoveEndAsync(HttpClient client, JsonElement iep, string? endDate, uint? version = null) =>
+        TryPutAsync(client, iep, "end-date", new { endDate }, version);
+
+    /// <summary>The job that completes the IEPs whose grace period ran out.</summary>
+    protected Task RunCompletionsAsync() => RunJobAsync("iep.completions");
+
+    /// <summary>Someone of the branch in Riyadh, after the clock moved on.</summary>
+    protected Task<HttpClient> LaterAsync(string name) => Factory.SignInAsync($"{name}@masara.test", NewPassword, Riyadh);
 
     // ---- editing it
 
