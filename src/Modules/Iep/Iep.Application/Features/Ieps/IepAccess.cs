@@ -129,10 +129,13 @@ internal sealed class IepAccess(
 
         Guid[] ids = [.. inReach.Select(s => s.Id)];
         IReadOnlyList<Guid> supervised = await supervision.WhereCanActAsSupervisorAsync(UserId, ids, ct);
-        var onTeam = (await careTeams.GetMembersAsync(ids, ct)).Where(m => m.UserId == UserId).Select(m => m.StudentId).ToHashSet();
-        var worksIn = (await users.GetTeachersAndSpecialistsAsync(inReach.Select(s => s.BranchId).Distinct(), [UserId], ct)).Select(w => w.BranchId).ToHashSet();
-        return inReach.FindAll(s => supervised.Contains(s.Id) || onTeam.Contains(s.Id) && worksIn.Contains(s.BranchId));
+        IReadOnlyList<StudentSummary> onTeam = await OnCareTeamAsync(inReach, ct);
+        return inReach.FindAll(s => supervised.Contains(s.Id) || onTeam.Contains(s));
     }
+
+    /// <summary>Those of the students on whose care team the caller is with access now, for a list. Being their Supervisor does not count.</summary>
+    public async Task<IReadOnlyList<StudentSummary>> WhereOnCareTeamAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct) =>
+        await InReachAsync(studentIds, ct) is { Count: > 0 } inReach ? await OnCareTeamAsync(inReach, ct) : [];
 
     /// <summary>Those of the students whose group the caller teaches now. It gives the accommodations of their Active IEPs and nothing else,
     /// whatever other access the caller has or has not.</summary>
@@ -164,6 +167,13 @@ internal sealed class IepAccess(
         }
 
         return inReach;
+    }
+
+    private async Task<IReadOnlyList<StudentSummary>> OnCareTeamAsync(List<StudentSummary> inReach, CancellationToken ct)
+    {
+        var onTeam = (await careTeams.GetMembersAsync([.. inReach.Select(s => s.Id)], ct)).Where(m => m.UserId == UserId).Select(m => m.StudentId).ToHashSet();
+        var worksIn = (await users.GetTeachersAndSpecialistsAsync(inReach.Select(s => s.BranchId).Distinct(), [UserId], ct)).Select(w => w.BranchId).ToHashSet();
+        return inReach.FindAll(s => onTeam.Contains(s.Id) && worksIn.Contains(s.BranchId));
     }
 
     /// <summary>As what the caller works in the branch while they are on the care team; null when they are not.</summary>

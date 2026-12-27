@@ -1,0 +1,65 @@
+using Iep.Domain.Ieps;
+
+namespace Iep.Domain.Sessions;
+
+/// <summary>What becomes of the sessions of one service when it is brought to its total. Nothing changes before <see cref="Apply"/>.</summary>
+internal sealed class SessionSet
+{
+    private readonly IReadOnlyCollection<Session> sessions;
+    private readonly int missing;
+    private readonly DateOnly today;
+
+    /// <param name="sessions">Every one that the service has.</param>
+    /// <param name="total">How many it should have.</param>
+    /// <param name="today">In the branch. A service that has ended by then gets no new ones.</param>
+    public SessionSet(SessionService service, IReadOnlyCollection<Session> sessions, int total, DateOnly today)
+    {
+        (Service, this.sessions, this.today) = (service, sessions, today);
+        missing = !service.HasEnded(today) ? Math.Max(total - sessions.Count, 0) : 0;
+        Removed =
+        [
+            .. sessions.Where(s => s.IsPlanned).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate).ThenByDescending(s => s.Number)
+                .Take(Math.Max(sessions.Count - total, 0)),
+        ];
+    }
+
+    public SessionService Service { get; }
+
+    /// <summary>Only Planned ones: first those without a day, from the last number down, then those with one, from the latest day down.</summary>
+    public IReadOnlyList<Session> Removed { get; }
+
+    public int CountBefore => sessions.Count;
+
+    public int CountAfter => sessions.Count - Removed.Count + missing;
+
+    /// <summary>Those that are no longer Planned. They are never removed or changed.</summary>
+    public int Recorded => sessions.Count(s => !s.IsPlanned);
+
+    /// <summary>The Planned ones that stay and go to another provider.</summary>
+    public int Moved => Staying.Count(s => s.GoesTo(Service, today));
+
+    private IEnumerable<Session> Staying => sessions.Except(Removed).Where(s => s.IsPlanned).OrderBy(s => s.Number);
+
+    /// <summary>The Planned ones that stay take what the service says now, and close the gaps in their order. The others keep their number, and a
+    /// Planned one passes over it.</summary>
+    /// <returns>The new ones.</returns>
+    public IReadOnlyList<Session> Apply()
+    {
+        var kept = sessions.Where(s => !s.IsPlanned).Select(s => s.Number).ToHashSet();
+        using IEnumerator<int> free = Enumerable.Range(1, int.MaxValue).Where(n => !kept.Contains(n)).GetEnumerator();
+        foreach (Session staying in Staying.ToArray())
+        {
+            free.MoveNext();
+            staying.Follow(Service, free.Current, today);
+        }
+
+        List<Session> added = [];
+        while (added.Count < missing)
+        {
+            free.MoveNext();
+            added.Add(Session.Of(Service, free.Current));
+        }
+
+        return added;
+    }
+}

@@ -73,7 +73,9 @@ public sealed record CarryObjectivesOverCommand(Guid Id, IReadOnlyList<Guid>? Ob
 
 /// <summary>Makes a Completed or a Cancelled IEP Active again, when it was Active before and no other one is.</summary>
 /// <param name="EndDate">Not before today.</param>
-public sealed record ReopenIepCommand(Guid Id, string? Reason, DateOnly? EndDate, uint? ExpectedVersion) : ICommand<IepItem>;
+/// <param name="ConfirmedDays">As in <see cref="ChangeSessionServiceCommand"/>: with an earlier end date there can be fewer sessions.</param>
+public sealed record ReopenIepCommand(Guid Id, string? Reason, DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays, uint? ExpectedVersion)
+    : ICommand<IepItem>;
 
 /// <summary>Deletes a Draft IEP that has no session, attachment or review. The audit log keeps who did it, when and why.</summary>
 public sealed record DeleteDraftIepCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand;

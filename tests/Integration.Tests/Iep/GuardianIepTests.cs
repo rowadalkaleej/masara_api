@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Catalog.Contracts;
 using Integration.Tests.Diagnosis;
+using Integration.Tests.Students;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -282,6 +283,33 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
         Assert.Equal(before, (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
+    }
+
+    [Fact]
+    public async Task NoAnswerForAGuardian_HasASession_WhateverIsOn()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await ReadAsync(TryShowAsync(w.Huda, iep, All));
+        string before = (await ReadMineAsync(guardian, w.Student)).GetRawText();
+        long news = await RaisedAsync("IepVisiblePartsChanged");
+        JsonElement service = Assert.Single(SessionServices(iep));
+        Guid session = Id((await ItemsAsync(w.Huda, $"{IepUrl(Id(iep))}/{UrlOf(service, "/sessions/undated")}"))[0]);
+
+        // Every day of a week is a school day here, so that tomorrow is one.
+        await SchoolWorld.SetSchoolDaysAsync(w.Huda, Riyadh, "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday");
+        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Put, $"/api/v1/iep/sessions/{session}/planned-date", new { plannedDate = InDays(1) }, null));
+        await ReadAsync(TryPostAsync(w.Huda, iep, UrlOf(service, "/sessions"), null));
+
+        // Neither the day nor the number of sessions is news to them, and the page is as it was.
+        string after = (await ReadMineAsync(guardian, w.Student)).GetRawText();
+        Assert.Equal(before, after);
+        Assert.All(["plannedDate", "totalSessions", "extraSessions", session.ToString()], hidden => Assert.DoesNotContain(hidden, after, StringComparison.Ordinal));
+        Assert.Equal(news, await RaisedAsync("IepVisiblePartsChanged"));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.sessions.not_found",
+            SendVersionedAsync(guardian, HttpMethod.Put, $"/api/v1/iep/sessions/{session}/planned-date", new { plannedDate = InDays(2) }, null));
+        Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine"));
     }
 
     // ---- terms

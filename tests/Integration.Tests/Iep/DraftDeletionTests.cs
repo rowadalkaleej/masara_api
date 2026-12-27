@@ -170,6 +170,21 @@ public sealed class DraftDeletionTests(ApiFactory factory) : IepSectionTestBase(
         await AssertKeptAsync(w, iep, "Review");
     }
 
+    /// <summary>A Draft never gets one, so it is put there.</summary>
+    [Fact]
+    public async Task ADraftWithASession_IsKept()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+        await Factory.ExecuteAsync(
+            """
+            insert into iep.iep_sessions ("Id", "SessionServiceId", "Number", "ProviderId", "Minutes", "Status", "Priority")
+            select @id, "Id", 1, "ProviderId", "SessionMinutes", 'Planned', 'Normal' from iep.iep_session_services where "IepId" = @iep
+            """, ("id", Guid.CreateVersion7()), ("iep", Id(iep)));
+
+        await AssertKeptAsync(w, iep, "Session");
+    }
+
     [Fact]
     public async Task WhatWasNotToldYet_IsNotToldOfADeletedDraft()
     {

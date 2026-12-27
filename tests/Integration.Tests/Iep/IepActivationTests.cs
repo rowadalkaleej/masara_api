@@ -121,7 +121,7 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
         Assert.Equal(
             [
                 ("status", "Draft", "Active"), ("startDate", null, InDays(0)), ("endDate", null, InDays(100)),
-                ("guardianView", null, "GoalsAndObjectives,Services"),
+                ("guardianView", null, "GoalsAndObjectives,Services"), ("sessions", "0", "30"),
             ],
             ChangesOf(line));
 

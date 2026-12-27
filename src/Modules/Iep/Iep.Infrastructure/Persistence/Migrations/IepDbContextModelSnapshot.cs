@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227043125_NextIep";
+    public override string LastMigrationId => "20261227084044_IepSessions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1815,6 +1815,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<int>("ExtraSessions")
+                    .HasColumnType("integer");
+
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
 
@@ -1863,6 +1866,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("iep_session_services", "iep", t =>
                     {
                         t.HasCheckConstraint("ck_iep_session_services_dates", "\"EndDate\" >= \"StartDate\"");
+
+                        t.HasCheckConstraint("ck_iep_session_services_extra", "\"ExtraSessions\" >= 0 AND (\"ExtraSessions\" = 0 OR \"TotalByHand\" IS NULL)");
 
                         t.HasCheckConstraint("ck_iep_session_services_numbers", "\"SessionsPerWeek\" > 0 AND \"SessionMinutes\" > 0 AND \"TotalByHand\" > 0");
                     });
@@ -1975,6 +1980,59 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("BranchId");
 
                 b.ToTable("rooms", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Minutes")
+                    .HasColumnType("integer");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly?>("PlannedDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("Priority")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("ProviderId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("RoomId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SessionServiceId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProviderId");
+
+                b.HasIndex("RoomId");
+
+                b.HasIndex("SessionServiceId", "PlannedDate");
+
+                b.ToTable("iep_sessions", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_sessions_numbers", "\"Number\" > 0 AND \"Minutes\" > 0");
+                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.AccommodationLook", b =>
@@ -2361,6 +2419,20 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .WithOne()
                     .HasForeignKey("Iep.Domain.Ieps.SupportService", "SuggestionId")
                     .OnDelete(DeleteBehavior.NoAction);
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
+            {
+                b.HasOne("Iep.Domain.Rooms.Room", null)
+                    .WithMany()
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Iep.Domain.Ieps.SessionService", null)
+                    .WithMany()
+                    .HasForeignKey("SessionServiceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepAccommodation", b =>

@@ -13,6 +13,10 @@ internal sealed record SessionServiceTerms(
 /// each with a provider of its own. One that stops gets an end date. It is removed from a Draft only.</summary>
 internal sealed class SessionService : IAuditable
 {
+    /// <summary>A sanity limit, for a total by hand and a calculated one: the most sessions per week for nearly four years. Nothing limits the end
+    /// date of an IEP.</summary>
+    public const int MaxTotal = 10_000;
+
     private SessionService()
     {
     }
@@ -35,6 +39,9 @@ internal sealed class SessionService : IAuditable
 
     /// <summary>The number of sessions that a Supervisor set; null while it is calculated.</summary>
     public int? TotalByHand { get; private set; }
+
+    /// <summary>The extra sessions beside a calculated total. None beside one by hand, which grows itself.</summary>
+    public int ExtraSessions { get; private set; }
     public DateTimeOffset AddedAt { get; private set; }
     public Guid AddedBy { get; private set; }
 
@@ -44,15 +51,16 @@ internal sealed class SessionService : IAuditable
     /// <param name="today">In the branch of the student.</param>
     public bool HasEnded(DateOnly today) => EndDate <= today;
 
-    /// <summary>What a Supervisor set, else sessions per week times weeks, from the first day to the last. A part of a week counts as a
-    /// whole one. An empty date is that of the IEP, and only the days within the IEP count. Null until both days are known.</summary>
+    /// <summary>What a Supervisor set, else sessions per week times weeks, from the first day to the last, and the extra ones. A part of a week
+    /// counts as a whole one. An empty date is that of the IEP, and only the days within the IEP count. Null until both days are known.</summary>
     /// <param name="iepStart">Null on a Draft, like <paramref name="iepEnd"/>.</param>
     public int? TotalIn(DateOnly? iepStart, DateOnly? iepEnd)
     {
         DateOnly? first = StartDate is null || iepStart > StartDate ? iepStart : StartDate;
         DateOnly? last = EndDate is null || iepEnd < EndDate ? iepEnd : EndDate;
         return TotalByHand
-            ?? (first is not { } start || last is not { } end ? null : end < start ? 0 : SessionsPerWeek * ((end.DayNumber - start.DayNumber) / 7 + 1));
+            ?? (first is not { } start || last is not { } end ? null
+                : Math.Min(MaxTotal, ExtraSessions + (end < start ? 0 : SessionsPerWeek * ((end.DayNumber - start.DayNumber) / 7 + 1))));
     }
 
     private ServiceValue[] Values =>
@@ -64,6 +72,7 @@ internal sealed class SessionService : IAuditable
         ServiceValue.Of("startDate", StartDate),
         ServiceValue.Of("endDate", EndDate),
         ServiceValue.Of("totalByHand", TotalByHand),
+        ServiceValue.Of("extraSessions", ExtraSessions == 0 ? null : ExtraSessions),
     ];
 
     /// <param name="provider">Who gives it, as the history shows them.</param>
@@ -78,7 +87,7 @@ internal sealed class SessionService : IAuditable
     /// <summary>What goes with it when it is taken off the IEP, a total by hand included.</summary>
     public IReadOnlyList<IepChange> Removal(IepValue provider) => ServiceValue.Removed(ValuesWith(provider), Named(provider));
 
-    /// <summary>The same service on the next IEP, with the dates and the total that somebody set.</summary>
+    /// <summary>The same service on the next IEP, with the dates and the total that somebody set. The extra sessions stay behind.</summary>
     public SessionService CarryTo(Guid iepId, Guid by, DateTimeOffset now)
     {
         SessionService next = new()
@@ -98,11 +107,28 @@ internal sealed class SessionService : IAuditable
         return ServiceValue.Changed(before, Values, of);
     }
 
+    /// <summary>The extra sessions are no longer counted apart.</summary>
     /// <param name="total">Null for the calculated one.</param>
     public IReadOnlyList<IepChange> SetTotal(int? total, IepValue provider)
     {
         ServiceValue[] before = Values;
-        TotalByHand = total;
+        (TotalByHand, ExtraSessions) = (total, 0);
+        return ServiceValue.Changed(before, Values, Named(provider));
+    }
+
+    /// <param name="more">1, or more when the recorded sessions are more than a calculated total: the total then catches up with them.</param>
+    public IReadOnlyList<IepChange> AddExtra(int more, IepValue provider)
+    {
+        ServiceValue[] before = Values;
+        if (TotalByHand is { } byHand)
+        {
+            TotalByHand = byHand + more;
+        }
+        else
+        {
+            ExtraSessions += more;
+        }
+
         return ServiceValue.Changed(before, Values, Named(provider));
     }
 
@@ -123,7 +149,7 @@ internal sealed class SessionService : IAuditable
     private ServiceValue[] ValuesWith(IepValue provider) => [.. Values, new ServiceValue("provider", provider)];
 
     /// <summary>With its provider: an IEP can have the same entry twice.</summary>
-    private IepValue Named(IepValue provider) => new(null, $"{ServiceNameAr} ({provider.Ar})", $"{ServiceNameEn} ({provider.En})");
+    public IepValue Named(IepValue provider) => new(null, $"{ServiceNameAr} ({provider.Ar})", $"{ServiceNameEn} ({provider.En})");
 
     private void Take(SessionServiceTerms terms)
     {

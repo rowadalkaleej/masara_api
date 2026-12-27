@@ -11,33 +11,6 @@ using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
-/// <summary>The week of a branch, by the days of the week on which it has school.</summary>
-/// <param name="FirstDay">The first school day after the longest break.</param>
-/// <param name="LastDay">How many days after it the last school day is.</param>
-internal sealed record SchoolWeek(DayOfWeek FirstDay, int LastDay)
-{
-    private const int Days = 7;
-
-    /// <param name="schoolDays">At least one.</param>
-    public static SchoolWeek Of(IReadOnlySet<DayOfWeek> schoolDays)
-    {
-        // With school on every day the week begins on Sunday, and so does the choice between two breaks of the same length.
-        DayOfWeek first = Enumerable.Range(0, Days).Select(d => (DayOfWeek)d).Where(schoolDays.Contains).MaxBy(BreakBefore);
-        return new SchoolWeek(first, Enumerable.Range(0, Days).Last(d => schoolDays.Contains(DayAfter(first, d))));
-
-        int BreakBefore(DayOfWeek day) => Enumerable.Range(1, Days - 1).TakeWhile(d => !schoolDays.Contains(DayAfter(day, Days - d))).Count();
-    }
-
-    /// <summary>The first day of the first week that still has a school day on or after this day: a weekend belongs to the week that comes.</summary>
-    public DateOnly FirstFrom(DateOnly day)
-    {
-        DateOnly start = day.AddDays(-((day.DayOfWeek - FirstDay + Days) % Days));
-        return start.AddDays(LastDay) < day ? start.AddDays(Days) : start;
-    }
-
-    private static DayOfWeek DayAfter(DayOfWeek day, int days) => (DayOfWeek)(((int)day + days) % Days);
-}
-
 /// <summary>The calendar of weeks on the printed IEP. Nothing of it is stored: it goes by the dates of the IEP, its objectives and its
 /// services, and by the calendar that the branch of the student has now.</summary>
 internal sealed class IepCalendarReads(IepDbContext db, IBranchCalendar calendar)
@@ -61,15 +34,19 @@ internal sealed class IepCalendarReads(IepDbContext db, IBranchCalendar calendar
         // It ran no longer than until somebody ended it.
         last = BranchDateReads.DateIn(zone, iep.EndedAt) is { } endedOn && endedOn < last ? endedOn : last;
         IReadOnlyList<BranchCalendarDay> days = await calendar.GetDaysAsync(student.BranchId, first, first.AddDays(7 * (MostWeeks + 1)), ct);
-        var week = SchoolWeek.Of(days.Take(7).Where(d => d.IsSchoolDay).Select(d => d.Date.DayOfWeek).ToHashSet());
+        var week = SchoolWeek.Of(days);
         DateOnly weekOne = week.FirstFrom(first);
         IepWeek[] weeks =
         [
             .. Enumerable.Range(0, MostWeeks).Select(w => weekOne.AddDays(7 * w)).TakeWhile((start, w) => w < LeastWeeks || start <= last)
-                .Select((start, w) => WeekOf(w + 1, start, start.AddDays(week.LastDay))),
+                .Select((start, w) => WeekOf(w + 1, start, week.LastOf(start))),
         ];
 
         List<SessionService> sessions = await db.SessionServices.AsNoTracking().Where(s => s.IepId == iepId).OrderBy(s => s.AddedAt).ThenBy(s => s.Id).ToListAsync(ct);
+        Guid[] serviceIds = [.. sessions.Select(s => s.Id)];
+        ILookup<(Guid Service, DateOnly Week), int> withDay = (await db.Sessions.Where(s => serviceIds.Contains(s.SessionServiceId) && s.PlannedDate != null)
+            .GroupBy(s => new { s.SessionServiceId, s.PlannedDate }).Select(g => new { g.Key.SessionServiceId, g.Key.PlannedDate, Count = g.Count() })
+            .ToListAsync(ct)).ToLookup(d => (d.SessionServiceId, week.FirstFrom(d.PlannedDate!.Value)), d => d.Count);
         List<SupportService> support = await db.SupportServices.AsNoTracking().Where(s => s.IepId == iepId && s.AddedAt != null)
             .OrderBy(s => s.AddedAt).ThenBy(s => s.Id).ToListAsync(ct);
         return new IepCalendar(
@@ -78,7 +55,10 @@ internal sealed class IepCalendarReads(IepDbContext db, IBranchCalendar calendar
                 .. IepReads.InOrder(iep.Objectives.Where(o => !o.IsPending))
                     .Select(o => RowOf(o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), null, BranchDateReads.DateIn(zone, o.StoppedAt))),
             ],
-            [.. sessions.Select(s => RowOf(s.Id, new IepText(s.ServiceNameAr, s.ServiceNameEn), s.StartDate, s.EndDate))],
+            [
+                .. sessions.Select(s => RowOf(s.Id, new IepText(s.ServiceNameAr, s.ServiceNameEn), s.StartDate, s.EndDate))
+                    .Select(r => new IepSessionWeekRow(r.Id, r.Name, r.FirstWeek, r.LastWeek, [.. weeks.Select(w => withDay[(r.Id, w.StartDate)].Sum())])),
+            ],
             [.. support.Select(s => RowOf(s.Id, new IepText(s.ServiceNameAr, s.ServiceNameEn), s.StartDate, s.EndDate))]);
 
         // The days start with the first of the IEP, and week 1 can have begun before that.

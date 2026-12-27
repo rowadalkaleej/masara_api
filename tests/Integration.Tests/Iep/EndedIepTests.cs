@@ -153,6 +153,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.ChangeServiceProvider"] = new { providerId = w.MohamedId },
             ["Iep.EndSessionService"] = new { endDate = InDays(5) },
             ["Iep.RemoveSessionService"] = null,
+            ["Iep.AddExtraSession"] = null,
             ["Iep.AddSupportService"] = Support(other, w.MohamedId),
             ["Iep.ChangeSupportService"] = Support(other, w.MohamedId),
             ["Iep.EndSupportService"] = new { endDate = InDays(5) },
