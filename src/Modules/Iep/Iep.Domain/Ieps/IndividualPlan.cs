@@ -28,6 +28,7 @@ internal sealed class IndividualPlan : IAuditable
     private readonly List<IepPoint> points = [];
     private readonly List<IepObjective> objectives = [];
     private readonly List<PresentLevel> presentLevels = [];
+    private readonly List<IepSessionForm> sessionForms = [];
 
     private IndividualPlan()
     {
@@ -87,6 +88,13 @@ internal sealed class IndividualPlan : IAuditable
     [AuditIgnore]
     public string? StudentViews { get; private set; }
 
+    // The placement, as on IepPlacement. The columns hold one, and are null while none was chosen.
+    public PlacementKind? PlacementKind { get; private set; }
+    public int? PlacementPeriodsPerWeek { get; private set; }
+
+    [AuditIgnore]
+    public string? PlacementSharedActivities { get; private set; }
+
     /// <summary>When a Supervisor pressed start on the first screen; null until then.</summary>
     public DateTimeOffset? SetUpAt { get; private set; }
     public Guid? SetUpBy { get; private set; }
@@ -106,6 +114,10 @@ internal sealed class IndividualPlan : IAuditable
     public IReadOnlyList<IepPoint> Points => points;
     public IReadOnlyList<IepObjective> Objectives => objectives;
     public IReadOnlyList<PresentLevel> PresentLevels => presentLevels;
+    public IReadOnlyList<IepSessionForm> SessionForms => sessionForms;
+
+    /// <summary>Null while none was chosen.</summary>
+    public IepPlacement? Placement => PlacementKind is { } kind ? new IepPlacement(kind, PlacementPeriodsPerWeek, PlacementSharedActivities) : null;
 
     public PickedAgeRange? AgeRange => AgeRangeId is { } id
         ? new PickedAgeRange(new PickedEntry(id, AgeRangeCode!, AgeRangeNameAr!, AgeRangeNameEn!), AgeRangeStartMonths!.Value, AgeRangeEndMonths!.Value)
@@ -224,6 +236,29 @@ internal sealed class IndividualPlan : IAuditable
         IReadOnlyList<IepChange> changes = ChangeOf("studentViews", StudentViews, text);
         (StudentViews, ChangedAt) = (text, changes.Count > 0 ? now : ChangedAt);
         return changes;
+    }
+
+    /// <summary>The chosen placement takes the place of the one before, with both its fields.</summary>
+    public IReadOnlyList<IepChange> ChoosePlacement(IepPlacement chosen, DateTimeOffset now)
+    {
+        IReadOnlyList<IepChange> changes = ServiceValue.Changed(IepPlacement.ValuesOf(Placement), IepPlacement.ValuesOf(chosen), of: null);
+        (PlacementKind, PlacementPeriodsPerWeek, PlacementSharedActivities) = (chosen.Kind, chosen.PeriodsPerWeek, chosen.SharedActivities);
+        return Changed(changes, now);
+    }
+
+    /// <summary>The system attaches a form to a new Draft.</summary>
+    public void AttachSessionForm(PickedEntry form) => sessionForms.Add(IepSessionForm.Of(Id, form, null, CreatedAt));
+
+    public IReadOnlyList<IepChange> AddSessionForm(PickedEntry form, Guid by, DateTimeOffset now)
+    {
+        sessionForms.Add(IepSessionForm.Of(Id, form, by, now));
+        return Changed([new IepChange("sessionForm", null, IepValue.Of(form))], now);
+    }
+
+    public IReadOnlyList<IepChange> RemoveSessionForm(IepSessionForm form, DateTimeOffset now)
+    {
+        sessionForms.Remove(form);
+        return Changed([new IepChange("sessionForm", IepValue.Of(form.Entry), null)], now);
     }
 
     /// <summary>Moves the version of the IEP when one of its parts changed.</summary>

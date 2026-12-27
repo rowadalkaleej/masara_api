@@ -36,7 +36,7 @@ internal sealed class MedicalFileEndpoints : IEndpoint
     }
 
     internal static IResult Serve(HttpContext http, Result<MedicalFileContent> result) =>
-        result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
+        result.IsSuccess ? UploadHttp.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
 
     /// <summary>Multipart form: a file field <c>file</c> and a <c>kind</c> field. One file per request.</summary>
     private static async Task<IResult> AttachAsync(
@@ -49,7 +49,7 @@ internal sealed class MedicalFileEndpoints : IEndpoint
         }
 
         return R.Created(
-            await handler.HandleAsync(new AttachMedicalFileCommand(id, kind, file?.FileName, await R.ReadAsync(file, ct)), ct),
+            await handler.HandleAsync(new AttachMedicalFileCommand(id, kind, file?.FileName, await UploadHttp.ReadAsync(file, ct)), ct),
             // The files are in the order they were attached, and whoever attaches one may open them.
             record => $"/api/v1/diagnosis/medical-files/{record.Files![^1].Id}");
     }

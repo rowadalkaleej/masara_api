@@ -87,6 +87,21 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
         return changes.Count > 0 ? await SaveAsync(found, kind, changes, now, ct) : await ItemAsync(found, ct);
     }
 
+    /// <summary>The same with an event for whom it concerns beside the care team.</summary>
+    /// <param name="also">Made with the moment of the edit.</param>
+    public async Task<IepItem> SaveAsync(
+        IepToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Func<DateTimeOffset, IIntegrationEvent> also, CancellationToken ct)
+    {
+        if (changes.Count == 0)
+        {
+            return await ItemAsync(found, ct);
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        Tell(also(now));
+        return await SaveAsync(found, kind, found.Iep.Changed(changes, now), now, ct);
+    }
+
     /// <summary>Saves an edit, with its line in the history and its event.</summary>
     public async Task<IepItem> SaveAsync(IepToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, DateTimeOffset now, CancellationToken ct)
     {
@@ -107,7 +122,8 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
     {
         await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);
         return new IepToChange(
-            await db.Ieps.Include(i => i.Goals).Include(i => i.Points).Include(i => i.Objectives).Include(i => i.PresentLevels).AsSplitQuery()
+            await db.Ieps.Include(i => i.Goals).Include(i => i.Points).Include(i => i.Objectives).Include(i => i.PresentLevels)
+                .Include(i => i.SessionForms).AsSplitQuery()
                 .SingleAsync(i => i.Id == id, ct),
             rights);
     }

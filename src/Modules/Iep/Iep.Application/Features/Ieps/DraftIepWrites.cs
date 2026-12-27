@@ -12,12 +12,12 @@ namespace Iep.Application.Features.Ieps;
 
 /// <summary>
 /// Fills a Draft IEP: the points and the present level from the diagnosis, the shape and the settings from the IEP template of
-/// the student's age, and an objective where the catalog links exactly one to a point. It never picks among several and never
-/// writes one.
+/// the student's age, the linked session forms, and an objective where the catalog links exactly one to a point. It never picks
+/// among several and never writes one.
 /// </summary>
 internal sealed class DraftIepWrites(
     IStudentDirectory students, CareTeamReads careTeams, IIepTemplateDirectory templates, ISkillItemDirectory skillItems, ObjectiveOfferReads offers,
-    IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
+    SessionFormOfferReads forms, IPickedEntryDirectory picked, IDefinitionDirectory definitions, BranchDateReads dates)
 {
     private const string AddToIep = "AddToIep";
 
@@ -26,7 +26,8 @@ internal sealed class DraftIepWrites(
 
     /// <summary>What the catalog says now about the student's age and the items.</summary>
     private sealed record CatalogContent(
-        StartingIepTemplate Starting, IReadOnlyDictionary<Guid, SkillItemPlace> Places, IReadOnlyDictionary<Guid, IReadOnlyList<OfferedObjective>> Objectives)
+        StartingIepTemplate Starting, IReadOnlyDictionary<Guid, SkillItemPlace> Places, IReadOnlyDictionary<Guid, IReadOnlyList<OfferedObjective>> Objectives,
+        IReadOnlyList<PickedEntry> SessionForms)
     {
         /// <summary>The one linked objective of the item; null when there are several or none.</summary>
         public OfferedObjective? OnlyObjectiveOf(Guid skillItem) => Objectives[skillItem] is [var only] ? only : null;
@@ -36,6 +37,7 @@ internal sealed class DraftIepWrites(
         [
             Starting.Template.Id, .. new[] { Starting.AgeRange?.Id }.OfType<Guid>(), .. Places.Values.Select(p => p.Domain.Id), .. Objectives.Keys,
             .. Objectives.Keys.Select(OnlyObjectiveOf).OfType<OfferedObjective>().SelectMany(ObjectiveOfferReads.IdsOf),
+            .. SessionForms.Select(f => f.Id),
         ];
     }
 
@@ -51,20 +53,31 @@ internal sealed class DraftIepWrites(
             .. diagnosis.Sections.SelectMany(s => s.Items.Where(i => i.Decision == AddToIep).Select(i => new Added(i, s.AuthorId)))
                 .OrderBy(a => a.Item.Priority ?? int.MaxValue),
         ];
-        CatalogContent catalog = await KeepAsync(age, diagnosis, added, ct);
+        IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(student, ct);
+
+        // Nothing says the discipline of a person but the sections they signed.
+        Guid[] disciplines = [.. diagnosis.Sections.Where(s => careTeam.Contains(s.AuthorId)).Select(s => s.Discipline.Id).Distinct()];
+        CatalogContent catalog = await KeepAsync(age, diagnosis, added, disciplines, ct);
 
         var iep = IndividualPlan.Draft(
             diagnosis.StudentId, diagnosis.Id, BranchDateReads.DateIn(zone, diagnosis.ApprovedAt), age, AgeRangeOf(catalog.Starting.AgeRange),
             TemplateOf(catalog.Starting.Template), by, now);
         await AddPointsAsync(iep, added, catalog, zone, ct);
-        await AddObjectivesAsync(iep, added, catalog, student, ct);
+        await AddObjectivesAsync(iep, added, catalog, careTeam, ct);
         AddPresentLevels(iep, diagnosis, catalog.Places);
+        foreach (PickedEntry form in catalog.SessionForms)
+        {
+            iep.AttachSessionForm(form);
+        }
+
         return iep;
     }
 
     /// <summary>Reads what the IEP takes from the catalog, once none of it can be deleted until the IEP is saved. When an entry was
     /// deleted just before, it reads again: the deleted one is then gone from the answer.</summary>
-    private async Task<CatalogContent> KeepAsync(int age, ApprovedDiagnosis diagnosis, IReadOnlyList<Added> added, CancellationToken ct)
+    /// <param name="disciplines">Of the care team.</param>
+    private async Task<CatalogContent> KeepAsync(
+        int age, ApprovedDiagnosis diagnosis, IReadOnlyList<Added> added, IReadOnlyCollection<Guid> disciplines, CancellationToken ct)
     {
         Guid[] all = [.. diagnosis.Sections.SelectMany(s => s.Items).Select(i => i.SkillItemId).Distinct()];
         Guid[] toAdd = [.. added.Select(a => a.Item.SkillItemId)];
@@ -73,7 +86,8 @@ internal sealed class DraftIepWrites(
             IReadOnlyList<OfferedObjective> offered = await offers.OfAsync(diagnosis.StudentId, toAdd, ct);
             CatalogContent content = new(
                 (await templates.GetStartingAsync([age], ct))[age], await skillItems.GetPlacesAsync(all, ct),
-                toAdd.ToDictionary(id => id, id => (IReadOnlyList<OfferedObjective>)[.. offered.Where(o => o.SkillItemIds.Contains(id))]));
+                toAdd.ToDictionary(id => id, id => (IReadOnlyList<OfferedObjective>)[.. offered.Where(o => o.SkillItemIds.Contains(id))]),
+                await forms.LinkedAsync(diagnosis.StudentId, disciplines, ct));
             HashSet<Guid> ids = content.Ids();
             if ((await picked.KeepAsync(ids, ct)).Count == ids.Count)
             {
@@ -112,10 +126,10 @@ internal sealed class DraftIepWrites(
     }
 
     /// <summary>Points with the same one linked objective share it: an objective is on an IEP once.</summary>
-    private async Task AddObjectivesAsync(IndividualPlan iep, IReadOnlyList<Added> added, CatalogContent catalog, StudentSummary student, CancellationToken ct)
+    private async Task AddObjectivesAsync(
+        IndividualPlan iep, IReadOnlyList<Added> added, CatalogContent catalog, IReadOnlySet<Guid> careTeam, CancellationToken ct)
     {
         var points = iep.Points.ToDictionary(p => p.SkillItemId);
-        IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(student, ct);
         IReadOnlyDictionary<Guid, MasteryRule> checklistRules = await offers.ChecklistRulesAsync(added.Select(a => a.Item), ct);
         foreach (IGrouping<Guid?, Added> group in added.GroupBy(a => catalog.OnlyObjectiveOf(a.Item.SkillItemId)?.Objective.Id).Where(g => g.Key is not null))
         {

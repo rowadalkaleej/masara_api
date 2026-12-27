@@ -143,6 +143,11 @@ public sealed record IepSummary(Guid Id, string Status, DateTimeOffset CreatedAt
 /// <param name="SetUpAt">When a Supervisor pressed start on the first screen; null until then.</param>
 /// <param name="AcademicServices">The goals of the Academic domain, by subject.</param>
 /// <param name="SkillServices">The goals of the other domains, by domain.</param>
+/// <param name="Placement">Null while none was chosen.</param>
+/// <param name="SessionForms">What the sessions of this IEP will ask, by code.</param>
+/// <param name="ClassTimetable">The timetable of the student's regular class; null without one.</param>
+/// <param name="EarlierClassTimetables">Those that were replaced, the newest first, for a Supervisor; null for anyone else, who may not
+/// open them.</param>
 /// <param name="CanEdit">The caller changes this IEP, in the status it has now.</param>
 /// <param name="CanSwitchTemplate">The caller gives it another template: only while it is a Draft.</param>
 /// <param name="CanAddObjective">The caller picks from the objectives that are offered, or writes one in own words.</param>
@@ -166,6 +171,11 @@ public sealed record IepItem(
     IReadOnlyList<IepCareTeamMember> CareTeam,
     IReadOnlyList<IepRequiredSpecialization> RequiredSpecializations,
     IepServices Services,
+    IepAccommodations Accommodations,
+    IepPlacementItem? Placement,
+    IReadOnlyList<IepSessionFormItem> SessionForms,
+    IepClassTimetable? ClassTimetable,
+    IReadOnlyList<IepClassTimetable>? EarlierClassTimetables,
     bool CanEdit,
     bool CanSwitchTemplate,
     bool CanAddObjective,
@@ -176,7 +186,7 @@ public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
 /// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the performance of an
-/// objective, or the service. Null for the other fields.</param>
+/// objective, the service or the accommodation. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
@@ -185,7 +195,9 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>ResponsibleChanged</c>, <c>BaselineCorrected</c>, <c>ObjectiveStopped</c>, <c>PendingObjectiveWritten</c>, <c>PendingObjectiveChanged</c>,
 /// <c>PendingObjectiveApproved</c>, <c>PendingObjectiveRejected</c>, <c>ObjectiveRemoved</c>, <c>SessionServiceAdded</c>,
 /// <c>SessionServiceChanged</c>, <c>SessionServiceEnded</c>, <c>ServiceProviderChanged</c>, <c>SupportServiceAdded</c>,
-/// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c> and <c>MedicationsChanged</c>. A corrected
+/// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c>, <c>MedicationsChanged</c>,
+/// <c>AccommodationAdded</c>, <c>AccommodationChanged</c>, <c>AccommodationRemoved</c>, <c>PlacementChosen</c>, <c>SessionFormAdded</c>,
+/// <c>SessionFormRemoved</c> and <c>ClassTimetableAttached</c>. A corrected
 /// baseline, a stop and a rejection have their <c>reason</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);

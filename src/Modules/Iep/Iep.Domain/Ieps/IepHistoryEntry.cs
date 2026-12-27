@@ -53,12 +53,23 @@ internal enum IepHistoryKind
 
     /// <summary>Says only that they changed: not every reader of the history may read them.</summary>
     MedicationsChanged,
+
+    /// <summary>A Supervisor added it, or approved the suggestion.</summary>
+    AccommodationAdded,
+    AccommodationChanged,
+    AccommodationRemoved,
+    PlacementChosen,
+    SessionFormAdded,
+    SessionFormRemoved,
+
+    /// <summary>Also when it takes the place of another file.</summary>
+    ClassTimetableAttached,
 }
 
 /// <summary>One value that changed; null for none.</summary>
 /// <param name="Field">A name that the screens translate.</param>
 /// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level, the performance of an
-/// objective, or a service.</param>
+/// objective, a service or an accommodation.</param>
 internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
 
 /// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a
@@ -68,6 +79,13 @@ internal sealed record IepValue(string? Value, string? Ar, string? En)
     public static IepValue Of(PickedEntry entry) => new(null, entry.NameAr, entry.NameEn);
 
     public static IepValue? Of(string? value) => value is null ? null : new IepValue(value, null, null);
+
+    /// <summary>The names, a line for each; null without entries.</summary>
+    public static IepValue? NamesOf(IEnumerable<PickedEntry> entries)
+    {
+        PickedEntry[] named = [.. entries];
+        return named.Length == 0 ? null : new IepValue(null, string.Join('\n', named.Select(e => e.NameAr)), string.Join('\n', named.Select(e => e.NameEn)));
+    }
 
     /// <summary>Without the zeros that a number has after its last decimal.</summary>
     public static IepValue? Of(decimal? value) => Of(value?.ToString("0.############", CultureInfo.InvariantCulture));

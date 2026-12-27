@@ -42,9 +42,9 @@ internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student,
 /// <summary>
 /// The one place for who may do what with an IEP, by the branch the student is in now. The Supervisors of that branch and the
 /// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, add objectives to it,
-/// change those they are responsible for and the Pending ones they wrote, and suggest support services. The Branch Managers and
-/// Academic Coordinators of the branch only read it, and so do the Organization Administrators in every branch. It goes by the staff
-/// roles held, as in Diagnosis, never by a permission: everyone else gets nothing, the Platform Administrator and the guardians
+/// change those they are responsible for and the Pending ones they wrote, and suggest support services and accommodations. The
+/// Branch Managers and Academic Coordinators of the branch only read it, and so do the Organization Administrators in every branch.
+/// It goes by the staff roles held, as in Diagnosis, never by a permission: everyone else gets nothing, the Platform Administrator and the guardians
 /// included. The medications have fewer readers: the Supervisors, the care team members who are specialists in the branch, and its
 /// Branch Managers.
 /// </summary>

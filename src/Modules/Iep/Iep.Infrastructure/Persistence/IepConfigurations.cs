@@ -14,13 +14,17 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
 
     public void Configure(EntityTypeBuilder<IndividualPlan> b)
     {
-        b.ToTable("ieps");
+        b.ToTable("ieps", t => t.HasCheckConstraint(
+            "ck_ieps_partial_inclusion",
+            "\"PlacementKind\" IS NOT DISTINCT FROM 'PartialInclusion' OR (\"PlacementPeriodsPerWeek\" IS NULL AND \"PlacementSharedActivities\" IS NULL)"));
         b.HasKey(i => i.Id);
         b.Property(i => i.Id).ValueGeneratedNever();
         b.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
         b.Ignore(i => i.AgeRange);
         b.Ignore(i => i.Template);
         b.Ignore(i => i.Settings);
+        b.Ignore(i => i.Placement);
+        b.Property(i => i.PlacementKind).HasConversion<string>().HasMaxLength(20);
         b.Property(i => i.AgeRangeCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(i => i.AgeRangeNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(i => i.AgeRangeNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
@@ -49,6 +53,7 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.HasMany(i => i.Points).WithOne().HasForeignKey(p => p.IepId);
         b.HasMany(i => i.Objectives).WithOne().HasForeignKey(o => o.IepId);
         b.HasMany(i => i.PresentLevels).WithOne().HasForeignKey(l => l.IepId);
+        b.HasMany(i => i.SessionForms).WithOne().HasForeignKey(f => f.IepId);
     }
 }
 
