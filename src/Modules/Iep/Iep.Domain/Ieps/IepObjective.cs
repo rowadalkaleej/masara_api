@@ -147,6 +147,9 @@ internal sealed class IepObjective : IAuditable
     [AuditIgnore]
     public string? RejectReason { get; private set; }
 
+    /// <summary>In place of the reason, when the system rejected it. Then nobody decided.</summary>
+    public SystemRejection? RejectCode { get; private set; }
+
     /// <summary>Says nothing while <see cref="IsPending"/>.</summary>
     public IepObjectiveStatus Status { get; private set; }
     public MeasurementType MeasurementType { get; private set; }
@@ -276,7 +279,7 @@ internal sealed class IepObjective : IAuditable
             return changes;
         }
 
-        (SentAt, DecidedAt, DecidedBy, RejectReason) = (now, null, null, null);
+        (SentAt, DecidedAt, DecidedBy, RejectReason, RejectCode) = (now, null, null, null, null);
         return [Become(OwnTextState.Waiting), .. changes];
     }
 
@@ -291,6 +294,13 @@ internal sealed class IepObjective : IAuditable
     {
         (DecidedAt, DecidedBy, RejectReason) = (now, by, reason);
         return [Become(OwnTextState.Rejected), ChangeOf("reason", null, IepValue.Of(reason))];
+    }
+
+    /// <summary>By the system, because the IEP ended while it waited.</summary>
+    public IReadOnlyList<IepChange> RejectAsEnded(DateTimeOffset now)
+    {
+        (DecidedAt, RejectCode) = (now, SystemRejection.IepEnded);
+        return [Become(OwnTextState.Rejected), ChangeOf("reasonCode", null, IepValue.Of(RejectCode.ToString()))];
     }
 
     private IepChange Become(OwnTextState next)

@@ -59,13 +59,16 @@ internal sealed class IepSuggestionConfiguration : IEntityTypeConfiguration<IepS
 {
     public void Configure(EntityTypeBuilder<IepSuggestion> b)
     {
-        // Decided once, by somebody and at some moment.
+        // Decided once and at some moment: by somebody, or rejected by the system with a code.
         b.ToTable("iep_suggestions", t => t.HasCheckConstraint(
-            "ck_iep_suggestions_decided", "(\"Status\" = 'Waiting') = (\"DecidedBy\" IS NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL)"));
+            "ck_iep_suggestions_decided",
+            "(\"Status\" = 'Waiting') = (\"DecidedAt\" IS NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL OR \"RejectCode\" IS NOT NULL) "
+            + "AND (\"RejectCode\" IS NULL OR \"Status\" = 'Rejected')"));
         b.HasKey(s => s.Id);
         b.Property(s => s.Id).ValueGeneratedNever();
         b.Property(s => s.Kind).HasConversion<string>().HasMaxLength(30);
         b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(s => s.RejectCode).HasConversion<string>().HasMaxLength(20);
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(s => s.IepId);
         b.HasIndex(s => s.IepId);
     }

@@ -17,7 +17,8 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, CareTeamReads careTeamReads, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
-    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support, IepSectionReads sections)
+    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support, IepSectionReads sections,
+    IepEndReads ends)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
     /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
@@ -32,7 +33,8 @@ internal sealed class IepReads(
         IReadOnlyDictionary<Guid, IepPerson> people = await PeopleAsync(
             [
                 .. members, .. iep.Points.Select(p => p.AuthorId),
-                .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy, o.AuthorId, o.DecidedBy }).Append(iep.GuardianViewBy).OfType<Guid>(),
+                .. iep.Objectives.SelectMany(o => new[] { o.ResponsibleId, o.StoppedBy, o.AuthorId, o.DecidedBy }).Append(iep.GuardianViewBy).Append(iep.EndedBy)
+                    .OfType<Guid>(),
             ], ct);
         Guid[] waiting = [.. iep.Points.Where(p => p.ObjectiveId is null).Select(p => p.SkillItemId)];
         Shown shown = new(
@@ -44,6 +46,7 @@ internal sealed class IepReads(
             .OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null).ThenBy(g => g.SubjectCode, StringComparer.Ordinal)
             .ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(shown, g));
         bool canEdit = access.Right == IepRight.Change && iep.IsOpen;
+        bool canEditActive = canEdit && iep.Status == IepStatus.Active;
         IepSupportParts parts = await support.ItemAsync(iep, access, ct);
         return new IepItem(
             iep.Id, StudentOf(student), iep.Status.ToString(), iep.EducationalDiagnosisId,
@@ -55,9 +58,11 @@ internal sealed class IepReads(
             parts.Accommodations, IepSupportReads.PlacementOf(iep), parts.SessionForms, parts.Timetable, parts.EarlierTimetables,
             await sections.ItemAsync(iep, access, ct), parts.TeamMeeting,
             iep.GuardianView is { } view
-                ? new IepGuardianView(view, people[iep.GuardianViewBy!.Value], iep.GuardianViewAt!.Value, canEdit && iep.Status == IepStatus.Active) : null,
+                ? new IepGuardianView(view, people[iep.GuardianViewBy!.Value], iep.GuardianViewAt!.Value, canEditActive) : null,
             canEdit, CanSwitchTemplate: canEdit && iep.Status == IepStatus.Draft, CanActivate: canEdit && iep.Status == IepStatus.Draft,
-            access.MayAddObjective && iep.IsOpen, iep.Version);
+            access.MayAddObjective && iep.IsOpen, await ends.EndingAsync(iep, student, ct),
+            iep.EndedHow is { } how ? new IepEndItem(how.ToString(), iep.EndedAt!.Value, iep.EndedBy is { } endedBy ? people[endedBy] : null, iep.CancelReason) : null,
+            CanChangeEndDate: canEditActive, CanComplete: canEditActive, CanCancel: canEdit, iep.Version);
     }
 
     /// <summary>It says nothing on a Draft, nor of a Pending objective.</summary>
@@ -65,8 +70,8 @@ internal sealed class IepReads(
 
     public static IepStudent StudentOf(StudentSummary student) => new(student.Id, student.StudentNumber, student.FullNameAr, student.FullNameEn);
 
-    public static IepSummary SummaryOf(IndividualPlan iep) =>
-        new(iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, AgeRangeOf(iep), Entry(iep.Template));
+    public static IepSummary SummaryOf(IndividualPlan iep, bool canMakeNewDraft) =>
+        new(iep.Id, iep.Status.ToString(), iep.CreatedAt, iep.ActivateBy, iep.StartDate, iep.EndDate, AgeRangeOf(iep), Entry(iep.Template), canMakeNewDraft);
 
     public async Task<IReadOnlyDictionary<Guid, IepPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
         (await users.GetManyAsync(ids.Distinct(), ct)).ToDictionary(u => u.Id, u => new IepPerson(u.Id, u.FullName, u.FullNameEn));
@@ -140,7 +145,8 @@ internal sealed class IepReads(
             o.Id, o.CatalogObjectiveId, new IepText(o.PerformanceAr, o.PerformanceEn), new IepText(o.ConditionAr, o.ConditionEn),
             new IepText(o.CriterionAr, o.CriterionEn), StatusOf(shown.Iep, o), o.IsPending,
             o.OwnText is { } state
-                ? new IepOwnText(state.ToString(), shown.People[o.AuthorId!.Value], o.SentAt!.Value, o.RejectReason, o.DecidedBy is { } by ? shown.People[by] : null, o.DecidedAt)
+                ? new IepOwnText(state.ToString(), shown.People[o.AuthorId!.Value], o.SentAt!.Value, o.RejectReason, o.DecidedBy is { } by ? shown.People[by] : null, o.DecidedAt,
+                    o.RejectCode?.ToString())
                 : null,
             o.StoppedBy is { } stoppedBy ? new IepObjectiveStop(o.StopReason!, shown.People[stoppedBy], o.StoppedAt!.Value) : null,
             [.. o.Sources.OrderBy(s => s.DiagnosisCode, StringComparer.Ordinal).Select(s => Entry(s.Diagnosis))],

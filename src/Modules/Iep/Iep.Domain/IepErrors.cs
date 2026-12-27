@@ -115,6 +115,22 @@ internal static class IepErrors
     public static readonly Error MeetingCopyNotFound = Error.NotFound("iep.team_meeting.copy_not_found", "The IEP has no such signed copy.");
     public static readonly Error MeetingCopyFileType = Error.BadRequest("iep.team_meeting.file_type", "The file must be a PDF, JPEG or PNG.");
     public static readonly Error MeetingCopyTooLarge = Error.BadRequest("iep.team_meeting.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error EndDateOnActiveOnly = Error.Conflict(
+        "iep.end_date.active_only", "The activation sets the end date. After that it is changed on the Active IEP.");
+
+    /// <summary>To end an IEP sooner it is completed or cancelled, which looks at what still waits.</summary>
+    public static readonly Error EndDateNotLater = Error.BadRequest(
+        "iep.end_date.not_later", "The end date only moves to a later day, and not to one that is past.");
+
+    /// <summary>The IEP would be Completed at once, whatever waits.</summary>
+    public static readonly Error GracePeriodOver = Error.BadRequest(
+        "iep.grace_period.over", "With so few days the grace period would be over already. Complete the IEP instead.");
+    public static readonly Error CompleteOnActiveOnly = Error.Conflict("iep.completion.active_only", "Only an Active IEP is completed. A Draft is cancelled.");
+    public static readonly Error NoEligibleDiagnosis = Error.Conflict(
+        "iep.new_draft.no_eligible_diagnosis", "The last approved diagnosis of the student does not say Eligible, or there is none.");
+    public static readonly Error DiagnosisInUse = Error.Conflict(
+        "iep.new_draft.diagnosis_in_use", "The last approved diagnosis of the student gave an IEP that was not cancelled.");
+    public static readonly Error StudentLeft = Error.Conflict("iep.new_draft.student_left", "The student is neither an applicant nor enrolled.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");
@@ -133,6 +149,14 @@ internal static class IepErrors
     /// <summary>A student never has two Active IEPs.</summary>
     public static Error AnotherIsActive(Guid activeIepId) =>
         Error.Conflict("iep.activation.another_active", "The student has an Active IEP.").WithExtension("activeIepId", activeIepId);
+
+    /// <summary>Names each thing, so that somebody can decide on it.</summary>
+    public static Error CompletionWaiting(IReadOnlyList<object> waiting) =>
+        Error.Conflict("iep.completion.waiting", "The IEP is not completed while something on it waits for a Supervisor.").WithExtension("waiting", waiting);
+
+    /// <summary>A student never has two Draft IEPs.</summary>
+    public static Error DraftExists(Guid draftIepId) =>
+        Error.Conflict("iep.new_draft.draft_exists", "The student has a Draft IEP.").WithExtension("draftIepId", draftIepId);
 
     /// <param name="parts">Those of the request that no guardian is ever shown.</param>
     public static Error NeverShownToGuardian(IReadOnlyList<string> parts) =>

@@ -17,10 +17,12 @@ public sealed record IepSessionServiceItem(
 
 /// <summary>What became of a suggestion.</summary>
 /// <param name="Status"><c>Waiting</c>, <c>Approved</c> or <c>Rejected</c>.</param>
-/// <param name="DecidedBy">Null while it waits.</param>
+/// <param name="DecidedBy">Null while it waits, and when the system rejected it.</param>
 /// <param name="Reason">Why it was rejected, when somebody wrote it.</param>
+/// <param name="RejectCode">In place of the reason when the system rejected it: <c>IepEnded</c>.</param>
 public sealed record IepSuggestionItem(
-    Guid Id, string Status, IepPerson SuggestedBy, DateTimeOffset SuggestedAt, IepPerson? DecidedBy, DateTimeOffset? DecidedAt, string? Reason);
+    Guid Id, string Status, IepPerson SuggestedBy, DateTimeOffset SuggestedAt, IepPerson? DecidedBy, DateTimeOffset? DecidedAt, string? Reason,
+    string? RejectCode);
 
 /// <summary>Help without sessions.</summary>
 /// <param name="StartDate">Null means that of the IEP. So for <paramref name="EndDate"/>, the last day.</param>

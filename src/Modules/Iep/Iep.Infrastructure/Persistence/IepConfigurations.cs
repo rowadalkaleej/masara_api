@@ -24,10 +24,18 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
             // The activation sets the dates, and what the guardians see.
             t.HasCheckConstraint("ck_ieps_active_dates", "\"Status\" <> 'Active' OR \"StartDate\" IS NOT NULL");
             t.HasCheckConstraint("ck_ieps_draft", "\"Status\" <> 'Draft' OR (\"StartDate\" IS NULL AND \"GuardianView\" IS NULL)");
+
+            // Only a cancelled one has a reason, and only one that ended by itself has nobody who ended it.
+            t.HasCheckConstraint(
+                "ck_ieps_ended",
+                "(\"Status\" IN ('Completed', 'Cancelled')) = (\"EndedAt\" IS NOT NULL) AND (\"EndedHow\" IS NULL) = (\"EndedAt\" IS NULL) "
+                + "AND (\"Status\" = 'Cancelled') = (\"EndedHow\" IS NOT DISTINCT FROM 'Cancelled') AND (\"Status\" = 'Cancelled') = (\"CancelReason\" IS NOT NULL) "
+                + "AND (\"EndedBy\" IS NULL) = (\"EndedHow\" IS NULL OR \"EndedHow\" = 'ByItself')");
         });
         b.HasKey(i => i.Id);
         b.Property(i => i.Id).ValueGeneratedNever();
         b.Property(i => i.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(i => i.EndedHow).HasConversion<string>().HasMaxLength(20);
         b.Ignore(i => i.AgeRange);
         b.Ignore(i => i.Template);
         b.Ignore(i => i.Settings);
@@ -55,8 +63,9 @@ internal sealed class IndividualPlanConfiguration : IEntityTypeConfiguration<Ind
         b.HasIndex(i => i.AgeRangeId);
         b.HasIndex(i => i.TemplateId);
 
-        // For the job that reminds of it.
+        // For the job that reminds of it, and for those that look for the IEPs near their end and past it.
         b.HasIndex(i => i.ActivateBy).HasFilter("\"Status\" = 'Draft'");
+        b.HasIndex(i => i.EndDate).HasFilter("\"Status\" = 'Active'");
 
         b.HasMany(i => i.Goals).WithOne().HasForeignKey(g => g.IepId);
         b.HasMany(i => i.Points).WithOne().HasForeignKey(p => p.IepId);
@@ -83,6 +92,16 @@ internal sealed class ActivationReminderConfiguration : IEntityTypeConfiguration
         b.HasKey(r => r.IepId);
         b.Property(r => r.IepId).ValueGeneratedNever();
         b.HasOne<IndividualPlan>().WithOne().HasForeignKey<ActivationReminder>(r => r.IepId);
+    }
+}
+
+internal sealed class EndNoticeConfiguration : IEntityTypeConfiguration<EndNotice>
+{
+    public void Configure(EntityTypeBuilder<EndNotice> b)
+    {
+        b.ToTable("end_notices");
+        b.HasKey(n => new { n.IepId, n.EndDate });
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(n => n.IepId);
     }
 }
 
@@ -137,7 +156,12 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         {
             t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
             t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
-            t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null) = (\"OwnText\" is not distinct from 'Rejected')");
+
+            // With the reason of a Supervisor, or with the code of the system.
+            t.HasCheckConstraint(
+                "ck_iep_objectives_rejected",
+                "(\"RejectReason\" is not null or \"RejectCode\" is not null) = (\"OwnText\" is not distinct from 'Rejected') "
+                + "and (\"RejectReason\" is null or \"RejectCode\" is null)");
 
             // A Pending objective has no status.
             t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
@@ -149,6 +173,7 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         b.Ignore(o => o.IsReadOnly);
         b.Ignore(o => o.IsPending);
         b.Property(o => o.OwnText).HasConversion<string>().HasMaxLength(20);
+        b.Property(o => o.RejectCode).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.MeasurementType).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.UnitAr).HasMaxLength(50);

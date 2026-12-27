@@ -1,0 +1,241 @@
+using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
+using BuildingBlocks.Persistence;
+using Diagnosis.Contracts.EducationalDiagnoses;
+using FluentValidation;
+using Iep.Contracts.Ieps;
+using Iep.Domain;
+using Iep.Domain.Ieps;
+using Iep.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using SharedKernel;
+using Students.Contracts;
+
+namespace Iep.Application.Features.Ieps;
+
+/// <summary>What stands before the end of an IEP: where it is in time, and what nobody has finished.</summary>
+internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, IepServiceReads dates)
+{
+    /// <summary>Null when there is nothing to say: it is not Active, or its notice period has not begun.</summary>
+    /// <param name="iep">With its objectives and its parts.</param>
+    public async Task<IepEnding?> EndingAsync(IndividualPlan iep, StudentSummary student, CancellationToken ct)
+    {
+        DateOnly today = await dates.TodayAsync(student, ct);
+        return iep.PeriodOn(today) is not { } period ? null
+            : new IepEnding(
+                period.ToString(), period == EndPeriod.Notice ? iep.DaysLeft(today) : null, iep.EndDate!.Value.AddDays(iep.GraceDays + 1),
+                [.. await WaitingAsync(iep, ct), .. await UnfinishedAsync(iep, student, ct)]);
+    }
+
+    /// <summary>What waits for the decision of a Supervisor, the longest first.</summary>
+    /// <param name="iep">With its objectives.</param>
+    public async Task<IReadOnlyList<IepUnfinished>> WaitingAsync(IndividualPlan iep, CancellationToken ct)
+    {
+        Guid[] suggested = await db.Suggestions.Where(s => s.IepId == iep.Id && s.Status == SuggestionStatus.Waiting)
+            .OrderBy(s => s.SuggestedAt).ThenBy(s => s.Id).Select(s => s.Id).ToArrayAsync(ct);
+        var services = await db.SupportServices.Where(s => s.IepId == iep.Id && s.AddedAt == null)
+            .Select(s => new { s.SuggestionId, s.ServiceNameAr, s.ServiceNameEn }).ToListAsync(ct);
+        var accommodations = await db.Accommodations.Where(a => a.IepId == iep.Id && a.AddedAt == null)
+            .Select(a => new { a.SuggestionId, a.AccommodationNameAr, a.AccommodationNameEn }).ToListAsync(ct);
+        var names = services.Select(s => (s.SuggestionId, Kind: "SupportServiceSuggestion", Name: new IepText(s.ServiceNameAr, s.ServiceNameEn)))
+            .Concat(accommodations.Select(a => (a.SuggestionId, Kind: "AccommodationSuggestion", Name: new IepText(a.AccommodationNameAr, a.AccommodationNameEn))))
+            .ToDictionary(n => n.SuggestionId!.Value);
+        return
+        [
+            .. iep.Objectives.Where(o => o.OwnText == OwnTextState.Waiting).OrderBy(o => o.SentAt).ThenBy(o => o.Id)
+                .Select(o => new IepUnfinished("PendingObjective", o.Id, NameOf(o), null)),
+            .. suggested.Select(id => new IepUnfinished(names[id].Kind, id, names[id].Name, null)),
+        ];
+    }
+
+    private async Task<IReadOnlyList<IepUnfinished>> UnfinishedAsync(IndividualPlan iep, StudentSummary student, CancellationToken ct)
+    {
+        IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(student, ct);
+        return
+        [
+            .. iep.Objectives.Where(o => !o.IsPending && !o.IsReadOnly && !(o.ResponsibleId is { } responsible && careTeam.Contains(responsible)))
+                .OrderBy(o => o.Priority ?? int.MaxValue).ThenBy(o => o.Id).Select(o => new IepUnfinished("ObjectiveWithoutResponsible", o.Id, NameOf(o), null)),
+            .. Enum.GetValues<IepSection>().Where(iep.IsUnfilled).Select(s => new IepUnfinished("EmptySection", null, null, s.ToString())),
+        ];
+    }
+
+    private static IepText NameOf(IepObjective o) => new(o.PerformanceAr, o.PerformanceEn);
+}
+
+/// <summary>The end of an IEP, in whatever way it comes. Whoever ends one has taken the lock of its student's IEPs.</summary>
+internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, BranchDateReads dates)
+{
+    /// <summary>Saves it. What still waits for a Supervisor is rejected by the system: nobody can decide on it any more.</summary>
+    /// <param name="iep">With its objectives.</param>
+    /// <param name="reason">Only of a cancel.</param>
+    /// <param name="by">Null when it ends by itself.</param>
+    public async Task EndAsync(IndividualPlan iep, StudentSummary student, IepEndKind how, string? reason, Guid? by, DateTimeOffset now, CancellationToken ct)
+    {
+        foreach (IepObjective waiting in iep.Objectives.Where(o => o.OwnText == OwnTextState.Waiting))
+        {
+            db.History.Add(IepHistoryEntry.Of(iep.Id, IepHistoryKind.PendingObjectiveRejected, waiting.RejectAsEnded(now), null, now));
+            db.Outbox().Enqueue(new PendingObjectiveRejected(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, waiting.Id, null));
+        }
+
+        foreach (IepSuggestion waiting in await db.Suggestions.Where(s => s.IepId == iep.Id && s.Status == SuggestionStatus.Waiting).ToListAsync(ct))
+        {
+            waiting.RejectAsEnded(now);
+        }
+
+        IReadOnlyList<IepChange> changes = iep.End(how, reason, by, now);
+        history.Record(iep, how == IepEndKind.Cancelled ? IepHistoryKind.Cancelled : IepHistoryKind.Completed, changes, by, now);
+        DateOnly endedOn = BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), now);
+        db.Outbox().Enqueue(new IepEnded(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, how.ToString(), iep.StartDate, endedOn, by));
+        await db.SaveChangesAsync(ct);
+    }
+}
+
+/// <summary>What the last approved diagnosis of a student allows, once an IEP ended.</summary>
+internal sealed class NextStepReads(IApprovedDiagnosisDirectory diagnoses)
+{
+    /// <summary>As Diagnosis decides it, for a Supervisor of the student.</summary>
+    public async Task<bool> CanStartReDiagnosisAsync(StudentSummary student, CancellationToken ct) =>
+        student.IsApplicantOrEnrolled && await LatestAsync(student, ct) is { IsAnotherOpen: false };
+
+    /// <summary>The diagnosis that a new Draft is made from, or why none is made.</summary>
+    /// <param name="ieps">All of the student.</param>
+    public async Task<Result<Guid>> DiagnosisForDraftAsync(StudentSummary student, IReadOnlyCollection<IndividualPlan> ieps, CancellationToken ct)
+    {
+        if (ieps.SingleOrDefault(i => i.Status == IepStatus.Draft) is { } draft)
+        {
+            return IepErrors.DraftExists(draft.Id);
+        }
+
+        if (!student.IsApplicantOrEnrolled)
+        {
+            return IepErrors.StudentLeft;
+        }
+
+        return await LatestAsync(student, ct) is not { Outcome: DraftIepWrites.Eligible } latest ? IepErrors.NoEligibleDiagnosis
+            : ieps.Any(i => i.EducationalDiagnosisId == latest.Id && i.Status != IepStatus.Cancelled) ? IepErrors.DiagnosisInUse
+            : latest.Id;
+    }
+
+    private async Task<LatestDiagnosis?> LatestAsync(StudentSummary student, CancellationToken ct) =>
+        (await diagnoses.GetLatestAsync([student.Id], ct)).SingleOrDefault();
+}
+
+internal sealed class ChangeIepEndDateValidator : AbstractValidator<ChangeIepEndDateCommand>
+{
+    public ChangeIepEndDateValidator() => RuleFor(c => c.EndDate).NotNull();
+}
+
+internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, IepServiceReads dates) : ICommandHandler<ChangeIepEndDateCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(ChangeIepEndDateCommand command, CancellationToken ct = default)
+    {
+        Result<IepToChange> found = await edits.FindAsync(command.Id, command.ExpectedVersion, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        IndividualPlan iep = found.Value!.Iep;
+        if (iep.Status != IepStatus.Active)
+        {
+            return IepErrors.EndDateOnActiveOnly;
+        }
+
+        (DateOnly before, DateOnly next) = (iep.EndDate!.Value, command.EndDate!.Value);
+        if (next < before || next != before && next < await dates.TodayAsync(found.Value.Rights.Student!, ct))
+        {
+            return IepErrors.EndDateNotLater;
+        }
+
+        return await edits.SaveAsync(found.Value, IepHistoryKind.EndDateChanged, Move, ct);
+
+        IReadOnlyList<IepChange> Move(IndividualPlan i, DateTimeOffset now)
+        {
+            IReadOnlyList<IepChange> changes = i.ChangeEndDate(next, now);
+            if (changes.Count > 0)
+            {
+                edits.Tell(new IepEndDateChanged(Guid.CreateVersion7(), now, i.Id, i.StudentId, before, next, edits.UserId));
+            }
+
+            return changes;
+        }
+    }
+}
+
+/// <summary>Of two who end an IEP at once, or who end it and activate it, the second finds what the first did.</summary>
+internal sealed class CompleteIepHandler(IepEditWrites edits, IepEndReads ending, IepEndWrites ends, NextStepReads next, TimeProvider clock)
+    : ICommandHandler<CompleteIepCommand, IepCompletion>
+{
+    public async Task<Result<IepCompletion>> HandleAsync(CompleteIepCommand command, CancellationToken ct = default)
+    {
+        Result<IepToChange> found = await edits.FindAsync(command.Id, command.ExpectedVersion, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        IndividualPlan iep = found.Value!.Iep;
+        if (iep.Status != IepStatus.Active)
+        {
+            return IepErrors.CompleteOnActiveOnly;
+        }
+
+        IReadOnlyList<IepUnfinished> waiting = await ending.WaitingAsync(iep, ct);
+        if (waiting.Count > 0)
+        {
+            return IepErrors.CompletionWaiting(waiting);
+        }
+
+        StudentSummary student = found.Value.Rights.Student!;
+        await ends.EndAsync(iep, student, IepEndKind.ByHand, null, edits.UserId, clock.GetUtcNow(), ct);
+        return new IepCompletion(await edits.ItemAsync(found.Value, ct), await next.CanStartReDiagnosisAsync(student, ct));
+    }
+}
+
+internal sealed class CancelIepValidator : AbstractValidator<CancelIepCommand>
+{
+    public CancelIepValidator() => RuleFor(c => c.Reason).NotEmpty().MaximumLength(Written.NoteMaxLength);
+}
+
+internal sealed class CancelIepHandler(IepEditWrites edits, IepEndWrites ends, TimeProvider clock) : ICommandHandler<CancelIepCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(CancelIepCommand command, CancellationToken ct = default)
+    {
+        Result<IepToChange> found = await edits.FindAsync(command.Id, command.ExpectedVersion, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        await ends.EndAsync(
+            found.Value!.Iep, found.Value.Rights.Student!, IepEndKind.Cancelled, command.Reason!.Trim(), edits.UserId, clock.GetUtcNow(), ct);
+        return await edits.ItemAsync(found.Value, ct);
+    }
+}
+
+/// <summary>For a Supervisor, after a Draft was cancelled. The rest is as when a diagnosis is approved.</summary>
+internal sealed class MakeDraftIepHandler(
+    IepDbContext db, IepAccess access, IepReads ieps, NextStepReads next, DraftIepWrites drafts, IepEditWrites edits, TimeProvider clock)
+    : ICommandHandler<MakeDraftIepCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(MakeDraftIepCommand command, CancellationToken ct = default)
+    {
+        StudentIepRights rights = await access.ToStudentAsync(command.StudentId, ct);
+        if (rights.Right != IepRight.Change)
+        {
+            return rights.Right == IepRight.None ? IepErrors.StudentNotFound : IepErrors.IepSupervisorOnly;
+        }
+
+        await db.Database.LockAsync(IepLocks.Student, command.StudentId, ct);
+        List<IndividualPlan> all = await db.Ieps.AsNoTracking().Where(i => i.StudentId == command.StudentId).ToListAsync(ct);
+        Result<Guid> diagnosis = await next.DiagnosisForDraftAsync(rights.Student!, all, ct);
+        if (diagnosis.IsFailure)
+        {
+            return diagnosis.Error;
+        }
+
+        Guid made = await drafts.AddAsync(diagnosis.Value, edits.UserId, clock.GetUtcNow(), ct);
+        await db.SaveChangesAsync(ct);
+        return await ieps.ItemAsync(made, rights, ct);
+    }
+}
