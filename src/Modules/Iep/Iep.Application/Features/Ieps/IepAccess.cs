@@ -134,7 +134,7 @@ internal sealed class IepAccess(
     }
 
     /// <summary>Those of the students on whose care team the caller is with access now, for a list. Being their Supervisor does not count.</summary>
-    public async Task<IReadOnlyList<StudentSummary>> IsOnCareTeamOfAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct) =>
+    public async Task<IReadOnlyList<StudentSummary>> WhereOnCareTeamAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct) =>
         await InReachAsync(studentIds, ct) is { Count: > 0 } inReach ? await OnCareTeamAsync(inReach, ct) : [];
 
     /// <summary>Those of the students whose group the caller teaches now. It gives the accommodations of their Active IEPs and nothing else,

@@ -69,7 +69,7 @@ internal sealed class GetIepSessionsHandler(
         IReadOnlyList<BranchCalendarDay> around = await calendar.GetDaysAsync(rights.Student!.BranchId, asked.AddDays(-6), asked.AddDays(6), ct);
         var week = SchoolWeek.Of(around);
         DateOnly first = week.FirstFrom(asked);
-        (DateOnly from, DateOnly to) = (week.BreakBefore(first), week.LastOf(first));
+        (DateOnly from, DateOnly to) = (week.StartOfBreakBefore(first), week.LastOf(first));
 
         List<Session> planned = await db.Sessions.AsNoTracking()
             .Where(s => ids.Contains(s.SessionServiceId) && s.PlannedDate >= from && s.PlannedDate <= to).ToListAsync(ct);
@@ -139,7 +139,7 @@ internal sealed class ListMySessionsHandler(IepDbContext db, IepAccess access, S
         Dictionary<Guid, IndividualPlan> ieps = await db.Ieps.AsNoTracking()
             .Where(i => i.Status == IepStatus.Active && db.SessionServices.Any(v => v.IepId == i.Id && mine.Any(s => s.SessionServiceId == v.Id)))
             .ToDictionaryAsync(i => i.StudentId, ct);
-        IReadOnlyList<StudentSummary> students = ieps.Count == 0 ? [] : await access.IsOnCareTeamOfAsync(ieps.Keys, ct);
+        IReadOnlyList<StudentSummary> students = ieps.Count == 0 ? [] : await access.WhereOnCareTeamAsync(ieps.Keys, ct);
         if (students.Count == 0 || !PageWindow.TrySkip(page, size, out int skip))
         {
             return PageResponse<MyStudentSessions>.Empty(page, size, students.Count);

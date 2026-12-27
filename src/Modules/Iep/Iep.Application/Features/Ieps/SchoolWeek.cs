@@ -24,7 +24,7 @@ internal sealed record SchoolWeek(DayOfWeek FirstDay, int LastDay)
     public DateOnly LastOf(DateOnly first) => first.AddDays(LastDay);
 
     /// <summary>The first of the seven days that belong to that week: the break before it does.</summary>
-    public DateOnly BreakBefore(DateOnly first) => first.AddDays(LastDay - Days + 1);
+    public DateOnly StartOfBreakBefore(DateOnly first) => first.AddDays(LastDay - Days + 1);
 
     /// <param name="schoolDays">At least one.</param>
     private static SchoolWeek Of(HashSet<DayOfWeek> schoolDays)
