@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226191157_InboxAnswered";
+    public override string LastMigrationId => "20261227164958_ActivityRequests";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -197,6 +197,71 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ActivityRequest", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ConversationId");
+
+                b.HasIndex("IepId");
+
+                b.ToTable("activity_requests", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.DoneMark", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ActivityId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("MarkedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("MarkedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
+
+                b.Property<string>("PhotoContentType")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("PhotoName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<long?>("PhotoSize")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("PhotoStorageKey")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset?>("RemovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RemovedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ActivityId");
+
+                b.HasIndex(new[] { "ActivityId" }, "IX_done_marks_standing")
+                    .IsUnique()
+                    .HasFilter("\"RemovedAt\" IS NULL");
+
+                b.ToTable("done_marks", "conversations");
+            });
+
         modelBuilder.Entity("Conversations.Domain.BranchInbox.InboxEntry", b =>
             {
                 b.Property<Guid>("ConversationId")
@@ -222,6 +287,45 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Status", "WaitingSince");
 
                 b.ToTable("inbox_entries", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("DueOn")
+                    .HasColumnType("date");
+
+                b.Property<string>("InstructionAr")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<string>("InstructionEn")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
+
+                b.Property<string>("ObjectiveAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("ObjectiveEn")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Position")
+                    .HasColumnType("smallint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConversationId", "Position")
+                    .IsUnique();
+
+                b.ToTable("requested_activities", "conversations");
             });
 
         modelBuilder.Entity("Conversations.Domain.BranchInbox.ResponseTimeSetting", b =>
@@ -513,11 +617,38 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("read_marks", "conversations");
             });
 
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ActivityRequest", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithOne()
+                    .HasForeignKey("Conversations.Domain.BranchInbox.ActivityRequest", "ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.DoneMark", b =>
+            {
+                b.HasOne("Conversations.Domain.BranchInbox.RequestedActivity", null)
+                    .WithMany("Marks")
+                    .HasForeignKey("ActivityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Conversations.Domain.BranchInbox.InboxEntry", b =>
             {
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
                     .WithOne()
                     .HasForeignKey("Conversations.Domain.BranchInbox.InboxEntry", "ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
+            {
+                b.HasOne("Conversations.Domain.BranchInbox.ActivityRequest", null)
+                    .WithMany("Activities")
+                    .HasForeignKey("ConversationId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
@@ -591,6 +722,16 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("MessageId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ActivityRequest", b =>
+            {
+                b.Navigation("Activities");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
+            {
+                b.Navigation("Marks");
             });
 
         modelBuilder.Entity("Conversations.Domain.Core.Conversation", b =>

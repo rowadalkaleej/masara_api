@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BuildingBlocks.Messaging;
 
 namespace Iep.Contracts.Ieps;
@@ -43,8 +44,20 @@ public sealed record IepFamilyPracticeItem(Guid Id, IepNamedObjective Objective,
 /// <param name="Practices">The objectives to practise at home, each once.</param>
 /// <param name="ContactHow">How the school contacts the family; null for none, like the two after it.</param>
 /// <param name="Guidance">What the family was told.</param>
+/// <param name="DoneMarks">What the guardians marked done, the last one first. Only for the Supervisors and the care team members; for every other
+/// reader it is left out. It counts in no progress.</param>
 public sealed record IepFamilyRole(
-    IepSectionState Section, IReadOnlyList<IepFamilyPracticeItem> Practices, string? ContactHow, string? ContactHowOften, string? Guidance);
+    IepSectionState Section, IReadOnlyList<IepFamilyPracticeItem> Practices, string? ContactHow, string? ContactHowOften, string? Guidance,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IepDoneMark>? DoneMarks);
+
+/// <summary>An activity that a guardian did at home and marked done.</summary>
+/// <param name="Objective">In the words that were sent to the guardians, like <paramref name="Instruction"/>.</param>
+/// <param name="PhotoName">Null without a photo.</param>
+public sealed record IepDoneMark(
+    Guid Id, Guid ObjectiveId, IepText Objective, IepText Instruction, IepPerson By, DateTimeOffset At, string? Note, string? PhotoName);
+
+/// <summary>Opens the photo of a done mark, for whoever is given <see cref="IepFamilyRole.DoneMarks"/>; 404 for everyone else.</summary>
+public sealed record OpenDoneMarkPhotoQuery(Guid Id, Guid DoneMarkId) : IQuery<IepFileContent>;
 
 /// <param name="Participants">Who took part, as somebody wrote it.</param>
 /// <param name="CorrectedBy">Null while nobody corrected it, like <paramref name="CorrectedAt"/>.</param>

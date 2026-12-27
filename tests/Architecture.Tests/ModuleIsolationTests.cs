@@ -88,7 +88,7 @@ public class ModuleIsolationTests
         PredicateList core = Types.InAssembly(assembly).That().ResideInNamespace($"{layer}.Core");
         Assert.NotEmpty(core.GetTypes());
 
-        ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox", "Diagnosis.Contracts").GetResult());
+        ArchAssert.Passes(assembly, core.ShouldNot().HaveDependencyOnAny("Conversations.Domain.BranchInbox", "Conversations.Application.BranchInbox", "Diagnosis.Contracts", "Iep.Contracts").GetResult());
     }
 
     /// <summary>The audit of a conversation is append-only: once made, an entry offers nothing but its values.</summary>

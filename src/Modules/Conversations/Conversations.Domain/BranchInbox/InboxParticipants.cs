@@ -2,13 +2,13 @@ using Conversations.Domain.Core;
 
 namespace Conversations.Domain.BranchInbox;
 
-/// <summary>The kind Question: who takes part in one, and what each side may do.</summary>
-internal static class Question
+/// <summary>Who takes part in a conversation of the branch inbox when it is opened, whatever its kind, and what each side may do.</summary>
+internal static class InboxParticipants
 {
     // Guardians come first: a Supervisor who is a guardian of the student takes part in it as a guardian. Those who
     // only read come after, so that one who is a Supervisor too can write; the Organization Administrators before the branch
     // readers, so that one who also manages the branch reads the audit.
-    public static IReadOnlyList<ParticipantRule> Participants { get; } =
+    public static IReadOnlyList<ParticipantRule> Rules { get; } =
     [
         new(ParticipantSources.Guardians, ParticipantPermission.ReadAndWrite, ParticipantNotification.InAppAndMainChannel,
             ParticipantModeration.MessagesCanBeHidden,

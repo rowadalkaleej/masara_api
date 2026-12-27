@@ -2,20 +2,23 @@ using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Contracts.Offer;
 using Identity.Contracts.Users;
+using Iep.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
 
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>The optional sections of an IEP as the API shows them.</summary>
-internal sealed class IepSectionReads(IUserDirectory users)
+internal sealed class IepSectionReads(IUserDirectory users, IFamilyDoneMarks doneMarks)
 {
     /// <param name="iep">With its parts.</param>
     /// <param name="access">The caller's, to the student of the IEP.</param>
     public async Task<IepOptionalSections> ItemAsync(IndividualPlan iep, StudentIepRights access, CancellationToken ct)
     {
+        IReadOnlyList<FamilyDoneMark>? done = access.MayReadDoneMarks ? await doneMarks.GetAsync([iep.Id], ct) : null;
         IEnumerable<Guid?> named =
         [
+            .. (done ?? []).Select(d => (Guid?)d.MarkedBy),
             .. iep.Behaviours.Select(b => (Guid?)b.ResponsibleId),
             .. iep.Transition?.Actions.SelectMany(a => new[] { a.ResponsibleId, a.DoneBy }) ?? [],
             .. iep.Consultations.SelectMany(c => new[] { c.AddedBy, c.CorrectedBy }),
@@ -44,7 +47,9 @@ internal sealed class IepSectionReads(IUserDirectory users)
                     .. iep.FamilyPractices.OrderBy(p => iep.PracticedIn(p).IsReadOnly).ThenBy(p => p.AddedAt).ThenBy(p => p.Id).Select(p => new IepFamilyPracticeItem(
                         p.Id, NameOf(iep, iep.PracticedIn(p)), new IepText(p.InstructionAr, p.InstructionEn), p.IsPrefilled)),
                 ],
-                iep.FamilyContactHow, iep.FamilyContactHowOften, iep.FamilyGuidance),
+                iep.FamilyContactHow, iep.FamilyContactHowOften, iep.FamilyGuidance,
+                done?.Select(d => new IepDoneMark(d.Id, d.ObjectiveId, d.Objective, d.Instruction, people[d.MarkedBy], d.MarkedAt, d.Note, d.PhotoName))
+                    .ToArray()),
             new IepConsultationLog(
                 StateOf(IepSection.Consultation),
                 [

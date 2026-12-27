@@ -19,7 +19,7 @@ internal sealed class ConversationReadHandler(ConversationsDbContext db, INotifi
         Guid[] read = await messages.Where(m => messages.Any(last => last.Id == e.MessageId
                 && (m.SentAt < last.SentAt || m.SentAt == last.SentAt && m.Id.CompareTo(last.Id) <= 0)))
             .Select(m => m.Id).ToArrayAsync(ct);
-        if (read.Length > 0)
+        if (read.Length > 0 || e.MessageId is null)
         {
             await marks.MarkReadAsync(e.UserId, NotificationTemplateKeys.OfConversations, $"/conversations/{e.ConversationId}", read, e.OccurredAtUtc, ct);
         }

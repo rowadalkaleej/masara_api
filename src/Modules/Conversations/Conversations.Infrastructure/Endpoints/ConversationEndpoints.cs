@@ -41,6 +41,8 @@ internal sealed class ConversationEndpoints : IEndpoint
             .AcceptsFiles()
             .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.OpenQuestionWithFiles");
 
+        MapActivityRequests(g);
+
         g.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetConversationQuery, ConversationDetails> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetConversationQuery(id), ct)))
             .WithName("Conversations.Get");
@@ -98,7 +100,7 @@ internal sealed class ConversationEndpoints : IEndpoint
             .WithName("Conversations.Close");
 
         g.MapPost("/{id:guid}/read", async (Guid id, [FromBody] ReadRequest body, ICommandHandler<ReadConversationCommand> h, CancellationToken ct) =>
-                R.NoContent(await h.HandleAsync(new ReadConversationCommand(id, body.MessageId ?? Guid.Empty), ct)))
+                R.NoContent(await h.HandleAsync(new ReadConversationCommand(id, body.MessageId), ct)))
             .WithName("Conversations.Read");
 
         // Read by the browser with fetch, so the token stays in its header.
@@ -178,6 +180,51 @@ internal sealed class ConversationEndpoints : IEndpoint
             .WithName("Conversations.SetResponseTime");
     }
 
+    private static void MapActivityRequests(RouteGroupBuilder g)
+    {
+        // No route permission: who is a Supervisor of the student's branch follows from who they are.
+        g.MapGet("/activity-requests/offer", async ([FromQuery] Guid studentId, IQueryHandler<GetActivityOfferQuery, ActivityOffer> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetActivityOfferQuery(studentId), ct)))
+            .WithName("Conversations.GetActivityOffer");
+
+        g.MapPost("/activity-requests", async ([FromBody] OpenActivityRequestRequest body, ICommandHandler<OpenActivityRequestCommand, ConversationDetails> h,
+                CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new OpenActivityRequestCommand(
+                    body.StudentId ?? Guid.Empty, body.Title ?? string.Empty, body.Activities ?? [], body.Message ?? string.Empty), ct),
+                    c => $"/api/v1/conversations/{c.Id}"))
+            .WithName("Conversations.OpenActivityRequest");
+
+        g.MapGet("/activity-requests/to-do", async (IQueryHandler<ListActivitiesToDoQuery, IReadOnlyList<ActivitiesToDo>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListActivitiesToDoQuery(), ct)))
+            .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.ActivitiesToDo");
+
+        g.MapPost("/{id:guid}/activities/{activityId:guid}/done", async (Guid id, Guid activityId, [FromBody] MarkDoneRequest body,
+                ICommandHandler<MarkActivityDoneCommand, ActivityItem> h, CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new MarkActivityDoneCommand(id, activityId, body.Note, []), ct), _ => $"/api/v1/conversations/{id}"))
+            .WithName("Conversations.MarkActivityDone");
+
+        g.MapPost("/{id:guid}/activities/{activityId:guid}/done", async (Guid id, Guid activityId, [FromForm] string? note, IFormFileCollection files,
+                HttpRequest request, ICommandHandler<MarkActivityDoneCommand, ActivityItem> h, CancellationToken ct) =>
+            {
+                // As in the JSON body: a guardian records nothing else, such as a score.
+                FieldError[] unknown =
+                [
+                    .. request.Form.Keys.Where(k => !k.Equals("note", StringComparison.OrdinalIgnoreCase))
+                        .Select(k => new FieldError(k, "validation.invalid", "Unknown field.")),
+                ];
+                return unknown.Length > 0
+                    ? Result.Failure(new ValidationError(unknown)).ToProblem()
+                    : R.Created(await h.HandleAsync(new MarkActivityDoneCommand(id, activityId, note, Uploads(files)), ct), _ => $"/api/v1/conversations/{id}");
+            })
+            .AcceptsFiles()
+            .WithName("Conversations.MarkActivityDoneWithPhoto");
+
+        g.MapPost("/{id:guid}/done-marks/{doneMarkId:guid}/remove", async (Guid id, Guid doneMarkId, ICommandHandler<RemoveDoneMarkCommand> h,
+                CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new RemoveDoneMarkCommand(id, doneMarkId), ct)))
+            .WithName("Conversations.RemoveDoneMark");
+    }
+
     /// <summary>The files of a form, whatever their field is called; the form disposes them.</summary>
     private static AttachmentUpload[] Uploads(IFormFileCollection files) =>
         [.. files.Select(f => new AttachmentUpload(f.FileName, f.Length, f.OpenReadStream()))];
@@ -191,6 +238,12 @@ internal sealed class ConversationEndpoints : IEndpoint
     }
 
     internal sealed record OpenQuestionRequest(Guid? StudentId, string? Title, string? Message);
+
+    internal sealed record OpenActivityRequestRequest(Guid? StudentId, string? Title, IReadOnlyList<NewActivity>? Activities, string? Message);
+
+    /// <summary>Any other field is refused: a guardian enters no score.</summary>
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    internal sealed record MarkDoneRequest(string? Note);
 
     internal sealed record WriteMessageRequest(string? Text);
 

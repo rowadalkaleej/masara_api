@@ -5,6 +5,7 @@ using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Conversations.Contracts;
 using Conversations.Infrastructure.Persistence;
+using Iep.Contracts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +51,9 @@ internal sealed class ConversationsModule : IModule
             .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo<IOverdueConversations>(), publicOnly: false)
             .As<IOverdueConversations>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<IFamilyDoneMarks>(), publicOnly: false)
+            .As<IFamilyDoneMarks>()
             .WithScopedLifetime());
         // What follows on telling people of a message.
         services.Scan(scan => scan.FromAssemblies(application)

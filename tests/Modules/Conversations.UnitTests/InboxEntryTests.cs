@@ -8,7 +8,7 @@ public class InboxEntryTests
 {
     private static readonly DateTimeOffset Opened = new(2027, 1, 10, 8, 0, 0, TimeSpan.Zero);
 
-    private readonly Conversation conversation = Conversation.Open(Guid.CreateVersion7(), "title", Question.Participants, Guid.CreateVersion7(), Opened);
+    private readonly Conversation conversation = Conversation.Open(Guid.CreateVersion7(), "title", InboxParticipants.Rules, Guid.CreateVersion7(), Opened);
     private readonly InboxEntry entry;
 
     public InboxEntryTests() => entry = InboxEntry.Create(conversation, ConversationKind.Question, By(ParticipantSources.Guardians));

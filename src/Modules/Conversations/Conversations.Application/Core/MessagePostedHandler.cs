@@ -41,8 +41,12 @@ internal sealed class MessagePostedHandler(
         };
         string link = $"/conversations/{conversation.Id}";
 
-        Guid[] wroteBefore = await db.Messages.Where(m => m.ConversationId == conversation.Id && m.SentAt < message.SentAt)
-            .Select(m => m.AuthorId).Distinct().ToArrayAsync(ct);
+        // Whoever opened it follows it too: a kind can be opened without a message.
+        Guid[] wroteBefore =
+        [
+            conversation.OpenedBy,
+            .. await db.Messages.Where(m => m.ConversationId == conversation.Id && m.SentAt < message.SentAt).Select(m => m.AuthorId).Distinct().ToArrayAsync(ct),
+        ];
         HashSet<Guid> told = [message.AuthorId];
 
         // Left out before people are placed, so that it does not keep anyone from being told as another participant.

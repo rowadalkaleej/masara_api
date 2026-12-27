@@ -89,7 +89,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.AddConsultation", "Iep.AddFamilyPractice", "Iep.AddIepBehaviour", "Iep.AddIepSection", "Iep.AddTransitionAction",
         "Iep.ChangeFamilyPractice", "Iep.ChangeFamilyRole", "Iep.ChangeIepBehaviour", "Iep.ChangeTransitionAction", "Iep.ChangeTransitionPlan",
         "Iep.CorrectConsultation", "Iep.RemoveConsultation", "Iep.RemoveFamilyPractice", "Iep.RemoveIepBehaviour", "Iep.RemoveIepSection",
-        "Iep.RemoveTransitionAction", "Iep.RemoveTransitionPlan", "Iep.TickTransitionAction",
+        "Iep.RemoveTransitionAction", "Iep.RemoveTransitionPlan", "Iep.TickTransitionAction", "Iep.OpenDoneMarkPhoto",
         "Iep.ActivateIep", "Iep.AttachMeetingCopy", "Iep.ChangeGuardianView", "Iep.GetIepActivation", "Iep.ListMeetingCopyOpenings",
         "Iep.OpenMeetingCopy", "Iep.RecordTeamMeeting",
         "Iep.CancelIep", "Iep.ChangeIepEndDate", "Iep.CompleteIep", "Iep.MakeDraftIep",
@@ -109,6 +109,8 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Conversations.Live", "Conversations.Read", "Conversations.SetResponseTime", "Conversations.Type", "Conversations.WriteMessage",
         "Conversations.WriteMessageWithFiles", "Conversations.Added", "Conversations.AddMember", "Conversations.ListMemberCandidates",
         "Conversations.RemoveMember", "Conversations.SetMemberPermission", "Conversations.Hide", "Conversations.ListMoveCandidates", "Conversations.Move",
+        "Conversations.GetActivityOffer", "Conversations.MarkActivityDone", "Conversations.MarkActivityDoneWithPhoto", "Conversations.OpenActivityRequest",
+        "Conversations.RemoveDoneMark",
     ];
 
     [Fact]

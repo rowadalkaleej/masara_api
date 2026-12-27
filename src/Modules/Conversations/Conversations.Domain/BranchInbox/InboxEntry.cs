@@ -6,6 +6,9 @@ internal enum ConversationKind : short
 {
     /// <summary>Opened by a guardian to ask or tell the Supervisors something about their child.</summary>
     Question = 1,
+
+    /// <summary>Opened by a Supervisor to ask the guardians to do activities at home (see <see cref="ActivityRequest"/>).</summary>
+    ActivityRequest = 2,
 }
 
 internal enum ConversationStatus : short

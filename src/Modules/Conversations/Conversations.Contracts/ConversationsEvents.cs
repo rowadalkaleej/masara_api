@@ -18,5 +18,9 @@ public sealed record ConversationOverdue(Guid EventId, DateTimeOffset OccurredAt
 public sealed record ConversationAnswered(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;
 
 /// <summary>Someone was shown the conversation up to this message. Published each time they are, also when they had read as
-/// far before.</summary>
-public sealed record ConversationRead(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid UserId, Guid MessageId) : IIntegrationEvent;
+/// far before. No message when the conversation had none.</summary>
+public sealed record ConversationRead(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid UserId, Guid? MessageId) : IIntegrationEvent;
+
+/// <summary>A Supervisor sent an activity request. It stands for its first message as well, if there is one: the guardians are told
+/// once.</summary>
+public sealed record ActivityRequestOpened(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;

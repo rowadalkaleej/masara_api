@@ -250,6 +250,26 @@ internal sealed partial class IndividualPlan
 
     public IepObjective PracticedIn(IepFamilyPractice practice) => objectives.Single(o => o.Id == practice.ObjectiveId);
 
+    /// <summary>What the family can be asked to do now: what the family role has, and the family activity suggested for an objective when the family
+    /// role does not have it in these words. Only for objectives that are still worked on.</summary>
+    public IEnumerable<ActivityAtHome> ToDoAtHome()
+    {
+        foreach (IepObjective objective in objectives.Where(o => !o.IsReadOnly && !o.IsPending).OrderBy(o => o.Priority ?? int.MaxValue).ThenBy(o => o.Id))
+        {
+            IepFamilyPractice? practice = familyPractices.SingleOrDefault(p => p.ObjectiveId == objective.Id);
+            if (practice is not null)
+            {
+                yield return new ActivityAtHome(practice.Id, IsSuggested: false, objective, practice.Instruction);
+            }
+
+            BilingualText suggested = new(objective.FamilyActivityAr, objective.FamilyActivityEn);
+            if (suggested is not { Ar: null, En: null } && suggested != practice?.Instruction)
+            {
+                yield return new ActivityAtHome(objective.Id, IsSuggested: true, objective, suggested);
+            }
+        }
+    }
+
     // ---- consultation
 
     public IReadOnlyList<IepChange> AddConsultation(ConsultationTerms terms, Guid by, DateTimeOffset now)

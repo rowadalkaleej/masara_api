@@ -35,14 +35,19 @@ internal sealed class ConversationWrites(
 
     /// <summary>The first message of a conversation that is not saved yet. The handler tells the live connections that the
     /// conversation is new.</summary>
-    public Result<Message> WriteFirst(Conversation conversation, Participant author, string text, IReadOnlyList<AttachmentFile> files)
+    /// <param name="isTold">False when the handler has the others told of the whole conversation instead of the message.</param>
+    public Result<Message> WriteFirst(
+        Conversation conversation, Participant author, string text, IReadOnlyList<AttachmentFile> files, bool isTold = true)
     {
         Result<Message> written = conversation.Write(author, Me, text, files, clock.GetUtcNow());
         if (written.IsSuccess)
         {
             Message message = written.Value!;
             db.Messages.Add(message);
-            db.Outbox().Enqueue(new MessagePosted(Guid.CreateVersion7(), message.SentAt, conversation.Id, message.Id));
+            if (isTold)
+            {
+                db.Outbox().Enqueue(new MessagePosted(Guid.CreateVersion7(), message.SentAt, conversation.Id, message.Id));
+            }
         }
 
         return written;
