@@ -150,6 +150,85 @@ public sealed class ObjectiveProgressTests
         Assert.Equal((alone.Status, alone.Percent), (helped.Status, helped.Percent));
     }
 
+    /// <summary>It was reopened at noon on the third day. Each session is written as its day, "m" or "e" for whether it was Complete in the morning or the evening
+    /// of that third day, and its score.</summary>
+    [Theory]
+    [InlineData("", InProgress)]
+    [InlineData("1m10 2m10", InProgress)] // what made it Mastered no longer counts
+    [InlineData("1e10 2e10", InProgress)] // nor does a late entry for an earlier day
+    [InlineData("3m10 3m10", InProgress)] // nor a session of that day that was Complete before
+    [InlineData("3e10", InProgress)]
+    [InlineData("3e10 4e10", RuleMet)]
+    [InlineData("1m9 2e9 3e10 3e10", RuleMet)]
+    [InlineData("3e10 4e10 5e9", InProgress)]
+    public void AfterAReopening_OnlyTheSessionsSinceCountTowardTheRule(string sessions, string status)
+    {
+        DateTimeOffset noon = new(2030, 1, 17, 12, 0, 0, TimeSpan.Zero);
+        ObjectiveResult[] results =
+        [
+            .. sessions.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((s, i) => new ObjectiveResult(
+                Guid.CreateVersion7(), FirstDay.AddDays(Number(s[..1]) - 1), i, Value(s[2..]), noon.AddHours(s[1] == 'm' ? -1 : 1))),
+        ];
+
+        var progress = ObjectiveProgress.Of(Rating with { MasterySessions = 2, Reopening = new Reopening(noon, FirstDay.AddDays(2)) }, results);
+
+        Assert.Equal(status, progress.Status.ToString());
+
+        // Everything else keeps all of them.
+        var never = ObjectiveProgress.Of(Rating with { MasterySessions = 2 }, results);
+        Assert.Equal((never.Percent, never.Counted, never.Latest), (progress.Percent, progress.Counted, progress.Latest));
+        Assert.Equal(never.Points, progress.Points);
+    }
+
+    [Theory]
+    [InlineData(false, "10", true)]
+    [InlineData(false, "9", false)]
+    [InlineData(true, "10", true)]
+    [InlineData(true, "11", false)]
+    [InlineData(false, null, null)]
+    public void AFollowUpCheck_HoldsWhenItReachesTheTarget_AndCountsInNothingElse(bool lowerIsBetter, string? check, bool? isHolding)
+    {
+        ObjectiveResult[] normal = Results("6 7 8");
+        ProgressTerms terms = Rating with { LowerIsBetter = lowerIsBetter, Mastery = 2 };
+        ObjectiveResult[] checks = check is null ? [] : [Check(check, day: 9, mastery: 2)];
+
+        var progress = ObjectiveProgress.Of(terms, [.. normal, Check("1", day: 8, mastery: 1), .. checks]);
+
+        Assert.Equal(isHolding, progress.IsHolding);
+        Assert.Equal(1 + checks.Length, progress.Checks.Count);
+        Assert.Equal(check is null ? null : FirstDay.AddDays(9), progress.Check?.HeldDate);
+        var without = ObjectiveProgress.Of(terms, normal);
+        Assert.Equal(
+            (without.Percent, without.Counted, without.Latest, without.LatestCounted, without.Status),
+            (progress.Percent, progress.Counted, progress.Latest, progress.LatestCounted, progress.Status));
+        Assert.Equal(without.Points, progress.Points);
+    }
+
+    [Fact]
+    public void AFollowUpCheckWithTooFewAttempts_OrWithoutATarget_SaysNeither()
+    {
+        Assert.Null(ObjectiveProgress.Of(Percent with { Mastery = 1 }, [Check("1/4", day: 9, mastery: 1)]).IsHolding);
+        Assert.Null(ObjectiveProgress.Of(Rating with { Mastery = 1, Target = null }, [Check("10", day: 9, mastery: 1)]).IsHolding);
+    }
+
+    /// <summary>Of a goal: M is Mastered, S Stopped, R Rule met and N Not started.</summary>
+    [Theory]
+    [InlineData("M", true)]
+    [InlineData("M S M", true)]
+    [InlineData("S S", false)]
+    [InlineData("M R", false)]
+    [InlineData("M N S", false)]
+    [InlineData("", false)]
+    public void AGoal_IsMastered_WhenEachObjectiveIsMasteredOrStopped_AndOneIsMastered(string objectives, bool isMastered) => Assert.Equal(
+        isMastered,
+        ProgressAverage.Of(objectives.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(o => (o switch
+        {
+            "M" => IepObjectiveStatus.Mastered,
+            "S" => IepObjectiveStatus.Stopped,
+            "R" => IepObjectiveStatus.RuleMet,
+            _ => IepObjectiveStatus.NotStarted,
+        }, (decimal?)null))).IsMastered);
+
     [Fact]
     public void AnAverage_CountsAMasteredOneInFull_ANotStartedOneAsNothing_AndLeavesOutAStoppedOneAndOneWithoutAPercent()
     {
@@ -172,6 +251,9 @@ public sealed class ObjectiveProgressTests
 
     private static ObjectiveResult[] Results(string results) =>
         [.. results.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((r, i) => new ObjectiveResult(Guid.CreateVersion7(), FirstDay.AddDays(i), 1, Value(r)))];
+
+    private static ObjectiveResult Check(string result, int day, int mastery) =>
+        new(Guid.CreateVersion7(), FirstDay.AddDays(day), 1, Value(result), CheckOfMastery: mastery);
 
     private static ResultValue Value(string result) => result.Split('/') is [var correct, var attempts]
         ? ResultValue.Blank with { Correct = Number(correct), Attempts = Number(attempts) }

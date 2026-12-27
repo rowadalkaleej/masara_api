@@ -286,6 +286,12 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         SendVersionedAsync(
             client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives", new { objectiveId = objective, pointIds = PointIds(iep, points) }, version);
 
+    protected static Task<HttpResponseMessage> TryMasterAsync(HttpClient client, JsonElement iep, JsonElement objective, string? reason = null, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}/master", new { reason }, version);
+
+    protected static Task<HttpResponseMessage> TryReopenObjectiveAsync(HttpClient client, JsonElement iep, JsonElement objective, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/objectives/{Id(objective)}/reopen", null, version);
+
     /// <summary>The objective of the IEP that has the wording "Entry CODE" and is not stopped.</summary>
     protected static JsonElement ObjectiveNamed(JsonElement iep, string code) =>
         ObjectivesOf(iep).Single(o => Text(o.GetProperty("performance"), "en") == $"Entry {code}" && IsNull(o, "stop"));

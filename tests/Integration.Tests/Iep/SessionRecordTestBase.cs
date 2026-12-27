@@ -149,9 +149,9 @@ public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBas
     /// <summary>What a card of the board says: "5", or "-" without a result.</summary>
     protected static string ResultOf(JsonElement session, string performance) => ResultOn(Card(session, performance));
 
-    /// <summary>For a test after the objective was Mastered: no route does that yet.</summary>
-    protected Task MasterAsync(JsonElement objective) =>
-        Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(objective)));
+    /// <summary>The IEP once Huda marked the objective as Mastered, whatever its sessions say. Its follow-up check is after the end of the IEP.</summary>
+    internal static Task<JsonElement> MasterAsync(Recording r, string performance) =>
+        ReadAsync(TryMasterAsync(r.Huda, r.Iep, Own(r.Iep, performance), "يتقن المهارة في البيت."));
 
     private static string NameOfCard(JsonElement card) => Text(card.GetProperty("performance"), "en")!;
 

@@ -71,8 +71,9 @@ public sealed record GuardianObjectiveProgress(
     IepText Performance, string Status, string MeasurementType, IepText? Unit, decimal? Percent, IepLatestResult? Latest);
 
 /// <param name="Percent">As on <see cref="IepProgressAverage"/>, like the two after it.</param>
+/// <param name="IsMastered">As on <see cref="IepGoalItem"/>.</param>
 public sealed record GuardianGoalProgress(
-    IepText Domain, IepText? Subject, decimal? Percent, int Mastered, int Of, IReadOnlyList<GuardianObjectiveProgress> Objectives);
+    IepText Domain, IepText? Subject, decimal? Percent, int Mastered, int Of, bool IsMastered, IReadOnlyList<GuardianObjectiveProgress> Objectives);
 
 /// <summary>The progress of the child. It has the wording of the objectives, also when the goals are not shown.</summary>
 /// <param name="Percent">Over all objectives of the IEP, as on <see cref="IepProgressAverage"/>, like the two after it.</param>

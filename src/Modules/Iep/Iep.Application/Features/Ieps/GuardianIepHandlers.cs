@@ -193,8 +193,9 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
             IepProgressAverage average = AverageOf(own);
             return new GuardianGoalProgress(
                 NameOf(goal.Domain), goal.Subject is { } subject ? NameOf(subject) : null, average.Percent, average.Mastered, average.Of,
+                ProgressReads.AverageOf(own, now).IsMastered,
                 [
-                    .. own.Select(o => (Objective: o, Progress: ProgressReads.ItemOf(now[o.Id]))).Select(o => new GuardianObjectiveProgress(
+                    .. own.Select(o => (Objective: o, Progress: ProgressReads.ItemOf(o, now[o.Id]))).Select(o => new GuardianObjectiveProgress(
                         PerformanceOf(o.Objective), StatusOf(o.Objective.Status), o.Objective.MeasurementType.ToString(),
                         IepReads.TextOf(o.Objective.UnitAr, o.Objective.UnitEn), o.Progress.Percent, o.Progress.Latest)),
                 ]);
@@ -490,7 +491,7 @@ internal static class GuardianPart
     private static string? PartOf(IepHistoryKind kind) => kind switch
     {
         IepHistoryKind.ObjectiveAdded or IepHistoryKind.ObjectiveChanged or IepHistoryKind.BaselineCorrected or IepHistoryKind.ObjectiveStopped
-            or IepHistoryKind.PendingObjectiveApproved => GoalsAndObjectives,
+            or IepHistoryKind.PendingObjectiveApproved or IepHistoryKind.ObjectiveMastered or IepHistoryKind.ObjectiveReopened => GoalsAndObjectives,
 
         // The services without an end date of their own go along with that of the IEP.
         IepHistoryKind.SessionServiceAdded or IepHistoryKind.SessionServiceChanged or IepHistoryKind.SessionServiceEnded

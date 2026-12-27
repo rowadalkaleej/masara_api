@@ -27,7 +27,7 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         ["Accommodations"] = ("accommodations", "accommodation ar en forAllSubjects note subjects type"),
 
         // No session was held yet, so no objective has a latest result with its value and date: GuardianProgressTests has one.
-        ["Progress"] = ("progress", "ar domain en goals latest mastered measurementType objectives of percent performance status subject unit"),
+        ["Progress"] = ("progress", "ar domain en goals isMastered latest mastered measurementType objectives of percent performance status subject unit"),
         ["Placement"] = ("placement", "kind periodsPerWeek sharedActivities"),
         ["SupportServices"] = ("supportServices", "activities ar en endDate goal outsideCentre service startDate"),
         ["TransitionPlan"] = ("transitionPlan", "actions description dueDate expectedDate isDone type"),

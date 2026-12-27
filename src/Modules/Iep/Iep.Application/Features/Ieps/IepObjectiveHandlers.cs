@@ -235,7 +235,8 @@ internal sealed class ChangeIepObjectiveHandler(
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepObjectiveCommand command, CancellationToken ct = default)
     {
-        Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: false, ct);
+        Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(
+            command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: false, ct, alsoMastered: true);
         if (found.IsFailure)
         {
             return found.Error;
@@ -243,6 +244,18 @@ internal sealed class ChangeIepObjectiveHandler(
 
         (IndividualPlan iep, IepObjective objective) = (found.Value!.Iep, found.Value.Objective);
         IepObjectiveValues v = command.Objective!;
+        MeasurementType type = Enum.Parse<MeasurementType>(v.MeasurementType!);
+        QuantityUnit? quantity = v.Unit is { } unit ? new QuantityUnit(Written.OrNull(unit), v.Direction!) : null;
+        ObjectiveEdit next = new(
+            type, quantity, v.Target!.Value,
+            v.Trials, type == MeasurementType.PercentCorrect ? v.MinimumAttempts ?? IepObjective.DefaultMinimumAttempts : null,
+            v.MasteryRule!.Sessions, v.MasteryRule.Consecutive, objective.Strategy, v.Priority);
+        if (objective.IsReadOnly && !(objective.KeepsTheRest(next) && v.StrategyId == objective.StrategyId
+            && iep.PointsOf(objective).Select(p => p.Id).ToHashSet().SetEquals(v.PointIds!)))
+        {
+            return IepErrors.ObjectiveReadOnly;
+        }
+
         Result<IReadOnlyList<IepPoint>> points = PickedPoints.Of(iep, v.PointIds!, objective);
         if (points.IsFailure)
         {
@@ -263,8 +276,6 @@ internal sealed class ChangeIepObjectiveHandler(
         }
 
         // A result means nothing in another measure, also one that nobody has signed or decided on yet.
-        MeasurementType type = Enum.Parse<MeasurementType>(v.MeasurementType!);
-        QuantityUnit? quantity = v.Unit is { } unit ? new QuantityUnit(Written.OrNull(unit), v.Direction!) : null;
         if (!objective.IsMeasuredIn(type, quantity?.Unit) && await records.IsMeasuredAsync(objective, ct))
         {
             return IepErrors.ObjectiveMeasureInUse;
@@ -277,12 +288,9 @@ internal sealed class ChangeIepObjectiveHandler(
             return IepErrors.StrategyNotOffered;
         }
 
-        ObjectiveEdit next = new(
-            type, quantity, v.Target!.Value,
-            v.Trials, type == MeasurementType.PercentCorrect ? v.MinimumAttempts ?? IepObjective.DefaultMinimumAttempts : null,
-            v.MasteryRule!.Sessions, v.MasteryRule.Consecutive, strategy, v.Priority);
         return await edits.SaveAsync(
-            found.Value.In, IepHistoryKind.ObjectiveChanged, (i, now) => i.ChangeObjective(objective, next, points.Value!, now), ct);
+            found.Value.In, IepHistoryKind.ObjectiveChanged,
+            (i, now) => i.ChangeObjective(objective, next with { Strategy = strategy }, points.Value!, now), ct);
     }
 }
 
@@ -370,9 +378,54 @@ internal sealed class StopIepObjectiveHandler(IepEditWrites edits) : ICommandHan
         Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: true, ct);
         return found.IsFailure ? found.Error
             : found.Value!.Iep.Status != IepStatus.Active ? IepErrors.StopOnActiveOnly
-            : found.Value.Objective.IsPending ? IepErrors.PendingNotStopped
+            : found.Value.Objective.IsPending ? IepErrors.ObjectiveIsPending
             : await edits.SaveAsync(
                 found.Value.In, IepHistoryKind.ObjectiveStopped,
                 (i, now) => i.StopObjective(found.Value.Objective, command.Reason!.Trim(), edits.UserId, now), ct);
+    }
+}
+
+/// <summary>Whether it needs a reason is up to the status of the objective.</summary>
+internal sealed class MasterIepObjectiveValidator : AbstractValidator<MasterIepObjectiveCommand>
+{
+    public MasterIepObjectiveValidator() => RuleFor(c => c.Reason).MaximumLength(Written.NoteMaxLength);
+}
+
+internal sealed class MasterIepObjectiveHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<MasterIepObjectiveCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(MasterIepObjectiveCommand command, CancellationToken ct = default)
+    {
+        Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: true, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        (IepToChange iep, IepObjective objective) = found.Value!;
+        string? reason = Written.OrNull(command.Reason);
+        DateOnly today = await dates.TodayAsync(iep.Rights.Student!, ct);
+        return iep.Iep.Status != IepStatus.Active ? IepErrors.MasterOnActiveOnly
+            : objective.IsPending ? IepErrors.ObjectiveIsPending
+            : reason is null && objective.Status != IepObjectiveStatus.RuleMet ? IepErrors.MasteryReasonNeeded
+            : await edits.SaveAsync(
+                iep, IepHistoryKind.ObjectiveMastered, (i, now) => i.MasterObjective(objective, reason, today, edits.UserId, now), ct);
+    }
+}
+
+internal sealed class ReopenIepObjectiveHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<ReopenIepObjectiveCommand, IepItem>
+{
+    public async Task<Result<IepItem>> HandleAsync(ReopenIepObjectiveCommand command, CancellationToken ct = default)
+    {
+        Result<ObjectiveToChange> found = await edits.FindObjectiveAsync(
+            command.Id, command.ObjectiveId, command.ExpectedVersion, supervisorOnly: true, ct, alsoMastered: true);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        (IepToChange iep, IepObjective objective) = found.Value!;
+        DateOnly today = await dates.TodayAsync(iep.Rights.Student!, ct);
+        return objective.Status != IepObjectiveStatus.Mastered ? IepErrors.ObjectiveNotMastered
+            : await edits.SaveAsync(iep, IepHistoryKind.ObjectiveReopened, (i, now) => i.ReopenObjective(objective, today, now), ct);
     }
 }

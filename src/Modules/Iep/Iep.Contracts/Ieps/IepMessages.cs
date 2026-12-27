@@ -51,6 +51,19 @@ public sealed record IepPointItem(
 /// <summary>Why and by whom an objective was stopped.</summary>
 public sealed record IepObjectiveStop(string Reason, IepPerson By, DateTimeOffset At);
 
+/// <summary>The one follow-up check of a mastery.</summary>
+/// <param name="CheckOn">From this day on it can be recorded. A session that was held before does not take it.</param>
+/// <param name="IsDue">The day has come, the IEP is Active, and no Complete session has the check.</param>
+/// <param name="Result">That of a Complete session. Null before there is one.</param>
+/// <param name="IsBelowMinimum">The result had too few attempts, so it says neither that the skill holds nor that it does not.</param>
+/// <param name="IsHolding">The skill is still holding: the result reaches the target as it is now. False when it does not. Null when nothing says either.</param>
+public sealed record IepFollowUpCheck(DateOnly CheckOn, bool IsDue, IepLatestResult? Result, bool IsBelowMinimum, bool? IsHolding);
+
+/// <summary>Why and by whom an objective was mastered.</summary>
+/// <param name="Reason">Null when the mastery rule was met and nobody gave one.</param>
+/// <param name="FollowUpCheck">Null when none is asked for.</param>
+public sealed record IepObjectiveMastery(IepPerson By, DateTimeOffset At, string? Reason, IepFollowUpCheck? FollowUpCheck);
+
 /// <summary>Where an objective in somebody's own words stands.</summary>
 /// <param name="State"><c>Waiting</c> for a Supervisor, <c>Rejected</c>, or <c>Approved</c> for this IEP.</param>
 /// <param name="SentAt">When it was last sent for a decision.</param>
@@ -67,6 +80,7 @@ public sealed record IepOwnText(
 /// <param name="IsPending">In own words and not approved, also when it was rejected.</param>
 /// <param name="OwnText">Null for an objective of the catalog.</param>
 /// <param name="Stop">Only of a stopped one.</param>
+/// <param name="Mastery">Only of a Mastered one.</param>
 /// <param name="SourceDiagnoses">The medical diagnoses of the student that offered it, or the category of their educational diagnosis;
 /// none when it came from the standard set, or from a point, only.</param>
 /// <param name="MeasurementType"><c>Rating</c>, <c>Quantity</c> or <c>PercentCorrect</c>. The baseline and the target are in
@@ -79,8 +93,12 @@ public sealed record IepOwnText(
 /// <param name="Responsible">Null when nobody is.</param>
 /// <param name="Points">What it covers, or covered when it was stopped. None on an objective of a domain without points.</param>
 /// <param name="CanEdit">The caller changes how it is measured, its target, mastery rule, strategy, priority and points.</param>
+/// <param name="CanEditTarget">The caller changes its target and its mastery rule: whoever has <paramref name="CanEdit"/>, and of a Mastered one, of which
+/// nothing else changes, who had it before.</param>
 /// <param name="CanEditWording">Only of a Pending one. Saving the wording of a rejected one sends it again.</param>
 /// <param name="CanStop">Only on an Active IEP, and not a Pending one.</param>
+/// <param name="CanMaster">The same. Unless it is <c>RuleMet</c> it needs a reason.</param>
+/// <param name="CanReopen">Only of a Mastered one on an Active IEP.</param>
 /// <param name="CanRemove">On a Draft; on an Active IEP only a Pending one.</param>
 /// <param name="CanDecide">The caller approves or rejects it: it waits for a Supervisor.</param>
 /// <param name="Progress">Null when it has no status.</param>
@@ -94,6 +112,7 @@ public sealed record IepObjectiveItem(
     bool IsPending,
     IepOwnText? OwnText,
     IepObjectiveStop? Stop,
+    IepObjectiveMastery? Mastery,
     IReadOnlyList<IepEntry> SourceDiagnoses,
     string MeasurementType,
     IepText? Unit,
@@ -111,10 +130,13 @@ public sealed record IepObjectiveItem(
     IepText? SuggestedFamilyActivity,
     IReadOnlyList<IepPointItem> Points,
     bool CanEdit,
+    bool CanEditTarget,
     bool CanEditWording,
     bool CanChangeResponsible,
     bool CanCorrectBaseline,
     bool CanStop,
+    bool CanMaster,
+    bool CanReopen,
     bool CanRemove,
     bool CanDecide,
     IepObjectiveProgress? Progress);
@@ -122,9 +144,10 @@ public sealed record IepObjectiveItem(
 /// <param name="Subject">Only of a goal of the Academic domain; null there while no objective gives it one.</param>
 /// <param name="PointsWithoutObjective">The points of the goal that no objective covers yet.</param>
 /// <param name="Progress">Null while the IEP is a Draft.</param>
+/// <param name="IsMastered">All its objectives are Mastered or Stopped, and at least one is Mastered. A Pending one is not asked.</param>
 public sealed record IepGoalItem(
     Guid Id, IepEntry Domain, IepEntry? Subject, IReadOnlyList<IepObjectiveItem> Objectives, IReadOnlyList<IepPointItem> PointsWithoutObjective,
-    IepProgressAverage? Progress);
+    IepProgressAverage? Progress, bool IsMastered);
 
 /// <summary>Strengths and needs in one domain, a line for each.</summary>
 public sealed record IepPresentLevelItem(Guid Id, IepEntry Domain, IepText Strengths, IepText Needs);

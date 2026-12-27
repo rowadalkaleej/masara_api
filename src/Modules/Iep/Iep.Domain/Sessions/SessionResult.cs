@@ -23,6 +23,9 @@ internal enum ResultRefusal
     Mastered,
     Stopped,
     NoResponsible,
+
+    /// <summary>It is Mastered, and the session was held before the day of its follow-up check.</summary>
+    BeforeCheck,
 }
 
 /// <summary>What somebody records for an objective: a score, a quantity, or correct answers and attempts. 0 is a result.</summary>
@@ -76,11 +79,22 @@ internal sealed class SessionResult
     public HelpGiven? HelpGiven { get; private set; }
     public string? Note { get; private set; }
 
+    /// <summary>It is the follow-up check of this mastery of the objective (<see cref="IepObjective.MasteryNumber"/>), and stays that once the objective is
+    /// reopened. Null for a normal result.</summary>
+    public int? CheckOfMastery { get; private set; }
+
     public ResultValue Value => new(Score, Quantity, Correct, Attempts, HelpGiven, Note);
 
+    /// <summary>That of a Mastered objective is its follow-up check: it takes no other new result.</summary>
     public static SessionResult Of(Guid sessionId, IepObjective objective, ResultValue value)
     {
-        SessionResult result = new() { SessionId = sessionId, ObjectiveId = objective.Id, MeasurementType = objective.MeasurementType };
+        SessionResult result = new()
+        {
+            SessionId = sessionId,
+            ObjectiveId = objective.Id,
+            MeasurementType = objective.MeasurementType,
+            CheckOfMastery = objective.Status == IepObjectiveStatus.Mastered ? objective.MasteryNumber : null,
+        };
         result.Take(value);
         return result;
     }

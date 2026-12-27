@@ -64,17 +64,42 @@ internal sealed record StudentIepRights(
     /// a substitute those of the provider, and a Supervisor all of the IEP. This is the one place for it.</summary>
     /// <param name="session">With its results. A Complete one keeps what was recorded before the objective was Mastered or Stopped, or had nobody
     /// responsible any more. That can be wrong, and is still put right.</param>
-    public ResultRefusal? RefusalOfResult(Session session, IepObjective objective) =>
+    /// <param name="heldDate">Of the session as it is, or as the caller makes it. Null for none yet.</param>
+    public ResultRefusal? RefusalOfResult(Session session, IepObjective objective, ChecksOnRecord checks, DateOnly? heldDate) =>
         Right != IepRight.Change && (MemberId is not { } member || objective.ResponsibleId != (session.SubstituteId == member ? session.ProviderId : member))
             ? ResultRefusal.NotYours
         : objective.IsPending ? ResultRefusal.Pending
         : session.Status == SessionStatus.Complete && session.ResultOf(objective.Id) is not null ? null
         : objective.Status switch
         {
-            IepObjectiveStatus.Mastered => ResultRefusal.Mastered,
+            IepObjectiveStatus.Mastered => !checks.HasRoomIn(session, objective) ? ResultRefusal.Mastered
+                : heldDate < objective.CheckOn ? ResultRefusal.BeforeCheck : null,
             IepObjectiveStatus.Stopped => ResultRefusal.Stopped,
             _ => objective.ResponsibleId is null ? ResultRefusal.NoResponsible : null,
         };
+}
+
+/// <summary>Where the follow-up checks of the Mastered objectives of an IEP are recorded.</summary>
+/// <param name="Today">In the branch of the student.</param>
+/// <param name="SessionOf">By objective, the session that has the check of the mastery it stands in now, whatever the status of that session.</param>
+internal sealed record ChecksOnRecord(DateOnly Today, IReadOnlyDictionary<Guid, Guid> SessionOf)
+{
+    /// <summary>Whether the session can take the check: its day has come, and no other session has it. A normal result from before the mastery keeps its
+    /// place.</summary>
+    /// <param name="session">With its results.</param>
+    public bool HasRoomIn(Session session, IepObjective objective) => objective.CheckOn <= Today
+        && (SessionOf.TryGetValue(objective.Id, out Guid recordedIn) ? recordedIn == session.Id : session.ResultOf(objective.Id) is null);
+}
+
+internal sealed class FollowUpCheckReads(IepDbContext db, BranchDateReads dates)
+{
+    /// <summary>Also of the Drafts that the caller does not read, so a refusal that comes of it says nothing of a session.</summary>
+    public async Task<ChecksOnRecord> OfAsync(Guid iepId, StudentSummary student, CancellationToken ct) => new(
+        await dates.TodayAsync(student, ct),
+        await db.Objectives.Where(o => o.IepId == iepId && o.Status == IepObjectiveStatus.Mastered)
+            .Join(db.SessionResults, o => new { o.Id, Of = (int?)o.MasteryNumber }, r => new { Id = r.ObjectiveId, Of = r.CheckOfMastery },
+                (_, r) => new { r.ObjectiveId, r.SessionId })
+            .ToDictionaryAsync(r => r.ObjectiveId, r => r.SessionId, ct));
 }
 
 /// <summary>

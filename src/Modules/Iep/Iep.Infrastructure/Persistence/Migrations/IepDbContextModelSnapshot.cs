@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227164908_ObjectiveProgress";
+    public override string LastMigrationId => "20261227184945_ObjectiveMastery";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -751,6 +751,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CatalogObjectiveId")
                     .HasColumnType("uuid");
 
+                b.Property<DateOnly?>("CheckOn")
+                    .HasColumnType("date");
+
                 b.Property<string>("ConditionAr")
                     .HasColumnType("text");
 
@@ -794,11 +797,30 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsBaselineFromSession")
                     .HasColumnType("boolean");
 
+                b.Property<bool>("IsCheckFailed")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("IsFamilyActivityTaken")
                     .HasColumnType("boolean");
 
+                b.Property<DateTimeOffset?>("MasteredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("MasteredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("MasteredRule")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
                 b.Property<bool>("MasteryConsecutive")
                     .HasColumnType("boolean");
+
+                b.Property<int>("MasteryNumber")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MasteryReason")
+                    .HasColumnType("text");
 
                 b.Property<int>("MasterySessions")
                     .HasColumnType("integer");
@@ -830,6 +852,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("RejectReason")
                     .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("ReopenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateOnly?>("ReopenedOn")
+                    .HasColumnType("date");
 
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
@@ -909,9 +937,13 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
 
+                        t.HasCheckConstraint("ck_iep_objectives_mastered", "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"MasteredRule\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckFailed\"))");
+
                         t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
 
                         t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null or \"RejectCode\" is not null) = (\"OwnText\" is not distinct from 'Rejected') and (\"RejectReason\" is null or \"RejectCode\" is null)");
+
+                        t.HasCheckConstraint("ck_iep_objectives_reopened", "(\"ReopenedAt\" is null) = (\"ReopenedOn\" is null)");
 
                         t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
                     });
@@ -2390,6 +2422,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("Attempts")
                     .HasColumnType("integer");
 
+                b.Property<int?>("CheckOfMastery")
+                    .HasColumnType("integer");
+
                 b.Property<int?>("Correct")
                     .HasColumnType("integer");
 
@@ -2414,6 +2449,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("SessionId", "ObjectiveId");
 
                 b.HasIndex("ObjectiveId");
+
+                b.HasIndex(new[] { "ObjectiveId", "CheckOfMastery" }, "ux_iep_session_results_one_check")
+                    .IsUnique()
+                    .HasFilter("\"CheckOfMastery\" IS NOT NULL");
 
                 b.ToTable("iep_session_results", "iep", t =>
                     {

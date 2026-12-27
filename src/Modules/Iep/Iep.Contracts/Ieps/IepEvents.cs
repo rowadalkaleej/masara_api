@@ -29,11 +29,19 @@ public sealed record SessionChangeProposed(
 public sealed record SessionChangeDecided(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, Guid ChangeId, Guid? By) : IIntegrationEvent;
 
-/// <summary>An objective became Rule met, or it is no longer: by a session that <see cref="By"/> completed or changed, or by their edit of the objective.</summary>
+/// <summary>An objective became Rule met, or it is no longer: by a session that <see cref="By"/> completed or changed, or by their edit of the objective. Also
+/// that the rule of a Mastered objective is no longer met, or is met again. It stays Mastered.</summary>
 /// <param name="IsMet">False when the rule is no longer met.</param>
-/// <param name="By">Null when it still is Rule met and waits again, because the IEP was reopened.</param>
+/// <param name="By">Null when nothing changed and it waits again, because the IEP was reopened.</param>
 public sealed record ObjectiveRuleMetChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, bool IsMet, Guid? By) : IIntegrationEvent;
+
+/// <summary>The follow-up check of a Mastered objective does not reach the target, or no longer fails to: by a session that <see cref="By"/> completed or
+/// changed, or by their edit of the objective.</summary>
+/// <param name="HasReached">Also true when the check was cleared, or has too few attempts now.</param>
+/// <param name="By">As on <see cref="ObjectiveRuleMetChanged"/>.</param>
+public sealed record FollowUpCheckChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, bool HasReached, Guid? By) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> activated a Draft IEP. It is in force from <see cref="StartDate"/> to <see cref="EndDate"/>, both included.
 /// <see cref="SessionServiceIds"/> are its session services that run: the IEP has the provider, the numbers and the total of each.</summary>
