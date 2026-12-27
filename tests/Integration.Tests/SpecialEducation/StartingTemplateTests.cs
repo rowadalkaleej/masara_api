@@ -187,7 +187,7 @@ public sealed class StartingTemplateTests(ApiFactory factory) : AgeRangeTestBase
         Assert.Equal((3, true), (settings.GetProperty("masteryRule").GetProperty("sessions").GetInt32(), settings.GetProperty("masteryRule").GetProperty("consecutive").GetBoolean()));
         Assert.Empty(settings.GetProperty("guardianSees").EnumerateArray());
         Assert.Equal("For the youngest", settings.GetProperty("whenToUse").GetProperty("en").GetString());
-        Assert.Equal(8, offered[0].GetProperty("settings").GetProperty("guardianSees").GetArrayLength());
+        Assert.Equal(10, offered[0].GetProperty("settings").GetProperty("guardianSees").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, offered[0].GetProperty("settings").GetProperty("whenToUse").ValueKind);
     }
 

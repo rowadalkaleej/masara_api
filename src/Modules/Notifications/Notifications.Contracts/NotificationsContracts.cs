@@ -102,6 +102,57 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch, in the app only: a medical diagnosis came after the approval.</summary>
     public const string MedicalDiagnosisAdded = "diagnosis.medical_diagnosis_added";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: the student has a new Draft IEP, from an approved diagnosis or prepared
+    /// from the Active one.</summary>
+    public const string IepDraftCreated = "iep.draft_created";
+
+    /// <summary>To the care team, in the app only: a Supervisor changed something on the IEP.</summary>
+    public const string IepEdited = "iep.edited";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a Draft IEP should be active in a few days.</summary>
+    public const string IepActivationNear = "iep.activation_near";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: someone who is responsible for objectives of the IEP left
+    /// the care team.</summary>
+    public const string IepObjectivesToReassign = "iep.objectives_to_reassign";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: an objective in own words waits for their decision.</summary>
+    public const string IepPendingObjectiveSent = "iep.pending_objective_sent";
+
+    /// <summary>To who wrote it, in the app only: a Supervisor rejected the objective. With the reason.</summary>
+    public const string IepPendingObjectiveRejected = "iep.pending_objective_rejected";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: something was suggested for the IEP and waits for a
+    /// decision.</summary>
+    public const string IepSuggestionWaiting = "iep.suggestion_waiting";
+
+    /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
+    public const string IepToRead = "iep.to_read";
+
+    /// <summary>To the guardians when something changed in what they see of the IEP, or they are shown more of it; outside the app it carries the
+    /// link only.</summary>
+    public const string IepNewsToRead = "iep.news_to_read";
+
+    /// <summary>To the Supervisors of the student's branch and the care team, in the app only: an Active IEP is near its end date.</summary>
+    public const string IepNoticeStarted = "iep.notice_started";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a term is near its end, and they can review the Active IEP.</summary>
+    public const string IepReviewReminder = "iep.review_reminder";
+
+    /// <summary>To the Supervisors of the branch a student moved to, in the app only: the Active IEP needs new providers.</summary>
+    public const string IepProvidersToSet = "iep.providers_to_set";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: the student left the school and the IEP is still open.</summary>
+    public const string IepStudentLeft = "iep.student_left";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a re-diagnosis did not end as Eligible while an IEP is
+    /// Active.</summary>
+    public const string IepEligibilityChanged = "iep.eligibility_changed";
+
+    /// <summary>To the teachers of the student's group who are not on the care team, in the app only: there are new or changed
+    /// accommodations. It leads to a view of these alone.</summary>
+    public const string IepClassAccommodations = "iep.class_accommodations";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -125,7 +176,10 @@ public static class NotificationTemplateKeys
         ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
-        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool,
+        ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
+        IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
+        IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
+        IepReviewReminder,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -133,13 +187,15 @@ public static class NotificationTemplateKeys
     [
         ConversationMemberAdded, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, ReportUploaded,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
-        EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting,
+        EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
+        IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
+        IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
     ];
 
-    /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it
+    /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =
-        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool];
+        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool, IepToRead, IepNewsToRead];
 
     /// <summary>Those that link to a conversation.</summary>
     public static IReadOnlyList<string> OfConversations { get; } = [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded];
@@ -159,8 +215,10 @@ public interface INotificationSender
     /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
     /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
     /// only.</summary>
+    /// <param name="unlessUnread">Passes over who has an unread notification of the same day with the same link. For news that can come many
+    /// times in a row, and that the reader finds all together where the link leads.</param>
     Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId, Guid branchId,
-        string link, CancellationToken ct = default);
+        string link, bool unlessUnread = false, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
@@ -177,6 +235,14 @@ public interface INotificationMarks
     /// also for who had read it.</summary>
     Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
         DateTimeOffset othersBefore, CancellationToken ct = default);
+
+    /// <summary>The same for everyone who was told with this key and link, whoever they were: of all those about a subject, only the ones
+    /// about one of <paramref name="stillWaiting"/> stay. One without a subject stays as it is.</summary>
+    Task MarkHandledExceptAsync(string templateKey, string link, IReadOnlyCollection<Guid> stillWaiting, CancellationToken ct = default);
+
+    /// <summary>What the link leads to was deleted: nothing about it waits for anybody any more, and these lead nowhere. They stay in the list with
+    /// what they said.</summary>
+    Task MarkGoneAsync(string link, CancellationToken ct = default);
 
     /// <summary>The user has seen these where the link leads.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,

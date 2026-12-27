@@ -4,6 +4,172 @@ namespace Iep.Domain;
 
 internal static class IepErrors
 {
+    public static readonly Error StudentNotFound = Error.NotFound("iep.students.not_found", "The student was not found.");
+    public static readonly Error IepNotFound = Error.NotFound("iep.ieps.not_found", "The IEP was not found.");
+    public static readonly Error IepSupervisorOnly = Error.Forbidden("iep.ieps.supervisor_only", "Only a Supervisor changes an IEP.");
+    public static readonly Error IepNotOpen = Error.Conflict("iep.ieps.not_open", "The IEP is no longer open, so nothing in it changes.");
+    public static readonly Error StartOnDraftOnly = Error.Conflict("iep.ieps.not_draft", "Only a Draft IEP is set up.");
+
+    /// <summary>The page explains it by "Prepare next IEP", which makes a copy that is a Draft.</summary>
+    public static readonly Error TemplateOnDraftOnly = Error.Conflict("iep.ieps.template_draft_only", "Only a Draft IEP gets another template.");
+    public static readonly Error AgeRangeNotOffered = Error.BadRequest("iep.ieps.age_range_not_offered", "This is not an active age range.");
+    public static readonly Error TemplateNotOffered = Error.BadRequest("iep.ieps.template_not_offered", "This is not an active IEP template.");
+    public static readonly Error PresentLevelNotFound = Error.NotFound("iep.present_levels.not_found", "The IEP has no such present level.");
+    public static readonly Error PresentLevelAlreadyAdded = Error.Conflict("iep.present_levels.already_added", "The domain has a present level.");
+    public static readonly Error DomainNotOffered = Error.BadRequest("iep.present_levels.domain_not_offered", "This is not an active domain.");
+    public static readonly Error PointNotFound = Error.NotFound("iep.points.not_found", "The IEP has no such point.");
+    public static readonly Error PointHasObjective = Error.Conflict("iep.points.has_objective", "The point has an objective, so it gets no second one.");
+    public static readonly Error ObjectiveNotFound = Error.NotFound("iep.objectives.not_found", "The IEP has no such objective.");
+    public static readonly Error ObjectiveNotYours = Error.Forbidden("iep.objectives.not_yours", "Only a Supervisor or who is responsible for it changes an objective.");
+    public static readonly Error ObjectiveReadOnly = Error.Conflict("iep.objectives.read_only", "A Stopped or Mastered objective no longer changes.");
+    public static readonly Error ObjectiveAlreadyAdded = Error.Conflict("iep.objectives.already_added", "The IEP has this objective.");
+    public static readonly Error ObjectiveNotOffered = Error.BadRequest("iep.objectives.not_offered", "The catalog does not offer this objective for the student.");
+    public static readonly Error ObjectiveNotForPoints = Error.BadRequest("iep.objectives.not_for_points", "The objective is not linked to each of the points.");
+
+    /// <summary>It would be on the IEP while its own point still waits for an objective.</summary>
+    public static readonly Error ObjectivePointsNeeded = Error.BadRequest(
+        "iep.objectives.points_needed", "The objective is linked to a point that waits for one: name the points it is for.");
+    public static readonly Error StrategyNotOffered = Error.BadRequest("iep.objectives.strategy_not_offered", "This is not an active teaching strategy.");
+    public static readonly Error ResponsibleWithoutAccess = Error.BadRequest(
+        "iep.objectives.responsible_without_access", "Give the objective to a care team member who works in the student's branch.");
+    public static readonly Error BaselineOutOfRange = Error.BadRequest("iep.objectives.baseline_out_of_range", "The baseline does not fit how the objective is measured.");
+    public static readonly Error BaselineInFuture = Error.BadRequest("iep.objectives.baseline_in_future", "The day of a baseline is not after today.");
+    public static readonly Error StopOnActiveOnly = Error.Conflict("iep.objectives.stop_active_only", "Only an objective of an Active IEP is stopped.");
+    public static readonly Error RemoveOnDraftOnly = Error.Conflict(
+        "iep.objectives.remove_draft_only", "An objective is removed from a Draft IEP only. On an Active one it is stopped.");
+
+    /// <summary>No session was recorded against it, so there is nothing to stop.</summary>
+    public static readonly Error PendingNotStopped = Error.Conflict(
+        "iep.objectives.pending", "A Pending objective is not stopped: it is rejected or withdrawn.");
+    public static readonly Error ObjectiveNotPending = Error.Conflict("iep.objectives.not_pending", "Only the wording of a Pending objective changes.");
+
+    /// <summary>Also for the second of two Supervisors who decide at once.</summary>
+    public static readonly Error ObjectiveNotWaiting = Error.Conflict("iep.objectives.not_waiting", "The objective does not wait for a decision.");
+    public static readonly Error GoalDomainNotOffered = Error.BadRequest("iep.goals.domain_not_offered", "This is not an active domain.");
+    public static readonly Error GoalSubjectNeeded = Error.BadRequest("iep.goals.subject_needed", "A goal of the Academic domain names a subject.");
+    public static readonly Error GoalSubjectNotOffered = Error.BadRequest(
+        "iep.goals.subject_not_offered", "Only a goal of the Academic domain names a subject, and an active one.");
+    public static readonly Error ServiceNotFound = Error.NotFound("iep.services.not_found", "The IEP has no such service.");
+    public static readonly Error ServiceNotOffered = Error.BadRequest("iep.services.not_offered", "This service is not offered to the student.");
+    public static readonly Error ServiceModeNotOffered =
+        Error.BadRequest("iep.services.mode_not_offered", "The catalog does not offer this service in this way, individual or group.");
+    public static readonly Error ServiceEntryOnDraftOnly =
+        Error.Conflict("iep.services.entry_draft_only", "On an Active IEP a service stays the same entry. End it and add the right one.");
+    public static readonly Error ServiceRemovedOnDraftOnly = Error.Conflict(
+        "iep.services.remove_draft_only", "A service is removed from a Draft IEP only. On an Active one it is ended.");
+    public static readonly Error ServiceEnded = Error.Conflict("iep.services.ended", "The service has ended, so it gets no other provider.");
+    public static readonly Error ProviderNotOnCareTeam =
+        Error.BadRequest("iep.services.provider_not_on_care_team", "The provider is not a care team member who works in the student's branch.");
+    public static readonly Error ResponsibleNotStaff =
+        Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
+    public static readonly Error SuggestCareTeamOnly =
+        Error.Forbidden("iep.suggestions.care_team_only", "Only a care team member or a Supervisor suggests something for an IEP.");
+    public static readonly Error SuggestionNotFound = Error.NotFound("iep.suggestions.not_found", "The IEP has no such suggestion.");
+    public static readonly Error SuggestionDecided = Error.Conflict("iep.suggestions.decided", "The suggestion was already approved or rejected.");
+    public static readonly Error AccommodationNotFound = Error.NotFound("iep.accommodations.not_found", "The IEP has no such accommodation.");
+    public static readonly Error AccommodationNotOffered =
+        Error.BadRequest("iep.accommodations.not_offered", "This accommodation is not offered to the student.");
+
+    /// <summary>Its subjects and its note are edited instead.</summary>
+    public static readonly Error AccommodationAlreadyAdded = Error.Conflict("iep.accommodations.already_added", "The IEP has this accommodation.");
+    public static readonly Error AccommodationSubjectNotOffered =
+        Error.BadRequest("iep.accommodations.subject_not_offered", "One of these is not an active subject.");
+    public static readonly Error SessionFormNotFound = Error.NotFound("iep.session_forms.not_found", "The IEP has no such session form.");
+    public static readonly Error SessionFormNotOffered = Error.BadRequest("iep.session_forms.not_offered", "This session form is not offered for the IEP.");
+    public static readonly Error SessionFormAlreadyAdded = Error.Conflict("iep.session_forms.already_added", "The IEP has this session form.");
+    public static readonly Error ClassTimetableNotFound = Error.NotFound("iep.class_timetable.not_found", "The IEP has no such timetable.");
+    public static readonly Error ClassTimetableFileType = Error.BadRequest("iep.class_timetable.file_type", "The file must be a PDF, JPEG or PNG.");
+    public static readonly Error ClassTimetableTooLarge = Error.BadRequest("iep.class_timetable.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error SectionNotAdded = Error.Conflict("iep.sections.not_added", "No Supervisor added this section by hand.");
+    public static readonly Error SectionInSettings =
+        Error.Conflict("iep.sections.in_settings", "The settings of the IEP show this section. Change it there.");
+    public static readonly Error SectionNotEmpty = Error.Conflict("iep.sections.not_empty", "Something was written in this section, so it stays.");
+    public static readonly Error BehaviourNotFound = Error.NotFound("iep.behaviour_plan.not_found", "The behaviour plan has no such entry.");
+    public static readonly Error BehaviourStrategyNotOffered =
+        Error.BadRequest("iep.behaviour_plan.strategy_not_offered", "One of these is not an active teaching strategy.");
+    public static readonly Error BehaviourResponsibleNotOnCareTeam = Error.BadRequest(
+        "iep.behaviour_plan.responsible_not_on_care_team", "The responsible person is not a care team member who works in the student's branch.");
+    public static readonly Error BehaviourObjectiveNotQuantity =
+        Error.BadRequest("iep.behaviour_plan.objective_not_quantity", "Only a Quantity objective measures a behaviour.");
+
+    /// <summary>The entry has to let go of it first.</summary>
+    public static readonly Error ObjectiveMeasuresBehaviour = Error.Conflict(
+        "iep.objectives.measures_behaviour", "The behaviour plan is linked to this objective, so it stays a Quantity objective.");
+    public static readonly Error TransitionNotFound = Error.NotFound("iep.transition_plan.not_found", "The IEP has no transition plan.");
+    public static readonly Error TransitionActionNotFound = Error.NotFound("iep.transition_plan.action_not_found", "The transition plan has no such action.");
+    public static readonly Error TransitionResponsibleNotStaff = Error.BadRequest(
+        "iep.transition_plan.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
+    public static readonly Error FamilyPracticeNotFound = Error.NotFound("iep.family_role.not_found", "The family role has no such objective to practise.");
+    public static readonly Error FamilyPracticeAlreadyAdded = Error.Conflict("iep.family_role.already_added", "The family practises this objective already.");
+    public static readonly Error FamilyPracticePending =
+        Error.Conflict("iep.family_role.objective_pending", "A Pending objective is not practised at home before it is approved.");
+    public static readonly Error ConsultationNotFound = Error.NotFound("iep.consultation.not_found", "The IEP has no such consultation.");
+    public static readonly Error ConsultationOnActiveOnly =
+        Error.Conflict("iep.consultation.active_only", "A consultation is logged on an Active IEP only.");
+    public static readonly Error ConsultationCareTeamOnly =
+        Error.Forbidden("iep.consultation.care_team_only", "Only a care team member or a Supervisor adds a consultation.");
+    public static readonly Error ConsultationNotYours =
+        Error.Forbidden("iep.consultation.not_yours", "Only a Supervisor or who added it corrects a consultation.");
+    public static readonly Error ConsultationInFuture = Error.BadRequest("iep.consultation.in_future", "The day of a consultation is not after today.");
+    public static readonly Error ActivateOnDraftOnly = Error.Conflict("iep.activation.draft_only", "Only a Draft IEP is activated.");
+
+    /// <summary>The rule is that of <see cref="StudentLeft"/>.</summary>
+    public static readonly Error ActivationStudentLeft = Error.Conflict(
+        "iep.activation.student_left", "The student is neither an applicant nor enrolled, so the IEP is not activated.");
+    public static readonly Error GuardianViewNeedsActivation = Error.Conflict(
+        "iep.guardian_view.active_only", "What the guardian sees is confirmed with the activation. An IEP that was never activated shows them nothing.");
+    public static readonly Error ShowCancelledOnly = Error.Conflict(
+        "iep.guardian_view.cancelled_only", "Only a Cancelled IEP is shown to the guardian or hidden from them as a whole.");
+    public static readonly Error GuardianTermNotFound = Error.NotFound("iep.guardian_terms.not_found", "There is no such term to look back at.");
+    public static readonly Error MeetingNotFound = Error.NotFound("iep.team_meeting.not_found", "No team meeting is recorded on the IEP.");
+    public static readonly Error MeetingInFuture = Error.BadRequest("iep.team_meeting.in_future", "The day of a team meeting is not after today.");
+    public static readonly Error MeetingCopyNotFound = Error.NotFound("iep.team_meeting.copy_not_found", "The IEP has no such signed copy.");
+    public static readonly Error MeetingCopyFileType = Error.BadRequest("iep.team_meeting.file_type", "The file must be a PDF, JPEG or PNG.");
+    public static readonly Error MeetingCopyTooLarge = Error.BadRequest("iep.team_meeting.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error ReviewNotFound = Error.NotFound("iep.reviews.not_found", "The IEP has no such review.");
+    public static readonly Error ReviewOnActiveOnly = Error.Conflict("iep.reviews.active_only", "Only an Active IEP is reviewed.");
+    public static readonly Error ReviewInFuture = Error.BadRequest("iep.reviews.in_future", "The day of a review is not after today.");
+    public static readonly Error ReviewViewCareTeamOnly =
+        Error.Forbidden("iep.reviews.care_team_only", "Only a care team member adds a view to a review.");
+    public static readonly Error ReviewFileNotFound = Error.NotFound("iep.reviews.file_not_found", "The IEP has no such file of a review.");
+    public static readonly Error ReviewFileType = Error.BadRequest("iep.reviews.file_type", "The file must be a PDF, JPEG or PNG.");
+    public static readonly Error ReviewFileTooLarge = Error.BadRequest("iep.reviews.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error EndDateOnActiveOnly = Error.Conflict(
+        "iep.end_date.active_only", "The activation sets the end date. After that it is changed on the Active IEP.");
+
+    /// <summary>To end an IEP sooner it is completed or cancelled, which looks at what still waits.</summary>
+    public static readonly Error EndDateNotLater = Error.BadRequest(
+        "iep.end_date.not_later", "The end date only moves to a later day, and not to one that is past.");
+
+    /// <summary>The IEP would be Completed at once, whatever waits.</summary>
+    public static readonly Error GracePeriodOver = Error.BadRequest(
+        "iep.grace_period.over", "With so few days the grace period would be over already. Complete the IEP instead.");
+    public static readonly Error CompleteOnActiveOnly = Error.Conflict("iep.completion.active_only", "Only an Active IEP is completed. A Draft is cancelled.");
+    public static readonly Error NoEligibleDiagnosis = Error.Conflict(
+        "iep.new_draft.no_eligible_diagnosis", "The last approved diagnosis of the student does not say Eligible, or there is none.");
+    public static readonly Error DiagnosisInUse = Error.Conflict(
+        "iep.new_draft.diagnosis_in_use", "The last approved diagnosis of the student gave an IEP that was not cancelled.");
+    public static readonly Error StudentLeft = Error.Conflict("iep.new_draft.student_left", "The student is neither an applicant nor enrolled.");
+    public static readonly Error PrepareFromActiveOnly = Error.Conflict("iep.next_iep.active_only", "The next IEP is prepared from the Active one.");
+    public static readonly Error CarryOverOnDraftOnly = Error.Conflict(
+        "iep.carry_over.draft_only", "The objectives that go on are chosen while the next IEP is a Draft.");
+
+    /// <summary>After a re-diagnosis its weak points give the objectives.</summary>
+    public static readonly Error NothingToCarryOver = Error.Conflict(
+        "iep.carry_over.not_prepared", "The Draft was not prepared from another IEP, so there are no objectives to take over.");
+    public static readonly Error MasteredNotCarriedOver = Error.Conflict("iep.carry_over.mastered", "A Mastered objective does not go on.");
+    public static readonly Error PendingNotCarriedOver = Error.Conflict(
+        "iep.carry_over.pending", "A Pending objective does not go on. A Supervisor approves it first, or it is written again.");
+    public static readonly Error ReplacedNotCarriedOver = Error.Conflict(
+        "iep.carry_over.replaced", "The earlier IEP has this objective again since it was stopped. Only the later one can go on.");
+    public static readonly Error ReopenEndedOnly = Error.Conflict("iep.reopening.ended_only", "Only a Completed or a Cancelled IEP is reopened.");
+
+    /// <summary>It would become Active without the checks of an activation.</summary>
+    public static readonly Error ReopenNeverActive = Error.Conflict(
+        "iep.reopening.never_active", "The IEP was cancelled as a Draft and never was Active. Make a new Draft instead.");
+
+    /// <summary>What was ever Active stays, and can only be cancelled.</summary>
+    public static readonly Error DeleteDraftOnly = Error.Conflict("iep.deletion.draft_only", "Only a Draft IEP is deleted. An Active one is cancelled.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");
@@ -14,4 +180,33 @@ internal static class IepErrors
     public static Error RoomNameTakenInactive(Guid roomId, string roomName) =>
         Error.Conflict("iep.rooms.name_taken_inactive", "A deactivated room of this branch has this name.")
             .WithExtension("roomId", roomId).WithExtension("roomName", roomName);
+
+    /// <summary>Names everything that is missing, and not only the first thing.</summary>
+    public static Error ActivationIncomplete(IReadOnlyList<string> missing) =>
+        Error.Conflict("iep.activation.incomplete", $"The IEP cannot be activated yet. Missing: {string.Join(", ", missing)}.").WithExtension("missing", missing);
+
+    /// <summary>A student never has two Active IEPs. An activation can name this one, which is then completed with it.</summary>
+    public static Error AnotherIsActive(Guid activeIepId) =>
+        Error.Conflict("iep.activation.another_active", "The student has an Active IEP.").WithExtension("activeIepId", activeIepId);
+
+    /// <param name="keeps">What the Draft has that is not deleted, by name.</param>
+    public static Error DraftKept(IReadOnlyList<string> keeps) =>
+        Error.Conflict("iep.deletion.in_use", $"The Draft cannot be deleted. It has: {string.Join(", ", keeps)}. Cancel it instead.").WithExtension("keeps", keeps);
+
+    /// <summary>Names each thing, so that somebody can decide on it.</summary>
+    public static Error CompletionWaiting(IReadOnlyList<object> waiting) =>
+        Error.Conflict("iep.completion.waiting", "The IEP is not completed while something on it waits for a Supervisor.").WithExtension("waiting", waiting);
+
+    /// <param name="goalIds">The goals that the review needs a decision for.</param>
+    public static Error ReviewDecisionPerGoal(IReadOnlyList<Guid> goalIds) =>
+        Error.BadRequest("iep.reviews.decision_per_goal", "The review needs one decision for each of its goals, and none for another.")
+            .WithExtension("goalIds", goalIds);
+
+    /// <summary>A student never has two Draft IEPs.</summary>
+    public static Error DraftExists(Guid draftIepId) =>
+        Error.Conflict("iep.new_draft.draft_exists", "The student has a Draft IEP.").WithExtension("draftIepId", draftIepId);
+
+    /// <param name="parts">Those of the request that no guardian is ever shown.</param>
+    public static Error NeverShownToGuardian(IReadOnlyList<string> parts) =>
+        Error.BadRequest("iep.guardian_view.never_shown", $"A guardian is never shown this: {string.Join(", ", parts)}.").WithExtension("parts", parts);
 }

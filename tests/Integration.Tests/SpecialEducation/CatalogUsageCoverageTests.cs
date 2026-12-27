@@ -43,6 +43,21 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["diagnosis.section_items.SkillItemId"] = ["SkillAreaId"],
         ["diagnosis.section_items.SkillAreaId"] = ["SkillItemId"],
         ["diagnosis.section_tool_results.ToolId"] = [],
+        ["iep.ieps.AgeRangeId"] = ["TemplateId"],
+        ["iep.ieps.TemplateId"] = ["AgeRangeId"],
+        ["iep.iep_goals.DomainId"] = ["SubjectId"],
+        ["iep.iep_goals.SubjectId"] = ["DomainId"], // an entry of Education, which asks the same providers
+        ["iep.iep_points.SkillItemId"] = [],
+        ["iep.iep_objectives.CatalogObjectiveId"] = ["StrategyId"],
+        ["iep.iep_objectives.StrategyId"] = ["CatalogObjectiveId"],
+        ["iep.iep_objective_sources.DiagnosisId"] = [],
+        ["iep.iep_present_levels.DomainId"] = [],
+        ["iep.iep_session_services.ServiceId"] = [],
+        ["iep.iep_support_services.ServiceId"] = [],
+        ["iep.iep_accommodations.AccommodationId"] = [],
+        ["iep.iep_accommodation_subjects.SubjectId"] = [], // an entry of Education, like that of a goal
+        ["iep.iep_session_forms.SessionFormId"] = [],
+        ["iep.iep_behaviour_strategies.StrategyId"] = [],
     };
 
     /// <summary>Columns that keep no entry: they go with it, copy what is counted elsewhere, or hold other things.</summary>
@@ -62,6 +77,9 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "configuration.setting_definitions.Constraints", "configuration.setting_definitions.DefaultValue", "identity.security_events.Details",
         "shared.audit_logs.changed_columns", "shared.audit_logs.new_values", "shared.audit_logs.old_values", "shared.outbox_messages.content",
         "notifications.notifications.SubjectId", // a message of a conversation
+        "iep.iep_history.Changes", // the names of entries as they were, without their ids
+        "iep.iep_objectives.StoppedPoints", // points of the IEP
+        "iep.iep_deletions.PrintedBy", // users
     ];
 
     /// <summary>What an id column of any table is called when it names something other than a catalog entry. A name that ends in
@@ -69,10 +87,12 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
     private static readonly HashSet<string> OtherIds =
     [
         "BranchId", "ScopeId",
-        "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "SessionId", "FamilyId", "AccessStamp",
+        "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "ResponsibleId", "SessionId", "FamilyId",
+        "ProviderId", // of a session service
+        "AccessStamp",
         "StudentId", "FromStudentId", "ToStudentId", "NationalityId", "EducationLevelId",
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",
-        "IepId",
+        "IepId", "EducationalDiagnosisId",
         "event_id",
     ];
 

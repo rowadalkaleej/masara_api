@@ -91,7 +91,7 @@ internal sealed class SectionEndpoints : IEndpoint
                 async (Guid id, HttpContext http, ICommandHandler<OpenOutsideReportCommand, OutsideReportContent> h, CancellationToken ct) =>
                 {
                     Result<OutsideReportContent> result = await h.HandleAsync(new OpenOutsideReportCommand(id), ct);
-                    return result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
+                    return result.IsSuccess ? UploadHttp.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
                 })
             .WithName("Diagnosis.OpenOutsideReport");
 
@@ -129,7 +129,7 @@ internal sealed class SectionEndpoints : IEndpoint
             return Result.Failure(DiagnosisErrors.ConsentFileTooLarge).ToProblem();
         }
 
-        byte[]? content = file is null ? null : await R.ReadAsync(file, ct);
+        byte[]? content = file is null ? null : await UploadHttp.ReadAsync(file, ct);
         return R.OkWithETag(http,
             await handler.HandleAsync(new SaveOutsideReportCommand(id, centreName, file?.FileName, content, IfMatch.Read(http.Request)), ct), s => s.Version);
     }

@@ -173,6 +173,27 @@ public sealed class ApprovalHandOverTests(ApiFactory factory) : ApprovalTestBase
         Assert.Equal(("diagnosis.educational_diagnoses", 1), (Text(usage, "kind"), usage.GetProperty("count").GetInt32()));
     }
 
+    [Fact]
+    public async Task TheLatestDiagnosis_IsTheOneApprovedLast_AndSaysWhetherAnotherIsOpen()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        Assert.Empty(await LatestAsync(w.Student));
+        await ApproveAsync(await SubmitAsync(w));
+        Assert.Equal(new LatestDiagnosis(w.Student, w.Diagnosis, "Eligible", IsAnotherOpen: false), Assert.Single(await LatestAsync(w.Student)));
+
+        Guid again = await StartAsync(w.Huda, w.Student);
+        Assert.Equal(new LatestDiagnosis(w.Student, w.Diagnosis, "Eligible", IsAnotherOpen: true), Assert.Single(await LatestAsync(w.Student, Guid.CreateVersion7())));
+
+        await ApproveAgainAsync(w.Huda, again, w.World.Catalog.Developmental, "NotEligible");
+        Assert.Equal(new LatestDiagnosis(w.Student, again, "NotEligible", IsAnotherOpen: false), Assert.Single(await LatestAsync(w.Student)));
+    }
+
+    private async Task<IReadOnlyList<LatestDiagnosis>> LatestAsync(params Guid[] students)
+    {
+        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IApprovedDiagnosisDirectory>().GetLatestAsync(students);
+    }
+
     private async Task<IReadOnlyList<ApprovedDiagnosis>> ApprovedAsync(params Guid[] ids)
     {
         await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();

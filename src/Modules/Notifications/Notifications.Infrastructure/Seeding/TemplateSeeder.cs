@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {link}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -130,6 +130,56 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.OwnTextWaiting, "نص خاص بانتظار قراركم", "Own text waits for your decision",
             "اعتُمد هدف كتبه فريق الرعاية بكلماته، وهو بانتظار قراركم بضمّه إلى الدليل.",
             "An objective a care team wrote in its own words was approved and waits for your decision to join the catalog.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepDraftCreated, "مسودة خطة فردية جديدة", "New Draft IEP",
+            "أُنشئت مسودة خطة تربوية فردية جديدة للطالب {student}. افتحوها لاستكمالها.",
+            "There is a new Draft IEP of {student}. Open it to finish it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepEdited, "تعديل على الخطة الفردية", "IEP changed",
+            "عُدّلت الخطة التربوية الفردية للطالب {student}. يعرض سجل الخطة ما تغيّر.",
+            "The IEP of {student} was changed. Its history shows what changed.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepActivationNear, "موعد تفعيل الخطة الفردية يقترب", "Draft IEP to activate soon",
+            "ينبغي تفعيل مسودة الخطة التربوية الفردية للطالب {student} قبل نهاية يوم {date}.",
+            "The Draft IEP of {student} should be active by {date}.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepObjectivesToReassign, "أهداف بحاجة إلى مسؤول جديد", "Objectives to reassign",
+            "غادر فريقَ الرعاية شخصٌ مسؤول عن أهداف في الخطة التربوية الفردية للطالب {student}. أسندوها إلى غيره.",
+            "Someone who is responsible for objectives in the IEP of {student} left the care team. Give the objectives to somebody else.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepPendingObjectiveSent, "هدف بانتظار موافقتكم", "Pending objective to approve",
+            "كُتب هدف بصياغة خاصة في الخطة التربوية الفردية للطالب {student}، وهو بانتظار موافقتكم.",
+            "An objective in own words was written in the IEP of {student}. It waits for your approval.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepPendingObjectiveRejected, "رفض هدف كتبتموه", "Pending objective rejected",
+            "رُفض الهدف الذي كتبتموه في الخطة التربوية الفردية للطالب {student}. السبب: {reason}",
+            "The objective you wrote in the IEP of {student} was rejected. Reason: {reason}") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepSuggestionWaiting, "اقتراح للخطة الفردية بانتظار قراركم", "A suggestion for an IEP waits for your decision",
+            "قُدّم اقتراح للخطة التربوية الفردية للطالب {student}. افتحوا الخطة لاعتماده أو رفضه.",
+            "Something was suggested for the IEP of {student}. Open the IEP to approve or reject it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepToRead, "الخطة الفردية متاحة لكم", "The IEP is available to you",
+            "أتاحت لكم المدرسة الاطلاع على الخطة التربوية الفردية للطالب {student}.", "The school has made the IEP of {student} available to you.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.IepToRead, "مسارة", "Masara", "{link}", "{link}"),
+        },
+        new(NotificationTemplateKeys.IepNewsToRead, "جديد في الخطة الفردية", "Something new in the IEP",
+            "في الخطة التربوية الفردية للطالب {student} ما هو جديد للاطلاع.", "There is something new to read in the IEP of {student}.")
+        {
+            Outside = new(NotificationTemplateKeys.IepNewsToRead, "مسارة", "Masara", "{link}", "{link}"),
+        },
+        new(NotificationTemplateKeys.IepNoticeStarted, "الخطة الفردية تقترب من نهايتها", "An IEP is near its end",
+            "آخر يوم في الخطة التربوية الفردية للطالب {student} هو {date}. افتحوا الخطة للاطلاع على ما لم يكتمل بعد.",
+            "The last day of the IEP of {student} is {date}. Open it to see what is not finished yet.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepReviewReminder, "نهاية الفصل الدراسي ومراجعة الخطة الفردية", "End of term: an IEP you can review",
+            "ينتهي الفصل الدراسي يوم {date}. يمكنكم تسجيل مراجعة للخطة التربوية الفردية للطالب {student} إن رأيتم ذلك مفيدًا.",
+            "The term ends on {date}. You can record a review of the IEP of {student} if you find it useful.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepProvidersToSet, "خطة فردية انتقلت إلى فرعكم", "An IEP moved to your branch",
+            "انتقل الطالب {student} إلى فرعكم ومعه خطته التربوية الفردية المفعّلة. اختاروا مقدّمين جددًا لخدمات الجلسات وأعيدوا إسناد الجلسات المخطط لها، وراجعوا ما ينتظر قراركم في الخطة.",
+            "{student} moved to your branch with an Active IEP. Set new providers for its session services and reassign the Planned sessions, and see what else waits on it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepStudentLeft, "غادر الطالب وخطته الفردية ما زالت قائمة", "A student left and the IEP is still open",
+            "غادر الطالب {student} المدرسة. تبقى خطته التربوية الفردية كما هي إلى أن تقرروا بشأنها.",
+            "{student} left the school. The IEP stays as it is until you decide about it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepEligibilityChanged, "نتيجة إعادة التشخيص والخطة الفردية المفعّلة", "Re-diagnosis of a student with an Active IEP",
+            "اعتُمدت إعادة تشخيص الطالب {student} بنتيجة «{outcome}». تبقى خطته التربوية الفردية مفعّلة إلى أن تقرروا بشأنها.",
+            "The re-diagnosis of {student} was approved with the outcome {outcome}. The IEP stays Active until you decide about it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepClassAccommodations, "تسهيلات طالب في صفكم", "Accommodations of a student in your group",
+            "أُضيفت تسهيلات للطالب {student} أو تغيّرت. اطّلعوا على ما ينطبق منها الآن في الصف.",
+            "The accommodations of {student} are new or were changed. See which ones apply in class now.") { InAppOnly = true },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

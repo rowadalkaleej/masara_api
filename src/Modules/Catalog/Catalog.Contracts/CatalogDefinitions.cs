@@ -112,7 +112,7 @@ public sealed class CatalogDefinitions
     public static IReadOnlyList<string> GuardianParts { get; } =
     [
         "GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole",
-        "SessionDetailsAndNotes", "PhotosVideosAndFiles", "BehaviourPlan", "MedicalInformation",
+        "SessionDetailsAndNotes", "PhotosVideosAndFiles", "BehaviourPlan", "MedicalInformation", "PresentLevel", "FamilyPriorities", "StudentViews",
     ];
 
     /// <summary>The scale of a rated skill item. The rating meanings cover it without a gap.</summary>
@@ -128,8 +128,10 @@ public sealed class CatalogDefinitions
     /// <summary>A sanity limit on the periods of an IEP template.</summary>
     private const int MaxDays = 365;
 
-    /// <summary>A sanity limit on a service's default, not a rule about how much of it a student gets.</summary>
-    private const int MaxSessionsPerWeek = 50;
+    // Sanity limits on a service, not a rule about how much of it a student gets.
+    public const int MaxSessionsPerWeek = 50;
+    public const int MinSessionMinutes = 5;
+    public const int MaxSessionMinutes = 240;
 
     /// <summary>Scale level codes reserved for result states, never levels (v2:BR-018, FR-SEC-091).</summary>
     public static IReadOnlyList<string> ReservedLevelCodes { get; } = ["NOT_ASSESSED", "NA"];
@@ -279,9 +281,9 @@ public sealed class CatalogDefinitions
         {
             Attributes =
             [
-                AttributeSpec.OneOf("mode", ServiceModes, required: true),
-                AttributeSpec.Whole("sessionMinutes", 5, 240),
-                AttributeSpec.Whole("sessionsPerWeek", 1, MaxSessionsPerWeek),
+                AttributeSpec.OneOf(A.Mode, ServiceModes, required: true),
+                AttributeSpec.Whole(A.SessionMinutes, MinSessionMinutes, MaxSessionMinutes),
+                AttributeSpec.Whole(A.SessionsPerWeek, 1, MaxSessionsPerWeek),
             ],
             // The same rows as the "interventions" of a plan type and the "interventionTypes" of an assistive tool.
             Links =
@@ -290,7 +292,7 @@ public sealed class CatalogDefinitions
                 LinkSpec.Inverse("assistiveTools", AssistiveTool, "interventionTypes"),
                 ToAgeRanges,
             ],
-            FilterAttributes = ["mode"],
+            FilterAttributes = [A.Mode],
         },
         SpecialEducation(Accommodation, "accommodations") with
         {

@@ -1,0 +1,202 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace Iep.Domain.Ieps;
+
+/// <summary>What was done. Stored by name.</summary>
+internal enum IepHistoryKind
+{
+    /// <summary>The Draft was made: a Supervisor approved the diagnosis, or had it made. With the IEP before it, and what did not come
+    /// along.</summary>
+    Created,
+    AgeRangeChosen,
+
+    /// <summary>With the settings that the new template changed.</summary>
+    TemplateSwitched,
+
+    /// <summary>A Supervisor pressed start on the first screen.</summary>
+    SetUp,
+    SettingsChanged,
+    PresentLevelChanged,
+    FamilyPrioritiesChanged,
+    StudentViewsChanged,
+    PresentLevelAdded,
+    ObjectiveAdded,
+    ObjectiveChanged,
+    ResponsibleChanged,
+
+    /// <summary>With the reason, like the one after it.</summary>
+    BaselineCorrected,
+    ObjectiveStopped,
+    PendingObjectiveWritten,
+
+    /// <summary>Its wording was changed, or it was sent again after a rejection.</summary>
+    PendingObjectiveChanged,
+    PendingObjectiveApproved,
+
+    /// <summary>With the reason, or with its code when the system did it.</summary>
+    PendingObjectiveRejected,
+
+    /// <summary>Taken off a Draft, or a Pending objective that was withdrawn.</summary>
+    ObjectiveRemoved,
+    SessionServiceAdded,
+    SessionServiceChanged,
+    SessionServiceEnded,
+
+    /// <summary>Taken off a Draft, with all that it said.</summary>
+    SessionServiceRemoved,
+
+    /// <summary>With the objectives that somebody took over at the same time.</summary>
+    ServiceProviderChanged,
+
+    /// <summary>A Supervisor added it, or approved the suggestion.</summary>
+    SupportServiceAdded,
+    SupportServiceChanged,
+    SupportServiceEnded,
+    SupportServiceRemoved,
+    StaffMedicalNoteChanged,
+
+    /// <summary>Says only that they changed: not every reader of the history may read them.</summary>
+    MedicationsChanged,
+
+    /// <summary>A Supervisor added it, or approved the suggestion.</summary>
+    AccommodationAdded,
+    AccommodationChanged,
+    AccommodationRemoved,
+    PlacementChosen,
+    SessionFormAdded,
+    SessionFormRemoved,
+
+    /// <summary>Also when it takes the place of another file.</summary>
+    ClassTimetableAttached,
+
+    /// <summary>A Supervisor added a hidden optional section.</summary>
+    SectionAdded,
+
+    /// <summary>It is hidden again.</summary>
+    SectionRemoved,
+    BehaviourAdded,
+    BehaviourChanged,
+    BehaviourRemoved,
+
+    /// <summary>Also when it is started.</summary>
+    TransitionPlanChanged,
+
+    /// <summary>With its actions.</summary>
+    TransitionPlanRemoved,
+    TransitionActionAdded,
+
+    /// <summary>Also when it is ticked as done.</summary>
+    TransitionActionChanged,
+    TransitionActionRemoved,
+
+    /// <summary>How the school contacts the family, and the guidance.</summary>
+    FamilyRoleChanged,
+    FamilyPracticeAdded,
+    FamilyPracticeChanged,
+    FamilyPracticeRemoved,
+    ConsultationAdded,
+    ConsultationChanged,
+    ConsultationRemoved,
+
+    /// <summary>The Draft became Active, with its dates and what the guardians see.</summary>
+    Activated,
+
+    /// <summary>A Supervisor changed what the guardians see of an IEP, or whether they see a Cancelled one.</summary>
+    GuardianViewChanged,
+
+    /// <summary>Also when it is corrected.</summary>
+    TeamMeetingRecorded,
+
+    /// <summary>Also when it takes the place of another file.</summary>
+    MeetingCopyAttached,
+
+    /// <summary>With the decision for each goal.</summary>
+    ReviewRecorded,
+    ReviewCorrected,
+
+    /// <summary>With all that it said, the views included.</summary>
+    ReviewRemoved,
+
+    /// <summary>A care team member added their view, or changed it.</summary>
+    ReviewViewWritten,
+
+    /// <summary>Also when it takes the place of another file.</summary>
+    ReviewFileAttached,
+
+    /// <summary>A Supervisor moved the end date of an Active IEP to a later day.</summary>
+    EndDateChanged,
+
+    /// <summary>With how: by a Supervisor, by itself, or because the next one was activated.</summary>
+    Completed,
+
+    /// <summary>With the reason.</summary>
+    Cancelled,
+
+    /// <summary>A Supervisor chose which objectives of the earlier IEP go on. Without changes when they chose none.</summary>
+    ObjectivesCarriedOver,
+
+    /// <summary>An IEP that ended is Active again, with the reason, the new end date and how it had ended.</summary>
+    Reopened,
+}
+
+/// <summary>One value that changed; null for none.</summary>
+/// <param name="Field">A name that the screens translate.</param>
+/// <param name="Of">What the field belongs to when an IEP has it more than once: the domain of a present level, the performance of an
+/// objective, a service, an accommodation, an entry of an optional section, or a review. A goal and an author within a review have its date with
+/// them.</param>
+internal sealed record IepChange(string Field, IepValue? Before, IepValue? After, IepValue? Of = null);
+
+/// <summary>A text in both languages, or a <paramref name="Value"/> that is the same in both: a number, a date or a value of a
+/// list.</summary>
+internal sealed record IepValue(string? Value, string? Ar, string? En)
+{
+    public static IepValue Of(PickedEntry entry) => new(null, entry.NameAr, entry.NameEn);
+
+    public static IepValue? Of(string? value) => value is null ? null : new IepValue(value, null, null);
+
+    /// <summary>The names, a line for each; null without entries.</summary>
+    public static IepValue? NamesOf(IEnumerable<PickedEntry> entries)
+    {
+        PickedEntry[] named = [.. entries];
+        return named.Length == 0 ? null : new IepValue(null, string.Join('\n', named.Select(e => e.NameAr)), string.Join('\n', named.Select(e => e.NameEn)));
+    }
+
+    /// <summary>Without the zeros that a number has after its last decimal.</summary>
+    public static IepValue? Of(decimal? value) => Of(value?.ToString("0.############", CultureInfo.InvariantCulture));
+
+    public static IepValue? Of(DateOnly? value) => Of(value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+    public static IepValue? Of(BilingualText text) => text is { Ar: null, En: null } ? null : new IepValue(null, text.Ar, text.En);
+}
+
+/// <summary>A line of the history of an IEP, for its readers. It never changes. The audit log stands beside it.</summary>
+internal sealed class IepHistoryEntry
+{
+    private IepHistoryEntry()
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid IepId { get; private set; }
+    public IepHistoryKind Kind { get; private set; }
+
+    /// <summary>The person who really acted; null when the system did.</summary>
+    public Guid? DoneBy { get; private set; }
+    public DateTimeOffset DoneAt { get; private set; }
+
+    /// <summary>JSON array of <see cref="IepChange"/>.</summary>
+    public string Changes { get; private set; } = "[]";
+
+    public static IepHistoryEntry Of(Guid iepId, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? by, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        IepId = iepId,
+        Kind = kind,
+        DoneBy = by,
+        DoneAt = now,
+        Changes = JsonSerializer.Serialize(changes, JsonSerializerOptions.Web),
+    };
+
+    public IReadOnlyList<IepChange> ReadChanges() => JsonSerializer.Deserialize<IepChange[]>(Changes, JsonSerializerOptions.Web)!;
+}

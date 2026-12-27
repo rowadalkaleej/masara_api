@@ -169,7 +169,8 @@ public sealed class IepTemplateTests(ApiFactory factory) : AgeRangeTestBase(fact
         Assert.Equal(
             "length=EndOfAcademicYear noticeDays=14 graceDays=7 behaviourPlan=Hidden transitionPlan=Hidden familyRole=Hidden consultation=Hidden "
             + "sessionsWithoutImprovement=4 daysWithoutSession=21 followUpCheckDays=28 masteryRule=3,True "
-            + "guardianSees=GoalsAndObjectives,Services,Accommodations,Progress,Placement,SupportServices,TransitionPlan,FamilyRole",
+            + "guardianSees=GoalsAndObjectives,Services,Accommodations,Progress,Placement,SupportServices,TransitionPlan,FamilyRole,"
+            + "PresentLevel,FamilyPriorities",
             Line(standard.GetProperty("attributes")));
 
         // Starting again, or with the starter seed, brings no second one and none of the first values back.

@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Iep.Domain.Absences;
+using Iep.Domain.Ieps;
 using Iep.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,32 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
 
     public DbSet<Room> Rooms => Set<Room>();
     public DbSet<TeacherAbsence> TeacherAbsences => Set<TeacherAbsence>();
+    public DbSet<IndividualPlan> Ieps => Set<IndividualPlan>();
+    public DbSet<IepGoal> Goals => Set<IepGoal>();
+    public DbSet<IepPoint> Points => Set<IepPoint>();
+    public DbSet<IepObjective> Objectives => Set<IepObjective>();
+    public DbSet<IepObjectiveSource> ObjectiveSources => Set<IepObjectiveSource>();
+    public DbSet<PresentLevel> PresentLevels => Set<PresentLevel>();
+    public DbSet<SessionService> SessionServices => Set<SessionService>();
+    public DbSet<SupportService> SupportServices => Set<SupportService>();
+    public DbSet<IepSuggestion> Suggestions => Set<IepSuggestion>();
+    public DbSet<MedicalSupport> MedicalSupport => Set<MedicalSupport>();
+    public DbSet<IepAccommodation> Accommodations => Set<IepAccommodation>();
+    public DbSet<IepAccommodationSubject> AccommodationSubjects => Set<IepAccommodationSubject>();
+    public DbSet<IepSessionForm> SessionForms => Set<IepSessionForm>();
+    public DbSet<ClassTimetable> ClassTimetables => Set<ClassTimetable>();
+    public DbSet<IepTeamMeeting> TeamMeetings => Set<IepTeamMeeting>();
+    public DbSet<MeetingCopy> MeetingCopies => Set<MeetingCopy>();
+    public DbSet<IepReview> Reviews => Set<IepReview>();
+    public DbSet<ReviewFile> ReviewFiles => Set<ReviewFile>();
+    public DbSet<IepBehaviourStrategy> BehaviourStrategies => Set<IepBehaviourStrategy>();
+    public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
+    public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
+    public DbSet<EndNotice> EndNotices => Set<EndNotice>();
+    public DbSet<IepPrinting> Printings => Set<IepPrinting>();
+    public DbSet<IepDeletion> Deletions => Set<IepDeletion>();
+    public DbSet<ReviewReminder> ReviewReminders => Set<ReviewReminder>();
+    public DbSet<AccommodationLook> AccommodationLooks => Set<AccommodationLook>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

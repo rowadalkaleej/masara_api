@@ -23,7 +23,17 @@ public interface ITeacherDirectory
     /// <summary>Who taught the grade subject (for the group, or the whole grade) in the branch in the term: the one
     /// answer later scoring relies on.</summary>
     Task<IReadOnlyList<TeachingAssignmentRef>> GetTeachersOfAsync(Guid branchId, Guid gradeSubjectId, Guid? groupId, Guid termId, CancellationToken ct = default);
+
+    /// <summary>Who teaches these groups now, each teacher once for a group: a subject of the group or of its whole grade, or as its class
+    /// teacher, in the current term of the current year, by the date in the group's branch. A group of another year has nobody. Someone whose teaching role was taken away
+    /// keeps their assignments and is still among them.</summary>
+    Task<IReadOnlyList<GroupTeacher>> GetTeachersOfGroupsAsync(IReadOnlyCollection<TaughtGroup> groups, CancellationToken ct = default);
 }
+
+/// <param name="GradeId">Of the students that are asked about: a group can have no grade of its own.</param>
+public sealed record TaughtGroup(Guid GroupId, Guid GradeId);
+
+public sealed record GroupTeacher(TaughtGroup Group, Guid UserId);
 
 /// <summary>What the signed-in user teaches in a branch; empty for a user with no assignments.</summary>
 public sealed record TeachingScope(

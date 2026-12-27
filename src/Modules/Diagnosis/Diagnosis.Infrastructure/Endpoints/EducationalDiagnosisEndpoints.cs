@@ -67,7 +67,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
                 ICommandHandler<OpenConsentFileCommand, ConsentFile> h, CancellationToken ct) =>
             {
                 Result<ConsentFile> result = await h.HandleAsync(new OpenConsentFileCommand(id, consentId), ct);
-                return result.IsSuccess ? R.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
+                return result.IsSuccess ? UploadHttp.PrivateFile(http, result.Value!.Content, result.Value.ContentType, result.Value.FileName) : result.ToProblem();
             })
             .WithName("Diagnosis.OpenConsentFile");
 
@@ -87,7 +87,7 @@ internal sealed class EducationalDiagnosisEndpoints : IEndpoint
             return Result.Failure(DiagnosisErrors.ConsentFileTooLarge).ToProblem();
         }
 
-        byte[] content = await R.ReadAsync(file, ct);
+        byte[] content = await UploadHttp.ReadAsync(file, ct);
         DateOnly? date = DateOnly.TryParseExact(consentDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly parsed) ? parsed : null;
         return R.OkWithETag(http,
             await handler.HandleAsync(new SaveConsentCommand(id, date, file?.FileName, content, IfMatch.Read(http.Request)), ct), d => d.Version);

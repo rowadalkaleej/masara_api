@@ -51,6 +51,13 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
 
     public Task<Guid?> GetCurrentYearAsync(CancellationToken ct = default) => CurrentYear.GetAsync(db, ct);
 
+    public async Task<IReadOnlyList<AcademicYearSummary>> GetYearsAsync(IEnumerable<Guid> academicYearIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. academicYearIds.Distinct()];
+        return [.. (await db.AcademicYears.AsNoTracking().Where(y => ids.Contains(y.Id)).ToListAsync(ct))
+            .Select(y => new AcademicYearSummary(y.Id, y.NameAr, y.NameEn, y.StartDate, y.EndDate, y.Status.ToString()))];
+    }
+
     public async Task<IReadOnlyList<GroupSummary>> GetGroupsAsync(IEnumerable<Guid> groupIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. groupIds.Distinct()];
@@ -73,6 +80,12 @@ internal sealed class EducationDirectory(EducationDbContext db) : IEducationDire
         Guid[] ids = [.. termIds.Distinct()];
         return [.. (await db.AcademicTerms.AsNoTracking().Where(t => ids.Contains(t.Id)).ToListAsync(ct)).Select(ToSummary)];
     }
+
+    public async Task<IReadOnlyList<TermSummary>> GetTermsBegunByAsync(DateOnly day, CancellationToken ct = default) =>
+        [.. (await db.AcademicTerms.AsNoTracking()
+            .Where(t => t.Kind == TermKind.Regular && t.StartDate <= day
+                && db.AcademicYears.Any(y => y.Id == t.AcademicYearId && y.Status != AcademicYearStatus.Planned))
+            .OrderBy(t => t.StartDate).ThenBy(t => t.Sequence).ToListAsync(ct)).Select(ToSummary)];
 
     public async Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default)
     {

@@ -30,6 +30,10 @@ public sealed record SkillItemObjective(
 /// <param name="SubjectId">The Education subject, on a goal of the Academic domain.</param>
 public sealed record ObjectiveGoal(Guid Id, string Code, string NameAr, string NameEn, EntryName Domain, Guid? SubjectId);
 
+/// <summary>How a skill item that is a quantity is measured.</summary>
+/// <param name="Direction">One of <see cref="CatalogDefinitions.Directions"/>.</param>
+public sealed record SkillItemQuantity(LocalizedText Unit, string Direction, decimal Target);
+
 public sealed record EntryName(Guid Id, string Code, string NameAr, string NameEn);
 
 public sealed record LocalizedText(string? Ar, string? En);
