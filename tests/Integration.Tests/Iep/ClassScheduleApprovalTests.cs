@@ -132,7 +132,11 @@ public sealed class ClassScheduleApprovalTests(ApiFactory factory) : ClassSchedu
     {
         using Planned p = await PlannedAsync();
         JsonElement seen = await PlaceAsync(p.Huda, p.Service, Wednesday);
-        await PlaceAsync(p.Layla, p.Service, Wednesday);
+        Assert.True(IsNull(seen, "versionBefore"));
+
+        // The answer to a change says over which version it was, so that who made it finds out about the changes of others in between.
+        JsonElement another = await PlaceAsync(p.Layla, p.Service, Wednesday);
+        Assert.Equal(VersionOf(seen), another.GetProperty("versionBefore").GetUInt32());
         await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryApproveWeekAsync(p.Huda, Wednesday, VersionOf(seen)));
 
         // Who saw a week without anything did not see this one either.

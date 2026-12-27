@@ -126,7 +126,7 @@ internal sealed class PlaceNextSessionHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        return await shown.EditAsync(command.BranchId, day, next.Id, null, ct);
+        return await shown.EditAsync(week, next.Id, null, ct);
     }
 
     /// <summary>It can have one that no longer counts: of a branch that the student has left, or of a week that is over.</summary>
@@ -201,7 +201,7 @@ internal sealed class ChangePlaceHandler(IepDbContext db, SchedulePlaceAccess ac
             await db.SaveChangesAsync(ct);
         }
 
-        return await shown.EditAsync(command.BranchId, day, command.SessionId, StoodAt.Of(session), ct);
+        return await shown.EditAsync(week, command.SessionId, StoodAt.Of(session), ct);
     }
 }
 
@@ -233,7 +233,7 @@ internal sealed class RemovePlaceHandler(IepDbContext db, SchedulePlaceAccess ac
         }
 
         await db.SaveChangesAsync(ct);
-        return await shown.EditAsync(command.BranchId, session.Day, command.SessionId, StoodAt.Of(session), ct);
+        return await shown.EditAsync(week, command.SessionId, StoodAt.Of(session), ct);
     }
 }
 
@@ -306,6 +306,6 @@ internal sealed class SetDayOrderHandler(
             await db.SaveChangesAsync(ct);
         }
 
-        return await shown.EditAsync(command.BranchId, day, null, new StoodAt(day, teacherId, Guid.Empty, null), ct);
+        return await shown.EditAsync(week, null, new StoodAt(day, teacherId, Guid.Empty, null), ct);
     }
 }

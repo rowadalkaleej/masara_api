@@ -25,6 +25,9 @@ internal sealed record PlannedWeek(
 {
     public bool IsOver => Week.IsOver(Today);
 
+    /// <summary>The version of the Class Schedule when the week was read; null while there is none. Saving a change gives <see cref="Schedule"/> another one.</summary>
+    public uint? Version { get; } = Schedule?.Version;
+
     public ScheduledSession? Find(Guid sessionId) => Sessions.SingleOrDefault(s => s.Session.Id == sessionId);
 
     /// <summary>The list of a teacher's day.</summary>

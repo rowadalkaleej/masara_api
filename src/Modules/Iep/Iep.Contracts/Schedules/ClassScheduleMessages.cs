@@ -75,13 +75,15 @@ public sealed record ClassScheduleWeek(
     IReadOnlyList<RoomSummary> Rooms);
 
 /// <summary>What a change of one session or of one order leaves: everything of the week that can be another by it.</summary>
+/// <param name="VersionBefore">That of the Class Schedule before this change; null when there was none. When the caller has another one, somebody else changed the
+/// week too, and this answer does not have what they changed.</param>
 /// <param name="Item">The session that changed; null when it left the week, and of an order.</param>
 /// <param name="Around">The other sessions on the days concerned that share the teacher, the student or the Room with it: their position, their version or
 /// their problem can be another. Of an order it is the whole day of the teacher.</param>
 /// <param name="Student">With what is left of each service; null of an order.</param>
 /// <param name="Teachers">Those concerned, with their days.</param>
 public sealed record ClassScheduleEdit(
-    ClassScheduleHeader Schedule, ClassScheduleItem? Item, IReadOnlyList<ClassScheduleItem> Around, ClassScheduleStudent? Student,
+    ClassScheduleHeader Schedule, uint? VersionBefore, ClassScheduleItem? Item, IReadOnlyList<ClassScheduleItem> Around, ClassScheduleStudent? Student,
     IReadOnlyList<ClassScheduleTeacher> Teachers);
 
 /// <summary>Why a session does not get a day.</summary>

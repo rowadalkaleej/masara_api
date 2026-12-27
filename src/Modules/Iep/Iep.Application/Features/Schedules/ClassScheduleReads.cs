@@ -77,17 +77,17 @@ internal sealed class ClassScheduleReads(
     }
 
     /// <summary>What a change leaves, read anew after it was saved.</summary>
-    /// <param name="day">Any day of the week.</param>
+    /// <param name="before">The week that the change was decided on.</param>
     /// <param name="sessionId">The session that changed; null of an order.</param>
     /// <param name="stood">Where it stood before, or the day that got another order.</param>
-    public async Task<ClassScheduleEdit> EditAsync(Guid branchId, DateOnly day, Guid? sessionId, StoodAt? stood, CancellationToken ct)
+    public async Task<ClassScheduleEdit> EditAsync(PlannedWeek before, Guid? sessionId, StoodAt? stood, CancellationToken ct)
     {
-        PlannedWeek week = await weeks.OfAsync(branchId, day, ct);
+        PlannedWeek week = await weeks.OfAsync(before.Week.BranchId, before.Week.First, ct);
         ClassScheduleWeek shown = await WeekAsync(week, ct);
         ScheduledSession? changed = sessionId is { } id ? week.Find(id) : null;
         StoodAt[] places = [.. new[] { stood, changed is null ? null : StoodAt.Of(changed) }.OfType<StoodAt>()];
         return new ClassScheduleEdit(
-            shown.Schedule, shown.Items.SingleOrDefault(i => i.SessionId == sessionId),
+            shown.Schedule, before.Version, shown.Items.SingleOrDefault(i => i.SessionId == sessionId),
             [
                 .. shown.Items.Where(i => i.SessionId != sessionId
                     && Array.Exists(places, p => sessionId is null ? i.Day == p.Day && i.TeacherId == p.TeacherId : p.Concerns(i))),
