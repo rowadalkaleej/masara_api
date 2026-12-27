@@ -8,7 +8,8 @@ namespace Integration.Tests.Students;
 
 /// <summary>Enrolments and scores that are saved at the same moment as a change of their year or its terms: each is decided on
 /// what the one before it saved. So a completed year stays as it was when it was completed, and a term that a student uses
-/// stays.</summary>
+/// stays. Two enrolments or transfers of one student are decided in turn too, so a student has one running enrolment in a
+/// year.</summary>
 public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Api = "/api/v1/students";
@@ -144,12 +145,15 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         Assert.Equal(before, await RowsAsync());
     }
 
-    // ---------------------------------------------------------------- what else changes while a command waits for the year
+    // ---------------------------------------------------------------- what else changes while a command waits for the year or the student
 
     [Theory]
     [InlineData("enrol", "update students.students set \"BranchId\" = @jeddah", HttpStatusCode.NotFound, "students.students.not_found")]
+    [InlineData("enrol", "update students.students set \"BranchId\" = @jeddah", HttpStatusCode.NotFound, "students.students.not_found", "student")]
     [InlineData("enrol", "update education.groups set \"Status\" = 2", HttpStatusCode.BadRequest, "students.enrolments.group_invalid")]
+    [InlineData("enrol", "update education.groups set \"Status\" = 2", HttpStatusCode.BadRequest, "students.enrolments.group_invalid", "student")]
     [InlineData("enrol", "delete from students.student_guardians", HttpStatusCode.Conflict, "students.guardians.required")]
+    [InlineData("enrol", "delete from students.student_guardians", HttpStatusCode.Conflict, "students.guardians.required", "student")]
     [InlineData("move", "delete from students.enrolments", HttpStatusCode.NotFound, "students.enrolments.not_found")]
     [InlineData("move", "update students.enrolments set \"Status\" = 3, \"EndTermId\" = \"StartTermId\"", HttpStatusCode.Conflict, "students.enrolments.ended")]
     [InlineData("move", "update students.students set \"BranchId\" = @jeddah", HttpStatusCode.NotFound, "students.enrolments.not_found")]
@@ -157,48 +161,55 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     [InlineData("withdraw", "delete from students.enrolments", HttpStatusCode.NotFound, "students.enrolments.not_found")]
     [InlineData("withdraw", "update students.enrolments set \"Status\" = 3, \"EndTermId\" = \"StartTermId\"", HttpStatusCode.Conflict, "students.enrolments.ended")]
     [InlineData("withdraw", "update students.students set \"BranchId\" = @jeddah", HttpStatusCode.NotFound, "students.enrolments.not_found")]
-    public async Task AnEnrolmentIsDecidedOnWhatIsThereAfterTheWait(string command, string change, HttpStatusCode status, string code)
+    public async Task AnEnrolmentIsDecidedOnWhatIsThereAfterTheWait(string command, string change, HttpStatusCode status, string code, string of = "year")
     {
         using HttpClient ahmed = await AhmedAsync();
         // Sara manages Riyadh only: a student who has left it is not there for Sara.
         using HttpClient sara = await SaraAsync();
         Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, command, null, sara);
 
-        await AssertRefusedAsync(status, code, ChangedWhileItWaitsAsync(change, send));
+        await AssertRefusedAsync(status, code, ChangedWhileItWaitsAsync(change, send, of));
     }
 
     [Theory]
     [InlineData("update students.students set \"BranchId\" = @jeddah", "students.transfer.same_branch")]
+    [InlineData("update students.students set \"BranchId\" = @jeddah", "students.transfer.same_branch", "student")]
     [InlineData("update organization.branches set \"IsActive\" = false where \"Id\" = @jeddah", "students.students.branch_invalid")]
+    [InlineData("update organization.branches set \"IsActive\" = false where \"Id\" = @jeddah", "students.students.branch_invalid", "student")]
     [InlineData("update education.groups set \"Status\" = 2", "students.enrolments.group_invalid")]
-    public async Task ATransferIsDecidedOnWhatIsThereAfterTheWait(string change, string code)
+    [InlineData("update education.groups set \"Status\" = 2", "students.enrolments.group_invalid", "student")]
+    public async Task ATransferIsDecidedOnWhatIsThereAfterTheWait(string change, string code, string of = "year")
     {
         using HttpClient ahmed = await AhmedAsync();
         Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, "transfer", null);
 
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, code, ChangedWhileItWaitsAsync(change, send));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, code, ChangedWhileItWaitsAsync(change, send, of));
     }
 
-    [Fact]
-    public async Task AStudentWithdrawnWhileTheTransferWaits_StaysWithdrawnInTheOldBranch()
+    [Theory]
+    [InlineData("year")]
+    [InlineData("student")]
+    public async Task AStudentWithdrawnWhileTheTransferWaits_StaysWithdrawnInTheOldBranch(string of)
     {
         using HttpClient ahmed = await AhmedAsync();
         Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, "transfer", null);
 
-        await AssertSavedAsync(await ChangedWhileItWaitsAsync("update students.enrolments set \"Status\" = 3, \"EndTermId\" = \"StartTermId\"", send));
+        await AssertSavedAsync(await ChangedWhileItWaitsAsync("update students.enrolments set \"Status\" = 3, \"EndTermId\" = \"StartTermId\"", send, of));
 
         Assert.Equal((short)3, await Factory.ScalarAsync<short>("select \"Status\" from students.enrolments where \"Id\" = @id", ("id", enrolment)));
     }
 
-    [Fact]
-    public async Task AnEnrolmentThatRunsOnAfterTheWait_Overlaps()
+    [Theory]
+    [InlineData("year")]
+    [InlineData("student")]
+    public async Task AnEnrolmentThatRunsOnAfterTheWait_Overlaps(string of)
     {
         using HttpClient ahmed = await AhmedAsync();
         await PrepareAsync(ahmed, "withdraw", null);
         await AssertSavedAsync(await WithdrawAsync(ahmed, w.T2));
 
         await AssertRefusedAsync(HttpStatusCode.Conflict, "students.enrolments.overlap",
-            ChangedWhileItWaitsAsync("update students.enrolments set \"EndTermId\" = null", () => EnrolAsync(ahmed, student, w.T3)));
+            ChangedWhileItWaitsAsync("update students.enrolments set \"EndTermId\" = null", () => EnrolAsync(ahmed, student, w.T3), of));
     }
 
     [Theory]
@@ -222,6 +233,141 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         Func<Task<HttpResponseMessage>> send = await SheetAsync(noura, subject, w.T3, second: true);
 
         await AssertRefusedAsync(status, code, ChangedWhileItWaitsAsync(change, send));
+    }
+
+    // ---------------------------------------------------------------- two commands for one student
+
+    [Theory]
+    [InlineData("Applicant")]
+    [InlineData("Active")]
+    public async Task AStudentEnrolledTwiceAtTheSameMoment_IsEnrolledOnce(string status)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> enrol = await PrepareNotEnrolledAsync(ahmed, status);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("enrol", enrol, enrol);
+
+        await AssertAnswersAsync(responses, ["201", "409 students.enrolments.overlap"], running: ["RUH"]);
+    }
+
+    [Theory]
+    [InlineData("Applicant")]
+    [InlineData("Active")]
+    public async Task AStudentTransferredWhileTheyAreEnrolled_IsTransferredAfterIt(string status)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> enrol = await PrepareNotEnrolledAsync(ahmed, status);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("enrol", enrol, () => TransferAsync(ahmed, null));
+
+        await AssertAnswersAsync(responses, ["201", "200"], running: ["JED"]);
+    }
+
+    /// <summary>The group is one of the old branch, or already one of the new branch.</summary>
+    [Theory]
+    [InlineData("Applicant", "RUH", "400 students.enrolments.group_invalid")]
+    [InlineData("Active", "RUH", "400 students.enrolments.group_invalid")]
+    [InlineData("Active", "JED", "409 students.enrolments.overlap")]
+    public async Task AStudentEnrolledWhileTheyAreTransferred_IsEnrolledInTheNewBranchOnly(string status, string branch, string refused)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await PrepareNotEnrolledAsync(ahmed, status);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("transfer", () => TransferAsync(ahmed, null),
+            () => EnrolAsync(ahmed, student, group: branch == "JED" ? w.GroupJ : w.GroupA));
+
+        await AssertAnswersAsync(responses, ["200", refused], running: ["JED"]);
+    }
+
+    [Fact]
+    public async Task AStudentTransferredToTwoBranchesAtTheSameMoment_IsInTheLastOne()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> toJeddah = await PrepareAsync(ahmed, "transfer", null);
+        Guid group = (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/branches/{Dammam}/groups",
+            new { academicYearId = w.Year, code = "1D", nameAr = "الأول د", nameEn = "1D", gradeId = w.G1 }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("transfer", toJeddah, () => TransferAsync(ahmed, null, Dammam, group));
+
+        await AssertAnswersAsync(responses, ["200", "200"], running: ["DMM"]);
+    }
+
+    [Fact]
+    public async Task AStudentTransferredTwiceToOneBranch_IsAlreadyThere()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> transfer = await PrepareAsync(ahmed, "transfer", null);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("transfer", transfer, transfer);
+
+        await AssertAnswersAsync(responses, ["200", "400 students.transfer.same_branch"], running: ["JED"]);
+    }
+
+    /// <summary>Both change the running enrolment, so the version check refuses the second one.</summary>
+    [Theory]
+    [InlineData("correct", "transfer", "RUH")]
+    [InlineData("move", "transfer", "RUH")]
+    [InlineData("withdraw", "transfer", null)]
+    [InlineData("transfer", "correct", "JED")]
+    [InlineData("transfer", "move", "JED")]
+    [InlineData("transfer", "withdraw", "JED")]
+    public async Task ARunningEnrolmentThatTwoCommandsChange_IsChangedOnce(string first, string second, string? running)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await PrepareAsync(ahmed, "transfer", null);
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.enrolments where \"Id\" = @id for update", [("id", enrolment)], Command(ahmed, first), Command(ahmed, second));
+
+        await AssertAnswersAsync(responses, ["200", "409 common.concurrency_conflict"], running is null ? [] : [running]);
+    }
+
+    /// <summary>Until the change is saved, the student is enrolled as before.</summary>
+    [Theory]
+    [InlineData("correct", "RUH")]
+    [InlineData("move", "RUH")]
+    [InlineData("withdraw", null)]
+    public async Task AStudentEnrolledWhileTheirEnrolmentIsChanged_IsStillEnrolled(string change, string? running)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await PrepareAsync(ahmed, change, null);
+
+        // The change waits to be saved. The student is enrolled meanwhile, and gets an answer without waiting.
+        HttpResponseMessage? enrolled = null;
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.enrolments where \"Id\" = @id for update", [("id", enrolment)], Command(ahmed, change),
+            async () =>
+            {
+                enrolled = await EnrolAsync(ahmed, student, w.T3);
+                return await CompleteAsync(ahmed);
+            });
+
+        await AssertAnswersAsync([responses[0], enrolled!], ["200", "409 students.enrolments.overlap"], running is null ? [] : [running]);
+    }
+
+    [Theory]
+    [InlineData("enrol", "correct", "409 students.enrolments.overlap", "RUH")]
+    [InlineData("enrol", "move", "409 students.enrolments.overlap", "RUH")]
+    [InlineData("enrol", "withdraw", "201", "RUH")]
+    [InlineData("transfer", "correct", "200", "JED")]
+    [InlineData("transfer", "move", "200", "JED")]
+    [InlineData("transfer", "withdraw", "200", "JED")]
+    public async Task AnEnrolmentChangedWhileACommandWaitsForTheStudent_CountsAsChanged(string command, string change, string answer, string running)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await PrepareAsync(ahmed, change, null);
+
+        // The command has the year and waits for its student. The change is saved meanwhile.
+        HttpResponseMessage? changed = null;
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(HoldKey, [("key", StudentKey)],
+            command == "enrol" ? () => EnrolAsync(ahmed, student, w.T3) : () => TransferAsync(ahmed, w.T3),
+            async () =>
+            {
+                changed = await Command(ahmed, change)();
+                return await CompleteAsync(ahmed);
+            });
+
+        await AssertAnswersAsync([changed!, responses[0]], ["200", answer], [running]);
     }
 
     // ---------------------------------------------------------------- who waits for whom
@@ -295,11 +441,29 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         }
     }
 
+    /// <summary>Makes the school and a student with <paramref name="status"/> and no enrolment, and returns the request that enrols them.</summary>
+    private async Task<Func<Task<HttpResponseMessage>>> PrepareNotEnrolledAsync(HttpClient ahmed, string status)
+    {
+        Func<Task<HttpResponseMessage>> enrol = await PrepareAsync(ahmed, "enrol", null);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Api}/{student}/status", new { status }, HttpStatusCode.OK);
+        return enrol;
+    }
+
+    /// <summary>A command that changes the running enrolment.</summary>
+    private Func<Task<HttpResponseMessage>> Command(HttpClient client, string command) => command switch
+    {
+        "correct" => () => MoveAsync(client, w.GroupB),
+        "move" => () => MoveAsync(client, w.GroupB, w.T3),
+        "transfer" => () => TransferAsync(client, null),
+        "withdraw" => () => WithdrawAsync(client, w.T2),
+        _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
+    };
+
     private async Task<Guid> RegisterAsync(HttpClient client, string idNumber) =>
         (await StudentFileTests.RegisterWithGuardianAsync(client, Riyadh, await StudentFileTests.SaudiAsync(client), idNumber)).GetProperty("id").GetGuid();
 
-    private Task<HttpResponseMessage> EnrolAsync(HttpClient client, Guid of, Guid? start = null) => client.PostAsJsonAsync(
-        TestApi.Url($"{Api}/{of}/enrolments"), new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA, startTermId = start });
+    private Task<HttpResponseMessage> EnrolAsync(HttpClient client, Guid of, Guid? start = null, Guid? group = null) => client.PostAsJsonAsync(
+        TestApi.Url($"{Api}/{of}/enrolments"), new { academicYearId = w.Year, gradeId = w.G1, groupId = group ?? w.GroupA, startTermId = start });
 
     private Task<HttpResponseMessage> MoveAsync(HttpClient client, Guid group, Guid? from = null) =>
         client.PostAsJsonAsync(TestApi.Url($"{Api}/enrolments/{enrolment}/move"), new { groupId = group, fromTermId = from });
@@ -307,8 +471,8 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     private Task<HttpResponseMessage> WithdrawAsync(HttpClient client, Guid? last) =>
         client.PostAsJsonAsync(TestApi.Url($"{Api}/enrolments/{enrolment}/withdraw"), new { lastTermId = last });
 
-    private Task<HttpResponseMessage> TransferAsync(HttpClient client, Guid? from) => client.PostAsJsonAsync(
-        TestApi.Url($"{Api}/{student}/transfer"), new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ, fromTermId = from });
+    private Task<HttpResponseMessage> TransferAsync(HttpClient client, Guid? from, Guid? to = null, Guid? group = null) => client.PostAsJsonAsync(
+        TestApi.Url($"{Api}/{student}/transfer"), new { toBranchId = to ?? Jeddah, gradeId = w.G1, groupId = group ?? w.GroupJ, fromTermId = from });
 
     private static Task ScaleAsync(HttpClient client, Guid subject, object scale) =>
         SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Education}/grade-subjects/{subject}/scale", scale, HttpStatusCode.OK);
@@ -342,6 +506,8 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
 
     private long YearKey => AdvisoryLocks.Key("education.academic_year", w.Year);
 
+    private long StudentKey => AdvisoryLocks.Key("students.enrolments", student);
+
     private Task<HttpResponseMessage[]> HoldingTheYearAsync(params Func<Task<HttpResponseMessage>>[] requests) =>
         Factory.SendInTurnWhileAnotherCommitsAsync(HoldKey, [("key", YearKey)], requests);
 
@@ -349,9 +515,9 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     private Task<HttpResponseMessage[]> HoldingTheTableAsync(string command, params Func<Task<HttpResponseMessage>>[] requests) =>
         Factory.SendInTurnWhileAnotherCommitsAsync($"lock table students.{Tables[command]} in share mode", [], requests);
 
-    /// <summary>The command waits for the year while <paramref name="change"/> is saved.</summary>
-    private Task<HttpResponseMessage> ChangedWhileItWaitsAsync(string change, Func<Task<HttpResponseMessage>> send) =>
-        Factory.SendWhileAnotherCommitsAsync($"{HoldKey}; {change}", [("key", YearKey), ("jeddah", Jeddah), ("g2", w.G2)], send);
+    /// <summary>The command waits for the year, or for the student, while <paramref name="change"/> is saved.</summary>
+    private Task<HttpResponseMessage> ChangedWhileItWaitsAsync(string change, Func<Task<HttpResponseMessage>> send, string of = "year") =>
+        Factory.SendWhileAnotherCommitsAsync($"{HoldKey}; {change}", [("key", of == "student" ? StudentKey : YearKey), ("jeddah", Jeddah), ("g2", w.G2)], send);
 
     /// <summary>The students, their enrolments and their scores.</summary>
     private Task<string> RowsAsync() => Factory.ScalarAsync<string>("""
@@ -361,6 +527,24 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
             union all select t::text from students.subject_scores t
             union all select t::text from students.subject_term_levels t) rows
         """);
+
+    /// <summary>What each request was answered, and the branches of the student's running enrolments.</summary>
+    private async Task AssertAnswersAsync(HttpResponseMessage[] responses, string[] answers, string[] running)
+    {
+        List<string> actual = [];
+        foreach (HttpResponseMessage response in responses)
+        {
+            actual.Add($"{(int)response.StatusCode} {(response.IsSuccessStatusCode ? null : await response.CodeAsync())}".Trim());
+        }
+
+        string branches = await Factory.ScalarAsync<string>("""
+            select coalesce(string_agg(b."Code", ', ' order by b."Code"), '') from students.enrolments e
+            join organization.branches b on b."Id" = e."BranchId" where e."StudentId" = @student and e."Status" = 1
+            """, ("student", student));
+        string expected = $"{string.Join(" | ", answers)} | running: {string.Join(", ", running)}";
+        string found = $"{string.Join(" | ", actual)} | running: {branches}";
+        Assert.True(expected == found, $"Expected: {expected}\nActual: {found}");
+    }
 
     private static async Task AssertSavedAsync(HttpResponseMessage response) =>
         Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
