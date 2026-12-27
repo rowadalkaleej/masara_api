@@ -45,10 +45,10 @@ public sealed class SessionSigningTests(ApiFactory factory) : SessionRecordTestB
 
         foreach ((object record, string[] missing) in new (object, string[])[]
         {
-            (Record(), ["Result"]),
+            (Record(Blank(Own(r.Iep, Looks))), ["Result"]),
             (RecordOf(null, 45, "نص", null, Score(Own(r.Iep, Looks), 2)), ["HeldDate"]),
             (RecordOf(Today, null, null, null, Score(Own(r.Iep, Looks), 2)), ["ActualMinutes"]),
-            (RecordOf(null, null, null, null), ["Result", "HeldDate", "ActualMinutes"]),
+            (RecordOf(null, null, null, null, Blank(Own(r.Iep, Looks))), ["Result", "HeldDate", "ActualMinutes"]),
         })
         {
             JsonElement refused = await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[0], record), HttpStatusCode.Conflict);

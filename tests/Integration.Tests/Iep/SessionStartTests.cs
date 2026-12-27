@@ -200,7 +200,8 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         // A result and each of the notes is something that is recorded.
         foreach (object record in new[]
         {
-            Record(Score(Own(r.Iep, Looks), 0)), RecordOf(Today, 45, "SECRET-NOTE", null), RecordOf(Today, 45, null, "SECRET-NOTE"),
+            Record(Score(Own(r.Iep, Looks), 0)), RecordOf(Today, 45, "SECRET-NOTE", null, Blank(Own(r.Iep, Looks))),
+            RecordOf(Today, 45, null, "SECRET-NOTE"),
         })
         {
             Assert.False(Is(await ReadAsync(TryRecordAsync(r.Mohamed, draft, record)), "canUndoStart"));

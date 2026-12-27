@@ -32,6 +32,9 @@ internal enum ResultRefusal
 /// <param name="Help">Not of a rating, whose score says it.</param>
 internal sealed record ResultValue(int? Score, decimal? Quantity, int? Correct, int? Attempts, HelpGiven? Help, string? Note)
 {
+    /// <summary>Nothing at all: the objective was not worked on. A note or the help alone is not blank, and no result either.</summary>
+    public static readonly ResultValue Blank = new(null, null, null, null, null, null);
+
     /// <summary>Why this is no result of the objective; null when it is one.</summary>
     public Error? RefusalFor(IepObjective objective)
     {

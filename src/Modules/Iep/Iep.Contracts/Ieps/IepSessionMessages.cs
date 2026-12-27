@@ -60,8 +60,9 @@ public sealed record SetPlannedDateCommand(Guid SessionId, DateOnly? PlannedDate
 
 /// <summary>The caller's sessions with one student.</summary>
 /// <param name="Sessions">How many of the Active IEP are the caller's.</param>
-/// <param name="WithDay">How many have a day from today on, or an earlier one and are still Planned.</param>
-/// <param name="Next">The first of these: from today on by day, and then the earlier ones. There can be more than are sent.</param>
+/// <param name="WithoutDay">How many of them are Planned and have no day.</param>
+/// <param name="WithDay">How many of them are Planned and have a day, also one that has passed.</param>
+/// <param name="Next">The first of the latter: from today on by day, and then the earlier ones. There can be more than are sent.</param>
 /// <param name="NextWithoutDay">Of each service the first Planned one without a day, by the name of the service.</param>
 public sealed record MyStudentSessions(
     IepStudent Student, Guid IepId, int Sessions, int WithoutDay, int WithDay, IReadOnlyList<IepSession> Next, IReadOnlyList<IepSession> NextWithoutDay);

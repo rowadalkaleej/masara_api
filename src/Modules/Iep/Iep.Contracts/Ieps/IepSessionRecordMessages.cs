@@ -84,14 +84,14 @@ public sealed record IepSessionRecord(
 /// <summary>For whoever reads the IEP.</summary>
 public sealed record GetSessionQuery(Guid SessionId) : IQuery<IepSessionRecord>;
 
-/// <summary>The result of one objective as somebody records it. The shape is that of <see cref="IepSessionResult"/>.</summary>
+/// <summary>The result of one objective as somebody records it. The shape is that of <see cref="IepSessionResult"/>. With nothing but the objective it is
+/// blank, and clears the result.</summary>
 public sealed record SessionResultValues(
     Guid? ObjectiveId, int? Score, decimal? Quantity, int? Correct, int? Attempts, string? HelpGiven, string? Note);
 
-/// <summary>The whole record of a session. All of it is sent, also what stays as it is.</summary>
+/// <summary>The record of a session. The held date, the minutes and the notes are always sent, also when they stay as they are.</summary>
 /// <param name="HeldDate">Null for none yet, like the minutes and the notes.</param>
-/// <param name="Results">One for each objective that was worked on. One that the caller may record and that is left out is cleared. What the caller may
-/// not record stays as it is.</param>
+/// <param name="Results">At most one for each objective. One that is left out stays as it is, and a blank one is cleared.</param>
 public sealed record SessionRecordValues(
     DateOnly? HeldDate, int? ActualMinutes, string? SessionNote, string? InternalNote, IReadOnlyList<SessionResultValues>? Results);
 
@@ -127,12 +127,12 @@ public sealed record SignSessionCommand(Guid SessionId, SessionRecordValues? Rec
 public sealed record CompleteSessionCommand(Guid SessionId, SessionRecordValues? Record, uint? ExpectedVersion)
     : ICommand<IepSessionRecord>, ISessionRecordCommand;
 
-/// <summary>A session that the caller started or signed and did not finish.</summary>
+/// <summary>A session of the caller that still needs something from them: it is not Complete yet.</summary>
 /// <param name="RunningSince">Null when it does not run.</param>
 /// <param name="Missing">Of an Incomplete one, as on <see cref="IepSessionRecord"/>; null of a Draft.</param>
-public sealed record MyUnfinishedSession(
+public sealed record SessionNeedingAction(
     IepStudent Student, Guid IepId, IepSession Session, DateTimeOffset? RunningSince, IReadOnlyList<string>? Missing);
 
 /// <summary>The Draft and Incomplete sessions whose provider the caller is, over the students of <see cref="ListMySessionsQuery"/>. The Drafts come
 /// first, and in both what was held longest ago.</summary>
-public sealed record ListMyUnfinishedSessionsQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<MyUnfinishedSession>>;
+public sealed record ListMySessionsNeedingActionQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<SessionNeedingAction>>;

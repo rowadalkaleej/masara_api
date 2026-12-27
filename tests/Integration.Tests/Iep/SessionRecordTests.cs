@@ -34,14 +34,63 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         Assert.Empty(MissingIn(saved));
         Assert.Equal("Draft", Text(saved, "status"));
 
-        // The next one replaces the whole record: what is left out is blank, and 0 is a result.
+        // The next one replaces what it names, and 0 is a result. The date, the minutes and the notes are always sent.
         saved = await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], RecordOf(null, null, null, null, Score(Own(r.Iep, Looks), 0))));
-        Assert.Equal($"{Answers}:-, {Looks}:0, {Says}:-", BoardOf(saved));
+        Assert.Equal($"{Answers}:2/3, {Looks}:0, {Says}:3.5", BoardOf(saved));
         Assert.True(IsNull(saved, "sessionNote") && IsNull(saved, "internalNote") && IsNull(Card(saved, Looks).GetProperty("result"), "note"));
         Assert.Equal(["HeldDate", "ActualMinutes"], MissingIn(saved));
-        Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from iep.iep_session_results"));
+    }
+
+    [Fact]
+    public async Task AResultThatIsLeftOut_StaysAsItIs_AndOnlyABlankOneClearsIt()
+    {
+        using Recording r = await RecordingAsync();
+        JsonElement started = await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+
+        // Blank for an objective without a result, also one that he does not record: nothing changes.
+        JsonElement saved = await ReadAsync(TryRecordAsync(
+            r.Mohamed, r.Sessions[0], Record(Blank(Own(r.Iep, Looks)), Blank(Own(r.Iep, Shares))), keepRunning: true));
+        Assert.Equal((Version(started), $"{Answers}:-, {Looks}:-, {Says}:-"), (Version(saved), BoardOf(saved)));
+
+        await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 7), Count(Own(r.Iep, Says), 2))));
         saved = await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record()));
+        Assert.Equal($"{Answers}:-, {Looks}:7, {Says}:2", BoardOf(saved));
+        saved = await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Blank(Own(r.Iep, Looks)))));
+        Assert.Equal($"{Answers}:-, {Looks}:-, {Says}:2", BoardOf(saved));
+
+        // A note of nothing but spaces is none.
+        saved = await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(new { objectiveId = Id(Own(r.Iep, Says)), note = "  " })));
         Assert.Equal(["Result"], MissingIn(saved));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.iep_session_results"));
+    }
+
+    /// <summary>The version of the session does not move when somebody else becomes responsible, so it cannot refuse his page.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AResultOfAnObjectiveThatBecameTheirsMeanwhile_IsNotWipedByAPageThatNeverSentIt(bool withAnotherProvider)
+    {
+        using Recording r = await RecordingAsync();
+        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        await ReadAsync(TryRecordAsync(r.Huda, r.Sessions[0], Record(Score(Own(r.Iep, Shares), 4, "مع زميل")), keepRunning: true));
+        JsonElement page = await ReadSessionAsync(r.Mohamed, r.Sessions[0]);
+        Assert.False(Is(Card(page, Shares), "canRecord"));
+
+        await ReadAsync(withAnotherProvider
+            ? TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service, "/provider"), new
+            {
+                providerId = r.RamiId, takenOver = new[] { new { objectiveId = Id(Own(r.Iep, Shares)), responsibleId = r.World.MohamedId } },
+            })
+            : TryGiveToAsync(r.Huda, r.Iep, Own(r.Iep, Shares), r.World.MohamedId));
+        JsonElement saved = await ReadAsync(
+            TryRecordAsync(r.Mohamed, page, Record(Score(Own(r.Iep, Looks), 3)), keepRunning: true, Version(page)));
+
+        Assert.Equal($"{Answers}:-, {Looks}:3, {Says}:-, {Shares}:4", BoardOf(saved));
+        Assert.Equal("مع زميل", Text(Card(saved, Shares).GetProperty("result"), "note"));
+
+        // It is his by now, so he clears it when he means to.
+        saved = await ReadAsync(TryRecordAsync(r.Mohamed, page, Record(Blank(Own(r.Iep, Shares)))));
+        Assert.Equal($"{Answers}:-, {Looks}:3, {Says}:-, {Shares}:-", BoardOf(saved));
     }
 
     [Theory]
@@ -76,11 +125,12 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         string before = (await ReadSessionAsync(r.Mohamed, r.Sessions[0])).GetRawText();
         (Guid looks, Guid says, Guid answers) = (Id(Own(r.Iep, Looks)), Id(Own(r.Iep, Says)), Id(Own(r.Iep, Answers)));
 
-        // The shape of another type, two shapes at once, half of one, and none.
+        // The shape of another type, two shapes at once, half of one, and a note or help without a result.
         foreach (object wrong in new object[]
         {
             new { objectiveId = looks, quantity = 3 }, new { objectiveId = looks, score = 3, correct = 1, attempts = 2 }, new { objectiveId = looks, note = "نص" },
-            new { objectiveId = says, score = 3 }, new { objectiveId = says, correct = 1, attempts = 2 }, new { objectiveId = says },
+            new { objectiveId = looks, helpGiven = "Verbal" }, new { objectiveId = says, helpGiven = "Verbal" }, new { objectiveId = answers, note = "نص" },
+            new { objectiveId = says, score = 3 }, new { objectiveId = says, correct = 1, attempts = 2 },
             new { objectiveId = answers, quantity = 3 }, new { objectiveId = answers, correct = 1 }, new { objectiveId = answers, attempts = 4 },
         })
         {
@@ -130,16 +180,18 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         Assert.Equal("NotYours", Text(Card(read, Shares), "notRecordedBecause"));
         Assert.True(IsNull(Card(read, Looks), "notRecordedBecause"));
         JsonElement saved = await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Count(Own(r.Iep, Says), 2))));
-        Assert.Equal($"{Answers}:-, {Looks}:-, {Says}:2, {Shares}:4!", BoardOf(saved));
+        Assert.Equal($"{Answers}:-, {Looks}:3, {Says}:2, {Shares}:4!", BoardOf(saved));
         await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Shares), 4, "مع زميل"), Score(Own(r.Iep, Looks), 1))));
         await AssertRefusedAsync(HttpStatusCode.Forbidden, "iep.session_results.not_yours",
             TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Shares), 5, "مع زميل"))));
         await AssertRefusedAsync(HttpStatusCode.Forbidden, "iep.session_results.not_yours",
             TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Shares), 4))));
 
-        // A Supervisor clears it.
-        saved = await ReadAsync(TryRecordAsync(r.Huda, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 1))));
-        Assert.Equal($"{Answers}:-, {Looks}:1, {Says}:-, {Shares}:-", BoardOf(saved));
+        // To clear it is to change it. A Supervisor does.
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "iep.session_results.not_yours",
+            TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Blank(Own(r.Iep, Shares)))));
+        saved = await ReadAsync(TryRecordAsync(r.Huda, r.Sessions[0], Record(Blank(Own(r.Iep, Shares)))));
+        Assert.Equal($"{Answers}:-, {Looks}:1, {Says}:2, {Shares}:-", BoardOf(saved));
     }
 
     [Fact]
@@ -195,6 +247,8 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
             Assert.Equal((status, status, false), (Text(blank, "status"), Text(blank, "notRecordedBecause"), Is(blank, "canRecord")));
             await AssertRefusedAsync(HttpStatusCode.Conflict, code, TryRecordAsync(client, r.Sessions[1], Record(Score(Own(r.Iep, Looks), 6))));
             await AssertRefusedAsync(HttpStatusCode.Conflict, code, TryRecordAsync(client, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 7))));
+            await AssertRefusedAsync(HttpStatusCode.Conflict, code, TryRecordAsync(client, r.Sessions[0], Record(Blank(Own(r.Iep, Looks)))));
+            await ReadAsync(TryRecordAsync(client, r.Sessions[1], Record(Blank(Own(r.Iep, Looks)))));
 
             // Left out or sent as it is, it stays.
             await ReadAsync(TryRecordAsync(client, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 6))));
@@ -260,7 +314,7 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         JsonElement started = await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
         JsonElement first = await SaveAsync(started, Score(Own(r.Iep, Looks), 1));
         JsonElement second = await SaveAsync(first, Score(Own(r.Iep, Looks), 2));
-        JsonElement cleared = await SaveAsync(second);
+        JsonElement cleared = await SaveAsync(second, Blank(Own(r.Iep, Looks)));
         Assert.Equal(4, new[] { started, first, second, cleared }.Select(Version).Distinct().Count());
         Assert.Equal(Version(cleared), Version(await SaveAsync(cleared)));
 
@@ -332,9 +386,39 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         await ReadAsync(TryEditObjectiveAsync(r.Huda, r.Iep, looks, v => v["target"] = 9));
         await ReadAsync(TryEditObjectiveAsync(r.Huda, r.Iep, says, v => (v["target"], v["direction"]) = (3, "LowerIsBetter")));
         await ReadAsync(TryEditObjectiveAsync(r.Huda, r.Iep, Own(r.Iep, Shares), v => (v["measurementType"], v["target"]) = ("PercentCorrect", 80)));
-        await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Count(says, 5))));
+        await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Blank(looks))));
         await ReadAsync(TryEditObjectiveAsync(r.Huda, r.Iep, looks, v => (v["measurementType"], v["target"]) = ("PercentCorrect", 80)));
         await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Percent(looks, 1, 2))));
+    }
+
+    /// <summary>Only the lock of the student's IEPs keeps the unit: the database has nothing for it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFirstResult_AndAnotherUnitAtOnce_NeverChangeTheUnitOfAResult(bool resultFirst)
+    {
+        using Recording r = await RecordingAsync();
+        JsonElement says = Own(r.Iep, Says);
+        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        Func<Task<HttpResponseMessage>> record = () => TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Count(says, 5)));
+        Func<Task<HttpResponseMessage>> edit = () => TryEditObjectiveAsync(r.Huda, r.Iep, says, v => v["unit"]!["en"] = "sentences");
+
+        HttpResponseMessage[] answers = await InTurnAsync(r.World, resultFirst ? [record, edit] : [edit, record]);
+
+        await ReadAsync(Task.FromResult(answers[0]));
+        if (resultFirst)
+        {
+            await AssertRefusedAsync(HttpStatusCode.Conflict, MeasureInUse, Task.FromResult(answers[1]));
+        }
+        else
+        {
+            await ReadAsync(Task.FromResult(answers[1]));
+        }
+
+        JsonElement card = Card(await ReadSessionAsync(r.Mohamed, r.Sessions[0]), Says);
+        Assert.Equal((resultFirst ? "words" : "sentences", 5m), (Both(card.GetProperty("unit")).En, NumberOf(card.GetProperty("result"), "quantity")));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, MeasureInUse,
+            TryEditObjectiveAsync(r.Huda, r.Iep, says, v => v["unit"]!["en"] = "letters"));
     }
 
     /// <summary>What must always hold, whatever writes it.</summary>

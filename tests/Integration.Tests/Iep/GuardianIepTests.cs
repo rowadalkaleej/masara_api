@@ -320,7 +320,7 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.sessions.not_found",
             SendVersionedAsync(guardian, HttpMethod.Put, $"/api/v1/iep/sessions/{session}/planned-date", new { plannedDate = InDays(2) }, null));
         Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine"));
-        Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine/unfinished"));
+        Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine/needing-action"));
     }
 
     // ---- terms

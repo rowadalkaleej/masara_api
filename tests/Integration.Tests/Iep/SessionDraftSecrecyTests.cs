@@ -43,7 +43,7 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
             Assert.All(listed, s => Assert.True(IsNull(s, "heldDate") && !Is(s, "canStart") && !Is(s, "canRecord")));
             string all = string.Concat((await HistoryAsync(reader, r.Iep)).Concat(listed).Select(e => e.GetRawText()));
             Assert.DoesNotContain(Secret, all, StringComparison.Ordinal);
-            Assert.Empty(await ItemsAsync(reader, Unfinished));
+            Assert.Empty(await ItemsAsync(reader, NeedingAction));
         }
 
         // Who records it reads it, the Supervisors included.
@@ -173,8 +173,8 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
             }
         }
 
-        Assert.Empty(await ItemsAsync(c.Noura, Unfinished));
-        Assert.Empty(await ItemsAsync(guardian, Unfinished));
+        Assert.Empty(await ItemsAsync(c.Noura, NeedingAction));
+        Assert.Empty(await ItemsAsync(guardian, NeedingAction));
     }
 
     /// <summary>Mohamed starts it and saves a record that is full of secrets.</summary>

@@ -185,9 +185,9 @@ public sealed class SessionReadTests(ApiFactory factory) : SessionTestBase(facto
         await PlanAsync(w.Huda, iep, service, (2, Thursday), (3, Wednesday));
 
         // Number 1 is of yesterday and still Planned, and number 4 too, but it was held.
+        await HoldAsync(w.Mohamed, iep, service, 4);
         await SetDaysAsync("2030-01-14", 1, 1);
         await SetDaysAsync("2030-01-14", 4, 4);
-        await SetSessionStatusAsync(service, 4, "Complete");
 
         JsonElement mine = Assert.Single(await ItemsAsync(w.Mohamed, Mine));
 

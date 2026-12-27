@@ -12,7 +12,7 @@ public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBas
     protected const string SessionNotYours ="iep.sessions.not_yours";
     protected const string MissingCode = "iep.sessions.missing";
     protected const string IsComplete = "iep.sessions.complete";
-    protected const string Unfinished = "/api/v1/iep/sessions/mine/unfinished";
+    protected const string NeedingAction = "/api/v1/iep/sessions/mine/needing-action";
 
     /// <summary>The performances: a rating, a quantity in words, a percent with 10 trials planned, and the rating of Rami.</summary>
     protected const string Looks = "Looks up";
@@ -58,6 +58,9 @@ public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBas
 
     /// <summary>A quantity.</summary>
     protected static object Count(JsonElement objective, decimal quantity, string? helpGiven = null) => new { objectiveId = Id(objective), quantity, helpGiven };
+
+    /// <summary>What clears the result of the objective.</summary>
+    protected static object Blank(JsonElement objective) => new { objectiveId = Id(objective) };
 
     /// <summary>Correct answers and attempts.</summary>
     protected static object Percent(JsonElement objective, int correct, int attempts, string? helpGiven = null) =>

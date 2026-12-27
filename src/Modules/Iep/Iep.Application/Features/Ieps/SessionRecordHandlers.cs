@@ -148,7 +148,7 @@ internal sealed class SessionRecordValuesValidator : AbstractValidator<SessionRe
         RuleFor(r => r.SessionNote).MaximumLength(Written.NoteMaxLength);
         RuleFor(r => r.InternalNote).MaximumLength(Written.NoteMaxLength);
 
-        // Left out by mistake they would all be cleared.
+        // A page that forgets them is told, instead of saving none of the results.
         RuleFor(r => r.Results).NotNull();
         RuleFor(r => r.Results).Must(r => r is null || r.All(v => v is not null) && r.DistinctBy(v => v.ObjectiveId).Count() == r.Count)
             .WithErrorCode(ValidationErrorCodes.Invalid);
@@ -185,7 +185,7 @@ internal sealed class RecordSessionHandler(SessionEditWrites edits) : ICommandHa
         }
 
         bool hasStopped = !command.KeepRunning && found.Value!.Session.StopRunning();
-        if ((found.Value!.IsRecordChanged || hasStopped) && edits.GoOn(found.Value.Session))
+        if ((found.Value!.IsRecordChanged || hasStopped) && edits.SetRecorder(found.Value.Session))
         {
             await edits.LogNameAsync(found.Value, IepHistoryKind.SessionRecorded, ct);
         }
@@ -194,62 +194,20 @@ internal sealed class RecordSessionHandler(SessionEditWrites edits) : ICommandHa
     }
 }
 
-// ---- the signature. Its line in the history names who signed or completed, so there is no other line for what they recorded with it.
+// ---- the signature
 
 internal sealed class SignSessionValidator : SessionRecordValidator<SignSessionCommand>;
 
-internal sealed class SignSessionHandler(SessionEditWrites edits, TimeProvider clock) : ICommandHandler<SignSessionCommand, IepSessionRecord>
+internal sealed class SignSessionHandler(SessionEditWrites edits) : ICommandHandler<SignSessionCommand, IepSessionRecord>
 {
-    public async Task<Result<IepSessionRecord>> HandleAsync(SignSessionCommand command, CancellationToken ct = default)
-    {
-        Result<SessionToChange> found = await edits.FindWithRecordAsync(command, s => s.SignRefusal, ct);
-        if (found.IsFailure)
-        {
-            return found.Error;
-        }
-
-        Session session = found.Value!.Session;
-        if (!command.FinishLater && session.Missing is { Count: > 0 } missing)
-        {
-            return IepErrors.SessionMissing(missing);
-        }
-
-        if (found.Value.IsRecordChanged)
-        {
-            edits.GoOn(session);
-        }
-
-        session.Sign(edits.UserId, clock.GetUtcNow());
-        await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionSigned, SessionStatus.Draft, ct);
-        return await edits.SaveAsync(found.Value, ct);
-    }
+    public Task<Result<IepSessionRecord>> HandleAsync(SignSessionCommand command, CancellationToken ct = default) =>
+        edits.FinishAsync(command, s => s.SignRefusal, mayMiss: command.FinishLater, IepHistoryKind.SessionSigned, (s, by, now) => s.Sign(by, now), ct);
 }
 
 internal sealed class CompleteSessionValidator : SessionRecordValidator<CompleteSessionCommand>;
 
-internal sealed class CompleteSessionHandler(SessionEditWrites edits, TimeProvider clock) : ICommandHandler<CompleteSessionCommand, IepSessionRecord>
+internal sealed class CompleteSessionHandler(SessionEditWrites edits) : ICommandHandler<CompleteSessionCommand, IepSessionRecord>
 {
-    public async Task<Result<IepSessionRecord>> HandleAsync(CompleteSessionCommand command, CancellationToken ct = default)
-    {
-        Result<SessionToChange> found = await edits.FindWithRecordAsync(command, s => s.CompleteRefusal, ct);
-        if (found.IsFailure)
-        {
-            return found.Error;
-        }
-
-        Session session = found.Value!.Session;
-        if (session.Missing is { Count: > 0 } missing)
-        {
-            return IepErrors.SessionMissing(missing);
-        }
-
-        if (found.Value.IsRecordChanged)
-        {
-            edits.GoOn(session);
-        }
-
-        session.Complete(edits.UserId, clock.GetUtcNow());
-        await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionCompleted, SessionStatus.Incomplete, ct);
-        return await edits.SaveAsync(found.Value, ct);
-    }
+    public Task<Result<IepSessionRecord>> HandleAsync(CompleteSessionCommand command, CancellationToken ct = default) =>
+        edits.FinishAsync(command, s => s.CompleteRefusal, mayMiss: false, IepHistoryKind.SessionCompleted, (s, by, now) => s.Complete(by, now), ct);
 }

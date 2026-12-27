@@ -187,7 +187,7 @@ internal sealed class Session
         Follow(service, Number, today);
     }
 
-    /// <returns>Whether something changed. So for the next three.</returns>
+    /// <returns>Whether something changed.</returns>
     public bool Take(SessionDetails next)
     {
         Require(RecordRefusal);
@@ -197,27 +197,27 @@ internal sealed class Session
     }
 
     /// <summary>The result of the objective, in place of the one that it has.</summary>
-    public bool Take(IepObjective objective, ResultValue value)
+    public void Take(IepObjective objective, ResultValue value)
     {
         Require(RecordRefusal);
-        if (ResultOf(objective.Id) is not { } result)
+        if (ResultOf(objective.Id) is { } result)
+        {
+            result.Take(value);
+        }
+        else
         {
             results.Add(SessionResult.Of(Id, objective, value));
-            return true;
         }
-
-        bool isOther = result.Value != value;
-        result.Take(value);
-        return isOther;
     }
 
-    /// <summary>These objectives were not worked on.</summary>
-    public bool Clear(IReadOnlyCollection<Guid> objectiveIds)
+    /// <summary>The objective was not worked on.</summary>
+    public void Clear(Guid objectiveId)
     {
         Require(RecordRefusal);
-        return results.RemoveAll(r => objectiveIds.Contains(r.ObjectiveId)) > 0;
+        results.RemoveAll(r => r.ObjectiveId == objectiveId);
     }
 
+    /// <returns>Whether it was running.</returns>
     public bool StopRunning()
     {
         bool wasRunning = RunningSince is not null;
@@ -227,9 +227,9 @@ internal sealed class Session
 
     public SessionResult? ResultOf(Guid objectiveId) => results.Find(r => r.ObjectiveId == objectiveId);
 
-    /// <summary>The record is theirs from now on.</summary>
-    /// <returns>Whether it was somebody else's before.</returns>
-    public bool GoOnBy(Guid userId)
+    /// <param name="userId">Who recorded last.</param>
+    /// <returns>Whether it was somebody else before.</returns>
+    public bool SetRecorder(Guid userId)
     {
         bool isAnother = RecordedBy != userId;
         RecordedBy = userId;

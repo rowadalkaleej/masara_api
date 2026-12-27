@@ -87,13 +87,44 @@ internal sealed class SessionEditWrites(
         return found.Value with { IsRecordChanged = isOther || results.Value };
     }
 
-    /// <summary>The record is the caller's from now on, and the session gets another version, also when only a result changed.</summary>
-    /// <returns>Whether it was somebody else's before.</returns>
-    public bool GoOn(Session session)
+    /// <summary>The caller is the one who recorded last. The session gets another version by it, also when only a result changed.</summary>
+    /// <returns>Whether it was somebody else before.</returns>
+    public bool SetRecorder(Session session)
     {
-        bool isAnother = session.GoOnBy(UserId);
+        bool isAnother = session.SetRecorder(UserId);
         db.Entry(session).Property(s => s.RecordedBy).IsModified = true;
         return isAnother;
+    }
+
+    /// <summary>Saves the record together with the step that ends the recording, or does neither. The line in the history names who took the step, so there is
+    /// no other one for what they recorded with it.</summary>
+    /// <param name="mayMiss">The step is taken while something is missing, too.</param>
+    /// <param name="step">Takes who does it and when.</param>
+    public async Task<Result<IepSessionRecord>> FinishAsync(
+        ISessionRecordCommand command, Func<Session, Error?> statusRefusal, bool mayMiss, IepHistoryKind kind, Action<Session, Guid, DateTimeOffset> step,
+        CancellationToken ct)
+    {
+        Result<SessionToChange> found = await FindWithRecordAsync(command, statusRefusal, ct);
+        if (found.IsFailure)
+        {
+            return found.Error;
+        }
+
+        Session session = found.Value!.Session;
+        if (!mayMiss && session.Missing is { Count: > 0 } missing)
+        {
+            return IepErrors.SessionMissing(missing);
+        }
+
+        if (found.Value.IsRecordChanged)
+        {
+            SetRecorder(session);
+        }
+
+        SessionStatus before = session.Status;
+        step(session, UserId, clock.GetUtcNow());
+        await LogStatusAsync(found.Value, kind, before, ct);
+        return await SaveAsync(found.Value, ct);
     }
 
     /// <summary>A line of the history about one of its values.</summary>
@@ -116,8 +147,8 @@ internal sealed class SessionEditWrites(
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
     }
 
-    /// <summary>An objective that the caller may record and that was left out is cleared. What they may not record stays: a Supervisor's result is not
-    /// wiped by a provider, nor that of an objective which was stopped since.</summary>
+    /// <summary>An objective that was left out stays as it is, whoever may record it: who is responsible can have changed since the page was opened, which
+    /// does not move the version of the session. Only a blank entry clears a result.</summary>
     /// <returns>Whether something changed.</returns>
     private static Result<bool> TakeResults(SessionToChange found, IReadOnlyList<SessionResultValues> sent)
     {
@@ -130,28 +161,34 @@ internal sealed class SessionEditWrites(
                 return IepErrors.ObjectiveNotFound;
             }
 
+            // A page sends back what it shows, also what the caller does not record. That changes nothing.
             ResultValue value = SessionRecordReads.ValueOf(values);
+            if (value == (session.ResultOf(objective.Id)?.Value ?? ResultValue.Blank))
+            {
+                continue;
+            }
+
             if (found.Rights.RefusalOfResult(objective) is { } refusal)
             {
-                // A page sends back what it shows.
-                if (session.ResultOf(objective.Id)?.Value == value)
-                {
-                    continue;
-                }
-
                 return IepErrors.ResultRefused(refusal, objective.Id);
             }
 
-            if (value.RefusalFor(objective) is { } unfit)
+            if (value == ResultValue.Blank)
+            {
+                session.Clear(objective.Id);
+            }
+            else if (value.RefusalFor(objective) is { } unfit)
             {
                 return unfit;
             }
+            else
+            {
+                session.Take(objective, value);
+            }
 
-            isOther |= session.Take(objective, value);
+            isOther = true;
         }
 
-        var named = sent.Select(r => r.ObjectiveId).ToHashSet();
-        isOther |= session.Clear([.. objectives.Where(o => !named.Contains(o.Id) && found.Rights.RefusalOfResult(o) is null).Select(o => o.Id)]);
         return isOther;
     }
 

@@ -1,4 +1,5 @@
 using BuildingBlocks.Definitions;
+using Catalog.Contracts;
 using Iep.Domain.Ieps;
 using Iep.Domain.Rooms;
 using Iep.Domain.Sessions;
@@ -94,8 +95,8 @@ internal sealed class SessionResultConfiguration : IEntityTypeConfiguration<Sess
         b.ToTable("iep_session_results", t => t.HasCheckConstraint(
             "ck_iep_session_results_shape",
             "CASE \"MeasurementType\" "
-            + "WHEN 'Rating' THEN \"Score\" IS NOT NULL AND \"Score\" BETWEEN 0 AND 10 AND \"Quantity\" IS NULL AND \"Correct\" IS NULL AND \"Attempts\" IS NULL "
-            + "AND \"HelpGiven\" IS NULL "
+            + $"WHEN 'Rating' THEN \"Score\" IS NOT NULL AND \"Score\" BETWEEN {CatalogDefinitions.LowestRating} AND {CatalogDefinitions.HighestRating} "
+            + "AND \"Quantity\" IS NULL AND \"Correct\" IS NULL AND \"Attempts\" IS NULL AND \"HelpGiven\" IS NULL "
             + $"WHEN 'Quantity' THEN \"Quantity\" IS NOT NULL AND \"Quantity\" BETWEEN 0 AND {IepObjective.MaxQuantity} AND \"Score\" IS NULL "
             + "AND \"Correct\" IS NULL AND \"Attempts\" IS NULL "
             + "WHEN 'PercentCorrect' THEN \"Correct\" IS NOT NULL AND \"Attempts\" IS NOT NULL AND \"Attempts\" >= 1 AND \"Correct\" BETWEEN 0 AND \"Attempts\" "

@@ -157,19 +157,19 @@ internal sealed class SessionStudentReads(IepDbContext db, IepAccess access)
     }
 }
 
-internal sealed class ListMyUnfinishedSessionsHandler(IepDbContext db, SessionStudentReads whose, SessionReads sessions, ICurrentUser user)
-    : IQueryHandler<ListMyUnfinishedSessionsQuery, PageResponse<MyUnfinishedSession>>
+internal sealed class ListMySessionsNeedingActionHandler(IepDbContext db, SessionStudentReads whose, SessionReads sessions, ICurrentUser user)
+    : IQueryHandler<ListMySessionsNeedingActionQuery, PageResponse<SessionNeedingAction>>
 {
-    public async Task<Result<PageResponse<MyUnfinishedSession>>> HandleAsync(ListMyUnfinishedSessionsQuery query, CancellationToken ct = default)
+    public async Task<Result<PageResponse<SessionNeedingAction>>> HandleAsync(ListMySessionsNeedingActionQuery query, CancellationToken ct = default)
     {
         Guid me = user.UserId ?? Guid.Empty;
-        (int page, int size) = PageResponse<MyUnfinishedSession>.Normalize(query.Page, query.PageSize);
-        IQueryable<Session> unfinished = db.Sessions.AsNoTracking()
+        (int page, int size) = PageResponse<SessionNeedingAction>.Normalize(query.Page, query.PageSize);
+        IQueryable<Session> needing = db.Sessions.AsNoTracking()
             .Where(s => s.ProviderId == me && (s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete));
-        (IReadOnlyList<StudentSummary> students, IReadOnlyDictionary<Guid, IndividualPlan> ieps) = await whose.OfAsync(unfinished, ct);
+        (IReadOnlyList<StudentSummary> students, IReadOnlyDictionary<Guid, IndividualPlan> ieps) = await whose.OfAsync(needing, ct);
         if (students.Count == 0)
         {
-            return PageResponse<MyUnfinishedSession>.Empty(page, size, 0);
+            return PageResponse<SessionNeedingAction>.Empty(page, size, 0);
         }
 
         var byIep = students.ToDictionary(s => ieps[s.Id].Id);
@@ -177,22 +177,22 @@ internal sealed class ListMyUnfinishedSessionsHandler(IepDbContext db, SessionSt
         var services = (await db.SessionServices.AsNoTracking().Where(v => iepIds.Contains(v.IepId)).ToListAsync(ct))
             .ToDictionary(v => v.Id, v => new ServiceOnIep(v, ieps[byIep[v.IepId].Id]));
         Guid[] serviceIds = [.. services.Keys];
-        unfinished = unfinished.Where(s => serviceIds.Contains(s.SessionServiceId));
-        int total = await unfinished.CountAsync(ct);
+        needing = needing.Where(s => serviceIds.Contains(s.SessionServiceId));
+        int total = await needing.CountAsync(ct);
         if (!PageWindow.TrySkip(page, size, out int skip))
         {
-            return PageResponse<MyUnfinishedSession>.Empty(page, size, total);
+            return PageResponse<SessionNeedingAction>.Empty(page, size, total);
         }
 
-        List<Session> found = await unfinished.Include(s => s.Results)
+        List<Session> found = await needing.Include(s => s.Results)
             .OrderBy(s => s.Status != SessionStatus.Draft).ThenBy(s => s.HeldDate).ThenBy(s => s.Id).Skip(skip).Take(size).ToListAsync(ct);
         IReadOnlyList<IepSession> items = await sessions.ItemsAsync(found, services, SessionReads.Own, ct);
-        return new PageResponse<MyUnfinishedSession>(
+        return new PageResponse<SessionNeedingAction>(
         [
             .. found.Zip(items, (session, item) =>
             {
                 Guid iep = services[session.SessionServiceId].Iep.Id;
-                return new MyUnfinishedSession(
+                return new SessionNeedingAction(
                     IepReads.StudentOf(byIep[iep]), iep, item, session.RunningSince,
                     session.Status == SessionStatus.Incomplete ? SessionRecordReads.MissingOf(session) : null);
             }),
@@ -223,7 +223,19 @@ internal sealed class ListMySessionsHandler(
         Dictionary<Guid, IndividualPlan> byId = shown.ToDictionary(s => ieps[s.Id].Id, s => ieps[s.Id]);
         var services = (await db.SessionServices.AsNoTracking().Where(s => iepIds.Contains(s.IepId)).ToListAsync(ct))
             .ToDictionary(s => s.Id, s => new ServiceOnIep(s, byId[s.IepId]));
-        Dictionary<Guid, (int All, int WithoutDay, int WithDay)> counts = [];
+        IQueryable<Session> planned = mine.Where(s => s.Status == SessionStatus.Planned);
+        var counts = (await (
+            from s in mine
+            join v in db.SessionServices on s.SessionServiceId equals v.Id
+            where iepIds.Contains(v.IepId)
+            group s by v.IepId into g
+            select new
+            {
+                g.Key,
+                All = g.Count(),
+                WithoutDay = g.Count(s => s.Status == SessionStatus.Planned && s.PlannedDate == null),
+                WithDay = g.Count(s => s.Status == SessionStatus.Planned && s.PlannedDate != null),
+            }).ToListAsync(ct)).ToDictionary(c => c.Key, c => (c.All, c.WithoutDay, c.WithDay));
         List<Session> next = [];
 
         // It is one date for all of them, or for a moment two or three when their branches are in different time zones.
@@ -231,33 +243,18 @@ internal sealed class ListMySessionsHandler(
         foreach (IGrouping<DateOnly, Guid> on in todays.GroupBy(t => t.Value, t => ieps[t.Key].Id))
         {
             (DateOnly today, Guid[] ids) = (on.Key, [.. on]);
-            foreach (var count in await (
-                from s in mine
-                join v in db.SessionServices on s.SessionServiceId equals v.Id
-                where ids.Contains(v.IepId)
-                group s by v.IepId into g
-                select new
-                {
-                    g.Key,
-                    All = g.Count(),
-                    WithoutDay = g.Count(s => s.PlannedDate == null),
-                    WithDay = g.Count(s => s.PlannedDate >= today || s.PlannedDate != null && s.Status == SessionStatus.Planned),
-                }).ToListAsync(ct))
-            {
-                counts.Add(count.Key, (count.All, count.WithoutDay, count.WithDay));
-            }
 
             // What comes is first, so that days that nobody dealt with never crowd it out.
             next.AddRange(await db.Ieps.Where(i => ids.Contains(i.Id)).SelectMany(i => (
-                from s in mine
+                from s in planned
                 join v in db.SessionServices on s.SessionServiceId equals v.Id
-                where v.IepId == i.Id && (s.PlannedDate >= today || s.PlannedDate != null && s.Status == SessionStatus.Planned)
+                where v.IepId == i.Id && s.PlannedDate != null
                 orderby s.PlannedDate < today, s.PlannedDate, v.ServiceNameEn, v.Id, s.Number
                 select s).Take(MostWithDay)).ToListAsync(ct));
         }
 
         Guid[] serviceIds = [.. services.Keys];
-        IQueryable<Session> undated = mine.Where(s => serviceIds.Contains(s.SessionServiceId) && s.PlannedDate == null && s.Status == SessionStatus.Planned);
+        IQueryable<Session> undated = planned.Where(s => serviceIds.Contains(s.SessionServiceId) && s.PlannedDate == null);
         List<Session> nextWithoutDay = await (
             from first in undated.GroupBy(s => s.SessionServiceId).Select(g => new { SessionServiceId = g.Key, Number = g.Min(s => s.Number) })
             join s in undated on first equals new { s.SessionServiceId, s.Number }

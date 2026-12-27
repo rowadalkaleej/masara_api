@@ -42,10 +42,10 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new SetPlannedDateCommand(sessionId, b.PlannedDate, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Iep.SetPlannedDate");
 
-        g.MapGet("/sessions/mine/unfinished", async ([FromQuery] int? page, [FromQuery] int? pageSize,
-                IQueryHandler<ListMyUnfinishedSessionsQuery, PageResponse<MyUnfinishedSession>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListMyUnfinishedSessionsQuery(page ?? 1, pageSize ?? 20), ct)))
-            .WithName("Iep.ListMyUnfinishedSessions");
+        g.MapGet("/sessions/mine/needing-action", async ([FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListMySessionsNeedingActionQuery, PageResponse<SessionNeedingAction>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListMySessionsNeedingActionQuery(page ?? 1, pageSize ?? 20), ct)))
+            .WithName("Iep.ListMySessionsNeedingAction");
 
         MapRecord(g.MapGroup("/sessions/{sessionId:guid}"));
     }
