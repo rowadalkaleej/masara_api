@@ -49,7 +49,7 @@ internal sealed class IepHistoryWrites(IepDbContext db)
 /// <summary>The way of every edit of an IEP: who may do it and in which status, its line in the history, and the event that tells
 /// the care team.</summary>
 internal sealed class IepEditWrites(
-    IepDbContext db, IepAccess access, IepReads ieps, IepHistoryWrites history, ICurrentUser user, TimeProvider clock)
+    IepDbContext db, IepAccess access, IepReads ieps, IepHistoryWrites history, GuardianPresentLevelReads levels, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -167,7 +167,8 @@ internal sealed class IepEditWrites(
     public async Task<IepItem> SaveAsync(IepToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, DateTimeOffset now, CancellationToken ct)
     {
         history.Record(found.Iep, kind, changes, UserId, now);
-        if (GuardianPart.ChangedBy(found, kind, changes, found.Iep.TakeChangedSections()) is { Count: > 0 } news)
+        IReadOnlyList<string> news = GuardianPart.ChangedBy(found, kind, changes, found.Iep.TakeChangedSections());
+        if (news.Count > 0 && (!news.Contains(GuardianPart.PresentLevel) || (await levels.OfAsync(found.Iep, ct)).IsChangedBy(changes)))
         {
             Tell(new IepVisiblePartsChanged(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, news, UserId));
         }

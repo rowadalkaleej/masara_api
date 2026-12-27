@@ -71,6 +71,46 @@ public sealed class GuardianIepNewsTests(ApiFactory factory) : IepSectionTestBas
     }
 
     [Fact]
+    public async Task WhatIsWrittenAboutTheStudent_IsNewsWhenTheGuardianReadsIt()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+
+        // NAME is on the IEP. EYE and WORDS are not, and the present level names all three.
+        await ApproveAsync(await SubmitAsync(w));
+        await DrainOutboxAsync();
+        JsonElement iep = await ReadyAsync(w, await OnlyIepAsync(w.Huda, w.Student));
+        iep = await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(200), ["PresentLevel", "FamilyPriorities"]));
+        await DrainOutboxAsync();
+        await ReadAllAsync(guardian);
+        string level = $"present-levels/{Id(iep.GetProperty("presentLevel")[0])}";
+
+        // The student's own views are hidden, and the guardian does not read of a point that is not on the IEP.
+        await ReadAsync(TryPutAsync(w.Huda, iep, "student-views", new { text = "أحب الرسم" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, level, Level("جلسات نطق.\nمدخل NAME", "جلسات نطق.\nEntry NAME")));
+        Assert.Empty(await NewsAsync(guardian));
+
+        await ReadAsync(TryPutAsync(w.Huda, iep, level, Level("يتواصل بالإشارة.", "Points at things.")));
+        JsonElement told = Assert.Single(await NewsAsync(guardian));
+        Assert.DoesNotContain("Points at things", told.GetRawText(), StringComparison.Ordinal);
+        await ReadAllAsync(guardian);
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "النوم مبكرا" }));
+        Assert.Equal(2, (await NewsAsync(guardian)).Length);
+        await ReadAllAsync(guardian);
+
+        // Newly shown, with something in it and without.
+        await ReadAsync(TryShowAsync(w.Huda, iep, "FamilyPriorities", "StudentViews"));
+        Assert.Equal(3, (await NewsAsync(guardian)).Length);
+        await ReadAllAsync(guardian);
+        await ReadAsync(TryPutAsync(w.Huda, iep, level, new { strengths = new { }, needs = new { en = "Entry EYE" } }));
+        await ReadAsync(TryShowAsync(w.Huda, iep, "PresentLevel", "FamilyPriorities", "StudentViews"));
+        Assert.Equal(3, (await NewsAsync(guardian)).Length);
+
+        static object Level(string needsAr, string needsEn) =>
+            new { strengths = new { ar = "يحب الموسيقى.", en = "يحب الموسيقى." }, needs = new { ar = needsAr, en = needsEn } };
+    }
+
+    [Fact]
     public async Task ManyEditsInARow_AreOneMessage_UntilItIsRead_OrTheNextDay()
     {
         MoveTo(1, 9);

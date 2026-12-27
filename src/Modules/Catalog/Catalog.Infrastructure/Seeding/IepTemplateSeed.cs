@@ -23,8 +23,10 @@ internal static class IepTemplateSeed
                 ["daysWithoutSession"] = 21,
                 ["followUpCheckDays"] = 28,
                 ["masteryRule"] = new JsonObject { ["sessions"] = 3, ["consecutive"] = true },
+                // Not the student's own views: a student can say something that is not for the family.
                 ["guardianSees"] = new JsonArray(
-                    "GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole"),
+                    "GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole",
+                    "PresentLevel", "FamilyPriorities"),
             },
         };
 }

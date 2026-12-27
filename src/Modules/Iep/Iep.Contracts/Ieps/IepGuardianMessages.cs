@@ -58,6 +58,10 @@ public sealed record GuardianBehaviour(
 /// <param name="Medications">Names and doses.</param>
 public sealed record GuardianMedicalInformation(string? NeedToKnow, string? Medications);
 
+/// <summary>What the child can do now in one domain, and what they need. Only what was written: not by whom.</summary>
+/// <param name="Strengths">Null for none, like <paramref name="Needs"/>. One of the two is there.</param>
+public sealed record GuardianPresentLevel(IepText Domain, IepText? Strengths, IepText? Needs);
+
 /// <summary>One IEP of the child, with the parts that a Supervisor confirmed for the guardians. A part that they did not confirm is not in the
 /// answer, and neither is an optional one with nothing written in it.</summary>
 /// <param name="Status"><c>Active</c>, <c>Completed</c> or <c>Cancelled</c>.</param>
@@ -90,6 +94,17 @@ public sealed record GuardianIep(Guid Id, string Status, DateOnly StartDate, Dat
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuardianMedicalInformation? MedicalInformation { get; init; }
+
+    /// <summary>By domain.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GuardianPresentLevel>? PresentLevel { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FamilyPriorities { get; init; }
+
+    /// <summary>The student's own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StudentViews { get; init; }
 }
 
 /// <param name="Terms">The current one, and the earlier ones in which an IEP that the guardian sees was in force. The newest first. None while
