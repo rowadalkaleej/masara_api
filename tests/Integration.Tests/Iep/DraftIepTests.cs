@@ -162,14 +162,15 @@ public sealed class DraftIepTests(ApiFactory factory) : IepTestBase(factory)
     [Theory]
     [InlineData("NotEligible")]
     [InlineData("UnderObservation")]
-    public async Task AnotherOutcome_MakesNoIep_AndNoRouteMakesOneByHand(string outcome)
+    public async Task AnotherOutcome_MakesNoIep_AndASupervisorCannotMakeOneByHand(string outcome)
     {
         using SectionWorld w = await SectionWorldAsync();
         await ApproveEmptyAsync(w, w.Diagnosis, w.World.Catalog.Developmental, outcome);
         await DrainOutboxAsync();
 
         Assert.Empty(await ListIepsAsync(w.Huda, w.Student));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await SendVersionedAsync(w.Huda, HttpMethod.Post, IepsOf(w.Student), new { }, null)).StatusCode);
+        await AssertRefusedAsync(
+            HttpStatusCode.Conflict, "iep.new_draft.no_eligible_diagnosis", SendVersionedAsync(w.Huda, HttpMethod.Post, IepsOf(w.Student), null, null));
     }
 
     [Fact]
