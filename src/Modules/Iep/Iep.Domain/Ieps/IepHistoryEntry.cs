@@ -144,6 +144,21 @@ internal enum IepHistoryKind
 
     /// <summary>The Planned date of one session was set, changed or cleared.</summary>
     PlannedDateChanged,
+
+    /// <summary>A session became a Draft. None of these five says what was recorded.</summary>
+    SessionStarted,
+
+    /// <summary>It is Planned again.</summary>
+    SessionStartUndone,
+
+    /// <summary>Somebody else than before saved the record.</summary>
+    SessionRecorded,
+
+    /// <summary>With what it became: Complete or Incomplete.</summary>
+    SessionSigned,
+
+    /// <summary>One that was signed as Incomplete is Complete.</summary>
+    SessionCompleted,
 }
 
 /// <summary>One value that changed; null for none.</summary>

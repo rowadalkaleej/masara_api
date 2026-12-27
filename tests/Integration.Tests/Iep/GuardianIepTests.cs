@@ -301,15 +301,26 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         await SchoolWorld.SetSchoolDaysAsync(w.Huda, Riyadh, "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday");
         await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Put, $"/api/v1/iep/sessions/{session}/planned-date", new { plannedDate = InDays(1) }, null));
         await ReadAsync(TryPostAsync(w.Huda, iep, UrlOf(service, "/sessions"), null));
+        await ReadAsync(SendVersionedAsync(w.Mohamed, HttpMethod.Post, $"/api/v1/iep/sessions/{session}/start", null, null));
+        await ReadAsync(SendVersionedAsync(w.Mohamed, HttpMethod.Post, $"/api/v1/iep/sessions/{session}/sign", new
+        {
+            record = new
+            {
+                heldDate = InDays(0), actualMinutes = 45, sessionNote = "SECRET-SESSION-NOTE",
+                results = new[] { new { objectiveId = Id(Own(iep, "Counts to ten")), score = 7 } },
+            },
+        }, null));
 
-        // Neither the day nor the number of sessions is news to them, and the page is as it was.
+        // Neither the day nor the number of sessions is news to them, nor what was recorded, and the page is as it was.
         string after = (await ReadMineAsync(guardian, w.Student)).GetRawText();
         Assert.Equal(before, after);
-        Assert.All(["plannedDate", "totalSessions", "extraSessions", session.ToString()], hidden => Assert.DoesNotContain(hidden, after, StringComparison.Ordinal));
+        Assert.All(["plannedDate", "heldDate", "totalSessions", "extraSessions", "SECRET", session.ToString()],
+            hidden => Assert.DoesNotContain(hidden, after, StringComparison.Ordinal));
         Assert.Equal(news, await RaisedAsync("IepVisiblePartsChanged"));
         await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.sessions.not_found",
             SendVersionedAsync(guardian, HttpMethod.Put, $"/api/v1/iep/sessions/{session}/planned-date", new { plannedDate = InDays(2) }, null));
         Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine"));
+        Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine/needing-action"));
     }
 
     // ---- terms

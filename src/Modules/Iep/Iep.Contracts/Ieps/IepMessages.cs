@@ -254,7 +254,8 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>ConsultationRemoved</c>, <c>Activated</c>, <c>GuardianViewChanged</c>, <c>TeamMeetingRecorded</c>, <c>MeetingCopyAttached</c>,
 /// <c>ReviewRecorded</c>, <c>ReviewCorrected</c>, <c>ReviewRemoved</c>, <c>ReviewViewWritten</c>, <c>ReviewFileAttached</c>,
 /// <c>EndDateChanged</c>, <c>Completed</c>, <c>Cancelled</c>, <c>ObjectivesCarriedOver</c>, which has no changes in it when none went on,
-/// <c>Reopened</c>, <c>ExtraSessionAdded</c> and <c>PlannedDateChanged</c>. A corrected baseline, a stop, a rejection, a cancel and a reopening have their <c>reason</c>, and a rejection by the system has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
+/// <c>Reopened</c>, <c>ExtraSessionAdded</c>, <c>PlannedDateChanged</c>, <c>SessionStarted</c>, <c>SessionStartUndone</c>, <c>SessionRecorded</c>,
+/// <c>SessionSigned</c> and <c>SessionCompleted</c>. A corrected baseline, a stop, a rejection, a cancel and a reopening have their <c>reason</c>, and a rejection by the system has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted; null when the system did.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson? By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

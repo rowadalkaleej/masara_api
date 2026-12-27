@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227084044_IepSessions";
+    public override string LastMigrationId => "20261227104629_SessionRecords";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1987,6 +1987,21 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<int?>("ActualMinutes")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CompletedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("HeldDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("InternalNote")
+                    .HasColumnType("text");
+
                 b.Property<int>("Minutes")
                     .HasColumnType("integer");
 
@@ -2004,10 +2019,25 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("ProviderId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("RecordedBy")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid?>("RoomId")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("RunningSince")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("SessionNote")
+                    .HasColumnType("text");
+
                 b.Property<Guid>("SessionServiceId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("SignedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("SignedBy")
                     .HasColumnType("uuid");
 
                 b.Property<string>("Status")
@@ -2031,7 +2061,61 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("iep_sessions", "iep", t =>
                     {
+                        t.HasCheckConstraint("ck_iep_sessions_actual_minutes", "\"ActualMinutes\" IS NULL OR \"ActualMinutes\" BETWEEN 1 AND 1440");
+
+                        t.HasCheckConstraint("ck_iep_sessions_complete", "(\"Status\" <> 'Complete' OR (\"HeldDate\" IS NOT NULL AND \"ActualMinutes\" IS NOT NULL)) AND (\"CompletedBy\" IS NULL) = (\"CompletedAt\" IS NULL) AND (\"CompletedBy\" IS NULL OR \"Status\" = 'Complete')");
+
                         t.HasCheckConstraint("ck_iep_sessions_numbers", "\"Number\" > 0 AND \"Minutes\" > 0");
+
+                        t.HasCheckConstraint("ck_iep_sessions_planned", "\"Status\" <> 'Planned' OR (\"RecordedBy\" IS NULL AND \"HeldDate\" IS NULL AND \"ActualMinutes\" IS NULL AND \"SessionNote\" IS NULL AND \"InternalNote\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_iep_sessions_recorded", "\"Status\" NOT IN ('Draft', 'Incomplete', 'Complete') OR \"RecordedBy\" IS NOT NULL");
+
+                        t.HasCheckConstraint("ck_iep_sessions_running", "\"RunningSince\" IS NULL OR \"Status\" = 'Draft'");
+
+                        t.HasCheckConstraint("ck_iep_sessions_signed", "(\"Status\" IN ('Incomplete', 'Complete')) = (\"SignedBy\" IS NOT NULL) AND (\"SignedBy\" IS NULL) = (\"SignedAt\" IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionResult", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Attempts")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("Correct")
+                    .HasColumnType("integer");
+
+                b.Property<string>("HelpGiven")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("MeasurementType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("Note")
+                    .HasColumnType("text");
+
+                b.Property<decimal?>("Quantity")
+                    .HasColumnType("numeric");
+
+                b.Property<int?>("Score")
+                    .HasColumnType("integer");
+
+                b.HasKey("SessionId", "ObjectiveId");
+
+                b.HasIndex("ObjectiveId");
+
+                b.ToTable("iep_session_results", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_session_results_shape", "CASE \"MeasurementType\" WHEN 'Rating' THEN \"Score\" IS NOT NULL AND \"Score\" BETWEEN 0 AND 10 AND \"Quantity\" IS NULL AND \"Correct\" IS NULL AND \"Attempts\" IS NULL AND \"HelpGiven\" IS NULL WHEN 'Quantity' THEN \"Quantity\" IS NOT NULL AND \"Quantity\" BETWEEN 0 AND 1000000 AND \"Score\" IS NULL AND \"Correct\" IS NULL AND \"Attempts\" IS NULL WHEN 'PercentCorrect' THEN \"Correct\" IS NOT NULL AND \"Attempts\" IS NOT NULL AND \"Attempts\" >= 1 AND \"Correct\" BETWEEN 0 AND \"Attempts\" AND \"Score\" IS NULL AND \"Quantity\" IS NULL ELSE FALSE END");
                     });
             });
 
@@ -2435,6 +2519,21 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionResult", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany("Results")
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.ClientCascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepAccommodation", b =>
             {
                 b.Navigation("Subjects");
@@ -2481,6 +2580,11 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("SessionForms");
 
                 b.Navigation("Transition");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
+            {
+                b.Navigation("Results");
             });
 #pragma warning restore 612, 618
     }

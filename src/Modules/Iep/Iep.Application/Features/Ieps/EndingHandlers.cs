@@ -170,8 +170,8 @@ internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, SessionWrites
             return await edits.ItemAsync(found.Value, ct);
         }
 
-        // It never moves to an earlier day, so there are never fewer sessions to confirm.
-        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, null, ct);
+        // It never moves to an earlier day, but a service can have more than its total: a session whose start was undone.
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, command.ConfirmedDays, ct);
         if (followed.IsFailure)
         {
             return followed.Error;

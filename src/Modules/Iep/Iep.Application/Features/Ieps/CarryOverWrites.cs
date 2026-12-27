@@ -100,7 +100,7 @@ internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, I
             && OffersObjectives(iep, earlier) ? earlier : null;
 
     /// <summary>What an objective starts from on the next IEP. This is the one place for it: the latest result of a session comes here, once
-    /// sessions are recorded. Until then the objective keeps the baseline it had.</summary>
+    /// results count. Until then the objective keeps the baseline it had.</summary>
     public static StartingBaseline LatestResultOf(IepObjective objective) => new(objective.Baseline, objective.BaselineOn, objective.IsBaselineCorrected);
 
     private async Task<IReadOnlyList<IepToSettle>> ToSettleAsync(

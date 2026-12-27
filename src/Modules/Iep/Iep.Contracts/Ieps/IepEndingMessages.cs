@@ -21,7 +21,8 @@ public sealed record IepUnfinished(string Kind, Guid? Id, IepText? Name, string?
 public sealed record IepEnding(string Period, int? EndsInDays, DateOnly CompletesOn, IReadOnlyList<IepUnfinished> Unfinished);
 
 /// <summary>Moves the end date of an Active IEP to a later day.</summary>
-public sealed record ChangeIepEndDateCommand(Guid Id, DateOnly? EndDate, uint? ExpectedVersion) : ICommand<IepItem>;
+/// <param name="ConfirmedDays">As in <see cref="ChangeServiceProviderCommand"/>.</param>
+public sealed record ChangeIepEndDateCommand(Guid Id, DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays, uint? ExpectedVersion) : ICommand<IepItem>;
 
 // ---- the end
 

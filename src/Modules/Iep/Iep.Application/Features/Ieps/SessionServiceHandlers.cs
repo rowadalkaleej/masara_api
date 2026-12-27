@@ -242,7 +242,7 @@ internal sealed class ChangeServiceProviderHandler(
 
         if (next != previous)
         {
-            Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(edit, [service], null, ct);
+            Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(edit, [service], command.ConfirmedDays, ct);
             if (followed.IsFailure)
             {
                 return followed.Error;

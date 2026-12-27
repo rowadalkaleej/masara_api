@@ -5,6 +5,7 @@ using Diagnosis.Contracts.CareTeam;
 using Identity.Contracts.Users;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -51,13 +52,28 @@ internal sealed record StudentIepRights(
     /// <summary>Who wrote a Pending objective changes it too, whoever is responsible for it.</summary>
     public bool MayEdit(IepObjective objective) =>
         Right == IepRight.Change || MemberId is { } member && (objective.ResponsibleId == member || objective.IsPending && objective.AuthorId == member);
+
+    /// <summary>A Supervisor any session, and its provider while they are on the care team. Nobody else reads what a Draft says.</summary>
+    public bool MayRecord(Session session) => Right == IepRight.Change || MemberId is { } member && session.ProviderId == member;
+
+    /// <summary>Why who may record a session records no result of this objective; null when they do. A provider has those that they are responsible for,
+    /// and a Supervisor all of the IEP.</summary>
+    public ResultRefusal? RefusalOfResult(IepObjective objective) =>
+        Right != IepRight.Change && (MemberId is null || objective.ResponsibleId != MemberId) ? ResultRefusal.NotYours
+        : objective.IsPending ? ResultRefusal.Pending
+        : objective.Status switch
+        {
+            IepObjectiveStatus.Mastered => ResultRefusal.Mastered,
+            IepObjectiveStatus.Stopped => ResultRefusal.Stopped,
+            _ => objective.ResponsibleId is null ? ResultRefusal.NoResponsible : null,
+        };
 }
 
 /// <summary>
 /// The one place for who may do what with an IEP, by the branch the student is in now. The Supervisors of that branch and the
 /// Head Supervisor change it. The care team members read it while they work as a teacher or specialist there, add objectives to it,
 /// change those they are responsible for and the Pending ones they wrote, suggest support services and accommodations, log
-/// consultations, correct those they logged, and add their own view to a review. The Branch Managers and Academic Coordinators of the
+/// consultations, correct those they logged, add their own view to a review, and record the sessions they give. The Branch Managers and Academic Coordinators of the
 /// branch only read it, and so do the Organization Administrators in every branch. It goes by the staff roles held, as in Diagnosis, never by a permission: everyone else gets
 /// nothing, the Platform Administrator and the guardians included. The medications have fewer readers: the
 /// Supervisors, the care team members who are specialists in the branch, and its Branch Managers. Who teaches the student's group and

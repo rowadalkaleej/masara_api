@@ -83,7 +83,7 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
         JsonElement service = Assert.Single(SessionServices(iep));
         foreach (int number in new[] { 1, 2, 5 })
         {
-            await SetSessionStatusAsync(service, number, "Complete");
+            await HoldAsync(w.Mohamed, iep, service, number);
         }
 
         JsonElement refused = await ReadAsync(TryTotalAsync(w.Huda, iep, service, 2), HttpStatusCode.Conflict);
@@ -137,7 +137,7 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
         JsonElement iep = await ActiveAsync(w);
         JsonElement service = Assert.Single(SessionServices(iep));
         await PlanAsync(w.Huda, iep, service, (1, Wednesday), (2, Thursday));
-        await SetSessionStatusAsync(service, 1, "Complete");
+        await HoldAsync(w.Mohamed, iep, service, 1);
         string recorded = await RowOfAsync(service, "Complete");
 
         await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service), Session(Id(service.GetProperty("service")), null, "Individual", 2, 60)));
