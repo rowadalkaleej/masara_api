@@ -22,7 +22,7 @@ public sealed class ServiceOfferTests(ApiFactory factory) : IepServiceTestBase(f
         // A care team member picks from it too, to suggest a support service.
         foreach (HttpClient client in new[] { w.Huda, w.Layla, w.Mohamed })
         {
-            JsonElement[] services = Offered(await OfferAsync(client, iep), "services");
+            JsonElement[] services = Offered(await ServiceOfferAsync(client, iep), "services");
             Assert.Equal([("Z-LINKED", true), ("A-STANDARD", false)], services.Select(s => (Text(s, "code"), Is(s, "isLinked"))));
             Assert.Equal(("Group", 30, 3), (Text(services[0], "mode"), Number(services[0], "sessionMinutes"), Number(services[0], "sessionsPerWeek")));
         }
@@ -32,7 +32,7 @@ public sealed class ServiceOfferTests(ApiFactory factory) : IepServiceTestBase(f
 
         // Somebody deactivates the service while the page is open.
         Guid gone = await ServiceAsync(w, "GONE");
-        Assert.Contains(Offered(await OfferAsync(w.Huda, iep), "services"), s => Text(s, "code") == "GONE");
+        Assert.Contains(Offered(await ServiceOfferAsync(w.Huda, iep), "services"), s => Text(s, "code") == "GONE");
         await SendAsync(w.Layla, HttpMethod.Post, $"{Catalog}/services/{gone}/deactivate", null, HttpStatusCode.OK);
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.services.not_offered",
             TryPostAsync(w.Huda, iep, "session-services", Session(gone, w.MohamedId)));
@@ -51,10 +51,10 @@ public sealed class ServiceOfferTests(ApiFactory factory) : IepServiceTestBase(f
 
         // Without an Age range, only what is for every age.
         Assert.True(IsNull(iep, "ageRange"));
-        Assert.Equal(("EVERY-AGE", "FOR-OLD FOR-YOUNG"), Codes(await OfferAsync(w.Huda, iep)));
+        Assert.Equal(("EVERY-AGE", "FOR-OLD FOR-YOUNG"), Codes(await ServiceOfferAsync(w.Huda, iep)));
 
         await ReadAsync(TryPutAsync(w.Huda, iep, "age-range", new { ageRangeId = young }));
-        JsonElement offer = await OfferAsync(w.Huda, iep);
+        JsonElement offer = await ServiceOfferAsync(w.Huda, iep);
         Assert.Equal(("EVERY-AGE FOR-YOUNG", "FOR-OLD"), Codes(offer));
         Assert.Equal(1, Number(offer, "otherAgesCount"));
         Assert.Equal("Entry OLD", Text(Assert.Single(Offered(offer, "otherAges")[0].GetProperty("ageRanges").EnumerateArray()), "nameEn"));
@@ -100,7 +100,7 @@ public sealed class ServiceOfferTests(ApiFactory factory) : IepServiceTestBase(f
         }
     }
 
-    private static Task<JsonElement> OfferAsync(HttpClient client, JsonElement iep) => GetAsync(client, $"{IepUrl(Id(iep))}/services/offer");
+    private static Task<JsonElement> ServiceOfferAsync(HttpClient client, JsonElement iep) => GetAsync(client, $"{IepUrl(Id(iep))}/services/offer");
 
     private static JsonElement[] Offered(JsonElement offer, string list) => [.. offer.GetProperty(list).EnumerateArray()];
 }

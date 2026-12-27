@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Integration.Tests.SpecialEducation;
 
 /// <summary>
-/// A care team member's own text joins the catalog only by the Head Supervisor's decision. No module approves a Pending
-/// objective yet, so the tests hand an approved one over themselves, the way that module will: on the outbox.
+/// A care team member's own text joins the catalog only by the Head Supervisor's decision. The tests hand an approved one over
+/// themselves, the way the Iep module does: on the outbox. <see cref="Iep.IepOwnTextToCatalogTests"/> goes through both modules.
 /// </summary>
 public sealed class OwnTextTests(ApiFactory factory) : ObjectiveTestBase(factory)
 {

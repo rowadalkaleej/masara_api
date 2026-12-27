@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Iep.Domain.Ieps;
 
 /// <summary>How a service can be given, as the catalog says it. Stored by name; the names are those of the catalog.</summary>
@@ -17,9 +15,9 @@ internal sealed record ServiceValue(string Field, IepValue? Value)
 {
     public static ServiceValue Of(string field, string? value) => new(field, IepValue.Of(value));
 
-    public static ServiceValue Of(string field, int? value) => new(field, IepValue.Of(value?.ToString(CultureInfo.InvariantCulture)));
+    public static ServiceValue Of(string field, int? value) => new(field, IepValue.Of(value));
 
-    public static ServiceValue Of(string field, DateOnly? value) => new(field, IepValue.Of(value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+    public static ServiceValue Of(string field, DateOnly? value) => new(field, IepValue.Of(value));
 
     /// <summary>What a new service brings.</summary>
     public static IReadOnlyList<IepChange> Added(IReadOnlyList<ServiceValue> values, IepValue of) =>

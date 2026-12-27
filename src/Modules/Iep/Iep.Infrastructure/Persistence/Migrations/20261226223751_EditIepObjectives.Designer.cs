@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261226231613_IepServices")]
-partial class _20261226231613_IepServices
+[Migration("20261226223751_EditIepObjectives")]
+partial class _20261226223751_EditIepObjectives
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -372,6 +372,9 @@ partial class _20261226231613_IepServices
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("IsBaselineCorrected")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("MasteryConsecutive")
                     .HasColumnType("boolean");
 
@@ -382,6 +385,9 @@ partial class _20261226231613_IepServices
                     .IsRequired()
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
+
+                b.Property<int?>("MinimumAttempts")
+                    .HasColumnType("integer");
 
                 b.Property<string>("PerformanceAr")
                     .HasColumnType("text");
@@ -394,6 +400,24 @@ partial class _20261226231613_IepServices
 
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("StopReason")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("StoppedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("StoppedBy")
+                    .HasColumnType("uuid");
+
+                b.PrimitiveCollection<Guid[]>("StoppedPoints")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
 
                 b.Property<string>("StrategyCode")
                     .HasMaxLength(30)
@@ -413,6 +437,9 @@ partial class _20261226231613_IepServices
                 b.Property<decimal?>("Target")
                     .HasColumnType("numeric");
 
+                b.Property<int?>("Trials")
+                    .HasColumnType("integer");
+
                 b.Property<string>("UnitAr")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
@@ -430,9 +457,51 @@ partial class _20261226231613_IepServices
                 b.HasIndex("StrategyId");
 
                 b.HasIndex("IepId", "CatalogObjectiveId")
-                    .IsUnique();
+                    .IsUnique()
+                    .HasFilter("\"Status\" <> 'Stopped'");
 
                 b.ToTable("iep_objectives", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjectiveSource", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DiagnosisCode")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.Property<Guid>("DiagnosisId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DiagnosisNameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("DiagnosisNameEn")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DiagnosisId");
+
+                b.HasIndex("IepId");
+
+                b.HasIndex("ObjectiveId", "DiagnosisId")
+                    .IsUnique();
+
+                b.ToTable("iep_objective_sources", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepPoint", b =>
@@ -515,49 +584,6 @@ partial class _20261226231613_IepServices
                     .IsUnique();
 
                 b.ToTable("iep_points", "iep");
-            });
-
-        modelBuilder.Entity("Iep.Domain.Ieps.IepSuggestion", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset?>("DecidedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("DecidedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<Guid>("IepId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Kind")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<string>("Reason")
-                    .HasColumnType("text");
-
-                b.Property<string>("Status")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
-
-                b.Property<DateTimeOffset>("SuggestedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("SuggestedBy")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("IepId");
-
-                b.ToTable("iep_suggestions", "iep", t =>
-                    {
-                        t.HasCheckConstraint("ck_iep_suggestions_decided", "(\"Status\" = 'Waiting') = (\"DecidedBy\" IS NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL)");
-                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>
@@ -733,22 +759,6 @@ partial class _20261226231613_IepServices
                 b.ToTable("ieps", "iep");
             });
 
-        modelBuilder.Entity("Iep.Domain.Ieps.MedicalSupport", b =>
-            {
-                b.Property<Guid>("IepId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Medications")
-                    .HasColumnType("text");
-
-                b.Property<string>("StaffNote")
-                    .HasColumnType("text");
-
-                b.HasKey("IepId");
-
-                b.ToTable("iep_medical_support", "iep");
-            });
-
         modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
             {
                 b.Property<Guid>("Id")
@@ -795,151 +805,6 @@ partial class _20261226231613_IepServices
                     .IsUnique();
 
                 b.ToTable("iep_present_levels", "iep");
-            });
-
-        modelBuilder.Entity("Iep.Domain.Ieps.SessionService", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<DateTimeOffset>("AddedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid>("AddedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<DateOnly?>("EndDate")
-                    .HasColumnType("date");
-
-                b.Property<string>("EntryMode")
-                    .IsRequired()
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
-
-                b.Property<Guid>("IepId")
-                    .HasColumnType("uuid");
-
-                b.Property<bool>("IsGroup")
-                    .HasColumnType("boolean");
-
-                b.Property<Guid>("ProviderId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ServiceCode")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("ServiceId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ServiceNameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("ServiceNameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<int>("SessionMinutes")
-                    .HasColumnType("integer");
-
-                b.Property<int>("SessionsPerWeek")
-                    .HasColumnType("integer");
-
-                b.Property<DateOnly?>("StartDate")
-                    .HasColumnType("date");
-
-                b.Property<int?>("TotalByHand")
-                    .HasColumnType("integer");
-
-                b.HasKey("Id");
-
-                b.HasIndex("IepId");
-
-                b.HasIndex("ServiceId");
-
-                b.ToTable("iep_session_services", "iep", t =>
-                    {
-                        t.HasCheckConstraint("ck_iep_session_services_dates", "\"EndDate\" >= \"StartDate\"");
-
-                        t.HasCheckConstraint("ck_iep_session_services_numbers", "\"SessionsPerWeek\" > 0 AND \"SessionMinutes\" > 0 AND \"TotalByHand\" > 0");
-                    });
-            });
-
-        modelBuilder.Entity("Iep.Domain.Ieps.SupportService", b =>
-            {
-                b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("Activities")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<DateTimeOffset?>("AddedAt")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("AddedBy")
-                    .HasColumnType("uuid");
-
-                b.Property<DateOnly?>("EndDate")
-                    .HasColumnType("date");
-
-                b.Property<string>("Goal")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<Guid>("IepId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("OutsideCentre")
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<Guid>("ResponsibleId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ServiceCode")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("character varying(30)");
-
-                b.Property<Guid>("ServiceId")
-                    .HasColumnType("uuid");
-
-                b.Property<string>("ServiceNameAr")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<string>("ServiceNameEn")
-                    .IsRequired()
-                    .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
-
-                b.Property<DateOnly?>("StartDate")
-                    .HasColumnType("date");
-
-                b.Property<Guid?>("SuggestionId")
-                    .HasColumnType("uuid");
-
-                b.HasKey("Id");
-
-                b.HasIndex("IepId");
-
-                b.HasIndex("ServiceId");
-
-                b.HasIndex("SuggestionId")
-                    .IsUnique();
-
-                b.ToTable("iep_support_services", "iep", t =>
-                    {
-                        t.HasCheckConstraint("ck_iep_support_services_added", "\"SuggestionId\" IS NOT NULL OR \"AddedAt\" IS NOT NULL");
-
-                        t.HasCheckConstraint("ck_iep_support_services_dates", "\"EndDate\" >= \"StartDate\"");
-                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Rooms.Room", b =>
@@ -1020,6 +885,21 @@ partial class _20261226231613_IepServices
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjectiveSource", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany("Sources")
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.IepPoint", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IepGoal", null)
@@ -1040,24 +920,6 @@ partial class _20261226231613_IepServices
                     .OnDelete(DeleteBehavior.NoAction);
             });
 
-        modelBuilder.Entity("Iep.Domain.Ieps.IepSuggestion", b =>
-            {
-                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
-                    .WithMany()
-                    .HasForeignKey("IepId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Iep.Domain.Ieps.MedicalSupport", b =>
-            {
-                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
-                    .WithOne()
-                    .HasForeignKey("Iep.Domain.Ieps.MedicalSupport", "IepId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-            });
-
         modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
@@ -1067,27 +929,9 @@ partial class _20261226231613_IepServices
                     .IsRequired();
             });
 
-        modelBuilder.Entity("Iep.Domain.Ieps.SessionService", b =>
+        modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
             {
-                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
-                    .WithMany()
-                    .HasForeignKey("IepId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-            });
-
-        modelBuilder.Entity("Iep.Domain.Ieps.SupportService", b =>
-            {
-                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
-                    .WithMany()
-                    .HasForeignKey("IepId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("Iep.Domain.Ieps.IepSuggestion", null)
-                    .WithOne()
-                    .HasForeignKey("Iep.Domain.Ieps.SupportService", "SuggestionId")
-                    .OnDelete(DeleteBehavior.NoAction);
+                b.Navigation("Sources");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.IndividualPlan", b =>

@@ -172,7 +172,12 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     {
         for (int i = 0; await Factory.ScalarAsync<long>("select count(*) from shared.outbox_messages where processed_utc is null") > 0; i++)
         {
-            Assert.True(i < 20, "The outbox was not delivered.");
+            if (i == 20)
+            {
+                Assert.Fail("The outbox was not delivered: "
+                    + await Factory.ScalarAsync<string>("select coalesce(string_agg(distinct type || ': ' || error, '; '), 'no error') from shared.outbox_messages where processed_utc is null"));
+            }
+
             await Task.Delay(i == 0 ? 0 : 50);
             await Factory.ProcessOutboxAsync();
         }

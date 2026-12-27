@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
-using BuildingBlocks.Outbox;
-using Diagnosis.Contracts.CareTeam;
 using FluentValidation;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -18,10 +16,6 @@ namespace Iep.Application.Features.Ieps;
 /// of the IEP, so it has no line in the history and the care team is not told. Approving it is one.</summary>
 internal sealed class SuggestionWrites(IepDbContext db, IepEditWrites edits, TimeProvider clock)
 {
-    /// <summary>The IEP for who may suggest something for it.</summary>
-    public Task<Result<IepToChange>> FindIepAsync(Guid iepId, uint? expectedVersion, CancellationToken ct) =>
-        edits.FindAsync(iepId, expectedVersion, rights => rights.MaySuggest ? null : IepErrors.SuggestCareTeamOnly, ct);
-
     /// <param name="addPart">Adds the row of what is suggested, with the id of the suggestion.</param>
     public async Task<IepItem> SuggestAsync(IepToChange found, SuggestionKind kind, Action<Guid> addPart, CancellationToken ct)
     {
@@ -29,7 +23,7 @@ internal sealed class SuggestionWrites(IepDbContext db, IepEditWrites edits, Tim
         var suggestion = IepSuggestion.Of(found.Iep.Id, kind, edits.UserId, now);
         db.Suggestions.Add(suggestion);
         addPart(suggestion.Id);
-        db.Outbox().Enqueue(new IepSuggestionMade(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, suggestion.Id, edits.UserId));
+        edits.Tell(new IepSuggestionMade(Guid.CreateVersion7(), now, found.Iep.Id, found.Iep.StudentId, suggestion.Id, edits.UserId));
         return await SaveAsync(found, now, ct);
     }
 
@@ -43,24 +37,14 @@ internal sealed class SuggestionWrites(IepDbContext db, IepEditWrites edits, Tim
             : new PartToChange<IepSuggestion>(found.Value!, suggestion);
     }
 
-    /// <summary>Marks it approved. Who calls it makes the part one of the IEP and saves.</summary>
-    public void Approve(PartToChange<IepSuggestion> found, DateTimeOffset now)
-    {
-        found.Part.Approve(edits.UserId, now);
-        Decided(found, now);
-    }
-
     public async Task<IepItem> RejectAsync(PartToChange<IepSuggestion> found, string? reason, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         found.Part.Reject(reason, edits.UserId, now);
-        Decided(found, now);
+        IndividualPlan iep = found.Edit.Iep;
+        edits.Tell(new IepSuggestionRejected(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, found.Part.Id, edits.UserId));
         return await SaveAsync(found.Edit, now, ct);
     }
-
-    private void Decided(PartToChange<IepSuggestion> found, DateTimeOffset now) =>
-        db.Outbox().Enqueue(new IepSuggestionDecided(
-            Guid.CreateVersion7(), now, found.Edit.Iep.Id, found.Edit.Iep.StudentId, found.Part.Id, found.Part.Status == SuggestionStatus.Approved, edits.UserId));
 
     private async Task<IepItem> SaveAsync(IepToChange found, DateTimeOffset now, CancellationToken ct)
     {
@@ -83,7 +67,7 @@ internal sealed class ApproveSuggestionHandler(IepEditWrites edits, SuggestionWr
 
         (IepToChange edit, IepSuggestion suggestion) = found.Value!;
         DateTimeOffset now = clock.GetUtcNow();
-        suggestions.Approve(found.Value!, now);
+        suggestion.Approve(edits.UserId, now);
         return suggestion.Kind switch
         {
             SuggestionKind.SupportService => await support.AddSuggestedAsync(edit, suggestion.Id, edits.UserId, now, ct),
@@ -106,13 +90,14 @@ internal sealed class RejectSuggestionHandler(SuggestionWrites suggestions) : IC
     }
 }
 
-/// <summary>Tells the Supervisors of the student's branch that a suggestion waits, of whatever kind. Not when somebody decided on it
-/// before the message went out.</summary>
-internal sealed class SuggestionWaitingNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<IepSuggestionMade>
+/// <summary>Tells the Supervisors of the student's branch that a suggestion waits, of whatever kind. Not when somebody decided on it by
+/// now.</summary>
+internal sealed class SuggestionWaitingNotification(IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<IepSuggestionMade>
 {
     public async Task HandleAsync(IepSuggestionMade e, CancellationToken ct)
     {
-        if (await db.Suggestions.AnyAsync(s => s.Id == e.SuggestionId && s.Status == SuggestionStatus.Waiting, ct))
+        await work.LockAsync(e.StudentId, ct);
+        if ((await work.WaitingSuggestionsAsync(e.IepId, ct)).Contains(e.SuggestionId))
         {
             await messages.ToSupervisorsAsync(
                 e.StudentId, e.IepId, NotificationTemplateKeys.IepSuggestionWaiting, e.By, ct, subjectId: e.SuggestionId);
@@ -120,23 +105,12 @@ internal sealed class SuggestionWaitingNotification(IepDbContext db, IepMessageW
     }
 }
 
-internal sealed class SuggestionDecidedHandler(INotificationMarks marks) : IIntegrationEventHandler<IepSuggestionDecided>
+/// <summary>An approved one is handled with the edit that it is.</summary>
+internal sealed class SuggestionRejectedHandler(IepWorkWrites work) : IIntegrationEventHandler<IepSuggestionRejected>
 {
-    public Task HandleAsync(IepSuggestionDecided e, CancellationToken ct) =>
-        marks.MarkHandledForEveryoneAsync([NotificationTemplateKeys.IepSuggestionWaiting], IepMessageWrites.LinkTo(e.IepId), [e.SuggestionId], ct);
-}
-
-/// <summary>The Supervisors who were asked to give the objectives of someone who left to somebody else are no longer waited for once
-/// everyone responsible is on the care team.</summary>
-internal sealed class ObjectivesHandedOverHandler(IepDbContext db, ICareTeamDirectory careTeams, INotificationMarks marks)
-    : IIntegrationEventHandler<IepObjectivesHandedOver>
-{
-    public async Task HandleAsync(IepObjectivesHandedOver e, CancellationToken ct)
+    public async Task HandleAsync(IepSuggestionRejected e, CancellationToken ct)
     {
-        Guid[] members = [.. (await careTeams.GetMembersAsync([e.StudentId], ct)).Select(m => m.UserId)];
-        if (!await db.Objectives.AnyAsync(o => o.IepId == e.IepId && o.ResponsibleId != null && !members.Contains(o.ResponsibleId.Value), ct))
-        {
-            await marks.MarkHandledForEveryoneAsync([NotificationTemplateKeys.IepObjectivesToReassign], IepMessageWrites.LinkTo(e.IepId), [e.IepId], ct);
-        }
+        await work.LockAsync(e.StudentId, ct);
+        await work.MarkSuggestionsAsync(e.IepId, ct);
     }
 }

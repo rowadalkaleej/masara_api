@@ -110,10 +110,23 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
 {
     public void Configure(EntityTypeBuilder<IepObjective> b)
     {
-        b.ToTable("iep_objectives");
+        b.ToTable("iep_objectives", t =>
+        {
+            t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
+            t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
+            t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null) = (\"OwnText\" is not distinct from 'Rejected')");
+
+            // A Pending objective has no status.
+            t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
+        });
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
         b.Ignore(o => o.Strategy);
+        b.Ignore(o => o.Performance);
+        b.Ignore(o => o.IsReadOnly);
+        b.Ignore(o => o.IsPending);
+        b.Property(o => o.OwnText).HasConversion<string>().HasMaxLength(20);
+        b.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.MeasurementType).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.UnitAr).HasMaxLength(50);
         b.Property(o => o.UnitEn).HasMaxLength(50);
@@ -122,11 +135,32 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         b.Property(o => o.StrategyNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(o => o.StrategyNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.HasOne<IepGoal>().WithMany().HasForeignKey(o => o.GoalId).OnDelete(DeleteBehavior.NoAction);
+        b.HasMany(o => o.Sources).WithOne().HasForeignKey(s => s.ObjectiveId);
 
-        // An objective is on an IEP once.
-        b.HasIndex(o => new { o.IepId, o.CatalogObjectiveId }).IsUnique();
+        // An objective is on an IEP once, beside those that were stopped.
+        b.HasIndex(o => new { o.IepId, o.CatalogObjectiveId }).IsUnique().HasFilter("\"Status\" <> 'Stopped'");
         b.HasIndex(o => o.CatalogObjectiveId);
         b.HasIndex(o => o.StrategyId);
+
+        // For the home page of the author.
+        b.HasIndex(o => o.AuthorId).HasFilter("\"OwnText\" = 'Rejected'");
+    }
+}
+
+internal sealed class IepObjectiveSourceConfiguration : IEntityTypeConfiguration<IepObjectiveSource>
+{
+    public void Configure(EntityTypeBuilder<IepObjectiveSource> b)
+    {
+        b.ToTable("iep_objective_sources");
+        b.HasKey(s => s.Id);
+        b.Property(s => s.Id).ValueGeneratedNever();
+        b.Ignore(s => s.Diagnosis);
+        b.Property(s => s.DiagnosisCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
+        b.Property(s => s.DiagnosisNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.Property(s => s.DiagnosisNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(s => s.IepId);
+        b.HasIndex(s => new { s.ObjectiveId, s.DiagnosisId }).IsUnique();
+        b.HasIndex(s => s.DiagnosisId);
     }
 }
 

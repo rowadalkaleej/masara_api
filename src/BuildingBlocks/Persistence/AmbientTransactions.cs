@@ -42,7 +42,7 @@ public static class AmbientTransactions
     public static async Task EnlistAsync(DbContext context, CancellationToken ct)
     {
         DbTransaction? held = context.Database.CurrentTransaction?.GetDbTransaction();
-        if (held is not null && held.Connection is null)
+        if (held is not null && IsFinished(held))
         {
             await context.Database.UseTransactionAsync(null, ct);
             held = null;
@@ -55,7 +55,21 @@ public static class AmbientTransactions
     }
 
     private static DbTransaction? Current(DbConnection connection) =>
-        Running.TryGetValue(connection, out DbTransaction? transaction) && transaction.Connection is not null ? transaction : null;
+        Running.TryGetValue(connection, out DbTransaction? transaction) && !IsFinished(transaction) ? transaction : null;
+
+    /// <summary>One that was disposed too, which the driver does not let anyone ask for its connection. A context holds such a one when an
+    /// earlier handler of the same event used it.</summary>
+    private static bool IsFinished(DbTransaction transaction)
+    {
+        try
+        {
+            return transaction.Connection is null;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
+    }
 
     private static async Task JoinAsync(DbContext context, DbTransaction running, CancellationToken ct)
     {

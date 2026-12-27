@@ -15,6 +15,40 @@ internal static class IepErrors
     public static readonly Error AgeRangeNotOffered = Error.BadRequest("iep.ieps.age_range_not_offered", "This is not an active age range.");
     public static readonly Error TemplateNotOffered = Error.BadRequest("iep.ieps.template_not_offered", "This is not an active IEP template.");
     public static readonly Error PresentLevelNotFound = Error.NotFound("iep.present_levels.not_found", "The IEP has no such present level.");
+    public static readonly Error PresentLevelAlreadyAdded = Error.Conflict("iep.present_levels.already_added", "The domain has a present level.");
+    public static readonly Error DomainNotOffered = Error.BadRequest("iep.present_levels.domain_not_offered", "This is not an active domain.");
+    public static readonly Error PointNotFound = Error.NotFound("iep.points.not_found", "The IEP has no such point.");
+    public static readonly Error PointHasObjective = Error.Conflict("iep.points.has_objective", "The point has an objective, so it gets no second one.");
+    public static readonly Error ObjectiveNotFound = Error.NotFound("iep.objectives.not_found", "The IEP has no such objective.");
+    public static readonly Error ObjectiveNotYours = Error.Forbidden("iep.objectives.not_yours", "Only a Supervisor or who is responsible for it changes an objective.");
+    public static readonly Error ObjectiveReadOnly = Error.Conflict("iep.objectives.read_only", "A Stopped or Mastered objective no longer changes.");
+    public static readonly Error ObjectiveAlreadyAdded = Error.Conflict("iep.objectives.already_added", "The IEP has this objective.");
+    public static readonly Error ObjectiveNotOffered = Error.BadRequest("iep.objectives.not_offered", "The catalog does not offer this objective for the student.");
+    public static readonly Error ObjectiveNotForPoints = Error.BadRequest("iep.objectives.not_for_points", "The objective is not linked to each of the points.");
+
+    /// <summary>It would be on the IEP while its own point still waits for an objective.</summary>
+    public static readonly Error ObjectivePointsNeeded = Error.BadRequest(
+        "iep.objectives.points_needed", "The objective is linked to a point that waits for one: name the points it is for.");
+    public static readonly Error StrategyNotOffered = Error.BadRequest("iep.objectives.strategy_not_offered", "This is not an active teaching strategy.");
+    public static readonly Error ResponsibleWithoutAccess = Error.BadRequest(
+        "iep.objectives.responsible_without_access", "Give the objective to a care team member who works in the student's branch.");
+    public static readonly Error BaselineOutOfRange = Error.BadRequest("iep.objectives.baseline_out_of_range", "The baseline does not fit how the objective is measured.");
+    public static readonly Error BaselineInFuture = Error.BadRequest("iep.objectives.baseline_in_future", "The day of a baseline is not after today.");
+    public static readonly Error StopOnActiveOnly = Error.Conflict("iep.objectives.stop_active_only", "Only an objective of an Active IEP is stopped.");
+    public static readonly Error RemoveOnDraftOnly = Error.Conflict(
+        "iep.objectives.remove_draft_only", "An objective is removed from a Draft IEP only. On an Active one it is stopped.");
+
+    /// <summary>No session was recorded against it, so there is nothing to stop.</summary>
+    public static readonly Error PendingNotStopped = Error.Conflict(
+        "iep.objectives.pending", "A Pending objective is not stopped: it is rejected or withdrawn.");
+    public static readonly Error ObjectiveNotPending = Error.Conflict("iep.objectives.not_pending", "Only the wording of a Pending objective changes.");
+
+    /// <summary>Also for the second of two Supervisors who decide at once.</summary>
+    public static readonly Error ObjectiveNotWaiting = Error.Conflict("iep.objectives.not_waiting", "The objective does not wait for a decision.");
+    public static readonly Error GoalDomainNotOffered = Error.BadRequest("iep.goals.domain_not_offered", "This is not an active domain.");
+    public static readonly Error GoalSubjectNeeded = Error.BadRequest("iep.goals.subject_needed", "A goal of the Academic domain names a subject.");
+    public static readonly Error GoalSubjectNotOffered = Error.BadRequest(
+        "iep.goals.subject_not_offered", "Only a goal of the Academic domain names a subject, and an active one.");
     public static readonly Error ServiceNotFound = Error.NotFound("iep.services.not_found", "The IEP has no such service.");
     public static readonly Error ServiceNotOffered = Error.BadRequest("iep.services.not_offered", "This service is not offered to the student.");
     public static readonly Error ServiceModeNotOffered =
@@ -24,9 +58,6 @@ internal static class IepErrors
     public static readonly Error ServiceEnded = Error.Conflict("iep.services.ended", "The service has ended, so it gets no other provider.");
     public static readonly Error ProviderNotOnCareTeam =
         Error.BadRequest("iep.services.provider_not_on_care_team", "The provider is not a care team member who works in the student's branch.");
-    public static readonly Error ObjectiveNotOnIep = Error.BadRequest("iep.services.objective_not_on_iep", "The IEP has no such objective.");
-    public static readonly Error TakerNotOnCareTeam =
-        Error.BadRequest("iep.services.taker_not_on_care_team", "Who takes over an objective is not a care team member who works in the student's branch.");
     public static readonly Error ResponsibleNotStaff =
         Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
     public static readonly Error SuggestCareTeamOnly =

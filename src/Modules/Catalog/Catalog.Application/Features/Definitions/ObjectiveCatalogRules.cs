@@ -102,7 +102,7 @@ internal sealed class ObjectiveRule(CatalogDbContext db) : IDefinitionRule
                 };
 
             default:
-                return target is null && (await SkillItemTargets.ReadAsync(db, skillItems, ct)).Count == 0
+                return target is null && (await SkillItemQuantities.ReadAsync(db, skillItems, ct)).Count == 0
                     ? ("validation.required", "No linked skill item is a quantity, so the target has no default.")
                     : null;
         }

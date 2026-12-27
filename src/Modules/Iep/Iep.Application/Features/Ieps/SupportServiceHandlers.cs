@@ -25,7 +25,7 @@ internal abstract class SupportServiceValidator<T> : AbstractValidator<T>
 }
 
 /// <summary>What the support services do, whether a Supervisor adds one or approves a suggested one.</summary>
-internal sealed class SupportServiceWrites(IepDbContext db, IepServiceWrites services, IUserDirectory users)
+internal sealed class SupportServiceWrites(IepDbContext db, IepServiceWrites services, IepReads ieps, IUserDirectory users)
 {
     /// <summary>What the service becomes. The responsible person is checked when they are chosen, and may leave the branch
     /// later.</summary>
@@ -51,7 +51,7 @@ internal sealed class SupportServiceWrites(IepDbContext db, IepServiceWrites ser
     /// <summary>Makes a new one, or the one that was suggested, part of the IEP.</summary>
     public async Task<IepItem> AddAsync(IepToChange edit, SupportService service, Guid by, DateTimeOffset at, CancellationToken ct)
     {
-        IReadOnlyList<IepChange> changes = service.Add(await services.ShownAsync(service.ResponsibleId, ct), by, at);
+        IReadOnlyList<IepChange> changes = service.Add(await ieps.NameAsync(service.ResponsibleId, ct), by, at);
         return await services.SaveAsync(
             edit, IepHistoryKind.SupportServiceAdded, changes,
             now => new IepServiceAdded(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: false, by), ct);
@@ -83,7 +83,7 @@ internal sealed class AddSupportServiceHandler(IepDbContext db, IepEditWrites ed
 
 internal sealed class ChangeSupportServiceValidator : SupportServiceValidator<ChangeSupportServiceCommand>;
 
-internal sealed class ChangeSupportServiceHandler(IepEditWrites edits, IepServiceWrites services, SupportServiceWrites support)
+internal sealed class ChangeSupportServiceHandler(IepEditWrites edits, IepServiceWrites services, SupportServiceWrites support, IepReads ieps)
     : ICommandHandler<ChangeSupportServiceCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeSupportServiceCommand command, CancellationToken ct = default)
@@ -101,8 +101,8 @@ internal sealed class ChangeSupportServiceHandler(IepEditWrites edits, IepServic
             return terms.Error;
         }
 
-        IReadOnlyDictionary<Guid, IepValue> people = await services.ShownAsync([service.ResponsibleId, terms.Value!.ResponsibleId], ct);
-        IReadOnlyList<IepChange> changes = service.Change(terms.Value, people[service.ResponsibleId], people[terms.Value.ResponsibleId]);
+        IReadOnlyDictionary<Guid, IepValue> names = await ieps.NamesAsync([service.ResponsibleId, terms.Value!.ResponsibleId], ct);
+        IReadOnlyList<IepChange> changes = service.Change(terms.Value, names[service.ResponsibleId], names[terms.Value.ResponsibleId]);
         return await services.SaveAsync(
             edit, IepHistoryKind.SupportServiceChanged, changes,
             now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: false, edits.UserId), ct);
@@ -139,12 +139,12 @@ internal sealed class EndSupportServiceHandler(IepEditWrites edits, IepServiceWr
 
 internal sealed class SuggestSupportServiceValidator : SupportServiceValidator<SuggestSupportServiceCommand>;
 
-internal sealed class SuggestSupportServiceHandler(IepDbContext db, SuggestionWrites suggestions, SupportServiceWrites support)
+internal sealed class SuggestSupportServiceHandler(IepDbContext db, IepEditWrites edits, SuggestionWrites suggestions, SupportServiceWrites support)
     : ICommandHandler<SuggestSupportServiceCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(SuggestSupportServiceCommand command, CancellationToken ct = default)
     {
-        Result<IepToChange> found = await suggestions.FindIepAsync(command.Id, command.ExpectedVersion, ct);
+        Result<IepToChange> found = await edits.FindToSuggestAsync(command.Id, command.ExpectedVersion, ct);
         Result<SupportServiceTerms> terms = found.IsFailure ? found.Error : await support.TermsAsync(found.Value!, command, null, ct);
         return terms.IsFailure
             ? terms.Error

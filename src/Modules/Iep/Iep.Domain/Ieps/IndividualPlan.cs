@@ -226,7 +226,7 @@ internal sealed class IndividualPlan : IAuditable
         return changes;
     }
 
-    /// <summary>Something of the IEP that has a table of its own changed.</summary>
+    /// <summary>Moves the version of the IEP when one of its parts changed.</summary>
     public void PartChanged(DateTimeOffset now) => ChangedAt = now;
 
     private static IReadOnlyList<IepChange> ChangeOf(string field, string? before, string? after) =>
@@ -301,14 +301,146 @@ internal sealed class IndividualPlan : IAuditable
     /// <param name="covered">The points it is for, at least one, the most important first. It stands under the goal of the
     /// first.</param>
     /// <param name="responsibleId">Null when nobody is yet.</param>
-    public void AddObjective(PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId)
+    public void AddObjective(PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId) =>
+        AddObjective(objective, covered[0].GoalId, covered, responsibleId);
+
+    /// <summary>A person puts an objective on it. The Academic points it covers go to the goal of its subject.</summary>
+    /// <param name="domain">Of the goal the objective has in the catalog, like <paramref name="subject"/>.</param>
+    /// <param name="covered">The most important first. Without points, the objective stands under the goal of its own domain, which is
+    /// made when there is none.</param>
+    public IReadOnlyList<IepChange> PickObjective(
+        PickedObjective objective, PickedEntry domain, PickedEntry? subject, IReadOnlyList<IepPoint> covered, Guid? responsibleId, DateTimeOffset now)
     {
-        var added = IepObjective.Of(Id, objective, covered, responsibleId);
+        if (subject is not null)
+        {
+            MoveTo(GoalOf(domain, subject), covered);
+        }
+
+        IepObjective added = AddObjective(objective, covered.Count > 0 ? covered[0].GoalId : GoalOf(domain, subject).Id, covered, responsibleId);
+        return Changed(AdditionOf(added, covered), now);
+    }
+
+    /// <summary>A person puts an objective in own words on it, for these points.</summary>
+    /// <param name="covered">At least one, the most important first. Those of the same domain go to the goal of the first.</param>
+    public (IepObjective Written, IReadOnlyList<IepChange> Changes) WriteObjective(
+        PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId, Guid by, DateTimeOffset now)
+    {
+        IepGoal goal = goals.Single(g => g.Id == covered[0].GoalId);
+        MoveTo(goal, covered);
+        return Write(objective, goal, covered, responsibleId, by, now);
+    }
+
+    /// <summary>The same for a domain, and its subject when it is Academic, without points.</summary>
+    public (IepObjective Written, IReadOnlyList<IepChange> Changes) WriteObjective(
+        PickedObjective objective, PickedEntry domain, PickedEntry? subject, Guid? responsibleId, Guid by, DateTimeOffset now) =>
+        Write(objective, GoalOf(domain, subject), [], responsibleId, by, now);
+
+    private (IepObjective Written, IReadOnlyList<IepChange> Changes) Write(
+        PickedObjective objective, IepGoal goal, IReadOnlyList<IepPoint> covered, Guid? responsibleId, Guid by, DateTimeOffset now)
+    {
+        IepObjective written = Add(IepObjective.Write(Id, goal.Id, objective, covered, responsibleId, by, now), covered);
+        return (written, Changed(AdditionOf(written, covered), now));
+    }
+
+    /// <summary>On an Active IEP an objective is stopped instead, but a Pending one was never worked on.</summary>
+    public bool MayRemove(IepObjective objective) => Status == IepStatus.Draft || objective.IsPending;
+
+    /// <summary>Takes an objective off it. Its points wait for one again.</summary>
+    public IReadOnlyList<IepChange> RemoveObjective(IepObjective objective, DateTimeOffset now)
+    {
+        IReadOnlyList<IepPoint> covered = PointsOf(objective);
+        foreach (IepPoint point in covered)
+        {
+            point.CoverWith(null);
+        }
+
+        objectives.Remove(objective);
+        return Changed([.. AdditionOf(objective, covered).Select(c => c with { Before = c.After, After = null })], now);
+    }
+
+    private static IReadOnlyList<IepChange> AdditionOf(IepObjective added, IReadOnlyList<IepPoint> covered) =>
+    [
+        new IepChange("objective", null, IepValue.Of(added.Performance)),
+        .. covered.Count > 0 ? [added.ChangeOf("points", null, IepPoint.NamesOf(covered))] : Array.Empty<IepChange>(),
+    ];
+
+    private IepObjective AddObjective(PickedObjective objective, Guid goalId, IReadOnlyList<IepPoint> covered, Guid? responsibleId) =>
+        Add(IepObjective.Of(Id, goalId, objective, covered, responsibleId), covered);
+
+    private IepObjective Add(IepObjective added, IReadOnlyList<IepPoint> covered)
+    {
         objectives.Add(added);
         foreach (IepPoint point in covered)
         {
             point.CoverWith(added.Id);
         }
+
+        return added;
+    }
+
+    /// <summary>Those of the points that are in the domain of the goal.</summary>
+    private void MoveTo(IepGoal goal, IReadOnlyList<IepPoint> moved)
+    {
+        foreach (IepPoint point in moved.Where(p => goals.Single(g => g.Id == p.GoalId).DomainId == goal.DomainId))
+        {
+            point.MoveTo(goal);
+        }
+    }
+
+    /// <summary>The most important first.</summary>
+    public IReadOnlyList<IepPoint> PointsOf(IepObjective objective) => InOrder(points.Where(p => p.ObjectiveId == objective.Id));
+
+    public static IReadOnlyList<IepPoint> InOrder(IEnumerable<IepPoint> points) =>
+        [.. points.OrderBy(p => p.Priority ?? int.MaxValue).ThenBy(p => p.NameEn, StringComparer.Ordinal)];
+
+    /// <summary>Whether a point can get an objective: it has none, or only one that was stopped.</summary>
+    public bool IsFree(IepPoint point) =>
+        point.ObjectiveId is not { } id || objectives.Single(o => o.Id == id).Status == IepObjectiveStatus.Stopped;
+
+    /// <summary>The one that has this entry of the catalog and was not stopped.</summary>
+    public IepObjective? ObjectiveWith(Guid catalogObjectiveId) =>
+        objectives.SingleOrDefault(o => o.CatalogObjectiveId == catalogObjectiveId && o.Status != IepObjectiveStatus.Stopped);
+
+    /// <param name="covered">Every point it covers from now on, the most important first; the others wait for an objective
+    /// again.</param>
+    public IReadOnlyList<IepChange> ChangeObjective(IepObjective objective, ObjectiveEdit next, IReadOnlyList<IepPoint> covered, DateTimeOffset now)
+    {
+        IReadOnlyList<IepPoint> before = PointsOf(objective);
+        IReadOnlyList<IepChange> changes = objective.Change(next, before, covered);
+        foreach (IepPoint point in before.Except(covered))
+        {
+            point.CoverWith(null);
+        }
+
+        foreach (IepPoint point in covered)
+        {
+            point.CoverWith(objective.Id);
+        }
+
+        MoveTo(goals.Single(g => g.Id == objective.GoalId), covered);
+        return Changed(changes, now);
+    }
+
+    public IReadOnlyList<IepChange> StopObjective(IepObjective objective, string reason, Guid by, DateTimeOffset now) =>
+        Changed(objective.Stop(reason, PointsOf(objective), by, now), now);
+
+    /// <summary>The same with what changed, when anything did.</summary>
+    public IReadOnlyList<IepChange> Changed(IReadOnlyList<IepChange> changes, DateTimeOffset now)
+    {
+        if (changes.Count > 0)
+        {
+            PartChanged(now);
+        }
+
+        return changes;
+    }
+
+    /// <summary>A person adds the present level of a domain that has none.</summary>
+    public IReadOnlyList<IepChange> AddPresentLevel(PickedEntry domain, BilingualText strengths, BilingualText needs, DateTimeOffset now)
+    {
+        var level = PresentLevel.Of(Id, domain, new BilingualText(null, null), new BilingualText(null, null));
+        presentLevels.Add(level);
+        return ChangePresentLevel(level, strengths, needs, now);
     }
 
     public void AddPresentLevel(PickedEntry domain, BilingualText strengths, BilingualText needs) =>

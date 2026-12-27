@@ -115,6 +115,12 @@ public static class NotificationTemplateKeys
     /// the care team.</summary>
     public const string IepObjectivesToReassign = "iep.objectives_to_reassign";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: an objective in own words waits for their decision.</summary>
+    public const string IepPendingObjectiveSent = "iep.pending_objective_sent";
+
+    /// <summary>To who wrote it, in the app only: a Supervisor rejected the objective. With the reason.</summary>
+    public const string IepPendingObjectiveRejected = "iep.pending_objective_rejected";
+
     /// <summary>To the Supervisors of the student's branch, in the app only: something was suggested for the IEP and waits for a
     /// decision.</summary>
     public const string IepSuggestionWaiting = "iep.suggestion_waiting";
@@ -143,7 +149,7 @@ public static class NotificationTemplateKeys
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
-        IepEdited, IepActivationNear, IepObjectivesToReassign, IepSuggestionWaiting,
+        IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -152,7 +158,7 @@ public static class NotificationTemplateKeys
         ConversationMemberAdded, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, ReportUploaded,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
-        IepEdited, IepActivationNear, IepObjectivesToReassign, IepSuggestionWaiting,
+        IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis of their child: to see, to answer, or only that it
@@ -197,8 +203,9 @@ public interface INotificationMarks
     Task MarkHandledAsync(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
         DateTimeOffset othersBefore, CancellationToken ct = default);
 
-    /// <summary>The same for everyone who was told of one of these subjects, also those who would not be told any more.</summary>
-    Task MarkHandledForEveryoneAsync(IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds, CancellationToken ct = default);
+    /// <summary>The same for everyone who was told with this key and link, whoever they were: of all those about a subject, only the ones
+    /// about one of <paramref name="stillWaiting"/> stay. One without a subject stays as it is.</summary>
+    Task MarkHandledExceptAsync(string templateKey, string link, IReadOnlyCollection<Guid> stillWaiting, CancellationToken ct = default);
 
     /// <summary>The user has seen these where the link leads.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,

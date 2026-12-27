@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
+using BuildingBlocks.Events;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
 using Iep.Contracts.Ieps;
@@ -14,43 +15,67 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP that the caller may change, in a status in which it changes.</summary>
 internal sealed record IepToChange(IndividualPlan Iep, StudentIepRights Rights);
 
+/// <summary>An objective that the caller may change, in a status in which it changes.</summary>
+internal sealed record ObjectiveToChange(IepToChange In, IepObjective Objective)
+{
+    public IndividualPlan Iep => In.Iep;
+}
+
 /// <summary>The way of every edit of an IEP: who may do it and in which status, its line in the history, and the event that tells
 /// the care team.</summary>
 internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads ieps, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
-    /// <summary>The IEP with its objectives and present levels, read after the lock of its student's IEPs.</summary>
-    /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>
-    public Task<Result<IepToChange>> FindAsync(Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null) =>
-        FindAsync(id, expectedVersion, rights => rights.Right == IepRight.Change ? null : IepErrors.IepSupervisorOnly, ct, unlessDraft);
+    /// <summary>Goes out with the edit that is saved next, for whom it concerns beside the care team.</summary>
+    public void Tell(IIntegrationEvent also) => db.Outbox().Enqueue(also);
 
-    /// <summary>The same for what others than a Supervisor may do too.</summary>
-    /// <param name="refusal">Why a reader of the IEP is refused; null when they are not.</param>
-    public async Task<Result<IepToChange>> FindAsync(
-        Guid id, uint? expectedVersion, Func<StudentIepRights, Error?> refusal, CancellationToken ct, Error? unlessDraft = null)
+    /// <summary>The IEP with its parts, read after the lock of its student's IEPs, for who may change any part of it.</summary>
+    /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>
+    public async Task<Result<IepToChange>> FindAsync(Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null)
     {
         StudentIepRights rights = await access.ToIepAsync(id, ct);
-        if (rights.Right == IepRight.None)
+        return RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, unlessDraft);
+    }
+
+    /// <summary>The same for who may add an objective.</summary>
+    public async Task<Result<IepToChange>> FindToAddObjectiveAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        return RefusalOf(rights, rights.MayAddObjective) is { } refusal ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
+    }
+
+    /// <summary>The same for who may suggest something for it.</summary>
+    public async Task<Result<IepToChange>> FindToSuggestAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        return RefusalOf(rights, rights.MaySuggest, IepErrors.SuggestCareTeamOnly) is { } refusal
+            ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
+    }
+
+    /// <summary>An objective of the IEP that is not Stopped or Mastered, for who may change it.</summary>
+    /// <param name="supervisorOnly">Who is responsible for the objective may not do this.</param>
+    public async Task<Result<ObjectiveToChange>> FindObjectiveAsync(Guid id, Guid objectiveId, uint? expectedVersion, bool supervisorOnly, CancellationToken ct)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        if (RefusalOf(rights, supervisorOnly ? rights.Right == IepRight.Change : rights.MayAddObjective) is { } refusal)
         {
-            return IepErrors.IepNotFound;
+            return refusal;
         }
 
-        if (refusal(rights) is { } refused)
+        IepToChange found = await LoadAsync(id, rights, ct);
+        if (found.Iep.Objectives.SingleOrDefault(o => o.Id == objectiveId) is not { } objective)
         {
-            return refused;
+            return IepErrors.ObjectiveNotFound;
         }
 
-        await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);
-        IndividualPlan iep = await db.Ieps.Include(i => i.Objectives).Include(i => i.PresentLevels).AsSplitQuery().SingleAsync(i => i.Id == id, ct);
-        if (unlessDraft is not null && iep.Status != IepStatus.Draft)
+        if (!rights.MayEdit(objective))
         {
-            return unlessDraft;
+            return IepErrors.ObjectiveNotYours;
         }
 
-        return !iep.IsOpen ? IepErrors.IepNotOpen
-            : expectedVersion is { } expected && expected != iep.Version ? ConcurrencyErrors.Conflict
-            : new IepToChange(iep, rights);
+        Result<IepToChange> open = Open(found, expectedVersion, null);
+        return open.IsFailure ? open.Error : objective.IsReadOnly ? IepErrors.ObjectiveReadOnly : new ObjectiveToChange(found, objective);
     }
 
     /// <summary>Saves an edit that changed something. Without changes there is nothing to save or to tell.</summary>
@@ -72,4 +97,24 @@ internal sealed class IepEditWrites(IepDbContext db, IepAccess access, IepReads 
     }
 
     public Task<IepItem> ItemAsync(IepToChange found, CancellationToken ct) => ieps.ItemAsync(found.Iep.Id, found.Rights, ct);
+
+    /// <summary>A reader who may not is told so; for everyone else there is no such IEP.</summary>
+    /// <param name="refusal">What a reader is told; null for the refusal of what only a Supervisor does.</param>
+    private static Error? RefusalOf(StudentIepRights rights, bool may, Error? refusal = null) =>
+        may ? null : rights.Right == IepRight.None ? IepErrors.IepNotFound : refusal ?? IepErrors.IepSupervisorOnly;
+
+    private async Task<IepToChange> LoadAsync(Guid id, StudentIepRights rights, CancellationToken ct)
+    {
+        await db.Database.LockAsync(IepLocks.Student, rights.Student!.Id, ct);
+        return new IepToChange(
+            await db.Ieps.Include(i => i.Goals).Include(i => i.Points).Include(i => i.Objectives).Include(i => i.PresentLevels).AsSplitQuery()
+                .SingleAsync(i => i.Id == id, ct),
+            rights);
+    }
+
+    private static Result<IepToChange> Open(IepToChange found, uint? expectedVersion, Error? unlessDraft) =>
+        unlessDraft is not null && found.Iep.Status != IepStatus.Draft ? unlessDraft
+            : !found.Iep.IsOpen ? IepErrors.IepNotOpen
+            : expectedVersion is { } expected && expected != found.Iep.Version ? ConcurrencyErrors.Conflict
+            : found;
 }

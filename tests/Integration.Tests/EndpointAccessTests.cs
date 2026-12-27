@@ -74,6 +74,9 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Diagnosis.SetWeakPointLine", "Diagnosis.SignSection", "Diagnosis.StartReDiagnosis",
 
         // The IEP goes by who the caller is for the student too.
+        "Iep.AddIepObjective", "Iep.AddPresentLevel", "Iep.ChangeIepObjective", "Iep.ChangeResponsible", "Iep.CorrectBaseline", "Iep.GetIepObjectiveOffer",
+        "Iep.StopIepObjective", "Iep.RemoveIepObjective", "Iep.WritePendingObjective", "Iep.RewordPendingObjective", "Iep.ApprovePendingObjective",
+        "Iep.RejectPendingObjective", "Iep.ListMyPendingObjectives",
         "Iep.ChangeFamilyPriorities", "Iep.ChangeIepSettings", "Iep.ChangePresentLevel", "Iep.ChangeStudentViews", "Iep.ChooseIepAgeRange",
         "Iep.GetIep", "Iep.GetIepHistory", "Iep.GetIepSetUpOptions", "Iep.ListStudentIeps", "Iep.StartIep", "Iep.SwitchIepTemplate",
         "Iep.AddSessionService", "Iep.AddSupportService", "Iep.ApproveSuggestion", "Iep.ChangeMedications", "Iep.ChangeServiceProvider",

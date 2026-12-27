@@ -2,7 +2,6 @@ using System.Text.Json;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Contracts.Offer;
-using Diagnosis.Contracts.CareTeam;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using Identity.Contracts.Users;
 using Iep.Contracts.Ieps;
@@ -26,7 +25,7 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
         MedicalSupport? medical = await db.MedicalSupport.AsNoTracking().SingleOrDefaultAsync(m => m.IepId == iep.Id, ct);
         DateOnly today = await TodayAsync(access.Student!, ct);
         HashSet<Guid> providers = [.. sessions.Where(s => !s.HasEnded(today)).Select(s => s.ProviderId)];
-        Guid[] without = iep.IsOpen ? [.. iep.Objectives.Select(o => o.ResponsibleId).OfType<Guid>().Distinct().Where(id => !providers.Contains(id))] : [];
+        Guid[] without = iep.IsOpen ? [.. iep.Objectives.Where(o => !o.IsReadOnly).Select(o => o.ResponsibleId).OfType<Guid>().Distinct().Where(id => !providers.Contains(id))] : [];
         Guid?[] named =
         [
             .. sessions.Select(s => (Guid?)s.ProviderId), .. support.Select(s => (Guid?)s.ResponsibleId), .. without.Select(id => (Guid?)id),
@@ -59,17 +58,6 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
         BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), clock.GetUtcNow());
 
     public static IepPerson PersonOf(UserSummary user) => new(user.Id, user.FullName, user.FullNameEn);
-}
-
-/// <summary>Who can be given work on an IEP.</summary>
-internal sealed class CareTeamReads(ICareTeamDirectory careTeams, IUserDirectory users)
-{
-    /// <summary>The care team members who work as a teacher or specialist in the student's branch. The others have no access.</summary>
-    public async Task<IReadOnlySet<Guid>> WithAccessAsync(StudentSummary student, CancellationToken ct)
-    {
-        Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
-        return (await users.GetTeachersAndSpecialistsAsync([student.BranchId], members, ct)).Select(w => w.UserId).ToHashSet();
-    }
 }
 
 /// <summary>A service of the catalog as it is put on an IEP.</summary>

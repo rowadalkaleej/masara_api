@@ -42,34 +42,77 @@ public sealed record IepSettingsItem(
 /// <param name="Type"><c>Rating</c>, <c>Quantity</c> or <c>YesNo</c>: which of the three answers it has.</param>
 /// <param name="Unit">Only of a quantity, like the target and the direction.</param>
 /// <param name="Author">Who signed the section of the diagnosis it comes from.</param>
+/// <param name="WaitsFor">Only of a point without an objective: <c>Pick</c> when the catalog links objectives to its skill item, and
+/// <c>Objective</c> when it links none, so that it needs an objective.</param>
 public sealed record IepPointItem(
     Guid Id, Guid SkillItemId, string NameAr, string NameEn, string Type, IepText? Unit, decimal? Target, string? Direction, int? Rating, decimal? Value,
-    bool? IsYes, DateOnly? ScoredOn, bool IsStrength, int? Priority, IepPerson Author);
+    bool? IsYes, DateOnly? ScoredOn, bool IsStrength, int? Priority, IepPerson Author, string? WaitsFor);
 
+/// <summary>Why and by whom an objective was stopped.</summary>
+public sealed record IepObjectiveStop(string Reason, IepPerson By, DateTimeOffset At);
+
+/// <summary>Where an objective in somebody's own words stands.</summary>
+/// <param name="State"><c>Waiting</c> for a Supervisor, <c>Rejected</c>, or <c>Approved</c> for this IEP.</param>
+/// <param name="SentAt">When it was last sent for a decision.</param>
+/// <param name="RejectReason">Only of a rejected one.</param>
+/// <param name="DecidedBy">Null while it waits, like <paramref name="DecidedAt"/>.</param>
+public sealed record IepOwnText(string State, IepPerson Author, DateTimeOffset SentAt, string? RejectReason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt);
+
+/// <param name="CatalogObjectiveId">Null for one in own words.</param>
+/// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft, and of a Pending
+/// objective.</param>
+/// <param name="IsPending">In own words and not approved, also when it was rejected.</param>
+/// <param name="OwnText">Null for an objective of the catalog.</param>
+/// <param name="Stop">Only of a stopped one.</param>
+/// <param name="SourceDiagnoses">The medical diagnoses of the student that offered it, or the category of their educational diagnosis;
+/// none when it came from the standard set, or from a point, only.</param>
 /// <param name="MeasurementType"><c>Rating</c>, <c>Quantity</c> or <c>PercentCorrect</c>. The baseline and the target are in
 /// it.</param>
+/// <param name="Trials">Only of a percent: how many are planned for a session; null when nobody said.</param>
+/// <param name="MinimumAttempts">Only of a percent: a session with fewer does not count toward mastery.</param>
 /// <param name="Baseline">Null when the diagnosis has no score that can be read in this measure.</param>
 /// <param name="BaselineOn">The day of the score.</param>
+/// <param name="IsBaselineCorrected">A Supervisor set it, so it does not follow the points.</param>
 /// <param name="Responsible">Null when nobody is.</param>
-/// <param name="Points">What it covers, at least one.</param>
+/// <param name="Points">What it covers, or covered when it was stopped. None on an objective of a domain without points.</param>
+/// <param name="CanEdit">The caller changes how it is measured, its target, mastery rule, strategy, priority and points.</param>
+/// <param name="CanEditWording">Only of a Pending one. Saving the wording of a rejected one sends it again.</param>
+/// <param name="CanStop">Only on an Active IEP, and not a Pending one.</param>
+/// <param name="CanRemove">On a Draft; on an Active IEP only a Pending one.</param>
+/// <param name="CanDecide">The caller approves or rejects it: it waits for a Supervisor.</param>
 public sealed record IepObjectiveItem(
     Guid Id,
-    Guid CatalogObjectiveId,
+    Guid? CatalogObjectiveId,
     IepText Performance,
     IepText Condition,
     IepText Criterion,
+    string? Status,
+    bool IsPending,
+    IepOwnText? OwnText,
+    IepObjectiveStop? Stop,
+    IReadOnlyList<IepEntry> SourceDiagnoses,
     string MeasurementType,
     IepText? Unit,
     string? Direction,
+    int? Trials,
+    int? MinimumAttempts,
     decimal? Baseline,
     DateOnly? BaselineOn,
+    bool IsBaselineCorrected,
     decimal? Target,
     IepMasteryRule MasteryRule,
     int? Priority,
     IepPerson? Responsible,
     IepEntry? SuggestedStrategy,
     IepText? SuggestedFamilyActivity,
-    IReadOnlyList<IepPointItem> Points);
+    IReadOnlyList<IepPointItem> Points,
+    bool CanEdit,
+    bool CanEditWording,
+    bool CanChangeResponsible,
+    bool CanCorrectBaseline,
+    bool CanStop,
+    bool CanRemove,
+    bool CanDecide);
 
 /// <param name="Subject">Only of a goal of the Academic domain; null there while no objective gives it one.</param>
 /// <param name="PointsWithoutObjective">The points of the goal that no objective covers yet.</param>
@@ -82,7 +125,8 @@ public sealed record IepPresentLevelItem(Guid Id, IepEntry Domain, IepText Stren
 /// <param name="HasAccess">False for someone who no longer works as a teacher or specialist in the student's branch.</param>
 /// <param name="IsOutsideSpecialization">They hold none of the required specializations. False for everyone while nothing is
 /// required.</param>
-/// <param name="ResponsibleFor">How many objectives of this IEP they are responsible for.</param>
+/// <param name="ResponsibleFor">How many objectives of this IEP they are responsible for, without those that are Stopped or
+/// Mastered.</param>
 public sealed record IepCareTeamMember(IepPerson User, bool HasAccess, bool IsOutsideSpecialization, int ResponsibleFor);
 
 /// <param name="IsCovered">A care team member with access holds it. When nobody does it is a warning: it blocks nothing.</param>
@@ -101,6 +145,7 @@ public sealed record IepSummary(Guid Id, string Status, DateTimeOffset CreatedAt
 /// <param name="SkillServices">The goals of the other domains, by domain.</param>
 /// <param name="CanEdit">The caller changes this IEP, in the status it has now.</param>
 /// <param name="CanSwitchTemplate">The caller gives it another template: only while it is a Draft.</param>
+/// <param name="CanAddObjective">The caller picks from the objectives that are offered, or writes one in own words.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -123,22 +168,25 @@ public sealed record IepItem(
     IepServices Services,
     bool CanEdit,
     bool CanSwitchTemplate,
+    bool CanAddObjective,
     uint Version);
 
 /// <summary>A name in both languages, or a <paramref name="Value"/> that is the same in both.</summary>
 public sealed record IepHistoryValue(string? Value, string? Ar, string? En);
 
 /// <param name="Before">Null for none, like <paramref name="After"/>.</param>
-/// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the service, or the
-/// objective that got another responsible person. Null for the other fields.</param>
+/// <param name="Of">What the field belongs to when an IEP can have several: the domain of a present level, the performance of an
+/// objective, or the service. Null for the other fields.</param>
 public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, IepHistoryValue? After, IepHistoryValue? Of);
 
 /// <param name="Kind"><c>Created</c>: the system made the Draft when this person approved the diagnosis. The others are edits:
 /// <c>AgeRangeChosen</c>, <c>TemplateSwitched</c>, <c>SetUp</c>, <c>SettingsChanged</c>, <c>PresentLevelChanged</c>,
-/// <c>FamilyPrioritiesChanged</c>, <c>StudentViewsChanged</c>, <c>SessionServiceAdded</c>, <c>SessionServiceChanged</c>,
-/// <c>SessionServiceEnded</c>, <c>ServiceProviderChanged</c>, <c>ObjectivesHandedOver</c>, <c>SupportServiceAdded</c>,
-/// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c> and <c>MedicationsChanged</c>, which has no
-/// changes in it.</param>
+/// <c>FamilyPrioritiesChanged</c>, <c>StudentViewsChanged</c>, <c>PresentLevelAdded</c>, <c>ObjectiveAdded</c>, <c>ObjectiveChanged</c>,
+/// <c>ResponsibleChanged</c>, <c>BaselineCorrected</c>, <c>ObjectiveStopped</c>, <c>PendingObjectiveWritten</c>, <c>PendingObjectiveChanged</c>,
+/// <c>PendingObjectiveApproved</c>, <c>PendingObjectiveRejected</c>, <c>ObjectiveRemoved</c>, <c>SessionServiceAdded</c>,
+/// <c>SessionServiceChanged</c>, <c>SessionServiceEnded</c>, <c>ServiceProviderChanged</c>, <c>SupportServiceAdded</c>,
+/// <c>SupportServiceChanged</c>, <c>SupportServiceEnded</c>, <c>StaffMedicalNoteChanged</c> and <c>MedicationsChanged</c>. A corrected
+/// baseline, a stop and a rejection have their <c>reason</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted.</param>
 public sealed record IepHistoryItem(Guid Id, string Kind, IepPerson By, DateTimeOffset At, IReadOnlyList<IepHistoryChange> Changes);
 

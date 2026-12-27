@@ -277,8 +277,8 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         await RemoveMemberAsync(w.Huda, w.Student, w.MohamedId);
         await DrainOutboxAsync();
         Assert.True(IsNull(Assert.Single(await ToldAsync(reem, ReassignKey)), "handledAt"));
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.services.taker_not_on_care_team", TryTakeOverAsync(left[0], w.MohamedId));
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.services.objective_not_on_iep", TryTakeOverAsync(answer.GetProperty("iep"), ramiId));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.objectives.responsible_without_access", TryTakeOverAsync(left[0], w.MohamedId));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.objectives.not_found", TryTakeOverAsync(answer.GetProperty("iep"), ramiId));
         answer = await ReadAsync(TryTakeOverAsync(left[0], ramiId));
         Assert.True(IsNull(answer, "previousProvider"));
         await DrainOutboxAsync();
@@ -290,7 +290,7 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         Assert.False(IsNull(Assert.Single(await ToldAsync(reem, ReassignKey)), "handledAt"));
 
         JsonElement[] history = await HistoryAsync(w.Huda, iep);
-        Assert.Equal(["ObjectivesHandedOver", "ObjectivesHandedOver", "ServiceProviderChanged"], history.Take(3).Select(h => Text(h, "kind")));
+        Assert.Equal(["ResponsibleChanged", "ResponsibleChanged", "ServiceProviderChanged"], history.Take(3).Select(h => Text(h, "kind")));
         Assert.Equal("provider", Assert.Single(ChangesOf(history[2])).Field);
         Assert.Equal(("responsible", "rami"), (ChangesOf(history[0])[0].Field, ChangesOf(history[0])[0].After));
         Assert.Equal(1, await RaisedAsync("IepServiceProviderChanged"));
@@ -338,8 +338,80 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         // Nobody can act on it any more.
         await SetStatusAsync(Id(iep), "Completed");
         Assert.Empty(Warned(await OnlyIepAsync(w.Huda, w.Student)));
+    }
 
-        static Guid[] Warned(JsonElement iep) => [.. ListOf(iep, "responsibleWithoutService").Select(Id)];
+    [Fact]
+    public async Task OnlyObjectivesThatAreStillWorkedOn_AreAskedFor_AndTakenOver()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient rami = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
+        Guid goal = await GoalAsync(w);
+        await ObjectiveAsync(w, "LOOKS", goal, [w.Entries.Eye]);
+        await ObjectiveAsync(w, "SAYS", goal, [w.Entries.Words]);
+        await ObjectiveAsync(w, "CALLS", goal, [w.Entries.Name]);
+        Guid speech = await ServiceAsync(w, "SPEECH");
+        JsonElement iep = await DraftAsync(w);
+        Guid ramiId = await JoinCareTeamAsync(w.World, "rami@masara.test");
+
+        // Mohamed is responsible for all of them: CALLS is removed and its point gets a Pending one, LOOKS is stopped and SAYS mastered.
+        iep = await ReadAsync(TryRemoveAsync(w.Mohamed, iep, ObjectiveNamed(iep, "CALLS")));
+        iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
+        iep = await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId));
+        string provider = UrlOf(Assert.Single(SessionServices(iep)), "/provider");
+        await SetStatusAsync(Id(iep), "Active");
+        (JsonElement looks, JsonElement says) = (ObjectiveNamed(iep, "LOOKS"), ObjectiveNamed(iep, "SAYS"));
+        await ReadAsync(TryStopAsync(w.Huda, iep, looks));
+        await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(says)));
+
+        // A closed one is refused, and nothing of the request is saved.
+        foreach (JsonElement closed in new[] { looks, says })
+        {
+            await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.objectives.read_only", TryPutAsync(w.Huda, iep, provider,
+                new { providerId = ramiId, takenOver = new[] { TakenOver(Own(iep), ramiId), TakenOver(closed, ramiId) } }));
+        }
+
+        iep = await OnlyIepAsync(w.Huda, w.Student);
+        Assert.Equal(w.MohamedId, Id(Assert.Single(SessionServices(iep)).GetProperty("provider")));
+        Assert.Equal(w.MohamedId, Id(Own(iep).GetProperty("responsible")));
+
+        JsonElement answer = await ReadAsync(TryPutAsync(w.Huda, iep, provider, new { providerId = ramiId }));
+        JsonElement left = Assert.Single(answer.GetProperty("objectivesOfPrevious").EnumerateArray());
+        Assert.Equal((Id(Own(iep)), "Tells a story"), (Id(left), Text(left.GetProperty("performance"), "en")));
+
+        // A Pending one is taken over like any other, and stays Pending.
+        answer = await ReadAsync(TryPutAsync(w.Huda, iep, provider, new { providerId = ramiId, takenOver = new[] { TakenOver(left, ramiId) } }));
+        JsonElement own = Own(answer.GetProperty("iep"));
+        Assert.Equal((ramiId, true), (Id(own.GetProperty("responsible")), Is(own, "isPending")));
+
+        // It reads in the history as when the objective is given to somebody by itself.
+        await ReadAsync(TryGiveToAsync(w.Huda, iep, own, w.MohamedId));
+        JsonElement[] history = await HistoryAsync(w.Huda, iep);
+        Assert.Equal(("ResponsibleChanged", "ResponsibleChanged"), (Text(history[0], "kind"), Text(history[1], "kind")));
+        (JsonElement given, JsonElement takenOver) = (Assert.Single(history[0].GetProperty("changes").EnumerateArray()), Assert.Single(history[1].GetProperty("changes").EnumerateArray()));
+        Assert.Equal(("responsible", "responsible"), (Text(given, "field"), Text(takenOver, "field")));
+        Assert.Equal(given.GetProperty("of").GetRawText(), takenOver.GetProperty("of").GetRawText());
+        Assert.Equal((given.GetProperty("before").GetRawText(), given.GetProperty("after").GetRawText()),
+            (takenOver.GetProperty("after").GetRawText(), takenOver.GetProperty("before").GetRawText()));
+
+        static object TakenOver(JsonElement objective, Guid responsible) => new { objectiveId = Id(objective), responsibleId = responsible };
+    }
+
+    [Fact]
+    public async Task TheWarning_GoesByTheObjectivesThatAreStillWorkedOn()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        await ObjectiveAsync(w, "LOOKS", await GoalAsync(w), [w.Entries.Eye]);
+        JsonElement iep = await DraftAsync(w);
+        await SetStatusAsync(Id(iep), "Active");
+        Assert.Equal([w.MohamedId], Warned(await OnlyIepAsync(w.Huda, w.Student)));
+
+        iep = await ReadAsync(TryStopAsync(w.Huda, iep, ObjectiveNamed(iep, "LOOKS")));
+        Assert.Empty(Warned(iep));
+
+        iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
+        Assert.Equal([w.MohamedId], Warned(iep));
+        iep = await ReadAsync(TryRemoveAsync(w.Mohamed, iep, Own(iep)));
+        Assert.Empty(Warned(iep));
     }
 
     [Fact]
@@ -362,4 +434,6 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         Assert.Equal(3, Number(SessionServices(first)[0], "sessionsPerWeek"));
         Assert.Equal(3, (await HistoryAsync(w.Huda, iep)).Length);
     }
+
+    private static Guid[] Warned(JsonElement iep) => [.. ListOf(iep, "responsibleWithoutService").Select(Id)];
 }

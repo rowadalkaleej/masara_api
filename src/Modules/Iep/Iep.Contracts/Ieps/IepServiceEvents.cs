@@ -19,12 +19,9 @@ public sealed record IepServiceEnded(
 public sealed record IepServiceProviderChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ServiceId, Guid PreviousProviderId, Guid ProviderId, Guid By) : IIntegrationEvent;
 
-/// <summary>Objectives of the IEP got another responsible person.</summary>
-public sealed record IepObjectivesHandedOver(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;
-
 /// <summary>Something was suggested for the IEP and waits for a Supervisor.</summary>
 public sealed record IepSuggestionMade(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SuggestionId, Guid By) : IIntegrationEvent;
 
-/// <summary>A Supervisor approved or rejected it.</summary>
-public sealed record IepSuggestionDecided(
-    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SuggestionId, bool IsApproved, Guid By) : IIntegrationEvent;
+/// <summary>A Supervisor rejected it. An approval is an edit of the IEP: <see cref="IepEdited"/>.</summary>
+public sealed record IepSuggestionRejected(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SuggestionId, Guid By) : IIntegrationEvent;

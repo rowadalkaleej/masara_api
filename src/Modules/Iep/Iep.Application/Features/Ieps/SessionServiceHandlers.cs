@@ -1,5 +1,4 @@
 using BuildingBlocks.Messaging;
-using BuildingBlocks.Outbox;
 using BuildingBlocks.Validation;
 using Catalog.Contracts;
 using FluentValidation;
@@ -57,7 +56,7 @@ internal sealed class AddSessionServiceValidator : SessionServiceValidator<AddSe
     public AddSessionServiceValidator() => RuleFor(c => c.ProviderId).NotNull();
 }
 
-internal sealed class AddSessionServiceHandler(IepDbContext db, IepEditWrites edits, IepServiceWrites services, CareTeamReads careTeam, TimeProvider clock)
+internal sealed class AddSessionServiceHandler(IepDbContext db, IepEditWrites edits, IepServiceWrites services, CareTeamReads careTeams, IepReads ieps, TimeProvider clock)
     : ICommandHandler<AddSessionServiceCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(AddSessionServiceCommand command, CancellationToken ct = default)
@@ -77,13 +76,13 @@ internal sealed class AddSessionServiceHandler(IepDbContext db, IepEditWrites ed
         }
 
         Guid provider = command.ProviderId!.Value;
-        if (!(await careTeam.WithAccessAsync(edit.Rights.Student!, ct)).Contains(provider))
+        if (!(await careTeams.WithAccessAsync(edit.Rights.Student!, ct)).Contains(provider))
         {
             return IepErrors.ProviderNotOnCareTeam;
         }
 
         (SessionService service, IReadOnlyList<IepChange> changes) = SessionService.Add(
-            edit.Iep.Id, terms.Value!, provider, await services.ShownAsync(provider, ct), edits.UserId, clock.GetUtcNow());
+            edit.Iep.Id, terms.Value!, provider, await ieps.NameAsync(provider, ct), edits.UserId, clock.GetUtcNow());
         db.SessionServices.Add(service);
         return await services.SaveAsync(
             edit, IepHistoryKind.SessionServiceAdded, changes,
@@ -101,7 +100,8 @@ internal sealed class ChangeSessionServiceValidator : SessionServiceValidator<Ch
     }
 }
 
-internal sealed class ChangeSessionServiceHandler(IepEditWrites edits, IepServiceWrites services) : ICommandHandler<ChangeSessionServiceCommand, IepItem>
+internal sealed class ChangeSessionServiceHandler(IepEditWrites edits, IepServiceWrites services, IepReads ieps)
+    : ICommandHandler<ChangeSessionServiceCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeSessionServiceCommand command, CancellationToken ct = default)
     {
@@ -119,7 +119,7 @@ internal sealed class ChangeSessionServiceHandler(IepEditWrites edits, IepServic
             return terms.Error;
         }
 
-        IReadOnlyList<IepChange> changes = service.Change(terms.Value!, await services.ShownAsync(service.ProviderId, ct));
+        IReadOnlyList<IepChange> changes = service.Change(terms.Value!, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
             edit, IepHistoryKind.SessionServiceChanged, changes,
             now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
@@ -134,7 +134,8 @@ internal sealed class SetTotalSessionsValidator : AbstractValidator<SetTotalSess
     public SetTotalSessionsValidator() => RuleFor(c => c.TotalSessions).InclusiveBetween(1, MaxTotal);
 }
 
-internal sealed class SetTotalSessionsHandler(IepEditWrites edits, IepServiceWrites services) : ICommandHandler<SetTotalSessionsCommand, IepItem>
+internal sealed class SetTotalSessionsHandler(IepEditWrites edits, IepServiceWrites services, IepReads ieps)
+    : ICommandHandler<SetTotalSessionsCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(SetTotalSessionsCommand command, CancellationToken ct = default)
     {
@@ -145,7 +146,7 @@ internal sealed class SetTotalSessionsHandler(IepEditWrites edits, IepServiceWri
         }
 
         (IepToChange edit, SessionService service) = found.Value!;
-        IReadOnlyList<IepChange> changes = service.SetTotal(command.TotalSessions, await services.ShownAsync(service.ProviderId, ct));
+        IReadOnlyList<IepChange> changes = service.SetTotal(command.TotalSessions, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
             edit, IepHistoryKind.SessionServiceChanged, changes,
             now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
@@ -157,7 +158,8 @@ internal sealed class EndSessionServiceValidator : AbstractValidator<EndSessionS
     public EndSessionServiceValidator() => RuleFor(c => c.EndDate).NotNull();
 }
 
-internal sealed class EndSessionServiceHandler(IepEditWrites edits, IepServiceWrites services) : ICommandHandler<EndSessionServiceCommand, IepItem>
+internal sealed class EndSessionServiceHandler(IepEditWrites edits, IepServiceWrites services, IepReads ieps)
+    : ICommandHandler<EndSessionServiceCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(EndSessionServiceCommand command, CancellationToken ct = default)
     {
@@ -174,7 +176,7 @@ internal sealed class EndSessionServiceHandler(IepEditWrites edits, IepServiceWr
             return ServiceDates.EndsBeforeItStarts;
         }
 
-        IReadOnlyList<IepChange> changes = service.End(end, await services.ShownAsync(service.ProviderId, ct));
+        IReadOnlyList<IepChange> changes = service.End(end, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
             edit, IepHistoryKind.SessionServiceEnded, changes,
             now => new IepServiceEnded(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, end, edits.UserId), ct);
@@ -192,7 +194,7 @@ internal sealed class ChangeServiceProviderValidator : AbstractValidator<ChangeS
 }
 
 internal sealed class ChangeServiceProviderHandler(
-    IepDbContext db, IepEditWrites edits, IepServiceWrites services, IepServiceReads reads, CareTeamReads careTeam, TimeProvider clock)
+    IepEditWrites edits, IepServiceWrites services, IepServiceReads reads, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
     : ICommandHandler<ChangeServiceProviderCommand, ServiceProviderChange>
 {
     public async Task<Result<ServiceProviderChange>> HandleAsync(ChangeServiceProviderCommand command, CancellationToken ct = default)
@@ -211,40 +213,42 @@ internal sealed class ChangeServiceProviderHandler(
             return refused;
         }
 
-        var objectives = edit.Iep.Objectives.ToDictionary(o => o.Id);
-        IReadOnlyDictionary<Guid, IepValue> people = await services.ShownAsync(
-            [previous, next, .. takenOver.Select(t => t.ResponsibleId), .. takenOver.Select(t => objectives[t.ObjectiveId].ResponsibleId).OfType<Guid>()], ct);
-        List<IepChange> changes = next == previous ? [] : [service.GiveTo(next, people[previous], people[next])];
-        foreach ((IepObjective objective, Guid taker) in takenOver.Select(t => (objectives[t.ObjectiveId], t.ResponsibleId)).Where(t => t.Item1.ResponsibleId != t.ResponsibleId))
+        (IepObjective Objective, Guid Taker)[] handedOver =
+            [.. takenOver.Select(t => (edit.Iep.Objectives.Single(o => o.Id == t.ObjectiveId), t.ResponsibleId))];
+        IReadOnlyDictionary<Guid, IepValue> names = await ieps.NamesAsync(
+            [previous, next, .. handedOver.Select(h => h.Taker), .. handedOver.Select(h => h.Objective.ResponsibleId).OfType<Guid>()], ct);
+        List<IepChange> changes = next == previous ? [] : [service.GiveTo(next, names[previous], names[next])];
+        foreach ((IepObjective objective, Guid taker) in handedOver)
         {
-            changes.Add(new IepChange(
-                "responsible", objective.ResponsibleId is { } before ? people[before] : null, people[taker],
-                IepValue.Of(new BilingualText(objective.PerformanceAr, objective.PerformanceEn))));
-            objective.GiveTo(taker);
+            changes.AddRange(objective.GiveTo(taker, objective.ResponsibleId is { } before ? names[before] : null, names[taker]));
         }
 
         IepItem iep = await SaveAsync(edit, service, previous, changes, ct);
-        return new ServiceProviderChange(
-            iep, next == previous ? null : new IepPerson(previous, people[previous].Ar!, people[previous].En),
-            next == previous ? [] :
+        return next == previous
+            ? new ServiceProviderChange(iep, null, [])
+            : new ServiceProviderChange(iep, (await ieps.PeopleAsync([previous], ct))[previous],
             [
-                .. edit.Iep.Objectives.Where(o => o.ResponsibleId == previous).OrderBy(o => o.PerformanceEn, StringComparer.Ordinal)
+                .. edit.Iep.Objectives.Where(o => o.ResponsibleId == previous && !o.IsReadOnly).OrderBy(o => o.PerformanceEn, StringComparer.Ordinal)
                     .Select(o => new IepObjectiveName(o.Id, new IepText(o.PerformanceAr, o.PerformanceEn))),
             ]);
     }
 
+    /// <summary>An objective is taken over by the rules of <see cref="ChangeResponsibleHandler"/>.</summary>
     private async Task<Error?> RefusalAsync(
         IepToChange edit, SessionService service, Guid next, IReadOnlyList<ObjectiveTakenOver> takenOver, CancellationToken ct)
     {
-        IReadOnlySet<Guid> members = await careTeam.WithAccessAsync(edit.Rights.Student!, ct);
+        IReadOnlySet<Guid> members = await careTeams.WithAccessAsync(edit.Rights.Student!, ct);
+        IepObjective?[] objectives = [.. takenOver.Select(t => edit.Iep.Objectives.SingleOrDefault(o => o.Id == t.ObjectiveId))];
         bool isAnother = next != service.ProviderId;
         return isAnother && service.HasEnded(await reads.TodayAsync(edit.Rights.Student!, ct)) ? IepErrors.ServiceEnded
             : isAnother && !members.Contains(next) ? IepErrors.ProviderNotOnCareTeam
-            : takenOver.Any(t => edit.Iep.Objectives.All(o => o.Id != t.ObjectiveId)) ? IepErrors.ObjectiveNotOnIep
-            : takenOver.Any(t => !members.Contains(t.ResponsibleId)) ? IepErrors.TakerNotOnCareTeam
+            : objectives.Contains(null) ? IepErrors.ObjectiveNotFound
+            : objectives.Any(o => o!.IsReadOnly) ? IepErrors.ObjectiveReadOnly
+            : takenOver.Any(t => !members.Contains(t.ResponsibleId)) ? IepErrors.ResponsibleWithoutAccess
             : null;
     }
 
+    /// <summary>One edit with one line in the history, also when objectives go along with the service.</summary>
     private async Task<IepItem> SaveAsync(IepToChange edit, SessionService service, Guid previous, List<IepChange> changes, CancellationToken ct)
     {
         if (changes.Count == 0)
@@ -254,18 +258,13 @@ internal sealed class ChangeServiceProviderHandler(
 
         DateTimeOffset now = clock.GetUtcNow();
         bool isAnother = service.ProviderId != previous;
-        edit.Iep.PartChanged(now);
         if (isAnother)
         {
-            db.Outbox().Enqueue(new IepServiceProviderChanged(
+            edits.Tell(new IepServiceProviderChanged(
                 Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, previous, service.ProviderId, edits.UserId));
         }
 
-        if (changes.Count > (isAnother ? 1 : 0))
-        {
-            db.Outbox().Enqueue(new IepObjectivesHandedOver(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, edits.UserId));
-        }
-
-        return await edits.SaveAsync(edit, isAnother ? IepHistoryKind.ServiceProviderChanged : IepHistoryKind.ObjectivesHandedOver, changes, now, ct);
+        return await edits.SaveAsync(
+            edit, isAnother ? IepHistoryKind.ServiceProviderChanged : IepHistoryKind.ResponsibleChanged, edit.Iep.Changed(changes, now), now, ct);
     }
 }

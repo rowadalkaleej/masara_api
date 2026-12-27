@@ -183,6 +183,41 @@ public sealed class SupportServiceTests(ApiFactory factory) : IepServiceTestBase
     }
 
     [Fact]
+    public async Task ADecidedSuggestion_IsHandledForEveryoneWhoWasTold_AndTheOthersStillWait()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient reem = await StaffAsync(w.Ahmed, "reem", Supervisor, Riyadh);
+        Guid social = await ServiceAsync(w, "SOCIAL");
+        JsonElement iep = await DraftAsync(w);
+        for (int i = 0; i < 3; i++)
+        {
+            iep = await ReadAsync(TryPostAsync(w.Mohamed, iep, "suggestions/support-services", Support(social, w.MohamedId)));
+        }
+
+        Guid[] suggestions = [.. Suggested(iep).Select(s => Id(s.GetProperty("suggestion")))];
+        await AssertReemAsync(waiting: 3, handled: 0);
+
+        // Another edit decides nothing.
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "النوم" }));
+        await AssertReemAsync(waiting: 3, handled: 0);
+        await ReadAsync(TryPostAsync(w.Huda, iep, $"suggestions/{suggestions[0]}/approve", null));
+        await AssertReemAsync(waiting: 2, handled: 1);
+        await ReadAsync(TryPostAsync(w.Huda, iep, $"suggestions/{suggestions[1]}/reject", new { }));
+        await AssertReemAsync(waiting: 1, handled: 2);
+
+        // The student moves, and a Supervisor of the new branch decides.
+        await MoveToJeddahAsync(w.Ahmed, w.Student);
+        await ReadAsync(TryPostAsync(w.Omar, iep, $"suggestions/{suggestions[2]}/reject", new { }));
+        await AssertReemAsync(waiting: 0, handled: 3);
+
+        async Task AssertReemAsync(int waiting, int handled)
+        {
+            await DrainOutboxAsync();
+            await AssertWaitingAsync(reem, WaitingKey, waiting, handled);
+        }
+    }
+
+    [Fact]
     public async Task WhoMaySuggest_IsSaidInTheAnswer()
     {
         using SectionWorld w = await SectionWorldAsync();

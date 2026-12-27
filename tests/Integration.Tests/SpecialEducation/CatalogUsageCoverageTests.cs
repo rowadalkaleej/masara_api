@@ -50,6 +50,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["iep.iep_points.SkillItemId"] = [],
         ["iep.iep_objectives.CatalogObjectiveId"] = ["StrategyId"],
         ["iep.iep_objectives.StrategyId"] = ["CatalogObjectiveId"],
+        ["iep.iep_objective_sources.DiagnosisId"] = [],
         ["iep.iep_present_levels.DomainId"] = [],
         ["iep.iep_session_services.ServiceId"] = [],
         ["iep.iep_support_services.ServiceId"] = [],
@@ -73,6 +74,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "shared.audit_logs.changed_columns", "shared.audit_logs.new_values", "shared.audit_logs.old_values", "shared.outbox_messages.content",
         "notifications.notifications.SubjectId", // a message of a conversation
         "iep.iep_history.Changes", // the names of entries as they were, without their ids
+        "iep.iep_objectives.StoppedPoints", // points of the IEP
     ];
 
     /// <summary>What an id column of any table is called when it names something other than a catalog entry. A name that ends in

@@ -14,6 +14,7 @@ internal sealed class IepUsageProvider(IepDbContext db) : IDefinitionUsageProvid
             .Union(db.Goals.Where(g => g.DomainId == definitionId || g.SubjectId == definitionId).Select(g => g.IepId))
             .Union(db.Points.Where(p => p.SkillItemId == definitionId).Select(p => p.IepId))
             .Union(db.Objectives.Where(o => o.CatalogObjectiveId == definitionId || o.StrategyId == definitionId).Select(o => o.IepId))
+            .Union(db.ObjectiveSources.Where(s => s.DiagnosisId == definitionId).Select(s => s.IepId))
             .Union(db.PresentLevels.Where(l => l.DomainId == definitionId).Select(l => l.IepId))
             .Union(db.SessionServices.Where(s => s.ServiceId == definitionId).Select(s => s.IepId))
             .Union(db.SupportServices.Where(s => s.ServiceId == definitionId).Select(s => s.IepId))
