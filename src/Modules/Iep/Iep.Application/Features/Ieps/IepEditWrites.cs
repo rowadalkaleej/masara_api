@@ -113,7 +113,9 @@ internal sealed class IepEditWrites(
 
     /// <summary>An objective of the IEP that is not Stopped or Mastered, for who may change it.</summary>
     /// <param name="supervisorOnly">Who is responsible for the objective may not do this.</param>
-    public async Task<Result<ObjectiveToChange>> FindObjectiveAsync(Guid id, Guid objectiveId, uint? expectedVersion, bool supervisorOnly, CancellationToken ct)
+    /// <param name="alsoMastered">A Mastered one allows it too.</param>
+    public async Task<Result<ObjectiveToChange>> FindObjectiveAsync(
+        Guid id, Guid objectiveId, uint? expectedVersion, bool supervisorOnly, CancellationToken ct, bool alsoMastered = false)
     {
         StudentIepRights rights = await access.LockIepAsync(id, ct);
         if (IepAccess.RefusalOf(rights, supervisorOnly ? rights.Right == IepRight.Change : rights.MayAddObjective) is { } refusal)
@@ -137,7 +139,9 @@ internal sealed class IepEditWrites(
         }
 
         Result<IepToChange> open = Open(found, expectedVersion, null);
-        return open.IsFailure ? open.Error : objective.IsReadOnly ? IepErrors.ObjectiveReadOnly : new ObjectiveToChange(found with { Objective = objective }, objective);
+        return open.IsFailure ? open.Error
+            : objective.IsReadOnly && !(alsoMastered && objective.Status == IepObjectiveStatus.Mastered) ? IepErrors.ObjectiveReadOnly
+            : new ObjectiveToChange(found with { Objective = objective }, objective);
     }
 
     /// <summary>Saves an edit that changed something. Without changes there is nothing to save or to tell.</summary>

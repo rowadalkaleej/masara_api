@@ -227,8 +227,8 @@ public sealed class SessionChangeTests(ApiFactory factory) : SessionRecordTestBa
         Assert.False(Is(await ReadSessionAsync(r.Huda, complete), "canRecord"));
 
         // The result that is there is put right, and a new one on the same kind of objective is not added.
-        await MasterAsync(Own(r.Iep, Looks));
-        await MasterAsync(Own(r.Iep, Answers));
+        await MasterAsync(r, Looks);
+        await MasterAsync(r, Answers);
         await Factory.ExecuteAsync("update iep.iep_objectives set \"ResponsibleId\" = null where \"Id\" = @id", ("id", Id(Own(r.Iep, Shares))));
         Assert.Equal($"{Answers}:-!, {Looks}:5, {Says}:-", await BoardAsync(r.Mohamed));
         JsonElement read = await ReadSessionAsync(r.Huda, complete);
@@ -289,7 +289,7 @@ public sealed class SessionChangeTests(ApiFactory factory) : SessionRecordTestBa
             r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 5), Count(Own(r.Iep, Says), 3))));
         JsonElement other = await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[1]));
         other = await ReadAsync(TrySignSessionAsync(r.Mohamed, other, Record(Count(Own(r.Iep, Says), 3))));
-        await (status == "Stopped" ? ReadAsync(TryStopAsync(r.Huda, r.Iep, Own(r.Iep, Looks))) : MasterAsync(Own(r.Iep, Looks)));
+        await (status == "Stopped" ? ReadAsync(TryStopAsync(r.Huda, r.Iep, Own(r.Iep, Looks))) : MasterAsync(r, Looks));
 
         JsonElement corrected = await ReadAsync(TryChangeSessionAsync(r.Huda, complete, Record(Score(Own(r.Iep, Looks), 6))));
         Assert.Equal("6", ResultOf(corrected, Looks));

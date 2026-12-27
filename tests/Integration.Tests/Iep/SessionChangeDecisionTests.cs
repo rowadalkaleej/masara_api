@@ -112,7 +112,7 @@ public sealed class SessionChangeDecisionTests(ApiFactory factory) : SessionReco
         using Recording r = await RecordingAsync();
         JsonElement complete = await CompleteAsync(r, 0);
         JsonElement proposed = await ReadAsync(TryChangeSessionAsync(r.Mohamed, complete, Record(Percent(Own(r.Iep, Answers), 1, 2))));
-        await MasterAsync(Own(r.Iep, Answers));
+        await MasterAsync(r, Answers);
 
         await AssertRefusedAsync(HttpStatusCode.Conflict, "iep.session_results.mastered", TryAcceptAsync(r.Huda, complete, ChangesIn(proposed)[0]));
 

@@ -9,7 +9,14 @@ internal sealed record SessionDetails(DateOnly? HeldDate, int? ActualMinutes, st
 
 /// <summary>Another result of an objective than it has in the session.</summary>
 /// <param name="Value"><see cref="ResultValue.Blank"/> to clear it.</param>
-internal sealed record ResultEdit(IepObjective Objective, ResultValue Value);
+/// <param name="CheckOfMastery">As on <see cref="SessionResult"/>: that of the result that the session has, or else what a new one is.</param>
+internal sealed record ResultEdit(IepObjective Objective, ResultValue Value, int? CheckOfMastery)
+{
+    /// <summary>What somebody enters now. A new result of a Mastered objective is its follow-up check: it takes no other.</summary>
+    /// <param name="session">With its results.</param>
+    public static ResultEdit Of(Session session, IepObjective objective, ResultValue value) =>
+        new(objective, value, session.ResultOf(objective.Id) is { } has ? has.CheckOfMastery : objective.CurrentMastery);
+}
 
 /// <summary>What somebody makes of the record of a session.</summary>
 /// <param name="Details">All of them, also those that stay.</param>

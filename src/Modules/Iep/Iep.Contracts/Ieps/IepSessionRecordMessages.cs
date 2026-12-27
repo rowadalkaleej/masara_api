@@ -21,11 +21,13 @@ public sealed record IepSessionResult(
 /// <param name="Responsible">Null when nobody is.</param>
 /// <param name="Result">Null when it was not worked on.</param>
 /// <param name="CanRecord">The caller can send another result for it now: while the session is recorded, or in a change of a Complete one.</param>
-/// <param name="NotRecordedBecause">What is in the way on the objective itself: <c>NotYours</c>, <c>Mastered</c>, <c>Stopped</c> or
-/// <c>NoResponsible</c>. The last three are not in the way of a result that a Complete session has. Null when only the session is in the way.</param>
+/// <param name="NotRecordedBecause">What is in the way on the objective itself: <c>NotYours</c>, <c>Mastered</c>, <c>BeforeCheck</c> (it waits for its follow-up
+/// check, and the session was held before the day of that), <c>Stopped</c> or <c>NoResponsible</c>. All but the first are not in the way of a result that a
+/// Complete session has. Null when only the session is in the way.</param>
+/// <param name="IsFollowUpCheck">The result is the follow-up check of the objective, or would be when there is none yet.</param>
 public sealed record IepSessionObjective(
     Guid ObjectiveId, IepText Performance, IepText Condition, IepText Criterion, string MeasurementType, IepText? Unit, decimal? Target, string? Direction,
-    int? Trials, string Status, IepPerson? Responsible, IepSessionResult? Result, bool CanRecord, string? NotRecordedBecause);
+    int? Trials, string Status, IepPerson? Responsible, IepSessionResult? Result, bool CanRecord, string? NotRecordedBecause, bool IsFollowUpCheck);
 
 /// <param name="StartDate">The first day that a session can have been held.</param>
 /// <param name="Status">As on <see cref="IepSummary"/>.</param>

@@ -1,3 +1,4 @@
+using Iep.Domain.Sessions;
 using SharedKernel;
 
 namespace Iep.Domain.Ieps;
@@ -18,7 +19,7 @@ internal enum IepObjectiveStatus
     /// <summary>No Complete session has a result of it.</summary>
     NotStarted,
 
-    /// <summary>A Supervisor confirmed it. Read only.</summary>
+    /// <summary>A Supervisor confirmed it. Read only, but for its target and its mastery rule.</summary>
     Mastered,
 
     /// <summary>A Supervisor ended it before it was mastered. Read only.</summary>
@@ -30,6 +31,23 @@ internal enum IepObjectiveStatus
     /// <summary>Its mastery rule is met, and it waits for a Supervisor to confirm it. It is still worked on.</summary>
     RuleMet,
 }
+
+/// <summary>What the sessions say about the mastery rule of a Mastered objective, which stays Mastered whatever they say. Stored by name. The audit log shows
+/// the numbers, so a new one goes last.</summary>
+internal enum MasteryRuleState
+{
+    /// <summary>It was not met when a Supervisor marked the objective as Mastered, nor since.</summary>
+    NotMet,
+    Met,
+
+    /// <summary>It was met, and is not any more: by a late entry, a changed session, or another target or rule.</summary>
+    NoLongerMet,
+}
+
+/// <summary>What the sessions changed about an objective that somebody is told of.</summary>
+/// <param name="Rule">Its mastery rule is met now, or is no longer.</param>
+/// <param name="Check">Its follow-up check does not reach the target now, or no longer fails to.</param>
+internal sealed record FollowedChange(bool Rule, bool Check);
 
 /// <summary>Where an objective in somebody's own words stands. Stored by name.</summary>
 internal enum OwnTextState
@@ -241,6 +259,31 @@ internal sealed class IepObjective : IAuditable
     /// then.</summary>
     public IReadOnlyList<Guid> StoppedPoints { get; private set; } = [];
 
+    /// <summary>Only while it is Mastered, like the five after it. A reopening takes them off: the history of the IEP keeps them.</summary>
+    public DateTimeOffset? MasteredAt { get; private set; }
+    public Guid? MasteredBy { get; private set; }
+
+    /// <summary>Always there when the mastery rule was not met.</summary>
+    [AuditIgnore]
+    public string? MasteryReason { get; private set; }
+
+    /// <summary>From this day on its follow-up check can be recorded. Null when none is asked for.</summary>
+    public DateOnly? CheckOn { get; private set; }
+    public MasteryRuleState? RuleSinceMastery { get; private set; }
+
+    /// <summary>Its follow-up check does not reach the target.</summary>
+    public bool IsCheckNotReached { get; private set; }
+
+    /// <summary>How often it was mastered. Each time can have a follow-up check of its own.</summary>
+    public int MasteryNumber { get; private set; }
+
+    /// <summary>Which mastery it stands in now; null when it is not Mastered.</summary>
+    public int? CurrentMastery => Status == IepObjectiveStatus.Mastered ? MasteryNumber : null;
+
+    /// <summary>The last time that it was reopened, and which day that was in the branch.</summary>
+    public DateTimeOffset? ReopenedAt { get; private set; }
+    public DateOnly? ReopenedOn { get; private set; }
+
     public IReadOnlyList<IepObjectiveSource> Sources => sources;
 
     /// <summary>When its target, mastery rule and baseline changed. Only its chart loads them.</summary>
@@ -254,7 +297,7 @@ internal sealed class IepObjective : IAuditable
     /// status, no session is recorded against it, and it does not count toward the minimum to activate.</summary>
     public bool IsPending => OwnText is OwnTextState.Waiting or OwnTextState.Rejected;
 
-    /// <summary>Nobody works on it any more: it stays for reference.</summary>
+    /// <summary>Nobody works on it any more: it stays for reference. A Mastered one can be reopened.</summary>
     public bool IsReadOnly => Status is IepObjectiveStatus.Mastered or IepObjectiveStatus.Stopped;
 
     /// <param name="covered">The most important first; empty for an objective of a domain without points.</param>
@@ -473,18 +516,60 @@ internal sealed class IepObjective : IAuditable
         return [Become(IepObjectiveStatus.Stopped), ChangeOf("reason", null, IepValue.Of(reason))];
     }
 
-    /// <summary>Takes the status that its sessions give it. What a Supervisor decided stays, and a Pending one has none.</summary>
-    /// <returns>Whether it became Rule met by this, or is no longer.</returns>
-    public bool Follow(ObjectiveProgress progress)
+    /// <param name="reason">Null for none, which only one that is Rule met can do without.</param>
+    /// <param name="checkOn">Null when no follow-up check is asked for.</param>
+    public IReadOnlyList<IepChange> Master(string? reason, DateOnly? checkOn, Guid by, DateTimeOffset now)
     {
+        RuleSinceMastery = Status == IepObjectiveStatus.RuleMet ? MasteryRuleState.Met : MasteryRuleState.NotMet;
+        (MasteredAt, MasteredBy, MasteryReason, CheckOn, IsCheckNotReached) = (now, by, reason, checkOn, false);
+        MasteryNumber++;
+        IepChange[] changes =
+        [
+            Become(IepObjectiveStatus.Mastered), ChangeOf("reason", null, IepValue.Of(reason)), ChangeOf("followUpCheckOn", null, IepValue.Of(checkOn)),
+        ];
+        return [.. changes.Where(c => c.Before != c.After)];
+    }
+
+    /// <summary>The skill is lost, so it is worked on again.</summary>
+    /// <param name="today">In the branch.</param>
+    public IReadOnlyList<IepChange> Reopen(DateOnly today, DateTimeOffset now)
+    {
+        (MasteredAt, MasteredBy, MasteryReason, CheckOn, RuleSinceMastery, IsCheckNotReached) = (null, null, null, null, null, false);
+        (ReopenedAt, ReopenedOn) = (now, today);
+        return [Become(IepObjectiveStatus.InProgress)];
+    }
+
+    /// <summary>Whether this result is the follow-up check of the mastery that it stands in now.</summary>
+    public bool IsCheckedBy(SessionResult? result) => CurrentMastery is { } now && result?.CheckOfMastery == now;
+
+    /// <summary>Whether the edit leaves everything but the target and the mastery rule as it is. The points are not in it.</summary>
+    public bool KeepsTheRest(ObjectiveEdit next) =>
+        IsMeasuredIn(next.MeasurementType, next.Quantity?.Unit)
+            && (Direction, Trials, MinimumAttempts, Priority, StrategyId)
+                == (next.Quantity?.Direction, next.Trials, next.MinimumAttempts, next.Priority, next.Strategy?.Id);
+
+    /// <summary>Takes the status that its sessions give it. What a Supervisor decided stays, and a Pending one has none. A Mastered one keeps beside it what
+    /// the sessions say by now about its mastery rule and its follow-up check.</summary>
+    public FollowedChange Follow(ObjectiveProgress progress)
+    {
+        if (Status == IepObjectiveStatus.Mastered)
+        {
+            (bool wasLost, bool wasNotReached) = (RuleSinceMastery == MasteryRuleState.NoLongerMet, IsCheckNotReached);
+            RuleSinceMastery = progress.IsRuleMet ? MasteryRuleState.Met
+                : RuleSinceMastery == MasteryRuleState.NotMet ? MasteryRuleState.NotMet
+                : MasteryRuleState.NoLongerMet;
+            IsCheckNotReached = progress.IsHolding == false;
+            return new FollowedChange(wasLost != (RuleSinceMastery == MasteryRuleState.NoLongerMet), wasNotReached != IsCheckNotReached);
+        }
+
         if (IsReadOnly || IsPending)
         {
-            return false;
+            return new FollowedChange(false, false);
         }
 
         bool wasMet = Status == IepObjectiveStatus.RuleMet;
         Become(progress.Status);
-        return wasMet != (Status == IepObjectiveStatus.RuleMet);
+        return new FollowedChange(wasMet != (Status == IepObjectiveStatus.RuleMet), false);
     }
 
     /// <summary>The one way to another status.</summary>

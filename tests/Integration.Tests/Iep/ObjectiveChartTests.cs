@@ -32,7 +32,7 @@ public sealed class ObjectiveChartTests(ApiFactory factory) : SessionRecordTestB
             (NumberOf(chart, "baseline"), NumberOf(chart, "target"), Text(chart, "measurementType"), Text(chart, "direction")));
         Assert.True(IsNull(chart, "unit"));
         Assert.Equal(
-            "baseline changes direction measurementType objectiveId points target unit",
+            "baseline changes direction followUpChecks measurementType objectiveId points target unit",
             string.Join(' ', chart.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
 
         async Task HoldOnAsync(int session, string heldOn, object result)

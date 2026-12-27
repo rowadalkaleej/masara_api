@@ -237,8 +237,7 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         }
         else
         {
-            // No route masters one yet.
-            await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(Own(r.Iep, Looks))));
+            await MasterAsync(r, Looks);
         }
 
         foreach (HttpClient client in new[] { r.Mohamed, r.Huda })

@@ -181,6 +181,12 @@ internal enum IepHistoryKind
 
     /// <summary>A Supervisor hid one session from the guardians, or shows it again.</summary>
     SessionGuardianViewChanged,
+
+    /// <summary>With the day of the follow-up check when there is to be one, and the reason when somebody gave one.</summary>
+    ObjectiveMastered,
+
+    /// <summary>A Mastered objective is worked on again.</summary>
+    ObjectiveReopened,
 }
 
 /// <summary>One value that changed; null for none.</summary>

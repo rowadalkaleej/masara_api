@@ -31,7 +31,7 @@ public sealed class IepProgressTests(ApiFactory factory) : SessionRecordTestBase
         Assert.Equal("16.7%, 0 of 4 mastered", AverageOf(Assert.Single(Services(iep)).GetProperty("progress")));
 
         // A Mastered one counts in full and a Stopped one not at all. A Pending one is no part of it yet.
-        await MasterAsync(Own(iep, Says));
+        await MasterAsync(r, Says);
         await ReadAsync(TryStopAsync(r.Huda, iep, Own(iep, Shares)));
         iep = await PendingOfAsync(r.World, r.Rami, iep, "Waits");
         Assert.True(IsNull(Own(iep, "Waits"), "progress") && IsNull(Own(iep, "Waits"), "status"));

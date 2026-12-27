@@ -363,7 +363,7 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         iep = await ActivateAsync(w, iep);
         (JsonElement looks, JsonElement says) = (ObjectiveNamed(iep, "LOOKS"), ObjectiveNamed(iep, "SAYS"));
         await ReadAsync(TryStopAsync(w.Huda, iep, looks));
-        await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(says)));
+        await ReadAsync(TryMasterAsync(w.Huda, iep, says, "يتقن المهارة في البيت."));
 
         // A closed one is refused, and nothing of the request is saved.
         foreach (JsonElement closed in new[] { looks, says })

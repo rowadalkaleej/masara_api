@@ -25,7 +25,7 @@ internal sealed record SessionToChange(Session Session, ServiceOnIep On, Student
 /// <summary>The way of every change of one session: who may do it and in which status, and its line in the history of the IEP. It is no edit of the IEP:
 /// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
-    IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, ProgressWrites progress, BranchDateReads dates, ICurrentUser user,
+    IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, FollowUpCheckReads followUps, ProgressWrites progress, ICurrentUser user,
     TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
@@ -101,7 +101,7 @@ internal sealed class SessionEditWrites(
             ResultValue value = SessionRecordReads.ValueOf(values);
             if (value != found.Session.ValueOf(objective.Id))
             {
-                results.Add(new ResultEdit(objective, value));
+                results.Add(ResultEdit.Of(found.Session, objective, value));
             }
         }
 
@@ -114,9 +114,10 @@ internal sealed class SessionEditWrites(
     public async Task<Error?> RefusalOfAsync(SessionToChange found, RecordEdit edit, CancellationToken ct)
     {
         DateOnly start = found.On.Iep.StartDate!.Value;
+        ChecksOnRecord checks = await followUps.OfAsync(found.On.Iep.Id, found.Rights.Student!, ct);
         return edit.Details.HeldDate < start ? IepErrors.SessionHeldBeforeStart(start)
-            : edit.Details.HeldDate > await dates.TodayAsync(found.Rights.Student!, ct) ? IepErrors.SessionHeldInFuture
-            : edit.Results.Select(r => RefusalOf(found, r)).FirstOrDefault(r => r is not null);
+            : edit.Details.HeldDate > checks.Today ? IepErrors.SessionHeldInFuture
+            : edit.Results.Select(r => RefusalOf(found, r, checks, edit.Details.HeldDate)).FirstOrDefault(r => r is not null) ?? RefusalOfCheck(found, edit);
     }
 
     /// <summary>The caller is the one who recorded last. The session gets another version by it, also when only a result changed.</summary>
@@ -211,9 +212,19 @@ internal sealed class SessionEditWrites(
         }
     }
 
-    private static Error? RefusalOf(SessionToChange found, ResultEdit edit) =>
-        found.Rights.RefusalOfResult(found.Session, edit.Objective) is { } refusal ? IepErrors.ResultRefused(refusal, edit.Objective.Id)
+    /// <summary>A result can be cleared whatever the held date is.</summary>
+    private static Error? RefusalOf(SessionToChange found, ResultEdit edit, ChecksOnRecord checks, DateOnly? heldDate) =>
+        found.Rights.RefusalOfResult(
+            found.Session, edit.Objective, edit.CheckOfMastery, checks, edit.Value == ResultValue.Blank ? null : heldDate) is { } refusal
+            ? IepErrors.ResultRefused(refusal, edit.Objective.Id)
             : edit.Value == ResultValue.Blank ? null : edit.Value.RefusalFor(edit.Objective);
+
+    /// <summary>A follow-up check that the session has does not go to a day before its own. <see cref="StudentIepRights.RefusalOfResult"/> does not say so: it is asked
+    /// only of the results that are changed, and here the held date is. It is also about a check that the caller does not record.</summary>
+    private static Error? RefusalOfCheck(SessionToChange found, RecordEdit edit) => found.On.Iep.Objectives.FirstOrDefault(o =>
+        edit.Details.HeldDate < o.CheckOn && o.IsCheckedBy(found.Session.ResultOf(o.Id))
+            && !edit.Results.Any(r => r.Objective.Id == o.Id && r.Value == ResultValue.Blank)) is { } objective
+        ? IepErrors.ResultRefused(ResultRefusal.BeforeCheck, objective.Id) : null;
 
     private async Task LogAsync(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct)
     {

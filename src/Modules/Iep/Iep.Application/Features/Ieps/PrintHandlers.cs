@@ -57,7 +57,7 @@ internal sealed class IepCalendarReads(IepDbContext db, IBranchCalendar calendar
             weeks, weekOne.AddDays(7 * MostWeeks) <= last,
             [
                 .. IepReads.InOrder(iep.Objectives.Where(o => !o.IsPending))
-                    .Select(o => RowOf(o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), null, BranchDateReads.DateIn(zone, o.StoppedAt))),
+                    .Select(o => RowOf(o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), null, BranchDateReads.DateIn(zone, o.StoppedAt ?? o.MasteredAt))),
             ],
             [
                 .. sessions.Select(s => RowOf(s.Id, new IepText(s.ServiceNameAr, s.ServiceNameEn), s.StartDate, s.EndDate))
@@ -118,7 +118,7 @@ internal sealed class PrintIepHandler(
 
     /// <summary>A suggestion and a Pending objective are no part of the IEP. The points of a Pending one are printed as those without an
     /// objective. The reviews and the consultation are not for the guardians, and a printed copy can reach them. Nor is that a mastery rule is met: on paper
-    /// such an objective is in progress, as on their page.</summary>
+    /// such an objective is in progress, as on their page. Nor is who mastered one and why, or its follow-up check.</summary>
     private static IepItem OnPaper(IepItem iep)
     {
         (IepConsultationLog consultation, IepBehaviourPlan behaviours, IepFamilyRole family) =
@@ -146,7 +146,14 @@ internal sealed class PrintIepHandler(
 
         static IepGoalItem GoalOf(IepGoalItem goal) => goal with
         {
-            Objectives = [.. goal.Objectives.Where(o => !o.IsPending).Select(o => o with { Status = StatusOf(o.Status) })],
+            Objectives =
+            [
+                .. goal.Objectives.Where(o => !o.IsPending)
+                    .Select(o => o with
+                    {
+                        Status = StatusOf(o.Status), Mastery = null, Progress = o.Progress is { } p ? p with { HasResults = p.Latest is not null } : null,
+                    }),
+            ],
             PointsWithoutObjective = [.. goal.PointsWithoutObjective, .. goal.Objectives.Where(o => o.IsPending).SelectMany(o => o.Points)],
         };
 

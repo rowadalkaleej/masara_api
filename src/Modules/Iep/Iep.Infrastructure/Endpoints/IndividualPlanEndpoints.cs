@@ -131,6 +131,16 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new StopIepObjectiveCommand(id, objectiveId, body.Reason, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.StopIepObjective");
 
+        g.MapPost("/objectives/{objectiveId:guid}/master", async (Guid id, Guid objectiveId, [FromBody] MasterRequest body, HttpContext http,
+                ICommandHandler<MasterIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new MasterIepObjectiveCommand(id, objectiveId, body.Reason, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.MasterIepObjective");
+
+        g.MapPost("/objectives/{objectiveId:guid}/reopen", async (Guid id, Guid objectiveId, HttpContext http,
+                ICommandHandler<ReopenIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ReopenIepObjectiveCommand(id, objectiveId, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.ReopenIepObjective");
+
         g.MapDelete("/objectives/{objectiveId:guid}", async (Guid id, Guid objectiveId, HttpContext http,
                 ICommandHandler<RemoveIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new RemoveIepObjectiveCommand(id, objectiveId, IfMatch.Read(http.Request)), ct), i => i.Version))
@@ -184,6 +194,8 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
     internal sealed record BaselineRequest(decimal? Baseline, DateOnly? BaselineOn, string? Reason);
 
     internal sealed record StopRequest(string? Reason);
+
+    internal sealed record MasterRequest(string? Reason);
 
     internal sealed record NewPendingObjectiveRequest(IepObjectiveWording? Wording, IReadOnlyList<Guid>? PointIds, Guid? DomainId, Guid? SubjectId);
 

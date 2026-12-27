@@ -335,9 +335,7 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
         using SectionWorld w = await SectionWorldAsync();
         (JsonElement iep, JsonElement looks) = await WithLooksAsync(w);
         await ActivateAsync(w, iep);
-
-        // No route masters one yet.
-        await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(looks)));
+        await ReadAsync(TryMasterAsync(w.Huda, iep, looks, "يتقن المهارة في البيت."));
 
         await AssertReadOnlyAsync(w, await OnlyIepAsync(w.Huda, w.Student), looks);
         Assert.Equal("Mastered", Text(Assert.Single(ObjectivesOf(await OnlyIepAsync(w.Huda, w.Student))), "status"));

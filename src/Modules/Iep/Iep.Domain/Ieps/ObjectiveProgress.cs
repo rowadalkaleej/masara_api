@@ -7,8 +7,11 @@ namespace Iep.Domain.Ieps;
 /// <param name="Target">Null for a quantity without one: then nothing reaches it.</param>
 /// <param name="MinimumAttempts">Only of a percent: a session with fewer does not count.</param>
 /// <param name="MasterySessions">With <paramref name="MasteryConsecutive"/>, the mastery rule.</param>
+/// <param name="Reopening">The last one; null when it was never reopened.</param>
+/// <param name="Mastery">Which of the times that it was mastered it stands in now; null when it is not Mastered.</param>
 internal sealed record ProgressTerms(
-    bool LowerIsBetter, decimal? Baseline, decimal? Target, int? MinimumAttempts, int MasterySessions, bool MasteryConsecutive)
+    bool LowerIsBetter, decimal? Baseline, decimal? Target, int? MinimumAttempts, int MasterySessions, bool MasteryConsecutive, Reopening? Reopening = null,
+    int? Mastery = null)
 {
     // By their names in the catalog.
     private const string Higher = "HigherIsBetter";
@@ -18,20 +21,33 @@ internal sealed record ProgressTerms(
     public string Direction => LowerIsBetter ? Lower : Higher;
 
     public static ProgressTerms Of(IepObjective o) =>
-        new(o.Direction == Lower, o.Baseline, o.Target, o.MinimumAttempts, o.MasterySessions, o.MasteryConsecutive);
+        new(
+            o.Direction == Lower, o.Baseline, o.Target, o.MinimumAttempts, o.MasterySessions, o.MasteryConsecutive,
+            o is { ReopenedAt: { } at, ReopenedOn: { } on } ? new Reopening(at, on) : null, o.CurrentMastery);
 
     public bool Reaches(decimal value) => LowerIsBetter ? value <= Target : value >= Target;
 }
 
+/// <summary>That a Mastered objective was reopened.</summary>
+/// <param name="On">The day in the branch.</param>
+internal sealed record Reopening(DateTimeOffset At, DateOnly On)
+{
+    /// <summary>Whether the session counts toward the mastery rule since. A late entry for an earlier day does not, nor one that was Complete already.</summary>
+    public bool IsBefore(ProgressPoint point) => point.HeldDate >= On && point.CompletedAt > At;
+}
+
 /// <summary>What a Complete session says about an objective. No other session has one of these.</summary>
 /// <param name="Number">Of the session in its service.</param>
-internal sealed record ObjectiveResult(Guid SessionId, DateOnly HeldDate, int Number, ResultValue Value);
+/// <param name="CompletedAt">When the session became Complete.</param>
+/// <param name="CheckOfMastery">As on <see cref="SessionResult"/>.</param>
+internal sealed record ObjectiveResult(
+    Guid SessionId, DateOnly HeldDate, int Number, ResultValue Value, DateTimeOffset CompletedAt, int? CheckOfMastery);
 
 /// <summary>A result as a number in the measure of the objective.</summary>
 /// <param name="Value">Exact.</param>
 /// <param name="Shown">As the session shows it.</param>
 /// <param name="IsBelowMinimum">It had too few attempts: it is shown, and counts neither toward mastery nor in the percent.</param>
-internal sealed record ProgressPoint(Guid SessionId, DateOnly HeldDate, decimal Value, decimal Shown, bool IsBelowMinimum);
+internal sealed record ProgressPoint(Guid SessionId, DateOnly HeldDate, decimal Value, decimal Shown, bool IsBelowMinimum, DateTimeOffset CompletedAt);
 
 /// <summary>
 /// How far the student is on an objective (glossary: Progress), worked out from the results of its Complete sessions. This is the one calculation: every
@@ -49,10 +65,27 @@ internal sealed class ObjectiveProgress
         (Counted, LatestCounted) = (counted.Count, counted.Count > 0 ? counted[^1] : null);
     }
 
-    /// <summary>Every result in the order in which the sessions were held, those below the minimum of attempts too.</summary>
+    /// <summary>Every result in the order in which the sessions were held, those below the minimum of attempts too. Not the follow-up checks.</summary>
     public IReadOnlyList<ProgressPoint> Points { get; }
 
-    /// <summary>The mastery rule holds now, over all the sessions.</summary>
+    /// <summary>The follow-up checks in the same order, those of an earlier mastery too. Nothing but <see cref="Check"/> and <see cref="IsHolding"/> goes by
+    /// them.</summary>
+    public IReadOnlyList<ProgressPoint> Checks { get; private init; } = [];
+
+    /// <summary>A Complete session has a result or a follow-up check of it, so its chart has something to show.</summary>
+    public bool HasResults => Points.Count > 0 || Checks.Count > 0;
+
+    /// <summary>The follow-up check of the mastery in which the objective stands now; null without one.</summary>
+    public ProgressPoint? Check { get; private init; }
+
+    /// <summary>Whether <see cref="Check"/> reaches the target. Null without one, and when it says neither: it had too few attempts, or there is no
+    /// target.</summary>
+    public bool? IsHolding { get; private init; }
+
+    /// <summary>It was Mastered once, so it has begun, also without a result.</summary>
+    private bool WasReopened { get; init; }
+
+    /// <summary>The mastery rule holds now: over all the sessions, or over those since the objective was reopened.</summary>
     public bool IsRuleMet { get; }
 
     /// <summary>How much of the way from the baseline to the target is covered, from 0 to 100 and not rounded. Null without a baseline or a
@@ -72,18 +105,28 @@ internal sealed class ObjectiveProgress
 
     /// <summary>What the sessions say: Not started, In progress or Rule met.</summary>
     public IepObjectiveStatus Status =>
-        Points.Count == 0 ? IepObjectiveStatus.NotStarted : IsRuleMet ? IepObjectiveStatus.RuleMet : IepObjectiveStatus.InProgress;
+        Points.Count == 0 && !WasReopened ? IepObjectiveStatus.NotStarted : IsRuleMet ? IepObjectiveStatus.RuleMet : IepObjectiveStatus.InProgress;
 
     /// <param name="results">In any order.</param>
     public static ObjectiveProgress Of(ProgressTerms terms, IEnumerable<ObjectiveResult> results)
     {
-        ProgressPoint[] points =
+        (int? CheckOf, ProgressPoint Point)[] all =
         [
-            .. results.OrderBy(r => r.HeldDate).ThenBy(r => r.Number).ThenBy(r => r.SessionId).Select(r => new ProgressPoint(
-                r.SessionId, r.HeldDate, r.Value.ToNumber(), r.Value.ToPercentage() ?? r.Value.ToNumber(), r.Value.Attempts < terms.MinimumAttempts)),
+            .. results.OrderBy(r => r.HeldDate).ThenBy(r => r.Number).ThenBy(r => r.SessionId).Select(r => (r.CheckOfMastery, new ProgressPoint(
+                r.SessionId, r.HeldDate, r.Value.ToNumber(), r.Value.ToPercentage() ?? r.Value.ToNumber(), r.Value.Attempts < terms.MinimumAttempts, r.CompletedAt))),
         ];
+        ProgressPoint[] points = [.. all.Where(r => r.CheckOf is null).Select(r => r.Point)];
         ProgressPoint[] counted = [.. points.Where(p => !p.IsBelowMinimum)];
-        return new ObjectiveProgress(points, counted, IsMet(terms, counted), PercentOf(terms, [.. counted.TakeLast(RecentSessions).Select(p => p.Value)]));
+        ProgressPoint[] towardRule = terms.Reopening is { } reopening ? [.. counted.Where(reopening.IsBefore)] : counted;
+        ProgressPoint? check = terms.Mastery is { } mastery ? all.SingleOrDefault(r => r.CheckOf == mastery).Point : null;
+        return new ObjectiveProgress(
+            points, counted, IsMet(terms, towardRule), PercentOf(terms, [.. counted.TakeLast(RecentSessions).Select(p => p.Value)]))
+        {
+            Checks = [.. all.Where(r => r.CheckOf is not null).Select(r => r.Point)],
+            Check = check,
+            IsHolding = check is null or { IsBelowMinimum: true } || terms.Target is null ? null : terms.Reaches(check.Value),
+            WasReopened = terms.Reopening is not null,
+        };
     }
 
     /// <summary>A percent as people read it. This is the one place where it is rounded.</summary>
@@ -118,6 +161,9 @@ internal sealed class ObjectiveProgress
 /// <param name="Total">How many objectives there are to master: all but the Stopped ones.</param>
 internal sealed record ProgressAverage(decimal? Percent, int Mastered, int Total)
 {
+    /// <summary>All of them are Mastered or Stopped, and at least one is Mastered. This is the one place where a goal is mastered (glossary: Mastered).</summary>
+    public bool IsMastered => Mastered > 0 && Mastered == Total;
+
     /// <param name="objectives">Where each stands, with its own percent. Without the Pending ones, which have no status.</param>
     public static ProgressAverage Of(IEnumerable<(IepObjectiveStatus Status, decimal? Percent)> objectives)
     {

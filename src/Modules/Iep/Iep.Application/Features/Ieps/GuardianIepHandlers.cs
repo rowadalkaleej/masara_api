@@ -184,23 +184,23 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
     private async Task<GuardianProgress> ProgressAsync(IndividualPlan iep, IepObjective[] objectives, CancellationToken ct)
     {
         IReadOnlyDictionary<Guid, ObjectiveProgress> now = await progress.OfAsync(objectives, ct);
-        IepProgressAverage whole = AverageOf(objectives);
+        IepProgressAverage whole = ProgressReads.ItemOf(ProgressReads.AverageOf(objectives, now));
         return new GuardianProgress(whole.Percent, whole.Mastered, whole.Of, [.. ShownGoals(iep, objectives).Select(GoalOf)]);
 
         GuardianGoalProgress GoalOf(IepGoal goal)
         {
             IepObjective[] own = [.. objectives.Where(o => o.GoalId == goal.Id)];
-            IepProgressAverage average = AverageOf(own);
+            ProgressAverage exact = ProgressReads.AverageOf(own, now);
+            IepProgressAverage average = ProgressReads.ItemOf(exact);
             return new GuardianGoalProgress(
                 NameOf(goal.Domain), goal.Subject is { } subject ? NameOf(subject) : null, average.Percent, average.Mastered, average.Of,
+                exact.IsMastered,
                 [
-                    .. own.Select(o => (Objective: o, Progress: ProgressReads.ItemOf(now[o.Id]))).Select(o => new GuardianObjectiveProgress(
+                    .. own.Select(o => (Objective: o, Progress: ProgressReads.ItemOf(o, now[o.Id]))).Select(o => new GuardianObjectiveProgress(
                         PerformanceOf(o.Objective), StatusOf(o.Objective.Status), o.Objective.MeasurementType.ToString(),
                         IepReads.TextOf(o.Objective.UnitAr, o.Objective.UnitEn), o.Progress.Percent, o.Progress.Latest)),
                 ]);
         }
-
-        IepProgressAverage AverageOf(IEnumerable<IepObjective> of) => ProgressReads.ItemOf(ProgressReads.AverageOf(of, now));
     }
 
     private static GuardianObjective ObjectiveOf(IepObjective o) => new(
@@ -490,7 +490,7 @@ internal static class GuardianPart
     private static string? PartOf(IepHistoryKind kind) => kind switch
     {
         IepHistoryKind.ObjectiveAdded or IepHistoryKind.ObjectiveChanged or IepHistoryKind.BaselineCorrected or IepHistoryKind.ObjectiveStopped
-            or IepHistoryKind.PendingObjectiveApproved => GoalsAndObjectives,
+            or IepHistoryKind.PendingObjectiveApproved or IepHistoryKind.ObjectiveMastered or IepHistoryKind.ObjectiveReopened => GoalsAndObjectives,
 
         // The services without an end date of their own go along with that of the IEP.
         IepHistoryKind.SessionServiceAdded or IepHistoryKind.SessionServiceChanged or IepHistoryKind.SessionServiceEnded
