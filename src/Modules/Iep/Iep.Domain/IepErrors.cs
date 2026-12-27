@@ -115,6 +115,14 @@ internal static class IepErrors
     public static readonly Error MeetingCopyNotFound = Error.NotFound("iep.team_meeting.copy_not_found", "The IEP has no such signed copy.");
     public static readonly Error MeetingCopyFileType = Error.BadRequest("iep.team_meeting.file_type", "The file must be a PDF, JPEG or PNG.");
     public static readonly Error MeetingCopyTooLarge = Error.BadRequest("iep.team_meeting.file_too_large", "The file is larger than 10 MB.");
+    public static readonly Error ReviewNotFound = Error.NotFound("iep.reviews.not_found", "The IEP has no such review.");
+    public static readonly Error ReviewOnActiveOnly = Error.Conflict("iep.reviews.active_only", "Only an Active IEP is reviewed.");
+    public static readonly Error ReviewInFuture = Error.BadRequest("iep.reviews.in_future", "The day of a review is not after today.");
+    public static readonly Error ReviewViewCareTeamOnly =
+        Error.Forbidden("iep.reviews.care_team_only", "Only a care team member adds a view to a review.");
+    public static readonly Error ReviewFileNotFound = Error.NotFound("iep.reviews.file_not_found", "The IEP has no such file of a review.");
+    public static readonly Error ReviewFileType = Error.BadRequest("iep.reviews.file_type", "The file must be a PDF, JPEG or PNG.");
+    public static readonly Error ReviewFileTooLarge = Error.BadRequest("iep.reviews.file_too_large", "The file is larger than 10 MB.");
     public static readonly Error EndDateOnActiveOnly = Error.Conflict(
         "iep.end_date.active_only", "The activation sets the end date. After that it is changed on the Active IEP.");
 
@@ -153,6 +161,11 @@ internal static class IepErrors
     /// <summary>Names each thing, so that somebody can decide on it.</summary>
     public static Error CompletionWaiting(IReadOnlyList<object> waiting) =>
         Error.Conflict("iep.completion.waiting", "The IEP is not completed while something on it waits for a Supervisor.").WithExtension("waiting", waiting);
+
+    /// <param name="goalIds">The goals that the review needs a decision for.</param>
+    public static Error ReviewDecisionPerGoal(IReadOnlyList<Guid> goalIds) =>
+        Error.BadRequest("iep.reviews.decision_per_goal", "The review needs one decision for each of its goals, and none for another.")
+            .WithExtension("goalIds", goalIds);
 
     /// <summary>A student never has two Draft IEPs.</summary>
     public static Error DraftExists(Guid draftIepId) =>

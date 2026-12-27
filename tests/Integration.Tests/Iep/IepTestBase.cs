@@ -18,6 +18,8 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     protected const string StudentIepsNotFound = "iep.students.not_found";
     protected const string DraftCreatedKey = "iep.draft_created";
 
+    private const string Years = "/api/v1/education/academic-years";
+
     private static readonly string[] ProgressOnly = ["Progress"];
 
     protected static string IepsOf(Guid student) => $"/api/v1/iep/students/{student}/ieps";
@@ -147,6 +149,18 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
             "CancelReason" = case @status when 'Cancelled' then 'By mistake' end
         where "Id" = @id
         """, ("status", status), ("id", iep), ("start", DateOnly.FromDateTime(InRiyadh.Date)), ("end", DateOnly.FromDateTime(InRiyadh.Date).AddDays(200)));
+
+    /// <summary>The current academic year of every branch.</summary>
+    internal static async Task YearAsync(SectionWorld w, string startDate, string endDate, params (string Name, string Start, string End)[] terms)
+    {
+        Guid year = Id(await SendAsync(w.Ahmed, HttpMethod.Post, Years, new { nameAr = "العام", nameEn = "Year", startDate, endDate }, HttpStatusCode.Created));
+        foreach ((string name, string start, string end) in terms)
+        {
+            await SendAsync(w.Ahmed, HttpMethod.Post, $"{Years}/{year}/terms", new { nameAr = name, nameEn = name, startDate = start, endDate = end }, HttpStatusCode.OK);
+        }
+
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Years}/{year}/activate", new { }, HttpStatusCode.OK);
+    }
 
     // ---- activating it
 

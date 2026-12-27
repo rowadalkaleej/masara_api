@@ -105,6 +105,17 @@ internal sealed class EndNoticeConfiguration : IEntityTypeConfiguration<EndNotic
     }
 }
 
+internal sealed class ReviewReminderConfiguration : IEntityTypeConfiguration<ReviewReminder>
+{
+    public void Configure(EntityTypeBuilder<ReviewReminder> b)
+    {
+        // One for each term, whatever its end date is or was. The term lives in the schema of Education.
+        b.ToTable("review_reminders");
+        b.HasKey(r => new { r.IepId, r.TermId });
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(r => r.IepId);
+    }
+}
+
 internal sealed class IepGoalConfiguration : IEntityTypeConfiguration<IepGoal>
 {
     public void Configure(EntityTypeBuilder<IepGoal> b)
@@ -114,6 +125,7 @@ internal sealed class IepGoalConfiguration : IEntityTypeConfiguration<IepGoal>
         b.Property(g => g.Id).ValueGeneratedNever();
         b.Ignore(g => g.Domain);
         b.Ignore(g => g.Subject);
+        b.Ignore(g => g.Name);
         b.Property(g => g.DomainCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(g => g.DomainNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(g => g.DomainNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);

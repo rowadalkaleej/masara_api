@@ -35,6 +35,9 @@ public sealed record IepActivationNear(Guid EventId, DateTimeOffset OccurredAtUt
 /// <summary>An Active IEP is near <see cref="EndDate"/>, its last day. Raised once for each end date.</summary>
 public sealed record IepNoticeStarted(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly EndDate) : IIntegrationEvent;
 
+/// <summary>A term is near <see cref="TermEnd"/>, its last day, while the IEP is Active. Raised once for each IEP and term.</summary>
+public sealed record IepTermEndNear(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid TermId, DateOnly TermEnd) : IIntegrationEvent;
+
 /// <summary><see cref="By"/> moved the end date of an Active IEP to a later day. A service without an end date of its own goes along.</summary>
 public sealed record IepEndDateChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, DateOnly PreviousEndDate, DateOnly EndDate, Guid By) : IIntegrationEvent;

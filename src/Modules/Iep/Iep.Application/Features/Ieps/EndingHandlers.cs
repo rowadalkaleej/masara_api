@@ -90,7 +90,7 @@ internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, Br
     }
 }
 
-/// <summary>What the last approved diagnosis of a student allows, once an IEP ended.</summary>
+/// <summary>What the last approved diagnosis of a student allows: a re-diagnosis, or a new Draft once an IEP ended.</summary>
 internal sealed class NextStepReads(IApprovedDiagnosisDirectory diagnoses)
 {
     /// <summary>As Diagnosis decides it, for a Supervisor of the student.</summary>
@@ -163,7 +163,7 @@ internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, IepServiceRea
 }
 
 /// <summary>Of two who end an IEP at once, or who end it and activate it, the second finds what the first did.</summary>
-internal sealed class CompleteIepHandler(IepEditWrites edits, IepEndReads ending, IepEndWrites ends, NextStepReads next, TimeProvider clock)
+internal sealed class CompleteIepHandler(IepEditWrites edits, IepEndReads ending, IepEndWrites ends, TimeProvider clock)
     : ICommandHandler<CompleteIepCommand, IepCompletion>
 {
     public async Task<Result<IepCompletion>> HandleAsync(CompleteIepCommand command, CancellationToken ct = default)
@@ -186,9 +186,9 @@ internal sealed class CompleteIepHandler(IepEditWrites edits, IepEndReads ending
             return IepErrors.CompletionWaiting(waiting);
         }
 
-        StudentSummary student = found.Value.Rights.Student!;
-        await ends.EndAsync(iep, student, IepEndKind.ByHand, null, edits.UserId, clock.GetUtcNow(), ct);
-        return new IepCompletion(await edits.ItemAsync(found.Value, ct), await next.CanStartReDiagnosisAsync(student, ct));
+        await ends.EndAsync(iep, found.Value.Rights.Student!, IepEndKind.ByHand, null, edits.UserId, clock.GetUtcNow(), ct);
+        IepItem ended = await edits.ItemAsync(found.Value, ct);
+        return new IepCompletion(ended, ended.CanStartReDiagnosis);
     }
 }
 

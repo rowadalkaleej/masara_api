@@ -131,6 +131,9 @@ public static class NotificationTemplateKeys
     /// <summary>To the Supervisors of the student's branch and the care team, in the app only: an Active IEP is near its end date.</summary>
     public const string IepNoticeStarted = "iep.notice_started";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: a term is near its end, and they can review the Active IEP.</summary>
+    public const string IepReviewReminder = "iep.review_reminder";
+
     /// <summary>To the Supervisors of the branch a student moved to, in the app only: the Active IEP needs new providers.</summary>
     public const string IepProvidersToSet = "iep.providers_to_set";
 
@@ -170,7 +173,7 @@ public static class NotificationTemplateKeys
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
-        IepToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
+        IepToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -180,7 +183,7 @@ public static class NotificationTemplateKeys
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
-        IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
+        IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

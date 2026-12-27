@@ -16,7 +16,7 @@ namespace Iep.Application.Features.Ieps;
 /// still waits is read from the IEP as it is now, so it does not matter in which order the events come, or how often.</summary>
 internal sealed class IepWorkWrites(
     IepDbContext db, IStudentDirectory students, IUserDirectory users, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams,
-    CareTeamReads careTeamReads, IepServiceReads services, INotificationMarks marks, TimeProvider clock)
+    CareTeamReads careTeamReads, IepServiceReads services, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
 {
     /// <summary>Every message that asks somebody to do something on an IEP.</summary>
     private static readonly string[] AsksForWork =
@@ -24,7 +24,7 @@ internal sealed class IepWorkWrites(
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
         NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
         NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
-        NotificationTemplateKeys.IepNoticeStarted,
+        NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder,
     ];
 
     /// <summary>Taken by whoever tells and whoever marks, before they read what waits. Without it, work that is done while the message goes
@@ -43,6 +43,7 @@ internal sealed class IepWorkWrites(
         StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
         await MarkProvidersAsync(student, iepId, ct);
         await MarkLeftAsync(student, iepId, ct);
+        await MarkAsync(NotificationTemplateKeys.IepReviewReminder, iepId, await WantsReviewAsync(student, iepId, ct), ct);
         await MarkAsync(
             NotificationTemplateKeys.IepEligibilityChanged, iepId, await db.Ieps.AnyAsync(i => i.Id == iepId && i.Status == IepStatus.Active, ct), ct);
     }
@@ -74,6 +75,23 @@ internal sealed class IepWorkWrites(
         DateOnly today = await services.TodayAsync(student, ct);
         IReadOnlySet<Guid> withAccess = await careTeamReads.WithAccessAsync(student, ct);
         return all.Exists(s => !s.HasEnded(today) && !withAccess.Contains(s.ProviderId));
+    }
+
+    /// <summary>Whether the Active IEP has no review that was recorded since the last term was near its end. Only for the reminder: nothing on the
+    /// IEP says it.</summary>
+    public async Task<bool> WantsReviewAsync(StudentSummary student, Guid iepId, CancellationToken ct)
+    {
+        ReviewReminder? last = await db.ReviewReminders.AsNoTracking()
+            .Where(r => r.IepId == iepId && db.Ieps.Any(i => i.Id == iepId && i.Status == IepStatus.Active))
+            .OrderByDescending(r => r.RemindedAt).ThenByDescending(r => r.TermEnd).FirstOrDefaultAsync(ct);
+        if (last is null)
+        {
+            return false;
+        }
+
+        List<DateTimeOffset> recorded = await db.Reviews.Where(r => r.IepId == iepId).Select(r => r.RecordedAt).ToListAsync(ct);
+        TimeZoneInfo zone = await dates.ZoneAsync(student.BranchId, ct);
+        return !recorded.Exists(at => BranchDateReads.DateIn(zone, at) >= ReviewReminder.FirstDay(last.TermEnd));
     }
 
     public async Task MarkProvidersAsync(StudentSummary student, Guid iepId, CancellationToken ct) =>

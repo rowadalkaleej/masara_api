@@ -10,6 +10,7 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
 {
     private const string ProvidersKey = "iep.providers_to_set";
     private const string LeftKey = "iep.student_left";
+    private const string CanReDiagnose = "canStartReDiagnosis";
     private const string EligibilityKey = "iep.eligibility_changed";
     private const string SentKey = "iep.pending_objective_sent";
     private const string RejectedKey = "iep.pending_objective_rejected";
@@ -231,7 +232,7 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
         JsonElement iep = await DraftAsync(w);
         iep = active ? await ActivateAsync(w, iep) : iep;
         await DrainOutboxAsync();
-        string before = (await OnlyIepAsync(w.Huda, w.Student)).GetRawText();
+        JsonElement before = await OnlyIepAsync(w.Huda, w.Student);
         int lines = (await HistoryAsync(w.Huda, iep)).Length;
 
         if (byTheEnrolment)
@@ -252,7 +253,11 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
         }
 
         Assert.Empty(await ToldAsync(w.Omar, LeftKey));
-        Assert.Equal(before, (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
+
+        // Only a re-diagnosis cannot be started any more, which is about the student.
+        JsonElement after = await OnlyIepAsync(w.Huda, w.Student);
+        Assert.Equal((true, false), (Is(before, CanReDiagnose), Is(after, CanReDiagnose)));
+        Assert.Equal(PartsOf(before), PartsOf(after));
         Assert.Equal(lines, (await HistoryAsync(w.Huda, iep)).Length);
 
         // An edit decides nothing. Being back does.
@@ -317,4 +322,7 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
         Assert.Empty(await ToldAsync(w.Huda, EligibilityKey));
         Assert.Equal(iep.GetRawText(), (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
     }
+
+    private static (string, string)[] PartsOf(JsonElement iep) =>
+        [.. iep.EnumerateObject().Where(p => p.Name != CanReDiagnose).Select(p => (p.Name, p.Value.GetRawText()))];
 }

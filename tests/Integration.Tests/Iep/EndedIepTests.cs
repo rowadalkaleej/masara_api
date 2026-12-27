@@ -20,8 +20,11 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
     private static readonly HashSet<string> ForTheCareTeam =
     [
         "Iep.AddIepObjective", "Iep.ChangeIepObjective", "Iep.RemoveIepObjective", "Iep.WritePendingObjective", "Iep.RewordPendingObjective",
-        "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation",
+        "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", ViewOfAReview,
     ];
+
+    /// <summary>The one thing that only the care team does: a Supervisor who is not on it is refused, whatever the status.</summary>
+    private const string ViewOfAReview = "Iep.WriteReviewView";
 
     [Theory]
     [InlineData("Completed")]
@@ -44,8 +47,9 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             string name = NameOf(route);
             (HttpStatusCode, string) byEnd = (HttpStatusCode.Conflict, NotOpenIep);
             (HttpStatusCode, string) byRole = (HttpStatusCode.Forbidden, IepSupervisorOnly);
-            await TryAsync("huda", w.Huda, byEnd);
-            await TryAsync("layla", w.Layla, byEnd);
+            (HttpStatusCode, string) forSupervisors = name == ViewOfAReview ? (HttpStatusCode.Forbidden, "iep.reviews.care_team_only") : byEnd;
+            await TryAsync("huda", w.Huda, forSupervisors);
+            await TryAsync("layla", w.Layla, forSupervisors);
             await TryAsync("mohamed", w.Mohamed, ForTheCareTeam.Contains(name) ? byEnd : byRole);
             await TryAsync("sara", sara, null);
 
@@ -116,6 +120,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             },
         };
         object instruction = new { objectiveId = other, instruction = new { en = "Count the stairs" } };
+        object review = new { reviewedOn = InDays(0), recommendations = "نعم", decisions = new[] { new { goalId = other, decision = "Continue" } } };
         object reason = new { reason = "سبب" };
         object text = new { text = "نص" };
         Dictionary<string, object?> bodies = new()
@@ -179,6 +184,10 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.ActivateIep"] = new { endDate = InDays(50), guardianSees = GoalsAndServices },
             ["Iep.ChangeGuardianView"] = new { guardianSees = GoalsAndServices },
             ["Iep.RecordTeamMeeting"] = new { heldOn = InDays(0), attendees = "محمد" },
+            ["Iep.RecordIepReview"] = review,
+            ["Iep.CorrectIepReview"] = review,
+            ["Iep.RemoveIepReview"] = null,
+            [ViewOfAReview] = text,
             ["Iep.ChangeIepEndDate"] = new { endDate = InDays(300) },
             ["Iep.CompleteIep"] = null,
             ["Iep.CancelIep"] = reason,
@@ -187,6 +196,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             b => b.Key, b => (Func<HttpContent?>)(() => b.Value is null ? null : JsonContent.Create(b.Value)));
         requests["Iep.AttachClassTimetable"] = File;
         requests["Iep.AttachMeetingCopy"] = File;
+        requests["Iep.AttachReviewFile"] = File;
         return requests;
     }
 

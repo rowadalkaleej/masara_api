@@ -325,6 +325,14 @@ internal sealed partial class IndividualPlan : IAuditable
         return goal;
     }
 
+    /// <summary>The goals that hold something, in the order in which they are shown. An Academic goal is left empty when an objective takes its
+    /// last point to another subject.</summary>
+    public IReadOnlyList<IepGoal> ShownGoals() => InOrder(goals.Where(g => points.Any(p => p.GoalId == g.Id) || objectives.Any(o => o.GoalId == g.Id)));
+
+    /// <summary>By domain, and by subject within the Academic one.</summary>
+    public static IReadOnlyList<IepGoal> InOrder(IEnumerable<IepGoal> goals) =>
+        [.. goals.OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null).ThenBy(g => g.SubjectCode, StringComparer.Ordinal)];
+
     public IepPoint AddPoint(IepGoal goal, AssessedItem item)
     {
         var point = IepPoint.Of(Id, goal.Id, item);

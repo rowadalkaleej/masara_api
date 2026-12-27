@@ -55,34 +55,24 @@ internal sealed class IepEditWrites(
 
     /// <summary>The IEP with its parts, read after the lock of its student's IEPs, for who may change any part of it.</summary>
     /// <param name="unlessDraft">The refusal when only a Draft may change so; null when an Active IEP may too.</param>
-    public async Task<Result<IepToChange>> FindAsync(Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null)
-    {
-        StudentIepRights rights = await access.ToIepAsync(id, ct);
-        return RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, unlessDraft);
-    }
+    public Task<Result<IepToChange>> FindAsync(Guid id, uint? expectedVersion, CancellationToken ct, Error? unlessDraft = null) =>
+        FindForAsync(id, expectedVersion, r => r.Right == IepRight.Change, null, ct, unlessDraft);
 
     /// <summary>The same for who may add an objective.</summary>
-    public async Task<Result<IepToChange>> FindToAddObjectiveAsync(Guid id, uint? expectedVersion, CancellationToken ct)
-    {
-        StudentIepRights rights = await access.ToIepAsync(id, ct);
-        return RefusalOf(rights, rights.MayAddObjective) is { } refusal ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
-    }
+    public Task<Result<IepToChange>> FindToAddObjectiveAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
+        FindForAsync(id, expectedVersion, r => r.MayAddObjective, null, ct);
 
     /// <summary>The same for who may suggest something for it.</summary>
-    public async Task<Result<IepToChange>> FindToSuggestAsync(Guid id, uint? expectedVersion, CancellationToken ct)
-    {
-        StudentIepRights rights = await access.ToIepAsync(id, ct);
-        return RefusalOf(rights, rights.MaySuggest, IepErrors.SuggestCareTeamOnly) is { } refusal
-            ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
-    }
+    public Task<Result<IepToChange>> FindToSuggestAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
+        FindForAsync(id, expectedVersion, r => r.MaySuggest, IepErrors.SuggestCareTeamOnly, ct);
 
     /// <summary>The same for who may log a consultation on it.</summary>
-    public async Task<Result<IepToChange>> FindToAddConsultationAsync(Guid id, uint? expectedVersion, CancellationToken ct)
-    {
-        StudentIepRights rights = await access.ToIepAsync(id, ct);
-        return RefusalOf(rights, rights.MayAddConsultation, IepErrors.ConsultationCareTeamOnly) is { } refusal
-            ? refusal : Open(await LoadAsync(id, rights, ct), expectedVersion, null);
-    }
+    public Task<Result<IepToChange>> FindToAddConsultationAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
+        FindForAsync(id, expectedVersion, r => r.MayAddConsultation, IepErrors.ConsultationCareTeamOnly, ct);
+
+    /// <summary>The same for who may write a view of their own in a review.</summary>
+    public Task<Result<IepToChange>> FindToWriteReviewViewAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
+        FindForAsync(id, expectedVersion, r => r.MayWriteReviewView, IepErrors.ReviewViewCareTeamOnly, ct);
 
     /// <summary>An objective of the IEP that is not Stopped or Mastered, for who may change it.</summary>
     /// <param name="supervisorOnly">Who is responsible for the objective may not do this.</param>
@@ -152,6 +142,14 @@ internal sealed class IepEditWrites(
     /// <param name="refusal">What a reader is told; null for the refusal of what only a Supervisor does.</param>
     private static Error? RefusalOf(StudentIepRights rights, bool may, Error? refusal = null) =>
         may ? null : rights.Right == IepRight.None ? IepErrors.IepNotFound : refusal ?? IepErrors.IepSupervisorOnly;
+
+    /// <param name="refusal">What a reader is told who may not; null for the refusal of what only a Supervisor does.</param>
+    private async Task<Result<IepToChange>> FindForAsync(
+        Guid id, uint? expectedVersion, Func<StudentIepRights, bool> may, Error? refusal, CancellationToken ct, Error? unlessDraft = null)
+    {
+        StudentIepRights rights = await access.ToIepAsync(id, ct);
+        return RefusalOf(rights, may(rights), refusal) is { } refused ? refused : Open(await LoadAsync(id, rights, ct), expectedVersion, unlessDraft);
+    }
 
     private async Task<IepToChange> LoadAsync(Guid id, StudentIepRights rights, CancellationToken ct)
     {

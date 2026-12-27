@@ -105,22 +105,11 @@ public sealed record RemoveIepSessionFormCommand(Guid Id, Guid IepSessionFormId,
 
 // ---- the timetable of the regular class
 
-/// <param name="ReplacedAt">Null for the one the IEP has now.</param>
-public sealed record IepClassTimetable(
-    Guid Id, string FileName, string ContentType, long SizeBytes, IepPerson AttachedBy, DateTimeOffset AttachedAt, DateTimeOffset? ReplacedAt);
-
 /// <summary>Attaches the file. One that is there is replaced and stays as history.</summary>
-public sealed record AttachClassTimetableCommand(Guid Id, string? FileName, byte[] Content, uint? ExpectedVersion) : ICommand<IepItem>
-{
-    public const int MaxBytes = 10 * 1024 * 1024;
-}
-
-public sealed record ClassTimetableFile(Stream Content, string ContentType, string FileName);
+public sealed record AttachClassTimetableCommand(Guid Id, string? FileName, byte[] Content, uint? ExpectedVersion) : ICommand<IepItem>;
 
 /// <summary>A command, because each opening is logged.</summary>
-public sealed record OpenClassTimetableCommand(Guid Id, Guid ClassTimetableId) : ICommand<ClassTimetableFile>;
-
-public sealed record ClassTimetableOpeningItem(IepPerson OpenedBy, DateTimeOffset OpenedAt);
+public sealed record OpenClassTimetableCommand(Guid Id, Guid ClassTimetableId) : ICommand<IepFileContent>;
 
 /// <summary>Who opened this file, the newest first. For Supervisors.</summary>
-public sealed record ListClassTimetableOpeningsQuery(Guid Id, Guid ClassTimetableId) : IQuery<IReadOnlyList<ClassTimetableOpeningItem>>;
+public sealed record ListClassTimetableOpeningsQuery(Guid Id, Guid ClassTimetableId) : IQuery<IReadOnlyList<IepFileOpeningItem>>;

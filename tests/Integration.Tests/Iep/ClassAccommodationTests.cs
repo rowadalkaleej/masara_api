@@ -371,7 +371,7 @@ public sealed partial class ClassAccommodationTests(ApiFactory factory) : ClassT
             endDate = date, goal = "نص", activities = "نص", forAllSubjects = true, kind = "FullInclusion", section = "BehaviourPlan",
             behaviour = "نص", likelyReason = "Attention", replacementBehaviour = "نص", whatToDo = "نص", type = "NextStage", expectedDate = date,
             description = "نص", dueDate = date, isDone = true, contactHow = "نص", heldOn = date, participants = "نص", topic = "نص", attendees = "نص",
-            guardianSees = GoalsAndServices,
+            guardianSees = GoalsAndServices, reviewedOn = date, recommendations = "نص", decisions = new[] { new { goalId = id, decision = "Continue" } },
         })!.AsObject();
         body["settings"] = JsonSerializer.SerializeToNode(SettingsWith(iep, _ => { }))!["settings"]!.DeepClone();
         return body;

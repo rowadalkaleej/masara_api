@@ -24,7 +24,7 @@ internal sealed record DraftStanding(
 
 /// <summary>What an activation is decided on. The page before it and the activation itself read the same.</summary>
 internal sealed class ActivationReads(
-    IepDbContext db, CareTeamReads careTeams, IepReads ieps, IEducationDirectory education, BranchDateReads dates)
+    IepDbContext db, CareTeamReads careTeams, IepReads ieps, CalendarReads calendar, BranchDateReads dates)
 {
     /// <param name="iep">With its objectives and its parts.</param>
     public async Task<DraftStanding> StandingAsync(IndividualPlan iep, StudentSummary student, DateTimeOffset now, CancellationToken ct)
@@ -35,12 +35,9 @@ internal sealed class ActivationReads(
         Guid? active = await db.Ieps.Where(i => i.StudentId == iep.StudentId && i.Status == IepStatus.Active && i.Id != iep.Id)
             .Select(i => (Guid?)i.Id).SingleOrDefaultAsync(ct);
 
-        // One calendar for every branch, so its current year is that of the branch.
-        Guid? year = await education.GetCurrentYearAsync(ct);
-        DateOnly? yearEnd = year is { } id ? (await education.GetYearsAsync([id], ct)).Single().EndDate : null;
-        IReadOnlyList<TermSummary> terms = year is { } of ? await education.GetTermsAsync(of, ct) : [];
+        CurrentCalendar current = await calendar.CurrentAsync(ct);
         return new DraftStanding(
-            today, iep.EndFrom(today, yearEnd), [.. terms.Where(t => t.EndDate >= today)], missing, active,
+            today, iep.EndFrom(today, current.YearEnd), [.. current.Terms.Where(t => t.EndDate >= today)], missing, active,
             [.. services.Where(s => !s.HasEnded(today)).Select(s => s.Id)]);
     }
 
@@ -72,7 +69,7 @@ internal sealed class ActivationReads(
 internal static class GuardianParts
 {
     /// <summary>On every IEP, whatever a Supervisor chooses. They are no parts of the catalog, and are refused by name.</summary>
-    private static readonly string[] NeverShown = ["Consultation", "InternalNotes", "GroupSessionMedia"];
+    private static readonly string[] NeverShown = ["Consultation", "Reviews", "InternalNotes", "GroupSessionMedia"];
 
     public static void AreGuardianParts<T>(this IRuleBuilder<T, IReadOnlyList<string>?> rule) =>
         rule.NotNull().Must(parts => parts is null || parts.All(p => CatalogDefinitions.GuardianParts.Contains(p) || NeverShown.Contains(p)))
