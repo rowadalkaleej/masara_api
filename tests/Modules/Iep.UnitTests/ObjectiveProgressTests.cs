@@ -13,6 +13,7 @@ public sealed class ObjectiveProgressTests
     private const string RuleMet = nameof(IepObjectiveStatus.RuleMet);
 
     private static readonly DateOnly FirstDay = new(2030, 1, 15);
+    private static readonly DateTimeOffset Completed = new(2030, 1, 30, 9, 0, 0, TimeSpan.Zero);
 
     /// <summary>From 4 to 10, to be reached three times in a row.</summary>
     private static readonly ProgressTerms Rating = new(LowerIsBetter: false, Baseline: 4, Target: 10, MinimumAttempts: null, MasterySessions: 3, MasteryConsecutive: true);
@@ -135,7 +136,7 @@ public sealed class ObjectiveProgressTests
         Assert.Equal(InProgress, progress.Status.ToString());
 
         static ObjectiveResult Result(int day, int number, int score) =>
-            new(Guid.CreateVersion7(), FirstDay.AddDays(day), number, ResultValue.Blank with { Score = score });
+            new(Guid.CreateVersion7(), FirstDay.AddDays(day), number, ResultValue.Blank with { Score = score }, Completed, CheckOfMastery: null);
     }
 
     /// <summary>Neither do they say anything about the result.</summary>
@@ -167,7 +168,7 @@ public sealed class ObjectiveProgressTests
         ObjectiveResult[] results =
         [
             .. sessions.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((s, i) => new ObjectiveResult(
-                Guid.CreateVersion7(), FirstDay.AddDays(Number(s[..1]) - 1), i, Value(s[2..]), noon.AddHours(s[1] == 'm' ? -1 : 1))),
+                Guid.CreateVersion7(), FirstDay.AddDays(Number(s[..1]) - 1), i, Value(s[2..]), noon.AddHours(s[1] == 'm' ? -1 : 1), CheckOfMastery: null)),
         ];
 
         var progress = ObjectiveProgress.Of(Rating with { MasterySessions = 2, Reopening = new Reopening(noon, FirstDay.AddDays(2)) }, results);
@@ -211,6 +212,13 @@ public sealed class ObjectiveProgressTests
         Assert.Null(ObjectiveProgress.Of(Rating with { Mastery = 1, Target = null }, [Check("10", day: 9, mastery: 1)]).IsHolding);
     }
 
+    [Theory]
+    [InlineData("", false, false)]
+    [InlineData("6", false, true)]
+    [InlineData("", true, true)] // a check of an earlier mastery is all there is
+    public void TheChart_HasSomethingToShow_AlsoWhenThatIsAFollowUpCheckOnly(string normal, bool hasCheck, bool hasResults) => Assert.Equal(
+        hasResults, ObjectiveProgress.Of(Rating, [.. Results(normal), .. hasCheck ? [Check("7", day: 9, mastery: 1)] : Array.Empty<ObjectiveResult>()]).HasResults);
+
     /// <summary>Of a goal: M is Mastered, S Stopped, R Rule met and N Not started.</summary>
     [Theory]
     [InlineData("M", true)]
@@ -250,10 +258,11 @@ public sealed class ObjectiveProgressTests
     }
 
     private static ObjectiveResult[] Results(string results) =>
-        [.. results.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((r, i) => new ObjectiveResult(Guid.CreateVersion7(), FirstDay.AddDays(i), 1, Value(r)))];
+        [.. results.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((r, i) => new ObjectiveResult(
+            Guid.CreateVersion7(), FirstDay.AddDays(i), 1, Value(r), Completed, CheckOfMastery: null))];
 
     private static ObjectiveResult Check(string result, int day, int mastery) =>
-        new(Guid.CreateVersion7(), FirstDay.AddDays(day), 1, Value(result), CheckOfMastery: mastery);
+        new(Guid.CreateVersion7(), FirstDay.AddDays(day), 1, Value(result), Completed, mastery);
 
     private static ResultValue Value(string result) => result.Split('/') is [var correct, var attempts]
         ? ResultValue.Blank with { Correct = Number(correct), Attempts = Number(attempts) }

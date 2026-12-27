@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227184945_ObjectiveMastery";
+    public override string LastMigrationId => "20261227194240_ObjectiveMastery";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -797,7 +797,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IsBaselineFromSession")
                     .HasColumnType("boolean");
 
-                b.Property<bool>("IsCheckFailed")
+                b.Property<bool>("IsCheckNotReached")
                     .HasColumnType("boolean");
 
                 b.Property<bool>("IsFamilyActivityTaken")
@@ -808,10 +808,6 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("MasteredBy")
                     .HasColumnType("uuid");
-
-                b.Property<string>("MasteredRule")
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
 
                 b.Property<bool>("MasteryConsecutive")
                     .HasColumnType("boolean");
@@ -861,6 +857,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("RuleSinceMastery")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<DateTimeOffset?>("SentAt")
                     .HasColumnType("timestamp with time zone");
@@ -937,7 +937,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
 
-                        t.HasCheckConstraint("ck_iep_objectives_mastered", "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"MasteredRule\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckFailed\"))");
+                        t.HasCheckConstraint("ck_iep_objectives_mastered", "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"RuleSinceMastery\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckNotReached\"))");
 
                         t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
 

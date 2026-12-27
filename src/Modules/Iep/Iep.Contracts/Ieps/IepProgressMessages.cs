@@ -13,7 +13,9 @@ public sealed record IepLatestResult(decimal Value, DateOnly Date);
 /// <param name="BasedOn">How many sessions the percent is worked out from: 0 to 3.</param>
 /// <param name="Latest">The real latest result, also of a session with too few attempts, which counts in nothing else. Never a follow-up check. Null without
 /// one.</param>
-public sealed record IepObjectiveProgress(decimal? Percent, int BasedOn, IepLatestResult? Latest);
+/// <param name="HasResults">The chart has something to show: a result, or a follow-up check, also of an earlier mastery. On paper it says only whether there is a
+/// <paramref name="Latest"/> one.</param>
+public sealed record IepObjectiveProgress(decimal? Percent, int BasedOn, IepLatestResult? Latest, bool HasResults);
 
 /// <summary>The progress of a goal or of the IEP.</summary>
 /// <param name="Percent">The average of its objectives, with one decimal at most. A Mastered one is 100, and one that is not started 0. One that

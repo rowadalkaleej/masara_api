@@ -10,6 +10,7 @@ public sealed class MasteryTests(ApiFactory factory) : SessionRecordTestBase(fac
 {
     private const string RuleMetKey = "iep.rule_met";
     private const string NoLongerMetKey = "iep.rule_no_longer_met";
+    private const string ReassignKey = "iep.objectives_to_reassign";
     private const string ReasonNeeded = "iep.objectives.mastery_reason_needed";
     private const string ReadOnly = "iep.objectives.read_only";
     private const string Why = "يتقن المهارة في البيت.";
@@ -158,6 +159,65 @@ public sealed class MasteryTests(ApiFactory factory) : SessionRecordTestBase(fac
             await ReadAsync(TryStartAsync(mohamed, r.Sessions[session]));
             await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[session], RecordOf(heldOn, 45, null, null, Score(Own(r.Iep, Looks), 10))));
         }
+    }
+
+    [Fact]
+    public async Task WhoLeftWhileItWasMastered_IsToldOfAtTheReopening_Once_UntilSomebodyElseIsResponsible()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient reem = await StaffAsync(r.World.Ahmed, "reem", Supervisor, Riyadh);
+        foreach (string performance in new[] { Looks, Says, Answers })
+        {
+            await MasterAsync(r, performance);
+        }
+
+        await RemoveMemberAsync(r.Huda, r.World.Student, r.World.MohamedId);
+        await AssertReemAsync(waiting: 0, handled: 0);
+
+        await ReadAsync(TryReopenObjectiveAsync(r.Huda, r.Iep, Own(r.Iep, Looks)));
+        await AssertReemAsync(waiting: 1, handled: 0);
+        Assert.Equal(IepLink(r.Iep), Text(Assert.Single(await ToldAsync(reem, ReassignKey)), "link"));
+
+        // Another one of the same person says nothing new, and it waits for both.
+        await ReadAsync(TryReopenObjectiveAsync(r.Huda, r.Iep, Own(r.Iep, Says)));
+        await AssertReemAsync(waiting: 1, handled: 0);
+        await ReadAsync(TryGiveToAsync(r.Huda, r.Iep, Own(r.Iep, Looks), r.RamiId));
+        await AssertReemAsync(waiting: 1, handled: 0);
+        await ReadAsync(TryGiveToAsync(r.Huda, r.Iep, Own(r.Iep, Says), r.RamiId));
+        await AssertReemAsync(waiting: 0, handled: 1);
+
+        // Then the next one is news again. Of an objective whose responsible person is there, nobody is told.
+        await ReadAsync(TryReopenObjectiveAsync(r.Huda, r.Iep, Own(r.Iep, Answers)));
+        await AssertReemAsync(waiting: 1, handled: 1);
+        await ReadAsync(TryGiveToAsync(r.Huda, r.Iep, Own(r.Iep, Answers), r.RamiId));
+        await MasterAsync(r, Shares);
+        await ReadAsync(TryReopenObjectiveAsync(r.Huda, r.Iep, Own(r.Iep, Shares)));
+        await AssertReemAsync(waiting: 0, handled: 2);
+
+        async Task AssertReemAsync(int waiting, int handled)
+        {
+            await DrainOutboxAsync();
+            await AssertWaitingAsync(reem, ReassignKey, waiting, handled);
+        }
+    }
+
+    /// <summary>They left and it was reopened before anybody was told of either.</summary>
+    [Fact]
+    public async Task WhenTheyLeftJustBeforeTheReopening_ItIsToldOnce()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient reem = await StaffAsync(r.World.Ahmed, "reem", Supervisor, Riyadh);
+        foreach (string performance in new[] { Looks, Says, Answers })
+        {
+            await MasterAsync(r, performance);
+        }
+
+        await DrainOutboxAsync();
+        await RemoveMemberAsync(r.Huda, r.World.Student, r.World.MohamedId);
+        await ReadAsync(TryReopenObjectiveAsync(r.Huda, r.Iep, Own(r.Iep, Looks)));
+        await DrainOutboxAsync();
+
+        await AssertWaitingAsync(reem, ReassignKey, waiting: 1, handled: 0);
     }
 
     [Fact]

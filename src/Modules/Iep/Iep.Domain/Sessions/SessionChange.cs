@@ -6,10 +6,12 @@ namespace Iep.Domain.Sessions;
 
 /// <summary>A result as a <see cref="SessionChange"/> keeps it. With its measure: once no session has a result of the objective, that can become
 /// another one, and the numbers would say something else.</summary>
-internal sealed record KeptResult(Guid ObjectiveId, MeasurementType MeasurementType, string? UnitAr, string? UnitEn, ResultValue Value)
+/// <param name="CheckOfMastery">As on <see cref="SessionResult"/>. A follow-up check that was proposed stays one, also when it is accepted after the objective was
+/// reopened.</param>
+internal sealed record KeptResult(Guid ObjectiveId, MeasurementType MeasurementType, string? UnitAr, string? UnitEn, ResultValue Value, int? CheckOfMastery)
 {
-    public static KeptResult Of(IepObjective objective, ResultValue value) =>
-        new(objective.Id, objective.MeasurementType, objective.UnitAr, objective.UnitEn, value);
+    public static KeptResult Of(IepObjective objective, ResultValue value, int? checkOfMastery) =>
+        new(objective.Id, objective.MeasurementType, objective.UnitAr, objective.UnitEn, value, checkOfMastery);
 }
 
 /// <summary>The whole record of a session, as a <see cref="SessionChange"/> keeps it.</summary>
@@ -18,7 +20,7 @@ internal sealed record KeptRecord(SessionDetails Details, IReadOnlyList<KeptResu
     /// <param name="session">With its results.</param>
     /// <param name="objectives">Those of the IEP.</param>
     public static KeptRecord Of(Session session, IReadOnlyCollection<IepObjective> objectives) => new(
-        session.Details, [.. session.Results.Select(r => KeptResult.Of(objectives.Single(o => o.Id == r.ObjectiveId), r.Value))]);
+        session.Details, [.. session.Results.Select(r => KeptResult.Of(objectives.Single(o => o.Id == r.ObjectiveId), r.Value, r.CheckOfMastery))]);
 
     /// <summary>What it still needs to be that of a Complete session.</summary>
     public IReadOnlyList<SessionGap> MissingParts() => Session.MissingIn(Results.Count, Details.HeldDate, Details.ActualMinutes);
@@ -28,7 +30,7 @@ internal sealed record KeptRecord(SessionDetails Details, IReadOnlyList<KeptResu
         edit.Details,
         [
             .. Results.Where(r => edit.Results.All(e => e.Objective.Id != r.ObjectiveId)),
-            .. edit.Results.Where(e => e.Value != ResultValue.Blank).Select(e => KeptResult.Of(e.Objective, e.Value)),
+            .. edit.Results.Where(e => e.Value != ResultValue.Blank).Select(e => KeptResult.Of(e.Objective, e.Value, e.CheckOfMastery)),
         ]);
 
     /// <summary>What makes this of the record that the session has.</summary>
@@ -38,9 +40,10 @@ internal sealed record KeptRecord(SessionDetails Details, IReadOnlyList<KeptResu
         Details,
         [
             .. from o in objectives
-               let next = Results.SingleOrDefault(r => r.ObjectiveId == o.Id)?.Value ?? ResultValue.Blank
+               let kept = Results.SingleOrDefault(r => r.ObjectiveId == o.Id)
+               let next = kept?.Value ?? ResultValue.Blank
                where next != session.ValueOf(o.Id)
-               select new ResultEdit(o, next),
+               select kept is null ? ResultEdit.Of(session, o, next) : new ResultEdit(o, next, kept.CheckOfMastery),
         ]);
 }
 

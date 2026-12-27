@@ -97,7 +97,7 @@ internal sealed class SessionEditWrites(
             ResultValue value = SessionRecordReads.ValueOf(values);
             if (value != found.Session.ValueOf(objective.Id))
             {
-                results.Add(new ResultEdit(objective, value));
+                results.Add(ResultEdit.Of(found.Session, objective, value));
             }
         }
 
@@ -199,11 +199,13 @@ internal sealed class SessionEditWrites(
 
     /// <summary>A result can be cleared whatever the held date is.</summary>
     private static Error? RefusalOf(SessionToChange found, ResultEdit edit, ChecksOnRecord checks, DateOnly? heldDate) =>
-        found.Rights.RefusalOfResult(found.Session, edit.Objective, checks, edit.Value == ResultValue.Blank ? null : heldDate) is { } refusal
+        found.Rights.RefusalOfResult(
+            found.Session, edit.Objective, edit.CheckOfMastery, checks, edit.Value == ResultValue.Blank ? null : heldDate) is { } refusal
             ? IepErrors.ResultRefused(refusal, edit.Objective.Id)
             : edit.Value == ResultValue.Blank ? null : edit.Value.RefusalFor(edit.Objective);
 
-    /// <summary>A follow-up check that the session has does not go to a day before its own, whatever else is changed.</summary>
+    /// <summary>A follow-up check that the session has does not go to a day before its own. <see cref="StudentIepRights.RefusalOfResult"/> does not say so: it is asked
+    /// only of the results that are changed, and here the held date is. It is also about a check that the caller does not record.</summary>
     private static Error? RefusalOfCheck(SessionToChange found, RecordEdit edit) => found.On.Iep.Objectives.FirstOrDefault(o =>
         edit.Details.HeldDate < o.CheckOn && o.IsCheckedBy(found.Session.ResultOf(o.Id))
             && !edit.Results.Any(r => r.Objective.Id == o.Id && r.Value == ResultValue.Blank)) is { } objective

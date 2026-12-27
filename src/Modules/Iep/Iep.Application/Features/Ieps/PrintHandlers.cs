@@ -149,7 +149,10 @@ internal sealed class PrintIepHandler(
             Objectives =
             [
                 .. goal.Objectives.Where(o => !o.IsPending)
-                    .Select(o => o with { Status = StatusOf(o.Status), Mastery = null }),
+                    .Select(o => o with
+                    {
+                        Status = StatusOf(o.Status), Mastery = null, Progress = o.Progress is { } p ? p with { HasResults = p.Latest is not null } : null,
+                    }),
             ],
             PointsWithoutObjective = [.. goal.PointsWithoutObjective, .. goal.Objectives.Where(o => o.IsPending).SelectMany(o => o.Points)],
         };

@@ -43,8 +43,8 @@ internal sealed class ProgressReads(IepDbContext db)
     /// <summary>A Mastered one has no percent: that it is Mastered says how far the student is, whatever the sessions say.</summary>
     /// <param name="p">Of the objective.</param>
     public static IepObjectiveProgress ItemOf(IepObjective objective, ObjectiveProgress p) => objective.Status == IepObjectiveStatus.Mastered
-        ? new(null, 0, ResultOf(p.Latest))
-        : new(ObjectiveProgress.Shown(p.Percent), p.BasedOn, ResultOf(p.Latest));
+        ? new(null, 0, ResultOf(p.Latest), p.HasResults)
+        : new(ObjectiveProgress.Shown(p.Percent), p.BasedOn, ResultOf(p.Latest), p.HasResults);
 
     public static IepLatestResult? ResultOf(ProgressPoint? point) => point is null ? null : new IepLatestResult(point.Shown, point.HeldDate);
 
@@ -73,10 +73,10 @@ internal sealed class ProgressWrites(IepDbContext db, ProgressReads progress, Ti
     public async Task TellAgainAsync(IndividualPlan iep, CancellationToken ct)
     {
         foreach (IepObjective objective in await db.Objectives.Where(o => o.IepId == iep.Id && (
-            o.Status == IepObjectiveStatus.RuleMet || o.MasteredRule == RuleAfterMastery.NoLongerMet || o.IsCheckFailed)).ToListAsync(ct))
+            o.Status == IepObjectiveStatus.RuleMet || o.RuleSinceMastery == MasteryRuleState.NoLongerMet || o.IsCheckNotReached)).ToListAsync(ct))
         {
-            bool isAboutTheRule = objective.Status == IepObjectiveStatus.RuleMet || objective.MasteredRule == RuleAfterMastery.NoLongerMet;
-            Tell(iep, objective, new FollowedChange(isAboutTheRule, objective.IsCheckFailed), by: null);
+            bool isAboutTheRule = objective.Status == IepObjectiveStatus.RuleMet || objective.RuleSinceMastery == MasteryRuleState.NoLongerMet;
+            Tell(iep, objective, new FollowedChange(isAboutTheRule, objective.IsCheckNotReached), by: null);
         }
     }
 
@@ -86,13 +86,13 @@ internal sealed class ProgressWrites(IepDbContext db, ProgressReads progress, Ti
         {
             db.Outbox().Enqueue(new ObjectiveRuleMetChanged(
                 Guid.CreateVersion7(), clock.GetUtcNow(), iep.Id, iep.StudentId, objective.Id,
-                objective.Status == IepObjectiveStatus.RuleMet || objective.MasteredRule == RuleAfterMastery.Met, by));
+                objective.Status == IepObjectiveStatus.RuleMet || objective.RuleSinceMastery == MasteryRuleState.Met, by));
         }
 
         if (changed.Check)
         {
             db.Outbox().Enqueue(new FollowUpCheckChanged(
-                Guid.CreateVersion7(), clock.GetUtcNow(), iep.Id, iep.StudentId, objective.Id, !objective.IsCheckFailed, by));
+                Guid.CreateVersion7(), clock.GetUtcNow(), iep.Id, iep.StudentId, objective.Id, !objective.IsCheckNotReached, by));
         }
     }
 }
@@ -153,7 +153,7 @@ internal sealed class ObjectiveRuleMetNotification(IepDbContext db, IepWorkWrite
             await messages.ToSupervisorsAsync(
                 e.StudentId, e.IepId, NotificationTemplateKeys.IepRuleMet, e.By, ct, subjectId: e.ObjectiveId, also: objective.ResponsibleId);
         }
-        else if (!e.IsMet && objective.MasteredRule == RuleAfterMastery.NoLongerMet)
+        else if (!e.IsMet && objective.RuleSinceMastery == MasteryRuleState.NoLongerMet)
         {
             await messages.ToSupervisorsAsync(
                 e.StudentId, e.IepId, NotificationTemplateKeys.IepRuleNoLongerMet, e.By, ct, subjectId: e.ObjectiveId);
@@ -170,7 +170,7 @@ internal sealed class FollowUpCheckNotification(IepDbContext db, IepWorkWrites w
         await work.LockAsync(e.StudentId, ct);
         await work.MarkCheckNotReachedAsync(e.IepId, e.HasReached ? null : e.ObjectiveId, ct);
         if (!e.HasReached && await db.Objectives.AnyAsync(
-            o => o.Id == e.ObjectiveId && o.IsCheckFailed && db.Ieps.Any(i => i.Id == o.IepId && i.Status == IepStatus.Active), ct))
+            o => o.Id == e.ObjectiveId && o.IsCheckNotReached && db.Ieps.Any(i => i.Id == o.IepId && i.Status == IepStatus.Active), ct))
         {
             await messages.ToSupervisorsAsync(
                 e.StudentId, e.IepId, NotificationTemplateKeys.IepCheckNotReached, e.By, ct, subjectId: e.ObjectiveId);

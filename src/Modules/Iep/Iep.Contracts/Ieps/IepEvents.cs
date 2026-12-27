@@ -43,6 +43,11 @@ public sealed record ObjectiveRuleMetChanged(
 public sealed record FollowUpCheckChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, bool HasReached, Guid? By) : IIntegrationEvent;
 
+/// <summary><see cref="By"/> reopened a Mastered objective whose responsible person, <see cref="UserId"/>, left the care team meanwhile. Not raised when that person
+/// is responsible for another objective that is worked on: then it was told already that they left.</summary>
+public sealed record ReopenedObjectiveToReassign(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid UserId, Guid By) : IIntegrationEvent;
+
 /// <summary><see cref="By"/> activated a Draft IEP. It is in force from <see cref="StartDate"/> to <see cref="EndDate"/>, both included.
 /// <see cref="SessionServiceIds"/> are its session services that run: the IEP has the provider, the numbers and the total of each.</summary>
 public sealed record IepActivated(

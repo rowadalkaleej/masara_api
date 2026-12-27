@@ -406,7 +406,7 @@ internal sealed class Session
             }
             else
             {
-                results.Add(SessionResult.Of(Id, next.Objective, next.Value));
+                results.Add(SessionResult.Of(Id, next));
             }
         }
 

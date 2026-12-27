@@ -23,7 +23,7 @@ internal sealed record ProgressTerms(
     public static ProgressTerms Of(IepObjective o) =>
         new(
             o.Direction == Lower, o.Baseline, o.Target, o.MinimumAttempts, o.MasterySessions, o.MasteryConsecutive,
-            o is { ReopenedAt: { } at, ReopenedOn: { } on } ? new Reopening(at, on) : null, o.Status == IepObjectiveStatus.Mastered ? o.MasteryNumber : null);
+            o is { ReopenedAt: { } at, ReopenedOn: { } on } ? new Reopening(at, on) : null, o.CurrentMastery);
 
     public bool Reaches(decimal value) => LowerIsBetter ? value <= Target : value >= Target;
 }
@@ -41,7 +41,7 @@ internal sealed record Reopening(DateTimeOffset At, DateOnly On)
 /// <param name="CompletedAt">When the session became Complete.</param>
 /// <param name="CheckOfMastery">As on <see cref="SessionResult"/>.</param>
 internal sealed record ObjectiveResult(
-    Guid SessionId, DateOnly HeldDate, int Number, ResultValue Value, DateTimeOffset CompletedAt = default, int? CheckOfMastery = null);
+    Guid SessionId, DateOnly HeldDate, int Number, ResultValue Value, DateTimeOffset CompletedAt, int? CheckOfMastery);
 
 /// <summary>A result as a number in the measure of the objective.</summary>
 /// <param name="Value">Exact.</param>
@@ -71,6 +71,9 @@ internal sealed class ObjectiveProgress
     /// <summary>The follow-up checks in the same order, those of an earlier mastery too. Nothing but <see cref="Check"/> and <see cref="IsHolding"/> goes by
     /// them.</summary>
     public IReadOnlyList<ProgressPoint> Checks { get; private init; } = [];
+
+    /// <summary>A Complete session has a result or a follow-up check of it, so its chart has something to show.</summary>
+    public bool HasResults => Points.Count > 0 || Checks.Count > 0;
 
     /// <summary>The follow-up check of the mastery in which the objective stands now; null without one.</summary>
     public ProgressPoint? Check { get; private init; }

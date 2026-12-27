@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261227184945_ObjectiveMastery : Migration
+internal partial class _20261227194240_ObjectiveMastery : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -26,7 +26,7 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
             nullable: true);
 
         migrationBuilder.AddColumn<bool>(
-            name: "IsCheckFailed",
+            name: "IsCheckNotReached",
             schema: "iep",
             table: "iep_objectives",
             type: "boolean",
@@ -45,14 +45,6 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
             schema: "iep",
             table: "iep_objectives",
             type: "uuid",
-            nullable: true);
-
-        migrationBuilder.AddColumn<string>(
-            name: "MasteredRule",
-            schema: "iep",
-            table: "iep_objectives",
-            type: "character varying(20)",
-            maxLength: 20,
             nullable: true);
 
         migrationBuilder.AddColumn<int>(
@@ -84,6 +76,14 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
             type: "date",
             nullable: true);
 
+        migrationBuilder.AddColumn<string>(
+            name: "RuleSinceMastery",
+            schema: "iep",
+            table: "iep_objectives",
+            type: "character varying(20)",
+            maxLength: 20,
+            nullable: true);
+
         migrationBuilder.CreateIndex(
             name: "ux_iep_session_results_one_check",
             schema: "iep",
@@ -96,7 +96,7 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
             name: "ck_iep_objectives_mastered",
             schema: "iep",
             table: "iep_objectives",
-            sql: "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"MasteredRule\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckFailed\"))");
+            sql: "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"RuleSinceMastery\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckNotReached\"))");
 
         migrationBuilder.AddCheckConstraint(
             name: "ck_iep_objectives_reopened",
@@ -134,7 +134,7 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
             table: "iep_objectives");
 
         migrationBuilder.DropColumn(
-            name: "IsCheckFailed",
+            name: "IsCheckNotReached",
             schema: "iep",
             table: "iep_objectives");
 
@@ -145,11 +145,6 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
 
         migrationBuilder.DropColumn(
             name: "MasteredBy",
-            schema: "iep",
-            table: "iep_objectives");
-
-        migrationBuilder.DropColumn(
-            name: "MasteredRule",
             schema: "iep",
             table: "iep_objectives");
 
@@ -170,6 +165,11 @@ internal partial class _20261227184945_ObjectiveMastery : Migration
 
         migrationBuilder.DropColumn(
             name: "ReopenedOn",
+            schema: "iep",
+            table: "iep_objectives");
+
+        migrationBuilder.DropColumn(
+            name: "RuleSinceMastery",
             schema: "iep",
             table: "iep_objectives");
     }

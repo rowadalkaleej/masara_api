@@ -85,17 +85,16 @@ internal sealed class SessionResult
 
     public ResultValue Value => new(Score, Quantity, Correct, Attempts, HelpGiven, Note);
 
-    /// <summary>That of a Mastered objective is its follow-up check: it takes no other new result.</summary>
-    public static SessionResult Of(Guid sessionId, IepObjective objective, ResultValue value)
+    public static SessionResult Of(Guid sessionId, ResultEdit edit)
     {
         SessionResult result = new()
         {
             SessionId = sessionId,
-            ObjectiveId = objective.Id,
-            MeasurementType = objective.MeasurementType,
-            CheckOfMastery = objective.Status == IepObjectiveStatus.Mastered ? objective.MasteryNumber : null,
+            ObjectiveId = edit.Objective.Id,
+            MeasurementType = edit.Objective.MeasurementType,
+            CheckOfMastery = edit.CheckOfMastery,
         };
-        result.Take(value);
+        result.Take(edit.Value);
         return result;
     }
 

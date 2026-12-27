@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261227184945_ObjectiveMastery")]
-partial class _20261227184945_ObjectiveMastery
+[Migration("20261227194240_ObjectiveMastery")]
+partial class _20261227194240_ObjectiveMastery
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -795,7 +795,7 @@ partial class _20261227184945_ObjectiveMastery
                 b.Property<bool>("IsBaselineFromSession")
                     .HasColumnType("boolean");
 
-                b.Property<bool>("IsCheckFailed")
+                b.Property<bool>("IsCheckNotReached")
                     .HasColumnType("boolean");
 
                 b.Property<bool>("IsFamilyActivityTaken")
@@ -806,10 +806,6 @@ partial class _20261227184945_ObjectiveMastery
 
                 b.Property<Guid?>("MasteredBy")
                     .HasColumnType("uuid");
-
-                b.Property<string>("MasteredRule")
-                    .HasMaxLength(20)
-                    .HasColumnType("character varying(20)");
 
                 b.Property<bool>("MasteryConsecutive")
                     .HasColumnType("boolean");
@@ -859,6 +855,10 @@ partial class _20261227184945_ObjectiveMastery
 
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("RuleSinceMastery")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<DateTimeOffset?>("SentAt")
                     .HasColumnType("timestamp with time zone");
@@ -935,7 +935,7 @@ partial class _20261227184945_ObjectiveMastery
                     {
                         t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
 
-                        t.HasCheckConstraint("ck_iep_objectives_mastered", "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"MasteredRule\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckFailed\"))");
+                        t.HasCheckConstraint("ck_iep_objectives_mastered", "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"RuleSinceMastery\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckNotReached\"))");
 
                         t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
 

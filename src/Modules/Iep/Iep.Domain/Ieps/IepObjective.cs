@@ -34,7 +34,7 @@ internal enum IepObjectiveStatus
 
 /// <summary>What the sessions say about the mastery rule of a Mastered objective, which stays Mastered whatever they say. Stored by name. The audit log shows
 /// the numbers, so a new one goes last.</summary>
-internal enum RuleAfterMastery
+internal enum MasteryRuleState
 {
     /// <summary>It was not met when a Supervisor marked the objective as Mastered, nor since.</summary>
     NotMet,
@@ -269,13 +269,16 @@ internal sealed class IepObjective : IAuditable
 
     /// <summary>From this day on its follow-up check can be recorded. Null when none is asked for.</summary>
     public DateOnly? CheckOn { get; private set; }
-    public RuleAfterMastery? MasteredRule { get; private set; }
+    public MasteryRuleState? RuleSinceMastery { get; private set; }
 
     /// <summary>Its follow-up check does not reach the target.</summary>
-    public bool IsCheckFailed { get; private set; }
+    public bool IsCheckNotReached { get; private set; }
 
     /// <summary>How often it was mastered. Each time can have a follow-up check of its own.</summary>
     public int MasteryNumber { get; private set; }
+
+    /// <summary>Which mastery it stands in now; null when it is not Mastered.</summary>
+    public int? CurrentMastery => Status == IepObjectiveStatus.Mastered ? MasteryNumber : null;
 
     /// <summary>The last time that it was reopened, and which day that was in the branch.</summary>
     public DateTimeOffset? ReopenedAt { get; private set; }
@@ -517,8 +520,8 @@ internal sealed class IepObjective : IAuditable
     /// <param name="checkOn">Null when no follow-up check is asked for.</param>
     public IReadOnlyList<IepChange> Master(string? reason, DateOnly? checkOn, Guid by, DateTimeOffset now)
     {
-        MasteredRule = Status == IepObjectiveStatus.RuleMet ? RuleAfterMastery.Met : RuleAfterMastery.NotMet;
-        (MasteredAt, MasteredBy, MasteryReason, CheckOn, IsCheckFailed) = (now, by, reason, checkOn, false);
+        RuleSinceMastery = Status == IepObjectiveStatus.RuleMet ? MasteryRuleState.Met : MasteryRuleState.NotMet;
+        (MasteredAt, MasteredBy, MasteryReason, CheckOn, IsCheckNotReached) = (now, by, reason, checkOn, false);
         MasteryNumber++;
         IepChange[] changes =
         [
@@ -531,13 +534,13 @@ internal sealed class IepObjective : IAuditable
     /// <param name="today">In the branch.</param>
     public IReadOnlyList<IepChange> Reopen(DateOnly today, DateTimeOffset now)
     {
-        (MasteredAt, MasteredBy, MasteryReason, CheckOn, MasteredRule, IsCheckFailed) = (null, null, null, null, null, false);
+        (MasteredAt, MasteredBy, MasteryReason, CheckOn, RuleSinceMastery, IsCheckNotReached) = (null, null, null, null, null, false);
         (ReopenedAt, ReopenedOn) = (now, today);
         return [Become(IepObjectiveStatus.InProgress)];
     }
 
     /// <summary>Whether this result is the follow-up check of the mastery that it stands in now.</summary>
-    public bool IsCheckedBy(SessionResult? result) => Status == IepObjectiveStatus.Mastered && result?.CheckOfMastery == MasteryNumber;
+    public bool IsCheckedBy(SessionResult? result) => CurrentMastery is { } now && result?.CheckOfMastery == now;
 
     /// <summary>Whether the edit leaves everything but the target and the mastery rule as it is. The points are not in it.</summary>
     public bool KeepsTheRest(ObjectiveEdit next) =>
@@ -551,12 +554,12 @@ internal sealed class IepObjective : IAuditable
     {
         if (Status == IepObjectiveStatus.Mastered)
         {
-            (bool wasLost, bool hadFailed) = (MasteredRule == RuleAfterMastery.NoLongerMet, IsCheckFailed);
-            MasteredRule = progress.IsRuleMet ? RuleAfterMastery.Met
-                : MasteredRule == RuleAfterMastery.NotMet ? RuleAfterMastery.NotMet
-                : RuleAfterMastery.NoLongerMet;
-            IsCheckFailed = progress.IsHolding == false;
-            return new FollowedChange(wasLost != (MasteredRule == RuleAfterMastery.NoLongerMet), hadFailed != IsCheckFailed);
+            (bool wasLost, bool wasNotReached) = (RuleSinceMastery == MasteryRuleState.NoLongerMet, IsCheckNotReached);
+            RuleSinceMastery = progress.IsRuleMet ? MasteryRuleState.Met
+                : RuleSinceMastery == MasteryRuleState.NotMet ? MasteryRuleState.NotMet
+                : MasteryRuleState.NoLongerMet;
+            IsCheckNotReached = progress.IsHolding == false;
+            return new FollowedChange(wasLost != (RuleSinceMastery == MasteryRuleState.NoLongerMet), wasNotReached != IsCheckNotReached);
         }
 
         if (IsReadOnly || IsPending)

@@ -123,6 +123,11 @@ public sealed class FollowUpCheckTests(ApiFactory factory) : SessionRecordTestBa
         Assert.Empty(PointsIn(chart, "points"));
         Assert.Equal([(Wednesday, 7m)], PointsIn(chart, "followUpChecks"));
 
+        // So there is a chart, which a printed copy does not tell of.
+        Assert.True(Is(Own(await OnlyIepAsync(mohamed, r.World.Student), Looks).GetProperty("progress"), "hasResults"));
+        JsonElement printed = Own((await GetAsync(huda, $"{IepUrl(Id(r.Iep))}/print")).GetProperty("iep"), Looks);
+        Assert.False(Is(printed.GetProperty("progress"), "hasResults"));
+
         // Mastered again, it gets another day and one more check.
         await ReadAsync(TryMasterAsync(huda, r.Iep, Own(r.Iep, Looks), "عادت المهارة."));
         MoveToDate(Thursday, 10);
@@ -139,6 +144,62 @@ public sealed class FollowUpCheckTests(ApiFactory factory) : SessionRecordTestBa
             await AssertWaitingAsync(huda, NotReachedKey, hudas.Waiting, hudas.Handled);
             await AssertWaitingAsync(reem, NotReachedKey, reems.Waiting, reems.Handled);
         }
+    }
+
+    [Fact]
+    public async Task ACheckThatWasProposed_AndIsAcceptedAfterAReopening_StaysACheck_AndCountsNowhere()
+    {
+        using Recording r = await RecordingAsync();
+        await MeasureAsync(r, Looks, baseline: 0, rule: (1, true));
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 5));
+        await DaysAsync(r, 1);
+        await MasterAsync(r, Looks);
+        MoveToDate(Wednesday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+        using HttpClient mohamed = await MohamedAsync();
+        JsonElement proposed = await ProposeCheckAsync(r, mohamed, r.Sessions[1]);
+        await ReadAsync(TryReopenObjectiveAsync(huda, r.Iep, Own(r.Iep, Looks)));
+        string standing = await StandingAsync(huda, r, Looks);
+        string average = AverageOf((await OnlyIepAsync(huda, r.World.Student)).GetProperty("progress"));
+
+        JsonElement accepted = await ReadAsync(TryAcceptAsync(huda, proposed, ChangesIn(proposed)[0]));
+
+        // As a normal result it would meet the rule.
+        Assert.Equal(("10", true), (ResultOf(accepted, Looks), Is(Card(accepted, Looks), "isFollowUpCheck")));
+        Assert.Equal("InProgress 50% of 1, 5", standing);
+        Assert.Equal(standing, await StandingAsync(huda, r, Looks));
+        Assert.Equal(average, AverageOf((await OnlyIepAsync(huda, r.World.Student)).GetProperty("progress")));
+        JsonElement chart = await ChartAsync(huda, r);
+        Assert.Equal([(Today, 5m)], PointsIn(chart, "points"));
+        Assert.Equal([(Wednesday, 10m)], PointsIn(chart, "followUpChecks"));
+
+        // Cleared and entered again, it is what an objective that is worked on gets: an ordinary result.
+        await ReadAsync(TryChangeSessionAsync(huda, accepted, OnWednesday(Blank(Own(r.Iep, Looks)))));
+        await ReadAsync(TryChangeSessionAsync(huda, accepted, OnWednesday(Score(Own(r.Iep, Looks), 9))));
+        chart = await ChartAsync(huda, r);
+        Assert.Equal([(Today, 5m), (Wednesday, 9m)], PointsIn(chart, "points"));
+        Assert.Empty(PointsIn(chart, "followUpChecks"));
+    }
+
+    [Fact]
+    public async Task ACheckThatWasProposed_IsNoSecondOne_AlsoAfterAReopening()
+    {
+        using Recording r = await RecordingAsync();
+        await DaysAsync(r, 1);
+        await MasterAsync(r, Looks);
+        MoveToDate(Wednesday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+        using HttpClient mohamed = await MohamedAsync();
+        JsonElement proposed = await ProposeCheckAsync(r, mohamed, r.Sessions[0]);
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[1]));
+        await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[1], OnWednesday(Score(Own(r.Iep, Looks), 9))));
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, MasteredCode, TryAcceptAsync(huda, proposed, ChangesIn(proposed)[0]));
+        await ReadAsync(TryReopenObjectiveAsync(huda, r.Iep, Own(r.Iep, Looks)));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, MasteredCode, TryAcceptAsync(huda, proposed, ChangesIn(proposed)[0]));
+
+        Assert.Equal([(Wednesday, 9m)], PointsIn(await ChartAsync(huda, r), "followUpChecks"));
+        await ReadAsync(TryRejectAsync(huda, proposed, ChangesIn(proposed)[0]));
     }
 
     /// <summary>At the target is enough when lower is better, and with too few attempts the result says neither.</summary>
@@ -237,6 +298,14 @@ public sealed class FollowUpCheckTests(ApiFactory factory) : SessionRecordTestBa
     {
         JsonElement iep = await OnlyIepAsync(r.Huda, r.World.Student);
         await ReadAsync(TryPutAsync(r.Huda, iep, "settings", SettingsWith(iep, s => s["followUpCheckDays"] = days)));
+    }
+
+    /// <summary>The session once it is Complete without a result for Looks, and this person proposed 10 for it: its follow-up check.</summary>
+    private static async Task<JsonElement> ProposeCheckAsync(Recording r, HttpClient client, JsonElement session)
+    {
+        await ReadAsync(TryStartAsync(client, session));
+        await ReadAsync(TrySignSessionAsync(client, session, OnWednesday(Percent(Own(r.Iep, Answers), 1, 5))));
+        return await ReadAsync(TryChangeSessionAsync(client, session, OnWednesday(Score(Own(r.Iep, Looks), 10))));
     }
 
     private static object OnWednesday(params object[] results) => RecordOf(Wednesday, 45, null, null, results);

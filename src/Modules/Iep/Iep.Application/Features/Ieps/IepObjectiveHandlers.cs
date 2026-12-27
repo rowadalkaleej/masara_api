@@ -5,6 +5,7 @@ using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
+using Diagnosis.Contracts.CareTeam;
 using FluentValidation;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -412,7 +413,8 @@ internal sealed class MasterIepObjectiveHandler(IepEditWrites edits, BranchDateR
     }
 }
 
-internal sealed class ReopenIepObjectiveHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<ReopenIepObjectiveCommand, IepItem>
+internal sealed class ReopenIepObjectiveHandler(IepEditWrites edits, BranchDateReads dates, ICareTeamDirectory careTeams)
+    : ICommandHandler<ReopenIepObjectiveCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ReopenIepObjectiveCommand command, CancellationToken ct = default)
     {
@@ -425,7 +427,29 @@ internal sealed class ReopenIepObjectiveHandler(IepEditWrites edits, BranchDateR
 
         (IepToChange iep, IepObjective objective) = found.Value!;
         DateOnly today = await dates.TodayAsync(iep.Rights.Student!, ct);
-        return objective.Status != IepObjectiveStatus.Mastered ? IepErrors.ObjectiveNotMastered
-            : await edits.SaveAsync(iep, IepHistoryKind.ObjectiveReopened, (i, now) => i.ReopenObjective(objective, today, now), ct);
+        if (objective.Status != IepObjectiveStatus.Mastered)
+        {
+            return IepErrors.ObjectiveNotMastered;
+        }
+
+        Guid? whoLeft = await WhoLeftAsync(iep.Iep, objective, ct);
+        return await edits.SaveAsync(
+            iep, IepHistoryKind.ObjectiveReopened,
+            (i, now) =>
+            {
+                if (whoLeft is { } userId)
+                {
+                    edits.Tell(new ReopenedObjectiveToReassign(Guid.CreateVersion7(), now, i.Id, i.StudentId, userId, edits.UserId));
+                }
+
+                return i.ReopenObjective(objective, today, now);
+            }, ct);
     }
+
+    /// <summary>Who is responsible for it and left the care team while it was Mastered, when nobody was told. Null for nobody.</summary>
+    private async Task<Guid?> WhoLeftAsync(IndividualPlan iep, IepObjective objective, CancellationToken ct) =>
+        objective.ResponsibleId is { } userId
+        && !iep.Objectives.Any(o => o.Id != objective.Id && !o.IsReadOnly && o.ResponsibleId == userId)
+        && (await careTeams.GetMembersAsync([iep.StudentId], ct)).All(m => m.UserId != userId)
+            ? userId : null;
 }

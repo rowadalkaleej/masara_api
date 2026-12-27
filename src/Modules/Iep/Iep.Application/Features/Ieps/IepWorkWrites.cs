@@ -188,12 +188,12 @@ internal sealed class IepWorkWrites(
     /// <summary>That the rule of a Mastered objective is no longer met waits until it is met again, or the objective is reopened.</summary>
     /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
     public Task MarkRuleNoLongerMetAsync(Guid iepId, Guid? again, CancellationToken ct) =>
-        MarkObjectivesAsync(NotificationTemplateKeys.IepRuleNoLongerMet, iepId, o => o.MasteredRule == RuleAfterMastery.NoLongerMet, again, ct);
+        MarkObjectivesAsync(NotificationTemplateKeys.IepRuleNoLongerMet, iepId, o => o.RuleSinceMastery == MasteryRuleState.NoLongerMet, again, ct);
 
     /// <summary>That a follow-up check does not reach the target waits until it does, or the objective is reopened.</summary>
     /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
     public Task MarkCheckNotReachedAsync(Guid iepId, Guid? again, CancellationToken ct) =>
-        MarkObjectivesAsync(NotificationTemplateKeys.IepCheckNotReached, iepId, o => o.IsCheckFailed, again, ct);
+        MarkObjectivesAsync(NotificationTemplateKeys.IepCheckNotReached, iepId, o => o.IsCheckNotReached, again, ct);
 
     /// <summary>What was told with this key is handled, but for the objectives of an Active IEP that still wait.</summary>
     private async Task MarkObjectivesAsync(string key, Guid iepId, Expression<Func<IepObjective, bool>> waits, Guid? again, CancellationToken ct)

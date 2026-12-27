@@ -72,7 +72,7 @@ internal sealed class SessionRecordReads(IepDbContext db, IepReads ieps, Session
             item.CanMarkNotHeld, item.CanSetBack, item.CanSetSubstitute, item.CanChange, item.CanPropose, item.CanDecide, item.CanSetGuardianView,
             item.Version);
 
-        ResultRefusal? RefusalOf(IepObjective o) => rights.RefusalOfResult(session, o, checks, session.HeldDate);
+        ResultRefusal? RefusalOf(IepObjective o) => rights.RefusalOfResult(session, o, session.ResultOf(o.Id)?.CheckOfMastery, checks, session.HeldDate);
 
         IepPerson? PersonOf(Guid? id) => id is { } known ? people[known] : null;
 
