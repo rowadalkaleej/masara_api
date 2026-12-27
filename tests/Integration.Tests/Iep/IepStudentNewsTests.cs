@@ -19,7 +19,7 @@ public sealed class IepStudentNewsTests(ApiFactory factory) : ClassTestBase(fact
 
     private static readonly string[] WhatStays =
     [
-        "status", "startDate", "endDate", "activateBy", "academicServices", "skillServices", "services", "presentLevels", "accommodations", "placement",
+        "status", "startDate", "endDate", "activateBy", "academicServices", "skillServices", "services", "presentLevel", "accommodations", "placement",
         "sessionForms", "sections", "guardianView", "version",
     ];
 
