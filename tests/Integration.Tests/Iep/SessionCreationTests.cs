@@ -87,7 +87,7 @@ public sealed class SessionCreationTests(ApiFactory factory) : SessionTestBase(f
 
         // The extra session was for the earlier one. That one is read only: nobody sets a day or adds one.
         Assert.Equal("1 2", await LineOfAsync(w.Mohamed, next, Assert.Single(SessionServices(next))));
-        Assert.Equal($"1@{Wednesday} 2 3 4 5", await LineOfAsync(w.Mohamed, iep, service));
+        Assert.Equal($"1@{Wednesday}:NotHeld 2:NotHeld 3:NotHeld 4:NotHeld 5:NotHeld", await LineOfAsync(w.Mohamed, iep, service));
         JsonElement earlier = await WeekAsync(w.Huda, iep);
         Assert.Equal((false, false), (Is(earlier, "canSetDays"), Is(Assert.Single(ServicesIn(earlier)), "canAddSession")));
         JsonElement old = (await SessionsOfAsync(w.Huda, iep, service))[1];

@@ -5,6 +5,7 @@ using Diagnosis.Contracts.CareTeam;
 using Identity.Contracts.Users;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -16,9 +17,9 @@ namespace Iep.Application.Features.Ieps;
 /// still waits is read from the IEP as it is now, so it does not matter in which order the events come, or how often.</summary>
 internal sealed class IepWorkWrites(
     IepDbContext db, IStudentDirectory students, IUserDirectory users, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams,
-    CareTeamReads careTeamReads, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
+    CareTeamReads careTeamReads, WaitingChangeReads waitingChanges, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
 {
-    /// <summary>Every message that asks somebody to do something on an IEP.</summary>
+    /// <summary>Every message that asks somebody to do something and leads to the IEP. That a change of a session waits leads to the session.</summary>
     private static readonly string[] AsksForWork =
     [
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
@@ -124,7 +125,15 @@ internal sealed class IepWorkWrites(
             iepId, .. await db.Objectives.Where(o => o.IepId == iepId && o.OwnText != null).Select(o => o.Id).ToArrayAsync(ct),
             .. await db.Suggestions.Where(s => s.IepId == iepId).Select(s => s.Id).ToArrayAsync(ct),
         ];
-        await marks.MarkHandledAsync(lost, AsksForWork, IepMessageWrites.LinkTo(iepId), subjects, clock.GetUtcNow(), ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        await marks.MarkHandledAsync(lost, AsksForWork, IepMessageWrites.LinkTo(iepId), subjects, now, ct);
+
+        // Each has a link of its own. One that was decided is marked for everybody by its decision.
+        foreach (WaitingChange change in await waitingChanges.OfAsync(iepId, ct))
+        {
+            await marks.MarkHandledAsync(
+                lost, [NotificationTemplateKeys.IepSessionChangeProposed], IepMessageWrites.SessionLinkTo(change.SessionId), [change.Id], now, ct);
+        }
     }
 
     /// <summary>A Draft waits to be finished and activated.</summary>
@@ -146,6 +155,14 @@ internal sealed class IepWorkWrites(
     {
         Guid[] waiting = await WaitingSuggestionsAsync(iepId, ct);
         await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepSuggestionWaiting, IepMessageWrites.LinkTo(iepId), waiting, ct);
+    }
+
+    /// <summary>A proposed change of a session waits until it is accepted or rejected, by a Supervisor or by the end of the IEP. Each of these raises
+    /// <see cref="SessionChangeDecided"/>, so no edit of the IEP has to look.</summary>
+    public async Task MarkSessionChangeAsync(Guid sessionId, CancellationToken ct)
+    {
+        Guid[] waiting = await db.SessionChanges.Where(c => c.SessionId == sessionId && c.Status == SessionChangeStatus.Waiting).Select(c => c.Id).ToArrayAsync(ct);
+        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepSessionChangeProposed, IepMessageWrites.SessionLinkTo(sessionId), waiting, ct);
     }
 
     /// <summary>What was told when Pending objectives came into this state is handled for those that are no longer in it.</summary>

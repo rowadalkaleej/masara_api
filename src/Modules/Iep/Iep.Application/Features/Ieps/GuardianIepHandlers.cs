@@ -8,6 +8,7 @@ using Identity.Contracts.Users;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -35,6 +36,32 @@ internal sealed record TermSpan(TermSummary? Term, DateOnly From, DateOnly To)
     /// <param name="first">Null when it has no first day of its own.</param>
     /// <param name="last">Null when it still runs.</param>
     public bool Holds(DateOnly? first, DateOnly? last) => !(first > To) && !(last < From);
+}
+
+/// <summary>The terms by which the guardians read the IEPs of their child.</summary>
+/// <param name="Listed">The current one, and the earlier ones in which an IEP that they see was in force. The first one first.</param>
+/// <param name="Zone">Of the branch of the student.</param>
+internal sealed record GuardianTerms(IReadOnlyList<TermSpan> Listed, TermSpan Current, TimeZoneInfo Zone)
+{
+    /// <summary>Null when it is not listed. A term in which only something hidden ran is refused like any other.</summary>
+    /// <param name="termId">Null for the current one.</param>
+    public TermSpan? Find(Guid? termId) => termId is { } id ? Listed.FirstOrDefault(s => s.Term?.Id == id) : Current;
+
+    public bool WasInForceIn(IndividualPlan iep, TermSpan term) => WasInForceIn(iep, term, Zone);
+
+    public static bool WasInForceIn(IndividualPlan iep, TermSpan term, TimeZoneInfo zone) => term.Holds(iep.StartDate, BranchDateReads.DateIn(zone, iep.EndedAt));
+}
+
+internal sealed class GuardianTermReads(IEducationDirectory education, BranchDateReads dates)
+{
+    /// <param name="seen">The IEPs that the guardians see something of.</param>
+    public async Task<GuardianTerms> OfAsync(StudentSummary student, IReadOnlyList<IndividualPlan> seen, CancellationToken ct)
+    {
+        (TimeZoneInfo zone, DateOnly today) = await dates.ClockAsync(student, ct);
+        IReadOnlyList<TermSpan> spans = TermSpan.Of(await education.GetTermsBegunByAsync(today, ct));
+        TermSpan current = spans[^1];
+        return new GuardianTerms([.. spans.Where(s => s == current || seen.Any(i => GuardianTerms.WasInForceIn(i, s, zone)))], current, zone);
+    }
 }
 
 /// <summary>The first and the last day of a service within its IEP. One that came along from an earlier IEP can have begun before this
@@ -101,16 +128,23 @@ internal sealed record ShownPresentLevel(IReadOnlySet<string> LeftOut)
 /// staff.</summary>
 internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, GuardianPresentLevelReads levels)
 {
-    /// <summary>The IEPs of the student that the guardians see something of, the newest first.</summary>
-    public async Task<IReadOnlyList<IndividualPlan>> SeenAsync(Guid studentId, CancellationToken ct) =>
+    /// <summary>The IEPs of the student that the guardians see something of, the newest first. With their objectives.</summary>
+    public Task<IReadOnlyList<IndividualPlan>> SeenAsync(Guid studentId, CancellationToken ct) => SeenAsync(studentId, ieps => ieps, ct);
+
+    /// <summary>The same with everything that <see cref="OfAsync"/> shows.</summary>
+    public Task<IReadOnlyList<IndividualPlan>> SeenWithPartsAsync(Guid studentId, CancellationToken ct) => SeenAsync(
+        studentId,
+        ieps => ieps.Include(i => i.Goals).Include(i => i.Behaviours).ThenInclude(b => b.Strategies).Include(i => i.Transition!.Actions)
+            .Include(i => i.FamilyPractices).Include(i => i.PresentLevels).Include(i => i.Points), ct);
+
+    private async Task<IReadOnlyList<IndividualPlan>> SeenAsync(
+        Guid studentId, Func<IQueryable<IndividualPlan>, IQueryable<IndividualPlan>> with, CancellationToken ct) =>
     [
-        .. (await db.Ieps.AsNoTracking().Where(i => i.StudentId == studentId && i.GuardianView != null)
-                .Include(i => i.Goals).Include(i => i.Objectives).Include(i => i.Behaviours).ThenInclude(b => b.Strategies)
-                .Include(i => i.Transition!.Actions).Include(i => i.FamilyPractices).Include(i => i.PresentLevels).Include(i => i.Points).AsSplitQuery().ToListAsync(ct))
+        .. (await with(db.Ieps.AsNoTracking().Where(i => i.StudentId == studentId && i.GuardianView != null).Include(i => i.Objectives)).AsSplitQuery().ToListAsync(ct))
             .Where(i => i.IsVisibleToGuardians).OrderByDescending(i => i.StartDate).ThenByDescending(i => i.CreatedAt),
     ];
 
-    /// <param name="iep">One of <see cref="SeenAsync"/>.</param>
+    /// <param name="iep">One of <see cref="SeenWithPartsAsync"/>.</param>
     /// <param name="zone">Of the branch of the student.</param>
     public async Task<GuardianIep> OfAsync(IndividualPlan iep, TermSpan term, TimeZoneInfo zone, CancellationToken ct)
     {
@@ -227,9 +261,7 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
 }
 
 /// <summary>Being the child's guardian is the only thing that opens it, also for someone who works for the school.</summary>
-internal sealed class GetGuardianIepHandler(
-    IepAccess access, GuardianIepReads ieps, IEducationDirectory education, BranchDateReads dates, TimeProvider clock)
-    : IQueryHandler<GetGuardianIepQuery, GuardianIepPage>
+internal sealed class GetGuardianIepHandler(IepAccess access, GuardianIepReads ieps, GuardianTermReads terms) : IQueryHandler<GetGuardianIepQuery, GuardianIepPage>
 {
     public async Task<Result<GuardianIepPage>> HandleAsync(GetGuardianIepQuery query, CancellationToken ct = default)
     {
@@ -238,33 +270,26 @@ internal sealed class GetGuardianIepHandler(
             return IepErrors.StudentNotFound;
         }
 
-        TimeZoneInfo zone = await dates.ZoneAsync(student.BranchId, ct);
-        IReadOnlyList<IndividualPlan> seen = await ieps.SeenAsync(student.Id, ct);
-        IReadOnlyList<TermSpan> spans = TermSpan.Of(await education.GetTermsBegunByAsync(BranchDateReads.DateIn(zone, clock.GetUtcNow()), ct));
-        TermSpan current = spans[^1];
-        TermSpan[] listed = [.. spans.Where(s => s == current || seen.Any(i => WasInForceIn(i, s)))];
-
-        // A term in which only something hidden ran is refused like any other that is not listed.
-        if ((query.TermId is { } id ? Array.Find(listed, s => s.Term?.Id == id) : current) is not { } chosen)
+        IReadOnlyList<IndividualPlan> seen = await ieps.SeenWithPartsAsync(student.Id, ct);
+        GuardianTerms page = await terms.OfAsync(student, seen, ct);
+        if (page.Find(query.TermId) is not { } chosen)
         {
             return IepErrors.GuardianTermNotFound;
         }
 
         List<GuardianIep> shown = [];
-        foreach (IndividualPlan iep in seen.Where(i => WasInForceIn(i, chosen)))
+        foreach (IndividualPlan iep in seen.Where(i => page.WasInForceIn(i, chosen)))
         {
-            shown.Add(await ieps.OfAsync(iep, chosen, zone, ct));
+            shown.Add(await ieps.OfAsync(iep, chosen, page.Zone, ct));
         }
 
         return new GuardianIepPage(
             IepReads.StudentOf(student),
             [
-                .. listed.Where(s => s.Term is not null).Reverse()
-                    .Select(s => new GuardianIepTerm(s.Term!.Id, s.Term.NameAr, s.Term.NameEn, s.Term.StartDate, s.Term.EndDate, s == current)),
+                .. page.Listed.Where(s => s.Term is not null).Reverse()
+                    .Select(s => new GuardianIepTerm(s.Term!.Id, s.Term.NameAr, s.Term.NameEn, s.Term.StartDate, s.Term.EndDate, s == page.Current)),
             ],
             chosen.Term?.Id, shown);
-
-        bool WasInForceIn(IndividualPlan iep, TermSpan term) => term.Holds(iep.StartDate, BranchDateReads.DateIn(zone, iep.EndedAt));
     }
 }
 
@@ -272,7 +297,7 @@ internal sealed class GetGuardianIepHandler(
 
 /// <summary>The two edits of what the guardians see. An IEP that ended allows them too: what was shown by mistake can be hidden, and a
 /// Cancelled one can be shown.</summary>
-internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLevelReads levels)
+internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLevelReads levels, GuardianSessionReads sessions)
 {
     /// <param name="refusalOf">Why this IEP does not allow the edit; null when it does.</param>
     public async Task<Result<IepItem>> ChangeAsync(
@@ -292,6 +317,7 @@ internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLev
 
         IReadOnlyList<string> before = [.. found.Value.Iep.PartsSeenByGuardians];
         ShownPresentLevel level = await levels.OfAsync(found.Value.Iep, ct);
+        bool hasSession = await sessions.AnyAsync(id, ct);
         return await edits.SaveAsync(found.Value, IepHistoryKind.GuardianViewChanged, Change, ct);
 
         IReadOnlyList<IepChange> Change(IndividualPlan iep, DateTimeOffset now)
@@ -302,7 +328,7 @@ internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLev
             {
                 edits.Tell(new IepShownToGuardian(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, edits.UserId));
             }
-            else if (shown.Where(p => GuardianPart.HasSomethingToShow(iep, p, level)).ToArray() is { Length: > 0 } news)
+            else if (shown.Where(p => GuardianPart.HasSomethingToShow(iep, p, level, hasSession)).ToArray() is { Length: > 0 } news)
             {
                 edits.Tell(new IepVisiblePartsChanged(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, news, edits.UserId));
             }
@@ -359,6 +385,7 @@ internal static class GuardianPart
     public const string PresentLevel = "PresentLevel";
     public const string FamilyPriorities = "FamilyPriorities";
     public const string StudentViews = "StudentViews";
+    public const string SessionDetailsAndNotes = "SessionDetailsAndNotes";
 
     /// <summary>The fields of the history that a guardian reads in the part. A change of another one, such as the responsible person, is no news
     /// for them.</summary>
@@ -376,6 +403,9 @@ internal static class GuardianPart
         [FamilyPriorities] = ["familyPriorities"],
         [StudentViews] = ["studentViews"],
     };
+
+    /// <summary>The guardians read the sessions of the IEP, but for those that are hidden one by one.</summary>
+    public static bool ShowsSessions(IndividualPlan iep) => iep.PartsSeenByGuardians.Contains(SessionDetailsAndNotes);
 
     /// <summary>The parts that the guardians see and in which this edit changed something for them.</summary>
     /// <param name="sections">The optional sections that the edit changed.</param>
@@ -407,10 +437,11 @@ internal static class GuardianPart
         ];
     }
 
-    /// <summary>Whether showing the part gives the guardians something to read. The progress, the session details and the files wait for the
-    /// sessions.</summary>
-    public static bool HasSomethingToShow(IndividualPlan iep, string part, ShownPresentLevel level) => part switch
+    /// <summary>Whether showing the part gives the guardians something to read. The progress and the files are not there yet.</summary>
+    /// <param name="hasSession">The IEP has a session that they read with the part.</param>
+    public static bool HasSomethingToShow(IndividualPlan iep, string part, ShownPresentLevel level, bool hasSession) => part switch
     {
+        SessionDetailsAndNotes => hasSession,
         MedicalInformation => true,
         PresentLevel => level.Of(iep).Count > 0,
         FamilyPriorities => iep.FamilyPriorities is not null,
@@ -448,7 +479,8 @@ internal sealed class IepNewsForGuardiansNotification(IepDbContext db, IepWorkWr
     public async Task HandleAsync(IepVisiblePartsChanged e, CancellationToken ct)
     {
         await work.LockAsync(e.StudentId, ct);
-        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId, ct) is { } iep && iep.PartsSeenByGuardians.Intersect(e.Parts).Any())
+        if (await db.Ieps.AsNoTracking().SingleOrDefaultAsync(i => i.Id == e.IepId, ct) is { } iep && iep.PartsSeenByGuardians.Intersect(e.Parts).Any()
+            && (e.SessionId is not { } sessionId || await db.Sessions.Where(Session.ReadByGuardians).AnyAsync(s => s.Id == sessionId, ct)))
         {
             await messages.ToGuardiansAsync(e.StudentId, NotificationTemplateKeys.IepNewsToRead, e.By, unlessUnread: true, ct);
         }

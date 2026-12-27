@@ -3,7 +3,8 @@ using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
 
-/// <summary>masara_docs issue 89: the caller's Draft and Incomplete sessions over all students, and what they can start next.</summary>
+/// <summary>masara_docs issues 89 and 91: the caller's sessions that need recording, are a Draft or are Incomplete, over all students, and what they can start
+/// next.</summary>
 public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRecordTestBase(factory)
 {
     private const string Mine = "/api/v1/iep/sessions/mine";
@@ -16,7 +17,9 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         MoveToDate(Wednesday, 10);
         using HttpClient mohamed = await MohamedAsync();
         using HttpClient huda = await LaterAsync("huda");
-        Assert.Empty(await ItemsAsync(mohamed, NeedingAction));
+
+        // The day of the third was yesterday, and that of the second is today.
+        Assert.Equal([3], (await ItemsAsync(mohamed, NeedingAction)).Select(i => NumberIn(i.GetProperty("session"))));
 
         // The first is Incomplete, and the last Complete. A Supervisor started the third, and it is still Mohamed's.
         await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
@@ -43,8 +46,59 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         Assert.Equal(1, NumberIn(Assert.Single(second.GetProperty("items").EnumerateArray().ToArray()).GetProperty("session")));
         Assert.Empty(await ItemsAsync(mohamed, $"{NeedingAction}?page=9"));
 
-        // Nobody else has them: a Supervisor is not their provider.
+        // Nobody else has them: a Supervisor does not hold them.
         Assert.Empty(await ItemsAsync(huda, NeedingAction));
+    }
+
+    [Fact]
+    public async Task ThoseThatNeedRecording_ComeFirst_WhatWasPlannedLongestAgoBeforeTheRest()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Thursday), (2, Wednesday), (3, NextSunday));
+        MoveToDate(NextSunday, 10);
+        using HttpClient mohamed = await MohamedAsync();
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[3]));
+
+        // The planned day of the third is today, which has not passed.
+        JsonElement[] items = await ItemsAsync(mohamed, NeedingAction);
+
+        Assert.Equal([(2, "Planned", true), (1, "Planned", true), (4, "Draft", false)], items.Select(i => i.GetProperty("session"))
+            .Select(s => (NumberIn(s), Text(s, "status"), Is(s, "needsRecording"))));
+        Assert.All(items[..2], i => Assert.True(IsNull(i, "missing") && IsNull(i, "runningSince") && Is(i.GetProperty("session"), "canStart")));
+        Assert.Equal(3, Number(await GetAsync(mohamed, $"{NeedingAction}?pageSize=1"), "totalCount"));
+
+        // Recording it, or saying that it was not held, takes it off.
+        await ReadAsync(TryNotHeldAsync(mohamed, r.Sessions[1]));
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
+        await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 5))));
+        Assert.Equal([4], (await ItemsAsync(mohamed, NeedingAction)).Select(i => NumberIn(i.GetProperty("session"))));
+    }
+
+    [Fact]
+    public async Task ASession_IsInTheListsOfWhoHoldsIt_AndNamesTheProvider()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday), (2, Wednesday));
+        await ReadAsync(TrySubstituteAsync(r.Huda, r.Sessions[0], r.RamiId));
+
+        JsonElement rami = Assert.Single(await ItemsAsync(r.Rami, Mine));
+        Assert.Equal((1, 1), (Number(rami, "sessions"), Number(rami, "withDay")));
+        JsonElement next = Assert.Single(rami.GetProperty("next").EnumerateArray().ToArray());
+        Assert.Equal((r.World.MohamedId, r.RamiId, true), (Id(next.GetProperty("provider")), Id(next.GetProperty("substitute")), Is(next, "isMine")));
+        Assert.Equal(3, Number(Assert.Single(await ItemsAsync(r.Mohamed, Mine)), "sessions"));
+
+        // On the day after, each has their own one to record.
+        MoveToDate(Thursday, 10);
+        using HttpClient later = await LaterAsync("rami");
+        using HttpClient mohamed = await MohamedAsync();
+        Assert.Equal([1], await NeedingAsync(later));
+        Assert.Equal([2], await NeedingAsync(mohamed));
+        await ReadAsync(TryStartAsync(later, r.Sessions[0]));
+        Assert.Equal([1], await NeedingAsync(later));
+        Assert.Equal([2], await NeedingAsync(mohamed));
+
+        static async Task<IEnumerable<int>> NeedingAsync(HttpClient client) =>
+            (await ItemsAsync(client, NeedingAction)).Select(i => NumberIn(i.GetProperty("session")));
     }
 
     [Fact]

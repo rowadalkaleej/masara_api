@@ -20,20 +20,24 @@ internal sealed class IepMessageWrites(
 {
     public static string LinkTo(Guid iepId) => $"/iep/ieps/{iepId}";
 
+    /// <summary>The page of one session.</summary>
+    public static string SessionLinkTo(Guid sessionId) => $"/iep/sessions/{sessionId}";
+
     /// <summary>The view of the teachers of the student's group, who do not open the IEP.</summary>
     public static string ClassLinkTo(Guid studentId) => $"/iep/students/{studentId}/accommodations";
 
     /// <param name="except">Who acted; null when nobody did.</param>
     /// <param name="subjectId">What it is about, when that is one thing on the IEP and not the whole IEP.</param>
     /// <param name="more">What else the text names.</param>
+    /// <param name="link">Null for the IEP. What is marked later has to go by the same link.</param>
     public async Task ToSupervisorsAsync(
         Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? subjectId = null,
-        IReadOnlyDictionary<string, string>? more = null)
+        IReadOnlyDictionary<string, string>? more = null, string? link = null)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
             await SendAsync(
-                student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, subjectId ?? iepId, ct, date, more: more);
+                student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, subjectId ?? iepId, ct, date, more: more, link: link);
         }
     }
 
@@ -71,15 +75,23 @@ internal sealed class IepMessageWrites(
         }
     }
 
-    /// <summary>One person about one objective, while they work on the IEP: as a care team member with access, or as a Supervisor of the
-    /// student.</summary>
-    /// <param name="objectiveId">Null when there is nothing left to do about it: the message is then news, which nothing handles.</param>
-    public async Task ToOneAsync(Guid userId, Guid studentId, Guid iepId, Guid? objectiveId, string key, IepText reason, CancellationToken ct)
+    /// <summary>The reason of a rejection as a message says it. For a <see cref="SystemRejection"/>, which is a code everywhere else, it has words.</summary>
+    /// <param name="written">Null when the system rejected it.</param>
+    public static IepText ReasonOf(string? written) =>
+        written is null ? new IepText("انتهت الخطة قبل البتّ فيه.", "The IEP ended before a decision was made.") : new IepText(written, written);
+
+    /// <summary>One person about something that they wrote or proposed, while they work on the IEP: as a care team member with access, or as a Supervisor
+    /// of the student.</summary>
+    /// <param name="subjectId">Null when there is nothing left to do about it: the message is then news, which nothing handles.</param>
+    /// <param name="reason">Null when nothing was rejected.</param>
+    /// <param name="link">Null for the IEP.</param>
+    public async Task ToOneAsync(
+        Guid userId, Guid studentId, Guid iepId, Guid? subjectId, string key, IepText? reason, CancellationToken ct, string? link = null)
     {
         if (await FindAsync(studentId, ct) is { } student
             && (await supervision.CanActAsSupervisorAsync(userId, student.Id, ct) || (await careTeams.WithAccessAsync(student, ct)).Contains(userId)))
         {
-            await SendAsync(student, iepId, key, [userId], null, objectiveId, ct, reason: reason);
+            await SendAsync(student, iepId, key, [userId], null, subjectId, ct, reason: reason, link: link);
         }
     }
 
@@ -226,9 +238,6 @@ internal sealed class IepReviewReminderNotification(IStudentDirectory students, 
 internal sealed class PendingObjectiveRejectedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages)
     : IIntegrationEventHandler<PendingObjectiveRejected>
 {
-    /// <summary>What a message says for a <see cref="SystemRejection"/>, which is a code everywhere else.</summary>
-    private static readonly IepText EndedReason = new("انتهت الخطة قبل البتّ فيه.", "The IEP ended before a decision was made.");
-
     public async Task HandleAsync(PendingObjectiveRejected e, CancellationToken ct)
     {
         await work.LockAsync(e.StudentId, ct);
@@ -249,7 +258,7 @@ internal sealed class PendingObjectiveRejectedNotification(IepDbContext db, IepW
         {
             await messages.ToOneAsync(
                 rejected.AuthorId, e.StudentId, e.IepId, rejected.IsOpen ? e.ObjectiveId : null, NotificationTemplateKeys.IepPendingObjectiveRejected,
-                rejected.RejectReason is { } reason ? new IepText(reason, reason) : EndedReason, ct);
+                IepMessageWrites.ReasonOf(rejected.RejectReason), ct);
         }
     }
 }

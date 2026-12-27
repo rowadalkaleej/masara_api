@@ -63,11 +63,11 @@ internal static class IepErrors
         Error.BadRequest("iep.services.provider_not_on_care_team", "The provider is not a care team member who works in the student's branch.");
     public static readonly Error SessionNotFound = Error.NotFound("iep.sessions.not_found", "The session was not found.");
     public static readonly Error SessionsOnActiveOnly = Error.Conflict("iep.sessions.active_only", "Only an Active IEP has sessions.");
-    public static readonly Error SessionNotPlanned = Error.Conflict("iep.sessions.not_planned", "Only a Planned session gets another day.");
+    public static readonly Error SessionNotPlanned = Error.Conflict("iep.sessions.not_planned", "Only a Planned session allows this.");
     public static readonly Error SessionsAtLimit = Error.Conflict("iep.sessions.at_limit", "The service has as many sessions as a service can have.");
     public static readonly Error SessionDayPast = Error.BadRequest("iep.sessions.day_past", "The day of a session is not before today.");
     public static readonly Error SessionDayNoSchool = Error.BadRequest("iep.sessions.no_school_day", "The branch has no school on this day of the week.");
-    public static readonly Error SessionNotYours = Error.Forbidden("iep.sessions.not_yours", "Only its provider or a Supervisor records a session.");
+    public static readonly Error SessionNotYours = Error.Forbidden("iep.sessions.not_yours", "Only who holds the session or a Supervisor does this.");
     public static readonly Error SessionAlreadyStarted = Error.Conflict("iep.sessions.already_started", "Only a Planned session is started.");
     public static readonly Error SessionNotDraft = Error.Conflict("iep.sessions.not_draft", "Only the start of a Draft session is undone.");
     public static readonly Error SessionHasRecord = Error.Conflict(
@@ -75,7 +75,22 @@ internal static class IepErrors
     public static readonly Error SessionNotStarted = Error.Conflict("iep.sessions.not_started", "A session is started before it is recorded.");
     public static readonly Error SessionAlreadySigned = Error.Conflict("iep.sessions.already_signed", "The session is signed already. Save and complete it.");
     public static readonly Error SessionNotSigned = Error.Conflict("iep.sessions.not_signed", "Only a session that is signed is completed. Sign it.");
-    public static readonly Error SessionIsComplete = Error.Conflict("iep.sessions.complete", "The session is Complete, so nothing in it changes.");
+    public static readonly Error SessionIsComplete = Error.Conflict("iep.sessions.complete", "The session is Complete. What it says is changed with a reason.");
+    public static readonly Error SessionNotMarkedNotHeld = Error.Conflict(
+        "iep.sessions.not_marked_not_held", "Only a session that somebody marked as Not held is set back.");
+    public static readonly Error SubstituteIsProvider = Error.BadRequest(
+        "iep.sessions.substitute_is_provider", "The provider gives the session already. Name somebody else, or nobody.");
+    public static readonly Error SessionChangeNotFound = Error.NotFound("iep.session_changes.not_found", "The session has no such change.");
+    public static readonly Error SessionChangeOnCompleteOnly = Error.Conflict(
+        "iep.session_changes.complete_only", "Only a Complete session is changed with a reason. The others are recorded.");
+
+    /// <summary>For a Supervisor too: they decide on it first.</summary>
+    public static readonly Error SessionChangeWaits = Error.Conflict(
+        "iep.session_changes.waiting", "A change of this session waits for a Supervisor. It is accepted or rejected first.");
+
+    /// <summary>Also for the second of two Supervisors who decide at once.</summary>
+    public static readonly Error SessionChangeNotWaiting = Error.Conflict("iep.session_changes.not_waiting", "The change does not wait for a decision.");
+    public static readonly Error SessionChangeIsNone = Error.BadRequest("iep.session_changes.nothing_changed", "The record would stay as it is.");
     public static readonly Error SessionHeldInFuture = Error.BadRequest("iep.sessions.held_in_future", "The held date is not after today.");
     public static readonly Error ResponsibleNotStaff =
         Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
@@ -217,6 +232,11 @@ internal static class IepErrors
     /// <summary>Names each thing, so that somebody can decide on it.</summary>
     public static Error CompletionWaiting(IReadOnlyList<object> waiting) =>
         Error.Conflict("iep.completion.waiting", "The IEP is not completed while something on it waits for a Supervisor.").WithExtension("waiting", waiting);
+
+    /// <summary>Names each one. The Supervisor waits for them, or ends the IEP anyway.</summary>
+    public static Error CompletionUnfinished(IReadOnlyList<object> sessions) =>
+        Error.Conflict("iep.completion.unfinished_sessions", $"{sessions.Count} sessions are not Complete. Confirm that they stay unfinished.")
+            .WithExtension("unfinished", sessions);
 
     /// <param name="days">Of the sessions that would go, in order: one for each session, so a day can be there twice.</param>
     public static Error SessionsWithDayToRemove(IReadOnlyList<DateOnly> days) =>

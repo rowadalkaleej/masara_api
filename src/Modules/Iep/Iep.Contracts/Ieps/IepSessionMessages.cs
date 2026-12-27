@@ -13,13 +13,30 @@ namespace Iep.Contracts.Ieps;
 /// caller may not read.</param>
 /// <param name="Status"><c>Planned</c>, <c>Draft</c>, <c>Incomplete</c>, <c>Complete</c> or <c>NotHeld</c>.</param>
 /// <param name="Priority"><c>High</c>, <c>Normal</c> or <c>Low</c>.</param>
-/// <param name="IsMine">The caller is its provider.</param>
+/// <param name="Provider">Whose session it is, also while a substitute holds it.</param>
+/// <param name="Substitute">Who holds it in place of the provider; null for nobody.</param>
+/// <param name="NotHeld">Only of a <c>NotHeld</c> one.</param>
+/// <param name="IsEnteredLate">It was signed more than 7 days after it was held.</param>
+/// <param name="NeedsRecording">It is Planned on an Active IEP, and its planned date has passed.</param>
+/// <param name="IsUnfinished">It was a Draft or Incomplete when its IEP ended.</param>
+/// <param name="HasWaitingChange">Somebody proposed a change of it, and nobody decided yet.</param>
+/// <param name="IsHiddenFromGuardian">A Supervisor keeps this one from the guardians.</param>
+/// <param name="IsReadByGuardian">The guardians can read it now: the IEP shows them its sessions, this one is not hidden, and it is Complete or Not
+/// held.</param>
+/// <param name="IsMine">The caller holds it: as its provider while it has no substitute, or as the substitute.</param>
 /// <param name="CanStart">The caller starts it: it is Planned, on an Active IEP.</param>
 /// <param name="CanRecord">The caller records it: it is a Draft or Incomplete, on an Active IEP.</param>
+/// <param name="CanSetBack">The caller makes a Not held one Planned again.</param>
+/// <param name="CanChange">The caller changes a Complete one at once.</param>
+/// <param name="CanPropose">The caller proposes a change of a Complete one, for a Supervisor to decide on.</param>
+/// <param name="CanDecide">The caller accepts or rejects the change that waits.</param>
+/// <param name="CanSetGuardianView">The caller hides it from the guardians or shows it, also once the IEP ended.</param>
 /// <param name="Version">Of the session alone. That of the IEP does not move with it.</param>
 public sealed record IepSession(
-    Guid Id, Guid SessionServiceId, IepEntry Service, int Number, int? Total, IepPerson Provider, int Minutes, DateOnly? PlannedDate, DateOnly? HeldDate,
-    string Status, string Priority, bool IsMine, bool CanStart, bool CanRecord, uint Version);
+    Guid Id, Guid SessionServiceId, IepEntry Service, int Number, int? Total, IepPerson Provider, IepPerson? Substitute, int Minutes, DateOnly? PlannedDate,
+    DateOnly? HeldDate, string Status, string Priority, IepSessionNotHeld? NotHeld, bool IsEnteredLate, bool NeedsRecording, bool IsUnfinished,
+    bool HasWaitingChange, bool IsHiddenFromGuardian, bool IsReadByGuardian, bool IsMine, bool CanStart, bool CanRecord, bool CanMarkNotHeld,
+    bool CanSetBack, bool CanSetSubstitute, bool CanChange, bool CanPropose, bool CanDecide, bool CanSetGuardianView, uint Version);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
 /// <param name="DayOffName">Null when it is no day off.</param>
@@ -31,17 +48,26 @@ public sealed record IepSessionDay(DateOnly Date, bool IsSchoolDay, string? DayO
 /// <param name="Total">Its total sessions.</param>
 /// <param name="Sessions">How many there are. It is another number than the total only when the service has ended, when more are
 /// recorded, or when the start of one of these was undone since.</param>
+/// <param name="Held">How many are Complete: the 18 of "held 18 of 24". Those that were not held are in the total.</param>
 /// <param name="CanAddSession">The caller adds an extra one.</param>
 public sealed record IepServiceSessions(
-    Guid Id, IepEntry Service, IepPerson Provider, int? Total, int Sessions, int WithDay, int WithoutDay, bool HasEnded, bool CanAddSession);
+    Guid Id, IepEntry Service, IepPerson Provider, int? Total, int Sessions, int WithDay, int WithoutDay, int Held, bool HasEnded, bool CanAddSession);
+
+/// <summary>A proposed change of a Complete session that waits for a Supervisor.</summary>
+/// <param name="Service">That of the session, like the number and the held date.</param>
+/// <param name="HeldDate">As it counts now, also when the change is about it.</param>
+/// <param name="By">Who proposed it.</param>
+public sealed record IepWaitingChange(Guid SessionId, Guid ChangeId, IepEntry Service, int Number, DateOnly HeldDate, IepPerson By, DateTimeOffset At);
 
 /// <summary>One school week of the sessions of an IEP. An IEP that was never activated has no week, no days and no services.</summary>
 /// <param name="StartDate">The first school day of the week in the branch. <paramref name="EndDate"/> is the last one.</param>
 /// <param name="Days">Every day from the first to the last, and a free day before them when a session has it.</param>
 /// <param name="Services">In the order of the IEP: those that run first.</param>
+/// <param name="WaitingChanges">Of the whole IEP, whatever the week, the oldest first.</param>
 /// <param name="CanSetDays">The caller sets, changes and clears the days of Planned sessions.</param>
 public sealed record IepSessionWeek(
-    DateOnly? StartDate, DateOnly? EndDate, IReadOnlyList<IepSessionDay> Days, IReadOnlyList<IepServiceSessions> Services, bool CanSetDays);
+    DateOnly? StartDate, DateOnly? EndDate, IReadOnlyList<IepSessionDay> Days, IReadOnlyList<IepServiceSessions> Services,
+    IReadOnlyList<IepWaitingChange> WaitingChanges, bool CanSetDays);
 
 /// <summary>The school week that holds this day, for whoever reads the IEP.</summary>
 /// <param name="Week">Any day; null for today. A day before the IEP gives its first week, and one after it its last.</param>
@@ -59,7 +85,7 @@ public sealed record AddExtraSessionCommand(Guid Id, Guid SessionServiceId, uint
 public sealed record SetPlannedDateCommand(Guid SessionId, DateOnly? PlannedDate, uint? ExpectedVersion) : ICommand<IepSession>;
 
 /// <summary>The caller's sessions with one student.</summary>
-/// <param name="Sessions">How many of the Active IEP are the caller's.</param>
+/// <param name="Sessions">How many of the Active IEP the caller holds, those as a substitute included.</param>
 /// <param name="WithoutDay">How many of them are Planned and have no day.</param>
 /// <param name="WithDay">How many of them are Planned and have a day, also one that has passed.</param>
 /// <param name="Next">The first of the latter: from today on by day, and then the earlier ones. There can be more than are sent.</param>
@@ -67,5 +93,5 @@ public sealed record SetPlannedDateCommand(Guid SessionId, DateOnly? PlannedDate
 public sealed record MyStudentSessions(
     IepStudent Student, Guid IepId, int Sessions, int WithoutDay, int WithDay, IReadOnlyList<IepSession> Next, IReadOnlyList<IepSession> NextWithoutDay);
 
-/// <summary>The students on whose care team the caller is with access now, by name, when an Active IEP gives the caller sessions with them.</summary>
+/// <summary>The students on whose care team the caller is with access now, by name, when the caller holds sessions with them on an Active IEP.</summary>
 public sealed record ListMySessionsQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<MyStudentSessions>>;

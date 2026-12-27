@@ -22,8 +22,10 @@ internal sealed class IepEndingEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new ChangeIepEndDateCommand(id, b.EndDate, b.ConfirmedDays, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.ChangeIepEndDate");
 
-        g.MapPost("/complete", async (Guid id, HttpContext http, ICommandHandler<CompleteIepCommand, IepCompletion> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new CompleteIepCommand(id, IfMatch.Read(http.Request)), ct), c => c.Iep.Version))
+        g.MapPost("/complete", async (Guid id, [FromBody] CompleteRequest? b, HttpContext http, ICommandHandler<CompleteIepCommand, IepCompletion> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new CompleteIepCommand(id, b?.EndAnyway ?? false, IfMatch.Read(http.Request)), ct), c => c.Iep.Version))
             .WithName("Iep.CompleteIep");
 
         g.MapPost("/cancel", async (Guid id, [FromBody] CancelRequest b, HttpContext http, ICommandHandler<CancelIepCommand, IepItem> h,
@@ -46,6 +48,9 @@ internal sealed class IepEndingEndpoints : IEndpoint
     }
 
     internal sealed record EndDateRequest(DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays);
+
+    /// <summary>The body can be left out.</summary>
+    internal sealed record CompleteRequest(bool EndAnyway);
 
     internal sealed record CancelRequest(string? Reason);
 }

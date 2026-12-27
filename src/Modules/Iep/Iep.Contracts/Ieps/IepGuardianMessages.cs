@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 
 namespace Iep.Contracts.Ieps;
 
@@ -117,6 +118,26 @@ public sealed record GuardianIepPage(IepStudent Student, IReadOnlyList<GuardianI
 /// <summary>For a guardian of the student. There is no command for them.</summary>
 /// <param name="TermId">Null for the current term.</param>
 public sealed record GetGuardianIepQuery(Guid StudentId, Guid? TermId) : IQuery<GuardianIepPage>;
+
+/// <summary>What the child did for one objective. The fields of its measurement type are those of <see cref="IepSessionResult"/>. A note that the staff
+/// wrote beside it is not here.</summary>
+public sealed record GuardianSessionResult(
+    IepText Objective, string MeasurementType, IepText? Unit, int? Score, decimal? Quantity, int? Correct, int? Attempts, decimal? Percentage, string? HelpGiven);
+
+/// <summary>A session of the child that a Supervisor lets the guardians read. Nothing of it says that there are others, or that it was changed.</summary>
+/// <param name="Status"><c>Complete</c> or <c>NotHeld</c>.</param>
+/// <param name="HeldDate">Only of a Complete one, like the next four.</param>
+/// <param name="HeldBy">Who held it, which can be a substitute.</param>
+/// <param name="PlannedDate">Only of one that was Not held; null when it had no day.</param>
+/// <param name="NotHeldReason">Only of one that was Not held: <c>StudentAbsent</c>, <c>StaffAbsent</c>, <c>SchoolClosed</c> or <c>Other</c>.</param>
+public sealed record GuardianSession(
+    IepText Service, string Status, DateOnly? HeldDate, GuardianProvider? HeldBy, int? ActualMinutes, IReadOnlyList<GuardianSessionResult>? Results,
+    string? SessionNote, DateOnly? PlannedDate, string? NotHeldReason);
+
+/// <summary>The sessions of one IEP on the page of <see cref="GetGuardianIepQuery"/>, for the same people, the newest first. It is empty in the same way when
+/// there is none and when a Supervisor does not show them.</summary>
+/// <param name="TermId">As there. The sessions of these days are in it.</param>
+public sealed record ListGuardianSessionsQuery(Guid StudentId, Guid IepId, Guid? TermId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<GuardianSession>>;
 
 /// <summary>Shows a Cancelled IEP to the guardians with the parts that were confirmed for it, or hides it again.</summary>
 public sealed record ShowCancelledIepCommand(Guid Id, bool? IsShown, uint? ExpectedVersion) : ICommand<IepItem>;

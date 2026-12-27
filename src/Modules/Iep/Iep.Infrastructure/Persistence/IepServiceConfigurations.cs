@@ -46,11 +46,11 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
             t.HasCheckConstraint(
                 "ck_iep_sessions_actual_minutes", $"\"ActualMinutes\" IS NULL OR \"ActualMinutes\" BETWEEN 1 AND {Session.MaxActualMinutes}");
 
-            // Nothing is recorded before the start, and from then on somebody recorded it.
+            // Nothing is recorded before the start, nor in one that was not held, and from the start on somebody recorded it.
             t.HasCheckConstraint(
                 "ck_iep_sessions_planned",
-                "\"Status\" <> 'Planned' OR (\"RecordedBy\" IS NULL AND \"HeldDate\" IS NULL AND \"ActualMinutes\" IS NULL AND \"SessionNote\" IS NULL "
-                + "AND \"InternalNote\" IS NULL)");
+                "\"Status\" NOT IN ('Planned', 'NotHeld') OR (\"RecordedBy\" IS NULL AND \"HeldDate\" IS NULL AND \"ActualMinutes\" IS NULL "
+                + "AND \"SessionNote\" IS NULL AND \"InternalNote\" IS NULL)");
             t.HasCheckConstraint("ck_iep_sessions_recorded", "\"Status\" NOT IN ('Draft', 'Incomplete', 'Complete') OR \"RecordedBy\" IS NOT NULL");
             t.HasCheckConstraint("ck_iep_sessions_running", "\"RunningSince\" IS NULL OR \"Status\" = 'Draft'");
             t.HasCheckConstraint(
@@ -62,12 +62,27 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
                 "ck_iep_sessions_complete",
                 "(\"Status\" <> 'Complete' OR (\"HeldDate\" IS NOT NULL AND \"ActualMinutes\" IS NOT NULL)) "
                 + "AND (\"CompletedBy\" IS NULL) = (\"CompletedAt\" IS NULL) AND (\"CompletedBy\" IS NULL OR \"Status\" = 'Complete')");
+
+            // One that was not held says why and since when, and by whom unless the end of the IEP did it. Only Other has a text.
+            t.HasCheckConstraint(
+                "ck_iep_sessions_not_held",
+                "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) "
+                + "AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) "
+                + "AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
+            t.HasCheckConstraint("ck_iep_sessions_substitute", "\"SubstituteId\" IS NULL OR \"SubstituteId\" <> \"ProviderId\"");
         });
         b.HasKey(s => s.Id);
         b.Property(s => s.Id).ValueGeneratedNever();
         b.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.Priority).HasConversion<string>().HasMaxLength(20);
+        b.Property(s => s.NotHeldReason).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.Version).IsRowVersion();
+        b.Ignore(s => s.HolderId);
+        b.Ignore(s => s.Details);
+        b.Ignore(s => s.NotHeldRefusal);
+        b.Ignore(s => s.SetBackRefusal);
+        b.Ignore(s => s.SubstituteRefusal);
+        b.Ignore(s => s.ChangeRefusal);
         b.Ignore(s => s.Missing);
         b.Ignore(s => s.StartRefusal);
         b.Ignore(s => s.UndoStartRefusal);
@@ -83,6 +98,32 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.HasOne<Room>().WithMany().HasForeignKey(s => s.RoomId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(s => new { s.SessionServiceId, s.PlannedDate });
         b.HasIndex(s => s.ProviderId);
+        b.HasIndex(s => s.SubstituteId);
+    }
+}
+
+internal sealed class SessionChangeConfiguration : IEntityTypeConfiguration<SessionChange>
+{
+    public void Configure(EntityTypeBuilder<SessionChange> b)
+    {
+        // Decided once and at some moment: by somebody, or rejected by the system with a code. A rejection says why, in one of the two ways.
+        b.ToTable("iep_session_changes", t => t.HasCheckConstraint(
+            "ck_iep_session_changes_decided",
+            "(\"Status\" IN ('Accepted', 'Rejected')) = (\"DecidedAt\" IS NOT NULL) "
+            + "AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL OR \"RejectCode\" IS NOT NULL) "
+            + "AND (\"Status\" = 'Rejected') = (\"RejectReason\" IS NOT NULL OR \"RejectCode\" IS NOT NULL) "
+            + "AND (\"RejectReason\" IS NULL OR \"RejectCode\" IS NULL)"));
+        b.HasKey(c => c.Id);
+        b.Property(c => c.Id).ValueGeneratedNever();
+        b.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+        b.Property(c => c.RejectCode).HasConversion<string>().HasMaxLength(20);
+        b.Property(c => c.Before).HasColumnType("jsonb");
+        b.Property(c => c.After).HasColumnType("jsonb");
+        b.HasOne<Session>().WithMany().HasForeignKey(c => c.SessionId).OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(c => c.SessionId);
+
+        // One that waits for each session. The lock of the student's IEPs sees to it first.
+        b.HasIndex(c => c.SessionId, "ux_iep_session_changes_one_waiting").IsUnique().HasFilter("\"Status\" = 'Waiting'");
     }
 }
 

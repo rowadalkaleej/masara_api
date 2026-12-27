@@ -30,7 +30,7 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         ["SupportServices"] = ("supportServices", "activities ar en endDate goal outsideCentre service startDate"),
         ["TransitionPlan"] = ("transitionPlan", "actions description dueDate expectedDate isDone type"),
         ["FamilyRole"] = ("familyRole", "ar contactHow contactHowOften en guidance instruction objective practices"),
-        ["SessionDetailsAndNotes"] = null,
+        ["SessionDetailsAndNotes"] = null, // on a route of its own, in pages: see the sessions below
         ["PhotosVideosAndFiles"] = null,
         ["BehaviourPlan"] = ("behaviourPlan", "ar behaviour en likelyReason replacementBehaviour strategies whatToDo"),
         ["MedicalInformation"] = ("medicalInformation", "medications needToKnow"),
@@ -267,7 +267,9 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
                 || r.RoutePattern.RawText.EndsWith("/students/{studentId:guid}/ieps", StringComparison.Ordinal)),
         ];
         Assert.True(ofOneIep.Length > 50, $"Only {ofOneIep.Length} routes were found.");
-        Assert.All(Assert.Single(routes[true]).Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods, m => Assert.Equal("GET", m));
+        Assert.Equal(["Iep.GetGuardianIep", "Iep.ListGuardianSessions"],
+            routes[true].Select(r => r.Metadata.GetRequiredMetadata<IEndpointNameMetadata>().EndpointName).Order(StringComparer.Ordinal));
+        Assert.All(routes[true].SelectMany(r => r.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods), m => Assert.Equal("GET", m));
 
         List<string> problems = [];
         foreach (RouteEndpoint route in ofOneIep)
@@ -286,7 +288,7 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
     }
 
     [Fact]
-    public async Task NoAnswerForAGuardian_HasASession_WhateverIsOn()
+    public async Task ThePageOfTheIeps_HasNoSession_WhateverIsOn_AndNeitherHasARouteOfTheStaff()
     {
         using SectionWorld w = await SectionWorldAsync();
         using HttpClient guardian = await GuardianAsync(SalemsPhone);
@@ -321,6 +323,40 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
             SendVersionedAsync(guardian, HttpMethod.Put, $"/api/v1/iep/sessions/{session}/planned-date", new { plannedDate = InDays(2) }, null));
         Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine"));
         Assert.Empty(await ItemsAsync(guardian, "/api/v1/iep/sessions/mine/needing-action"));
+    }
+
+    /// <summary>A field that is added to the answer for the staff does not come along, and one that is added here fails until somebody decides about it.</summary>
+    [Fact]
+    public async Task TheSessions_HaveTheseFields_AndNoOthers_AndNothingThatIsForTheStaff()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await ReadAsync(TryShowAsync(w.Huda, iep, "SessionDetailsAndNotes"));
+        JsonElement[] sessions = await ItemsAsync(w.Huda, $"{IepUrl(Id(iep))}/{UrlOf(Assert.Single(SessionServices(iep)), "/sessions/undated")}");
+        string first = $"/api/v1/iep/sessions/{Id(sessions[0])}";
+        await ReadAsync(SendVersionedAsync(w.Mohamed, HttpMethod.Post, $"{first}/start", null, null));
+        await ReadAsync(SendVersionedAsync(w.Mohamed, HttpMethod.Post, $"{first}/sign", new { record = RecordWith(7) }, null));
+        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Post, $"{first}/changes", new { record = RecordWith(8), reason = "STAFF-CHANGE" }, null));
+        await ReadAsync(SendVersionedAsync(
+            w.Mohamed, HttpMethod.Post, $"/api/v1/iep/sessions/{Id(sessions[1])}/not-held", new { reason = "Other", text = "STAFF-TEXT" }, null));
+
+        JsonElement page = await GetAsync(guardian, $"{Mine(w.Student)}/{Id(iep)}/sessions");
+
+        JsonElement[] items = [.. page.GetProperty("items").EnumerateArray()];
+        Assert.Equal(2, items.Length);
+        Assert.All(items, i => Assert.Equal("actualMinutes heldBy heldDate notHeldReason plannedDate results service sessionNote status", Fields(i)));
+        Assert.Equal(
+            "actualMinutes ar attempts correct en fullName fullNameEn heldBy heldDate helpGiven measurementType notHeldReason objective percentage plannedDate quantity results score "
+            + "service sessionNote status unit",
+            string.Join(' ', items.SelectMany(Names).Distinct().Order(StringComparer.Ordinal)));
+        Assert.All(["STAFF-", w.MohamedId.ToString(), Id(sessions[0]).ToString(), "Applied"], hidden => Assert.DoesNotContain(hidden, page.GetRawText(), StringComparison.Ordinal));
+
+        object RecordWith(int score) => new
+        {
+            heldDate = InDays(0), actualMinutes = 45, sessionNote = "للأسرة", internalNote = "STAFF-NOTE",
+            results = new[] { new { objectiveId = Id(Own(iep, "Counts to ten")), score, note = "STAFF-RESULT" } },
+        };
     }
 
     // ---- terms

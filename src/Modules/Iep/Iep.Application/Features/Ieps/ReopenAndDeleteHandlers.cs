@@ -27,8 +27,8 @@ internal sealed class ReopenIepValidator : AbstractValidator<ReopenIepCommand>
 /// <summary>Undoes an end that came too early. The IEP passed the checks of an activation once, and they are no rule for later, so they are not asked
 /// again.</summary>
 internal sealed class ReopenIepHandler(
-    IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionWrites sessions, BranchDateReads dates, TimeProvider clock)
-    : ICommandHandler<ReopenIepCommand, IepItem>
+    IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionEndWrites endedSessions, SessionWrites sessions, BranchDateReads dates,
+    TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
 {
     private static readonly ValidationError EndsInThePast =
         new([new FieldError("endDate", ValidationErrorCodes.Range, "The end date is not before today.")]);
@@ -59,6 +59,8 @@ internal sealed class ReopenIepHandler(
         (DateOnly endBefore, bool wasVisible) = (iep.EndDate!.Value, iep.IsVisibleToGuardians);
         IReadOnlyList<IepChange> changes = iep.Reopen(end, command.Reason!.Trim(), endedOn, now);
 
+        // First they are there again, and then they obey the total that the new end date gives. A refusal takes both back.
+        await endedSessions.ReopenAsync(iep.Id, ct);
         Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, command.ConfirmedDays, ct);
         if (followed.IsFailure)
         {

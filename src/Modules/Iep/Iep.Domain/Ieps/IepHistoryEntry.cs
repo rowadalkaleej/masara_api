@@ -127,10 +127,10 @@ internal enum IepHistoryKind
     /// <summary>A Supervisor moved the end date of an Active IEP to a later day.</summary>
     EndDateChanged,
 
-    /// <summary>With how: by a Supervisor, by itself, or because the next one was activated.</summary>
+    /// <summary>With how: by a Supervisor, by itself, or because the next one was activated. And with how many Planned sessions it took.</summary>
     Completed,
 
-    /// <summary>With the reason.</summary>
+    /// <summary>With the reason, and the same number.</summary>
     Cancelled,
 
     /// <summary>A Supervisor chose which objectives of the earlier IEP go on. Without changes when they chose none.</summary>
@@ -159,6 +159,28 @@ internal enum IepHistoryKind
 
     /// <summary>One that was signed as Incomplete is Complete.</summary>
     SessionCompleted,
+
+    /// <summary>With the reason. Those that the end of the IEP took have no line of their own.</summary>
+    SessionNotHeld,
+
+    /// <summary>One that was Not held is Planned again.</summary>
+    SessionSetBack,
+
+    /// <summary>A Supervisor set, changed or took off who holds a session in place of its provider.</summary>
+    SubstituteChanged,
+
+    /// <summary>Somebody proposed a change of a Complete session. None of these four says what was recorded.</summary>
+    SessionChangeProposed,
+    SessionChangeAccepted,
+
+    /// <summary>With the reason, or with its code when the system did it.</summary>
+    SessionChangeRejected,
+
+    /// <summary>A Supervisor changed a Complete session.</summary>
+    SessionChangeApplied,
+
+    /// <summary>A Supervisor hid one session from the guardians, or shows it again.</summary>
+    SessionGuardianViewChanged,
 }
 
 /// <summary>One value that changed; null for none.</summary>

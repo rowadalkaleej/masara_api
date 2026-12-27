@@ -1,5 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
+using BuildingBlocks.Events;
+using BuildingBlocks.Outbox;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
@@ -17,18 +19,22 @@ namespace Iep.Application.Features.Ieps;
 internal sealed record SessionToChange(Session Session, ServiceOnIep On, StudentIepRights Rights, bool IsRecordChanged = false);
 
 /// <summary>The way of every change of one session: who may do it and in which status, and its line in the history of the IEP. It is no edit of the IEP:
-/// it neither moves its version nor tells anybody.</summary>
+/// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
     IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, BranchDateReads dates, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
+    /// <summary>Goes out with the change that is saved next.</summary>
+    public void Tell(IIntegrationEvent message) => db.Outbox().Enqueue(message);
+
     /// <summary>The session, read after the lock of its student's IEPs, as is what the caller may do.</summary>
     /// <param name="refusal">What a reader is told who may not; null for the refusal of what only a Supervisor does.</param>
     /// <param name="statusRefusal">Why it does not allow this in the status it has; null when it does.</param>
-    public async Task<Result<SessionToChange>> FindAsync(
+    /// <param name="alsoEnded">An IEP that ended allows it too.</param>
+    private async Task<Result<SessionToChange>> FindAsync(
         Guid sessionId, uint? expectedVersion, Func<StudentIepRights, Session, bool> may, Error? refusal, Func<Session, Error?> statusRefusal,
-        CancellationToken ct)
+        bool alsoEnded, CancellationToken ct)
     {
         StudentIepRights rights = await access.LockIepAsync(await records.IepOfAsync(sessionId, ct), ct);
 
@@ -44,7 +50,7 @@ internal sealed class SessionEditWrites(
         }
 
         ServiceOnIep on = await records.ServiceOfAsync(session, ct);
-        return on.Iep.Status != IepStatus.Active ? on.Iep.IsOpen ? IepErrors.SessionsOnActiveOnly : IepErrors.IepNotOpen
+        return !alsoEnded && on.Iep.Status != IepStatus.Active ? on.Iep.IsOpen ? IepErrors.SessionsOnActiveOnly : IepErrors.IepNotOpen
             : statusRefusal(session) is { } notNow ? notNow
             : expectedVersion is { } expected && expected != session.Version ? ConcurrencyErrors.Conflict
             : new SessionToChange(session, on, rights);
@@ -53,7 +59,13 @@ internal sealed class SessionEditWrites(
     /// <summary>The same for who may record it.</summary>
     public Task<Result<SessionToChange>> FindToRecordAsync(
         Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, CancellationToken ct) =>
-        FindAsync(sessionId, expectedVersion, (r, s) => r.MayRecord(s), IepErrors.SessionNotYours, statusRefusal, ct);
+        FindAsync(sessionId, expectedVersion, (r, s) => r.MayRecord(s), IepErrors.SessionNotYours, statusRefusal, alsoEnded: false, ct);
+
+    /// <summary>The same for who may change the IEP.</summary>
+    /// <param name="alsoEnded">An IEP that ended allows it too.</param>
+    public Task<Result<SessionToChange>> FindToChangeAsync(
+        Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, CancellationToken ct, bool alsoEnded = false) =>
+        FindAsync(sessionId, expectedVersion, (r, _) => r.Right == IepRight.Change, null, statusRefusal, alsoEnded, ct);
 
     /// <summary>The same, with the record that the caller sent. It saves nothing, so a refusal here or later leaves everything as it was.</summary>
     public async Task<Result<SessionToChange>> FindWithRecordAsync(ISessionRecordCommand command, Func<Session, Error?> statusRefusal, CancellationToken ct)
@@ -64,37 +76,58 @@ internal sealed class SessionEditWrites(
             return found;
         }
 
-        SessionRecordValues record = command.Record!;
-        DateOnly start = found.Value!.On.Iep.StartDate!.Value;
-        if (record.HeldDate < start)
+        Result<RecordEdit> edit = await ReadAsync(found.Value!, command.Record!, ct);
+        return edit.IsFailure ? edit.Error : found.Value! with { IsRecordChanged = found.Value!.Session.Take(edit.Value!) };
+    }
+
+    /// <summary>What the caller makes of the record, or why it is refused. The session stays as it is.</summary>
+    public async Task<Result<RecordEdit>> ReadAsync(SessionToChange found, SessionRecordValues record, CancellationToken ct)
+    {
+        List<ResultEdit> results = [];
+        foreach (SessionResultValues values in record.Results!)
         {
-            return IepErrors.SessionHeldBeforeStart(start);
+            if (found.On.Iep.Objectives.SingleOrDefault(o => o.Id == values.ObjectiveId) is not { } objective)
+            {
+                return IepErrors.ObjectiveNotFound;
+            }
+
+            // A page sends back what it shows, also what the caller does not record. That changes nothing. An objective that was left out stays as it is,
+            // whoever may record it: who is responsible can have changed since the page was opened, which does not move the version of the session.
+            ResultValue value = SessionRecordReads.ValueOf(values);
+            if (value != found.Session.ValueOf(objective.Id))
+            {
+                results.Add(new ResultEdit(objective, value));
+            }
         }
 
-        if (record.HeldDate > await dates.TodayAsync(found.Value.Rights.Student!, ct))
-        {
-            return IepErrors.SessionHeldInFuture;
-        }
+        RecordEdit edit = new(
+            new SessionDetails(record.HeldDate, record.ActualMinutes, Written.OrNull(record.SessionNote), Written.OrNull(record.InternalNote)), results);
+        return await RefusalOfAsync(found, edit, ct) is { } refusal ? refusal : edit;
+    }
 
-        Result<bool> results = TakeResults(found.Value, record.Results!);
-        if (results.IsFailure)
-        {
-            return results.Error;
-        }
-
-        bool isOther = found.Value.Session.Take(new SessionDetails(
-            record.HeldDate, record.ActualMinutes, Written.OrNull(record.SessionNote), Written.OrNull(record.InternalNote)));
-        return found.Value with { IsRecordChanged = isOther || results.Value };
+    /// <summary>Why the session does not take this from the caller; null when it does.</summary>
+    public async Task<Error?> RefusalOfAsync(SessionToChange found, RecordEdit edit, CancellationToken ct)
+    {
+        DateOnly start = found.On.Iep.StartDate!.Value;
+        return edit.Details.HeldDate < start ? IepErrors.SessionHeldBeforeStart(start)
+            : edit.Details.HeldDate > await dates.TodayAsync(found.Rights.Student!, ct) ? IepErrors.SessionHeldInFuture
+            : edit.Results.Select(r => RefusalOf(found, r)).FirstOrDefault(r => r is not null);
     }
 
     /// <summary>The caller is the one who recorded last. The session gets another version by it, also when only a result changed.</summary>
     /// <returns>Whether it was somebody else before.</returns>
-    public bool SetRecorder(Session session)
+    public bool SetRecorder(Session session) => SetRecorder(session, UserId);
+
+    /// <param name="by">Whose values it has.</param>
+    public bool SetRecorder(Session session, Guid by)
     {
-        bool isAnother = session.SetRecorder(UserId);
-        db.Entry(session).Property(s => s.RecordedBy).IsModified = true;
+        bool isAnother = session.SetRecorder(by);
+        Touch(session);
         return isAnother;
     }
+
+    /// <summary>The session gets another version, also when nothing in its own row changed.</summary>
+    public void Touch(Session session) => db.Entry(session).Property(s => s.RecordedBy).IsModified = true;
 
     /// <summary>Saves the record together with the step that ends the recording, or does neither. The line in the history names who took the step, so there is
     /// no other one for what they recorded with it.</summary>
@@ -128,17 +161,19 @@ internal sealed class SessionEditWrites(
     }
 
     /// <summary>A line of the history about one of its values.</summary>
-    public async Task LogAsync(SessionToChange found, IepHistoryKind kind, string field, IepValue? before, IepValue? after, CancellationToken ct) =>
-        Log(found, kind, new IepChange(field, before, after, await NameAsync(found, ct)));
+    public Task LogAsync(SessionToChange found, IepHistoryKind kind, string field, IepValue? before, IepValue? after, CancellationToken ct) =>
+        LogAsync(found, kind, [new IepChange(field, before, after)], ct);
 
     /// <summary>A line about its status.</summary>
     /// <param name="before">The status that it had.</param>
-    public Task LogStatusAsync(SessionToChange found, IepHistoryKind kind, SessionStatus before, CancellationToken ct) =>
-        LogAsync(found, kind, "status", IepValue.Of(before.ToString()), IepValue.Of(found.Session.Status.ToString()), ct);
+    /// <param name="also">What else the line says.</param>
+    public Task LogStatusAsync(
+        SessionToChange found, IepHistoryKind kind, SessionStatus before, CancellationToken ct, params IReadOnlyList<IepChange> also) =>
+        LogAsync(found, kind, [new IepChange("status", IepValue.Of(before.ToString()), IepValue.Of(found.Session.Status.ToString())), .. also], ct);
 
     /// <summary>A line that says nothing but which session it is about.</summary>
     public async Task LogNameAsync(SessionToChange found, IepHistoryKind kind, CancellationToken ct) =>
-        Log(found, kind, new IepChange("session", null, await NameAsync(found, ct)));
+        Log(found, kind, [new IepChange("session", null, await NameAsync(found, ct))]);
 
     /// <summary>Saves it, and answers with it as the caller sees it from now on.</summary>
     public async Task<IepSessionRecord> SaveAsync(SessionToChange found, CancellationToken ct)
@@ -147,58 +182,28 @@ internal sealed class SessionEditWrites(
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
     }
 
-    /// <summary>An objective that was left out stays as it is, whoever may record it: who is responsible can have changed since the page was opened, which
-    /// does not move the version of the session. Only a blank entry clears a result.</summary>
-    /// <returns>Whether something changed.</returns>
-    private static Result<bool> TakeResults(SessionToChange found, IReadOnlyList<SessionResultValues> sent)
+    private static Error? RefusalOf(SessionToChange found, ResultEdit edit)
     {
-        (Session session, IReadOnlyList<IepObjective> objectives) = (found.Session, found.On.Iep.Objectives);
-        bool isOther = false;
-        foreach (SessionResultValues values in sent)
-        {
-            if (objectives.SingleOrDefault(o => o.Id == values.ObjectiveId) is not { } objective)
-            {
-                return IepErrors.ObjectiveNotFound;
-            }
+        (Session session, IepObjective objective) = (found.Session, edit.Objective);
+        ResultRefusal? refusal = found.Rights.RefusalOfResult(session, objective);
 
-            // A page sends back what it shows, also what the caller does not record. That changes nothing.
-            ResultValue value = SessionRecordReads.ValueOf(values);
-            if (value == (session.ResultOf(objective.Id)?.Value ?? ResultValue.Blank))
-            {
-                continue;
-            }
-
-            if (found.Rights.RefusalOfResult(objective) is { } refusal)
-            {
-                return IepErrors.ResultRefused(refusal, objective.Id);
-            }
-
-            if (value == ResultValue.Blank)
-            {
-                session.Clear(objective.Id);
-            }
-            else if (value.RefusalFor(objective) is { } unfit)
-            {
-                return unfit;
-            }
-            else
-            {
-                session.Take(objective, value);
-            }
-
-            isOther = true;
-        }
-
-        return isOther;
+        // A Complete session keeps what was recorded before the objective was Mastered or Stopped, or had nobody responsible any more. That can be wrong,
+        // and is still put right.
+        bool isCorrection = refusal is ResultRefusal.Mastered or ResultRefusal.Stopped or ResultRefusal.NoResponsible
+            && session.Status == SessionStatus.Complete && session.ResultOf(objective.Id) is not null;
+        return refusal is { } because && !isCorrection ? IepErrors.ResultRefused(because, objective.Id)
+            : edit.Value == ResultValue.Blank ? null : edit.Value.RefusalFor(objective);
     }
 
-    /// <summary>Its service, with who gives that now, and its number.</summary>
-    private async Task<IepValue> NameAsync(SessionToChange found, CancellationToken ct)
+    private async Task LogAsync(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct)
     {
-        IepValue service = found.On.Service.Named(await ieps.NameAsync(found.On.Service.ProviderId, ct));
-        return new IepValue(null, $"{service.Ar}, {found.Session.Number}", $"{service.En}, {found.Session.Number}");
+        IepValue of = await NameAsync(found, ct);
+        Log(found, kind, [.. changes.Select(c => c with { Of = of })]);
     }
 
-    private void Log(SessionToChange found, IepHistoryKind kind, IepChange change) =>
-        db.History.Add(IepHistoryEntry.Of(found.On.Iep.Id, kind, [change], UserId, clock.GetUtcNow()));
+    private async Task<IepValue> NameAsync(SessionToChange found, CancellationToken ct) =>
+        found.Session.Named(found.On.Service, await ieps.NameAsync(found.On.Service.ProviderId, ct));
+
+    private void Log(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes) =>
+        db.History.Add(IepHistoryEntry.Of(found.On.Iep.Id, kind, changes, UserId, clock.GetUtcNow()));
 }

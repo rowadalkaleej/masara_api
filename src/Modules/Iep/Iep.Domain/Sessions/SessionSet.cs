@@ -32,7 +32,7 @@ internal sealed class SessionSet
 
     public int CountAfter => sessions.Count - Removed.Count + missing;
 
-    /// <summary>Those that are no longer Planned. They are never removed or changed.</summary>
+    /// <summary>Those that are no longer Planned, the ones that were Not held included. They are never removed or changed.</summary>
     public int Recorded => sessions.Count(s => !s.IsPlanned);
 
     /// <summary>The Planned ones that stay and go to another provider.</summary>

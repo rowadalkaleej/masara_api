@@ -4,6 +4,14 @@ using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
+/// <summary>The clock of a branch.</summary>
+/// <param name="Today">The date it is there now.</param>
+internal sealed record BranchClock(TimeZoneInfo Zone, DateOnly Today)
+{
+    /// <param name="moment">Null when it has not come.</param>
+    public DateOnly? DateOf(DateTimeOffset? moment) => BranchDateReads.DateIn(Zone, moment);
+}
+
 /// <summary>The date it is somewhere: on the clock of the school, in the time zone set for the branch. Just after midnight there,
 /// UTC is still on the day before.</summary>
 internal sealed class BranchDateReads(ISettingsReader settings, TimeProvider clock)
@@ -19,22 +27,30 @@ internal sealed class BranchDateReads(ISettingsReader settings, TimeProvider clo
             : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
 
     /// <summary>On the clock of the branch the student is in.</summary>
-    public async Task<DateOnly> TodayAsync(StudentSummary student, CancellationToken ct) => DateIn(await ZoneAsync(student.BranchId, ct), clock.GetUtcNow());
+    public async Task<DateOnly> TodayAsync(StudentSummary student, CancellationToken ct) => (await ClockAsync(student, ct)).Today;
+
+    /// <summary>That of the branch the student is in.</summary>
+    public async Task<BranchClock> ClockAsync(StudentSummary student, CancellationToken ct) => (await ClocksOfAsync([student], clock.GetUtcNow(), ct))[student.Id];
 
     /// <summary>By student, the date it is in their branch.</summary>
-    public async Task<IReadOnlyDictionary<Guid, DateOnly>> TodayOfAsync(IEnumerable<StudentSummary> students, DateTimeOffset now, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, DateOnly>> TodayOfAsync(IEnumerable<StudentSummary> students, DateTimeOffset now, CancellationToken ct) =>
+        (await ClocksOfAsync(students, now, ct)).ToDictionary(c => c.Key, c => c.Value.Today);
+
+    /// <summary>By student, the clock of their branch.</summary>
+    public async Task<IReadOnlyDictionary<Guid, BranchClock>> ClocksOfAsync(IEnumerable<StudentSummary> students, DateTimeOffset now, CancellationToken ct)
     {
-        Dictionary<Guid, DateOnly> today = [];
+        Dictionary<Guid, BranchClock> clocks = [];
         foreach (IGrouping<Guid, StudentSummary> inBranch in students.GroupBy(s => s.BranchId))
         {
-            DateOnly there = DateIn(await ZoneAsync(inBranch.Key, ct), now);
+            TimeZoneInfo zone = await ZoneAsync(inBranch.Key, ct);
+            BranchClock there = new(zone, DateIn(zone, now));
             foreach (StudentSummary student in inBranch)
             {
-                today.Add(student.Id, there);
+                clocks.Add(student.Id, there);
             }
         }
 
-        return today;
+        return clocks;
     }
 
     /// <summary>The last date that it can be anywhere: no clock is a whole day ahead of UTC.</summary>
