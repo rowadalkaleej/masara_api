@@ -7,12 +7,11 @@ using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>The services of an IEP as the API shows them.</summary>
-internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, BranchDateReads dates, TimeProvider clock)
+internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, BranchDateReads dates)
 {
     /// <param name="iep">With its objectives.</param>
     /// <param name="access">The caller's, to the student of the IEP.</param>
@@ -23,7 +22,7 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
         Dictionary<Guid, IepSuggestion> suggestions = await db.Suggestions.AsNoTracking()
             .Where(s => s.IepId == iep.Id && s.Kind == SuggestionKind.SupportService).ToDictionaryAsync(s => s.Id, ct);
         MedicalSupport? medical = await db.MedicalSupport.AsNoTracking().SingleOrDefaultAsync(m => m.IepId == iep.Id, ct);
-        DateOnly today = await TodayAsync(access.Student!, ct);
+        DateOnly today = await dates.TodayAsync(access.Student!, ct);
         HashSet<Guid> providers = [.. sessions.Where(s => !s.HasEnded(today)).Select(s => s.ProviderId)];
         Guid[] without = iep.IsOpen ? [.. iep.Objectives.Where(o => !o.IsReadOnly).Select(o => o.ResponsibleId).OfType<Guid>().Distinct().Where(id => !providers.Contains(id))] : [];
         Guid?[] named =
@@ -50,10 +49,6 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
             s.Id, IepReads.Entry(s.Entry), s.Goal, s.Activities, s.StartDate, s.EndDate, people[s.ResponsibleId], s.OutsideCentre, s.HasEnded(today),
             s.SuggestionId is { } id ? IepSupportReads.SuggestionOf(suggestions[id], people) : null);
     }
-
-    /// <summary>On the clock of the branch the student is in.</summary>
-    public async Task<DateOnly> TodayAsync(StudentSummary student, CancellationToken ct) =>
-        BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), clock.GetUtcNow());
 
     public static IepPerson PersonOf(UserSummary user) => new(user.Id, user.FullName, user.FullNameEn);
 }

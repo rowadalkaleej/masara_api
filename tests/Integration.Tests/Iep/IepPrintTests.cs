@@ -67,6 +67,27 @@ public sealed class IepPrintTests(ApiFactory factory) : IepSectionTestBase(facto
     }
 
     [Fact]
+    public async Task ThePrint_HoldsNothingOfTheConsultation()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        await ReadAsync(TryPostAsync(w.Mohamed, iep, "consultations", new
+        {
+            heldOn = InDays(0), participants = "ADVICE-WITH", topic = "ADVICE-TOPIC", outcome = "ADVICE-OUTCOME", notes = "ADVICE-NOTES",
+        }));
+        string[] written = ["ADVICE-WITH", "ADVICE-TOPIC", "ADVICE-OUTCOME", "ADVICE-NOTES"];
+        string whole = (await OnlyIepAsync(w.Huda, w.Student)).GetRawText();
+        Assert.All(written, text => Assert.Contains(text, whole, StringComparison.Ordinal));
+
+        JsonElement print = await PrintAsync(w.Huda, iep);
+
+        Assert.DoesNotContain("ADVICE-", print.GetRawText(), StringComparison.Ordinal);
+        JsonElement consultation = SectionOf(print.GetProperty("iep"), "consultation");
+        Assert.Empty(consultation.GetProperty("entries").EnumerateArray());
+        Assert.Equal((false, false), (IsShown(print.GetProperty("iep"), "consultation"), HasEntry(print.GetProperty("iep"), "consultation")));
+    }
+
+    [Fact]
     public async Task ADraft_IsPrintedWithoutACalendar_AndAnEndedIepWithOne()
     {
         using SectionWorld w = await SectionWorldAsync();

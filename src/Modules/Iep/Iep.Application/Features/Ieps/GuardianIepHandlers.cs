@@ -1,5 +1,7 @@
 using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
+using Diagnosis.Contracts.EducationalDiagnoses;
+using Diagnosis.Contracts.GuardianView;
 using Education.Contracts;
 using FluentValidation;
 using Identity.Contracts.Users;
@@ -35,16 +37,76 @@ internal sealed record TermSpan(TermSummary? Term, DateOnly From, DateOnly To)
     public bool Holds(DateOnly? first, DateOnly? last) => !(first > To) && !(last < From);
 }
 
+/// <summary>The first and the last day of a service within its IEP. One that came along from an earlier IEP can have begun before this
+/// one.</summary>
+internal sealed record ServiceDays(DateOnly First, DateOnly Last)
+{
+    /// <param name="iep">One that was activated.</param>
+    /// <param name="start">Null: that of the IEP. So for <paramref name="end"/>.</param>
+    /// <returns>Null when no day of it is within the IEP.</returns>
+    public static ServiceDays? Within(IndividualPlan iep, DateOnly? start, DateOnly? end)
+    {
+        (DateOnly first, DateOnly last) = (iep.StartDate!.Value, iep.EndDate!.Value);
+        first = start > first ? start.Value : first;
+        last = end < last ? end.Value : last;
+        return first <= last ? new ServiceDays(first, last) : null;
+    }
+}
+
+/// <summary>What the guardians read of the present level. The system fills it in from the diagnosis, for the staff: with the names of all strengths
+/// and weak points, and with what the sections say. For the guardians it has no line that only names an item which is no point of the IEP, and
+/// none of a section that a Supervisor hides from them.</summary>
+internal sealed class GuardianPresentLevelReads(IApprovedDiagnosisDirectory diagnoses, IGuardianVisibility visibility)
+{
+    /// <param name="iep">With its points.</param>
+    public async Task<ShownPresentLevel> OfAsync(IndividualPlan iep, CancellationToken ct)
+    {
+        ApprovedSection[] sections = [.. (await diagnoses.GetAsync([iep.EducationalDiagnosisId], ct)).SelectMany(d => d.Sections)];
+        IReadOnlySet<Guid> shown = await visibility.GetShownAsync([.. sections.Select(s => s.Id)], ct);
+        ILookup<bool, string> texts = sections.SelectMany(s => ShownPresentLevel.LinesOf(s.Strengths).Concat(ShownPresentLevel.LinesOf(s.Needs)), (s, line) => (s.Id, line))
+            .ToLookup(t => shown.Contains(t.Id), t => t.line);
+        HashSet<string> leftOut = [.. sections.SelectMany(s => s.Items).SelectMany(i => new[] { i.NameAr.Trim(), i.NameEn.Trim() }), .. texts[false]];
+        leftOut.ExceptWith(iep.Points.SelectMany(p => new[] { p.NameAr.Trim(), p.NameEn.Trim() }));
+        leftOut.ExceptWith(texts[true]);
+        return new ShownPresentLevel(leftOut);
+    }
+}
+
+/// <param name="LeftOut">The lines that the guardians do not read.</param>
+internal sealed record ShownPresentLevel(IReadOnlySet<string> LeftOut)
+{
+    public static IEnumerable<string> LinesOf(string? text) => (text ?? string.Empty).Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
+
+    /// <summary>By domain, without those that have nothing to read.</summary>
+    /// <param name="iep">With its present levels.</param>
+    public IReadOnlyList<GuardianPresentLevel> Of(IndividualPlan iep) =>
+    [
+        .. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l => new GuardianPresentLevel(
+                new IepText(l.DomainNameAr, l.DomainNameEn), TextOf(l.StrengthsAr, l.StrengthsEn), TextOf(l.NeedsAr, l.NeedsEn)))
+            .Where(l => (l.Strengths ?? l.Needs) is not null),
+    ];
+
+    /// <summary>Whether the guardians read something else after these changes of a present level.</summary>
+    public bool IsChangedBy(IReadOnlyList<IepChange> changes) =>
+        changes.Any(c => TextOf(c.Before?.Ar, c.Before?.En) != TextOf(c.After?.Ar, c.After?.En));
+
+    /// <returns>Null when nothing is left in either language.</returns>
+    private IepText? TextOf(string? ar, string? en) => (Of(ar), Of(en)) is var (inArabic, inEnglish) && (inArabic ?? inEnglish) is not null
+        ? new IepText(inArabic, inEnglish) : null;
+
+    private string? Of(string? text) => text is null ? null : Written.OrNull(string.Join('\n', text.Split('\n').Where(l => !LeftOut.Contains(l.Trim()))));
+}
+
 /// <summary>What the guardians see of an IEP, built part by part from what a Supervisor confirmed. It never starts from the answer for the
 /// staff.</summary>
-internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users)
+internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, GuardianPresentLevelReads levels)
 {
     /// <summary>The IEPs of the student that the guardians see something of, the newest first.</summary>
     public async Task<IReadOnlyList<IndividualPlan>> SeenAsync(Guid studentId, CancellationToken ct) =>
     [
         .. (await db.Ieps.AsNoTracking().Where(i => i.StudentId == studentId && i.GuardianView != null)
                 .Include(i => i.Goals).Include(i => i.Objectives).Include(i => i.Behaviours).ThenInclude(b => b.Strategies)
-                .Include(i => i.Transition!.Actions).Include(i => i.FamilyPractices).AsSplitQuery().ToListAsync(ct))
+                .Include(i => i.Transition!.Actions).Include(i => i.FamilyPractices).Include(i => i.PresentLevels).Include(i => i.Points).AsSplitQuery().ToListAsync(ct))
             .Where(i => i.IsVisibleToGuardians).OrderByDescending(i => i.StartDate).ThenByDescending(i => i.CreatedAt),
     ];
 
@@ -67,6 +129,9 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users)
             FamilyRole = parts.Contains(GuardianPart.FamilyRole) ? FamilyRoleOf(iep, objectives) : null,
             BehaviourPlan = parts.Contains(GuardianPart.BehaviourPlan) && iep.Behaviours.Count > 0 ? BehavioursOf(iep) : null,
             MedicalInformation = parts.Contains(GuardianPart.MedicalInformation) ? await MedicalAsync(iep, ct) : null,
+            PresentLevel = parts.Contains(GuardianPart.PresentLevel) && (await levels.OfAsync(iep, ct)).Of(iep) is { Count: > 0 } level ? level : null,
+            FamilyPriorities = parts.Contains(GuardianPart.FamilyPriorities) ? iep.FamilyPriorities : null,
+            StudentViews = parts.Contains(GuardianPart.StudentViews) ? iep.StudentViews : null,
         };
     }
 
@@ -91,17 +156,25 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users)
             .Where(s => term.Holds(s.StartDate, s.EndDate)).OrderBy(s => s.AddedAt).ThenBy(s => s.Id)];
         var providers = (await users.GetManyAsync(services.Select(s => s.ProviderId).Distinct(), ct))
             .ToDictionary(u => u.Id, u => new GuardianProvider(u.FullName, u.FullNameEn));
-        return services.ConvertAll(s => new GuardianService(
-            NameOf(s.Entry), providers[s.ProviderId], s.SessionsPerWeek, s.SessionMinutes, (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(),
-            s.StartDate ?? iep.StartDate!.Value, s.EndDate ?? iep.EndDate!.Value));
+        return
+        [
+            .. from s in services
+               let days = ServiceDays.Within(iep, s.StartDate, s.EndDate)
+               where days is not null
+               select new GuardianService(
+                   NameOf(s.Entry), providers[s.ProviderId], s.SessionsPerWeek, s.SessionMinutes,
+                   (s.IsGroup ? ServiceMode.Group : ServiceMode.Individual).ToString(), days.First, days.Last),
+        ];
     }
 
     /// <summary>Without those that are only suggested, like the accommodations.</summary>
     private async Task<IReadOnlyList<GuardianSupportService>> SupportServicesAsync(IndividualPlan iep, TermSpan term, CancellationToken ct) =>
     [
-        .. (await db.SupportServices.AsNoTracking().Where(s => s.IepId == iep.Id && s.AddedAt != null).ToListAsync(ct))
-            .Where(s => term.Holds(s.StartDate, s.EndDate)).OrderBy(s => s.AddedAt).ThenBy(s => s.Id).Select(s => new GuardianSupportService(
-                NameOf(s.Entry), s.Goal, s.Activities, s.StartDate ?? iep.StartDate!.Value, s.EndDate ?? iep.EndDate!.Value, s.OutsideCentre)),
+        .. from s in await db.SupportServices.AsNoTracking().Where(s => s.IepId == iep.Id && s.AddedAt != null).ToListAsync(ct)
+           let days = ServiceDays.Within(iep, s.StartDate, s.EndDate)
+           where days is not null && term.Holds(s.StartDate, s.EndDate)
+           orderby s.AddedAt, s.Id
+           select new GuardianSupportService(NameOf(s.Entry), s.Goal, s.Activities, days.First, days.Last, s.OutsideCentre),
     ];
 
     private async Task<IReadOnlyList<GuardianAccommodation>> AccommodationsAsync(IndividualPlan iep, CancellationToken ct) =>
@@ -199,7 +272,7 @@ internal sealed class GetGuardianIepHandler(
 
 /// <summary>The two edits of what the guardians see. An IEP that ended allows them too: what was shown by mistake can be hidden, and a
 /// Cancelled one can be shown.</summary>
-internal sealed class GuardianViewWrites(IepEditWrites edits)
+internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLevelReads levels)
 {
     /// <param name="refusalOf">Why this IEP does not allow the edit; null when it does.</param>
     public async Task<Result<IepItem>> ChangeAsync(
@@ -218,6 +291,7 @@ internal sealed class GuardianViewWrites(IepEditWrites edits)
         }
 
         IReadOnlyList<string> before = [.. found.Value.Iep.PartsSeenByGuardians];
+        ShownPresentLevel level = await levels.OfAsync(found.Value.Iep, ct);
         return await edits.SaveAsync(found.Value, IepHistoryKind.GuardianViewChanged, Change, ct);
 
         IReadOnlyList<IepChange> Change(IndividualPlan iep, DateTimeOffset now)
@@ -228,7 +302,7 @@ internal sealed class GuardianViewWrites(IepEditWrites edits)
             {
                 edits.Tell(new IepShownToGuardian(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, edits.UserId));
             }
-            else if (shown.Where(p => GuardianPart.HasSomethingToShow(iep, p)).ToArray() is { Length: > 0 } news)
+            else if (shown.Where(p => GuardianPart.HasSomethingToShow(iep, p, level)).ToArray() is { Length: > 0 } news)
             {
                 edits.Tell(new IepVisiblePartsChanged(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, news, edits.UserId));
             }
@@ -282,6 +356,9 @@ internal static class GuardianPart
     public const string FamilyRole = nameof(IepSection.FamilyRole);
     public const string BehaviourPlan = nameof(IepSection.BehaviourPlan);
     public const string MedicalInformation = "MedicalInformation";
+    public const string PresentLevel = "PresentLevel";
+    public const string FamilyPriorities = "FamilyPriorities";
+    public const string StudentViews = "StudentViews";
 
     /// <summary>The fields of the history that a guardian reads in the part. A change of another one, such as the responsible person, is no news
     /// for them.</summary>
@@ -295,6 +372,9 @@ internal static class GuardianPart
         [TransitionPlan] = ["transitionType", "expectedDate", "action", "dueDate", "done"],
         [FamilyRole] = ["instruction", "contactHow", "contactHowOften", "guidance", "status"],
         [BehaviourPlan] = ["behaviour", "likelyReason", "strategies", "replacementBehaviour", "whatToDo"],
+        [PresentLevel] = ["strengths", "needs"],
+        [FamilyPriorities] = ["familyPriorities"],
+        [StudentViews] = ["studentViews"],
     };
 
     /// <summary>The parts that the guardians see and in which this edit changed something for them.</summary>
@@ -329,9 +409,12 @@ internal static class GuardianPart
 
     /// <summary>Whether showing the part gives the guardians something to read. The progress, the session details and the files wait for the
     /// sessions.</summary>
-    public static bool HasSomethingToShow(IndividualPlan iep, string part) => part switch
+    public static bool HasSomethingToShow(IndividualPlan iep, string part, ShownPresentLevel level) => part switch
     {
         MedicalInformation => true,
+        PresentLevel => level.Of(iep).Count > 0,
+        FamilyPriorities => iep.FamilyPriorities is not null,
+        StudentViews => iep.StudentViews is not null,
         BehaviourPlan => iep.IsWritten(IepSection.BehaviourPlan),
         TransitionPlan => iep.IsWritten(IepSection.TransitionPlan),
         FamilyRole => iep.IsWritten(IepSection.FamilyRole) || iep.HasEntry(IepSection.FamilyRole),
@@ -350,6 +433,9 @@ internal static class GuardianPart
         IepHistoryKind.AccommodationAdded or IepHistoryKind.AccommodationChanged or IepHistoryKind.AccommodationRemoved => Accommodations,
         IepHistoryKind.PlacementChosen => Placement,
         IepHistoryKind.StaffMedicalNoteChanged or IepHistoryKind.MedicationsChanged => MedicalInformation,
+        IepHistoryKind.PresentLevelAdded or IepHistoryKind.PresentLevelChanged => PresentLevel,
+        IepHistoryKind.FamilyPrioritiesChanged => FamilyPriorities,
+        IepHistoryKind.StudentViewsChanged => StudentViews,
         _ => null,
     };
 }

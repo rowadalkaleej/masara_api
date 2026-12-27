@@ -28,7 +28,7 @@ internal abstract class ReviewValidator<T> : AbstractValidator<T>
 }
 
 /// <summary>What a change of a review is decided on. The caller holds the lock of the student's IEPs.</summary>
-internal sealed class ReviewEditReads(IepDbContext db, IepServiceReads dates)
+internal sealed class ReviewEditReads(IepDbContext db, BranchDateReads dates)
 {
     /// <summary>With its decisions and views; null when the IEP has no such review.</summary>
     public Task<IepReview?> FindAsync(IepToChange edit, Guid reviewId, CancellationToken ct)

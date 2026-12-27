@@ -12,7 +12,7 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>What a new Draft takes from the IEP before it, however the Draft came about: the placement, the services with the medical texts, and the
 /// accommodations. The care team is that of the student, so there is nothing to copy. An entry that the catalog no longer has as active and a service
 /// that has ended stay behind. A person without access comes along by name, as after a move to another branch.</summary>
-internal sealed class CarryOverWrites(IepDbContext db, IDefinitionDirectory definitions, IepServiceReads dates)
+internal sealed class CarryOverWrites(IepDbContext db, IDefinitionDirectory definitions, BranchDateReads dates)
 {
     /// <summary>The fields of the first line of the history that name what stayed behind. With a capital they are the kinds of
     /// <see cref="IepToSettle"/>.</summary>
@@ -78,8 +78,9 @@ internal sealed class CarryOverWrites(IepDbContext db, IDefinitionDirectory defi
     private static IepChange LeftOutOf(string field, PickedEntry entry) => new(field, IepValue.Of(entry), null);
 }
 
-/// <summary>What a Supervisor has to do with what came from an earlier IEP: what needs somebody else, and which objectives go on.</summary>
-internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, IUserDirectory users)
+/// <summary>What a Supervisor has to do with what came from an earlier IEP: what needs somebody else or another
+/// end date, and which objectives go on.</summary>
+internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, IUserDirectory users, BranchDateReads dates)
 {
     /// <summary>Null on an IEP that is no Draft or that was prepared from no other one, and for who may not change it.</summary>
     /// <param name="iep">With its parts.</param>
@@ -87,7 +88,7 @@ internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, I
     public async Task<IepCarriedOver?> OfAsync(IndividualPlan iep, IndividualPlan? earlier, StudentIepRights access, CancellationToken ct) =>
         earlier is null || iep.Status != IepStatus.Draft || access.Right != IepRight.Change
             ? null
-            : new IepCarriedOver(await ToSettleAsync(iep, access.Student!, ct), OffersObjectives(iep, earlier), iep.ObjectivesChosenAt);
+            : new IepCarriedOver(await ToSettleAsync(iep, earlier, access.Student!, ct), OffersObjectives(iep, earlier), iep.ObjectivesChosenAt);
 
     /// <summary>A re-diagnosis has weak points of its own, and they give the objectives.</summary>
     public static bool OffersObjectives(IndividualPlan iep, IndividualPlan earlier) => iep.EducationalDiagnosisId == earlier.EducationalDiagnosisId;
@@ -102,8 +103,12 @@ internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, I
     /// sessions are recorded. Until then the objective keeps the baseline it had.</summary>
     public static StartingBaseline LatestResultOf(IepObjective objective) => new(objective.Baseline, objective.BaselineOn, objective.IsBaselineCorrected);
 
-    private async Task<IReadOnlyList<IepToSettle>> ToSettleAsync(IndividualPlan iep, StudentSummary student, CancellationToken ct)
+    private async Task<IReadOnlyList<IepToSettle>> ToSettleAsync(
+        IndividualPlan iep, IndividualPlan earlier, StudentSummary student, CancellationToken ct)
     {
+        // A service that ends by this day is over when this IEP starts, unless somebody activates it before the earlier one ends.
+        DateOnly today = await dates.TodayAsync(student, ct);
+        DateOnly lastBefore = earlier.Status == IepStatus.Active && earlier.EndDate > today ? earlier.EndDate.Value : today;
         IepHistoryEntry first = await db.History.AsNoTracking().SingleAsync(h => h.IepId == iep.Id && h.Kind == IepHistoryKind.Created, ct);
         List<SessionService> sessions = await db.SessionServices.AsNoTracking().Where(s => s.IepId == iep.Id)
             .OrderBy(s => s.AddedAt).ThenBy(s => s.Id).ToListAsync(ct);
@@ -119,6 +124,8 @@ internal sealed class CarryOverReads(IepDbContext db, CareTeamReads careTeams, I
                 .Select(c => new IepToSettle($"L{c.Field[1..]}", null, new IepText(c.Before!.Ar, c.Before.En))),
             .. sessions.Where(s => !careTeam.Contains(s.ProviderId)).Select(s => new IepToSettle("SessionServiceProvider", s.Id, NameOf(s.Entry))),
             .. support.Where(s => !staff.Contains(s.ResponsibleId)).Select(s => new IepToSettle("SupportServiceResponsible", s.Id, NameOf(s.Entry))),
+            .. sessions.Where(s => s.HasEnded(lastBefore)).Select(s => new IepToSettle("SessionServiceEnds", s.Id, NameOf(s.Entry))),
+            .. support.Where(s => s.HasEnded(lastBefore)).Select(s => new IepToSettle("SupportServiceEnds", s.Id, NameOf(s.Entry))),
             .. iep.Behaviours.Where(b => !careTeam.Contains(b.ResponsibleId)).OrderBy(b => b.AddedAt).ThenBy(b => b.Id)
                 .Select(b => new IepToSettle("BehaviourResponsible", b.Id, new IepText(b.Behaviour, b.Behaviour))),
             .. actions.Where(a => !staff.Contains(a.ResponsibleId))

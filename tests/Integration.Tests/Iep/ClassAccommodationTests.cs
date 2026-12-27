@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Education.Contracts.Teaching;
 using Integration.Tests.Diagnosis;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -168,6 +169,51 @@ public sealed partial class ClassAccommodationTests(ApiFactory factory) : ClassT
         Assert.Single(await ListAsync(nouraLater, MyClasses));
     }
 
+    /// <param name="zone">Of the branch; null for the default, which is that of Riyadh.</param>
+    /// <param name="hour">In Riyadh, on the first day of the third term. The assignment ends with that term.</param>
+    [Theory]
+    [InlineData(null, 1, false)]
+    [InlineData("America/New_York", 5, true)]
+    public async Task ATermBegins_OnTheClockOfTheBranch(string? zone, int hour, bool teaches)
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using ClassWorld c = await ClassWorldAsync(w);
+        (_, Guid hindId) = await TeacherAsync(w, c.School, "hind", Riyadh);
+        await TeachAsync(w, c.School, Riyadh, hindId, new { kind = "Subject", gradeSubjectId = c.School.G1Science, groupId = c.School.GroupA, endTermId = c.School.T3 });
+        JsonElement iep = await DraftAsync(w);
+        await ReadAsync(TryPostAsync(w.Huda, iep, "accommodations", ForAll(await AccommodationAsync(w, "TIME"))));
+        await ActivateAsync(w, iep);
+        if (zone is not null)
+        {
+            await SetZoneAsync(w, Riyadh, zone);
+        }
+
+        MoveToDate(await FirstDayAsync(c.School.T3), hour);
+        using HttpClient hind = await Factory.SignInAsync("hind@masara.test", NewPassword, Riyadh);
+
+        Assert.Equal(teaches ? 1 : 0, (await ListAsync(hind, MyClasses)).Length);
+    }
+
+    [Fact]
+    public async Task TheTeachersOfGroupsOfTwoBranches_GoByTheDayOfEach()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using ClassWorld c = await ClassWorldAsync(w);
+        (_, Guid hindId) = await TeacherAsync(w, c.School, "hind", Riyadh);
+        (_, Guid lamaId) = await TeacherAsync(w, c.School, "lama", Jeddah);
+        await TeachAsync(w, c.School, Riyadh, hindId, new { kind = "Subject", gradeSubjectId = c.School.G1Science, groupId = c.School.GroupA, endTermId = c.School.T3 });
+        await TeachAsync(w, c.School, Jeddah, lamaId, new { kind = "Subject", gradeSubjectId = c.School.G1Science, groupId = c.School.GroupJ, endTermId = c.School.T3 });
+        await SetZoneAsync(w, Jeddah, "America/New_York");
+
+        MoveToDate(await FirstDayAsync(c.School.T3), 5);
+
+        (TaughtGroup inRiyadh, TaughtGroup inJeddah) = (new(c.School.GroupA, c.School.G1), new(c.School.GroupJ, c.School.G1));
+        await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
+        IReadOnlyList<GroupTeacher> teachers =
+            await services.ServiceProvider.GetRequiredService<ITeacherDirectory>().GetTeachersOfGroupsAsync([inRiyadh, inJeddah]);
+        Assert.Equal([new GroupTeacher(inRiyadh, c.School.Noura), new GroupTeacher(inJeddah, lamaId)], teachers);
+    }
+
     [Fact]
     public async Task TheTeachersAreTold_OfTheActiveIepOnly_AndTheCareTeamNotTwice()
     {
@@ -311,6 +357,12 @@ public sealed partial class ClassAccommodationTests(ApiFactory factory) : ClassT
         await RemoveMemberAsync(w.Huda, w.Student, c.School.Noura);
         Assert.Single(await ListAsync(c.Noura, MyClasses));
     }
+
+    private static async Task SetZoneAsync(SectionWorld w, Guid branch, string zone) =>
+        Assert.Equal(HttpStatusCode.OK, (await SetAsync(w.Ahmed, $"localization.timeZone/branches/{branch}", zone)).StatusCode);
+
+    private Task<string> FirstDayAsync(Guid term) =>
+        Factory.ScalarAsync<string>("select \"StartDate\"::text from education.academic_terms where \"Id\" = @term", ("term", term));
 
     private static async Task AssertMarksAsync(HttpClient client, string marks) =>
         Assert.Equal(marks, Marked(Assert.Single(await ListAsync(client, MyClasses))));

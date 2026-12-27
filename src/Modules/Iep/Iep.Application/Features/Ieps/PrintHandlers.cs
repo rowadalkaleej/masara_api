@@ -1,6 +1,5 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
-using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -108,16 +107,15 @@ internal sealed class PrintIepHandler(
 {
     public async Task<Result<IepPrint>> HandleAsync(PrintIepCommand command, CancellationToken ct = default)
     {
-        StudentIepRights rights = await access.ToIepAsync(command.Id, ct);
-        if (rights.Right != IepRight.Change)
+        StudentIepRights rights = await access.LockIepAsync(command.Id, ct);
+        if (IepAccess.RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal)
         {
-            return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.IepSupervisorOnly;
+            return refusal;
         }
 
         (Guid me, DateTimeOffset now, StudentSummary student) = (user.UserId ?? Guid.Empty, clock.GetUtcNow(), rights.Student!);
 
-        // Somebody can be deleting it.
-        await db.Database.LockAsync(IepLocks.Student, student.Id, ct);
+        // Somebody can have deleted it while this waited for the lock.
         if (!await db.Ieps.AnyAsync(i => i.Id == command.Id, ct))
         {
             return IepErrors.IepNotFound;
@@ -135,9 +133,10 @@ internal sealed class PrintIepHandler(
     }
 
     /// <summary>A suggestion and a Pending objective are no part of the IEP. The points of a Pending one are printed as those without an
-    /// objective. The reviews are not for the guardians, and a printed copy can reach them.</summary>
+    /// objective. The reviews and the consultation are not for the guardians, and a printed copy can reach them.</summary>
     private static IepItem OnPaper(IepItem iep)
     {
+        IepConsultationLog consultation = iep.Sections.Consultation;
         return iep with
         {
             AcademicServices = [.. iep.AcademicServices.Select(GoalOf)],
@@ -145,6 +144,10 @@ internal sealed class PrintIepHandler(
             Services = iep.Services with { SuggestedSupportServices = [], ResponsibleWithoutService = [] },
             Accommodations = iep.Accommodations with { Suggested = [] },
             Reviews = new IepReviews([], CanRecord: false),
+            Sections = iep.Sections with
+            {
+                Consultation = consultation with { Section = consultation.Section with { IsShown = false, HasEntry = false }, Entries = [] },
+            },
         };
 
         static IepGoalItem GoalOf(IepGoalItem goal) => goal with
@@ -161,9 +164,9 @@ internal sealed class ListIepPrintingsHandler(IepDbContext db, IepAccess access,
     public async Task<Result<IReadOnlyList<IepPrintingItem>>> HandleAsync(ListIepPrintingsQuery query, CancellationToken ct = default)
     {
         StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
-        if (rights.Right != IepRight.Change)
+        if (IepAccess.RefusalOf(rights, rights.Right == IepRight.Change) is { } refusal)
         {
-            return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.IepSupervisorOnly;
+            return refusal;
         }
 
         List<IepPrinting> printings = await db.Printings.AsNoTracking().Where(p => p.IepId == query.Id)

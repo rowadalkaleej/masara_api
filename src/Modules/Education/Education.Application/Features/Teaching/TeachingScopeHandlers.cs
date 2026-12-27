@@ -2,6 +2,8 @@ using BuildingBlocks;
 using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using Configuration.Contracts;
+using Configuration.Contracts.Settings;
 using Education.Contracts.Teaching;
 using Education.Domain.Calendar;
 using Education.Domain.Teaching;
@@ -14,8 +16,11 @@ using SharedKernel;
 namespace Education.Application.Features.Teaching;
 
 /// <summary>Teachers plan T4: the contracts other modules read, "My teaching", and the reaction to a deactivated user.</summary>
-internal sealed class TeacherDirectory(EducationDbContext db, TimeProvider clock) : ITeacherDirectory
+internal sealed class TeacherDirectory(EducationDbContext db, ISettingsReader settings, TimeProvider clock) : ITeacherDirectory
 {
+    private static readonly string DefaultTimeZone =
+        new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
+
     public async Task<IReadOnlyList<TeacherSpecializationSummary>> GetSpecializationsAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. userIds.Distinct()];
@@ -43,8 +48,7 @@ internal sealed class TeacherDirectory(EducationDbContext db, TimeProvider clock
 
     public async Task<IReadOnlyList<GroupTeacher>> GetTeachersOfGroupsAsync(IReadOnlyCollection<TaughtGroup> groups, CancellationToken ct = default)
     {
-        if (groups.Count == 0 || await CurrentYear.GetAsync(db, ct) is not { } year
-            || (await YearTerms.LoadAsync(db, year, ct)).Current(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)) is not { } term)
+        if (groups.Count == 0 || await CurrentYear.GetAsync(db, ct) is not { } year)
         {
             return [];
         }
@@ -53,16 +57,38 @@ internal sealed class TeacherDirectory(EducationDbContext db, TimeProvider clock
         Guid[] grades = [.. groups.Select(g => g.GradeId).Distinct()];
         Dictionary<Guid, Guid> branches = await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id) && g.AcademicYearId == year)
             .ToDictionaryAsync(g => g.Id, g => g.BranchId, ct);
-        Guid[] branchIds = [.. branches.Values.Distinct()];
-        List<TeachingAssignmentRef> assignments = await CoveringAsync(
-            db.TeachingAssignments.AsNoTracking().Where(a => a.AcademicYearId == year && branchIds.Contains(a.BranchId)
-                && (a.GroupId == null ? a.GradeId != null && grades.Contains(a.GradeId.Value) : ids.Contains(a.GroupId.Value))), term.Id, ct);
+
+        // A term can have begun in one branch and not yet in another.
+        YearTerms terms = await YearTerms.LoadAsync(db, year, ct);
+        Dictionary<Guid, Guid> current = [];
+        foreach (Guid branch in branches.Values.Distinct())
+        {
+            if (terms.Current(await TodayInAsync(branch, ct)) is { } term)
+            {
+                current.Add(branch, term.Id);
+            }
+        }
+
+        Guid[] branchIds = [.. current.Keys];
+        List<TeachingAssignment> assignments = await db.TeachingAssignments.AsNoTracking()
+            .Where(a => a.AcademicYearId == year && branchIds.Contains(a.BranchId)
+                && (a.GroupId == null ? a.GradeId != null && grades.Contains(a.GradeId.Value) : ids.Contains(a.GroupId.Value)))
+            .OrderBy(a => a.CreatedAt).ToListAsync(ct);
+        assignments.RemoveAll(a => !terms.Covers(a, current[a.BranchId]));
         return
         [
             .. groups.Distinct().Where(g => branches.ContainsKey(g.GroupId)).SelectMany(g => assignments
                 .Where(a => a.BranchId == branches[g.GroupId] && (a.GroupId is { } group ? group == g.GroupId : a.GradeId == g.GradeId))
                 .Select(a => a.UserId).Distinct().Select(user => new GroupTeacher(g, user))),
         ];
+    }
+
+    /// <summary>The date on the clock of the branch. A stored time zone that this host does not know gives the default of the setting.</summary>
+    private async Task<DateOnly> TodayInAsync(Guid branchId, CancellationToken ct)
+    {
+        string id = await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct);
+        TimeZoneInfo zone = TimeZoneInfo.TryFindSystemTimeZoneById(id, out TimeZoneInfo? known) ? known : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
     }
 
     private async Task<List<TeachingAssignmentRef>> CoveringAsync(IQueryable<TeachingAssignment> query, Guid? termId, CancellationToken ct)

@@ -16,7 +16,7 @@ namespace Iep.Application.Features.Ieps;
 /// still waits is read from the IEP as it is now, so it does not matter in which order the events come, or how often.</summary>
 internal sealed class IepWorkWrites(
     IepDbContext db, IStudentDirectory students, IUserDirectory users, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams,
-    CareTeamReads careTeamReads, IepServiceReads services, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
+    CareTeamReads careTeamReads, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
 {
     /// <summary>Every message that asks somebody to do something on an IEP.</summary>
     private static readonly string[] AsksForWork =
@@ -72,7 +72,7 @@ internal sealed class IepWorkWrites(
             return false;
         }
 
-        DateOnly today = await services.TodayAsync(student, ct);
+        DateOnly today = await dates.TodayAsync(student, ct);
         IReadOnlySet<Guid> withAccess = await careTeamReads.WithAccessAsync(student, ct);
         return all.Exists(s => !s.HasEnded(today) && !withAccess.Contains(s.ProviderId));
     }

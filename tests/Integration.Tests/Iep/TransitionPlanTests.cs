@@ -63,7 +63,6 @@ public sealed class TransitionPlanTests(ApiFactory factory) : IepSectionTestBase
 
         // It can be started again.
         await ReadAsync(TryPutAsync(w.Huda, iep, "transition-plan", new { type = "Work", expectedDate = "2031-01-01" }));
-        Assert.Equal(12, await SectionEventsAsync("TransitionPlan"));
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -171,9 +170,8 @@ public sealed class SupportServiceTests(ApiFactory factory) : IepServiceTestBase
         JsonElement read = await ReadAsync(TryPostAsync(w.Mohamed, iep, "suggestions/support-services", Support(social, w.MohamedId)));
         string url = $"suggestions/{Id(Suggested(read)[0].GetProperty("suggestion"))}";
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPostAsync(w.Huda, iep, $"{url}/approve", null), () => TryPostAsync(w.Layla, iep, $"{url}/reject", new { }));
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPostAsync(w.Huda, iep, $"{url}/approve", null), () => TryPostAsync(w.Layla, iep, $"{url}/reject", new { }));
 
         await ReadAsync(Task.FromResult(answers[0]));
         await AssertRefusedAsync(HttpStatusCode.Conflict, Decided, Task.FromResult(answers[1]));

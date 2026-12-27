@@ -112,7 +112,7 @@ public sealed class CatalogDefinitions
     public static IReadOnlyList<string> GuardianParts { get; } =
     [
         "GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole",
-        "SessionDetailsAndNotes", "PhotosVideosAndFiles", "BehaviourPlan", "MedicalInformation",
+        "SessionDetailsAndNotes", "PhotosVideosAndFiles", "BehaviourPlan", "MedicalInformation", "PresentLevel", "FamilyPriorities", "StudentViews",
     ];
 
     /// <summary>The scale of a rated skill item. The rating meanings cover it without a gap.</summary>

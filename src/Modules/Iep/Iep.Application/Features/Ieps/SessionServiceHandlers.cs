@@ -214,7 +214,7 @@ internal sealed class ChangeServiceProviderValidator : AbstractValidator<ChangeS
 }
 
 internal sealed class ChangeServiceProviderHandler(
-    IepEditWrites edits, IepServiceWrites services, IepServiceReads reads, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
+    IepEditWrites edits, IepServiceWrites services, BranchDateReads dates, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
     : ICommandHandler<ChangeServiceProviderCommand, ServiceProviderChange>
 {
     public async Task<Result<ServiceProviderChange>> HandleAsync(ChangeServiceProviderCommand command, CancellationToken ct = default)
@@ -260,7 +260,7 @@ internal sealed class ChangeServiceProviderHandler(
         IReadOnlySet<Guid> members = await careTeams.WithAccessAsync(edit.Rights.Student!, ct);
         IepObjective?[] objectives = [.. takenOver.Select(t => edit.Iep.Objectives.SingleOrDefault(o => o.Id == t.ObjectiveId))];
         bool isAnother = next != service.ProviderId;
-        return isAnother && service.HasEnded(await reads.TodayAsync(edit.Rights.Student!, ct)) ? IepErrors.ServiceEnded
+        return isAnother && service.HasEnded(await dates.TodayAsync(edit.Rights.Student!, ct)) ? IepErrors.ServiceEnded
             : isAnother && !members.Contains(next) ? IepErrors.ProviderNotOnCareTeam
             : objectives.Contains(null) ? IepErrors.ObjectiveNotFound
             : objectives.Any(o => o!.IsReadOnly) ? IepErrors.ObjectiveReadOnly

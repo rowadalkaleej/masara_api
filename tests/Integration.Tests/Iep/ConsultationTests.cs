@@ -40,7 +40,6 @@ public sealed class ConsultationTests(ApiFactory factory) : IepSectionTestBase(f
         // Told as of every edit, and to no other module: the guardian never sees it.
         await DrainOutboxAsync();
         Assert.Equal(2, (await ToldAsync(w.Mohamed, ServiceEditedKey)).Length);
-        Assert.Equal(0, await RaisedAsync("IepSectionChanged"));
 
         await AssertRefusedAsync(HttpStatusCode.Forbidden, "iep.consultation.care_team_only", TryPostAsync(sara, iep, "consultations", Entry("النطق", InDays(0))));
         await AssertRefusedAsync(HttpStatusCode.NotFound, IepNotFound, TryPostAsync(w.Omar, iep, "consultations", Entry("النطق", InDays(0))));

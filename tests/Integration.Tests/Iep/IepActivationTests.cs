@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 using Npgsql;
 
@@ -203,9 +202,8 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
         JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
 
         // Another change has the IEPs of the student, who is Withdrawn by the time it is done.
-        HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key); update students.students set \"Status\" = 3 where \"Id\" = @student",
-            [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student)), ("student", w.Student)], () => TryActivateAsync(w.Huda, iep, InDays(100)));
+        HttpResponseMessage refused = await AfterAnotherChangeAsync(
+            w, "update students.students set \"Status\" = 3 where \"Id\" = @student", () => TryActivateAsync(w.Huda, iep, InDays(100)));
 
         await AssertRefusedAsync(HttpStatusCode.Conflict, StudentLeft, Task.FromResult(refused));
     }
@@ -287,9 +285,8 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
         using SectionWorld w = await SectionWorldAsync();
         JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryActivateAsync(w.Huda, iep, InDays(100)), () => TryActivateAsync(w.Layla, iep, InDays(150)));
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryActivateAsync(w.Huda, iep, InDays(100)), () => TryActivateAsync(w.Layla, iep, InDays(150)));
 
         await ReadAsync(Task.FromResult(answers[0]));
         await AssertRefusedAsync(HttpStatusCode.Conflict, DraftOnly, Task.FromResult(answers[1]));
@@ -305,9 +302,8 @@ public sealed class IepActivationTests(ApiFactory factory) : IepSectionTestBase(
         JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
         string end = UrlOf(Assert.Single(SessionServices(iep)), "/end");
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPostAsync(w.Layla, iep, end, new { endDate = InDays(0) }), () => TryActivateAsync(w.Huda, iep, InDays(100)));
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPostAsync(w.Layla, iep, end, new { endDate = InDays(0) }), () => TryActivateAsync(w.Huda, iep, InDays(100)));
 
         await ReadAsync(Task.FromResult(answers[0]));
         JsonElement refused = await ReadAsync(Task.FromResult(answers[1]), HttpStatusCode.Conflict);

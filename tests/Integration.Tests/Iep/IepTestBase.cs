@@ -232,6 +232,12 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         Factory.SendInTurnWhileAnotherCommitsAsync(
             "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))], requests);
 
+    /// <summary>Answers it once another change is saved, which had the lock of the student's IEPs when it came.</summary>
+    /// <param name="change">What the other one does, in SQL that knows the student as <c>@student</c>.</param>
+    internal Task<HttpResponseMessage> AfterAnotherChangeAsync(SectionWorld w, string change, Func<Task<HttpResponseMessage>> request) =>
+        Factory.SendWhileAnotherCommitsAsync(
+            $"select pg_advisory_xact_lock(@key); {change}", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student)), ("student", w.Student)], request);
+
     /// <summary>The job that completes the IEPs whose grace period ran out.</summary>
     protected Task RunCompletionsAsync() => RunJobAsync("iep.completions");
 

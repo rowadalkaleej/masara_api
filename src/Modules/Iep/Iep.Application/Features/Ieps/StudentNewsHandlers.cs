@@ -125,6 +125,13 @@ internal sealed class StudentWithdrawnHandler(StudentNewsWrites news) : IIntegra
     public Task HandleAsync(StudentWithdrawn e, CancellationToken ct) => news.StatusChangedAsync(e.StudentId, ct);
 }
 
+/// <summary>When a student who left is enrolled again, which changes the status without the other event too. For every other student who is
+/// enrolled nothing waits, and nobody is told.</summary>
+internal sealed class StudentEnrolledHandler(StudentNewsWrites news) : IIntegrationEventHandler<StudentEnrolled>
+{
+    public Task HandleAsync(StudentEnrolled e, CancellationToken ct) => news.StatusChangedAsync(e.StudentId, ct);
+}
+
 /// <summary>Tells the teachers of the group that the accommodations changed. Not of a change on the Draft, which they do not see, and not
 /// when the IEP ended by now.</summary>
 internal sealed class ClassAccommodationsNotification(IepDbContext db, IepMessageWrites messages) : IIntegrationEventHandler<IepAccommodationsChanged>

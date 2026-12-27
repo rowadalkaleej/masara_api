@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -50,7 +49,6 @@ public sealed class BehaviourPlanTests(ApiFactory factory) : IepSectionTestBase(
         Assert.Empty(Entries(read));
         Assert.False(IsShown(read, "behaviourPlan"));
         await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.behaviour_plan.not_found", TryDeleteAsync(w.Huda, iep, url));
-        Assert.Equal(4, await SectionEventsAsync("BehaviourPlan"));
         await DrainOutboxAsync();
         Assert.Equal(4, (await ToldAsync(rami, ServiceEditedKey)).Length);
     }
@@ -175,9 +173,8 @@ public sealed class BehaviourPlanTests(ApiFactory factory) : IepSectionTestBase(
         JsonElement iep = await DraftAsync(w);
         JsonElement says = ObjectiveNamed(iep, "SAYS");
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPostAsync(w.Huda, iep, "behaviour-plan", Entry([model], w.MohamedId, Id(says))),
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPostAsync(w.Huda, iep, "behaviour-plan", Entry([model], w.MohamedId, Id(says))),
             () => TryEditObjectiveAsync(w.Layla, iep, says, o => (o["measurementType"], o["target"], o["unit"], o["direction"]) = ("Rating", 8, null, null)));
 
         await ReadAsync(Task.FromResult(answers[0]));

@@ -40,9 +40,4 @@ public abstract class IepSectionTestBase(ApiFactory factory) : IepServiceTestBas
     ];
 
     protected static object Practice(Guid objectiveId, string en) => new { objectiveId, instruction = new { ar = (string?)null, en } };
-
-    /// <summary>How many times the module told other modules that this section changed.</summary>
-    protected Task<long> SectionEventsAsync(string section) => Factory.ScalarAsync<long>(
-        "select count(*) from shared.outbox_messages where type like 'Iep.Contracts.Ieps.IepSectionChanged,%' and content::text like @section",
-        ("section", $"%\"{section}\"%"));
 }

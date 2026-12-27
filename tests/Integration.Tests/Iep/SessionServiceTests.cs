@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -427,9 +426,8 @@ public sealed class SessionServiceTests(ApiFactory factory) : IepServiceTestBase
         JsonElement same = await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service), Session(speech, null, "Individual", 2, 45), Version(iep)));
         Assert.Equal(Version(iep), Version(same));
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPutAsync(w.Huda, iep, UrlOf(service), Session(speech, null, "Individual", 3, 45), Version(iep)),
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPutAsync(w.Huda, iep, UrlOf(service), Session(speech, null, "Individual", 3, 45), Version(iep)),
             () => TryPutAsync(w.Layla, iep, UrlOf(service), Session(speech, null, "Individual", 4, 45), Version(iep)));
 
         JsonElement first = await ReadAsync(Task.FromResult(answers[0]));

@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
@@ -159,9 +158,8 @@ public sealed class IepSessionFormTests(ApiFactory factory) : IepServiceTestBase
         Guid form = await FormAsync(w, "BY-PSYCH", w.Entries.Psychology);
         JsonElement iep = await DraftAsync(w);
 
-        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
-            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.student_ieps", w.Student))],
-            () => TryPostAsync(w.Huda, iep, "session-forms", new { sessionFormId = form }),
+        HttpResponseMessage[] answers = await InTurnAsync(
+            w, () => TryPostAsync(w.Huda, iep, "session-forms", new { sessionFormId = form }),
             () => TryPostAsync(w.Layla, iep, "session-forms", new { sessionFormId = form }));
 
         await ReadAsync(Task.FromResult(answers[0]));

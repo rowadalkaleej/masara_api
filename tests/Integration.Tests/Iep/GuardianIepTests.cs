@@ -33,6 +33,11 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         ["PhotosVideosAndFiles"] = null,
         ["BehaviourPlan"] = ("behaviourPlan", "ar behaviour en likelyReason replacementBehaviour strategies whatToDo"),
         ["MedicalInformation"] = ("medicalInformation", "medications needToKnow"),
+        ["PresentLevel"] = ("presentLevel", "ar domain en needs strengths"),
+
+        // Each is one text.
+        ["FamilyPriorities"] = ("familyPriorities", string.Empty),
+        ["StudentViews"] = ("studentViews", string.Empty),
     };
 
     private static readonly string[] All = [.. CatalogDefinitions.GuardianParts];
@@ -97,6 +102,111 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         // The medications are in no other part.
         await ReadAsync(TryShowAsync(w.Huda, iep, [.. All.Where(p => p != "MedicalInformation")]));
         Assert.DoesNotContain("METHYL", (await ReadMineAsync(guardian, w.Student)).GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ThePresentLevelAndTheFamilysPriorities_AreShownByDefault_AndTheStudentsViewsOnceASupervisorSaysSo()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "النوم مبكرا" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "student-views", new { text = "أحب الرسم" }));
+        Assert.Empty(IepsIn(await ReadMineAsync(guardian, w.Student)));
+
+        string[] selected = Strings(await ActivationAsync(w.Huda, iep), "guardianSees");
+        await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100), selected));
+
+        JsonElement mine = await OnlyMineAsync();
+        Assert.Equal("النوم مبكرا", Text(mine, "familyPriorities"));
+        Assert.Equal("Entry COM", Text(Assert.Single(mine.GetProperty("presentLevel").EnumerateArray().ToArray()).GetProperty("domain"), "en"));
+        Assert.False(mine.TryGetProperty("studentViews", out _));
+
+        await ReadAsync(TryShowAsync(w.Huda, iep, "FamilyPriorities", "StudentViews"));
+        mine = await OnlyMineAsync();
+        Assert.Equal(FieldsWith("FamilyPriorities", "StudentViews"), Fields(mine));
+        Assert.Equal("أحب الرسم", Text(mine, "studentViews"));
+
+        // A part that is on and says nothing is not there.
+        await ReadAsync(TryPutAsync(w.Huda, iep, "student-views", new { text = "" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "" }));
+        Assert.Equal(FieldsWith(), Fields(await OnlyMineAsync()));
+
+        // Each can be off from the activation on.
+        await ReadAsync(TryCancelIepAsync(w.Huda, iep));
+        iep = await ReadyAsync(w, await ReadAsync(TryMakeDraftAsync(w.Huda, w.Student), HttpStatusCode.Created));
+        await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100), ["Placement"]));
+        Assert.Equal(FieldsWith("Placement"), Fields(await OnlyMineAsync()));
+
+        async Task<JsonElement> OnlyMineAsync() => Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)));
+    }
+
+    /// <summary>The diagnosis put NAME on the IEP, and neither EYE nor WORDS.</summary>
+    [Fact]
+    public async Task ThePresentLevel_NamesNoPointThatIsNotOnTheIep_NorWhatIsHiddenInTheDiagnosis()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Submitted diagnosis = await SubmitAsync(w);
+        await ApproveAsync(diagnosis);
+        await DrainOutboxAsync();
+        JsonElement iep = await ReadyAsync(w, await OnlyIepAsync(w.Huda, w.Student));
+        iep = await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100), ["PresentLevel"]));
+        JsonElement level = Assert.Single(iep.GetProperty("presentLevel").EnumerateArray().ToArray());
+        Assert.Contains("Entry EYE", Text(level.GetProperty("needs"), "en"), StringComparison.Ordinal);
+
+        JsonElement page = await ReadMineAsync(guardian, w.Student);
+
+        JsonElement shown = LevelIn(page);
+        Assert.Equal(("مدخل COM", "Entry COM"), Both(shown.GetProperty("domain")));
+        Assert.Equal(("يحب الموسيقى.", "يحب الموسيقى."), Both(shown.GetProperty("strengths")));
+        Assert.Equal(("جلسات نطق.\nمدخل NAME", "جلسات نطق.\nEntry NAME"), Both(shown.GetProperty("needs")));
+        Assert.All(
+            ["Entry EYE", "Entry WORDS", "SECRET", "ASD", "Mohamed", w.MohamedId.ToString(), Id(level).ToString(), Id(level.GetProperty("domain")).ToString()],
+            hidden => Assert.DoesNotContain(hidden, page.GetRawText(), StringComparison.OrdinalIgnoreCase));
+
+        // What a Supervisor hides in the diagnosis does not come back here.
+        await SendAsync(w.Huda, HttpMethod.Put, $"{SectionUrl(diagnosis.Section)}/guardian-visibility", new { isHidden = true }, HttpStatusCode.NoContent);
+        shown = LevelIn(await ReadMineAsync(guardian, w.Student));
+        Assert.True(IsNull(shown, "strengths"));
+        Assert.Equal(("مدخل NAME", "Entry NAME"), Both(shown.GetProperty("needs")));
+
+        // A domain without anything to read is left out, and with the last one the part.
+        await ReadAsync(TryPutAsync(w.Huda, iep, $"present-levels/{Id(level)}", new { strengths = new { }, needs = new { en = "Entry EYE" } }));
+        Assert.Equal(FieldsWith(), Fields(Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)))));
+
+        static JsonElement LevelIn(JsonElement page) => Assert.Single(Assert.Single(IepsIn(page)).GetProperty("presentLevel").EnumerateArray().ToArray());
+    }
+
+    [Fact]
+    public async Task TheDaysOfAService_AreThoseWithinTheIep()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        Guid speech = await ServiceAsync(w, "SPEECH");
+        JsonElement iep = await DraftAsync(w);
+        (string? Start, string? End)[] own =
+        [
+            (InDays(-30), InDays(300)), (InDays(-30), InDays(40)), (InDays(20), InDays(300)), (InDays(20), InDays(40)), (null, null),
+
+            // These two have no day within the IEP.
+            (InDays(-30), InDays(-1)), (InDays(101), null),
+        ];
+        foreach ((string? start, string? end) in own)
+        {
+            await AddSessionAsync(w.Huda, iep, Session(speech, w.MohamedId, startDate: start, endDate: end));
+            await ReadAsync(TryPostAsync(w.Huda, iep, "support-services", Support(speech, w.MohamedId, startDate: start, endDate: end)));
+        }
+
+        await ReadAsync(TryActivateAsync(w.Huda, await ReadyAsync(w, iep), InDays(100), ["Services", "SupportServices"]));
+
+        JsonElement mine = Assert.Single(IepsIn(await ReadMineAsync(guardian, w.Student)));
+        (string?, string?)[] shown =
+            [(InDays(0), InDays(100)), (InDays(0), InDays(40)), (InDays(20), InDays(100)), (InDays(20), InDays(40)), (InDays(0), InDays(100))];
+        Assert.Equal(shown, DaysOf("services"));
+        Assert.Equal(shown, DaysOf("supportServices"));
+
+        (string?, string?)[] DaysOf(string part) => [.. mine.GetProperty(part).EnumerateArray().Select(s => (Text(s, "startDate"), Text(s, "endDate")))];
     }
 
     [Fact]
@@ -409,8 +519,8 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         }));
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/staff-note", new { text = "حساسية من الفول السوداني" }));
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/medications", new { text = "METHYL-TEST 5 mg" }));
-        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "STAFF-PRIORITIES" }));
-        await ReadAsync(TryPutAsync(w.Huda, iep, "student-views", new { text = "STAFF-VIEWS" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "family-priorities", new { text = "النوم مبكرا" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, "student-views", new { text = "أحب الرسم" }));
         iep = await ReadAsync(TryWriteAsync(w.Mohamed, iep, ["Entry NAME"]));
         return await ActivateAsync(w, iep);
     }

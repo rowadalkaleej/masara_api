@@ -1,6 +1,5 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
-using BuildingBlocks.Persistence;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using FluentValidation;
 using Iep.Contracts.Ieps;
@@ -14,7 +13,7 @@ using Students.Contracts;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>What stands before the end of an IEP: where it is in time, and what nobody has finished.</summary>
-internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, IepServiceReads dates)
+internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, BranchDateReads dates)
 {
     /// <summary>Null when there is nothing to say: it is not Active, or its notice period has not begun.</summary>
     /// <param name="iep">With its objectives and its parts.</param>
@@ -141,7 +140,7 @@ internal sealed class ChangeIepEndDateValidator : AbstractValidator<ChangeIepEnd
     public ChangeIepEndDateValidator() => RuleFor(c => c.EndDate).NotNull();
 }
 
-internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, IepServiceReads dates) : ICommandHandler<ChangeIepEndDateCommand, IepItem>
+internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<ChangeIepEndDateCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepEndDateCommand command, CancellationToken ct = default)
     {
@@ -236,14 +235,12 @@ internal sealed class MakeDraftIepHandler(
 {
     public async Task<Result<IepItem>> HandleAsync(MakeDraftIepCommand command, CancellationToken ct = default)
     {
-        StudentIepRights rights = await access.ToStudentAsync(command.StudentId, ct);
+        StudentIepRights rights = await access.LockStudentAsync(command.StudentId, ct);
         if (rights.Right != IepRight.Change)
         {
             return rights.Right == IepRight.None ? IepErrors.StudentNotFound : IepErrors.IepSupervisorOnly;
         }
 
-        await db.Database.LockAsync(IepLocks.Student, command.StudentId, ct);
-        rights = await access.AfterLockAsync(rights, ct);
         Result<Guid> diagnosis = await next.DiagnosisForDraftAsync(rights.Student!, await steps.AllOfAsync(command.StudentId, ct), ct);
         if (diagnosis.IsFailure)
         {

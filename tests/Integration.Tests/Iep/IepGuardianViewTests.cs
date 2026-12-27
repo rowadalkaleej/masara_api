@@ -12,7 +12,10 @@ public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBas
     private const string NeverShown = "iep.guardian_view.never_shown";
 
     private static readonly string[] Standard =
-        ["GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole"];
+    [
+        "GoalsAndObjectives", "Services", "Accommodations", "Progress", "Placement", "SupportServices", "TransitionPlan", "FamilyRole", "PresentLevel",
+        "FamilyPriorities",
+    ];
 
     private static readonly string[] BehaviourServices = ["BehaviourPlan", "Services", "Services"];
 
