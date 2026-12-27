@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using Education.Contracts;
 using Education.Contracts.Calendar;
 using Education.Domain;
@@ -103,7 +104,7 @@ internal sealed class UpdateAcademicYearHandler(EducationDbContext db)
 
 /// <summary>Planned → Active → Completed → Archived; Completed → Active reopens (FR-EDU-001 lifecycle). Activating
 /// starts the year for every branch, completing closes it; at most one year is active (one calendar, A10).</summary>
-internal sealed class ChangeAcademicYearStatusHandler(EducationDbContext db)
+internal sealed class ChangeAcademicYearStatusHandler(EducationDbContext db, TimeProvider clock)
     : ICommandHandler<ChangeAcademicYearStatusCommand, AcademicYearDetails>
 {
     public async Task<Result<AcademicYearDetails>> HandleAsync(ChangeAcademicYearStatusCommand command, CancellationToken ct = default)
@@ -133,6 +134,7 @@ internal sealed class ChangeAcademicYearStatusHandler(EducationDbContext db)
         }
 
         year.SetStatus(status);
+        db.Outbox().Enqueue(new AcademicYearStatusChanged(Guid.CreateVersion7(), clock.GetUtcNow(), year.Id));
         try
         {
             await db.SaveChangesAsync(ct);

@@ -37,6 +37,7 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
 
     [Theory]
     [MemberData(nameof(Commands))]
+    [InlineData("withdraw")]
     public async Task ACommandSentWhileItsYearIsCompleted_IsRefused_AndSavesNothing(string command)
     {
         using HttpClient ahmed = await AhmedAsync();
@@ -66,19 +67,6 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         await AssertSavedAsync(responses[1]);
         Assert.NotEqual(before, await RowsAsync());
         Assert.Equal("Completed", (await responses[1].ReadAsync<JsonElement>()).GetProperty("status").GetString());
-    }
-
-    [Fact]
-    public async Task AStudentIsWithdrawn_AlsoWhenTheYearIsCompletedFirst()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, "withdraw", null);
-
-        HttpResponseMessage[] responses = await HoldingTheYearAsync(() => CompleteAsync(ahmed), send);
-
-        await AssertSavedAsync(responses[0]);
-        await AssertSavedAsync(responses[1]);
-        Assert.Equal("Withdrawn", (await responses[1].ReadAsync<JsonElement>()).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -307,10 +295,12 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     [Theory]
     [InlineData("correct", "transfer", "RUH")]
     [InlineData("move", "transfer", "RUH")]
-    [InlineData("withdraw", "transfer", null)]
+    [InlineData("correct", "withdraw", "RUH")]
+    [InlineData("move", "withdraw", "RUH")]
+    [InlineData("withdraw", "correct", null)]
+    [InlineData("withdraw", "move", null)]
     [InlineData("transfer", "correct", "JED")]
     [InlineData("transfer", "move", "JED")]
-    [InlineData("transfer", "withdraw", "JED")]
     public async Task ARunningEnrolmentThatTwoCommandsChange_IsChangedOnce(string first, string second, string? running)
     {
         using HttpClient ahmed = await AhmedAsync();
@@ -322,12 +312,30 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         await AssertAnswersAsync(responses, ["200", "409 common.concurrency_conflict"], running is null ? [] : [running]);
     }
 
+    /// <summary>Withdrawing, enrolling and transferring wait for each other, so the second one finds what the first one saved.</summary>
+    [Theory]
+    [InlineData("withdraw", "transfer", "200", "JED")]
+    [InlineData("withdraw", "enrol", "201", "RUH")]
+    [InlineData("withdraw", "withdraw", "409 students.enrolments.ended", null)]
+    [InlineData("transfer", "withdraw", "404 students.enrolments.not_found", "JED")]
+    public async Task ACommandSentWhileAStudentIsWithdrawnOrTransferred_ComesAfterIt(string first, string second, string answer, string? running)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await PrepareAsync(ahmed, "transfer", null);
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.enrolments where \"Id\" = @id for update", [("id", enrolment)], Command(ahmed, first),
+            second == "enrol" ? () => EnrolAsync(ahmed, student, w.T3) : Command(ahmed, second));
+
+        await AssertAnswersAsync(responses, ["200", answer], running is null ? [] : [running]);
+        Assert.Equal(running is null ? "Withdrawn" : "Active", (await ahmed.GetFromJsonAsync<JsonElement>(TestApi.Url($"{Api}/{student}"))).GetProperty("status").GetString());
+    }
+
     /// <summary>Until the change is saved, the student is enrolled as before.</summary>
     [Theory]
-    [InlineData("correct", "RUH")]
-    [InlineData("move", "RUH")]
-    [InlineData("withdraw", null)]
-    public async Task AStudentEnrolledWhileTheirEnrolmentIsChanged_IsStillEnrolled(string change, string? running)
+    [InlineData("correct")]
+    [InlineData("move")]
+    public async Task AStudentEnrolledWhileTheirEnrolmentIsChanged_IsStillEnrolled(string change)
     {
         using HttpClient ahmed = await AhmedAsync();
         await PrepareAsync(ahmed, change, null);
@@ -342,16 +350,14 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
                 return await CompleteAsync(ahmed);
             });
 
-        await AssertAnswersAsync([responses[0], enrolled!], ["200", "409 students.enrolments.overlap"], running is null ? [] : [running]);
+        await AssertAnswersAsync([responses[0], enrolled!], ["200", "409 students.enrolments.overlap"], ["RUH"]);
     }
 
     [Theory]
     [InlineData("enrol", "correct", "409 students.enrolments.overlap", "RUH")]
     [InlineData("enrol", "move", "409 students.enrolments.overlap", "RUH")]
-    [InlineData("enrol", "withdraw", "201", "RUH")]
     [InlineData("transfer", "correct", "200", "JED")]
     [InlineData("transfer", "move", "200", "JED")]
-    [InlineData("transfer", "withdraw", "200", "JED")]
     public async Task AnEnrolmentChangedWhileACommandWaitsForTheStudent_CountsAsChanged(string command, string change, string answer, string running)
     {
         using HttpClient ahmed = await AhmedAsync();
