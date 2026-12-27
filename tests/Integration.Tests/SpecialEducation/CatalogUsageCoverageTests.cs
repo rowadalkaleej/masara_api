@@ -54,6 +54,9 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["iep.iep_present_levels.DomainId"] = [],
         ["iep.iep_session_services.ServiceId"] = [],
         ["iep.iep_support_services.ServiceId"] = [],
+        ["iep.iep_accommodations.AccommodationId"] = [],
+        ["iep.iep_accommodation_subjects.SubjectId"] = [], // an entry of Education, like that of a goal
+        ["iep.iep_session_forms.SessionFormId"] = [],
     };
 
     /// <summary>Columns that keep no entry: they go with it, copy what is counted elsewhere, or hold other things.</summary>

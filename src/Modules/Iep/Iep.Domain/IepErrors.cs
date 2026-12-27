@@ -64,6 +64,20 @@ internal static class IepErrors
         Error.Forbidden("iep.suggestions.care_team_only", "Only a care team member or a Supervisor suggests something for an IEP.");
     public static readonly Error SuggestionNotFound = Error.NotFound("iep.suggestions.not_found", "The IEP has no such suggestion.");
     public static readonly Error SuggestionDecided = Error.Conflict("iep.suggestions.decided", "The suggestion was already approved or rejected.");
+    public static readonly Error AccommodationNotFound = Error.NotFound("iep.accommodations.not_found", "The IEP has no such accommodation.");
+    public static readonly Error AccommodationNotOffered =
+        Error.BadRequest("iep.accommodations.not_offered", "This accommodation is not offered to the student.");
+
+    /// <summary>Its subjects and its note are edited instead.</summary>
+    public static readonly Error AccommodationAlreadyAdded = Error.Conflict("iep.accommodations.already_added", "The IEP has this accommodation.");
+    public static readonly Error AccommodationSubjectNotOffered =
+        Error.BadRequest("iep.accommodations.subject_not_offered", "One of these is not an active subject.");
+    public static readonly Error SessionFormNotFound = Error.NotFound("iep.session_forms.not_found", "The IEP has no such session form.");
+    public static readonly Error SessionFormNotOffered = Error.BadRequest("iep.session_forms.not_offered", "This session form is not offered for the IEP.");
+    public static readonly Error SessionFormAlreadyAdded = Error.Conflict("iep.session_forms.already_added", "The IEP has this session form.");
+    public static readonly Error ClassTimetableNotFound = Error.NotFound("iep.class_timetable.not_found", "The IEP has no such timetable.");
+    public static readonly Error ClassTimetableFileType = Error.BadRequest("iep.class_timetable.file_type", "The file must be a PDF, JPEG or PNG.");
+    public static readonly Error ClassTimetableTooLarge = Error.BadRequest("iep.class_timetable.file_too_large", "The file is larger than 10 MB.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");

@@ -243,16 +243,16 @@ public abstract class DiagnosisTestBase(ApiFactory factory) : AcceptanceBase(fac
     }
 
     /// <summary>Makes the database refuse every new row of the table meanwhile.</summary>
-    protected async Task WhileNoRowCanBeAddedAsync(string table, Func<Task> act)
+    protected async Task WhileNoRowCanBeAddedAsync(string table, Func<Task> act, string schema = "diagnosis")
     {
-        await Factory.ExecuteAsync($"alter table diagnosis.{table} add constraint no_new_rows check (false) not valid");
+        await Factory.ExecuteAsync($"alter table {schema}.{table} add constraint no_new_rows check (false) not valid");
         try
         {
             await act();
         }
         finally
         {
-            await Factory.ExecuteAsync($"alter table diagnosis.{table} drop constraint no_new_rows");
+            await Factory.ExecuteAsync($"alter table {schema}.{table} drop constraint no_new_rows");
         }
     }
 

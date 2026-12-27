@@ -6,6 +6,7 @@ namespace Iep.Domain.Ieps;
 internal enum SuggestionKind
 {
     SupportService,
+    Accommodation,
 }
 
 /// <summary>Stored by name. The audit log shows the numbers, so a new one goes last.</summary>

@@ -37,7 +37,8 @@ internal sealed class CatalogModule : IModule
             .AddClasses(classes => classes.AssignableToAny(
                 typeof(Contracts.Offer.IRequiredSpecializationDirectory), typeof(Contracts.Offer.IOfferDirectory),
                 typeof(Contracts.Checklists.IChecklistDirectory), typeof(Contracts.Rating.IRatingScaleDirectory),
-                typeof(Contracts.IepTemplates.IIepTemplateDirectory), typeof(Contracts.Objectives.ISkillItemDirectory)), publicOnly: false)
+                typeof(Contracts.IepTemplates.IIepTemplateDirectory), typeof(Contracts.Objectives.ISkillItemDirectory),
+                typeof(Contracts.SessionForms.ISessionFormDirectory)), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());
 

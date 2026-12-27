@@ -10,7 +10,7 @@ internal enum ServiceMode
     Both,
 }
 
-/// <summary>One value of a service, as the history shows it; null for none.</summary>
+/// <summary>One value of a service, or of another part of an IEP, as the history shows it; null for none.</summary>
 internal sealed record ServiceValue(string Field, IepValue? Value)
 {
     public static ServiceValue Of(string field, string? value) => new(field, IepValue.Of(value));

@@ -40,8 +40,9 @@ internal sealed class GetIepObjectiveOfferHandler(IepDbContext db, IepAccess acc
         ];
         var subjects = (await definitions.GetManyAsync(offered.Select(o => o.Objective.Goal.SubjectId).OfType<Guid>().Distinct(), ct))
             .ToDictionary(d => d.Id, d => new IepEntry(d.Id, d.Code, d.NameAr, d.NameEn));
-        ILookup<bool, OfferedIepObjective> byAge = offered.ToLookup(o => FitsAgeRange(o, iep.AgeRangeId), o => ItemOf(iep, o, subjects));
-        return new IepObjectiveOffer([.. byAge[true]], byAge[false].Count(), [.. byAge[false]]);
+        (IReadOnlyList<OfferedIepObjective> fitting, IReadOnlyList<OfferedIepObjective> others) =
+            CatalogOfferReads.ByAge(offered, o => o.Objective.AgeRanges, iep.AgeRangeId, o => ItemOf(iep, o, subjects));
+        return new IepObjectiveOffer(fitting, others.Count, others);
     }
 
     /// <summary>Its skill items have an objective on the IEP, and get no second one.</summary>
@@ -50,9 +51,6 @@ internal sealed class GetIepObjectiveOfferHandler(IepDbContext db, IepAccess acc
         IepPoint[] linked = [.. iep.Points.Where(p => offered.SkillItemIds.Contains(p.SkillItemId))];
         return linked.Length > 0 && !linked.Any(iep.IsFree);
     }
-
-    private static bool FitsAgeRange(OfferedObjective offered, Guid? ageRangeId) =>
-        offered.Objective.AgeRanges is { Count: 0 } || offered.Objective.AgeRanges.Any(r => r.Id == ageRangeId);
 
     private static OfferedIepObjective ItemOf(IndividualPlan iep, OfferedObjective offered, IReadOnlyDictionary<Guid, IepEntry> subjects)
     {

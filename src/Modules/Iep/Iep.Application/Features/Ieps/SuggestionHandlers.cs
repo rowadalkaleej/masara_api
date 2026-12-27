@@ -54,7 +54,8 @@ internal sealed class SuggestionWrites(IepDbContext db, IepEditWrites edits, Tim
     }
 }
 
-internal sealed class ApproveSuggestionHandler(IepEditWrites edits, SuggestionWrites suggestions, SupportServiceWrites support, TimeProvider clock)
+internal sealed class ApproveSuggestionHandler(
+    IepEditWrites edits, SuggestionWrites suggestions, SupportServiceWrites support, AccommodationWrites accommodations, TimeProvider clock)
     : ICommandHandler<ApproveSuggestionCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ApproveSuggestionCommand command, CancellationToken ct = default)
@@ -71,6 +72,7 @@ internal sealed class ApproveSuggestionHandler(IepEditWrites edits, SuggestionWr
         return suggestion.Kind switch
         {
             SuggestionKind.SupportService => await support.AddSuggestedAsync(edit, suggestion.Id, edits.UserId, now, ct),
+            SuggestionKind.Accommodation => await accommodations.AddSuggestedAsync(edit, suggestion.Id, ct),
             _ => throw new UnreachableException(),
         };
     }

@@ -17,7 +17,7 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>An IEP as the API shows it.</summary>
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
-    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services)
+    IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
     /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
@@ -27,7 +27,8 @@ internal sealed class IepReads(
     public async Task<IepItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
     {
         IndividualPlan iep = await db.Ieps.AsNoTracking().Include(i => i.Goals).Include(i => i.Points)
-            .Include(i => i.Objectives).ThenInclude(o => o.Sources).Include(i => i.PresentLevels).AsSplitQuery().SingleAsync(i => i.Id == id, ct);
+            .Include(i => i.Objectives).ThenInclude(o => o.Sources).Include(i => i.PresentLevels).Include(i => i.SessionForms).AsSplitQuery()
+            .SingleAsync(i => i.Id == id, ct);
         StudentSummary student = access.Student!;
         Guid[] members = [.. (await careTeams.GetMembersAsync([student.Id], ct)).Select(m => m.UserId)];
         IReadOnlyDictionary<Guid, IepPerson> people = await PeopleAsync(
@@ -42,12 +43,14 @@ internal sealed class IepReads(
             .OrderBy(g => g.DomainCode, StringComparer.Ordinal).ThenBy(g => g.SubjectId is null).ThenBy(g => g.SubjectCode, StringComparer.Ordinal)
             .ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(shown, g));
         bool canEdit = access.Right == IepRight.Change && iep.IsOpen;
+        IepSupportParts parts = await support.ItemAsync(iep, access, ct);
         return new IepItem(
             iep.Id, StudentOf(student), iep.Status.ToString(), iep.EducationalDiagnosisId,
             iep.CreatedAt, iep.ActivateBy, iep.AgeInMonths, AgeRangeOf(iep), Entry(iep.Template), iep.SetUpAt, SettingsOf(iep), [.. goals[true]], [.. goals[false]],
             [.. iep.PresentLevels.OrderBy(l => l.DomainCode, StringComparer.Ordinal).Select(l =>
                 new IepPresentLevelItem(l.Id, Entry(l.Domain), new IepText(l.StrengthsAr, l.StrengthsEn), new IepText(l.NeedsAr, l.NeedsEn)))],
-            iep.FamilyPriorities, iep.StudentViews, careTeam, required, await services.ItemAsync(iep, access, ct), canEdit,
+            iep.FamilyPriorities, iep.StudentViews, careTeam, required, await services.ItemAsync(iep, access, ct),
+            parts.Accommodations, IepSupportReads.PlacementOf(iep), parts.SessionForms, parts.Timetable, parts.EarlierTimetables, canEdit,
             canEdit && iep.Status == IepStatus.Draft, access.MayAddObjective && iep.IsOpen, iep.Version);
     }
 

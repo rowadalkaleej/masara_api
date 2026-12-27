@@ -41,6 +41,8 @@ internal sealed class DraftIepHandler(IepDbContext db, IApprovedDiagnosisDirecto
             [
                 new IepChange("template", null, IepValue.Of(iep.Template)),
                 .. iep.AgeRange is { } range ? [new IepChange("ageRange", null, IepValue.Of(range.Entry))] : Array.Empty<IepChange>(),
+                .. iep.SessionForms.Count > 0
+                    ? [new IepChange("sessionForms", null, IepValue.NamesOf(iep.SessionForms.Select(f => f.Entry)))] : Array.Empty<IepChange>(),
             ],
             e.ApprovedBy, now));
         db.Outbox().Enqueue(new IepDraftCreated(Guid.CreateVersion7(), now, iep.Id, e.StudentId, e.ApprovedBy));

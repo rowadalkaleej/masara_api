@@ -11,18 +11,12 @@ using SharedKernel;
 
 namespace Iep.Application.Features.Ieps;
 
-internal sealed class GetIepServiceOfferHandler(IepDbContext db, IepAccess access, ServiceOfferReads offer) : IQueryHandler<GetIepServiceOfferQuery, IepServiceOffer>
+internal sealed class GetIepServiceOfferHandler(CatalogOfferReads offers, ServiceOfferReads services) : IQueryHandler<GetIepServiceOfferQuery, IepServiceOffer>
 {
     public async Task<Result<IepServiceOffer>> HandleAsync(GetIepServiceOfferQuery query, CancellationToken ct = default)
     {
-        StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
-        if (!rights.MaySuggest)
-        {
-            return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.SuggestCareTeamOnly;
-        }
-
-        Guid? ageRange = await db.Ieps.Where(i => i.Id == query.Id).Select(i => i.AgeRangeId).SingleAsync(ct);
-        return await offer.OfAsync(rights.Student!.Id, ageRange, ct);
+        Result<IepToOffer> found = await offers.FindToSuggestAsync(query.Id, ct);
+        return found.IsFailure ? found.Error : await services.OfAsync(found.Value!.StudentId, found.Value.AgeRangeId, ct);
     }
 }
 

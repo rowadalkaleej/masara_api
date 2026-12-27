@@ -35,10 +35,25 @@ public abstract class IepServiceTestBase(ApiFactory factory) : IepTestBase(facto
         return service;
     }
 
+    /// <summary>An accommodation, linked to autism.</summary>
+    internal static async Task<Guid> AccommodationAsync(SectionWorld w, string code, string type = "Tests", bool linked = true)
+    {
+        Guid accommodation = await EntryAsync(w, "accommodations", code, attributes: new { type });
+        if (linked)
+        {
+            await SendAsync(w.Layla, HttpMethod.Put, $"{Catalog}/medical-diagnoses/{w.World.Catalog.Autism}/links/{accommodation}", null, HttpStatusCode.OK);
+        }
+
+        return accommodation;
+    }
+
     // ---- the requests
 
     protected static Task<HttpResponseMessage> TryPostAsync(HttpClient client, JsonElement iep, string part, object? body, uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/{part}", body, version);
+
+    protected static Task<HttpResponseMessage> TryDeleteAsync(HttpClient client, JsonElement iep, string part, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Delete, $"{IepUrl(Id(iep))}/{part}", null, version);
 
     protected static object Session(
         Guid serviceId, Guid? providerId, string? mode = "Individual", int? sessionsPerWeek = null, int? sessionMinutes = null, string? startDate = null,
@@ -66,6 +81,13 @@ public abstract class IepServiceTestBase(ApiFactory factory) : IepTestBase(facto
     protected static JsonElement[] Suggested(JsonElement iep) => ListOf(iep, "suggestedSupportServices");
 
     protected static JsonElement Medical(JsonElement iep) => iep.GetProperty("services").GetProperty("medicalSupport");
+
+    /// <summary><c>items</c> or <c>suggested</c>.</summary>
+    protected static JsonElement[] Accommodations(JsonElement iep, string list = "items") =>
+        [.. iep.GetProperty("accommodations").GetProperty(list).EnumerateArray()];
+
+    /// <summary>The codes in one of the lists of an offer, on a line.</summary>
+    protected static string OfferedCodes(JsonElement offer, string list) => string.Join(' ', CodesOf(offer, list));
 
     protected static string? NameOf(JsonElement person) => Text(person, "fullName");
 

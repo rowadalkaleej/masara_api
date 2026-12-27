@@ -14,7 +14,7 @@ namespace Iep.Application.Features.Ieps;
 internal sealed record PartToChange<TPart>(IepToChange Edit, TPart Part);
 
 /// <summary>What the edits of the session services and the support services share.</summary>
-internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, ServiceOfferReads offer, TimeProvider clock)
+internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, ServiceOfferReads offer)
 {
     public async Task<Result<PartToChange<SessionService>>> FindSessionServiceAsync(Guid iepId, Guid id, uint? expectedVersion, CancellationToken ct)
     {
@@ -54,18 +54,9 @@ internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, Ser
 
     /// <summary>Saves an edit that changed something, with its event for other modules.</summary>
     /// <param name="message">Made with the moment of the edit.</param>
-    public async Task<IepItem> SaveAsync(
-        IepToChange edit, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Func<DateTimeOffset, IIntegrationEvent> message, CancellationToken ct)
-    {
-        if (changes.Count == 0)
-        {
-            return await edits.ItemAsync(edit, ct);
-        }
-
-        DateTimeOffset now = clock.GetUtcNow();
-        edits.Tell(message(now));
-        return await edits.SaveAsync(edit, kind, edit.Iep.Changed(changes, now), now, ct);
-    }
+    public Task<IepItem> SaveAsync(
+        IepToChange edit, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Func<DateTimeOffset, IIntegrationEvent> message, CancellationToken ct) =>
+        edits.SaveAsync(edit, kind, changes, message, ct);
 }
 
 internal static class ServiceDates

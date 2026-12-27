@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
+using BuildingBlocks.Web.Results;
 using Diagnosis.Contracts.MedicalDiagnoses;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -24,7 +25,7 @@ internal sealed class GuardianUploadEndpoints : IEndpoint
         // Multipart form: a file field "file". One file per request.
         g.MapPost("/my-children/{studentId:guid}/report-uploads",
                 async (Guid studentId, IFormFile? file, [FromServices] ICommandHandler<SendGuardianUploadCommand, GuardianUploadItem> h, CancellationToken ct) =>
-                    R.Created(await h.HandleAsync(new SendGuardianUploadCommand(studentId, file?.FileName, await R.ReadAsync(file, ct)), ct),
+                    R.Created(await h.HandleAsync(new SendGuardianUploadCommand(studentId, file?.FileName, await UploadHttp.ReadAsync(file, ct)), ct),
                         _ => $"/api/v1/diagnosis/my-children/{studentId}/report-uploads"))
             .DisableAntiforgery()
             .WithMetadata(new RequestSizeLimitAttribute(AttachMedicalFileCommand.MaxBytes + 1024 * 1024))
