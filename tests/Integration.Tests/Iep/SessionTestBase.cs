@@ -37,6 +37,27 @@ public abstract class SessionTestBase(ApiFactory factory) : ClassTestBase(factor
     internal Task MoveBranchAsync(SectionWorld w) =>
         Factory.ExecuteAsync("update students.students set \"BranchId\" = @jeddah where \"Id\" = @student", ("jeddah", Jeddah), ("student", w.Student));
 
+    /// <summary>Another student of Mohamed's with a copy of the IEP, its service and its sessions. A second way through the diagnosis would tell the test
+    /// nothing.</summary>
+    internal async Task<(Guid Student, Guid Iep, Guid Service)> CopyForAnotherStudentAsync(SectionWorld w, JsonElement iep, string idNumber)
+    {
+        Guid student = await RegisterAsync(w.Ahmed, Riyadh, idNumber);
+        await AddAsync(w.Huda, student, new { diagnosisId = w.World.Catalog.Autism });
+        await AddMemberAsync(w.Huda, student, w.MohamedId);
+        (Guid copy, Guid service) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await Factory.ExecuteAsync(
+            """
+            insert into iep.ieps select r.* from iep.ieps i, jsonb_populate_record(i, jsonb_build_object('Id', @copy::text, 'StudentId', @student::text)) r
+                where i."Id" = @iep;
+            insert into iep.iep_session_services select r.* from iep.iep_session_services v,
+                jsonb_populate_record(v, jsonb_build_object('Id', @service::text, 'IepId', @copy::text)) r where v."IepId" = @iep;
+            insert into iep.iep_sessions select r.* from iep.iep_sessions s join iep.iep_session_services v on v."Id" = s."SessionServiceId",
+                jsonb_populate_record(s, jsonb_build_object('Id', gen_random_uuid()::text, 'SessionServiceId', @service::text)) r where v."IepId" = @iep;
+            """,
+            ("copy", copy), ("student", student), ("service", service), ("iep", Id(iep)));
+        return (student, copy, service);
+    }
+
     // ---- the requests
 
     protected static string SessionsUrl(JsonElement iep, string? week = null) => $"{IepUrl(Id(iep))}/sessions{(week is null ? "" : $"?week={week}")}";

@@ -23,7 +23,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
     private const string HeadSupervisor = "special_education_supervisor";
 
     private static readonly string[] SundayToThursday = ["sunday", "monday", "tuesday", "wednesday", "thursday"];
-    private static readonly string[] SupervisorOnly = ["education.branch_calendar.manage", "iep.absences.manage", "iep.rooms.manage"];
+    private static readonly string[] SupervisorOnly = ["education.branch_calendar.manage", "iep.absences.manage", "iep.class_schedules.manage", "iep.rooms.manage"];
 
     // ---------------------------------------------------------------- school days
 

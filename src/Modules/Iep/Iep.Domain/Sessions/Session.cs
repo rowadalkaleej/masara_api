@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Iep.Domain.Ieps;
+using Iep.Domain.Schedules;
 using SharedKernel;
 
 namespace Iep.Domain.Sessions;
@@ -106,6 +107,9 @@ internal sealed class Session
     public Guid? RoomId { get; private set; }
     public SessionPriority Priority { get; private set; }
 
+    /// <summary>Its number among those of who holds it on that day, by the rule of <see cref="DayList"/>. A suggestion only. Null without a day.</summary>
+    public int? DayOrder { get; private set; }
+
     /// <summary>Since when it is running (glossary: Running session). Only of a Draft, and null once that was saved for later.</summary>
     public DateTimeOffset? RunningSince { get; private set; }
 
@@ -153,6 +157,8 @@ internal sealed class Session
 
     public bool IsReadByGuardians => AreReadByGuardians(this);
 
+    public SessionPlan Plan => new(PlannedDate, RoomId, Priority);
+
     public SessionDetails Details => new(HeldDate, ActualMinutes, SessionNote, InternalNote);
 
     /// <summary>What it still needs to be Complete.</summary>
@@ -175,6 +181,9 @@ internal sealed class Session
     public Error? SignRefusal => RecordRefusal ?? (Status == SessionStatus.Draft ? null : IepErrors.SessionAlreadySigned);
 
     public Error? CompleteRefusal => RecordRefusal ?? (Status == SessionStatus.Incomplete ? null : IepErrors.SessionNotSigned);
+
+    /// <summary>Why it gets no other day, Room, priority or order.</summary>
+    public Error? PlanRefusal => IsPlanned ? null : IepErrors.SessionNotPlanned;
 
     public Error? NotHeldRefusal => IsPlanned ? null : IepErrors.SessionNotPlanned;
 
@@ -255,12 +264,31 @@ internal sealed class Session
         return new IepValue(null, $"{of.Ar}, {Number}", $"{of.En}, {Number}");
     }
 
-    /// <summary>It is no longer in the past, so the provider that the service has now gives it.</summary>
-    /// <param name="day">Today or later; null for none.</param>
-    public void PlanFor(DateOnly? day, SessionService service)
+    /// <summary>Who holds it once it has this day. With another day than it has it is no longer in the past, so the provider that the service has now
+    /// gives it.</summary>
+    /// <param name="day">Null for none.</param>
+    public Guid HolderOn(DateOnly? day, SessionService service) =>
+        day == PlannedDate ? HolderId : SubstituteId is { } substitute && substitute != service.ProviderId ? substitute : service.ProviderId;
+
+    /// <summary>The one way to its day, Room and priority. Without a day it has no Room and no order, and keeps its priority.</summary>
+    /// <param name="plan">Its day is today or later when it is another one.</param>
+    /// <param name="order">Of the day; null without one.</param>
+    public void PlanFor(SessionPlan plan, int? order, SessionService service)
     {
-        PlannedDate = day;
-        GiveTo(service.ProviderId);
+        Require(PlanRefusal);
+        if (plan.Day != PlannedDate)
+        {
+            GiveTo(service.ProviderId);
+        }
+
+        (PlannedDate, Priority) = (plan.Day, plan.Priority);
+        (RoomId, DayOrder) = plan.Day is null ? (null, null) : (plan.RoomId, order);
+    }
+
+    public void SetDayOrder(int order)
+    {
+        Require(PlanRefusal);
+        DayOrder = order;
     }
 
     /// <param name="userId">Not the provider; null for nobody.</param>

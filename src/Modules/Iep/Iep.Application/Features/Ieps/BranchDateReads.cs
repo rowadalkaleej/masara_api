@@ -26,6 +26,9 @@ internal sealed class BranchDateReads(ISettingsReader settings, TimeProvider clo
             ? known
             : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
 
+    /// <summary>On the clock of this branch.</summary>
+    public async Task<DateOnly> TodayInAsync(Guid branchId, CancellationToken ct) => DateIn(await ZoneAsync(branchId, ct), clock.GetUtcNow());
+
     /// <summary>On the clock of the branch the student is in.</summary>
     public async Task<DateOnly> TodayAsync(StudentSummary student, CancellationToken ct) => (await ClockAsync(student, ct)).Today;
 

@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227125517_SessionChanges";
+    public override string LastMigrationId => "20261227154946_ClassSchedules";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1982,6 +1982,174 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("rooms", "iep");
             });
 
+        modelBuilder.Entity("Iep.Domain.Schedules.ClassSchedule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ApprovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ApprovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("FirstDay")
+                    .HasColumnType("date");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex(new[] { "BranchId", "FirstDay" }, "ux_class_schedules_week")
+                    .IsUnique();
+
+                b.ToTable("class_schedules", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_class_schedules_approved", "(\"Status\" = 'Approved') = (\"ApprovedAt\" IS NOT NULL) AND (\"ApprovedBy\" IS NULL) = (\"ApprovedAt\" IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Schedules.ClassScheduleChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("ChangedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ClassScheduleId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("DayAfter")
+                    .HasColumnType("date");
+
+                b.Property<DateOnly?>("DayBefore")
+                    .HasColumnType("date");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateOnly?>("OrderedDay")
+                    .HasColumnType("date");
+
+                b.Property<string>("PriorityAfter")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("PriorityBefore")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("RoomAfter")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("RoomBefore")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("ServiceNameAr")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("ServiceNameEn")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid?>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("SessionNumber")
+                    .HasColumnType("integer");
+
+                b.Property<Guid?>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("TeacherId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ClassScheduleId", "ChangedAt");
+
+                b.ToTable("class_schedule_changes", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_class_schedule_changes_kind", "(\"Kind\" = 'OrderChanged') = (\"OrderedDay\" IS NOT NULL) AND num_nonnulls(\"SessionId\", \"StudentId\", \"ServiceNameAr\", \"ServiceNameEn\", \"SessionNumber\", \"PriorityBefore\", \"PriorityAfter\") = CASE WHEN \"Kind\" = 'OrderChanged' THEN 0 ELSE 7 END AND (\"DayBefore\" IS NOT NULL OR \"RoomBefore\" IS NULL) AND (\"DayAfter\" IS NOT NULL OR \"RoomAfter\" IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Schedules.SchedulePlace", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("Day")
+                    .HasColumnType("date");
+
+                b.Property<int>("DayOrder")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("PlacedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("PlacedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Priority")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid?>("RoomId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("SessionId");
+
+                b.HasIndex("RoomId");
+
+                b.HasIndex("BranchId", "Day");
+
+                b.ToTable("class_schedule_places", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_class_schedule_places_order", "\"DayOrder\" > 0");
+                    });
+            });
+
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
             {
                 b.Property<Guid>("Id")
@@ -1995,6 +2163,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<Guid?>("CompletedBy")
                     .HasColumnType("uuid");
+
+                b.Property<int?>("DayOrder")
+                    .HasColumnType("integer");
 
                 b.Property<DateOnly?>("HeldDate")
                     .HasColumnType("date");
@@ -2072,6 +2243,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("HeldDate")
+                    .HasFilter("\"PlannedDate\" IS NULL AND \"HeldDate\" IS NOT NULL");
+
+                b.HasIndex("PlannedDate")
+                    .HasFilter("\"PlannedDate\" IS NOT NULL");
+
                 b.HasIndex("ProviderId");
 
                 b.HasIndex("RoomId");
@@ -2085,6 +2262,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_iep_sessions_actual_minutes", "\"ActualMinutes\" IS NULL OR \"ActualMinutes\" BETWEEN 1 AND 1440");
 
                         t.HasCheckConstraint("ck_iep_sessions_complete", "(\"Status\" <> 'Complete' OR (\"HeldDate\" IS NOT NULL AND \"ActualMinutes\" IS NOT NULL)) AND (\"CompletedBy\" IS NULL) = (\"CompletedAt\" IS NULL) AND (\"CompletedBy\" IS NULL OR \"Status\" = 'Complete')");
+
+                        t.HasCheckConstraint("ck_iep_sessions_day", "\"PlannedDate\" IS NOT NULL OR (\"RoomId\" IS NULL AND \"DayOrder\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
 
                         t.HasCheckConstraint("ck_iep_sessions_not_held", "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
 
@@ -2586,6 +2767,29 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .WithOne()
                     .HasForeignKey("Iep.Domain.Ieps.SupportService", "SuggestionId")
                     .OnDelete(DeleteBehavior.NoAction);
+            });
+
+        modelBuilder.Entity("Iep.Domain.Schedules.ClassScheduleChange", b =>
+            {
+                b.HasOne("Iep.Domain.Schedules.ClassSchedule", null)
+                    .WithMany()
+                    .HasForeignKey("ClassScheduleId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Schedules.SchedulePlace", b =>
+            {
+                b.HasOne("Iep.Domain.Rooms.Room", null)
+                    .WithMany()
+                    .HasForeignKey("RoomId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithOne()
+                    .HasForeignKey("Iep.Domain.Schedules.SchedulePlace", "SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>

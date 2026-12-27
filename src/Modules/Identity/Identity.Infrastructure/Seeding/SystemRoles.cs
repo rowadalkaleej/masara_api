@@ -47,6 +47,7 @@ internal static class SystemRoles
     private const string BranchCalendarManage = "education.branch_calendar.manage";
     private const string RoomsManage = "iep.rooms.manage";
     private const string AbsencesManage = "iep.absences.manage";
+    private const string ClassSchedulesManage = "iep.class_schedules.manage";
 
     // Marks who is a specialist in a branch, as TeachingAssignable marks a teacher.
     private const string SpecialistsAssignable = "iep.specialists.assignable";
@@ -58,7 +59,7 @@ internal static class SystemRoles
     [
         OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, AuditPermissions.View,
         CatalogView, BranchServicesView, CalendarView, StructureView, GroupsView, StudentsView, ReferralsSend,
-        BranchCalendarManage, RoomsManage, AbsencesManage,
+        BranchCalendarManage, RoomsManage, AbsencesManage, ClassSchedulesManage,
     ];
 
     internal sealed record Definition(string Key, string NameAr, string NameEn, ScopeType Level, IReadOnlyList<string>? Defaults);

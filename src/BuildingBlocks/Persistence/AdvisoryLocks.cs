@@ -19,6 +19,15 @@ public static class AdvisoryLocks
     public static Task LockAsync(this DatabaseFacade database, string purpose, Guid id, CancellationToken ct) =>
         LockAsync(database, Key(purpose, id), ct);
 
+    /// <summary>The same for many things, for a command that is about all of them. They are always taken in the order of their ids, so that two such commands
+    /// never wait for each other.</summary>
+    public static Task LockManyAsync(this DatabaseFacade database, string purpose, IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        long[] keys = [.. ids.Distinct().Order().Select(id => Key(purpose, id))];
+        return keys.Length == 0 ? Task.CompletedTask
+            : database.ExecuteSqlAsync($"select pg_advisory_xact_lock(k.key) from unnest({keys}) with ordinality as k(key, place) order by k.place", ct);
+    }
+
     /// <summary>For commands that only need the thing to stay as it is: they do not wait for each other. They and the commands
     /// that take <see cref="LockAsync(DatabaseFacade, string, Guid, CancellationToken)"/> for the same thing do. A command
     /// takes one of the two, never both for one thing: two that both held this one would wait for each other.</summary>

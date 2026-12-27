@@ -16,4 +16,8 @@
     <ProjectReference Include="..\Iep.Infrastructure\Iep.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Iep.UnitTests" />
+  </ItemGroup>
+
 </Project>

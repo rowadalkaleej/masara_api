@@ -1,10 +1,13 @@
 using BuildingBlocks;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using Education.Contracts;
+using Iep.Application.Features.Schedules;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Schedules;
 using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -82,7 +85,7 @@ internal sealed class SessionReads(IepDbContext db, IepReads ieps, BranchDateRea
 }
 
 internal sealed class GetIepSessionsHandler(
-    IepDbContext db, IepAccess access, SessionReads sessions, IepReads ieps, WaitingChangeReads waitingChanges, IBranchCalendar calendar, BranchDateReads dates)
+    IepDbContext db, IepAccess access, SessionReads sessions, IepReads ieps, WaitingChangeReads waitingChanges, BranchWeekReads weeks, BranchDateReads dates)
     : IQueryHandler<GetIepSessionsQuery, IepSessionWeek>
 {
     public async Task<Result<IepSessionWeek>> HandleAsync(GetIepSessionsQuery query, CancellationToken ct = default)
@@ -114,10 +117,8 @@ internal sealed class GetIepSessionsHandler(
         last = counts.Values.Select(c => c.LastDay).OfType<DateOnly>().Append(last).Max();
         DateOnly asked = query.Week ?? today;
         asked = asked < start ? start : asked > last ? last : asked;
-        IReadOnlyList<BranchCalendarDay> around = await calendar.GetDaysAsync(rights.Student!.BranchId, asked.AddDays(-6), asked.AddDays(6), ct);
-        var week = SchoolWeek.Of(around);
-        DateOnly first = week.FirstFrom(asked);
-        (DateOnly from, DateOnly to) = (week.StartOfBreakBefore(first), week.LastOf(first));
+        BranchWeek week = await weeks.OfAsync(rights.Student!.BranchId, asked, ct);
+        (DateOnly from, DateOnly first, DateOnly to) = (week.From, week.First, week.Last);
 
         List<Session> planned = await db.Sessions.AsNoTracking()
             .Where(s => ids.Contains(s.SessionServiceId) && s.PlannedDate >= from && s.PlannedDate <= to).ToListAsync(ct);
@@ -128,7 +129,7 @@ internal sealed class GetIepSessionsHandler(
         return new IepSessionWeek(
             first, to,
             [
-                .. around.Where(d => d.Date >= from && d.Date <= to && (d.Date >= first || byDay.Contains(d.Date)))
+                .. week.Days.Where(d => d.Date >= first || byDay.Contains(d.Date))
                     .Select(d => new IepSessionDay(d.Date, d.IsSchoolDay, d.DayOffName, [.. byDay[d.Date]])),
             ],
             [
@@ -372,50 +373,58 @@ internal sealed class AddExtraSessionHandler(IepDbContext db, IepServiceWrites s
     }
 }
 
+/// <summary>From the IEP. The day is one of the same Class Schedule, so it obeys the same checks, and in an approved week it is a change of that.</summary>
 internal sealed class SetPlannedDateHandler(
-    IepDbContext db, SessionEditWrites edits, SessionReads sessions, IBranchCalendar calendar, BranchDateReads dates)
+    IepDbContext db, SessionEditWrites edits, SessionReads sessions, SessionRecordReads records, IStudentDirectory students, ScheduledSessionReads scheduled,
+    PlanningChecks checks, ClassScheduleWrites schedules, IBranchCalendar calendar, BranchDateReads dates)
     : ICommandHandler<SetPlannedDateCommand, IepSession>
 {
     public async Task<Result<IepSession>> HandleAsync(SetPlannedDateCommand command, CancellationToken ct = default)
     {
-        Result<SessionToChange> found = await edits.FindToChangeAsync(
-            command.SessionId, command.ExpectedVersion, s => s.IsPlanned ? null : IepErrors.SessionNotPlanned, alsoEnded: false, ct);
+        // The lock of the branch comes before that of the student, who can move until both are taken.
+        Guid iepId = await records.IepOfAsync(command.SessionId, ct);
+        Guid studentId = await db.Ieps.Where(i => i.Id == iepId).Select(i => i.StudentId).SingleOrDefaultAsync(ct);
+        Guid? branchId = (await students.GetAsync([studentId], ct)).SingleOrDefault()?.BranchId;
+        if (branchId is { } locked)
+        {
+            await schedules.LockAsync(locked, ct);
+        }
+
+        Result<SessionToChange> found = await edits.FindToChangeAsync(command.SessionId, command.ExpectedVersion, s => s.PlanRefusal, alsoEnded: false, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
         (Session session, ServiceOnIep on, StudentIepRights rights, _) = found.Value!;
-        if (command.PlannedDate != session.PlannedDate)
+        if (rights.Student!.BranchId != branchId)
         {
-            if (command.PlannedDate is { } day && await RefusalOfAsync(day, on.Iep, rights.Student!, ct) is { } refused)
+            return ConcurrencyErrors.Conflict;
+        }
+
+        SessionPlan plan = session.Plan with { Day = command.PlannedDate, RoomId = command.PlannedDate is null ? null : session.RoomId };
+        if (plan != session.Plan)
+        {
+            int? order = null;
+            if (plan.Day is { } day)
             {
-                return refused;
+                IReadOnlyList<ScheduledSession> onDay = await scheduled.InAsync(rights.Student.BranchId, day, day, ct);
+                SessionToPlan wanted = new(session.Id, session.HolderOn(day, on.Service), rights.Student.Id, session.Minutes, on.Iep.LastSessionDay);
+                PlanningDays planning = await checks.OfAsync(
+                    rights.Student.BranchId, await dates.TodayAsync(rights.Student, ct), await calendar.GetDaysAsync(rights.Student.BranchId, day, day, ct),
+                    onDay, [wanted.TeacherId], ct);
+                if (planning.RefusalOf(wanted, day, plan.RoomId) is { } refused)
+                {
+                    return refused;
+                }
+
+                order = DayList.NextOrder(onDay.Where(s => s.Session.HolderId == wanted.TeacherId).Select(s => s.Entry));
             }
 
-            await edits.LogAsync(
-                found.Value, IepHistoryKind.PlannedDateChanged, "plannedDate", IepValue.Of(session.PlannedDate), IepValue.Of(command.PlannedDate), ct);
-            session.PlanFor(command.PlannedDate, on.Service);
+            await schedules.PlanAsync(new SessionToSchedule(session, on.Service, rights.Student.Id, rights.Student.BranchId), plan, order, ct);
             await db.SaveChangesAsync(ct);
         }
 
         return (await sessions.ItemsAsync([session], await sessions.ViewsAsync(on.Iep, [on.Service], rights, ct), ct))[0];
-    }
-
-    /// <summary>In the branch that the student is in now.</summary>
-    private async Task<Error?> RefusalOfAsync(DateOnly day, IndividualPlan iep, StudentSummary student, CancellationToken ct)
-    {
-        if (day < await dates.TodayAsync(student, ct))
-        {
-            return IepErrors.SessionDayPast;
-        }
-
-        if (day > iep.LastSessionDay)
-        {
-            return IepErrors.SessionDayAfterEnd(iep.LastSessionDay.Value);
-        }
-
-        BranchCalendarDay at = await calendar.GetDayAsync(student.BranchId, day, ct);
-        return !at.IsSchoolDay ? IepErrors.SessionDayNoSchool : at.DayOffName is { } name ? IepErrors.SessionDayOff(name) : null;
     }
 }

@@ -163,6 +163,12 @@ public static class NotificationTemplateKeys
     /// accommodations. It leads to a view of these alone.</summary>
     public const string IepClassAccommodations = "iep.class_accommodations";
 
+    /// <summary>To each teacher with a session in the week when a Supervisor approves its Class Schedule; outside the app it carries the link only.</summary>
+    public const string ClassScheduleApproved = "iep.class_schedule_approved";
+
+    /// <summary>To the teacher concerned, in the app only: a Supervisor changed an approved week. One for each week until it is read.</summary>
+    public const string ClassScheduleChanged = "iep.class_schedule_changed";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -189,7 +195,7 @@ public static class NotificationTemplateKeys
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
-        IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected,
+        IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -200,7 +206,7 @@ public static class NotificationTemplateKeys
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
-        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected,
+        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
@@ -234,6 +240,11 @@ public interface INotificationSender
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
         Guid? subjectId = null, CancellationToken ct = default);
+
+    /// <summary>As <see cref="SendInAppAsync"/>, but not to who has an unread notification with the same key and link, whatever its day. Of two at the same
+    /// moment only one is kept. For news that can come many times in a row, and that the reader finds all together where the link leads.</summary>
+    Task SendInAppUnlessUnreadAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, string link,
+        CancellationToken ct = default);
 }
 
 /// <summary>Says of notifications that were sent before that nothing waits any more: their users do not have to open them. Which ones
