@@ -73,13 +73,13 @@ public sealed class FollowUpCheckTests(ApiFactory factory) : SessionRecordTestBa
             await AssertRefusedAsync(HttpStatusCode.Conflict, MasteredCode, TryRecordAsync(client, other, OnWednesday(Score(Own(r.Iep, Looks), 9))));
         }
 
-        // The family reads that it is Mastered, and nothing of a check. A printed copy can reach them.
+        // The family reads that it is Mastered, and nothing of who, why or a check. A printed copy can reach them.
         using HttpClient guardian = await GuardianAsync(SalemsPhone);
         string mine = (await GetAsync(guardian, $"/api/v1/iep/my-children/{r.World.Student}/ieps")).GetRawText();
         Assert.Contains("\"Mastered\"", mine, StringComparison.Ordinal);
         Assert.All(["followUp", "checkOn", "isDue", "isHolding"], hidden => Assert.DoesNotContain(hidden, mine, StringComparison.OrdinalIgnoreCase));
         JsonElement printed = Own((await GetAsync(huda, $"{IepUrl(Id(r.Iep))}/print")).GetProperty("iep"), Looks);
-        Assert.Equal(("huda", true), (NameOf(printed.GetProperty("mastery").GetProperty("by")), IsNull(printed.GetProperty("mastery"), "followUpCheck")));
+        Assert.Equal(("Mastered", true), (printed.GetProperty("status").GetString(), IsNull(printed, "mastery")));
     }
 
     [Fact]

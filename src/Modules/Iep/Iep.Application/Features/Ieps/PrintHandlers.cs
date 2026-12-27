@@ -118,7 +118,7 @@ internal sealed class PrintIepHandler(
 
     /// <summary>A suggestion and a Pending objective are no part of the IEP. The points of a Pending one are printed as those without an
     /// objective. The reviews and the consultation are not for the guardians, and a printed copy can reach them. Nor is that a mastery rule is met: on paper
-    /// such an objective is in progress, as on their page. Nor is anything of a follow-up check.</summary>
+    /// such an objective is in progress, as on their page. Nor is who mastered one and why, or its follow-up check.</summary>
     private static IepItem OnPaper(IepItem iep)
     {
         (IepConsultationLog consultation, IepBehaviourPlan behaviours, IepFamilyRole family) =
@@ -149,7 +149,7 @@ internal sealed class PrintIepHandler(
             Objectives =
             [
                 .. goal.Objectives.Where(o => !o.IsPending)
-                    .Select(o => o with { Status = StatusOf(o.Status), Mastery = o.Mastery is { } m ? m with { FollowUpCheck = null } : null }),
+                    .Select(o => o with { Status = StatusOf(o.Status), Mastery = null }),
             ],
             PointsWithoutObjective = [.. goal.PointsWithoutObjective, .. goal.Objectives.Where(o => o.IsPending).SelectMany(o => o.Points)],
         };

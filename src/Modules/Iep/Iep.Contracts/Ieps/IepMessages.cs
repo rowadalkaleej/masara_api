@@ -80,7 +80,7 @@ public sealed record IepOwnText(
 /// <param name="IsPending">In own words and not approved, also when it was rejected.</param>
 /// <param name="OwnText">Null for an objective of the catalog.</param>
 /// <param name="Stop">Only of a stopped one.</param>
-/// <param name="Mastery">Only of a Mastered one.</param>
+/// <param name="Mastery">Only of a Mastered one, and never on paper.</param>
 /// <param name="SourceDiagnoses">The medical diagnoses of the student that offered it, or the category of their educational diagnosis;
 /// none when it came from the standard set, or from a point, only.</param>
 /// <param name="MeasurementType"><c>Rating</c>, <c>Quantity</c> or <c>PercentCorrect</c>. The baseline and the target are in
