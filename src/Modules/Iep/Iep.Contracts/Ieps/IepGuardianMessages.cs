@@ -63,6 +63,21 @@ public sealed record GuardianMedicalInformation(string? NeedToKnow, string? Medi
 /// <param name="Strengths">Null for none, like <paramref name="Needs"/>. One of the two is there.</param>
 public sealed record GuardianPresentLevel(IepText Domain, IepText? Strengths, IepText? Needs);
 
+/// <summary>How far the child is with one objective.</summary>
+/// <param name="Status">As on <see cref="GuardianObjective"/>, like the two after it.</param>
+/// <param name="Percent">As on <see cref="IepObjectiveProgress"/>.</param>
+/// <param name="Latest">The latest result; null without one.</param>
+public sealed record GuardianObjectiveProgress(
+    IepText Performance, string Status, string MeasurementType, IepText? Unit, decimal? Percent, IepLatestResult? Latest);
+
+/// <param name="Percent">As on <see cref="IepProgressAverage"/>, like the two after it.</param>
+public sealed record GuardianGoalProgress(
+    IepText Domain, IepText? Subject, decimal? Percent, int Mastered, int Of, IReadOnlyList<GuardianObjectiveProgress> Objectives);
+
+/// <summary>The progress of the child. It has the wording of the objectives, also when the goals are not shown.</summary>
+/// <param name="Percent">Over all objectives of the IEP, as on <see cref="IepProgressAverage"/>, like the two after it.</param>
+public sealed record GuardianProgress(decimal? Percent, int Mastered, int Of, IReadOnlyList<GuardianGoalProgress> Goals);
+
 /// <summary>One IEP of the child, with the parts that a Supervisor confirmed for the guardians. A part that they did not confirm is not in the
 /// answer, and neither is an optional one with nothing written in it.</summary>
 /// <param name="Status"><c>Active</c>, <c>Completed</c> or <c>Cancelled</c>.</param>
@@ -77,6 +92,9 @@ public sealed record GuardianIep(Guid Id, string Status, DateOnly StartDate, Dat
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GuardianAccommodation>? Accommodations { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardianProgress? Progress { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuardianPlacement? Placement { get; init; }

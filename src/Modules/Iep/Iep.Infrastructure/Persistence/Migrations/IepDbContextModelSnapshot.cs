@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227154946_ClassSchedules";
+    public override string LastMigrationId => "20261227164908_ObjectiveProgress";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -789,6 +789,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.Property<bool>("IsBaselineCorrected")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsBaselineFromSession")
                     .HasColumnType("boolean");
 
                 b.Property<bool>("IsFamilyActivityTaken")
@@ -1651,6 +1654,41 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("FileId");
 
                 b.ToTable("iep_meeting_copy_openings", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ObjectiveMark", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<bool?>("MasteryConsecutive")
+                    .HasColumnType("boolean");
+
+                b.Property<int?>("MasterySessions")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Value")
+                    .HasColumnType("numeric");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ObjectiveId", "At");
+
+                b.ToTable("iep_objective_marks", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_objective_marks_kind", "(\"Kind\" = 'MasteryRule') = (\"MasterySessions\" IS NOT NULL) AND (\"MasterySessions\" IS NULL) = (\"MasteryConsecutive\" IS NULL) AND (\"Value\" IS NULL OR \"Kind\" IN ('Target', 'Baseline')) AND (\"Value\" IS NOT NULL OR \"Kind\" <> 'Target')");
+                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
@@ -2705,6 +2743,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.ObjectiveMark", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany("Marks")
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.PresentLevel", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
@@ -2842,6 +2889,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Iep.Domain.Ieps.IepObjective", b =>
             {
+                b.Navigation("Marks");
+
                 b.Navigation("Sources");
             });
 

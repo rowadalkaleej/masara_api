@@ -62,8 +62,8 @@ public sealed record IepOwnText(
     string State, IepPerson Author, DateTimeOffset SentAt, string? RejectReason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt, string? RejectCode);
 
 /// <param name="CatalogObjectiveId">Null for one in own words.</param>
-/// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft, and of a Pending
-/// objective.</param>
+/// <param name="Status"><c>NotStarted</c>, <c>InProgress</c>, <c>RuleMet</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft, and of a
+/// Pending objective.</param>
 /// <param name="IsPending">In own words and not approved, also when it was rejected.</param>
 /// <param name="OwnText">Null for an objective of the catalog.</param>
 /// <param name="Stop">Only of a stopped one.</param>
@@ -83,6 +83,7 @@ public sealed record IepOwnText(
 /// <param name="CanStop">Only on an Active IEP, and not a Pending one.</param>
 /// <param name="CanRemove">On a Draft; on an Active IEP only a Pending one.</param>
 /// <param name="CanDecide">The caller approves or rejects it: it waits for a Supervisor.</param>
+/// <param name="Progress">Null when it has no status.</param>
 public sealed record IepObjectiveItem(
     Guid Id,
     Guid? CatalogObjectiveId,
@@ -115,12 +116,15 @@ public sealed record IepObjectiveItem(
     bool CanCorrectBaseline,
     bool CanStop,
     bool CanRemove,
-    bool CanDecide);
+    bool CanDecide,
+    IepObjectiveProgress? Progress);
 
 /// <param name="Subject">Only of a goal of the Academic domain; null there while no objective gives it one.</param>
 /// <param name="PointsWithoutObjective">The points of the goal that no objective covers yet.</param>
+/// <param name="Progress">Null while the IEP is a Draft.</param>
 public sealed record IepGoalItem(
-    Guid Id, IepEntry Domain, IepEntry? Subject, IReadOnlyList<IepObjectiveItem> Objectives, IReadOnlyList<IepPointItem> PointsWithoutObjective);
+    Guid Id, IepEntry Domain, IepEntry? Subject, IReadOnlyList<IepObjectiveItem> Objectives, IReadOnlyList<IepPointItem> PointsWithoutObjective,
+    IepProgressAverage? Progress);
 
 /// <summary>Strengths and needs in one domain, a line for each.</summary>
 public sealed record IepPresentLevelItem(Guid Id, IepEntry Domain, IepText Strengths, IepText Needs);
@@ -181,6 +185,7 @@ public sealed record IepSummary(
 /// <param name="CanReopen">The caller makes it Active again: it ended after it was Active, no other IEP is Active, and the student did not
 /// leave.</param>
 /// <param name="CanDelete">The caller deletes it: it is a Draft, and has no attachment or review.</param>
+/// <param name="Progress">Over all its objectives; null while it is a Draft.</param>
 public sealed record IepItem(
     Guid Id,
     IepStudent Student,
@@ -228,6 +233,7 @@ public sealed record IepItem(
     bool CanPrepareNext,
     bool CanReopen,
     bool CanDelete,
+    IepProgressAverage? Progress,
     uint Version);
 
 /// <summary>A name in both languages, or a <paramref name="Value"/> that is the same in both.</summary>

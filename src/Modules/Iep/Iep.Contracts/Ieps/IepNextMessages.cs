@@ -30,10 +30,10 @@ public sealed record PrepareNextIepCommand(Guid Id, uint? ExpectedVersion) : ICo
 
 /// <summary>An objective of the earlier IEP that can go on. A Mastered one is never offered, nor is a Pending one.</summary>
 /// <param name="Id">On the earlier IEP.</param>
-/// <param name="Status"><c>NotStarted</c> or <c>Stopped</c>.</param>
+/// <param name="Status"><c>NotStarted</c>, <c>InProgress</c>, <c>RuleMet</c> or <c>Stopped</c>.</param>
 /// <param name="Stop">Only of a stopped one.</param>
 /// <param name="IsTicked">Whether it is selected before anybody chooses: not a stopped one, nor one that is on this IEP already.</param>
-/// <param name="Baseline">What it starts from on this IEP.</param>
+/// <param name="Baseline">What it starts from on this IEP: the latest result of a session that counts, else the baseline that it has.</param>
 /// <param name="Responsible">Who takes it along; null when who had it has no access any more.</param>
 /// <param name="Points">The names of the points that it covers.</param>
 /// <param name="ObjectiveId">The objective of this IEP that it is already; null while it can be taken over.</param>

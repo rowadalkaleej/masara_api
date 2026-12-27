@@ -448,7 +448,7 @@ internal sealed partial class IndividualPlan : IAuditable
     public IReadOnlyList<IepChange> ChangeObjective(IepObjective objective, ObjectiveEdit next, IReadOnlyList<IepPoint> covered, DateTimeOffset now)
     {
         IReadOnlyList<IepPoint> before = PointsOf(objective);
-        IReadOnlyList<IepChange> changes = objective.Change(next, before, covered);
+        IReadOnlyList<IepChange> changes = Marked(objective, () => objective.Change(next, before, covered), now);
         foreach (IepPoint point in before.Except(covered))
         {
             point.CoverWith(null);
@@ -462,6 +462,14 @@ internal sealed partial class IndividualPlan : IAuditable
         MoveTo(goals.Single(g => g.Id == objective.GoalId), covered);
         return Changed(changes, now);
     }
+
+    /// <summary>A Supervisor sets the baseline of an objective by hand.</summary>
+    public IReadOnlyList<IepChange> CorrectBaseline(IepObjective objective, decimal baseline, DateOnly on, string reason, DateTimeOffset now) =>
+        Changed(Marked(objective, () => objective.CorrectBaseline(baseline, on, reason), now), now);
+
+    /// <summary>The chart begins with the activation, and a Pending objective has none yet.</summary>
+    private IReadOnlyList<IepChange> Marked(IepObjective objective, Func<IReadOnlyList<IepChange>> change, DateTimeOffset now) =>
+        Status == IepStatus.Active && !objective.IsPending ? objective.Marked(change, now) : change();
 
     public IReadOnlyList<IepChange> StopObjective(IepObjective objective, string reason, Guid by, DateTimeOffset now) =>
         Changed(objective.Stop(reason, PointsOf(objective), by, now), now);

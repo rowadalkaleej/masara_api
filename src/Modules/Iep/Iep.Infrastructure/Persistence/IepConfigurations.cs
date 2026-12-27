@@ -227,6 +227,7 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         b.Property(o => o.StrategyNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.HasOne<IepGoal>().WithMany().HasForeignKey(o => o.GoalId).OnDelete(DeleteBehavior.NoAction);
         b.HasMany(o => o.Sources).WithOne().HasForeignKey(s => s.ObjectiveId);
+        b.HasMany(o => o.Marks).WithOne().HasForeignKey(m => m.ObjectiveId);
 
         // An objective is on an IEP once, beside those that were stopped.
         b.HasIndex(o => new { o.IepId, o.CatalogObjectiveId }).IsUnique().HasFilter("\"Status\" <> 'Stopped'");
@@ -256,6 +257,22 @@ internal sealed class IepObjectiveSourceConfiguration : IEntityTypeConfiguration
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(s => s.IepId);
         b.HasIndex(s => new { s.ObjectiveId, s.DiagnosisId }).IsUnique();
         b.HasIndex(s => s.DiagnosisId);
+    }
+}
+
+internal sealed class ObjectiveMarkConfiguration : IEntityTypeConfiguration<ObjectiveMark>
+{
+    public void Configure(EntityTypeBuilder<ObjectiveMark> b)
+    {
+        // A baseline can have been taken away, so only that one can be without a value that it should have.
+        b.ToTable("iep_objective_marks", t => t.HasCheckConstraint(
+            "ck_iep_objective_marks_kind",
+            "(\"Kind\" = 'MasteryRule') = (\"MasterySessions\" IS NOT NULL) AND (\"MasterySessions\" IS NULL) = (\"MasteryConsecutive\" IS NULL) "
+            + "AND (\"Value\" IS NULL OR \"Kind\" IN ('Target', 'Baseline')) AND (\"Value\" IS NOT NULL OR \"Kind\" <> 'Target')"));
+        b.HasKey(m => m.Id);
+        b.Property(m => m.Id).ValueGeneratedNever();
+        b.Property(m => m.Kind).HasConversion<string>().HasMaxLength(20);
+        b.HasIndex(m => new { m.ObjectiveId, m.At });
     }
 }
 

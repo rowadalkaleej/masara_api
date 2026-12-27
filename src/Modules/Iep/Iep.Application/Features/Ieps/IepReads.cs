@@ -18,11 +18,18 @@ namespace Iep.Application.Features.Ieps;
 internal sealed class IepReads(
     IepDbContext db, IUserDirectory users, ICareTeamDirectory careTeams, CareTeamReads careTeamReads, ITeacherDirectory teachers, ICatalogBasisDirectory basis,
     IRequiredSpecializationDirectory specializations, ISkillItemDirectory skillItems, IepServiceReads services, IepSupportReads support, IepSectionReads sections,
-    IepReviewReads reviews, IepEndReads ends, NextStepReads next, IepStepReads steps, CarryOverReads carryOver)
+    IepReviewReads reviews, IepEndReads ends, NextStepReads next, IepStepReads steps, CarryOverReads carryOver, ProgressReads progress)
 {
     /// <summary>What the parts of an IEP are shown with.</summary>
     /// <param name="Linked">The skill items of the points without an objective to which the catalog links one.</param>
-    private sealed record Shown(IndividualPlan Iep, StudentIepRights Access, IReadOnlyDictionary<Guid, IepPerson> People, IReadOnlySet<Guid> Linked);
+    /// <param name="Progress">Of each objective; null on a Draft, where nothing has begun.</param>
+    private sealed record Shown(
+        IndividualPlan Iep, StudentIepRights Access, IReadOnlyDictionary<Guid, IepPerson> People, IReadOnlySet<Guid> Linked,
+        IReadOnlyDictionary<Guid, ObjectiveProgress>? Progress)
+    {
+        public IepProgressAverage? AverageOf(IEnumerable<IepObjective> objectives) =>
+            Progress is { } all ? ProgressReads.ItemOf(ProgressReads.AverageOf(objectives, all)) : null;
+    }
 
     /// <param name="access">The caller's, to the student of the IEP.</param>
     public async Task<IepItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
@@ -38,7 +45,8 @@ internal sealed class IepReads(
             ], ct);
         Guid[] waiting = [.. iep.Points.Where(p => p.ObjectiveId is null).Select(p => p.SkillItemId)];
         Shown shown = new(
-            iep, access, people, (await skillItems.GetObjectivesAsync(waiting, ct)).Where(i => i.Value.Count > 0).Select(i => i.Key).ToHashSet());
+            iep, access, people, (await skillItems.GetObjectivesAsync(waiting, ct)).Where(i => i.Value.Count > 0).Select(i => i.Key).ToHashSet(),
+            iep.Status == IepStatus.Draft ? null : await progress.OfAsync(iep.Objectives, ct));
         (IReadOnlyList<IepCareTeamMember> careTeam, IReadOnlyList<IepRequiredSpecialization> required) = await CareTeamAsync(iep, student, members, people, ct);
 
         ILookup<bool, IepGoalItem> goals = iep.ShownGoals().ToLookup(g => g.DomainCode == CatalogDefinitions.AcademicDomainCode, g => GoalOf(shown, g));
@@ -69,7 +77,7 @@ internal sealed class IepReads(
             CanChangeEndDate: canEditActive, CanComplete: canEditActive, CanCancel: canEdit, CanPrint: access.Right == IepRight.Change,
             CanStartReDiagnosis: access.Right == IepRight.Change && await next.CanStartReDiagnosisAsync(student, ct),
             earlier is null ? null : PreparedFromOf(earlier), await carryOver.OfAsync(iep, earlier, access, ct),
-            can.CanPrepareNext, can.CanReopen, can.CanDelete, iep.Version);
+            can.CanPrepareNext, can.CanReopen, can.CanDelete, shown.AverageOf(iep.Objectives), iep.Version);
     }
 
     public static IepPreparedFrom PreparedFromOf(IndividualPlan earlier) => new(earlier.Id, earlier.Status.ToString(), earlier.StartDate, earlier.EndDate);
@@ -144,7 +152,8 @@ internal sealed class IepReads(
         [
             .. InOrder(shown.Iep.Objectives.Where(o => o.GoalId == goal.Id)).Select(o => ObjectiveOf(shown, o)),
         ],
-        PointsOf(shown, p => p.GoalId == goal.Id && p.ObjectiveId is null));
+        PointsOf(shown, p => p.GoalId == goal.Id && p.ObjectiveId is null),
+        shown.AverageOf(shown.Iep.Objectives.Where(o => o.GoalId == goal.Id)));
 
     private static IepPointItem[] PointsOf(Shown shown, Func<IepPoint, bool> which) =>
         [.. IndividualPlan.InOrder(shown.Iep.Points.Where(which)).Select(p => PointOf(shown, p))];
@@ -169,7 +178,8 @@ internal sealed class IepReads(
             TextOf(o.FamilyActivityAr, o.FamilyActivityEn),
             PointsOf(shown, p => o.Status == IepObjectiveStatus.Stopped ? o.StoppedPoints.Contains(p.Id) : p.ObjectiveId == o.Id),
             canEdit, canEdit && o.IsPending, bySupervisor, bySupervisor, bySupervisor && shown.Iep.Status == IepStatus.Active && !o.IsPending,
-            canEdit && shown.Iep.MayRemove(o), bySupervisor && o.OwnText == OwnTextState.Waiting);
+            canEdit && shown.Iep.MayRemove(o), bySupervisor && o.OwnText == OwnTextState.Waiting,
+            shown.Progress is { } progress && !o.IsPending ? ProgressReads.ItemOf(progress[o.Id]) : null);
     }
 
     private static IepPointItem PointOf(Shown shown, IepPoint p) => new(

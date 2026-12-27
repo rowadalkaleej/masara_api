@@ -126,7 +126,7 @@ internal sealed record ShownPresentLevel(IReadOnlySet<string> LeftOut)
 
 /// <summary>What the guardians see of an IEP, built part by part from what a Supervisor confirmed. It never starts from the answer for the
 /// staff.</summary>
-internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, GuardianPresentLevelReads levels)
+internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, GuardianPresentLevelReads levels, ProgressReads progress)
 {
     /// <summary>The IEPs of the student that the guardians see something of, the newest first. With their objectives.</summary>
     public Task<IReadOnlyList<IndividualPlan>> SeenAsync(Guid studentId, CancellationToken ct) => SeenAsync(studentId, ieps => ieps, ct);
@@ -156,6 +156,7 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
             GoalsAndObjectives = parts.Contains(GuardianPart.GoalsAndObjectives) ? GoalsOf(iep, objectives) : null,
             Services = parts.Contains(GuardianPart.Services) ? await ServicesAsync(iep, term, ct) : null,
             Accommodations = parts.Contains(GuardianPart.Accommodations) ? await AccommodationsAsync(iep, ct) : null,
+            Progress = parts.Contains(GuardianPart.Progress) && objectives.Length > 0 ? await ProgressAsync(iep, objectives, ct) : null,
             Placement = parts.Contains(GuardianPart.Placement) && iep.Placement is { } p
                 ? new GuardianPlacement(p.Kind.ToString(), p.PeriodsPerWeek, p.SharedActivities) : null,
             SupportServices = parts.Contains(GuardianPart.SupportServices) ? await SupportServicesAsync(iep, term, ct) : null,
@@ -169,12 +170,38 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
         };
     }
 
-    /// <summary>A goal without an objective that the guardians see is left out.</summary>
     private static IReadOnlyList<GuardianGoal> GoalsOf(IndividualPlan iep, IepObjective[] objectives) =>
     [
-        .. IndividualPlan.InOrder(iep.Goals.Where(g => objectives.Any(o => o.GoalId == g.Id))).Select(g => new GuardianGoal(
+        .. ShownGoals(iep, objectives).Select(g => new GuardianGoal(
             NameOf(g.Domain), g.Subject is { } subject ? NameOf(subject) : null, [.. objectives.Where(o => o.GoalId == g.Id).Select(ObjectiveOf)])),
     ];
+
+    /// <summary>A goal without an objective that the guardians see is left out.</summary>
+    private static IReadOnlyList<IepGoal> ShownGoals(IndividualPlan iep, IepObjective[] objectives) =>
+        IndividualPlan.InOrder(iep.Goals.Where(g => objectives.Any(o => o.GoalId == g.Id)));
+
+    /// <summary>Not on how many sessions a percent is based, nor what was left out of it: that is for the staff.</summary>
+    private async Task<GuardianProgress> ProgressAsync(IndividualPlan iep, IepObjective[] objectives, CancellationToken ct)
+    {
+        IReadOnlyDictionary<Guid, ObjectiveProgress> now = await progress.OfAsync(objectives, ct);
+        IepProgressAverage whole = AverageOf(objectives);
+        return new GuardianProgress(whole.Percent, whole.Mastered, whole.Of, [.. ShownGoals(iep, objectives).Select(GoalOf)]);
+
+        GuardianGoalProgress GoalOf(IepGoal goal)
+        {
+            IepObjective[] own = [.. objectives.Where(o => o.GoalId == goal.Id)];
+            IepProgressAverage average = AverageOf(own);
+            return new GuardianGoalProgress(
+                NameOf(goal.Domain), goal.Subject is { } subject ? NameOf(subject) : null, average.Percent, average.Mastered, average.Of,
+                [
+                    .. own.Select(o => (Objective: o, Progress: ProgressReads.ItemOf(now[o.Id]))).Select(o => new GuardianObjectiveProgress(
+                        PerformanceOf(o.Objective), StatusOf(o.Objective.Status), o.Objective.MeasurementType.ToString(),
+                        IepReads.TextOf(o.Objective.UnitAr, o.Objective.UnitEn), o.Progress.Percent, o.Progress.Latest)),
+                ]);
+        }
+
+        IepProgressAverage AverageOf(IEnumerable<IepObjective> of) => ProgressReads.ItemOf(ProgressReads.AverageOf(of, now));
+    }
 
     private static GuardianObjective ObjectiveOf(IepObjective o) => new(
         PerformanceOf(o), new IepText(o.ConditionAr, o.ConditionEn), new IepText(o.CriterionAr, o.CriterionEn), StatusOf(o.Status), o.MeasurementType.ToString(),
@@ -376,6 +403,7 @@ internal static class GuardianPart
     public const string GoalsAndObjectives = "GoalsAndObjectives";
     public const string Services = "Services";
     public const string Accommodations = "Accommodations";
+    public const string Progress = "Progress";
     public const string Placement = "Placement";
     public const string SupportServices = "SupportServices";
     public const string TransitionPlan = nameof(IepSection.TransitionPlan);
@@ -394,6 +422,7 @@ internal static class GuardianPart
         [GoalsAndObjectives] = ["objective", "ownText", "status", "measurementType", "unit", "direction", "target", "baseline", "baselineOn"],
         [Services] = ["service", "provider", "sessionsPerWeek", "sessionMinutes", "mode", "startDate", "endDate"],
         [Accommodations] = ["accommodation", "subjects", "note"],
+        [Progress] = ["objective", "ownText", "status", "measurementType", "unit", "direction", "target", "minimumAttempts", "baseline"],
         [Placement] = ["placement", "periodsPerWeek", "sharedActivities"],
         [SupportServices] = ["service", "goal", "activities", "startDate", "endDate", "outsideCentre"],
         [TransitionPlan] = ["transitionType", "expectedDate", "action", "dueDate", "done"],
@@ -422,6 +451,10 @@ internal static class GuardianPart
         if (PartOf(kind) is { } part)
         {
             touched.Add(part);
+            if (part == GoalsAndObjectives)
+            {
+                touched.Add(Progress);
+            }
         }
 
         if (kind == IepHistoryKind.ObjectiveStopped && found.Iep.FamilyPractices.Any(p => p.ObjectiveId == found.Objective?.Id))
@@ -437,12 +470,14 @@ internal static class GuardianPart
         ];
     }
 
-    /// <summary>Whether showing the part gives the guardians something to read. The progress and the files are not there yet.</summary>
+    /// <summary>Whether showing the part gives the guardians something to read. The files are not there yet, and the progress says nothing before an objective
+    /// has begun.</summary>
     /// <param name="hasSession">The IEP has a session that they read with the part.</param>
     public static bool HasSomethingToShow(IndividualPlan iep, string part, ShownPresentLevel level, bool hasSession) => part switch
     {
         SessionDetailsAndNotes => hasSession,
         MedicalInformation => true,
+        Progress => iep.Objectives.Any(o => !o.IsPending && o.Status != IepObjectiveStatus.NotStarted),
         PresentLevel => level.Of(iep).Count > 0,
         FamilyPriorities => iep.FamilyPriorities is not null,
         StudentViews => iep.StudentViews is not null,

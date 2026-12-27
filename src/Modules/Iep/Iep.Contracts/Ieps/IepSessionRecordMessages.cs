@@ -17,7 +17,7 @@ public sealed record IepSessionResult(
 /// <param name="MeasurementType"><c>Rating</c>, <c>Quantity</c> or <c>PercentCorrect</c>.</param>
 /// <param name="Unit">Only of a quantity, like the direction.</param>
 /// <param name="Trials">Only of a percent: how many are planned for a session; null when nobody said.</param>
-/// <param name="Status"><c>NotStarted</c>, <c>Mastered</c> or <c>Stopped</c>.</param>
+/// <param name="Status">As on <see cref="IepObjectiveItem"/>.</param>
 /// <param name="Responsible">Null when nobody is.</param>
 /// <param name="Result">Null when it was not worked on.</param>
 /// <param name="CanRecord">The caller can send another result for it now: while the session is recorded, or in a change of a Complete one.</param>

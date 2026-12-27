@@ -57,18 +57,16 @@ internal sealed class ChangeSessionHandler(IepDbContext db, SessionEditWrites ed
         var change = SessionChange.Of(
             session.Id, atOnce ? SessionChangeStatus.Applied : SessionChangeStatus.Waiting, before, after, command.Reason!.Trim(), edits.UserId, now);
         db.SessionChanges.Add(change);
+        await edits.LogNameAsync(found.Value!, atOnce ? IepHistoryKind.SessionChangeApplied : IepHistoryKind.SessionChangeProposed, ct);
         if (atOnce)
         {
             session.Change(edit.Value);
             edits.SetRecorder(session);
-        }
-        else
-        {
-            edits.Touch(session);
-            edits.Tell(new SessionChangeProposed(Guid.CreateVersion7(), now, on.Iep.Id, on.Iep.StudentId, session.Id, change.Id, edits.UserId));
+            return await edits.SaveCompleteAsync(found.Value!, before.Results.Select(r => r.ObjectiveId), ct);
         }
 
-        await edits.LogNameAsync(found.Value!, atOnce ? IepHistoryKind.SessionChangeApplied : IepHistoryKind.SessionChangeProposed, ct);
+        edits.Touch(session);
+        edits.Tell(new SessionChangeProposed(Guid.CreateVersion7(), now, on.Iep.Id, on.Iep.StudentId, session.Id, change.Id, edits.UserId));
         return await edits.SaveAsync(found.Value!, ct);
     }
 }
@@ -122,7 +120,7 @@ internal sealed class AcceptSessionChangeHandler(SessionChangeWrites changes, Se
         change.Accept(edits.UserId, now);
         changes.TellDecided(found, change, now);
         await edits.LogNameAsync(found, IepHistoryKind.SessionChangeAccepted, ct);
-        return await edits.SaveAsync(found, ct);
+        return await edits.SaveCompleteAsync(found, change.ReadBefore().Results.Select(r => r.ObjectiveId), ct);
     }
 }
 

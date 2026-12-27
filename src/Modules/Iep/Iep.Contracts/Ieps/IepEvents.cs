@@ -29,6 +29,12 @@ public sealed record SessionChangeProposed(
 public sealed record SessionChangeDecided(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, Guid ChangeId, Guid? By) : IIntegrationEvent;
 
+/// <summary>An objective became Rule met, or it is no longer: by a session that <see cref="By"/> completed or changed, or by their edit of the objective.</summary>
+/// <param name="IsMet">False when the rule is no longer met.</param>
+/// <param name="By">Null when it still is Rule met and waits again, because the IEP was reopened.</param>
+public sealed record ObjectiveRuleMetChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, bool IsMet, Guid? By) : IIntegrationEvent;
+
 /// <summary><see cref="By"/> activated a Draft IEP. It is in force from <see cref="StartDate"/> to <see cref="EndDate"/>, both included.
 /// <see cref="SessionServiceIds"/> are its session services that run: the IEP has the provider, the numbers and the total of each.</summary>
 public sealed record IepActivated(

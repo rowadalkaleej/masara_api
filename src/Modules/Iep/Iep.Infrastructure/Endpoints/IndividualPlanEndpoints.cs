@@ -99,6 +99,11 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetIepObjectiveOfferQuery(id, points ?? []), ct)))
             .WithName("Iep.GetIepObjectiveOffer");
 
+        g.MapGet("/objectives/{objectiveId:guid}/chart",
+                async (Guid id, Guid objectiveId, IQueryHandler<GetObjectiveChartQuery, IepObjectiveChart> h, CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new GetObjectiveChartQuery(id, objectiveId), ct)))
+            .WithName("Iep.GetObjectiveChart");
+
         g.MapPost("/objectives", async (Guid id, [FromBody] NewObjectiveRequest body, HttpContext http,
                 ICommandHandler<AddIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new AddIepObjectiveCommand(id, body.ObjectiveId, body.PointIds, IfMatch.Read(http.Request)), ct), i => i.Version))

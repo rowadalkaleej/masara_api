@@ -2,7 +2,8 @@ namespace Iep.Domain.Ieps;
 
 /// <summary>What an objective starts from on the next IEP.</summary>
 /// <param name="IsCorrected">A Supervisor set it, so it does not follow the points.</param>
-internal sealed record StartingBaseline(decimal? Value, DateOnly? On, bool IsCorrected);
+/// <param name="IsFromSession">It is the result of a session, so it does not follow them either.</param>
+internal sealed record StartingBaseline(decimal? Value, DateOnly? On, bool IsCorrected, bool IsFromSession);
 
 /// <summary>What an IEP takes from the one before it. All of it is copied into new rows, so a change on one never shows on the other.</summary>
 internal sealed partial class IndividualPlan
