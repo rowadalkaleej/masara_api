@@ -8,6 +8,7 @@ using Education.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SharedKernel;
+using Students.Application.Features.Enrolments;
 using Students.Application.Features.Families;
 using Students.Contracts;
 using Students.Contracts.Students;
@@ -46,7 +47,7 @@ internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory edu
         return db.Students.AnyAsync(s => s.IdNumber == id && s.Id != exceptId, ct);
     }
 
-    /// <summary>A page of students with their running enrolment's grade and group.</summary>
+    /// <summary>A page of students with the grade and group of their enrolment in the year (<see cref="EnrolmentQueries.RunningOrCompleted"/>).</summary>
     public async Task<PageResponse<StudentListItem>> PageAsync(IQueryable<Student> rows, string? search, int page, int pageSize, Guid? yearId, CancellationToken ct)
     {
         if (search?.Trim() is { Length: > 0 } text)
@@ -66,15 +67,15 @@ internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory edu
         List<Student> pageRows = await rows.OrderBy(s => s.FullNameAr).ThenBy(s => s.Id).Skip(skip).Take(size).ToListAsync(ct);
         Guid[] ids = [.. pageRows.Select(s => s.Id)];
         Guid? year = yearId ?? await education.GetCurrentYearAsync(ct);
-        var running = (await db.Enrolments.AsNoTracking()
-            .Where(e => ids.Contains(e.StudentId) && e.AcademicYearId == year && e.Status == EnrolmentStatus.Enrolled).ToListAsync(ct))
+        var ofYear = (await db.Enrolments.AsNoTracking()
+            .Where(e => ids.Contains(e.StudentId) && e.AcademicYearId == year).RunningOrCompleted().ToListAsync(ct))
             .GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.OrderByDescending(e => e.CreatedAt).First());
-        var grades = (await education.GetGradesAsync(running.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
-        var groups = (await education.GetGroupsAsync(running.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
+        var grades = (await education.GetGradesAsync(ofYear.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
+        var groups = (await education.GetGroupsAsync(ofYear.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
         return new PageResponse<StudentListItem>([.. pageRows.Select(s =>
         {
             StudentListItem item = s.ToListItem();
-            if (!running.TryGetValue(s.Id, out Enrolment? e))
+            if (!ofYear.TryGetValue(s.Id, out Enrolment? e))
             {
                 return item;
             }
@@ -108,18 +109,18 @@ internal sealed class ListStudentsHandler(StudentsDbContext db, StudentReads rea
         if (query.GradeId is not null || query.GroupId is not null)
         {
             Guid? year = query.AcademicYearId ?? await education.GetCurrentYearAsync(ct);
-            IQueryable<Enrolment> running = db.Enrolments.Where(e => e.AcademicYearId == year && e.Status == EnrolmentStatus.Enrolled);
+            IQueryable<Enrolment> ofYear = db.Enrolments.RunningOrCompleted().Where(e => e.AcademicYearId == year);
             if (query.GradeId is { } grade)
             {
-                running = running.Where(e => e.GradeId == grade);
+                ofYear = ofYear.Where(e => e.GradeId == grade);
             }
 
             if (query.GroupId is { } group)
             {
-                running = running.Where(e => e.GroupId == group);
+                ofYear = ofYear.Where(e => e.GroupId == group);
             }
 
-            rows = rows.Where(s => running.Any(e => e.StudentId == s.Id));
+            rows = rows.Where(s => ofYear.Any(e => e.StudentId == s.Id));
         }
 
         return await reads.PageAsync(rows, query.Search, query.Page, query.PageSize, query.AcademicYearId, ct);
@@ -260,8 +261,9 @@ internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAcces
 
         if (student.Status != status)
         {
-            student.SetStatus(status);
-            db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, StudentFileChanged.Status));
+            DateTimeOffset now = clock.GetUtcNow();
+            student.SetStatus(status, now);
+            db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), now, student.Id, StudentFileChanged.Status));
             await db.SaveChangesAsync(ct);
             await guardians.SyncStudentGuardiansAsync(student.Id, ct);
         }

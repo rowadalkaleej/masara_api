@@ -1,3 +1,4 @@
+using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
 
 namespace Education.Contracts.Calendar;
@@ -44,3 +45,7 @@ public sealed record CreateTermCommand(Guid AcademicYearId, TermInput Input) : I
 public sealed record UpdateTermCommand(Guid TermId, TermInput Input, uint? ExpectedVersion) : ICommand<TermItem>;
 
 public sealed record DeleteTermCommand(Guid TermId) : ICommand;
+
+/// <summary>A year was started, completed, reopened or archived. A handler asks <see cref="IEducationDirectory.KeepYearAsync"/> what the
+/// year is now: it can have changed again since.</summary>
+public sealed record AcademicYearStatusChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid AcademicYearId) : IIntegrationEvent;

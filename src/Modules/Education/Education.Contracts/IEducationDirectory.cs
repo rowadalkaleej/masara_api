@@ -3,7 +3,7 @@ namespace Education.Contracts;
 /// <summary>
 /// What later modules ask Education (FR-EDU-072, FR-EDU-004, FR-EDU-094). Grade-subject associations are references
 /// only: no module may refuse an individualized goal or skill because its subject or grade is not associated
-/// (FR-EDU-051). Year transitions change no student data (FR-EDU-005), so there is no reset operation here.
+/// (FR-EDU-051). Year transitions change no developmental data of a student (FR-EDU-005), so there is no reset operation here.
 /// </summary>
 public interface IEducationDirectory
 {

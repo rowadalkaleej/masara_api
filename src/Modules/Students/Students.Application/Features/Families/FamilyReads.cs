@@ -3,6 +3,7 @@ using Education.Contracts;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
 using Organization.Contracts.Directory;
+using Students.Application.Features.Enrolments;
 using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Families;
@@ -14,7 +15,7 @@ using Students.Infrastructure.Persistence;
 namespace Students.Application.Features.Families;
 
 /// <summary>Reads shared by the guardian, family and relation handlers.</summary>
-internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts, IBranchDirectory branches, IScopeContext scope, IEducationDirectory education)
+internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts, IBranchDirectory branches, IScopeContext scope, IEducationDirectory education, EnrolmentReads enrolments)
 {
     public async Task<IReadOnlyList<GuardianItem>> GuardiansAsync(Guid studentId, CancellationToken ct)
     {
@@ -71,12 +72,10 @@ internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts
         return rows;
     }
 
-    /// <summary>The grade of each student's running enrolment (shown even for other branches, S10).</summary>
+    /// <summary>The grade of each student's current enrolment (<see cref="EnrolmentReads.CurrentAsync"/>; shown even for other branches, S10).</summary>
     public async Task<Dictionary<Guid, StructureSummary>> CurrentGradesAsync(IEnumerable<Guid> studentIds, CancellationToken ct)
     {
-        Guid[] ids = [.. studentIds.Distinct()];
-        var gradeOf = (await db.Enrolments.AsNoTracking().Where(e => ids.Contains(e.StudentId) && e.Status == EnrolmentStatus.Enrolled)
-            .OrderByDescending(e => e.CreatedAt).ToListAsync(ct)).GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.First().GradeId);
+        var gradeOf = (await enrolments.CurrentAsync([.. studentIds.Distinct()], ct)).ToDictionary(x => x.Key, x => x.Value.GradeId);
         var grades = (await education.GetGradesAsync(gradeOf.Values, ct)).ToDictionary(g => g.Id);
         return gradeOf.Where(x => grades.ContainsKey(x.Value)).ToDictionary(x => x.Key, x => grades[x.Value]);
     }
