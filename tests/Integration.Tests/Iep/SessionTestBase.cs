@@ -97,10 +97,59 @@ public abstract class SessionTestBase(ApiFactory factory) : ClassTestBase(factor
         }
     }
 
-    /// <summary>No route records a session yet, so the status is set in the database.</summary>
+    /// <summary>For a test about every status: no route gives <c>NotHeld</c> yet. In the database, with what the status needs there.</summary>
     protected Task SetSessionStatusAsync(JsonElement service, int number, string status) => Factory.ExecuteAsync(
-        "update iep.iep_sessions set \"Status\" = @status where \"SessionServiceId\" = @service and \"Number\" = @number",
+        """
+        update iep.iep_sessions set "Status" = @status,
+            "RecordedBy" = case when @status in ('Draft', 'Incomplete', 'Complete') then "ProviderId" end,
+            "HeldDate" = case when @status = 'Complete' then date '2030-01-15' end,
+            "ActualMinutes" = case when @status = 'Complete' then "Minutes" end,
+            "SignedBy" = case when @status in ('Incomplete', 'Complete') then "ProviderId" end,
+            "SignedAt" = case when @status in ('Incomplete', 'Complete') then now() end
+        where "SessionServiceId" = @service and "Number" = @number
+        """,
         ("status", status), ("service", Id(service)), ("number", number));
+
+    // ---- recording them
+
+    /// <summary>One session; <paramref name="action"/> is what is done to it.</summary>
+    protected static string SessionUrl(JsonElement session, string action = "") => $"/api/v1/iep/sessions/{Id(session)}{action}";
+
+    protected static Task<JsonElement> ReadSessionAsync(HttpClient client, JsonElement session) => GetAsync(client, SessionUrl(session));
+
+    protected static Task<HttpResponseMessage> TryStartAsync(HttpClient client, JsonElement session, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/start"), null, version);
+
+    protected static Task<HttpResponseMessage> TryUndoAsync(HttpClient client, JsonElement session, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/undo-start"), null, version);
+
+    protected static Task<HttpResponseMessage> TryRecordAsync(
+        HttpClient client, JsonElement session, object record, bool keepRunning = false, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Put, SessionUrl(session, "/record"), new { record, keepRunning }, version);
+
+    protected static Task<HttpResponseMessage> TrySignSessionAsync(
+        HttpClient client, JsonElement session, object record, bool finishLater = false, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/sign"), new { record, finishLater }, version);
+
+    protected static Task<HttpResponseMessage> TryCompleteSessionAsync(HttpClient client, JsonElement session, object record, uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, SessionUrl(session, "/complete"), new { record }, version);
+
+    /// <summary>Held on the first day for 45 minutes, without notes.</summary>
+    protected static object Record(params object[] results) => RecordOf(Today, 45, null, null, results);
+
+    protected static object RecordOf(string? heldDate, int? actualMinutes, string? sessionNote, string? internalNote, params object[] results) =>
+        new { heldDate, actualMinutes, sessionNote, internalNote, results };
+
+    protected static object Score(JsonElement objective, int score, string? note = null) => new { objectiveId = Id(objective), score, note };
+
+    /// <summary>The session with this number, once this person started it and signed it with a score of 5 for the objective of
+    /// <see cref="IepTestBase.ReadyAsync"/>: it is Complete.</summary>
+    internal static async Task<JsonElement> HoldAsync(HttpClient client, JsonElement iep, JsonElement service, int number)
+    {
+        JsonElement session = (await SessionsOfAsync(client, iep, service)).Single(s => NumberIn(s) == number);
+        await ReadAsync(TryStartAsync(client, session));
+        return await ReadAsync(TrySignSessionAsync(client, session, Record(Score(Own(iep, "Counts to ten"), 5))));
+    }
 
     protected Task<long> CountSessionsAsync() => Factory.ScalarAsync<long>("select count(*) from iep.iep_sessions");
 

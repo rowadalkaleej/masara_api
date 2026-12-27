@@ -1,3 +1,4 @@
+using Iep.Domain.Sessions;
 using SharedKernel;
 
 namespace Iep.Domain;
@@ -66,6 +67,16 @@ internal static class IepErrors
     public static readonly Error SessionsAtLimit = Error.Conflict("iep.sessions.at_limit", "The service has as many sessions as a service can have.");
     public static readonly Error SessionDayPast = Error.BadRequest("iep.sessions.day_past", "The day of a session is not before today.");
     public static readonly Error SessionDayNoSchool = Error.BadRequest("iep.sessions.no_school_day", "The branch has no school on this day of the week.");
+    public static readonly Error SessionNotYours = Error.Forbidden("iep.sessions.not_yours", "Only its provider or a Supervisor records a session.");
+    public static readonly Error SessionAlreadyStarted = Error.Conflict("iep.sessions.already_started", "Only a Planned session is started.");
+    public static readonly Error SessionNotDraft = Error.Conflict("iep.sessions.not_draft", "Only the start of a Draft session is undone.");
+    public static readonly Error SessionHasRecord = Error.Conflict(
+        "iep.sessions.has_record", "The session has a result or a note. Clear these before its start is undone.");
+    public static readonly Error SessionNotStarted = Error.Conflict("iep.sessions.not_started", "A session is started before it is recorded.");
+    public static readonly Error SessionAlreadySigned = Error.Conflict("iep.sessions.already_signed", "The session is signed already. Save and complete it.");
+    public static readonly Error SessionNotSigned = Error.Conflict("iep.sessions.not_signed", "Only a session that is signed is completed. Sign it.");
+    public static readonly Error SessionIsComplete = Error.Conflict("iep.sessions.complete", "The session is Complete, so nothing in it changes.");
+    public static readonly Error SessionHeldInFuture = Error.BadRequest("iep.sessions.held_in_future", "The held date is not after today.");
     public static readonly Error ResponsibleNotStaff =
         Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
     public static readonly Error SuggestCareTeamOnly =
@@ -97,6 +108,10 @@ internal static class IepErrors
         "iep.behaviour_plan.responsible_not_on_care_team", "The responsible person is not a care team member who works in the student's branch.");
     public static readonly Error BehaviourObjectiveNotQuantity =
         Error.BadRequest("iep.behaviour_plan.objective_not_quantity", "Only a Quantity objective measures a behaviour.");
+
+    /// <summary>It names no session and no result: the caller can be somebody who does not read them.</summary>
+    public static readonly Error ObjectiveMeasureInUse = Error.Conflict(
+        "iep.objectives.measure_in_use", "Sessions go by the measurement type and the unit of this objective, so both stay. Stop it and add it again.");
 
     /// <summary>The entry has to let go of it first.</summary>
     public static readonly Error ObjectiveMeasuresBehaviour = Error.Conflict(
@@ -215,6 +230,36 @@ internal static class IepErrors
     /// <param name="lastDay">The last one that a session of the IEP can have.</param>
     public static Error SessionDayAfterEnd(DateOnly lastDay) =>
         Error.BadRequest("iep.sessions.day_after_end", "The IEP and its grace period are over by this day.").WithExtension("lastDay", lastDay);
+
+    /// <param name="startDate">Of the IEP: the first day that it can be.</param>
+    public static Error SessionHeldBeforeStart(DateOnly startDate) =>
+        Error.BadRequest("iep.sessions.held_before_start", "The IEP was not Active yet on the held date.").WithExtension("startDate", startDate);
+
+    /// <summary>Names everything that is missing, and not only the first thing.</summary>
+    public static Error SessionMissing(IReadOnlyList<SessionGap> missing) =>
+        Error.Conflict("iep.sessions.missing", $"The session is not Complete yet. Missing: {string.Join(", ", missing)}.")
+            .WithExtension("missing", missing.Select(m => m.ToString()).ToArray());
+
+    /// <summary>Each of these names the objective, because a record has the results of many.</summary>
+    public static Error ResultRefused(ResultRefusal refusal, Guid objectiveId)
+    {
+        Error error = refusal switch
+        {
+            ResultRefusal.NotYours => Error.Forbidden(
+                "iep.session_results.not_yours", "Only who is responsible for the objective or a Supervisor records a result of it."),
+            ResultRefusal.Pending => Error.Conflict("iep.session_results.pending", "A Pending objective gets no result before it is approved."),
+            ResultRefusal.Mastered => Error.Conflict("iep.session_results.mastered", "A Mastered objective gets no more results."),
+            ResultRefusal.Stopped => Error.Conflict("iep.session_results.stopped", "A Stopped objective gets no more results."),
+            _ => Error.Conflict("iep.session_results.no_responsible", "The objective gets a result once somebody is responsible for it."),
+        };
+        return error.WithExtension("objectiveId", objectiveId);
+    }
+
+    public static Error ResultWrongMeasure(Guid objectiveId) =>
+        Error.BadRequest("iep.session_results.wrong_measure", "The result does not fit how the objective is measured.").WithExtension("objectiveId", objectiveId);
+
+    public static Error ResultHelpOnRating(Guid objectiveId) =>
+        Error.BadRequest("iep.session_results.help_on_rating", "The score of a Rating objective says the help already.").WithExtension("objectiveId", objectiveId);
 
     public static Error SessionDayOff(string name) =>
         Error.BadRequest("iep.sessions.day_off", $"The branch has a day off: {name}.").WithExtension("dayOffName", name);

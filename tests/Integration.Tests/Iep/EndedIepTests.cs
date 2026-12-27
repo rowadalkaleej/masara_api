@@ -13,14 +13,16 @@ namespace Integration.Tests.Iep;
 [Trait("Category", "Lists")]
 public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBase(factory)
 {
-    private const string Prefix = "/api/v1/iep/ieps/{id:guid}/";
+    /// <summary>Of the routes under one IEP, and under one of its sessions.</summary>
+    private static readonly string[] Prefixes = ["/api/v1/iep/ieps/{id:guid}/", "/api/v1/iep/sessions/{sessionId:guid}/"];
 
-    /// <summary>What a care team member does on an open IEP, on the objective they are responsible for among others. They are refused by the
-    /// end of the IEP, and for everything else because they are no Supervisor.</summary>
+    /// <summary>What a care team member does on an open IEP, on the objective they are responsible for and the session they give among others. They
+    /// are refused by the end of the IEP, and for everything else because they are no Supervisor.</summary>
     private static readonly HashSet<string> ForTheCareTeam =
     [
         "Iep.AddIepObjective", "Iep.ChangeIepObjective", "Iep.RemoveIepObjective", "Iep.WritePendingObjective", "Iep.RewordPendingObjective",
         "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", "Iep.CorrectConsultation", ViewOfAReview,
+        "Iep.StartSession", "Iep.UndoSessionStart", "Iep.RecordSession", "Iep.SignSession", "Iep.CompleteSession",
     ];
 
     /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> has, and
@@ -38,6 +40,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
         using SectionWorld w = await SectionWorldAsync();
         using HttpClient sara = await SaraAsync();
         JsonElement iep = await ActivateAsync(w, await DraftAsync(w));
+        Guid session = Id((await ItemsAsync(w.Mohamed, $"{IepUrl(Id(iep))}/{UrlOf(Assert.Single(SessionServices(iep)), "/sessions/undated")}"))[0]);
         await ReadAsync(status == "Completed" ? TryCompleteAsync(w.Huda, iep) : TryCancelIepAsync(w.Huda, iep));
         string before = (await OnlyIepAsync(w.Huda, w.Student)).GetRawText();
         int lines = (await HistoryAsync(w.Huda, iep)).Length;
@@ -59,7 +62,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
 
             async Task TryAsync(string who, HttpClient client, (HttpStatusCode Status, string Code)? expected)
             {
-                using HttpRequestMessage request = new(new HttpMethod(MethodOf(route)), TestApi.Url(UrlOf(route, iep))) { Content = requests[name]() };
+                using HttpRequestMessage request = new(new HttpMethod(MethodOf(route)), TestApi.Url(UrlOf(route, iep, session))) { Content = requests[name]() };
                 using HttpResponseMessage answer = await client.SendAsync(request);
                 string text = await answer.Content.ReadAsStringAsync();
 
@@ -127,6 +130,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
         object review = new { reviewedOn = InDays(0), recommendations = "نعم", decisions = new[] { new { goalId = other, decision = "Continue" } } };
         object reason = new { reason = "سبب" };
         object text = new { text = "نص" };
+        object record = new { record = new { results = Array.Empty<object>() } };
         Dictionary<string, object?> bodies = new()
         {
             ["Iep.ChooseIepAgeRange"] = new { ageRangeId = other },
@@ -200,6 +204,12 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.PrepareNextIep"] = null,
             ["Iep.CarryObjectivesOver"] = new { objectiveIds = new[] { other } },
             ["Iep.DeleteDraftIep"] = reason,
+            ["Iep.SetPlannedDate"] = new { plannedDate = InDays(1) },
+            ["Iep.StartSession"] = null,
+            ["Iep.UndoSessionStart"] = null,
+            ["Iep.RecordSession"] = record,
+            ["Iep.SignSession"] = record,
+            ["Iep.CompleteSession"] = record,
         };
         var requests = bodies.ToDictionary(
             b => b.Key, b => (Func<HttpContent?>)(() => b.Value is null ? null : JsonContent.Create(b.Value)));
@@ -211,18 +221,19 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
 
     private static MultipartFormDataContent File() => new() { { new ByteArrayContent(Pdf), "file", "file.pdf" } };
 
-    /// <summary>Those under one IEP that are no GET, without <see cref="AllowedAfterTheEnd"/>.</summary>
+    /// <summary>Those of the <see cref="Prefixes"/> that are no GET, without <see cref="AllowedAfterTheEnd"/>.</summary>
     private IEnumerable<RouteEndpoint> Routes() => Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-        .Where(r => r.RoutePattern.RawText!.StartsWith(Prefix, StringComparison.Ordinal) && MethodOf(r) != HttpMethod.Get.Method
+        .Where(r => Array.Exists(Prefixes, p => r.RoutePattern.RawText!.StartsWith(p, StringComparison.Ordinal)) && MethodOf(r) != HttpMethod.Get.Method
             && !AllowedAfterTheEnd.Contains(NameOf(r)));
 
     private static string MethodOf(RouteEndpoint route) => Assert.Single(route.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods);
 
     private static string NameOf(RouteEndpoint route) => route.Metadata.GetRequiredMetadata<IEndpointNameMetadata>().EndpointName;
 
-    private static string UrlOf(RouteEndpoint route, JsonElement iep) => Parameter().Replace(route.RoutePattern.RawText!, p => p.Groups[1].Value switch
+    private static string UrlOf(RouteEndpoint route, JsonElement iep, Guid session) => Parameter().Replace(route.RoutePattern.RawText!, p => p.Groups[1].Value switch
     {
         "id" => Id(iep).ToString(),
+        "sessionId" => session.ToString(),
         "objectiveId" => Id(Own(iep, "Counts to ten")).ToString(),
         "section" => "FamilyRole",
         _ => Guid.CreateVersion7().ToString(),

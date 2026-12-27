@@ -387,7 +387,7 @@ internal sealed class IepObjective : IAuditable
     public IReadOnlyList<IepChange> Change(ObjectiveEdit next, IReadOnlyList<IepPoint> before, IReadOnlyList<IepPoint> covered)
     {
         (string Field, IepValue? Value)[] old = [.. Values(before)];
-        bool otherMeasure = (MeasurementType, UnitAr, UnitEn) != (next.MeasurementType, next.Quantity?.Unit.Ar, next.Quantity?.Unit.En);
+        bool otherMeasure = !IsMeasuredIn(next.MeasurementType, next.Quantity?.Unit);
         bool otherRule = (MasterySessions, MasteryConsecutive) != (next.MasterySessions, next.MasteryConsecutive);
         (MeasurementType, UnitAr, UnitEn, Direction) = (next.MeasurementType, next.Quantity?.Unit.Ar, next.Quantity?.Unit.En, next.Quantity?.Direction);
         (Target, Trials, MinimumAttempts, Priority) = (next.Target, next.Trials, next.MinimumAttempts, next.Priority);
@@ -400,6 +400,9 @@ internal sealed class IepObjective : IAuditable
 
         return [.. old.Zip(Values(covered)).Where(v => v.First.Value != v.Second.Value).Select(v => ChangeOf(v.First.Field, v.First.Value, v.Second.Value))];
     }
+
+    /// <param name="unit">Null when it is no quantity.</param>
+    public bool IsMeasuredIn(MeasurementType type, BilingualText? unit) => (MeasurementType, UnitAr, UnitEn) == (type, unit?.Ar, unit?.En);
 
     /// <summary>A Supervisor sets the baseline by hand.</summary>
     public IReadOnlyList<IepChange> CorrectBaseline(decimal baseline, DateOnly on, string reason)

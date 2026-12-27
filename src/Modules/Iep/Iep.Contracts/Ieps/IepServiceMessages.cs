@@ -128,8 +128,11 @@ public sealed record ObjectiveTakenOver(Guid ObjectiveId, Guid ResponsibleId);
 /// <summary>Gives the service to somebody else. Nobody has to take over the objectives: the answer says which ones the old provider
 /// still has, and the same command, sent again with <paramref name="TakenOver"/>, hands them over.</summary>
 /// <param name="TakenOver">Null for none.</param>
+/// <param name="ConfirmedDays">As in <see cref="ChangeSessionServiceCommand"/>. Another provider makes no fewer sessions by itself, but the service can have
+/// more than its total since the start of one was undone.</param>
 public sealed record ChangeServiceProviderCommand(
-    Guid Id, Guid SessionServiceId, Guid? ProviderId, IReadOnlyList<ObjectiveTakenOver>? TakenOver, uint? ExpectedVersion) : ICommand<ServiceProviderChange>;
+    Guid Id, Guid SessionServiceId, Guid? ProviderId, IReadOnlyList<ObjectiveTakenOver>? TakenOver, IReadOnlyList<DateOnly>? ConfirmedDays,
+    uint? ExpectedVersion) : ICommand<ServiceProviderChange>;
 
 public sealed record IepObjectiveName(Guid Id, IepText Performance);
 

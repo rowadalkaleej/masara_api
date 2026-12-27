@@ -229,7 +229,7 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
     }
 }
 
-internal sealed class ChangeIepObjectiveHandler(IepEditWrites edits, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
+internal sealed class ChangeIepObjectiveHandler(IepDbContext db, IepEditWrites edits, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
     : ICommandHandler<ChangeIepObjectiveCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepObjectiveCommand command, CancellationToken ct = default)
@@ -261,6 +261,14 @@ internal sealed class ChangeIepObjectiveHandler(IepEditWrites edits, ISkillItemD
             return IepErrors.ObjectiveMeasuresBehaviour;
         }
 
+        // A result means nothing in another measure, also one that nobody has signed yet.
+        MeasurementType type = Enum.Parse<MeasurementType>(v.MeasurementType!);
+        QuantityUnit? quantity = v.Unit is { } unit ? new QuantityUnit(Written.OrNull(unit), v.Direction!) : null;
+        if (!objective.IsMeasuredIn(type, quantity?.Unit) && await db.SessionResults.AnyAsync(r => r.ObjectiveId == objective.Id, ct))
+        {
+            return IepErrors.ObjectiveMeasureInUse;
+        }
+
         PickedEntry? strategy = v.StrategyId is not { } id ? null
             : (await strategies.PickAsync([id], objective.Strategy is { } known ? [known] : [], ct)).SingleOrDefault();
         if (v.StrategyId is not null && strategy is null)
@@ -268,9 +276,8 @@ internal sealed class ChangeIepObjectiveHandler(IepEditWrites edits, ISkillItemD
             return IepErrors.StrategyNotOffered;
         }
 
-        MeasurementType type = Enum.Parse<MeasurementType>(v.MeasurementType!);
         ObjectiveEdit next = new(
-            type, v.Unit is { } unit ? new QuantityUnit(Written.OrNull(unit), v.Direction!) : null, v.Target!.Value,
+            type, quantity, v.Target!.Value,
             v.Trials, type == MeasurementType.PercentCorrect ? v.MinimumAttempts ?? IepObjective.DefaultMinimumAttempts : null,
             v.MasteryRule!.Sessions, v.MasteryRule.Consecutive, strategy, v.Priority);
         return await edits.SaveAsync(

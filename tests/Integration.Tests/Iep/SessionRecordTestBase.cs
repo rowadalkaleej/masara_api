@@ -1,0 +1,99 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Integration.Tests.Diagnosis;
+
+namespace Integration.Tests.Iep;
+
+/// <summary>What the tests of recording a session share. The Active IEP of <see cref="SessionTestBase"/> has an objective of each measurement type that
+/// Mohamed is responsible for, and one of Rami, a teacher on the care team. Mohamed gives the four sessions.</summary>
+public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBase(factory)
+{
+    protected const string SessionNotYours ="iep.sessions.not_yours";
+    protected const string MissingCode = "iep.sessions.missing";
+    protected const string IsComplete = "iep.sessions.complete";
+    protected const string Unfinished = "/api/v1/iep/sessions/mine/unfinished";
+
+    /// <summary>The performances: a rating, a quantity in words, a percent with 10 trials planned, and the rating of Rami.</summary>
+    protected const string Looks = "Looks up";
+    protected const string Says = "Says words";
+    protected const string Answers = "Answers questions";
+    protected const string Shares = "Shares a toy";
+
+    internal async Task<Recording> RecordingAsync()
+    {
+        SectionWorld w = await TuesdayAsync();
+        HttpClient rami = await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh);
+        Guid ramiId = await JoinCareTeamAsync(w.World, "rami@masara.test");
+        JsonElement iep = await DraftAsync(w);
+        iep = await ObjectiveOfAsync(w, w.Mohamed, iep, Looks);
+        iep = await ObjectiveOfAsync(w, w.Mohamed, iep, Says);
+        iep = await ObjectiveOfAsync(w, w.Mohamed, iep, Answers);
+        iep = await ObjectiveOfAsync(w, rami, iep, Shares);
+        await ReadAsync(TryEditObjectiveAsync(w.Huda, iep, Own(iep, Says), v =>
+        {
+            (v["measurementType"], v["target"], v["direction"]) = ("Quantity", 12.5, "HigherIsBetter");
+            v["unit"] = new JsonObject { ["ar"] = "كلمة", ["en"] = "words" };
+        }));
+        await ReadAsync(TryEditObjectiveAsync(w.Huda, iep, Own(iep, Answers), v => (v["measurementType"], v["target"], v["trials"]) = ("PercentCorrect", 80, 10)));
+        iep = await ActivateSpeechAsync(w, iep);
+        JsonElement service = Assert.Single(SessionServices(iep));
+        return new Recording(w, rami, ramiId, iep, service, await SessionsOfAsync(w.Huda, iep, service));
+    }
+
+    /// <summary>The IEP with an approved objective with this performance. Who writes it is responsible for it, and for one of a Supervisor nobody
+    /// is.</summary>
+    internal static async Task<JsonElement> ObjectiveOfAsync(SectionWorld w, HttpClient author, JsonElement iep, string performance)
+    {
+        iep = await PendingOfAsync(w, author, iep, performance);
+        return await ReadAsync(TryApproveObjectiveAsync(w.Huda, iep, Own(iep, performance)));
+    }
+
+    /// <summary>The same while it still waits for a Supervisor.</summary>
+    internal static async Task<JsonElement> PendingOfAsync(SectionWorld w, HttpClient author, JsonElement iep, string performance) =>
+        await ReadAsync(TryWriteForAsync(author, iep, new
+        {
+            wording = Words(new { ar = $"هدف {performance}", en = performance }), pointIds = Array.Empty<Guid>(), domainId = await DomainAsync(w),
+        }));
+
+    /// <summary>A quantity.</summary>
+    protected static object Count(JsonElement objective, decimal quantity, string? helpGiven = null) => new { objectiveId = Id(objective), quantity, helpGiven };
+
+    /// <summary>Correct answers and attempts.</summary>
+    protected static object Percent(JsonElement objective, int correct, int attempts, string? helpGiven = null) =>
+        new { objectiveId = Id(objective), correct, attempts, helpGiven };
+
+    /// <summary>What the cards of the board say, by performance: "Looks up:7", with "-" for one without a result and "!" for one that the caller does not
+    /// record now.</summary>
+    protected static string BoardOf(JsonElement session) => string.Join(", ", session.GetProperty("board").EnumerateArray()
+        .Select(o => $"{NameOfCard(o)}:{ResultOn(o)}{(Is(o, "canRecord") ? "" : "!")}").Order(StringComparer.Ordinal));
+
+    protected static JsonElement Card(JsonElement session, string performance) =>
+        session.GetProperty("board").EnumerateArray().Single(o => NameOfCard(o) == performance);
+
+    protected static string[] MissingIn(JsonElement of) => Strings(of, "missing");
+
+    protected static string[] KindsOf(JsonElement[] history, int newest) => [.. history.Take(newest).Select(h => Text(h, "kind")!)];
+
+    private static string NameOfCard(JsonElement card) => Text(card.GetProperty("performance"), "en")!;
+
+    private static string ResultOn(JsonElement card) =>
+        card.GetProperty("result") is not { ValueKind: JsonValueKind.Object } r ? "-"
+        : Number(r, "score") is { } score ? $"{score}"
+        : Number(r, "attempts") is { } attempts ? $"{Number(r, "correct")}/{attempts}"
+        : NumberOf(r, "quantity")!.Value.ToString("0.###", CultureInfo.InvariantCulture);
+}
+
+/// <summary>Salem's Active IEP with what is recorded in it. Dispose it to close the clients.</summary>
+internal sealed record Recording(SectionWorld World, HttpClient Rami, Guid RamiId, JsonElement Iep, JsonElement Service, JsonElement[] Sessions) : IDisposable
+{
+    public HttpClient Mohamed => World.Mohamed;
+
+    public HttpClient Huda => World.Huda;
+
+    public void Dispose()
+    {
+        Rami.Dispose();
+        World.Dispose();
+    }
+}

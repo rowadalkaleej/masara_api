@@ -41,7 +41,54 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 ICommandHandler<SetPlannedDateCommand, IepSession> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new SetPlannedDateCommand(sessionId, b.PlannedDate, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Iep.SetPlannedDate");
+
+        g.MapGet("/sessions/mine/unfinished", async ([FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListMyUnfinishedSessionsQuery, PageResponse<MyUnfinishedSession>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListMyUnfinishedSessionsQuery(page ?? 1, pageSize ?? 20), ct)))
+            .WithName("Iep.ListMyUnfinishedSessions");
+
+        MapRecord(g.MapGroup("/sessions/{sessionId:guid}"));
+    }
+
+    /// <summary>One session and what is recorded in it. Each change answers with the session as <c>GET</c> gives it.</summary>
+    private static void MapRecord(RouteGroupBuilder g)
+    {
+        g.MapGet("/", async (Guid sessionId, HttpContext http, IQueryHandler<GetSessionQuery, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new GetSessionQuery(sessionId), ct), s => s.Version))
+            .WithName("Iep.GetSession");
+
+        g.MapPost("/start", async (Guid sessionId, HttpContext http, ICommandHandler<StartSessionCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new StartSessionCommand(sessionId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.StartSession");
+
+        g.MapPost("/undo-start", async (Guid sessionId, HttpContext http, ICommandHandler<UndoSessionStartCommand, IepSessionRecord> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new UndoSessionStartCommand(sessionId, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.UndoSessionStart");
+
+        g.MapPut("/record", async (Guid sessionId, [FromBody] RecordRequest b, HttpContext http, ICommandHandler<RecordSessionCommand, IepSessionRecord> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new RecordSessionCommand(sessionId, b.Record, b.KeepRunning, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.RecordSession");
+
+        g.MapPost("/sign", async (Guid sessionId, [FromBody] SignRequest b, HttpContext http, ICommandHandler<SignSessionCommand, IepSessionRecord> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new SignSessionCommand(sessionId, b.Record, b.FinishLater, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.SignSession");
+
+        g.MapPost("/complete", async (Guid sessionId, [FromBody] CompleteRequest b, HttpContext http,
+                ICommandHandler<CompleteSessionCommand, IepSessionRecord> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new CompleteSessionCommand(sessionId, b.Record, IfMatch.Read(http.Request)), ct), s => s.Version))
+            .WithName("Iep.CompleteSession");
     }
 
     internal sealed record PlannedDateRequest(DateOnly? PlannedDate);
+
+    internal sealed record RecordRequest(SessionRecordValues? Record, bool KeepRunning);
+
+    internal sealed record SignRequest(SessionRecordValues? Record, bool FinishLater);
+
+    internal sealed record CompleteRequest(SessionRecordValues? Record);
 }
