@@ -55,12 +55,52 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
             erased.Recipients.Select(p => p.Kind == RecipientKind.Guardian ? "Guardian" : $"{p.Kind} {p.Name}"));
     }
 
+    [Fact]
+    public async Task TheRest_LeavesTheMedicalRecords_AndTheMedicalPartTakesThem()
+    {
+        using Recording r = await RecordingAsync();
+        await FillAsync(r);
+        Guid student = r.World.Student;
+        string records = await RecordsAsync();
+        long entries = await Factory.ScalarAsync<long>("select count(*) from shared.audit_logs where module = 'diagnosis' and new_values is not null");
+        Assert.True(entries > 0);
+
+        await Factory.Services.EraseAsync(student, ErasureParts.Rest);
+
+        Assert.Equal(records, await RecordsAsync());
+        Assert.Equal(entries, await Factory.ScalarAsync<long>("select count(*) from shared.audit_logs where module = 'diagnosis' and new_values is not null"));
+        Assert.Equal("iep.kept_medical_support", Assert.Single(await FindAsync(Medication)));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.ieps"));
+        // The one signed session, with its month and without its day. The change that nobody accepted is no result.
+        Assert.Equal("Complete 5 2030-01-01", await Factory.ScalarAsync<string>("""
+            select string_agg(concat('Complete ', r."Score", ' ', r."Month"), ', ') from iep.anonymous_session_results r
+            join iep.anonymous_objectives o on o."Id" = r."AnonymousObjectiveId" join iep.anonymous_goals g on g."Id" = o."AnonymousGoalId"
+            join iep.anonymous_ieps i on i."Id" = g."AnonymousIepId" join students.anonymous_students s on s."Id" = i."AnonymousStudentId"
+            """));
+
+        await Factory.Services.EraseAsync(student, ErasureParts.Medical);
+
+        Assert.Empty(await FindAsync(Medication));
+        Assert.Equal("students.erasures", Assert.Single(await FindAsync(student.ToString())));
+        Assert.Empty(await FindAsync("سالم خالد"));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from diagnosis.medical_diagnoses"));
+
+        Task<string> RecordsAsync() => Factory.ScalarAsync<string>("""
+            select concat((select json_agg(d order by d."Id") from diagnosis.educational_diagnoses d), (select json_agg(d order by d."Id") from diagnosis.medical_diagnoses d),
+                (select json_agg(s order by s."Id") from diagnosis.sections s), (select json_agg(i order by i."Id") from diagnosis.section_items i),
+                (select json_agg(f order by f."Id") from diagnosis.medical_files f), (select json_agg(m order by m."Id") from diagnosis.student_care_team_members m))
+            """);
+    }
+
     // ---- the file
 
     private async Task FillAsync(Recording r)
     {
         SectionWorld w = r.World;
         JsonElement iep = r.Iep;
+        SchoolWorld school = await SchoolWorld.CreateAsync(w.Ahmed, Riyadh, Jeddah);
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/enrolments",
+            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA }, HttpStatusCode.Created);
         await ProposeAsync(r, 0);
         await ReadAsync(TryNotHeldAsync(r.Mohamed, r.Sessions[1]));
 
