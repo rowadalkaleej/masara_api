@@ -128,6 +128,20 @@ public static class NotificationTemplateKeys
     /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
     public const string IepToRead = "iep.to_read";
 
+    /// <summary>To the Supervisors of the branch a student moved to, in the app only: the Active IEP needs new providers.</summary>
+    public const string IepProvidersToSet = "iep.providers_to_set";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: the student left the school and the IEP is still open.</summary>
+    public const string IepStudentLeft = "iep.student_left";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: a re-diagnosis did not end as Eligible while an IEP is
+    /// Active.</summary>
+    public const string IepEligibilityChanged = "iep.eligibility_changed";
+
+    /// <summary>To the teachers of the student's group who are not on the care team, in the app only: there are new or changed
+    /// accommodations. It leads to a view of these alone.</summary>
+    public const string IepClassAccommodations = "iep.class_accommodations";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -153,7 +167,7 @@ public static class NotificationTemplateKeys
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
-        IepToRead,
+        IepToRead, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -163,6 +177,7 @@ public static class NotificationTemplateKeys
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
+        IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

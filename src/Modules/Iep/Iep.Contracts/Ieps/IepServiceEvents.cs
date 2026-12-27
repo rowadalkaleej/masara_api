@@ -19,8 +19,10 @@ public sealed record IepServiceEnded(
 public sealed record IepServiceProviderChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ServiceId, Guid PreviousProviderId, Guid ProviderId, Guid By) : IIntegrationEvent;
 
-/// <summary>An accommodation was added, changed or removed, or a suggested one approved.</summary>
-public sealed record IepAccommodationsChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;
+/// <summary>An accommodation was added, changed or removed, or a suggested one approved. <see cref="IsActive"/>: the IEP was Active then, and
+/// not a Draft.</summary>
+public sealed record IepAccommodationsChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By, bool IsActive) : IIntegrationEvent;
 
 /// <summary>The IEP got a placement, or another one.</summary>
 public sealed record IepPlacementChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid By) : IIntegrationEvent;

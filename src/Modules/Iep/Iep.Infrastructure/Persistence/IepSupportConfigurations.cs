@@ -15,6 +15,7 @@ internal sealed class IepAccommodationConfiguration : IEntityTypeConfiguration<I
         b.HasKey(a => a.Id);
         b.Property(a => a.Id).ValueGeneratedNever();
         b.Ignore(a => a.Entry);
+        b.Ignore(a => a.LastNewsAt);
         b.Property(a => a.AccommodationCode).HasMaxLength(ReferenceDefinition.CodeMaxLength);
         b.Property(a => a.AccommodationNameAr).HasMaxLength(ReferenceDefinition.NameMaxLength);
         b.Property(a => a.AccommodationNameEn).HasMaxLength(ReferenceDefinition.NameMaxLength);
@@ -47,6 +48,16 @@ internal sealed class IepAccommodationSubjectConfiguration : IEntityTypeConfigur
         b.HasOne<IndividualPlan>().WithMany().HasForeignKey(s => s.IepId);
         b.HasIndex(s => new { s.IepAccommodationId, s.SubjectId }).IsUnique();
         b.HasIndex(s => s.SubjectId);
+    }
+}
+
+internal sealed class AccommodationLookConfiguration : IEntityTypeConfiguration<AccommodationLook>
+{
+    public void Configure(EntityTypeBuilder<AccommodationLook> b)
+    {
+        b.ToTable("accommodation_looks");
+        b.HasKey(l => new { l.IepId, l.TeacherId });
+        b.HasOne<IndividualPlan>().WithMany().HasForeignKey(l => l.IepId);
     }
 }
 

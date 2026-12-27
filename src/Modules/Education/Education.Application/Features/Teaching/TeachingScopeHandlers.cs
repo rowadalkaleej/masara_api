@@ -14,7 +14,7 @@ using SharedKernel;
 namespace Education.Application.Features.Teaching;
 
 /// <summary>Teachers plan T4: the contracts other modules read, "My teaching", and the reaction to a deactivated user.</summary>
-internal sealed class TeacherDirectory(EducationDbContext db) : ITeacherDirectory
+internal sealed class TeacherDirectory(EducationDbContext db, TimeProvider clock) : ITeacherDirectory
 {
     public async Task<IReadOnlyList<TeacherSpecializationSummary>> GetSpecializationsAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
     {
@@ -40,6 +40,30 @@ internal sealed class TeacherDirectory(EducationDbContext db) : ITeacherDirector
         Guid branchId, Guid gradeSubjectId, Guid? groupId, Guid termId, CancellationToken ct = default) =>
         await CoveringAsync(db.TeachingAssignments.AsNoTracking()
             .Where(a => a.BranchId == branchId && a.GradeSubjectId == gradeSubjectId && (a.GroupId == null || groupId == null || a.GroupId == groupId)), termId, ct);
+
+    public async Task<IReadOnlyList<GroupTeacher>> GetTeachersOfGroupsAsync(IReadOnlyCollection<TaughtGroup> groups, CancellationToken ct = default)
+    {
+        if (groups.Count == 0 || await CurrentYear.GetAsync(db, ct) is not { } year
+            || (await YearTerms.LoadAsync(db, year, ct)).Current(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)) is not { } term)
+        {
+            return [];
+        }
+
+        Guid[] ids = [.. groups.Select(g => g.GroupId).Distinct()];
+        Guid[] grades = [.. groups.Select(g => g.GradeId).Distinct()];
+        Dictionary<Guid, Guid> branches = await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id) && g.AcademicYearId == year)
+            .ToDictionaryAsync(g => g.Id, g => g.BranchId, ct);
+        Guid[] branchIds = [.. branches.Values.Distinct()];
+        List<TeachingAssignmentRef> assignments = await CoveringAsync(
+            db.TeachingAssignments.AsNoTracking().Where(a => a.AcademicYearId == year && branchIds.Contains(a.BranchId)
+                && (a.GroupId == null ? a.GradeId != null && grades.Contains(a.GradeId.Value) : ids.Contains(a.GroupId.Value))), term.Id, ct);
+        return
+        [
+            .. groups.Distinct().Where(g => branches.ContainsKey(g.GroupId)).SelectMany(g => assignments
+                .Where(a => a.BranchId == branches[g.GroupId] && (a.GroupId is { } group ? group == g.GroupId : a.GradeId == g.GradeId))
+                .Select(a => a.UserId).Distinct().Select(user => new GroupTeacher(g, user))),
+        ];
+    }
 
     private async Task<List<TeachingAssignmentRef>> CoveringAsync(IQueryable<TeachingAssignment> query, Guid? termId, CancellationToken ct)
     {

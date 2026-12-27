@@ -15,18 +15,39 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>Tells staff about an IEP, in the app only, with a link to it, and the guardians by the rule for what they are newly shown. The
 /// module sends it itself, as Conversations does, because Notifications comes before it in the order of the modules.</summary>
 internal sealed class IepMessageWrites(
-    IStudentDirectory students, IUserDirectory users, CareTeamReads careTeams, ISpecialEducationSupervision supervision, INotificationSender sender)
+    IStudentDirectory students, IUserDirectory users, CareTeamReads careTeams, GroupTeacherReads groupTeachers, ISpecialEducationSupervision supervision,
+    INotificationSender sender)
 {
     public static string LinkTo(Guid iepId) => $"/iep/ieps/{iepId}";
 
+    /// <summary>The view of the teachers of the student's group, who do not open the IEP.</summary>
+    public static string ClassLinkTo(Guid studentId) => $"/iep/students/{studentId}/accommodations";
+
     /// <param name="except">Who acted; null when nobody did.</param>
     /// <param name="subjectId">What it is about, when that is one thing on the IEP and not the whole IEP.</param>
+    /// <param name="more">What else the text names.</param>
     public async Task ToSupervisorsAsync(
-        Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? subjectId = null)
+        Guid studentId, Guid iepId, string key, Guid? except, CancellationToken ct, DateOnly? date = null, Guid? subjectId = null,
+        IReadOnlyDictionary<string, string>? more = null)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
-            await SendAsync(student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, ct, date, subjectId: subjectId);
+            await SendAsync(
+                student, iepId, key, await users.GetSupervisorsOfBranchAsync(student.BranchId, ct), except, ct, date, subjectId: subjectId, more: more);
+        }
+    }
+
+    /// <summary>The teachers of the student's group, with a link to their view. Not those who read the whole IEP as a care team member: they
+    /// are told of every edit.</summary>
+    /// <param name="except">Who acted.</param>
+    public async Task ToGroupTeachersAsync(Guid studentId, Guid iepId, Guid except, CancellationToken ct)
+    {
+        if (await FindAsync(studentId, ct) is { } student)
+        {
+            IReadOnlySet<Guid> careTeam = await careTeams.WithAccessAsync(student, ct);
+            await SendAsync(
+                student, iepId, NotificationTemplateKeys.IepClassAccommodations,
+                (await groupTeachers.OfAsync([student], ct))[student.Id].Where(t => !careTeam.Contains(t)), except, ct, link: ClassLinkTo(studentId));
         }
     }
 
@@ -68,15 +89,15 @@ internal sealed class IepMessageWrites(
 
     private Task SendAsync(
         StudentSummary student, Guid iepId, string key, IEnumerable<Guid> to, Guid? except, CancellationToken ct, DateOnly? date = null, string? reason = null,
-        Guid? subjectId = null) =>
+        Guid? subjectId = null, IReadOnlyDictionary<string, string>? more = null, string? link = null) =>
         sender.SendInAppAsync(
             [.. to.Where(u => u != except).Distinct()], key,
-            new Dictionary<string, string>(DataOf(student))
+            new Dictionary<string, string>(DataOf(student).Concat(more ?? new Dictionary<string, string>()))
             {
                 ["date"] = date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
                 ["reason"] = reason ?? string.Empty,
             },
-            student.Id, LinkTo(iepId), subjectId: subjectId ?? iepId, ct);
+            student.Id, link ?? LinkTo(iepId), subjectId: subjectId ?? iepId, ct);
 
     private static Dictionary<string, string> DataOf(StudentSummary student) => new()
     {

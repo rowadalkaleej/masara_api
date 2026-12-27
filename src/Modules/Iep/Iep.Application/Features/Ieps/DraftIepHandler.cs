@@ -11,21 +11,21 @@ using Microsoft.EntityFrameworkCore;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>An Eligible diagnosis, a first one or a re-diagnosis, gives the student a Draft IEP, unless they have one: that one
-/// stays as it is.</summary>
-internal sealed class DraftIepHandler(IepDbContext db, IApprovedDiagnosisDirectory diagnoses, DraftIepWrites drafts, TimeProvider clock)
+/// stays as it is. When a re-diagnosis has another outcome while an IEP is Active, the Supervisors are told.</summary>
+internal sealed class DraftIepHandler(
+    IepDbContext db, IApprovedDiagnosisDirectory diagnoses, DraftIepWrites drafts, StudentNewsWrites news, TimeProvider clock)
     : IIntegrationEventHandler<EducationalDiagnosisApproved>
 {
-    private const string Eligible = "Eligible";
-
     /// <summary>The decorator saves, in the transaction that holds the lock.</summary>
     public async Task HandleAsync(EducationalDiagnosisApproved e, CancellationToken ct)
     {
-        if (e.Outcome != Eligible)
+        await db.Database.LockAsync(IepLocks.Student, e.StudentId, ct);
+        await news.ReDiagnosedAsync(e.StudentId, e.EducationalDiagnosisId, e.Outcome, ct);
+        if (e.Outcome != StudentNewsWrites.Eligible)
         {
             return;
         }
 
-        await db.Database.LockAsync(IepLocks.Student, e.StudentId, ct);
         if (await db.Ieps.AnyAsync(
             i => i.StudentId == e.StudentId && (i.Status == IepStatus.Draft || i.EducationalDiagnosisId == e.EducationalDiagnosisId), ct))
         {

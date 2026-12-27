@@ -39,6 +39,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepBehaviourStrategy> BehaviourStrategies => Set<IepBehaviourStrategy>();
     public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
     public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
+    public DbSet<AccommodationLook> AccommodationLooks => Set<AccommodationLook>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

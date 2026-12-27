@@ -49,6 +49,12 @@ internal sealed class IepAccommodation : IAuditable
     public DateTimeOffset? AddedAt { get; private set; }
     public Guid? AddedBy { get; private set; }
 
+    /// <summary>When its subjects or its note changed the last time since it was added; null when they did not.</summary>
+    public DateTimeOffset? ChangedAt { get; private set; }
+
+    /// <summary>The last time that something of it was new to its readers. Null while it is not part of the IEP.</summary>
+    public DateTimeOffset? LastNewsAt => ChangedAt ?? AddedAt;
+
     /// <summary>None: it applies to all subjects.</summary>
     public IReadOnlyList<IepAccommodationSubject> Subjects => subjects;
 
@@ -71,9 +77,10 @@ internal sealed class IepAccommodation : IAuditable
     }
 
     /// <returns>What changed, as after each edit: nothing when it is as it was.</returns>
-    public IReadOnlyList<IepChange> Change(AccommodationTerms terms)
+    public IReadOnlyList<IepChange> Change(AccommodationTerms terms, DateTimeOffset now)
     {
         IReadOnlyList<IepChange> changes = ServiceValue.Changed(ValuesOf(Terms), ValuesOf(terms), IepValue.Of(Entry));
+        ChangedAt = changes.Count > 0 ? now : ChangedAt;
         Take(terms);
         return changes;
     }

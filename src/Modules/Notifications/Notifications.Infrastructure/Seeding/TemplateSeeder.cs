@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {date}, {link}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -157,6 +157,18 @@ internal static class TemplateSeeder
             // Nothing about the child leaves the app: the link only.
             Outside = new(NotificationTemplateKeys.IepToRead, "مسارة", "Masara", "{link}", "{link}"),
         },
+        new(NotificationTemplateKeys.IepProvidersToSet, "خطة فردية انتقلت إلى فرعكم", "An IEP moved to your branch",
+            "انتقل الطالب {student} إلى فرعكم ومعه خطته التربوية الفردية المفعّلة. اختاروا مقدّمين جددًا لخدمات الجلسات وأعيدوا إسناد الجلسات المخطط لها، وراجعوا ما ينتظر قراركم في الخطة.",
+            "{student} moved to your branch with an Active IEP. Set new providers for its session services and reassign the Planned sessions, and see what else waits on it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepStudentLeft, "غادر الطالب وخطته الفردية ما زالت قائمة", "A student left and the IEP is still open",
+            "غادر الطالب {student} المدرسة. تبقى خطته التربوية الفردية كما هي إلى أن تقرروا بشأنها.",
+            "{student} left the school. The IEP stays as it is until you decide about it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepEligibilityChanged, "نتيجة إعادة التشخيص والخطة الفردية المفعّلة", "Re-diagnosis of a student with an Active IEP",
+            "اعتُمدت إعادة تشخيص الطالب {student} بنتيجة «{outcome}». تبقى خطته التربوية الفردية مفعّلة إلى أن تقرروا بشأنها.",
+            "The re-diagnosis of {student} was approved with the outcome {outcome}. The IEP stays Active until you decide about it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepClassAccommodations, "تسهيلات طالب في صفكم", "Accommodations of a student in your group",
+            "أُضيفت تسهيلات للطالب {student} أو تغيّرت. اطّلعوا على ما ينطبق منها الآن في الصف.",
+            "The accommodations of {student} are new or were changed. See which ones apply in class now.") { InAppOnly = true },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

@@ -49,11 +49,12 @@ internal sealed record StudentIepRights(IepRight Right, StudentSummary? Student,
 /// consultations. The Branch Managers and Academic Coordinators of the branch only read it, and so do the Organization
 /// Administrators in every branch. It goes by the staff roles held, as in Diagnosis, never by a permission: everyone else gets
 /// nothing, the Platform Administrator and the guardians included. The medications have fewer readers: the
-/// Supervisors, the care team members who are specialists in the branch, and its Branch Managers.
+/// Supervisors, the care team members who are specialists in the branch, and its Branch Managers. Who teaches the student's group and
+/// is none of these gets nothing of the IEP but the view of <see cref="TeachesAsync"/>.
 /// </summary>
 internal sealed class IepAccess(
     IepDbContext db, IStudentDirectory students, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams, IUserDirectory users,
-    IScopeContext scope, ICurrentUser currentUser)
+    GroupTeacherReads groupTeachers, IScopeContext scope, ICurrentUser currentUser)
 {
     private Guid UserId => currentUser.UserId ?? Guid.Empty;
 
@@ -91,15 +92,7 @@ internal sealed class IepAccess(
     /// list.</summary>
     public async Task<IReadOnlyList<StudentSummary>> WorksOnAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
     {
-        List<StudentSummary> inReach = [];
-        foreach (IGrouping<Guid, StudentSummary> branch in (await students.GetAsync(studentIds, ct)).GroupBy(s => s.BranchId))
-        {
-            if (await scope.CanAccessBranchAsync(branch.Key, null, ct))
-            {
-                inReach.AddRange(branch);
-            }
-        }
-
+        List<StudentSummary> inReach = await InReachAsync(studentIds, ct);
         if (inReach.Count == 0)
         {
             return [];
@@ -110,6 +103,30 @@ internal sealed class IepAccess(
         var onTeam = (await careTeams.GetMembersAsync(ids, ct)).Where(m => m.UserId == UserId).Select(m => m.StudentId).ToHashSet();
         var worksIn = (await users.GetTeachersAndSpecialistsAsync(inReach.Select(s => s.BranchId).Distinct(), [UserId], ct)).Select(w => w.BranchId).ToHashSet();
         return inReach.FindAll(s => supervised.Contains(s.Id) || onTeam.Contains(s.Id) && worksIn.Contains(s.BranchId));
+    }
+
+    /// <summary>Those of the students whose group the caller teaches now. It gives the accommodations of their Active IEPs and nothing else,
+    /// whatever other access the caller has or has not.</summary>
+    public async Task<IReadOnlyList<StudentSummary>> TeachesAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    {
+        List<StudentSummary> inReach = await InReachAsync(studentIds, ct);
+        ILookup<Guid, Guid> teachers = await groupTeachers.OfAsync(inReach, ct);
+        return inReach.FindAll(s => teachers[s.Id].Contains(UserId));
+    }
+
+    /// <summary>A deactivated branch is out of reach of its own staff.</summary>
+    private async Task<List<StudentSummary>> InReachAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    {
+        List<StudentSummary> inReach = [];
+        foreach (IGrouping<Guid, StudentSummary> branch in (await students.GetAsync(studentIds, ct)).GroupBy(s => s.BranchId))
+        {
+            if (await scope.CanAccessBranchAsync(branch.Key, null, ct))
+            {
+                inReach.AddRange(branch);
+            }
+        }
+
+        return inReach;
     }
 
     /// <summary>As what the caller works in the branch while they are on the care team; null when they are not.</summary>
