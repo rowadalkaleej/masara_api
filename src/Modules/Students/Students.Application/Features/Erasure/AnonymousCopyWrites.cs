@@ -24,6 +24,7 @@ internal sealed class AnonymousCopyWrites(StudentsDbContext db, IEducationDirect
             return;
         }
 
+        erasure.LeavesResults = true;
         IReadOnlyList<StudentTraits> exact = await TraitsAsync(enrolments, ct);
         List<StudentTraits> others = await OthersAsync(id, [.. exact.Select(y => y.AcademicYearId).Distinct()], ct);
         var left = Rarity.Resolve(exact, others).Zip(enrolments).ToDictionary(p => p.Second.Id, p => p.First);

@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Erasure;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Catalog.Contracts;
@@ -29,6 +30,7 @@ internal sealed class CatalogModule : IModule
         services.AddModuleDefinitions<CatalogDefinitions, CatalogDbContext>(CatalogDefinitions.Registry, application);
         services.AddModuleCqrs<CatalogDbContext>(application);
         services.AddModuleIntegrationEvents<CatalogDbContext>(application);
+        services.AddStudentErasers(application);
         services.AddScoped<IDefinitionUsageProvider, CatalogUsageProvider>();
         services.AddScoped<Contracts.Services.IBranchServiceDirectory, BranchServiceDirectory>();
         services.AddScoped<Contracts.MedicalDiagnoses.IMedicalDiagnosisDirectory, MedicalDiagnosisDirectory>();

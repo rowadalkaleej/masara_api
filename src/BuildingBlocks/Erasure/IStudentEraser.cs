@@ -46,6 +46,9 @@ public sealed class StudentErasure(Guid studentId, bool rest, bool medical, IRea
     /// <summary>What the anonymous rows of all modules have in common. Not one with the time in it, which would lead back to the erasure.</summary>
     public Guid AnonymousId { get; } = Guid.NewGuid();
 
+    /// <summary>Whether the Students module kept an anonymous student. Without one the results of the other modules would belong to nobody, and go too.</summary>
+    public bool LeavesResults { get; set; }
+
     public IReadOnlyList<ErasedGuardian> Guardians { get; } = guardians;
 
     /// <summary>The student, and every row that went.</summary>
