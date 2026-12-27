@@ -23,6 +23,7 @@ internal sealed class IepModule : IModule
         services.AddModuleDbContext<IepDbContext>(cfg);
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, IepPermissions.All));
         services.AddScoped<IBranchResources, BranchResources>();
+        services.AddScoped<IFamilyActivities, FamilyActivities>();
         services.AddScoped<IDefinitionUsageProvider, IepUsageProvider>();
 
         var application = Assembly.Load("Iep.Application");

@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\..\BuildingBlocks.Web\BuildingBlocks.Web.csproj" />
     <ProjectReference Include="..\Conversations.Contracts\Conversations.Contracts.csproj" />
     <ProjectReference Include="..\Conversations.Domain\Conversations.Domain.csproj" />
+    <ProjectReference Include="..\..\Iep\Iep.Contracts\Iep.Contracts.csproj" />
     <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
   </ItemGroup>
 

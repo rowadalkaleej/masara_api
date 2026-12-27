@@ -35,6 +35,9 @@ public static class LiveEventNames
     /// <summary><see cref="LiveMembersChanged"/></summary>
     public const string MembersChanged = "membersChanged";
 
+    /// <summary><see cref="LiveActivitiesChanged"/></summary>
+    public const string ActivitiesChanged = "activitiesChanged";
+
     /// <summary><see cref="LiveConversationGone"/></summary>
     public const string ConversationGone = "conversationGone";
 
@@ -73,8 +76,8 @@ public sealed record LiveMessagePosted(Guid ConversationId, Guid MessageId, Date
 /// <summary><see cref="Change"/> is the new state of the message: <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>.</summary>
 public sealed record LiveMessageChanged(Guid ConversationId, Guid MessageId, string Change);
 
-/// <summary>A new conversation, with its first message.</summary>
-public sealed record LiveConversationOpened(Guid ConversationId, Guid MessageId, string Status, DateTimeOffset LastMessageAt);
+/// <summary>A new conversation, with its first message; null when it has none.</summary>
+public sealed record LiveConversationOpened(Guid ConversationId, Guid? MessageId, string Status, DateTimeOffset LastMessageAt);
 
 /// <summary>Two changes made close together may arrive in the wrong order. Clients compare <see cref="LastMessageAt"/> and
 /// leave out an event that is older than what they show; closing keeps the time of the last message. The truth is what reading
@@ -90,6 +93,9 @@ public sealed record LiveConversationOverdue(Guid ConversationId);
 /// <summary>A care team member was added or removed, or got another permission. Also told to the one who was removed: reading
 /// the conversation then says that it is not theirs any more.</summary>
 public sealed record LiveMembersChanged(Guid ConversationId);
+
+/// <summary>An activity was marked done, or its mark was taken off.</summary>
+public sealed record LiveActivitiesChanged(Guid ConversationId);
 
 /// <summary>The whole conversation was hidden, or moved to another student. Told to everyone who had it: for
 /// most of them, reading it now says that it is not there; whoever still has it, as the Head Supervisor has, reads it again. Those who get a moved one
@@ -120,8 +126,9 @@ public sealed record TypeInConversationCommand(Guid ConversationId) : ICommand;
 public sealed record IsTypingJustToldQuery(Guid ConversationId) : IQuery<bool>;
 
 /// <summary>The caller was shown the conversation up to and including this message. Recorded for guardians; accepted from
-/// everyone else, and recorded nowhere. Marks the caller's notifications of the conversation as read.</summary>
-public sealed record ReadConversationCommand(Guid ConversationId, Guid MessageId) : ICommand;
+/// everyone else, and recorded nowhere. Marks the caller's notifications of the conversation as read. The message is left out only while the
+/// conversation has none.</summary>
+public sealed record ReadConversationCommand(Guid ConversationId, Guid? MessageId) : ICommand;
 
 /// <summary>
 /// Opens the live connection of the signed-in user: the changes of every conversation they take part in at the moment a

@@ -13,7 +13,7 @@ namespace Conversations.Application.BranchInbox;
 /// <summary>Conversations as they are returned, with the names of the student and of the people in them.</summary>
 internal sealed class ConversationReads(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, PeopleReads people, MessageReads messages, PresenceReads presence,
-    OverdueReads overdue, MemberReads members)
+    OverdueReads overdue, MemberReads members, ActivityReads activities)
 {
     /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>. About the student they were found to
     /// have it for: it may have been moved to another one since.</summary>
@@ -23,6 +23,7 @@ internal sealed class ConversationReads(
         var entry = await db.InboxEntries.AsNoTracking().Where(e => e.ConversationId == id).Select(e => new { e.Kind, e.Status }).SingleAsync(ct);
         StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
         ConversationPerson openedBy = (await people.GetAsync([conversation.OpenedBy], ct))[conversation.OpenedBy];
+        ActivitiesShown? asked = await activities.InAsync(conversation, caller, ct);
         bool managesMembers = !conversation.IsHidden && CareTeamMember.MayBeManagedBy(caller);
         return new ConversationDetails(
             id, entry.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
@@ -30,8 +31,9 @@ internal sealed class ConversationReads(
             caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), await access.MayReadAuditAsync(conversation, caller, ct),
             InboxEntry.MayBeClosedBy(caller) ? !conversation.IsHidden && entry.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct),
-            managesMembers, managesMembers ? await members.InAsync(conversation, student, ct) : null, await members.LinesAsync(conversation, ct),
-            await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden);
+            managesMembers, managesMembers ? await members.InAsync(conversation, student, ct) : null,
+            [.. (await members.LinesAsync(conversation, ct)).Concat(asked?.Lines ?? []).OrderBy(l => l.At)],
+            await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden, asked?.Details);
     }
 
     /// <summary>The conversations about these students that <paramref name="takingPart"/> take part in, the one

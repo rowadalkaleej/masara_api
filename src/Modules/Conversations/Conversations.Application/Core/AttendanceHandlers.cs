@@ -1,12 +1,14 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Validation;
 using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
 using FluentValidation;
+using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
 namespace Conversations.Application.Core;
@@ -43,7 +45,7 @@ internal sealed class TypeInConversationHandler(ConversationAccess access, Typin
 
 internal sealed class ReadConversationValidator : AbstractValidator<ReadConversationCommand>
 {
-    public ReadConversationValidator() => RuleFor(c => c.MessageId).NotEmpty();
+    public ReadConversationValidator() => RuleFor(c => c.MessageId).NotEqual(Guid.Empty);
 }
 
 internal sealed class ReadConversationHandler(
@@ -57,9 +59,15 @@ internal sealed class ReadConversationHandler(
             return ConversationsErrors.ConversationNotFound;
         }
 
+        // There is nothing to name in a conversation without messages, and in no other is it left out.
+        if (command.MessageId is null && await db.Messages.AnyAsync(m => m.ConversationId == conversation.Id, ct))
+        {
+            return new ValidationError([new FieldError("messageId", ValidationErrorCodes.Required, "Say up to which message it was read.")]);
+        }
+
         // Accepted, so a client needs no rule of its own about whose reading counts.
-        if (caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded)
-            && await marks.ReadUpToAsync(conversation.Id, command.MessageId, ct) is { IsFailure: true } refused)
+        if (command.MessageId is { } messageId && caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded)
+            && await marks.ReadUpToAsync(conversation.Id, messageId, ct) is { IsFailure: true } refused)
         {
             return refused;
         }

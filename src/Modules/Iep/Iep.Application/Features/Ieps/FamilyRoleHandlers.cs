@@ -1,6 +1,7 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
 using FluentValidation;
+using Iep.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
@@ -104,5 +105,17 @@ internal sealed class RemoveFamilyPracticeHandler(IepEditWrites edits) : IComman
             : found.Value!.Iep.FamilyPractices.SingleOrDefault(p => p.Id == command.PracticeId) is { } practice
                 ? await edits.SaveAsync(found.Value, IepHistoryKind.FamilyPracticeRemoved, (i, now) => i.RemoveFamilyPractice(practice, now), ct)
                 : IepErrors.FamilyPracticeNotFound;
+    }
+}
+
+internal sealed class OpenDoneMarkPhotoHandler(IepAccess access, IFamilyDoneMarks doneMarks) : IQueryHandler<OpenDoneMarkPhotoQuery, IepFileContent>
+{
+    public async Task<Result<IepFileContent>> HandleAsync(OpenDoneMarkPhotoQuery query, CancellationToken ct = default)
+    {
+        StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
+        return rights.Right == IepRight.None ? IepErrors.IepNotFound
+            : rights.MayReadDoneMarks && await doneMarks.OpenPhotoAsync(query.Id, query.DoneMarkId, ct) is { } photo
+                ? new IepFileContent(photo.Content, photo.ContentType, photo.FileName)
+                : IepErrors.DoneMarkPhotoNotFound;
     }
 }

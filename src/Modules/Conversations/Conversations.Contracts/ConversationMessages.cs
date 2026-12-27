@@ -73,7 +73,8 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// were added and not removed, for those with <see cref="CanManageMembers"/>, and null for the others. <see cref="Lines"/> are there for
 /// everyone, the oldest first. <see cref="CanActOnHistory"/> is there for the Head Supervisor, who may hide the conversation or move it. Only
 /// they still read it when <see cref="IsHidden"/>, and nobody does anything in it then: every flag but
-/// <see cref="CanReadAudit"/> is false.</summary>
+/// <see cref="CanReadAudit"/> is false. <see cref="ActivityRequest"/> is there for that kind only, and such a conversation may have no
+/// message.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -93,7 +94,8 @@ public sealed record ConversationDetails(
     IReadOnlyList<ConversationMember>? Members,
     IReadOnlyList<ConversationLine> Lines,
     bool CanActOnHistory,
-    bool IsHidden);
+    bool IsHidden,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActivityRequestDetails? ActivityRequest);
 
 /// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
 /// <c>ReadAndWrite</c>. Without <see cref="HasAccess"/> they no longer work in the student's branch: they reach the conversation
@@ -101,9 +103,16 @@ public sealed record ConversationDetails(
 public sealed record ConversationMember(ConversationPerson User, string Permission, ConversationPerson AddedBy, DateTimeOffset AddedAt, bool HasAccess);
 
 /// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or
-/// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. The id is a text, not
+/// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. Or it is <c>ActivityDone</c> or
+/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. The id is a text, not
 /// that of anything else.</summary>
-public sealed record ConversationLine(string Id, string Kind, ConversationPerson Person, ConversationPerson By, DateTimeOffset At);
+public sealed record ConversationLine(
+    string Id,
+    string Kind,
+    ConversationPerson? Person,
+    ConversationPerson By,
+    DateTimeOffset At,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineActivity? Activity = null);
 
 /// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors and the Organization
 /// Administrator, in the branch inbox: whether it has waited for a Supervisor longer than the response time, at any hour. It

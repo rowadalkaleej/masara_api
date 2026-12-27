@@ -7,23 +7,38 @@ using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Contracts;
 
 namespace Conversations.Application.BranchInbox;
 
 // What the job does to one conversation. Nobody asks for it over HTTP, so the commands are not in the Contracts.
 
-/// <summary>Closes the conversation if it still waits for a guardian and has waited long enough.</summary>
+/// <summary>Closes the conversation if it still waits for a guardian and has waited long enough. An activity request stays open until the last
+/// date of its activities is over.</summary>
 internal sealed record CloseUnansweredCommand(Guid ConversationId) : ICommand;
 
-internal sealed class CloseUnansweredHandler(ConversationsDbContext db, BranchInboxWrites inbox, TimeProvider clock) : ICommandHandler<CloseUnansweredCommand>
+internal sealed class CloseUnansweredHandler(
+    ConversationsDbContext db, BranchInboxWrites inbox, IStudentDirectory students, BranchClockReads branchClock, TimeProvider clock)
+    : ICommandHandler<CloseUnansweredCommand>
 {
     public async Task<Result> HandleAsync(CloseUnansweredCommand command, CancellationToken ct = default)
     {
         Conversation conversation = await db.Conversations.Include(c => c.Participants).SingleAsync(c => c.Id == command.ConversationId, ct);
+        if (await HasDateToComeAsync(conversation, ct))
+        {
+            return Result.Success();
+        }
+
         await inbox.ChangeAsync(conversation, entry => entry.CloseIfUnanswered(clock.GetUtcNow()), ct);
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
+
+    /// <summary>Whether an activity is for today or later, in the branch of the student.</summary>
+    private async Task<bool> HasDateToComeAsync(Conversation conversation, CancellationToken ct) =>
+        await db.ActivityRequests.Where(r => r.ConversationId == conversation.Id).SelectMany(r => r.Activities).MaxAsync(a => a.DueOn, ct) is { } last
+            && (await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is { } student
+            && last >= await branchClock.TodayAsync(student.BranchId, ct);
 }
 
 /// <summary>Has the Supervisors reminded, once, that the conversation is overdue, if it still waits for them since then. The

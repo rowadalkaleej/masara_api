@@ -43,6 +43,9 @@ internal sealed record StudentIepRights(
     /// <summary>The same people. Only a Supervisor removes one.</summary>
     public bool MayAddConsultation => MayAddObjective;
 
+    /// <summary>The same people. The Branch Managers and the others who only read the IEP are not given them.</summary>
+    public bool MayReadDoneMarks => MayAddObjective;
+
     /// <summary>Not a Supervisor who is not on the care team: the review itself is theirs to write.</summary>
     public bool MayWriteReviewView => IsOnCareTeam;
 

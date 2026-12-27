@@ -9,7 +9,7 @@ using SharedKernel;
 namespace Conversations.Application.Core;
 
 /// <summary>
-/// Checks and stores the files of a message about to be written. The files are the request's until its command commits:
+/// Checks and stores the files of what is about to be written, such as a message. The files are the request's until its command commits:
 /// when the request ends without that, whatever the reason, they are deleted here. Nobody has to ask for it.
 /// </summary>
 internal sealed partial class AttachmentWrites(IFileStorage storage, AfterCommit afterCommit, ILogger<AttachmentWrites> logger) : IAsyncDisposable
@@ -17,7 +17,8 @@ internal sealed partial class AttachmentWrites(IFileStorage storage, AfterCommit
     private readonly List<string> uncommitted = [];
 
     /// <summary>Stores all the files, or none when one of them is refused.</summary>
-    public async Task<Result<AttachmentFile[]>> StoreAsync(IReadOnlyList<AttachmentUpload> uploads, CancellationToken ct)
+    /// <param name="onlyImages">Refuses the other kinds that a message may carry.</param>
+    public async Task<Result<AttachmentFile[]>> StoreAsync(IReadOnlyList<AttachmentUpload> uploads, CancellationToken ct, bool onlyImages = false)
     {
         List<(AttachmentUpload Upload, string ContentType, AttachmentKind Kind)> accepted = [];
         foreach (AttachmentUpload upload in uploads)
@@ -25,9 +26,10 @@ internal sealed partial class AttachmentWrites(IFileStorage storage, AfterCommit
             byte[] header = new byte[AttachmentRules.HeaderLength];
             int read = await upload.Content.ReadAtLeastAsync(header, header.Length, throwOnEndOfStream: false, ct);
             upload.Content.Position = 0;
-            if (AttachmentRules.Detect(header.AsSpan(0, read), upload.FileName) is not var (contentType, kind))
+            if (AttachmentRules.Detect(header.AsSpan(0, read), upload.FileName) is not var (contentType, kind)
+                || onlyImages && kind != AttachmentKind.Image)
             {
-                return ConversationsErrors.AttachmentType;
+                return onlyImages ? ConversationsErrors.ImageRequired : ConversationsErrors.AttachmentType;
             }
 
             if (upload.Size > AttachmentRules.MaxBytes(kind))

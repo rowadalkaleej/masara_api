@@ -108,6 +108,11 @@ internal sealed class IepSectionEndpoints : IEndpoint
                 CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new RemoveFamilyPracticeCommand(id, practiceId, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.RemoveFamilyPractice");
+
+        g.MapGet("/done-marks/{doneMarkId:guid}/photo", async (Guid id, Guid doneMarkId, HttpContext http,
+                IQueryHandler<OpenDoneMarkPhotoQuery, IepFileContent> h, CancellationToken ct) =>
+                IepFileHttp.Serve(http, await h.HandleAsync(new OpenDoneMarkPhotoQuery(id, doneMarkId), ct)))
+            .WithName("Iep.OpenDoneMarkPhoto");
     }
 
     private static void MapConsultations(RouteGroupBuilder g)

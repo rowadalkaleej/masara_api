@@ -147,6 +147,9 @@ internal static class IepErrors
     public static readonly Error FamilyPracticeAlreadyAdded = Error.Conflict("iep.family_role.already_added", "The family practises this objective already.");
     public static readonly Error FamilyPracticePending =
         Error.Conflict("iep.family_role.objective_pending", "A Pending objective is not practised at home before it is approved.");
+
+    /// <summary>Also without a photo, and for whoever is not given the marks.</summary>
+    public static readonly Error DoneMarkPhotoNotFound = Error.NotFound("iep.family_role.photo_not_found", "The family role has no such photo.");
     public static readonly Error ConsultationNotFound = Error.NotFound("iep.consultation.not_found", "The IEP has no such consultation.");
     public static readonly Error ConsultationOnActiveOnly =
         Error.Conflict("iep.consultation.active_only", "A consultation is logged on an Active IEP only.");

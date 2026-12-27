@@ -29,6 +29,9 @@ internal static class ConversationsErrors
 
     public static readonly Error AttachmentType = Error.BadRequest("conversations.attachments.type", "A file must be an image, a PDF, an audio file or a video.");
 
+    /// <summary>Where only a photo is taken.</summary>
+    public static readonly Error ImageRequired = Error.BadRequest("conversations.attachments.image_required", "The file must be an image.");
+
     public static readonly Error AttachmentTooLarge = Error.BadRequest("conversations.attachments.too_large", "The file is larger than a file of its kind may be.");
 
     public static readonly Error AuditNotAllowed = Error.Forbidden("conversations.audit.not_allowed", "You may not read the audit of this conversation.");
@@ -54,6 +57,37 @@ internal static class ConversationsErrors
 
     public static readonly Error MoveStudentNotAllowed = Error.Conflict("conversations.history.student_not_allowed",
         "The conversation can only be moved to another student whom the guardian who opened it has access to.");
+
+    /// <summary>Also the answer for a student of a branch the caller does not supervise.</summary>
+    public static readonly Error ActivityStudentNotFound = Error.NotFound("conversations.activity_requests.student_not_found", "The student was not found.");
+
+    public static readonly Error ActivityRequestNotAllowed = Error.Forbidden("conversations.activity_requests.opening_not_allowed",
+        "Only a Supervisor may open an activity request.");
+
+    public static readonly Error ActivityStudentLeft = Error.Conflict("conversations.activity_requests.student_left", "The student has left the school.");
+
+    public static readonly Error NoActiveIep = Error.Conflict("conversations.activity_requests.no_active_iep", "The student has no Active IEP.");
+
+    public static readonly Error NothingToSend = Error.Conflict("conversations.activity_requests.nothing_to_send",
+        "The family role of the IEP has no activity to send.");
+
+    public static readonly Error ActivityNotOffered = Error.Conflict("conversations.activity_requests.not_offered",
+        "An activity is no longer among those that the IEP offers.");
+
+    public static readonly Error MarkingNotAllowed = Error.Forbidden("conversations.activity_requests.marking_not_allowed",
+        "Only a guardian may mark an activity done.");
+
+    /// <summary>For marking and for taking a mark off.</summary>
+    public static readonly Error IepEnded = Error.Conflict("conversations.activity_requests.iep_ended",
+        "The IEP of these activities has ended, so their marks change no more.");
+
+    public static readonly Error ActivityNotFound = Error.NotFound("conversations.activity_requests.activity_not_found", "The activity was not found.");
+
+    public static readonly Error AlreadyDone = Error.Conflict("conversations.activity_requests.already_done", "The activity is marked done already.");
+
+    public static readonly Error DoneMarkNotFound = Error.NotFound("conversations.activity_requests.mark_not_found", "The done mark was not found.");
+
+    public static readonly Error DoneMarkRemoved = Error.Conflict("conversations.activity_requests.mark_removed", "The done mark was taken off already.");
 
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
         "Only a Supervisor may read or set the response time.");

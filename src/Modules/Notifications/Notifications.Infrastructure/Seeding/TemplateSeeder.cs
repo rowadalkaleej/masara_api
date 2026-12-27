@@ -54,6 +54,13 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ConversationMemberAdded, "إضافتكم إلى محادثة", "Added to a conversation",
             "أضافكم المشرف إلى محادثة بخصوص الطالب {student}: {title}.",
             "A Supervisor added you to a conversation about {student}: {title}.") { InAppOnly = true },
+        new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
+            "يطلب منكم المشرف القيام بأنشطة في المنزل مع الطالب {student}: {title}.", "A Supervisor asks you to do activities at home with {student}: {title}.")
+        {
+            // Outside the app: only that there is a request, and where to read it.
+            Outside = new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
+                "لديكم طلب جديد بخصوص الطالب {student}. لقراءته: {link}", "You have a new request about {student}. Read it here: {link}"),
+        },
         new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
             "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مهلة الرد: {title}.",
             "A conversation about {student} has waited for your answer longer than the response time: {title}.")

@@ -79,6 +79,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "notifications.notifications.SubjectId", // a message of a conversation
         "iep.iep_history.Changes", // the names of entries as they were, without their ids
         "iep.iep_objectives.StoppedPoints", // points of the IEP
+        "conversations.requested_activities.ObjectiveId", // an objective of the IEP
         "iep.iep_deletions.PrintedBy", // users
         "iep.iep_session_changes.Before", "iep.iep_session_changes.After", // the record of a session, with the objectives of the IEP
     ];

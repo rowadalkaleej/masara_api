@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\Configuration\Configuration.Contracts\Configuration.Contracts.csproj" />
     <ProjectReference Include="..\..\Diagnosis\Diagnosis.Contracts\Diagnosis.Contracts.csproj" />
     <ProjectReference Include="..\..\Education\Education.Contracts\Education.Contracts.csproj" />
+    <ProjectReference Include="..\..\Iep\Iep.Contracts\Iep.Contracts.csproj" />
     <ProjectReference Include="..\..\Organization\Organization.Contracts\Organization.Contracts.csproj" />
     <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
     <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />

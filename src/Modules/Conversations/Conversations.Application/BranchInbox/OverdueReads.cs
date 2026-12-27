@@ -1,5 +1,3 @@
-using Configuration.Contracts;
-using Configuration.Contracts.Settings;
 using Conversations.Contracts;
 using Conversations.Domain.BranchInbox;
 using Conversations.Infrastructure.Persistence;
@@ -12,12 +10,9 @@ namespace Conversations.Application.BranchInbox;
 /// <summary>Which conversations have waited for a Supervisor longer than the response time. Worked out each time it is
 /// asked, so that a change of the response time or of a branch's calendar counts at once.</summary>
 internal sealed class OverdueReads(
-    ConversationsDbContext db, IStudentDirectory students, ResponseTimeReads responseTime, IBranchCalendar calendar, ISettingsReader settings,
+    ConversationsDbContext db, IStudentDirectory students, ResponseTimeReads responseTime, IBranchCalendar calendar, BranchClockReads branchClock,
     TimeProvider clock) : IOverdueConversations
 {
-    private static readonly string DefaultTimeZone =
-        new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
-
     public async Task<IReadOnlyList<OverdueConversation>> GetAsync(Guid branchId, CancellationToken ct = default)
     {
         Guid[] inBranch = [.. await students.GetIdsInBranchAsync(branchId, ct)];
@@ -41,7 +36,7 @@ internal sealed class OverdueReads(
             return new HashSet<Guid>();
         }
 
-        TimeZoneInfo zone = await ZoneAsync(branchId, ct);
+        TimeZoneInfo zone = await branchClock.ZoneAsync(branchId, ct);
         DateTimeOffset now = clock.GetUtcNow();
         DateOnly[] workingDates = await WorkingDatesAsync(branchId, waiting.Values.Min(), now, zone, ct);
         return waiting.Where(w => WorkingDays.Between(w.Value, now, zone, workingDates) >= allowed).Select(w => w.Key).ToHashSet();
@@ -51,7 +46,7 @@ internal sealed class OverdueReads(
     /// what is overdue: that is marked at any hour.</summary>
     public async Task<bool> MayRemindNowAsync(Guid branchId, CancellationToken ct)
     {
-        TimeZoneInfo zone = await ZoneAsync(branchId, ct);
+        TimeZoneInfo zone = await branchClock.ZoneAsync(branchId, ct);
         DateTimeOffset now = clock.GetUtcNow();
         return ReminderHours.Include(now, zone, await WorkingDatesAsync(branchId, now, now, zone, ct));
     }
@@ -68,12 +63,4 @@ internal sealed class OverdueReads(
 
         DateOnly DateOf(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
     }
-
-    /// <summary>The time zone set for the branch. One that was stored and that this host does not know gives the default of the
-    /// setting: the inbox is still read, with a mark that may be some hours off.</summary>
-    private async Task<TimeZoneInfo> ZoneAsync(Guid branchId, CancellationToken ct) =>
-        TimeZoneInfo.TryFindSystemTimeZoneById(
-            await settings.GetEffectiveAsync<string>(ConfigurationSettings.TimeZone, SettingScope.ForBranch(branchId), ct), out TimeZoneInfo? zone)
-                ? zone
-                : TimeZoneInfo.FindSystemTimeZoneById(DefaultTimeZone);
 }

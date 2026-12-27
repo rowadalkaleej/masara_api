@@ -13,6 +13,10 @@ internal sealed record FamilyContact(string? ContactHow, string? ContactHowOften
         [ServiceValue.Of("contactHow", ContactHow), ServiceValue.Of("contactHowOften", ContactHowOften), ServiceValue.Of("guidance", Guidance)];
 }
 
+/// <summary>Something the family can be asked to do for an objective.</summary>
+/// <param name="SourceId">The practice, or the objective when it is the activity suggested for it.</param>
+internal sealed record ActivityAtHome(Guid SourceId, bool IsSuggested, IepObjective Objective, BilingualText Instruction);
+
 /// <summary>An objective of the IEP that the family practises at home, once in its family role.</summary>
 internal sealed class IepFamilyPractice : IAuditable
 {
