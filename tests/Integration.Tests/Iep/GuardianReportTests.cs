@@ -245,11 +245,41 @@ public sealed class GuardianReportTests(ApiFactory factory) : ProgressReportTest
         JsonElement[] changes = [.. Skill(both, Looks).GetProperty("changes").EnumerateArray()];
         Assert.Equal(["TargetChanged", "Mastered"], changes.Select(c => Text(c, "kind")!));
         Assert.Equal((Wednesday, 10m, 8m), (Text(changes[0], "date"), NumberOf(changes[0], "from"), NumberOf(changes[0], "to")));
-        Assert.Equal(Why, Text(changes[1], "reason"));
+        Assert.Equal([TargetReason, Why], changes.Select(c => Text(c, "reason")!));
 
         // Of Wednesday alone, the start is what came before it.
         progress = Skill(await CreateAsync(huda, r.Iep, Wednesday, Wednesday), Looks).GetProperty("progress");
         Assert.Equal((5m, Today), (ValueOf(progress, "start"), Text(progress.GetProperty("start"), "date")));
+    }
+
+    [Fact]
+    public async Task EachChangeOfATarget_HasItsOwnReason_AndAPublishedReportKeepsThem()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await FatherAsync();
+        await ShowAsync(r.Huda, r.Iep, "Progress");
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 5));
+        JsonElement iep = await ReadAsync(TryEditObjectiveAsync(r.Mohamed, r.Iep, Own(r.Iep, Looks), v => v["target"] = 8, "الهدف بعيد الآن."));
+        await ReadAsync(TryEditObjectiveAsync(r.Huda, iep, Own(iep, Looks), v => v["target"] = 9, "تحسّن هذا الأسبوع."));
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+
+        (decimal?, decimal?, string?)[] both = [(10, 8, "الهدف بعيد الآن."), (8, 9, "تحسّن هذا الأسبوع.")];
+        Assert.Equal(both, TargetsIn(await GetAsync(father, MyReport(r.World.Student, report))));
+
+        // As a change from before a reason was asked for: a new report has none for it, and the published one is as it was.
+        await Factory.ExecuteAsync(
+            """
+            update iep.iep_history set "Changes" = jsonb_path_query_array("Changes", '$[*] ? (@.field != "reason")')
+            where "IepId" = @iep and "Changes" @> '[{"field": "target"}]' and "Changes"::text like '%الهدف بعيد الآن.%'
+            """, ("iep", Id(r.Iep)));
+        Assert.Equal([(10, 8, null), both[1]], TargetsIn(await CreateAsync(r.Huda, r.Iep)));
+        Assert.Equal(both, TargetsIn(await GetAsync(father, MyReport(r.World.Student, report))));
+
+        static (decimal?, decimal?, string?)[] TargetsIn(JsonElement report) =>
+        [
+            .. Skill(report, Looks).GetProperty("changes").EnumerateArray().Where(c => Text(c, "kind") == "TargetChanged")
+                .Select(c => (NumberOf(c, "from"), NumberOf(c, "to"), c.TryGetProperty("reason", out JsonElement reason) ? reason.GetString() : null)),
+        ];
     }
 
     [Fact]

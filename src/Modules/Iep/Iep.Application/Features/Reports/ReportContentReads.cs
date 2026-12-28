@@ -138,17 +138,24 @@ internal sealed class ReportContentReads(IepDbContext db, ProgressReads progress
             return [.. turns];
         }
 
-        /// <summary>A mark has what the value was from then on. What it was before the first one is in the line of the same edit, which has the same moment.</summary>
+        /// <summary>A mark has what the value was from then on. What it was before the first one is in the line of the same edit, which has the same moment, and so
+        /// is the reason of each target.</summary>
         private ValueTurn[] TurnsOf(IepObjective o, ObjectiveMark[] marks, ObjectiveMarkKind kind, string field)
         {
             ObjectiveMark[] own = Array.FindAll(marks, m => m.Kind == kind);
-            return [.. own.Select((m, i) => new ValueTurn(DateIn(m.At), i > 0 ? own[i - 1].Value : BeforeOf(m), m.Value))];
+            return
+            [
+                .. own.Select((m, i) => new ValueTurn(
+                    DateIn(m.At), i > 0 ? own[i - 1].Value : BeforeOf(m), m.Value,
+                    kind == ObjectiveMarkKind.Target ? ChangeAt(m, "reason")?.After?.Value : null)),
+            ];
 
-            decimal? BeforeOf(ObjectiveMark first) =>
-                lines.Where(l => l.Line.DoneAt == first.At).SelectMany(l => l.Changes)
-                    .FirstOrDefault(c => c.Field == field && c.Of == IepValue.Of(o.Performance)) is { } change
-                    ? change.Before?.Value is { } before ? decimal.Parse(before, CultureInfo.InvariantCulture) : null
-                    : first.Value;
+            decimal? BeforeOf(ObjectiveMark first) => ChangeAt(first, field) is { } change
+                ? change.Before?.Value is { } before ? decimal.Parse(before, CultureInfo.InvariantCulture) : null
+                : first.Value;
+
+            IepChange? ChangeAt(ObjectiveMark mark, string name) => lines.Where(l => l.Line.DoneAt == mark.At).SelectMany(l => l.Changes)
+                .FirstOrDefault(c => c.Field == name && c.Of == IepValue.Of(o.Performance));
         }
 
         private DateOnly DateIn(DateTimeOffset moment) => BranchDateReads.DateIn(zone, moment);

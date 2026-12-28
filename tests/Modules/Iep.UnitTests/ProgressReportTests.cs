@@ -94,11 +94,14 @@ public sealed class ProgressReportTests
     }
 
     [Fact]
-    public void AChangedTarget_IsToldWithBothValues()
+    public void AChangedTarget_IsToldWithBothValuesAndItsOwnReason_AndWithoutOneWhenNobodyWasAsked()
     {
-        ReportSkill skill = In(Story(targets: [new(Day(5), 6, 8), new(Day(15), 8, 10)]), (12, 6));
+        ReportSkill skill = In(Story(targets: [new(Day(5), 6, 8, "قبل الفترة"), new(Day(15), 8, 9), new(Day(16), 9, 10, Why)]), (12, 6));
 
-        Assert.Equal([new ReportChange(ReportChangeKind.TargetChanged, Day(15), 8, 10, null)], skill.Changes);
+        Assert.Equal(
+            [
+                new ReportChange(ReportChangeKind.TargetChanged, Day(15), 8, 9, null), new ReportChange(ReportChangeKind.TargetChanged, Day(16), 9, 10, Why),
+            ], skill.Changes);
     }
 
     [Theory]

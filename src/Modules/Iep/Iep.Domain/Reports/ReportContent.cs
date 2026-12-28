@@ -50,7 +50,7 @@ internal sealed record ReportResult(decimal Value, DateOnly? On);
 
 /// <summary>Something that happened to a skill in the period.</summary>
 /// <param name="From">Only of a target, like <paramref name="To"/>.</param>
-/// <param name="Reason">As the Supervisor wrote it; null when there is none.</param>
+/// <param name="Reason">As it was written; null when there is none.</param>
 internal sealed record ReportChange(ReportChangeKind Kind, DateOnly On, decimal? From, decimal? To, string? Reason);
 
 /// <summary>The numbers of a skill that was begun, as they stood at the end of the period.</summary>

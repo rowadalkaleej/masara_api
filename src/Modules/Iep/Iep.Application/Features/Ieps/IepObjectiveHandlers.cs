@@ -181,6 +181,9 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
     {
         RuleFor(c => c.Objective).NotNull();
         RuleFor(c => c.Objective!).SetValidator(new ValuesValidator()).When(c => c.Objective is not null);
+
+        // Whether there has to be one is up to the target that the objective has.
+        RuleFor(c => c.Reason).MaximumLength(Written.NoteMaxLength);
     }
 
     private sealed class ValuesValidator : AbstractValidator<IepObjectiveValues>
@@ -289,9 +292,15 @@ internal sealed class ChangeIepObjectiveHandler(
             return IepErrors.StrategyNotOffered;
         }
 
+        string? reason = Written.OrNull(command.Reason);
+        if (reason is null && iep.NeedsTargetReason(objective, next))
+        {
+            return new ValidationError([new FieldError("reason", ValidationErrorCodes.Required, "Say why the target changes.")]);
+        }
+
         return await edits.SaveAsync(
             found.Value.In, IepHistoryKind.ObjectiveChanged,
-            (i, now) => i.ChangeObjective(objective, next with { Strategy = strategy }, points.Value!, now), ct);
+            (i, now) => i.ChangeObjective(objective, next with { Strategy = strategy }, points.Value!, reason, now), ct);
     }
 }
 

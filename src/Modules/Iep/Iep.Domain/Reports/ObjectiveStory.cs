@@ -8,7 +8,8 @@ namespace Iep.Domain.Reports;
 internal sealed record MasteryTurn(bool IsMastered, int Mastery, DateTimeOffset At, DateOnly On, string? Reason);
 
 /// <summary>That the target or the baseline became another one.</summary>
-internal sealed record ValueTurn(DateOnly On, decimal? From, decimal? To);
+/// <param name="Reason">Of a target. Null for one that was changed before a reason was asked for.</param>
+internal sealed record ValueTurn(DateOnly On, decimal? From, decimal? To, string? Reason = null);
 
 /// <summary>An objective with what happened to it, to tell how it stood on an earlier day. The objective itself keeps only how it stands now.</summary>
 /// <param name="AddedOn">The day it came on the Active IEP, or a Supervisor approved it. Null when it was there from the start, or nobody knows.</param>
@@ -77,7 +78,7 @@ internal sealed record ObjectiveStory(
     {
         List<ReportChange> all =
         [
-            .. Targets.Where(t => t.From != t.To).Select(t => new ReportChange(ReportChangeKind.TargetChanged, t.On, t.From, t.To, null)),
+            .. Targets.Where(t => t.From != t.To).Select(t => new ReportChange(ReportChangeKind.TargetChanged, t.On, t.From, t.To, t.Reason)),
             .. Masteries.Select(m => new ReportChange(m.IsMastered ? ReportChangeKind.Mastered : ReportChangeKind.Reopened, m.On, null, null, m.Reason)),
         ];
         if (StoppedOn is { } stoppedOn)

@@ -22,7 +22,8 @@ public sealed record GuardianReportResult(decimal Value, DateOnly? Date);
 /// <summary>Something that happened to a skill in the period.</summary>
 /// <param name="Kind"><c>TargetChanged</c>, <c>Mastered</c>, <c>Reopened</c> or <c>Stopped</c>.</param>
 /// <param name="From">Only of a target, like <paramref name="To"/>.</param>
-/// <param name="Reason">Of one that was mastered or stopped, as the Supervisor wrote it.</param>
+/// <param name="Reason">Of one that was mastered or stopped, and of a target, as it was written. Not there when nobody gave one: a target that was changed before
+/// a reason was asked for has none.</param>
 public sealed record GuardianReportChange(
     string Kind, DateOnly Date,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? From,

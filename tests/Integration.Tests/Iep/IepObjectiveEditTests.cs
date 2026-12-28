@@ -168,6 +168,51 @@ public sealed class IepObjectiveEditTests(ApiFactory factory) : IepTestBase(fact
     }
 
     [Fact]
+    public async Task AnotherTargetOnAnActiveIep_NeedsAReason_WhichTheHistoryKeeps_AndNothingElseAsksForOne()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        (JsonElement iep, JsonElement looks) = await WithLooksAsync(w);
+
+        // On the Draft nothing is asked, and what is sent is not kept.
+        iep = await ReadAsync(TryEditObjectiveAsync(w.Mohamed, iep, looks, v => v["target"] = 9, reason: null));
+        iep = await ReadAsync(TryEditObjectiveAsync(w.Mohamed, iep, ObjectiveNamed(iep, "LOOKS"), v => v["target"] = 8, "على المسودة."));
+        Assert.Equal([("target", "9", "8")], await LastChangesAsync());
+
+        iep = await ActivateAsync(w, iep);
+        looks = ObjectiveNamed(iep, "LOOKS");
+        string before = iep.GetRawText();
+        foreach (HttpClient client in new[] { w.Mohamed, w.Huda })
+        {
+            foreach (string? reason in new[] { null, " ", new string('a', 2001) })
+            {
+                await AssertInvalidAsync(TryEditObjectiveAsync(client, iep, looks, v => v["target"] = 9, reason), "reason");
+            }
+        }
+
+        Assert.Equal(before, (await OnlyIepAsync(w.Huda, w.Student)).GetRawText());
+
+        // The target stays as it is.
+        iep = await ReadAsync(TryEditObjectiveAsync(w.Mohamed, iep, looks, v => v["priority"] = 7, reason: null));
+        iep = await ReadAsync(TryEditObjectiveAsync(w.Mohamed, iep, looks, v => v["priority"] = 8, "لا يلزم."));
+        Assert.Equal([("priority", "7", "8")], await LastChangesAsync());
+
+        iep = await ReadAsync(TryEditObjectiveAsync(w.Mohamed, iep, ObjectiveNamed(iep, "LOOKS"), v => v["target"] = 9, $" {TargetReason} "));
+        Assert.Equal([("target", "8", "9"), ("reason", null, TargetReason)], await LastChangesAsync());
+
+        // In another measure the two numbers cannot be compared, and a report does not call it a change of the target.
+        await ReadAsync(TryEditObjectiveAsync(
+            w.Mohamed, iep, ObjectiveNamed(iep, "LOOKS"), v => (v["measurementType"], v["target"]) = ("PercentCorrect", 80), reason: null));
+        Assert.DoesNotContain(await LastChangesAsync(), c => c.Field == "reason");
+
+        // Nor is a Pending objective in a report.
+        iep = await ReadAsync(TryWriteForAsync(
+            w.Mohamed, iep, new { wording = Words(), pointIds = Array.Empty<Guid>(), domainId = await DomainAsync(w) }));
+        await ReadAsync(TryEditObjectiveAsync(w.Mohamed, iep, Own(iep), v => v["target"] = 7, reason: null));
+
+        async Task<(string? Field, string? Before, string? After)[]> LastChangesAsync() => ChangesOf((await HistoryAsync(w.Huda, iep))[0]);
+    }
+
+    [Fact]
     public async Task ACareTeamMember_ChangesOnlyTheObjectivesTheyAreResponsibleFor_AndTheOtherReadersNone()
     {
         using SectionWorld w = await SectionWorldAsync();
