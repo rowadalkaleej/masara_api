@@ -78,6 +78,10 @@ internal sealed record SchoolWorld(
 
     private static string D(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>A term as it is sent to be saved. Its dates are so many days from today.</summary>
+    public static object TermBody(string name, int from, int to, string? kind = null, string? status = null, int? sequence = null) =>
+        new { kind, nameAr = name, nameEn = name, startDate = D(from), endDate = D(to), sequence, status };
+
     public static async Task<SchoolWorld> CreateAsync(HttpClient ahmed, Guid riyadh, Guid jeddah)
     {
         Guid stage = await CreateAsync(ahmed, $"{Api}/stages", new { code = "PRI", nameAr = "الابتدائية", nameEn = "Primary" });
