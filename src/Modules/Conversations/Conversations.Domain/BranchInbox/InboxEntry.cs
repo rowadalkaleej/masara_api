@@ -12,6 +12,9 @@ internal enum ConversationKind : short
 
     /// <summary>Opened by a guardian or a Supervisor from a published progress report (see <see cref="ReportDiscussion"/>).</summary>
     ReportDiscussion = 3,
+
+    /// <summary>Opened by a guardian to ask for a progress report (see <see cref="BranchInbox.ReportRequest"/>).</summary>
+    ReportRequest = 4,
 }
 
 internal enum ConversationStatus : short

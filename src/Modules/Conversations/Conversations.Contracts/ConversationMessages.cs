@@ -44,7 +44,7 @@ public sealed record ConversationMessageItem(
 /// <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text
 /// after an edit. <see cref="FileNames"/> are the names of the files it had. For the whole conversation it is
 /// <c>ConversationHidden</c> or <c>ConversationMoved</c>: there is a <see cref="Reason"/>, no message, and the old text is
-/// empty. <see cref="FromStudent"/> and <see cref="ToStudent"/> are there for a move. <see cref="By"/> is null for a guardian whose account was erased
+/// empty. <see cref="FromStudent"/> and <see cref="ToStudent"/> are there for a move. For <c>ReportRemoved</c> there is a <see cref="Report"/>, and no message and no reason. <see cref="By"/> is null for a guardian whose account was erased
 /// since.</summary>
 public sealed record ConversationAuditItem(
     Guid Id,
@@ -57,7 +57,11 @@ public sealed record ConversationAuditItem(
     IReadOnlyList<string> FileNames,
     string? Reason,
     ConversationStudent? FromStudent,
-    ConversationStudent? ToStudent);
+    ConversationStudent? ToStudent,
+    ConversationAuditReport? Report);
+
+/// <summary>The progress report that was taken out of a conversation, as it was then, with its period.</summary>
+public sealed record ConversationAuditReport(Guid ReportId, DateOnly FirstDay, DateOnly LastDay);
 
 /// <summary>A file sent with a message. The name is the sender's; what the file is follows from its content.</summary>
 public sealed record AttachmentUpload(string FileName, long Size, Stream Content);
@@ -109,7 +113,8 @@ public sealed record ConversationMember(ConversationPerson User, string Permissi
 
 /// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or
 /// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. Or it is <c>ActivityDone</c> or
-/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. <see cref="By"/> is null for
+/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. Or it is <c>ReportLinked</c>: a Supervisor answered a report
+/// request with <see cref="Report"/>, and there is no person. <see cref="By"/> is null for
 /// a guardian whose account was erased since. The id is a text, not that of anything else.</summary>
 public sealed record ConversationLine(
     string Id,
@@ -117,7 +122,8 @@ public sealed record ConversationLine(
     ConversationPerson? Person,
     ConversationPerson? By,
     DateTimeOffset At,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineActivity? Activity = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineActivity? Activity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineReport? Report = null);
 
 /// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors and the Organization
 /// Administrator, in the branch inbox: whether it has waited for a Supervisor longer than the response time, at any hour. It
@@ -138,7 +144,7 @@ public sealed record ConversationItem(
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
 public sealed record ListMyConversationsQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<ConversationItem>>;
 
-/// <summary>A conversation with a message of the school that the guardian has not read, and the child it is about.</summary>
+/// <summary>A conversation with a message of the school, or a report that answers a request, that the guardian has not read, and the child it is about.</summary>
 public sealed record UnopenedConversation(Guid ConversationId, Guid StudentId);
 
 /// <summary>The conversations about the signed-in guardian's own children that hold something new to them, the one written in last
@@ -173,7 +179,7 @@ public sealed record HideMessageCommand(Guid ConversationId, Guid MessageId) : I
 /// <summary>Opens a file of a message, for the people who take part in the conversation; 404 for anyone else.</summary>
 public sealed record GetAttachmentQuery(Guid ConversationId, Guid AttachmentId) : IQuery<AttachmentContent>;
 
-/// <summary>What was edited, deleted and hidden in the conversation, and what was done to the whole of it, oldest first. For the
+/// <summary>What was edited, deleted and hidden in the conversation, which reports were taken out of it, and what was done to the whole of it, oldest first. For the
 /// Supervisors of the branch, the Head Supervisor and the Organization Administrators; 403 for the
 /// others who take part, 404 for anyone who takes no part.</summary>
 public sealed record GetConversationAuditQuery(Guid ConversationId) : IQuery<IReadOnlyList<ConversationAuditItem>>;

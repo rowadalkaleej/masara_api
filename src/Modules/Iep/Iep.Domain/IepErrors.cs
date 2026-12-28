@@ -70,6 +70,8 @@ internal static class IepErrors
     public static readonly Error ReportOnActiveOrCompletedOnly = Error.Conflict(
         "iep.reports.active_or_completed_only", "Only an Active or a Completed IEP has progress reports.");
     public static readonly Error ReportWithoutSession = Error.Conflict("iep.reports.no_session", "No Complete session was held in this period.");
+    public static readonly Error ReportRequestNotOffered = Error.BadRequest(
+        "iep.reports.request_not_offered", "There is no such report request about this student.");
     public static readonly Error ReportDraftOnly = Error.Conflict("iep.reports.draft_only", "The progress report is no longer a Draft, so it does not change any more.");
     public static readonly Error ReportNotLatestPublished = Error.Conflict(
         "iep.reports.not_latest_published", "Only the published version of a progress report is updated or withdrawn.");

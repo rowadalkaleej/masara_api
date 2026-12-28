@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228070319_StudentOfAMove";
+    public override string LastMigrationId => "20261228223554_ReportRequests";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -305,6 +305,56 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("report_discussions", "conversations");
             });
 
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportRequestLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("LinkedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("LinkedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("RemovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RemovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConversationId");
+
+                b.HasIndex(new[] { "ConversationId", "ReportId" }, "IX_report_request_links_standing")
+                    .IsUnique()
+                    .HasFilter("\"RemovedAt\" IS NULL");
+
+                b.ToTable("report_request_links", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportRequestRead", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ReadAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("ConversationId", "UserId");
+
+                b.ToTable("report_request_reads", "conversations");
+            });
+
         modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
             {
                 b.Property<Guid>("Id")
@@ -474,6 +524,15 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Reason")
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)");
+
+                b.Property<DateOnly?>("ReportFirstDay")
+                    .HasColumnType("date");
+
+                b.Property<Guid?>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("ReportLastDay")
+                    .HasColumnType("date");
 
                 b.Property<Guid?>("ToStudentId")
                     .HasColumnType("uuid");
@@ -669,6 +728,24 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
                     .WithOne()
                     .HasForeignKey("Conversations.Domain.BranchInbox.ReportDiscussion", "ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportRequestLink", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportRequestRead", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

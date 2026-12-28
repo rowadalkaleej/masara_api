@@ -12,7 +12,8 @@ namespace Iep.Application.Features.Reports;
 
 /// <summary>A progress report as the staff read it.</summary>
 internal sealed class ProgressReportReads(
-    IepDbContext db, ReportContentReads contents, IepReads ieps, IReportDiscussions discussions, ReportChangeReads changes, BranchDateReads dates)
+    IepDbContext db, ReportContentReads contents, IepReads ieps, IReportDiscussions discussions, IReportRequests requests, ReportChangeReads changes,
+    BranchDateReads dates)
 {
     /// <param name="access">The caller's, to the student of the IEP. They may read the report.</param>
     public async Task<ProgressReportItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
@@ -52,6 +53,8 @@ internal sealed class ProgressReportReads(
             [.. openings.Select(o => new ReportOpeningItem(people.GetValueOrDefault(o.GuardianId), o.OpenedAt))],
             published is not null && maySeeDiscussion && (await discussions.GetAsync([report.RootId], ct)).TryGetValue(report.RootId, out Guid discussion)
                 ? discussion : null,
+            mayChange && report.ReportRequestId is { } request && (await requests.GetStudentsAsync([request], ct)).GetValueOrDefault(request) == access.Student!.Id
+                ? request : null,
             BranchDateReads.DateIn(zone, report.IepReopenedAt), report.AwaitsNewFinal(draftAfter, iep), report.IepReopeningReason,
             DataChanged: (await changes.OfAsync(report.IepId, [report], ct)).Contains(id), report.VersionNumber,
             [
