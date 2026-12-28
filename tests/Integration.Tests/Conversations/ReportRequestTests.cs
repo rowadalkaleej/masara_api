@@ -82,8 +82,27 @@ public sealed class ReportRequestTests(ApiFactory factory) : LiveTestBase(factor
         await WriteAsync(await w.OmarAsync(), id, "سيصلكم التقرير في موعده.");
         await Factory.ProcessOutboxAsync();
         Assert.Equal([true], await HandledAsync(await w.HudaAsync(), id));
-        Assert.Equal("WaitingForGuardian", Text(await ReadConversationAsync(await w.KhaledAsync(), id), "status"));
+        JsonElement answered = await ReadConversationAsync(await w.KhaledAsync(), id);
+        Assert.Equal("WaitingForGuardian", Text(answered, "status"));
         Assert.Single(await ToldAsync(await w.KhaledAsync()));
+
+        // A message is an answer by itself: it links no report and makes none.
+        Assert.Empty(answered.GetProperty("lines").EnumerateArray());
+        Assert.Equal(0L, await Factory.ScalarAsync<long>("select count(*) from iep.progress_reports"));
+    }
+
+    [Fact]
+    public async Task TheHeadSupervisor_AnswersWithAMessage_InEveryBranch()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient khaled = await w.KhaledAsync();
+
+        foreach (Guid student in new[] { w.Student, await w.AddKhaledsNephewInJeddahAsync() })
+        {
+            Guid id = Id(await RequestAsync(khaled, student));
+            await WriteAsync(await w.LaylaAsync(), id, "سيصلكم التقرير في موعده.");
+            Assert.Equal("WaitingForGuardian", Text(await ReadConversationAsync(khaled, id), "status"));
+        }
     }
 
     [Fact]
