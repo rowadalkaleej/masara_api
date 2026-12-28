@@ -162,8 +162,8 @@ internal sealed class GetMyTodayHandler(IepDbContext db, MyDayReads days, Runnin
         m.Student, m.IepId, m.Item with { CanStart = m.Item.CanStart && busy.Length == 0 }, m.Room, m.Session.DayOrder,
         [.. busy.Select(p => IepErrors.SessionBusy(p).Code)]);
 
-    private static SessionNeedingAction OpenOf(MySession m, DateTimeOffset now) =>
-        new(m.Student, m.IepId, m.Item, m.Session.RunningSince, m.Session.IsLeftOpenTooLong(now), null);
+    private static TodayOpenSession OpenOf(MySession m, DateTimeOffset now) =>
+        new(m.Student, m.IepId, m.Item, m.Session.RunningSince, m.Session.IsLeftOpenTooLong(now), m.Group?.Id);
 }
 
 internal sealed class GetMyWeekValidator : AbstractValidator<GetMyWeekQuery>

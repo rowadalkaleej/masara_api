@@ -39,7 +39,8 @@ public sealed class GroupSessionTests(ApiFactory factory) : SessionGroupTestBase
         Assert.Equal(["Draft", "Draft"], ListIn(started, "sessions").Select(s => Text(s.GetProperty("session"), "status")));
         Assert.All(ListIn(started, "sessions"), s => Assert.True(!IsNull(s, "runningSince") && Is(s.GetProperty("session"), "canRecord")));
         today = await GetAsync(g.Mohamed, MyToday);
-        Assert.Equal((1, 2), (Number(today, "left"), ListIn(today, "running").Length));
+        Assert.Equal(1, Number(today, "left"));
+        Assert.Equal([group, group], ListIn(today, "running").Select(GroupOf));
         Assert.Equal([StudentBusy, TeacherBusy], Strings(Assert.Single(ListIn(today, "rows")), "blockedBy"));
         Assert.Equal(["SessionStarted"], KindsOf(await HistoryAsync(g.Huda, g.P.Iep), 1));
         Assert.Equal(["SessionStarted"], KindsOf(await HistoryAsync(g.Huda, g.Other.Iep), 1));
@@ -52,6 +53,9 @@ public sealed class GroupSessionTests(ApiFactory factory) : SessionGroupTestBase
         JsonElement still = await ReadSessionAsync(g.Mohamed, ofOther);
         Assert.Equal((Version(ofOther), "Draft", false), (Version(still), Text(still, "status"), IsNull(still, "runningSince")));
         Assert.DoesNotContain("SALEMS", still.GetRawText(), StringComparison.Ordinal);
+
+        // The one that still runs is in the group, although the other one is finished.
+        Assert.Equal(group, GroupOf(Assert.Single(ListIn(await GetAsync(g.Mohamed, MyToday), "running"))));
         Assert.Equal("Incomplete", Text(await ReadAsync(TrySignSessionAsync(g.Mohamed, ofOther, Record(), finishLater: true)), "status"));
 
         // Each counts in its own service, and the group stays how it was held.
@@ -139,6 +143,13 @@ public sealed class GroupSessionTests(ApiFactory factory) : SessionGroupTestBase
         await ReadAsync(TryNotHeldAsync(g.Mohamed, undone));
         Assert.Equal((2, 0), await StoredAsync());
         Assert.Equal("1+1*", await GroupsAsync(g, Today));
+
+        // It is said of what is left open too long as well.
+        Factory.Clock.Advance(TimeSpan.FromHours(3));
+        using HttpClient mohamed = await MohamedAsync();
+        today = await GetAsync(mohamed, MyToday);
+        Assert.Empty(ListIn(today, "running"));
+        Assert.Equal([group, group], ListIn(today, "leftOpen").Select(GroupOf));
     }
 
     [Fact]
@@ -218,7 +229,7 @@ public sealed class GroupSessionTests(ApiFactory factory) : SessionGroupTestBase
         Assert.Equal(("Complete", "لعب معنا"), (Text(read, "status"), Text(read, "sessionNote")));
 
         // Also who holds the session finds the group only where it is said: not in the sessions of the IEP, which others read too.
-        foreach (string url in new[] { SessionsUrl(g.P.Iep), $"/api/v1/iep/sessions/{SessionOf(salems)}", $"{IepUrl(Id(g.P.Iep))}/history?pageSize=100", "/api/v1/iep/sessions/mine" })
+        foreach (string url in new[] { SessionsUrl(g.P.Iep), $"/api/v1/iep/sessions/{SessionOf(salems)}", $"{IepUrl(Id(g.P.Iep))}/history?pageSize=100", "/api/v1/iep/sessions/mine", NeedingAction })
         {
             Assert.DoesNotContain(group.ToString(), (await GetAsync(g.Mohamed, url)).GetRawText(), StringComparison.Ordinal);
         }

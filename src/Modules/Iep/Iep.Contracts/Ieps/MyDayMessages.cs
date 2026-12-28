@@ -25,6 +25,12 @@ public sealed record TodaySession(
 public sealed record TodayRow(
     Guid? GroupId, ClassScheduleRoom? Room, int? Order, bool CanStart, IReadOnlyList<string> BlockedBy, IReadOnlyList<TodaySession> Sessions);
 
+/// <summary>A session that the caller started and that is still open.</summary>
+/// <param name="RunningSince">As on <see cref="IepSessionRecord"/>, like <paramref name="IsLeftOpenTooLong"/>.</param>
+/// <param name="GroupId">The same for the sessions of a group, also when the others are finished; null for none.</param>
+public sealed record TodayOpenSession(
+    IepStudent Student, Guid IepId, IepSession Session, DateTimeOffset? RunningSince, bool IsLeftOpenTooLong, Guid? GroupId);
+
 /// <summary>The Today list of the caller.</summary>
 /// <param name="Today">In the branch that the caller works in. Null for who holds no sessions.</param>
 /// <param name="Left">How many <paramref name="Rows"/> there are: the N of "N sessions left". A group is one.</param>
@@ -34,7 +40,7 @@ public sealed record TodayRow(
 /// <param name="LeftOpen">Those that are left open too long, the longest first.</param>
 /// <param name="Done">Those that are finished today: held today and Complete, or Not held and planned for today or marked today.</param>
 public sealed record MyToday(
-    DateOnly? Today, int Left, IReadOnlyList<TodayRow> Rows, IReadOnlyList<SessionNeedingAction> Running, IReadOnlyList<SessionNeedingAction> LeftOpen,
+    DateOnly? Today, int Left, IReadOnlyList<TodayRow> Rows, IReadOnlyList<TodayOpenSession> Running, IReadOnlyList<TodayOpenSession> LeftOpen,
     IReadOnlyList<TodaySession> Done);
 
 public sealed record GetMyTodayQuery : IQuery<MyToday>;
