@@ -6,7 +6,7 @@ using Students.Infrastructure.Persistence;
 namespace Students.Application.Features.Erasure;
 
 /// <summary>The student file. First, because its anonymous copy asks the Diagnosis module what the student had.</summary>
-internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites copy) : IStudentEraser
+internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites copy, ErasurePeriodReads periods) : IStudentEraser
 {
     public int Order => -10;
 
@@ -31,6 +31,8 @@ internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites c
 
         erasure.Removed(await db.Enrolments.Where(e => e.StudentId == id).Select(e => e.Id).ToListAsync(ct));
         erasure.RemovedFiles([student.PhotoKey]);
+        // Before the enrolments go, and before the audit log is cleared.
+        DateTimeOffset? changedAt = student.Status == StudentStatus.Applicant && (await periods.LastChangesAsync([student], ct)).TryGetValue(id, out DateTimeOffset at) ? at : null;
         await db.Scores.Where(s => s.StudentId == id).ExecuteDeleteAsync(ct);
         await db.TermLevels.Where(l => l.StudentId == id).ExecuteDeleteAsync(ct);
         await db.YearResults.Where(r => r.StudentId == id).ExecuteDeleteAsync(ct);
@@ -40,7 +42,7 @@ internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites c
         await db.Relatives.Where(r => r.StudentId == id || r.RelativeStudentId == id).ExecuteDeleteAsync(ct);
 
         Guid? family = student.FamilyId;
-        student.EraseRest();
+        student.EraseRest(changedAt);
         await db.SaveChangesAsync(ct);
         if (family is { } familyId && !await db.Students.AnyAsync(s => s.FamilyId == familyId, ct))
         {

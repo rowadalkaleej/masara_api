@@ -7,7 +7,8 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {backup},
+/// {count}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -220,6 +221,23 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepClassAccommodations, "تسهيلات طالب في صفكم", "Accommodations of a student in your group",
             "أُضيفت تسهيلات للطالب {student} أو تغيّرت. اطّلعوا على ما ينطبق منها الآن في الصف.",
             "The accommodations of {student} are new or were changed. See which ones apply in class now.") { InAppOnly = true },
+
+        // To somebody without an account, and about data that is gone: no name of the student, no diagnosis and no grade.
+        new(NotificationTemplateKeys.ErasureExtended, "طلب حذف البيانات", "Your request to erase data",
+            "يحتاج الرد على طلب حذف البيانات الذي قدمتموه يوم {requested} إلى وقت أطول. يصلكم الرد في موعد أقصاه {due}. السبب: {reason}",
+            "The answer to the request to erase data that you made on {requested} takes longer. You get it by {due} at the latest. The reason: {reason}"),
+        new(NotificationTemplateKeys.ErasureRefused, "طلب حذف البيانات", "Your request to erase data",
+            "لم يُقبل طلب حذف البيانات الذي قدمتموه يوم {requested}. السبب: {reason}.",
+            "The request to erase data that you made on {requested} was refused. The reason: {reason}."),
+        new(NotificationTemplateKeys.ErasureApproved, "حُذفت البيانات", "The data was erased",
+            "حُذفت البيانات التي طلبتم حذفها يوم {requested}. تنتهي آخر نسخة احتياطية تحتوي عليها يوم {backup}.",
+            "The data that you asked to erase on {requested} was erased. The last backup that holds it expires on {backup}."),
+        new(NotificationTemplateKeys.ErasureApprovedMedicalKept, "حُذفت البيانات", "The data was erased",
+            "حُذفت البيانات التي طلبتم حذفها يوم {requested}، ما عدا السجلات الطبية: تُحفظ حتى {until} لأن النظام يحدد مدة لحفظها. تنتهي آخر نسخة احتياطية تحتوي على ما حُذف يوم {backup}.",
+            "The data that you asked to erase on {requested} was erased, except the medical records: they are kept until {until}, because the law sets a period for them. The last backup that holds what was erased expires on {backup}."),
+        new(NotificationTemplateKeys.ErasurePeriodsEnded, "انتهت مدة حفظ بيانات طلاب", "The data of some students was kept long enough",
+            "انتهت مدة حفظ بيانات طلاب غادروا المدرسة، وعددهم {count}. راجعوا القائمة: لا يُحذف شيء قبل تأكيدكم.",
+            "The period for keeping the data of students who left has ended for {count} of them. See the list: nothing is erased before you confirm it.") { InAppOnly = true },
     ];
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)

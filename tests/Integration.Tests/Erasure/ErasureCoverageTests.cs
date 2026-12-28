@@ -55,6 +55,9 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         ["iep.anonymous_objectives"] = "what stays for analysis",
         ["iep.anonymous_session_results"] = "what stays for analysis",
         ["students.erasures"] = "the bare id, for a backup that is restored",
+        ["students.erasure_requests"] = "the bare id, with the decision and its reason, and without names and words",
+        ["students.erasure_holds"] = "the bare id, without the note",
+        ["students.erasure_messages"] = "what the person who asked is still to be told, until it was sent or finally failed",
         ["students.files_to_delete"] = "until the files are gone",
         ["shared.audit_logs"] = "without the values and the link",
         ["identity.security_events"] = "without e-mail, address, browser and details",
@@ -64,7 +67,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
     /// <summary>Nothing in them is about a student.</summary>
     private static readonly HashSet<string> NoStudent =
     [
-        "students.nationalities", "students.education_levels", "students.mastery_levels", "students.general_grades",
+        "students.nationalities", "students.education_levels", "students.mastery_levels", "students.general_grades", "students.erasure_year_notices",
         "iep.rooms", "iep.teacher_absences", "iep.class_schedules",
         "conversations.response_time", "notifications.templates",
         "identity.roles", "identity.role_permissions", "identity.system_role_default_grants",
@@ -105,7 +108,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         Assert.Empty(named.Except(tables));
 
         string[] withStudent = [.. Entities().Where(e => e.GetProperties().Any(p => p.Name.EndsWith("StudentId", StringComparison.Ordinal) && p.Name != "AnonymousStudentId")).Select(TableOf)];
-        Assert.Empty(withStudent.Except([.. Erased, "students.erasures"]));
+        Assert.Empty(withStudent.Except([.. Erased, "students.erasures", "students.erasure_requests", "students.erasure_holds"]));
     }
 
     [Fact]

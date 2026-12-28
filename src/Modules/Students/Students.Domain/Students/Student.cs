@@ -170,6 +170,9 @@ internal sealed class Student : IAuditable
     /// for one who left before this was kept. How long the student's data is kept counts from here (masara_docs, ADR 1).</summary>
     public DateTimeOffset? LeftAt { get; private set; }
 
+    /// <summary>When the file of an applicant who never enrolled was changed last, kept only when their rest was erased: until then the audit log says it.</summary>
+    public DateTimeOffset? FileChangedAt { get; private set; }
+
     public string? Notes { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -252,13 +255,15 @@ internal sealed class Student : IAuditable
 
     /// <summary>Leaves only what says whose the medical records are (masara_docs, ADR 1): the names, the ID and student number, the date of birth, the
     /// gender, the nationality, the branch, the status and when the student left.</summary>
-    public void EraseRest()
+    /// <param name="fileChangedAt">See <see cref="FileChangedAt"/>.</param>
+    public void EraseRest(DateTimeOffset? fileChangedAt)
     {
         Update(new StudentPersonal(NameAr, NameEn, Gender, NationalityId, IdType, IdNumber, null, null, PassportInfo.Empty, DateOfBirth, null, null, null, null, null,
             null, null, null, null, null, null, NationalAddress.Empty, null, SocialResearch.Empty, NoorRecord.Empty, null));
         PhotoKey = null;
         FamilyId = null;
         CreatedBy = null;
+        FileChangedAt = fileChangedAt;
     }
 
     public void MoveToBranch(Guid branchId) => BranchId = branchId;

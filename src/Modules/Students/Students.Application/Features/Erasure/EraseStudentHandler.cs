@@ -26,12 +26,13 @@ internal sealed class EraseStudentValidator : AbstractValidator<EraseStudentComm
 
 /// <summary>Runs the erasers of all modules in one transaction, and then clears what the modules share. The files go once that is committed.</summary>
 internal sealed class EraseStudentHandler(
-    StudentsDbContext db, IEnumerable<IStudentEraser> erasers, IParentAccounts parents, IUserDirectory users, ErasedFileWrites files, AfterCommit afterCommit, TimeProvider clock)
+    StudentsDbContext db, IEnumerable<IStudentEraser> erasers, IParentAccounts parents, IUserDirectory users, ErasurePeriodReads periods, ErasedFileWrites files,
+    AfterCommit afterCommit, TimeProvider clock)
     : ICommandHandler<EraseStudentCommand, StudentErased>
 {
     public async Task<Result<StudentErased>> HandleAsync(EraseStudentCommand command, CancellationToken ct = default)
     {
-        // Whoever enrols the student or changes their status writes this row, so it is over before the check or waits until the end.
+        // Whoever enrols the student, changes their status or places a hold locks this row, so it is over before the check or waits until the end.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.students WHERE \"Id\" = {command.StudentId} FOR UPDATE", ct);
         if (await db.Students.AsNoTracking().Where(s => s.Id == command.StudentId).Select(s => (StudentStatus?)s.Status).SingleOrDefaultAsync(ct) is not { } status)
         {
@@ -43,7 +44,13 @@ internal sealed class EraseStudentHandler(
             return StudentsErrors.ErasureStudentActive;
         }
 
-        if (!command.Parts.HasFlag(ErasureParts.Rest) && !await IsRestErasedAsync(command.StudentId, ct))
+        // Here and not only in who sends the command, so that no way to erase goes past a hold.
+        if (await db.ErasureHolds.AnyAsync(h => h.StudentId == command.StudentId && h.LiftedAt == null, ct))
+        {
+            return StudentsErrors.ErasureOnHold;
+        }
+
+        if (!command.Parts.HasFlag(ErasureParts.Rest) && !(await periods.WithoutRestAsync([command.StudentId], ct)).Contains(command.StudentId))
         {
             return StudentsErrors.ErasureRestFirst;
         }
@@ -89,12 +96,6 @@ internal sealed class EraseStudentHandler(
         afterCommit.Add(() => files.DeleteWaitingAsync(CancellationToken.None));
         return new StudentErased(record.Id, now, recipients);
     }
-
-    /// <summary>A student who came back after the erasure has a new file, which goes first.</summary>
-    private async Task<bool> IsRestErasedAsync(Guid studentId, CancellationToken ct) =>
-        await db.Erasures.AnyAsync(e => e.StudentId == studentId && e.Rest, ct)
-        && !await db.Guardians.AnyAsync(g => g.StudentId == studentId, ct)
-        && !await db.Enrolments.AnyAsync(e => e.StudentId == studentId, ct);
 
     /// <summary>Those who were taken off the student before. Only the audit log still knows them.</summary>
     private async Task<IReadOnlyList<FormerGuardian>> FormerGuardiansAsync(Guid studentId, CancellationToken ct) =>

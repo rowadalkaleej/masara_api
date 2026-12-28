@@ -61,7 +61,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         "identity.access.assign", "identity.roles.view", "identity.security_events.view", "identity.sessions.manage",
         "identity.users.activate", "identity.users.create", "identity.users.reset_password", "identity.users.update", "identity.users.view",
         "organization.branches.update", "organization.branches.view",
-        "students.enrolments.manage", "students.id_number.change", "students.parents.manage", "students.relations.manage",
+        "students.enrolments.manage", "students.erasure.request", "students.id_number.change", "students.parents.manage", "students.relations.manage",
         "students.relations.view", "students.results.approve", "students.scores.enter", "students.scores.enter_assigned",
         "students.scores.view", "students.students.manage", "students.students.view", "students.students.view_assigned",
     ];

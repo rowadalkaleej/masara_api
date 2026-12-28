@@ -56,6 +56,17 @@ public static class NotificationTemplateKeys
     public const string YearResultPublished = "students.year_result_published";
     public const string OneTimeCode = "auth.one_time_code";
 
+    // To the person who asked for an erasure, who may have no account: by SMS or e-mail to the contact on the request, in both languages. Never in the app.
+    public const string ErasureExtended = "students.erasure_extended";
+    public const string ErasureRefused = "students.erasure_refused";
+    public const string ErasureApproved = "students.erasure_approved";
+
+    /// <summary>As <see cref="ErasureApproved"/>, when the medical records stay.</summary>
+    public const string ErasureApprovedMedicalKept = "students.erasure_approved_medical_kept";
+
+    /// <summary>To the Organization Administrators, in the app only, once a year: the data of some students was kept long enough.</summary>
+    public const string ErasurePeriodsEnded = "students.erasure_periods_ended";
+
     /// <summary>The welcome to a new parent (F3): how to sign in with the phone.</summary>
     public const string ParentInvited = "parents.invited";
 
@@ -216,6 +227,7 @@ public static class NotificationTemplateKeys
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
         IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached,
+        ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -227,7 +239,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
         IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
-        IepRuleNoLongerMet, IepCheckNotReached,
+        IepRuleNoLongerMet, IepCheckNotReached, ErasurePeriodsEnded,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
