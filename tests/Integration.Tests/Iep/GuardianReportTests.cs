@@ -283,6 +283,52 @@ public sealed class GuardianReportTests(ApiFactory factory) : ProgressReportTest
     }
 
     [Fact]
+    public async Task AReportOfEarlierDays_HasTheBaselineWithItsDay_AndTheMinimumOfAttempts_OfThen()
+    {
+        using Recording r = await RecordingAsync();
+        await ShowAsync(r.Huda, r.Iep, "Progress");
+        await MeasureAsync(r, Answers, baseline: 0, minimumAttempts: 5);
+        await HoldEachAsync(r.Mohamed, r.Sessions, Percent(Own(r.Iep, Answers), 8, 10));
+        string before = Skill(await CreateAsync(r.Huda, r.Iep), Answers).GetRawText();
+        MoveToDate(Wednesday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+        JsonElement iep = await OnlyIepAsync(huda, r.World.Student);
+        iep = await ReadAsync(TryCorrectBaselineAsync(huda, iep, Own(iep, Answers), 20, Wednesday));
+
+        // Only its day is another one: that has no mark on the chart.
+        iep = await ReadAsync(TryCorrectBaselineAsync(huda, iep, Own(iep, Answers), 20, Today));
+        await ReadAsync(TryEditObjectiveAsync(huda, iep, Own(iep, Answers), v => (v["trials"], v["minimumAttempts"]) = (20, 20)));
+
+        JsonElement earlier = await CreateAsync(huda, r.Iep);
+
+        Assert.Equal("InProgress CloseToMastery 4", StandingIn(earlier, Answers));
+        Assert.Equal(before, Skill(earlier, Answers).GetRawText());
+        JsonElement baseline = Skill(await CreateAsync(huda, r.Iep, Today, Wednesday), Answers).GetProperty("progress").GetProperty("baseline");
+        Assert.Equal((20m, Today), (NumberOf(baseline, "value"), Text(baseline, "date")));
+    }
+
+    /// <summary>The guardian asked while another request held the lock of the student's IEPs.</summary>
+    [Fact]
+    public async Task WhoLosesTheReportWhileTheyOpenIt_FindsNone()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await FatherAsync();
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 6));
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentIepsNotFound, OpenAfterAsync(
+            "update students.student_guardians set \"HasAccess\" = false where \"StudentId\" = @student"));
+        await Factory.ExecuteAsync("update students.student_guardians set \"HasAccess\" = true where \"StudentId\" = @student", ("student", r.World.Student));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, NotFound, OpenAfterAsync(
+            "delete from iep.progress_reports where \"IepId\" in (select \"Id\" from iep.ieps where \"StudentId\" = @student)"));
+
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.report_openings"));
+
+        Task<HttpResponseMessage> OpenAfterAsync(string change) =>
+            AfterAnotherChangeAsync(r.World, change, () => TryGetAsync(father, MyReport(r.World.Student, report)));
+    }
+
+    [Fact]
     public async Task AFollowUpCheckInThePeriod_IsHolding_OrWorkedOnAgainOnceItIsReopened()
     {
         using Recording r = await RecordingAsync();

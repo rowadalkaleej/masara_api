@@ -59,6 +59,39 @@ public sealed class ProgressReportTests
         Assert.False(story.WasMasteredIn(Period));
     }
 
+    [Fact]
+    public void TheDayOfTheBaseline_AndTheDirection_AreThoseOfTheLastDay_AlsoWhenTheyChangedTwice()
+    {
+        ObjectiveStory story = Story(baselines: [new(Day(12), 1, 2), new(Day(21), 2, 4)]) with
+        {
+            BaselineDays = [new(Day(12), Day(2), Day(3)), new(Day(21), Day(3), Day(1))],
+            Directions = [new(Day(21), "LowerIsBetter", null)],
+        };
+
+        ReportProgress progress = In(story, (12, 6)).Progress!;
+
+        Assert.Equal((new ReportResult(2, Day(3)), "LowerIsBetter"), (progress.Baseline, progress.Direction));
+
+        // Nothing changed since the period.
+        progress = In(Story(), (12, 6)).Progress!;
+        Assert.Equal((new ReportResult(4, Day(1)), "HigherIsBetter"), (progress.Baseline, progress.Direction));
+    }
+
+    [Fact]
+    public void AResult_CountsByTheMinimumOfAttemptsOfTheLastDay()
+    {
+        var percent = IepObjective.Of(
+            Guid.CreateVersion7(), Guid.CreateVersion7(),
+            new PickedObjective(
+                Guid.CreateVersion7(), new ObjectiveWords(new("يجيب", "Answers"), new(null, null), new(null, null)), MeasurementType.PercentCorrect, 80, null, null, 3, true,
+                true, null, null, []), [], null);
+        ObjectiveResult eightOfTen = Result(12, 0) with { Value = new ResultValue(null, null, 8, 10, null, null) };
+        ObjectiveStory now = new(percent, null, null, [], [], []);
+
+        Assert.NotNull(Tell(now, [eightOfTen])!.Progress!.Start);
+        Assert.Null(Tell(now with { Minimums = [new(Day(21), 20, 5)] }, [eightOfTen])!.Progress!.Start);
+    }
+
     [Theory]
     [InlineData("5:8 5:9 7:12 8:15", 5, 9, 8)] // the last one from before the period
     [InlineData("5:12 7:15", 5, 12, 7)] // else the first one in it
@@ -153,7 +186,7 @@ public sealed class ProgressReportTests
     }
 
     [Fact]
-    public void TheSessionsLine_AddsUp_AndLeavesOutOtherDaysAndWhatTheEndTook()
+    public void TheSessionsLine_AddsUp_AndLeavesOutOtherDaysAndWhatWasPlannedForAfterTheEnd()
     {
         var line = ReportSessions.Of(Period,
         [
@@ -161,12 +194,15 @@ public sealed class ProgressReportTests
             new(SessionStatus.Complete, Day(21), Day(15), null, null), // held after the period
             new(SessionStatus.NotHeld, null, Day(12), NotHeldReason.StudentAbsent, Day(30)), new(SessionStatus.NotHeld, null, null, NotHeldReason.StudentAbsent, Day(13)),
             new(SessionStatus.NotHeld, null, Day(14), NotHeldReason.Other, Day(14)), new(SessionStatus.NotHeld, null, null, NotHeldReason.SchoolClosed, Day(22)),
-            new(SessionStatus.NotHeld, null, Day(16), NotHeldReason.IepEnded, Day(15)),
+            // The IEP ended on the 15th. Nobody recorded the first two. The others were never to be held, had no day, or are of another period.
+            new(SessionStatus.NotHeld, null, Day(11), NotHeldReason.IepEnded, Day(15)), new(SessionStatus.NotHeld, null, Day(15), NotHeldReason.IepEnded, Day(15)),
+            new(SessionStatus.NotHeld, null, Day(16), NotHeldReason.IepEnded, Day(15)), new(SessionStatus.NotHeld, null, null, NotHeldReason.IepEnded, Day(15)),
+            new(SessionStatus.NotHeld, null, Day(9), NotHeldReason.IepEnded, Day(15)),
             new(SessionStatus.Draft, Day(18), null, null, null), new(SessionStatus.Incomplete, null, Day(19), null, null),
             new(SessionStatus.Planned, null, Day(20), null, null), new(SessionStatus.Planned, null, Day(21), null, null), new(SessionStatus.Planned, null, null, null, null),
         ]);
 
-        Assert.Equal((2, 3, 2, 1, 8), (line.Held, line.NotHeld, line.BeingCompleted, line.NotRecorded, line.Total));
+        Assert.Equal((2, 3, 2, 3, 10), (line.Held, line.NotHeld, line.BeingCompleted, line.NotRecorded, line.Total));
         Assert.Equal([new(NotHeldReason.StudentAbsent, 2), new(NotHeldReason.Other, 1)], line.Reasons);
     }
 

@@ -22,7 +22,7 @@ internal sealed class ConversationReads(
         Guid id = conversation.Id;
         var entry = await db.InboxEntries.AsNoTracking().Where(e => e.ConversationId == id).Select(e => new { e.Kind, e.Status }).SingleAsync(ct);
         StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
-        ConversationPerson openedBy = (await people.GetAsync([conversation.OpenedBy], ct))[conversation.OpenedBy];
+        ConversationPerson? openedBy = (await people.GetAsync([conversation.OpenedBy], ct)).GetValueOrDefault(conversation.OpenedBy);
         ActivitiesShown? asked = await activities.InAsync(conversation, caller, ct);
         bool managesMembers = !conversation.IsHidden && CareTeamMember.MayBeManagedBy(caller);
         return new ConversationDetails(

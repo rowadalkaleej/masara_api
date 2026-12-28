@@ -7,9 +7,12 @@ namespace Iep.Domain.Reports;
 /// <param name="Reason">Only of a mastery, when somebody gave one.</param>
 internal sealed record MasteryTurn(bool IsMastered, int Mastery, DateTimeOffset At, DateOnly On, string? Reason);
 
-/// <summary>That the target or the baseline became another one.</summary>
+/// <summary>That something about how an objective is measured became another one.</summary>
+internal record Turn<T>(DateOnly On, T From, T To);
+
+/// <summary>The same of the target or the baseline.</summary>
 /// <param name="Reason">Of a target. Null for one that was changed before a reason was asked for.</param>
-internal sealed record ValueTurn(DateOnly On, decimal? From, decimal? To, string? Reason = null);
+internal sealed record ValueTurn(DateOnly On, decimal? From, decimal? To, string? Reason = null) : Turn<decimal?>(On, From, To);
 
 /// <summary>An objective with what happened to it, to tell how it stood on an earlier day. The objective itself keeps only how it stands now.</summary>
 /// <param name="AddedOn">The day it came on the Active IEP, or a Supervisor approved it. Null when it was there from the start, or nobody knows.</param>
@@ -18,8 +21,16 @@ internal sealed record ObjectiveStory(
     IepObjective Objective, DateOnly? AddedOn, DateOnly? StoppedOn, IReadOnlyList<MasteryTurn> Masteries, IReadOnlyList<ValueTurn> Targets,
     IReadOnlyList<ValueTurn> Baselines)
 {
-    /// <summary>What a report says of it. Its status, target and baseline are those of the last day of the period, and only the sessions that were held by then
-    /// count. The minimum of attempts, the direction and the day of the baseline are those of now: nothing keeps the earlier ones for each objective.</summary>
+    /// <summary>The day of the baseline. Null in it when nobody knows the day.</summary>
+    public IReadOnlyList<Turn<DateOnly?>> BaselineDays { get; init; } = [];
+
+    /// <summary>The minimum of attempts.</summary>
+    public IReadOnlyList<Turn<int?>> Minimums { get; init; } = [];
+
+    public IReadOnlyList<Turn<string?>> Directions { get; init; } = [];
+
+    /// <summary>What a report says of it. Its status and how it is measured are those of the last day of the period, but for the unit, and only the sessions that
+    /// were held by then count.</summary>
     /// <param name="results">Of the Complete sessions, in any order.</param>
     /// <param name="showsProgress">False when a Supervisor hides the progress: then only the name and the status are told.</param>
     /// <returns>Null when it was not on the IEP by then, or was stopped before the period.</returns>
@@ -35,6 +46,8 @@ internal sealed record ObjectiveStory(
         {
             Target = ValueOn(period.LastDay, Targets, Objective.Target),
             Baseline = ValueOn(period.LastDay, Baselines, Objective.Baseline),
+            MinimumAttempts = ValueOn(period.LastDay, Minimums, Objective.MinimumAttempts),
+            LowerIsBetter = ProgressTerms.IsLowerBetter(ValueOn(period.LastDay, Directions, Objective.Direction)),
             Reopening = last is { IsMastered: false } ? new Reopening(last.At, last.On) : null,
             Mastery = last is { IsMastered: true } ? last.Mastery : null,
         };
@@ -57,7 +70,7 @@ internal sealed record ObjectiveStory(
 
     private ReportProgress ProgressIn(ReportPeriod period, SkillStatus status, ProgressTerms terms, ObjectiveProgress progress)
     {
-        ReportResult? baseline = terms.Baseline is { } value ? new ReportResult(value, Objective.BaselineOn) : null;
+        ReportResult? baseline = terms.Baseline is { } value ? new ReportResult(value, ValueOn(period.LastDay, BaselineDays, Objective.BaselineOn)) : null;
         ProgressPoint[] counted = [.. progress.Points.Where(p => !p.IsBelowMinimum)];
         ProgressPoint? start = counted.LastOrDefault(p => p.HeldDate < period.FirstDay) ?? counted.FirstOrDefault();
         var step = ProgressStep.Of(status == SkillStatus.Mastered ? IepObjectiveStatus.Mastered : IepObjectiveStatus.InProgress, progress.Percent);
@@ -90,7 +103,7 @@ internal sealed record ObjectiveStory(
     }
 
     /// <summary>What the last change by then made of it, else what the first one after it took away, else what it is now.</summary>
-    private static decimal? ValueOn(DateOnly day, IReadOnlyList<ValueTurn> turns, decimal? now) =>
+    private static T ValueOn<T>(DateOnly day, IReadOnlyList<Turn<T>> turns, T now) =>
         turns.LastOrDefault(t => t.On <= day) is { } last ? last.To : turns.Count > 0 ? turns[0].From : now;
 
     private static ReportResult ResultOf(ProgressPoint point) => new(point.Shown, point.HeldDate);

@@ -22,33 +22,30 @@ internal sealed class OpenGuardianReportHandler(
 {
     public async Task<Result<GuardianReport>> HandleAsync(OpenGuardianReportCommand command, CancellationToken ct = default)
     {
-        if (await access.OwnChildAsync(command.StudentId, ct) is not { } student)
+        Result<ProgressReport> found = await FindAsync();
+        if (found.IsSuccess && !await HasOpenedAsync())
         {
-            return IepErrors.StudentNotFound;
-        }
-
-        if (await reports.PublishedOf([student.Id]).SingleOrDefaultAsync(r => r.Id == command.ReportId, ct) is not { } report)
-        {
-            return IepErrors.ReportNotFound;
-        }
-
-        if (!await HasOpenedAsync())
-        {
-            // Two requests of the same guardian at once keep one opening.
-            await db.Database.LockAsync(IepLocks.Student, student.Id, ct);
-            if (!await HasOpenedAsync())
+            // Two requests of the same guardian at once keep one opening. While this one waited, the student can have been erased, or the guardian have lost
+            // their access.
+            await db.Database.LockAsync(IepLocks.Student, command.StudentId, ct);
+            found = await FindAsync();
+            if (found.IsSuccess && !await HasOpenedAsync())
             {
                 DateTimeOffset now = clock.GetUtcNow();
-                db.ReportOpenings.Add(ReportOpening.Of(report.Id, writes.UserId, now));
-                writes.Log(report, IepHistoryKind.ReportOpened, now);
-                db.Outbox().Enqueue(new ProgressReportOpened(Guid.CreateVersion7(), now, report.Id, student.Id, writes.UserId));
+                db.ReportOpenings.Add(ReportOpening.Of(command.ReportId, writes.UserId, now));
+                writes.Log(found.Value!, IepHistoryKind.ReportOpened, now);
+                db.Outbox().Enqueue(new ProgressReportOpened(Guid.CreateVersion7(), now, command.ReportId, command.StudentId, writes.UserId));
                 await db.SaveChangesAsync(ct);
             }
         }
 
-        return await reports.ItemAsync(report, ct);
+        return found.IsFailure ? found.Error : await reports.ItemAsync(found.Value!, ct);
 
-        Task<bool> HasOpenedAsync() => db.ReportOpenings.AnyAsync(o => o.ReportId == report.Id && o.GuardianId == writes.UserId, ct);
+        async Task<Result<ProgressReport>> FindAsync() => await access.OwnChildAsync(command.StudentId, ct) is null ? IepErrors.StudentNotFound
+            : await reports.PublishedOf([command.StudentId]).SingleOrDefaultAsync(r => r.Id == command.ReportId, ct) is { } report ? report
+            : IepErrors.ReportNotFound;
+
+        Task<bool> HasOpenedAsync() => db.ReportOpenings.AnyAsync(o => o.ReportId == command.ReportId && o.GuardianId == writes.UserId, ct);
     }
 }
 

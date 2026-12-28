@@ -72,7 +72,7 @@ internal sealed record ReportActivity(BilingualText Skill, BilingualText Instruc
 internal sealed record ReportReasonCount(NotHeldReason Reason, int Count);
 
 /// <summary>A session, as far as the sessions line needs it.</summary>
-/// <param name="MarkedOn">The day in the branch on which somebody said that it was not held.</param>
+/// <param name="MarkedOn">The day in the branch on which somebody said that it was not held, or on which the IEP ended.</param>
 internal sealed record SessionOfReport(SessionStatus Status, DateOnly? HeldDate, DateOnly? PlannedDate, NotHeldReason? NotHeldReason, DateOnly? MarkedOn);
 
 /// <summary>The sessions line: what became of the sessions of the period. The four numbers add up to <see cref="Total"/>.</summary>
@@ -84,12 +84,15 @@ internal sealed record ReportSessions(int Held, int NotHeld, IReadOnlyList<Repor
     [JsonIgnore]
     public int Total => Held + NotHeld + BeingCompleted + NotRecorded;
 
-    /// <summary>What the end of the IEP took is in none of the numbers: it was never to be held.</summary>
+    /// <summary>The end of the IEP marks every Planned session Not held. One that was due by that day is still one that nobody recorded. A later one, or one without
+    /// a day, was never to be held and is in none of the numbers.</summary>
     public static ReportSessions Of(ReportPeriod period, IEnumerable<SessionOfReport> sessions)
     {
         SessionOfReport[] inPeriod =
         [
-            .. sessions.Where(s => s.NotHeldReason != NotHeldReason.IepEnded && period.Holds(s.Status switch
+            .. sessions.Where(s => s.NotHeldReason != NotHeldReason.IepEnded || s.PlannedDate <= s.MarkedOn)
+                .Select(s => s.NotHeldReason == NotHeldReason.IepEnded ? s with { Status = SessionStatus.Planned } : s)
+                .Where(s => period.Holds(s.Status switch
             {
                 SessionStatus.Planned => s.PlannedDate,
                 SessionStatus.NotHeld => s.PlannedDate ?? s.MarkedOn,

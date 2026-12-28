@@ -18,7 +18,8 @@ public sealed record ReportDecision(IepPerson By, DateTimeOffset At);
 
 public sealed record ReportDiscard(string Reason, IepPerson By, DateTimeOffset At);
 
-public sealed record ReportOpeningItem(IepPerson Guardian, DateTimeOffset OpenedAt);
+/// <param name="Guardian">Null when their account was erased since.</param>
+public sealed record ReportOpeningItem(IepPerson? Guardian, DateTimeOffset OpenedAt);
 
 /// <summary>A progress report as the staff read it.</summary>
 /// <param name="Status"><c>Draft</c>, <c>Discarded</c> or <c>Published</c>.</param>

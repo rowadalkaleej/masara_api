@@ -39,7 +39,7 @@ internal sealed class ProgressReportReads(IepDbContext db, ReportContentReads co
             new ReportDecision(people[report.CreatedBy], report.CreatedAt),
             report.PublishedBy is { } publishedBy ? new ReportDecision(people[publishedBy], report.PublishedAt!.Value) : null,
             report.DiscardedBy is { } discardedBy ? new ReportDiscard(report.DiscardReason!, people[discardedBy], report.DiscardedAt!.Value) : null,
-            [.. openings.Select(o => new ReportOpeningItem(people[o.GuardianId], o.OpenedAt))],
+            [.. openings.Select(o => new ReportOpeningItem(people.GetValueOrDefault(o.GuardianId), o.OpenedAt))],
             published is not null && maySeeDiscussion && (await discussions.GetAsync([id], ct)).TryGetValue(id, out Guid discussion) ? discussion : null,
             CanEdit: isDraft && access.Right == IepRight.Change, report.Version);
 

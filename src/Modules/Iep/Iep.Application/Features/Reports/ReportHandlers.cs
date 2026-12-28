@@ -24,13 +24,54 @@ internal sealed record ReportToChange(ProgressReport Report, StudentIepRights Ri
 
 /// <summary>The way of every change of a report: who may do it, that it is a Draft, and its line in the history of the IEP. It is no edit of the IEP, so nobody is
 /// told and the version of the IEP does not move.</summary>
-internal sealed class ReportWrites(IepDbContext db, IepAccess access, ProgressReportReads reports, ICurrentUser user, TimeProvider clock)
+internal sealed class ReportWrites(
+    IepDbContext db, IepAccess access, ProgressReportReads reports, ReportContentReads contents, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
-    /// <summary>It is read after the lock of the student's IEPs, and so is what the caller may do.</summary>
+    /// <summary>The report for a Supervisor.</summary>
+    public async Task<Result<ReportToChange>> FindForSupervisorAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    {
+        Result<ReportToChange> read = await ReadAsync(id, r => r.Right == IepRight.Change, ct);
+        return read.IsFailure ? read.Error : RefusalOf(read.Value!.Report, expectedVersion) is { } refusal ? refusal : read;
+    }
+
+    /// <summary>The report with one of its objectives, for a Supervisor who comments on it.</summary>
+    public Task<Result<(ReportToChange Found, IepObjective Objective)>> FindToCommentAsync(
+        Guid id, Guid objectiveId, uint? expectedVersion, CancellationToken ct) =>
+        FindObjectiveAsync(id, objectiveId, expectedVersion, r => r.Right == IepRight.Change, _ => true, ct);
+
+    /// <summary>The same for who writes the internal note.</summary>
+    public Task<Result<(ReportToChange Found, IepObjective Objective)>> FindToNoteAsync(Guid id, Guid objectiveId, uint? expectedVersion, CancellationToken ct) =>
+        FindObjectiveAsync(id, objectiveId, expectedVersion, r => r.MayReadDraftReports, found => found.Found.Rights.MayNoteOn(found.Objective), ct);
+
+    /// <summary>Who may not write is told that before anything about the state or the version of the report.</summary>
+    private async Task<Result<(ReportToChange Found, IepObjective Objective)>> FindObjectiveAsync(
+        Guid id, Guid objectiveId, uint? expectedVersion, Func<StudentIepRights, bool> may, Func<(ReportToChange Found, IepObjective Objective), bool> mayOnIt,
+        CancellationToken ct)
+    {
+        Result<ReportToChange> read = await ReadAsync(id, may, ct);
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        (ProgressReport report, StudentIepRights rights) = read.Value!;
+        if (await db.Objectives.AsNoTracking().SingleOrDefaultAsync(o => o.Id == objectiveId && o.IepId == report.IepId, ct) is not { } objective)
+        {
+            return IepErrors.ObjectiveNotFound;
+        }
+
+        (ReportToChange Found, IepObjective Objective) found = (read.Value!, objective);
+        return !mayOnIt(found) ? IepErrors.ReportNoteNotYours
+            : !(await contents.ObjectivesAsync(report, rights.Student!, ct)).Any(o => o.ObjectiveId == objectiveId) ? IepErrors.ObjectiveNotFound
+            : RefusalOf(report, expectedVersion) is { } refusal ? refusal
+            : found;
+    }
+
+    /// <summary>It is read after the lock of the student's IEPs, and so is what the caller may do. The student can have been erased meanwhile.</summary>
     /// <param name="may">What somebody who reads it needs to be allowed.</param>
-    public async Task<Result<ReportToChange>> FindAsync(Guid id, uint? expectedVersion, Func<StudentIepRights, bool> may, CancellationToken ct)
+    private async Task<Result<ReportToChange>> ReadAsync(Guid id, Func<StudentIepRights, bool> may, CancellationToken ct)
     {
         if (await db.ProgressReports.Where(r => r.Id == id).Select(r => (Guid?)r.IepId).SingleOrDefaultAsync(ct) is not { } iepId)
         {
@@ -38,16 +79,14 @@ internal sealed class ReportWrites(IepDbContext db, IepAccess access, ProgressRe
         }
 
         StudentIepRights rights = await access.LockIepAsync(iepId, ct);
-        ProgressReport report = await db.ProgressReports.Include(r => r.Comments).Include(r => r.Notes).AsSplitQuery().SingleAsync(r => r.Id == id, ct);
-        return !rights.MayReadReport(report.Status) ? IepErrors.ReportNotFound
+        return await db.ProgressReports.Include(r => r.Comments).Include(r => r.Notes).AsSplitQuery().SingleOrDefaultAsync(r => r.Id == id, ct) is not { } report
+            || !rights.MayReadReport(report.Status) ? IepErrors.ReportNotFound
             : !may(rights) ? IepErrors.IepSupervisorOnly
-            : report.Status != ReportStatus.Draft ? IepErrors.ReportDraftOnly
-            : expectedVersion is { } expected && expected != report.Version ? ConcurrencyErrors.Conflict
             : new ReportToChange(report, rights);
     }
 
-    public Task<Result<ReportToChange>> FindForSupervisorAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
-        FindAsync(id, expectedVersion, r => r.Right == IepRight.Change, ct);
+    private static Error? RefusalOf(ProgressReport report, uint? expectedVersion) => report.Status != ReportStatus.Draft ? IepErrors.ReportDraftOnly
+        : expectedVersion is { } expected && expected != report.Version ? ConcurrencyErrors.Conflict : null;
 
     /// <summary>A line in the history of the IEP. It names the report by its period.</summary>
     public void Log(ProgressReport report, IepHistoryKind kind, DateTimeOffset now, params IepChange[] changes) => db.History.Add(IepHistoryEntry.Of(
@@ -71,10 +110,6 @@ internal sealed class ReportWrites(IepDbContext db, IepAccess access, ProgressRe
 
         return await reports.ItemAsync(found.Report.Id, found.Rights, ct);
     }
-
-    /// <summary>An objective that somebody writes on. A Pending one is in no report.</summary>
-    public Task<IepObjective?> ObjectiveAsync(ReportToChange found, Guid objectiveId, CancellationToken ct) => db.Objectives.AsNoTracking()
-        .SingleOrDefaultAsync(o => o.Id == objectiveId && o.IepId == found.Report.IepId && (o.OwnText == null || o.OwnText == OwnTextState.Approved), ct);
 
     private static string PeriodOf(ProgressReport report) =>
         string.Create(CultureInfo.InvariantCulture, $"{report.FirstDay:yyyy-MM-dd}/{report.LastDay:yyyy-MM-dd}");
@@ -205,20 +240,16 @@ internal sealed class WriteReportObjectiveCommentHandler(ReportWrites writes) : 
 {
     public async Task<Result<ProgressReportItem>> HandleAsync(WriteReportObjectiveCommentCommand command, CancellationToken ct = default)
     {
-        Result<ReportToChange> found = await writes.FindForSupervisorAsync(command.Id, command.ExpectedVersion, ct);
+        Result<(ReportToChange, IepObjective)> found = await writes.FindToCommentAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        if (await writes.ObjectiveAsync(found.Value!, command.ObjectiveId, ct) is not { } objective)
-        {
-            return IepErrors.ObjectiveNotFound;
-        }
-
-        (ProgressReport report, string? text) = (found.Value!.Report, Written.OrNull(command.Text));
+        (ReportToChange change, IepObjective objective) = found.Value;
+        (ProgressReport report, string? text) = (change.Report, Written.OrNull(command.Text));
         return await writes.SaveTextAsync(
-            found.Value, IepHistoryKind.ReportCommentChanged, objective, report.Comments.SingleOrDefault(c => c.ObjectiveId == objective.Id)?.Text, text,
+            change, IepHistoryKind.ReportCommentChanged, objective, report.Comments.SingleOrDefault(c => c.ObjectiveId == objective.Id)?.Text, text,
             now => report.CommentOn(objective.Id, text, writes.UserId, now), ct);
     }
 }
@@ -232,25 +263,16 @@ internal sealed class WriteReportNoteHandler(ReportWrites writes) : ICommandHand
 {
     public async Task<Result<ProgressReportItem>> HandleAsync(WriteReportNoteCommand command, CancellationToken ct = default)
     {
-        Result<ReportToChange> found = await writes.FindAsync(command.Id, command.ExpectedVersion, r => r.MayReadDraftReports, ct);
+        Result<(ReportToChange, IepObjective)> found = await writes.FindToNoteAsync(command.Id, command.ObjectiveId, command.ExpectedVersion, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        if (await writes.ObjectiveAsync(found.Value!, command.ObjectiveId, ct) is not { } objective)
-        {
-            return IepErrors.ObjectiveNotFound;
-        }
-
-        if (!found.Value!.Rights.MayNoteOn(objective))
-        {
-            return IepErrors.ReportNoteNotYours;
-        }
-
-        (ProgressReport report, string? text) = (found.Value.Report, Written.OrNull(command.Text));
+        (ReportToChange change, IepObjective objective) = found.Value;
+        (ProgressReport report, string? text) = (change.Report, Written.OrNull(command.Text));
         return await writes.SaveTextAsync(
-            found.Value, IepHistoryKind.ReportNoteChanged, objective, report.Notes.SingleOrDefault(n => n.ObjectiveId == objective.Id)?.Text, text,
+            change, IepHistoryKind.ReportNoteChanged, objective, report.Notes.SingleOrDefault(n => n.ObjectiveId == objective.Id)?.Text, text,
             now => report.NoteOn(objective.Id, text, writes.UserId, now), ct);
     }
 }

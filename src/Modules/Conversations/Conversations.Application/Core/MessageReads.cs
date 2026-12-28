@@ -41,11 +41,14 @@ internal sealed class MessageReads(ConversationsDbContext db, PeopleReads people
                 .OrderBy(r => r.ReadAt).ThenBy(r => r.UserId).ToListAsync(ct)
             : [];
         Dictionary<Guid, ConversationPerson> named = await people.GetAsync(rows.Select(r => r.AuthorId).Concat(reads.Select(r => r.UserId)).Distinct(), ct);
-        ILookup<Guid, ConversationReader> readers = reads.ToLookup(r => r.MessageId,
-            r => new ConversationReader(r.UserId, named[r.UserId].FullName, named[r.UserId].FullNameEn, r.ReadAt));
+        ILookup<Guid, ConversationReader> readers = reads.ToLookup(r => r.MessageId, r =>
+        {
+            ConversationPerson? reader = named.GetValueOrDefault(r.UserId);
+            return new ConversationReader(r.UserId, reader?.FullName, reader?.FullNameEn, r.ReadAt);
+        });
         var roles = sources.ToDictionary(s => s.Key, s => s.AuthorRole);
         return [.. rows.Select(r => new ConversationMessageItem(
-            r.Id, named[r.AuthorId], roles[r.Source], r.Text, r.SentAt, r.State.ToString(), r.EditedAt,
+            r.Id, named.GetValueOrDefault(r.AuthorId), roles[r.Source], r.Text, r.SentAt, r.State.ToString(), r.EditedAt,
             [.. r.Files.Select(f => new ConversationAttachment(f.Id, f.FileName, f.ContentType, f.Kind.ToString(), f.Size))],
             caller.Visibility.HasFlag(ParticipantVisibility.SeesReading) && r.ParticipantId == caller.Id ? [.. readers[r.Id]] : null))];
     }

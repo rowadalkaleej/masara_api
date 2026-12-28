@@ -173,6 +173,9 @@ public sealed class ProgressReportTests(ApiFactory factory) : ProgressReportTest
         // Of two who write over the same version the second one is refused.
         await ReadAsync(TryCommentAsync(r.Huda, draft, "أحسن سالم.", looks, Version(read)));
         await AssertRefusedAsync(HttpStatusCode.Conflict, Conflict, TryNoteAsync(r.Mohamed, draft, looks, "متأخر", Version(read)));
+
+        // Who may not write it learns nothing of the version, nor below that the report is no Draft any more.
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, NotTheirs, TryNoteAsync(r.Mohamed, draft, shares, "متأخر", Version(read)));
         read = await ReadAsync(TryCommentAsync(r.World.Layla, draft, Letter));
         await ReadAsync(TryPublishAsync(r.Huda, read));
 
@@ -181,8 +184,48 @@ public sealed class ProgressReportTests(ApiFactory factory) : ProgressReportTest
         Assert.DoesNotContain(Secret, published.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(Secret, Text(NoteIn(await GetAsync(sara, ReportUrl(draft)), Looks), "text"));
         await AssertRefusedAsync(HttpStatusCode.Conflict, DraftOnly, TryNoteAsync(r.Mohamed, draft, looks, "متأخر"));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, NotTheirs, TryNoteAsync(r.Mohamed, draft, shares, "متأخر"));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, IepSupervisorOnly, TryNoteAsync(sara, draft, looks, "متأخر"));
 
         static JsonElement NoteIn(JsonElement report, string performance) => ObjectiveIn(report, performance).GetProperty("note");
+    }
+
+    [Fact]
+    public async Task AnObjectiveThatTheReportLeavesOut_TakesNoCommentAndNoNote()
+    {
+        using Recording r = await RecordingAsync();
+        JsonElement shares = Own(r.Iep, Shares);
+        await ReadAsync(TryStopAsync(r.Huda, r.Iep, shares));
+        MoveToDate(Wednesday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+        using HttpClient mohamed = await MohamedAsync();
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
+        await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[0], RecordOf(Wednesday, 45, null, null, Score(Own(r.Iep, Looks), 7))));
+        JsonElement draft = await CreateAsync(huda, r.Iep, Wednesday, Wednesday);
+        Assert.DoesNotContain(draft.GetProperty("objectives").EnumerateArray(), o => o.GetProperty("objectiveId").GetGuid() == Id(shares));
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.objectives.not_found", TryCommentAsync(huda, draft, "تعليق", shares));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "iep.objectives.not_found", TryNoteAsync(huda, draft, shares, Secret));
+
+        Assert.Equal(Version(draft), Version(await GetAsync(huda, ReportUrl(draft))));
+        Assert.Equal("ReportCreated", Text((await HistoryAsync(huda, r.Iep))[0], "kind"));
+        await ReadAsync(TryNoteAsync(huda, draft, Own(r.Iep, Looks), Secret));
+    }
+
+    [Fact]
+    public async Task ASessionThatNobodyRecorded_StaysInTheSessionsLine_WhenTheIepEnds()
+    {
+        using Recording r = await RecordingAsync();
+        await ShowAsync(r.Huda, r.Iep, "Services");
+        await PlanAsync(r.Huda, r.Iep, r.Service, (2, Today), (3, Wednesday));
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 6));
+        JsonElement draft = await CreateAsync(r.Huda, r.Iep);
+        JsonElement before = ContentOf(draft).GetProperty("sessions");
+        Assert.Equal((2, 1, 1), (Number(before, "total"), Number(before, "held"), Number(before, "notRecorded")));
+
+        await ReadAsync(TryEndAnywayAsync(r.Huda, r.Iep));
+
+        Assert.Equal(before.GetRawText(), ContentOf(await GetAsync(r.Huda, ReportUrl(draft))).GetProperty("sessions").GetRawText());
     }
 
     [Fact]

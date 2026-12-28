@@ -1,6 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using Integration.Tests.Erasure;
 using Integration.Tests.Iep;
+using Integration.Tests.Students;
+using Students.Contracts.Erasure;
 
 namespace Integration.Tests.Conversations;
 
@@ -95,6 +98,51 @@ public sealed class ReportDiscussionTests(ApiFactory factory) : ProgressReportTe
         await SendAsync(r.World.Layla, HttpMethod.Post, $"{Conversations}/{Id(only)}/hide", new { reason = "سبب" }, HttpStatusCode.NoContent);
         Assert.True(IsNull(await GetAsync(father, MyReport(r.World.Student, report)), "discussionId"));
         await AssertRefusedAsync(HttpStatusCode.NotFound, "conversations.conversations.not_found", TryAskAsync(father, report));
+    }
+
+    /// <summary>The Aunt was taken off Salem, and her account went with another child.</summary>
+    [Fact]
+    public async Task AGuardianWhoseAccountIsErased_LeavesTheOpeningAndTheirMessages_WithoutAName()
+    {
+        using Recording r = await PublishableAsync();
+        (HttpClient ahmed, Guid salem) = (r.World.Ahmed, r.World.Student);
+        using HttpClient father = await FatherAsync();
+        using HttpClient aunt = await AuntAsync(ahmed, salem);
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        await GetAsync(aunt, MyReport(salem, report));
+        JsonElement opened = await ReadAsync(TryAskAsync(aunt, report, "كيف نساعده؟"), HttpStatusCode.Created);
+        string discussion = $"{Conversations}/{Id(opened)}";
+        JsonElement asked = Assert.Single(opened.GetProperty("messages").EnumerateArray().ToArray());
+        await SendAsync(aunt, HttpMethod.Put, $"{discussion}/messages/{Id(asked)}", new { text = "كيف نساعده في البيت؟" }, HttpStatusCode.OK);
+        JsonElement answer = (await ReadAsync(TryAskAsync(r.Huda, report, "اقرؤوا معه."))).GetProperty("messages").EnumerateArray().Last();
+        await SendAsync(aunt, HttpMethod.Post, $"{discussion}/read", new { messageId = Id(answer) }, HttpStatusCode.NoContent);
+        Guid auntId = asked.GetProperty("author").GetProperty("userId").GetGuid();
+        Assert.NotNull(Text(OpeningOf(await GetAsync(r.Huda, ReportUrl(report))).GetProperty("guardian"), "fullName"));
+
+        Guid other = await RegisterAsync(ahmed, Riyadh, "1800000009");
+        await FamilyTests.AddGuardianAsync(ahmed, other, new { userId = auntId, link = new { relation = "Aunt", hasAccess = true } });
+        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.DeleteAsync(TestApi.Url($"{Students}/{salem}/parents/{auntId}"))).StatusCode);
+        await Factory.Services.EraseAsync(other, ErasureParts.All);
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from identity.users where \"Id\" = @id", ("id", auntId)));
+
+        JsonElement opening = OpeningOf(await GetAsync(r.Huda, ReportUrl(report)));
+        Assert.True(IsNull(opening, "guardian") && !IsNull(opening, "openedAt"));
+        Assert.True(IsNull((await HistoryAsync(r.Huda, r.Iep)).Single(l => Text(l, "kind") == "ReportOpened"), "by"));
+
+        foreach (HttpClient reader in new[] { r.Huda, father })
+        {
+            JsonElement read = await GetAsync(reader, discussion);
+            JsonElement first = read.GetProperty("messages")[0];
+            Assert.True(IsNull(read, "openedBy") && IsNull(first, "author"));
+            Assert.Equal(("Guardian", "كيف نساعده في البيت؟"), (Text(first, "authorRole"), Text(first, "text")));
+        }
+
+        JsonElement readBy = Assert.Single((await GetAsync(r.Huda, discussion)).GetProperty("messages")[1].GetProperty("readBy").EnumerateArray().ToArray());
+        Assert.True(IsNull(readBy, "name") && !IsNull(readBy, "readAt"));
+        JsonElement edit = Assert.Single((await GetAsync(r.Huda, $"{discussion}/audit")).EnumerateArray().ToArray());
+        Assert.Equal(("Edited", true), (Text(edit, "action"), IsNull(edit, "by")));
+
+        static JsonElement OpeningOf(JsonElement report) => Assert.Single(report.GetProperty("openings").EnumerateArray().ToArray());
     }
 
     /// <summary>With one Complete session today.</summary>

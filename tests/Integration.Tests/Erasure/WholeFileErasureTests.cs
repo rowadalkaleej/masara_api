@@ -12,8 +12,12 @@ using Students.Contracts.Erasure;
 namespace Integration.Tests.Erasure;
 
 /// <summary>A student with data in every module: after the erasure nothing in the database or among the files says who it was.</summary>
-public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTestBase(factory)
+public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTestBase(factory)
 {
+    /// <summary>Where a progress report and its discussion stand.</summary>
+    private static readonly string[] ReportTables =
+        ["iep.progress_reports", "iep.report_comments", "iep.report_notes", "iep.report_openings", "conversations.report_discussions"];
+
     private const string Centre = "مركز النطق التجريبي";
     private const string OtherCentre = "مركز التأهيل التجريبي";
     private const string Medication = "METHYL-TEST 5 mg";
@@ -35,8 +39,11 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
         Assert.True(Stored().Except(filesBefore).Count() >= 8);
         // The search finds what it looks for.
         Assert.All(Traces, trace => Assert.NotEmpty(FindAsync(trace).GetAwaiter().GetResult()));
+        Assert.Equal(ReportTables.Select(t => $"{t} 1"), await CountedAsync());
 
         StudentErased erased = await Factory.Services.EraseAsync(r.World.Student, ErasureParts.All);
+
+        Assert.Equal(ReportTables.Select(t => $"{t} 0"), await CountedAsync());
 
         List<string> left = [];
         foreach (string trace in Traces.Concat(ids.Select(i => i.ToString())))
@@ -53,6 +60,17 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
         Assert.Equal(
             ["Guardian", $"OutsideCentre {OtherCentre}", $"OutsideCentre {Centre}", "PrintedIep huda"],
             erased.Recipients.Select(p => p.Kind == RecipientKind.Guardian ? "Guardian" : $"{p.Kind} {p.Name}"));
+
+        async Task<string[]> CountedAsync()
+        {
+            List<string> counted = [];
+            foreach (string table in ReportTables)
+            {
+                counted.Add($"{table} {await Factory.ScalarAsync<long>($"select count(*) from {table}")}");
+            }
+
+            return [.. counted];
+        }
     }
 
     [Fact]
@@ -207,6 +225,7 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
             father, HttpMethod.Post, $"{conversations}/questions", new { studentId = w.Student, title = "الواجبات", message = "كيف نساعده؟" }, HttpStatusCode.Created));
         await ConversationTestBase.WriteWithFilesAsync(w.Huda, question, "SECRET-ANSWER", [TestFile.Image()]);
         await GetAsync(father, $"{conversations}/{question}");
+        await ReportAsync(r, father);
         JsonElement offer = await GetAsync(w.Huda, $"{conversations}/activity-requests/offer?studentId={w.Student}");
         JsonElement asked = await SendAsync(w.Huda, HttpMethod.Post, $"{conversations}/activity-requests", new
         {
@@ -218,6 +237,20 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
         await DrainOutboxAsync();
         await WithdrawAsync(w.Ahmed, w.Student);
         await DrainOutboxAsync();
+    }
+
+    /// <summary>A published report with a comment and an internal note on an objective, which the father opened and asked about.</summary>
+    private static async Task ReportAsync(Recording r, HttpClient father)
+    {
+        await ShowAsync(r.Huda, r.Iep, "Progress");
+        JsonElement looks = Own(r.Iep, Looks);
+        JsonElement draft = await CreateAsync(r.Huda, r.Iep);
+        await ReadAsync(TryNoteAsync(r.Mohamed, draft, looks, "SECRET-TEAM"));
+        await ReadAsync(TryCommentAsync(r.Huda, draft, "SECRET-SKILL", looks));
+        JsonElement report = await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryCommentAsync(r.Huda, draft, "SECRET-LETTER"))));
+        await GetAsync(father, MyReport(r.World.Student, report));
+        await SendAsync(
+            father, HttpMethod.Post, "/api/v1/conversations/report-discussions", new { reportId = Id(report), message = "SECRET-REPLY" }, HttpStatusCode.Created);
     }
 
     private async Task EnrolAsync(SectionWorld w)
@@ -280,6 +313,7 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
                 union select "UserId" from students.student_guardians where "StudentId" = @id
                 union select "Id" from plans union select "Id" from talks union select "Id" from diagnoses
                 union select "Id" from iep.iep_objectives where "IepId" in (select "Id" from plans)
+                union select "Id" from iep.progress_reports where "IepId" in (select "Id" from plans)
                 union select s."Id" from iep.iep_sessions s join iep.iep_session_services x on x."Id" = s."SessionServiceId" where x."IepId" in (select "Id" from plans)
                 union select "Id" from conversations.messages where "ConversationId" in (select "Id" from talks)
                 union select "Id" from diagnosis.sections where "EducationalDiagnosisId" in (select "Id" from diagnoses)

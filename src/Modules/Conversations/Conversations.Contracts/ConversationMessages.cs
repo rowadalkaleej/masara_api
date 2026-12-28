@@ -13,8 +13,8 @@ public sealed record ConversationPerson(Guid UserId, string FullName, string? Fu
 /// <summary>A file on a message. <see cref="Kind"/> is <c>Image</c>, <c>Pdf</c>, <c>Audio</c> or <c>Video</c>.</summary>
 public sealed record ConversationAttachment(Guid Id, string FileName, string ContentType, string Kind, long Size);
 
-/// <summary>A guardian who read a message, and when they first did.</summary>
-public sealed record ConversationReader(Guid UserId, string Name, string? NameEn, DateTimeOffset ReadAt);
+/// <summary>A guardian who read a message, and when they first did. <see cref="Name"/> is null when their account was erased since.</summary>
+public sealed record ConversationReader(Guid UserId, string? Name, string? NameEn, DateTimeOffset ReadAt);
 
 /// <summary>Whether a guardian with access is online now, and when they last were: <see cref="LastSeenAt"/> is null while
 /// they are online, and for someone who never was. Online is having a live connection open, or having had one less than half
@@ -23,7 +23,7 @@ public sealed record ConversationReader(Guid UserId, string Name, string? NameEn
 public sealed record ConversationPresence(Guid UserId, string Name, string? NameEn, bool IsOnline, DateTimeOffset? LastSeenAt);
 
 /// <summary>
-/// <see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c>, <c>Supervisor</c> (also for the Head
+/// <see cref="Author"/> is null for a guardian whose account was erased since. <see cref="AuthorRole"/> is what the author wrote it as: <c>Guardian</c>, <c>Supervisor</c> (also for the Head
 /// Supervisor) or <c>CareTeamMember</c>. <see cref="State"/> is <c>Normal</c>, <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>. A deleted or
 /// hidden message is a line in the conversation: no text (null) and no files. The text of a message that is only files
 /// is empty. <see cref="ReadBy"/> is there for the Supervisors, on the messages their side wrote: the guardians who read
@@ -31,7 +31,7 @@ public sealed record ConversationPresence(Guid UserId, string Name, string? Name
 /// </summary>
 public sealed record ConversationMessageItem(
     Guid Id,
-    ConversationPerson Author,
+    ConversationPerson? Author,
     string AuthorRole,
     string? Text,
     DateTimeOffset SentAt,
@@ -44,12 +44,13 @@ public sealed record ConversationMessageItem(
 /// <c>Edited</c>, <c>Deleted</c> or <c>Hidden</c>; <see cref="OldText"/> is the text before it, <see cref="NewText"/> the text
 /// after an edit. <see cref="FileNames"/> are the names of the files it had. For the whole conversation it is
 /// <c>ConversationHidden</c> or <c>ConversationMoved</c>: there is a <see cref="Reason"/>, no message, and the old text is
-/// empty. <see cref="FromStudent"/> and <see cref="ToStudent"/> are there for a move.</summary>
+/// empty. <see cref="FromStudent"/> and <see cref="ToStudent"/> are there for a move. <see cref="By"/> is null for a guardian whose account was erased
+/// since.</summary>
 public sealed record ConversationAuditItem(
     Guid Id,
     Guid? MessageId,
     string Action,
-    ConversationPerson By,
+    ConversationPerson? By,
     DateTimeOffset At,
     string OldText,
     string? NewText,
@@ -74,7 +75,8 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// everyone, the oldest first. <see cref="CanActOnHistory"/> is there for the Head Supervisor, who may hide the conversation or move it. Only
 /// they still read it when <see cref="IsHidden"/>, and nobody does anything in it then: every flag but
 /// <see cref="CanReadAudit"/> is false. <see cref="ActivityRequest"/> is there for that kind only, and such a conversation may have no
-/// message. <see cref="ReportDiscussion"/> is there for that kind only.</summary>
+/// message. <see cref="ReportDiscussion"/> is there for that kind only. <see cref="OpenedBy"/> is null for a guardian whose account was erased
+/// since.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -82,7 +84,7 @@ public sealed record ConversationDetails(
     Guid BranchId,
     string Title,
     string Status,
-    ConversationPerson OpenedBy,
+    ConversationPerson? OpenedBy,
     DateTimeOffset OpenedAt,
     bool CanWrite,
     bool CanHideMessages,

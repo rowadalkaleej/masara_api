@@ -57,7 +57,7 @@ internal sealed class GetIepHistoryHandler(IepDbContext db, IepAccess access, Ie
         return new PageResponse<IepHistoryItem>(
         [
             .. entries.Select(h => new IepHistoryItem(
-                h.Id, h.Kind.ToString(), h.DoneBy is { } by ? people[by] : null, h.DoneAt,
+                h.Id, h.Kind.ToString(), h.DoneBy is { } by ? people.GetValueOrDefault(by) : null, h.DoneAt,
                 [.. h.ReadChanges().Select(c => new IepHistoryChange(c.Field, ValueOf(c.Before), ValueOf(c.After), ValueOf(c.Of)))])),
         ], page, size, total);
     }

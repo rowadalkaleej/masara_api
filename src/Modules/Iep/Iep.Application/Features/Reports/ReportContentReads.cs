@@ -60,6 +60,10 @@ internal sealed class ReportContentReads(IepDbContext db, ProgressReads progress
             [.. told.Select(s => new ReportObjective(s.Skill.ObjectiveId, s.Skill.Name, s.Skill.Status))], iep, iep.IsVisibleToGuardians);
     }
 
+    /// <summary>What the report is about, also of one that is published: that is stored.</summary>
+    public async Task<IReadOnlyList<ReportObjective>> ObjectivesAsync(ProgressReport report, StudentSummary student, CancellationToken ct) =>
+        report.Snapshot is { } json ? ReportSnapshot.Read(json).Objectives : (await OfAsync(report, student, ct)).Objectives;
+
     private async Task<ReportSessions> SessionsAsync(ProgressReport report, TimeZoneInfo zone, CancellationToken ct)
     {
         var sessions = await db.Sessions.AsNoTracking().OfIep(db, report.IepId)
@@ -83,14 +87,42 @@ internal sealed class ReportContentReads(IepDbContext db, ProgressReads progress
         public ObjectiveStory Of(IepObjective o)
         {
             ObjectiveMark[] marks = [.. o.Marks.OrderBy(m => m.At)];
-            marks = marks[(Array.FindLastIndex(marks, m => m.Kind == ObjectiveMarkKind.Measure) + 1)..];
+            int measure = Array.FindLastIndex(marks, m => m.Kind == ObjectiveMarkKind.Measure);
+            DateTimeOffset? measuredSoSince = measure < 0 ? null : marks[measure].At;
+            marks = marks[(measure + 1)..];
+            ValueTurn[] baselines = TurnsOf(o, marks, ObjectiveMarkKind.Baseline, "baseline");
             return new ObjectiveStory(
-                o, AddedOn(o), BranchDateReads.DateIn(zone, o.StoppedAt), MasteriesOf(o), TurnsOf(o, marks, ObjectiveMarkKind.Target, "target"),
-                TurnsOf(o, marks, ObjectiveMarkKind.Baseline, "baseline"));
+                o, AddedOn(o), BranchDateReads.DateIn(zone, o.StoppedAt), MasteriesOf(o), TurnsOf(o, marks, ObjectiveMarkKind.Target, "target"), baselines)
+            {
+                BaselineDays = SharesItsName(o)
+                    ? [.. baselines.Select((t, i) => new Turn<DateOnly?>(t.On, null, i == baselines.Length - 1 ? o.BaselineOn : null))]
+                    : ChangesOf(o, measuredSoSince, "baselineOn", v => DateOnly.ParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                Minimums = ChangesOf(o, measuredSoSince, "minimumAttempts", v => int.Parse(v, CultureInfo.InvariantCulture)),
+                Directions =
+                [
+                    .. LinesOf(o, measuredSoSince, "direction").Select(l => new Turn<string?>(l.On, l.Change.Before?.Value, l.Change.After?.Value)),
+                ],
+            };
         }
 
-        /// <summary>Null also when another objective has the same performance: then nobody knows which of them a line is about.</summary>
-        private DateOnly? AddedOn(IepObjective o) => all.Count(other => other.Performance == o.Performance) > 1 ? null
+        /// <summary>Then nobody knows which of them a line is about.</summary>
+        private bool SharesItsName(IepObjective o) => all.Count(other => other.Performance == o.Performance) > 1;
+
+        private Turn<T?>[] ChangesOf<T>(IepObjective o, DateTimeOffset? since, string field, Func<string, T> read) where T : struct
+        {
+            return [.. LinesOf(o, since, field).Select(l => new Turn<T?>(l.On, Read(l.Change.Before), Read(l.Change.After)))];
+
+            T? Read(IepValue? value) => value?.Value is { } text ? read(text) : null;
+        }
+
+        /// <summary>Every change of the field, also without a mark. None for an objective that shares its name.</summary>
+        /// <param name="since">Only after this moment; null for from the start.</param>
+        private IEnumerable<(DateOnly On, IepChange Change)> LinesOf(IepObjective o, DateTimeOffset? since, string field) => SharesItsName(o) ? []
+            : lines.Where(l => since is null || l.Line.DoneAt > since).SelectMany(
+                l => l.Changes.Where(c => c.Field == field && c.Of == IepValue.Of(o.Performance)), (l, c) => (DateIn(l.Line.DoneAt), c));
+
+        /// <summary>Null also when another objective has the same performance.</summary>
+        private DateOnly? AddedOn(IepObjective o) => SharesItsName(o) ? null
             : lines.LastOrDefault(l => o.OwnText is null
                 ? l.Line.Kind == IepHistoryKind.ObjectiveAdded && l.Changes.Any(c => c.Field == "objective" && c.After == IepValue.Of(o.Performance))
                 : l.Line.Kind == IepHistoryKind.PendingObjectiveApproved && l.Changes.Any(c => c.Of == IepValue.Of(o.Performance))) is { Line: { } line }
