@@ -21,6 +21,7 @@ internal sealed class ConversationsEraser(ConversationsDbContext db) : IStudentE
         erasure.Removed(await conversations.ToListAsync(ct));
         erasure.Removed(await messages.ToListAsync(ct));
         erasure.Removed(await activities.ToListAsync(ct));
+        erasure.Removed(await db.ReportRequestLinks.Where(l => conversations.Contains(l.ConversationId)).Select(l => l.Id).ToListAsync(ct));
         erasure.RemovedFiles(await db.Set<Attachment>().Where(a => messages.Contains(a.MessageId)).Select(a => a.StorageKey).ToListAsync(ct));
         erasure.RemovedFiles(await db.Set<DoneMark>().Where(d => activities.Contains(d.ActivityId)).Select(d => d.PhotoStorageKey).ToListAsync(ct));
 

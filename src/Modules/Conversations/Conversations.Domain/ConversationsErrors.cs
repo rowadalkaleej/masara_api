@@ -109,6 +109,24 @@ internal static class ConversationsErrors
 
     public static readonly Error ReportStudentLeft = Error.Conflict("conversations.report_discussions.student_left", "The student has left the school.");
 
+    public static readonly Error AnsweringRequestNotAllowed = Error.Forbidden("conversations.report_requests.answering_not_allowed",
+        "Only a Supervisor may answer a report request with a report.");
+
+    public static readonly Error NotAReportRequest = Error.Conflict("conversations.report_requests.not_a_request", "This conversation is not a report request.");
+
+    /// <summary>Also the answer for a report of another student.</summary>
+    public static readonly Error RequestedReportNotFound = Error.NotFound("conversations.report_requests.report_not_found", "The student has no such progress report.");
+
+    public static readonly Error RequestedReportNotPublished = Error.Conflict("conversations.report_requests.not_published",
+        "Only a published progress report answers a request.");
+
+    public static readonly Error RequestedReportWithdrawn = Error.Conflict("conversations.report_requests.report_withdrawn", "The progress report was withdrawn.");
+
+    public static readonly Error ReportAlreadyLinked = Error.Conflict("conversations.report_requests.already_linked",
+        "The progress report is in this request already.");
+
+    public static readonly Error ReportLinkNotFound = Error.NotFound("conversations.report_requests.link_not_found", "The progress report is not in this request.");
+
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
         "Only a Supervisor may read or set the response time.");
 

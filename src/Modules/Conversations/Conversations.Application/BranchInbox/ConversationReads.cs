@@ -13,7 +13,7 @@ namespace Conversations.Application.BranchInbox;
 /// <summary>Conversations as they are returned, with the names of the student and of the people in them.</summary>
 internal sealed class ConversationReads(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, PeopleReads people, MessageReads messages, PresenceReads presence,
-    OverdueReads overdue, MemberReads members, ActivityReads activities, ReportDiscussionReads reports)
+    OverdueReads overdue, MemberReads members, ActivityReads activities, ReportDiscussionReads reports, ReportRequestReads requests)
 {
     /// <summary>The conversation for someone who takes part in it as <paramref name="caller"/>. About the student they were found to
     /// have it for: it may have been moved to another one since.</summary>
@@ -35,7 +35,7 @@ internal sealed class ConversationReads(
             InboxEntry.MayBeClosedBy(caller) ? !isReadOnly && !isWithdrawn && entry.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct),
             managesMembers, managesMembers ? await members.InAsync(conversation, student, ct) : null,
-            [.. (await members.LinesAsync(conversation, ct)).Concat(asked?.Lines ?? []).OrderBy(l => l.At)],
+            [.. (await members.LinesAsync(conversation, ct)).Concat(asked?.Lines ?? []).Concat(await requests.LinesAsync(id, ct)).OrderBy(l => l.At)],
             !isReadOnly && await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden, asked?.Details, report,
             student.IsSuspended ? true : null);
     }

@@ -38,6 +38,9 @@ public static class LiveEventNames
     /// <summary><see cref="LiveActivitiesChanged"/></summary>
     public const string ActivitiesChanged = "activitiesChanged";
 
+    /// <summary><see cref="LiveReportsChanged"/></summary>
+    public const string ReportsChanged = "reportsChanged";
+
     /// <summary><see cref="LiveConversationGone"/></summary>
     public const string ConversationGone = "conversationGone";
 
@@ -96,6 +99,9 @@ public sealed record LiveMembersChanged(Guid ConversationId);
 
 /// <summary>An activity was marked done, or its mark was taken off.</summary>
 public sealed record LiveActivitiesChanged(Guid ConversationId);
+
+/// <summary>A progress report was linked to a report request, which moves <see cref="LastMessageAt"/> as a message does, or the link was removed.</summary>
+public sealed record LiveReportsChanged(Guid ConversationId, DateTimeOffset LastMessageAt);
 
 /// <summary>The whole conversation was hidden, or moved to another student. Told to everyone who had it: for
 /// most of them, reading it now says that it is not there; whoever still has it, as the Head Supervisor has, reads it again. Those who get a moved one

@@ -101,6 +101,9 @@ internal sealed class ProgressReport
     public int VersionNumber { get; private set; }
     public ReportStatus Status { get; private set; }
 
+    /// <summary>The conversation in which a guardian asked for it. Null for none, and for each version after the first.</summary>
+    public Guid? ReportRequestId { get; private set; }
+
     /// <summary>The Supervisor's message to the guardians, as written; null while there is none.</summary>
     public string? OverallComment { get; private set; }
 
@@ -152,8 +155,10 @@ internal sealed class ProgressReport
 
     /// <param name="by">Null when the system prepares it.</param>
     /// <param name="follows">The version before it; null for the first one.</param>
+    /// <param name="reportRequestId">The request that it is to answer.</param>
     public static ProgressReport Of(
-        Guid iepId, ReportKind kind, PickedTerm? term, ReportPeriod period, Guid? by, DateTimeOffset now, ProgressReport? follows = null)
+        Guid iepId, ReportKind kind, PickedTerm? term, ReportPeriod period, Guid? by, DateTimeOffset now, ProgressReport? follows = null,
+        Guid? reportRequestId = null)
     {
         var id = Guid.CreateVersion7();
         return new()
@@ -172,6 +177,7 @@ internal sealed class ProgressReport
             FollowsId = follows?.Id,
             VersionNumber = (follows?.VersionNumber ?? 0) + 1,
             Status = ReportStatus.Draft,
+            ReportRequestId = reportRequestId,
             CreatedBy = by,
             CreatedAt = now,
         };

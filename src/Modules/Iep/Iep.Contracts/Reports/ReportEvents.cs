@@ -4,8 +4,10 @@ namespace Iep.Contracts.Reports;
 
 /// <summary><see cref="By"/> published a progress report: from now on the guardians read it.</summary>
 /// <param name="ReplacedId">The version that they read before; null for a first version.</param>
+/// <param name="ReportRequestId">The report request that it was made for; null for none, and for every later version.</param>
 public sealed record ProgressReportPublished(
-    Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReportId, Guid IepId, Guid StudentId, Guid By, Guid? ReplacedId = null) : IIntegrationEvent;
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid ReportId, Guid IepId, Guid StudentId, Guid By, Guid? ReplacedId = null,
+    Guid? ReportRequestId = null) : IIntegrationEvent;
 
 /// <summary><see cref="By"/> withdrew a published progress report: the guardians read no version of it any more.</summary>
 /// <param name="RootId">The first version, which stands for all of them.</param>

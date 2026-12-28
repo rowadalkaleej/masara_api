@@ -11,11 +11,14 @@ internal enum ConversationAuditAction : short
 
     /// <summary>To another student.</summary>
     ConversationMoved = 5,
+
+    /// <summary>A report was taken out of the conversation.</summary>
+    ReportRemoved = 6,
 }
 
 /// <summary>
 /// What was done to a message: by whom, when, the text it had and the names of its files. Or what was done to the whole
-/// conversation: by whom, when and why. Written once and never changed or removed. This is the conversations' own store, not
+/// conversation: by whom, when and why. Or which report was taken out of it: by whom and when. Written once and never changed or removed. This is the conversations' own store, not
 /// the shared audit log: the Platform Administrator reads that one, and no conversation.
 /// </summary>
 internal sealed class ConversationAuditEntry
@@ -29,7 +32,7 @@ internal sealed class ConversationAuditEntry
     public Guid Id { get; private set; }
     public Guid ConversationId { get; private set; }
 
-    /// <summary>Null when it is about the whole conversation.</summary>
+    /// <summary>Null when it is about the whole conversation or about a report.</summary>
     public Guid? MessageId { get; private set; }
 
     public ConversationAuditAction Action { get; private set; }
@@ -37,7 +40,7 @@ internal sealed class ConversationAuditEntry
     public DateTimeOffset At { get; private set; }
 
     /// <summary>The text before an edit, or the text that was deleted or hidden. Empty when it is about the whole
-    /// conversation.</summary>
+    /// conversation or about a report.</summary>
     public string OldText { get; private set; } = string.Empty;
 
     /// <summary>The text after an edit.</summary>
@@ -55,6 +58,14 @@ internal sealed class ConversationAuditEntry
 
     /// <summary>The student it is about since the move.</summary>
     public Guid? ToStudentId { get; private set; }
+
+    /// <summary>The report that was taken out: the newest version at that time.</summary>
+    public Guid? ReportId { get; private set; }
+
+    /// <summary>The period of that report, with <see cref="ReportLastDay"/>.</summary>
+    public DateOnly? ReportFirstDay { get; private set; }
+
+    public DateOnly? ReportLastDay { get; private set; }
 
     /// <summary>Made before the message changes, so it holds the text as it was.</summary>
     public static ConversationAuditEntry Create(Message message, ConversationAuditAction action, Guid by, DateTimeOffset now, string? newText = null) => new()
@@ -81,6 +92,19 @@ internal sealed class ConversationAuditEntry
         entry.ToStudentId = toStudentId;
         return entry;
     }
+
+    public static ConversationAuditEntry CreateForReport(
+        Conversation conversation, Guid reportId, DateOnly firstDay, DateOnly lastDay, Guid by, DateTimeOffset now) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        ConversationId = conversation.Id,
+        Action = ConversationAuditAction.ReportRemoved,
+        UserId = by,
+        At = now,
+        ReportId = reportId,
+        ReportFirstDay = firstDay,
+        ReportLastDay = lastDay,
+    };
 
     private static ConversationAuditEntry CreateForAll(
         Conversation conversation, ConversationAuditAction action, Guid by, DateTimeOffset now, string reason) =>

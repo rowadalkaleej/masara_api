@@ -21,7 +21,7 @@ internal sealed class HistoryWrites(
     public async Task<Result<Conversation>> OpenAsync(Guid id, CancellationToken ct) => await ForKeeperAsync(await access.OpenAsync(id, ct), ct);
 
     /// <summary>The other students whom the guardian who opened it has access to now, also those who left the school. None for an
-    /// activity request and a report discussion: they say what this student works on. Not a suspended one either: the guardian would lose it.</summary>
+    /// activity request, a report discussion and a report request with a report: they say what this student works on. Not a suspended one either: the guardian would lose it.</summary>
     public async Task<IReadOnlySet<Guid>> StudentsToMoveToAsync(Conversation conversation, CancellationToken ct) =>
         await IsAboutWorkAsync(conversation, ct)
             ? new HashSet<Guid>()
@@ -39,7 +39,8 @@ internal sealed class HistoryWrites(
 
     private async Task<bool> IsAboutWorkAsync(Conversation conversation, CancellationToken ct) =>
         await db.ActivityRequests.AnyAsync(r => r.ConversationId == conversation.Id, ct)
-        || await db.ReportDiscussions.AnyAsync(d => d.ConversationId == conversation.Id, ct);
+        || await db.ReportDiscussions.AnyAsync(d => d.ConversationId == conversation.Id, ct)
+        || await db.ReportRequestLinks.AnyAsync(l => l.ConversationId == conversation.Id && l.RemovedAt == null, ct);
 
     private async Task<Result<Conversation>> ForKeeperAsync(Result<(Conversation Conversation, Participant Caller)> found, CancellationToken ct) =>
         found.IsFailure ? found.Error

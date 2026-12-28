@@ -5,6 +5,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using FluentValidation;
 using Iep.Application.Features.Ieps;
+using Iep.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Contracts.Reports;
 using Iep.Domain;
@@ -143,7 +144,7 @@ internal sealed class CreateProgressReportValidator : AbstractValidator<CreatePr
 }
 
 internal sealed class CreateProgressReportHandler(
-    IepDbContext db, IepAccess access, ReportWrites writes, ProgressReportReads reports, BranchDateReads dates, TimeProvider clock)
+    IepDbContext db, IepAccess access, ReportWrites writes, ProgressReportReads reports, BranchDateReads dates, IReportRequests requests, TimeProvider clock)
     : ICommandHandler<CreateProgressReportCommand, ProgressReportItem>
 {
     public async Task<Result<ProgressReportItem>> HandleAsync(CreateProgressReportCommand command, CancellationToken ct = default)
@@ -178,8 +179,14 @@ internal sealed class CreateProgressReportHandler(
             return IepErrors.ReportWithoutSession;
         }
 
+        if (command.ReportRequestId is { } request
+            && (await requests.GetStudentsAsync([request], ct)).GetValueOrDefault(request) != iep.StudentId)
+        {
+            return IepErrors.ReportRequestNotOffered;
+        }
+
         DateTimeOffset now = clock.GetUtcNow();
-        var report = ProgressReport.Of(iep.Id, ReportKind.OnDemand, null, period, writes.UserId, now);
+        var report = ProgressReport.Of(iep.Id, ReportKind.OnDemand, null, period, writes.UserId, now, reportRequestId: command.ReportRequestId);
         db.ProgressReports.Add(report);
         writes.Log(report, IepHistoryKind.ReportCreated, now);
         await db.SaveChangesAsync(ct);
@@ -341,7 +348,8 @@ internal sealed class PublishProgressReportHandler(
         IepPerson me = (await ieps.PeopleAsync([writes.UserId], ct))[writes.UserId];
         report.Publish(ReportSnapshot.Of(now.Content, new ReportPerson(me.FullName, me.FullNameEn), now.Objectives), me.Id, at);
         writes.Log(report, IepHistoryKind.ReportPublished, at);
-        db.Outbox().Enqueue(new ProgressReportPublished(Guid.CreateVersion7(), at, report.Id, report.IepId, student.Id, me.Id, report.FollowsId));
+        db.Outbox().Enqueue(new ProgressReportPublished(
+            Guid.CreateVersion7(), at, report.Id, report.IepId, student.Id, me.Id, report.FollowsId, report.ReportRequestId));
         await db.SaveChangesAsync(ct);
         return await reports.ItemAsync(report.Id, rights, ct);
     }

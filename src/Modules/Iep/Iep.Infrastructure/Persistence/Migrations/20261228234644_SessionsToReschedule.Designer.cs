@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261228221504_SessionsToReschedule")]
-partial class _20261228221504_SessionsToReschedule
+[Migration("20261228234644_SessionsToReschedule")]
+partial class _20261228234644_SessionsToReschedule
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2319,6 +2319,9 @@ partial class _20261228221504_SessionsToReschedule
 
                 b.Property<DateTimeOffset?>("ReplacedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ReportRequestId")
+                    .HasColumnType("uuid");
 
                 b.Property<Guid>("RootId")
                     .HasColumnType("uuid");

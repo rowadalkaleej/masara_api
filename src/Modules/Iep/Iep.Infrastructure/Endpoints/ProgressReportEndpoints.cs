@@ -20,8 +20,8 @@ internal sealed class ProgressReportEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListProgressReportsQuery(id), ct)))
             .WithName("Iep.ListProgressReports");
 
-        ofIep.MapPost("/", async (Guid id, [FromBody] PeriodRequest b, HttpContext http, ICommandHandler<CreateProgressReportCommand, ProgressReportItem> h,
-                CancellationToken ct) => Created(http, await h.HandleAsync(new CreateProgressReportCommand(id, b.FirstDay, b.LastDay), ct)))
+        ofIep.MapPost("/", async (Guid id, [FromBody] CreateRequest b, HttpContext http, ICommandHandler<CreateProgressReportCommand, ProgressReportItem> h,
+                CancellationToken ct) => Created(http, await h.HandleAsync(new CreateProgressReportCommand(id, b.FirstDay, b.LastDay, b.ReportRequestId), ct)))
             .WithName("Iep.CreateProgressReport");
 
         RouteGroupBuilder g = app.MapGroup("/api/v1/iep/reports").WithTags("Iep: progress reports").RequireAuthorization();
@@ -81,7 +81,7 @@ internal sealed class ProgressReportEndpoints : IEndpoint
         return R.Created(made, r => $"/api/v1/iep/reports/{r.Id}");
     }
 
-    internal sealed record PeriodRequest(DateOnly? FirstDay, DateOnly? LastDay);
+    internal sealed record CreateRequest(DateOnly? FirstDay, DateOnly? LastDay, Guid? ReportRequestId);
 
     internal sealed record TextRequest(string? Text);
 

@@ -59,6 +59,9 @@ internal sealed class ConversationsModule : IModule
             .AddClasses(classes => classes.AssignableTo<IReportDiscussions>(), publicOnly: false)
             .As<IReportDiscussions>()
             .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<IReportRequests>(), publicOnly: false)
+            .As<IReportRequests>()
+            .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo<IOverdueForSupervisors>(), publicOnly: false)
             .As<IOverdueForSupervisors>()
             .WithScopedLifetime());
@@ -71,6 +74,11 @@ internal sealed class ConversationsModule : IModule
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IWritingRule>(), publicOnly: false)
             .As<IWritingRule>()
+            .WithScopedLifetime());
+        // What counts as a message without being one.
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<ICountsAsMessage>(), publicOnly: false)
+            .As<ICountsAsMessage>()
             .WithScopedLifetime());
         services.AddModuleIntegrationEvents<ConversationsDbContext>(application);
         services.AddStudentErasers(application);

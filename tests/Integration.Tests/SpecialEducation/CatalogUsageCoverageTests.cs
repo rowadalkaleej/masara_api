@@ -92,6 +92,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "iep.iep_deletions.PrintedBy", // users
         "iep.iep_session_changes.Before", "iep.iep_session_changes.After", // the record of a session, with the objectives of the IEP
         "iep.progress_reports.RootId", // the first version of the same report
+        "iep.progress_reports.ReportRequestId", // a conversation
         "iep.progress_reports.Snapshot", // what the guardians read: names as they were, and the objectives of the IEP
     ];
 
