@@ -42,6 +42,8 @@ public sealed record ReportOpeningItem(IepPerson? Guardian, DateTimeOffset Opene
 /// <param name="IsShownToGuardians">The guardians see something of the IEP now. Without that a Draft is not published.</param>
 /// <param name="Openings">Which guardians opened this version, the first one first.</param>
 /// <param name="DiscussionId">The conversation about the report, one for all its versions; null while there is none, and for a care team member.</param>
+/// <param name="ReportRequestId">The report request that this version was made for, for the Supervisors only; null for none, and once the request is out of
+/// reach.</param>
 /// <param name="IepReopenedOn">The day on which the IEP was reopened after this <c>Final</c> report was published; null for every other one.</param>
 /// <param name="NewFinalReportComes">A new final report is to take the place of this one, from before the reopening: the IEP is Active, or was Completed and a
 /// Draft follows this report. Else false.</param>
@@ -54,7 +56,7 @@ public sealed record ReportOpeningItem(IepPerson? Guardian, DateTimeOffset Opene
 public sealed record ProgressReportItem(
     Guid Id, Guid IepId, IepStudent Student, string Kind, ReportTerm? Term, string Status, GuardianReportContent Content,
     IReadOnlyList<ReportObjectiveItem> Objectives, string? Fingerprint, bool IsShownToGuardians, ReportCreated Created, ReportDecision? Published,
-    ReportDiscard? Discarded, ReportWithdrawal? Withdrawn, IReadOnlyList<ReportOpeningItem> Openings, Guid? DiscussionId, DateOnly? IepReopenedOn,
+    ReportDiscard? Discarded, ReportWithdrawal? Withdrawn, IReadOnlyList<ReportOpeningItem> Openings, Guid? DiscussionId, Guid? ReportRequestId, DateOnly? IepReopenedOn,
     bool NewFinalReportComes, string? IepReopeningReason, bool DataChanged, int VersionNumber, IReadOnlyList<ReportVersionItem> Versions, Guid? FollowsId, bool CanEdit,
     bool CanMakeNewVersion, bool CanWithdraw, uint Version);
 
@@ -68,7 +70,8 @@ public sealed record ReportToPublish(
     Guid ReportId, Guid IepId, IepStudent Student, string Kind, ReportTerm? Term, int VersionNumber, DateOnly FirstDay, DateOnly LastDay, DateTimeOffset CreatedAt);
 
 /// <summary>A Supervisor makes a Draft for a period of an Active or a Completed IEP. A Complete session was held in it.</summary>
-public sealed record CreateProgressReportCommand(Guid IepId, DateOnly? FirstDay, DateOnly? LastDay) : ICommand<ProgressReportItem>;
+/// <param name="ReportRequestId">The report request of a guardian that it is to answer: once the report is published it is linked there. Null for none.</param>
+public sealed record CreateProgressReportCommand(Guid IepId, DateOnly? FirstDay, DateOnly? LastDay, Guid? ReportRequestId = null) : ICommand<ProgressReportItem>;
 
 /// <summary>The reports of the IEP that the caller reads, every version of each, the newest first.</summary>
 public sealed record ListProgressReportsQuery(Guid IepId) : IQuery<IReadOnlyList<ProgressReportSummary>>;

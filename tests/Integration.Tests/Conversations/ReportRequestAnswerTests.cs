@@ -106,11 +106,8 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
         using Recording r = await PublishableAsync();
         using HttpClient father = await FatherAsync();
         JsonElement report = await PublishAsync(r.Huda, r.Iep);
-        Guid sister = await RegisterAsync(r.World.Ahmed, Riyadh, "1800000019");
         JsonElement his = await RequestAsync(father, r.World.Student);
-        Guid fatherId = his.GetProperty("openedBy").GetProperty("userId").GetGuid();
-        await FamilyTests.AddGuardianAsync(
-            r.World.Ahmed, sister, new { userId = fatherId, link = new { relation = "Father", hasAccess = true } });
+        Guid sister = await SisterAsync(r, his);
         JsonElement hers = await RequestAsync(father, sister);
 
         await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.report_not_found", TryLinkAsync(r.Huda, hers, report));
@@ -218,6 +215,94 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
         Assert.Empty(LinksIn(await ReadRequestAsync(father, request)));
     }
 
+    [Fact]
+    public async Task ADraftMadeFromTheRequest_IsInTheRequestOnceItIsPublished()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        JsonElement discarded = await ReadAsync(TryCreateForAsync(r.Huda, r.Iep, Id(request)), HttpStatusCode.Created);
+        await ReadAsync(TryDiscardAsync(r.Huda, discarded, "سبب"));
+
+        // The Head Supervisor makes it and a Supervisor publishes it, who answers so.
+        JsonElement draft = await ReadAsync(TryCreateForAsync(r.World.Layla, r.Iep, Id(request)), HttpStatusCode.Created);
+        Assert.Equal(Id(request), draft.GetProperty("reportRequestId").GetGuid());
+        Assert.True(IsNull(await GetAsync(r.Mohamed, ReportUrl(draft)), "reportRequestId"));
+        await DrainOutboxAsync();
+        JsonElement waiting = await ReadRequestAsync(father, request);
+        Assert.Equal("WaitingForSupervisor", Text(waiting, "status"));
+        Assert.Empty(LinksIn(waiting));
+
+        JsonElement report = await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryCommentAsync(r.Huda, draft, Letter))));
+        await DrainOutboxAsync();
+
+        JsonElement answered = await ReadRequestAsync(father, request);
+        Assert.Equal("WaitingForGuardian", Text(answered, "status"));
+        JsonElement line = LinkIn(answered);
+        AssertLinks(line, report, isWithdrawn: false);
+        Assert.Equal(report.GetProperty("published").GetProperty("by").GetProperty("id").GetGuid(), line.GetProperty("by").GetProperty("userId").GetGuid());
+        Assert.Single(await ToldAsync(father, MessagePosted));
+
+        // It stays out once it was removed, also when a new version is published.
+        await RemoveAsync(r.Huda, request, report);
+        await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryNewVersionAsync(r.Huda, report), HttpStatusCode.Created)));
+        await DrainOutboxAsync();
+        Assert.Empty(LinksIn(await ReadRequestAsync(father, request)));
+    }
+
+    [Fact]
+    public async Task ADraft_IsMadeOnlyForARequestAboutThisStudent()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        Guid sister = await SisterAsync(r, request);
+        JsonElement hers = await RequestAsync(father, sister);
+        JsonElement hidden = await RequestAsync(father, r.World.Student);
+        await SendAsync(r.World.Layla, HttpMethod.Post, $"{Conversations}/{Id(hidden)}/hide", new { reason = "سبب" }, HttpStatusCode.NoContent);
+        JsonElement question = await ReadAsync(
+            father.PostAsJsonAsync(TestApi.Url($"{Conversations}/questions"), new { studentId = r.World.Student, title = "سؤال", message = "سؤال" }), HttpStatusCode.Created);
+
+        foreach (Guid other in new[] { Id(hers), Id(hidden), Id(question), Guid.CreateVersion7() })
+        {
+            await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.reports.request_not_offered", TryCreateForAsync(r.Huda, r.Iep, other));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "iep.ieps.supervisor_only", TryCreateForAsync(r.Mohamed, r.Iep, Id(request)));
+    }
+
+    /// <summary>What becomes of the request, or of the report, before the publishing is told.</summary>
+    [Fact]
+    public async Task ThePublishedReport_IsNotPutInARequestThatWasMovedOrHidden_NorOnceItIsWithdrawn()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement moved = await RequestAsync(father, r.World.Student);
+        JsonElement hidden = await RequestAsync(father, r.World.Student);
+        JsonElement kept = await RequestAsync(father, r.World.Student);
+        Guid sister = await SisterAsync(r, moved);
+        await PublishForAsync(moved);
+        await PublishForAsync(hidden);
+        await ReadAsync(TryWithdrawAsync(r.Huda, await PublishForAsync(kept)));
+        await SendAsync(r.World.Layla, HttpMethod.Post, $"{Conversations}/{Id(moved)}/move", new { studentId = sister, reason = "سبب" }, HttpStatusCode.NoContent);
+        await SendAsync(r.World.Layla, HttpMethod.Post, $"{Conversations}/{Id(hidden)}/hide", new { reason = "سبب" }, HttpStatusCode.NoContent);
+
+        await DrainOutboxAsync();
+
+        foreach (JsonElement request in new[] { moved, hidden, kept })
+        {
+            JsonElement read = await ReadRequestAsync(r.World.Layla, request);
+            Assert.Equal("WaitingForSupervisor", Text(read, "status"));
+            Assert.Empty(LinksIn(read));
+        }
+
+        async Task<JsonElement> PublishForAsync(JsonElement request)
+        {
+            JsonElement draft = await ReadAsync(TryCreateForAsync(r.Huda, r.Iep, Id(request)), HttpStatusCode.Created);
+            return await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryCommentAsync(r.Huda, draft, Letter))));
+        }
+    }
+
     /// <summary>With one Complete session today.</summary>
     private async Task<Recording> PublishableAsync()
     {
@@ -228,6 +313,18 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
 
     private static Task<JsonElement> RequestAsync(HttpClient guardian, Guid student, string? note = null) => ReadAsync(
         guardian.PostAsJsonAsync(TestApi.Url($"{Conversations}/report-requests"), new { studentId = student, note }), HttpStatusCode.Created);
+
+    private static Task<HttpResponseMessage> TryCreateForAsync(HttpClient client, JsonElement iep, Guid reportRequestId) =>
+        client.PostAsJsonAsync(TestApi.Url(ReportsOf(iep)), new { firstDay = Today, lastDay = Today, reportRequestId });
+
+    /// <summary>Another child in Riyadh of the guardian who opened this conversation.</summary>
+    private async Task<Guid> SisterAsync(Recording r, JsonElement opened)
+    {
+        Guid sister = await RegisterAsync(r.World.Ahmed, Riyadh, "1800000019");
+        Guid userId = opened.GetProperty("openedBy").GetProperty("userId").GetGuid();
+        await FamilyTests.AddGuardianAsync(r.World.Ahmed, sister, new { userId, link = new { relation = "Father", hasAccess = true } });
+        return sister;
+    }
 
     private static Task<HttpResponseMessage> TryLinkAsync(HttpClient client, JsonElement request, JsonElement report) =>
         client.PostAsJsonAsync(TestApi.Url($"{Conversations}/{Id(request)}/reports"), new { reportId = Id(report) });

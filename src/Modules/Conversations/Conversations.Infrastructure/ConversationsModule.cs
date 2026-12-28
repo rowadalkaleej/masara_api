@@ -58,6 +58,9 @@ internal sealed class ConversationsModule : IModule
             .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo<IReportDiscussions>(), publicOnly: false)
             .As<IReportDiscussions>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<IReportRequests>(), publicOnly: false)
+            .As<IReportRequests>()
             .WithScopedLifetime());
         // What follows on telling people of a message.
         services.Scan(scan => scan.FromAssemblies(application)

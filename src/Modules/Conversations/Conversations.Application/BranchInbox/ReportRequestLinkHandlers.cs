@@ -11,6 +11,7 @@ using Conversations.Domain.Core;
 using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using Iep.Contracts;
+using Iep.Contracts.Reports;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
 using SharedKernel;
@@ -182,4 +183,37 @@ internal sealed class LinkedReports(ConversationsDbContext db) : ICountsAsMessag
 {
     public async Task<IReadOnlyCollection<Guid>> GetAuthorsAsync(Guid conversationId, DateTimeOffset before, CancellationToken ct) =>
         await db.ReportRequestLinks.Where(l => l.ConversationId == conversationId && l.LinkedAt < before).Select(l => l.LinkedBy).Distinct().ToArrayAsync(ct);
+}
+
+/// <summary>The requests as the IEP module asks for them, to make a report for one.</summary>
+internal sealed class ReportRequests(ConversationsDbContext db) : IReportRequests
+{
+    public async Task<IReadOnlyDictionary<Guid, Guid>> GetStudentsAsync(IReadOnlyCollection<Guid> requestIds, CancellationToken ct = default) =>
+        await db.Conversations.AsNoTracking()
+            .Where(c => requestIds.Contains(c.Id) && c.HiddenAt == null
+                && db.InboxEntries.Any(e => e.ConversationId == c.Id && e.Kind == ConversationKind.ReportRequest))
+            .ToDictionaryAsync(c => c.Id, c => c.StudentId, ct);
+}
+
+/// <summary>Links a report that was made for a request there, once it is published. Not when the request was hidden or moved to another student since, nor when
+/// the report was linked by hand meanwhile, removed after that or not, or was withdrawn.</summary>
+internal sealed class RequestedReportPublishedHandler(
+    ConversationsDbContext db, ConversationAccess access, ReportRequestWrites requests, IProgressReports reports) : IIntegrationEventHandler<ProgressReportPublished>
+{
+    public async Task HandleAsync(ProgressReportPublished e, CancellationToken ct)
+    {
+        if (e.ReportRequestId is not { } id)
+        {
+            return;
+        }
+
+        await access.LockAsync(id, ct);
+        if (await db.Conversations.Include(c => c.Participants).SingleOrDefaultAsync(c => c.Id == id, ct) is { IsHidden: false } request
+            && request.StudentId == e.StudentId
+            && (await reports.GetAsync([e.ReportId], ct)).SingleOrDefault() is { IsPublished: true } report
+            && !await db.ReportRequestLinks.AnyAsync(l => l.ConversationId == id && l.ReportId == report.RootId, ct))
+        {
+            await requests.LinkAsync(request, report.RootId, e.By, ct);
+        }
+    }
 }
