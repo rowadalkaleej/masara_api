@@ -133,6 +133,44 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         Assert.Equal(before, await RowsAsync());
     }
 
+    // ---------------------------------------------------------------- a term gets another type
+
+    [Fact]
+    public async Task ATermThatAnEnrolmentStartsIn_KeepsItsType()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> enrol = await PrepareAsync(ahmed, "enrol", w => w.T3);
+        await AssertSavedAsync(await enrol());
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "education.terms.in_use", MakeT3SupplementaryAsync(ahmed));
+    }
+
+    [Fact]
+    public async Task ATermWhoseTypeChangesWhileAStudentIsEnrolledInIt_IsInUse()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> enrol = await PrepareAsync(ahmed, "enrol", w => w.T3);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("enrol", enrol, () => MakeT3SupplementaryAsync(ahmed));
+
+        await AssertSavedAsync(responses[0]);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "education.terms.in_use", Task.FromResult(responses[1]));
+    }
+
+    [Fact]
+    public async Task AStudentEnrolledWhileTheTermGetsAnotherType_IsRefusedForTheTerm()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> enrol = await PrepareAsync(ahmed, "enrol", w => w.T3);
+        string before = await RowsAsync();
+
+        HttpResponseMessage[] responses = await HoldingTheYearAsync(() => MakeT3SupplementaryAsync(ahmed), enrol);
+
+        await AssertSavedAsync(responses[0]);
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "students.enrolments.term_invalid", Task.FromResult(responses[1]));
+        Assert.Equal(before, await RowsAsync());
+    }
+
     // ---------------------------------------------------------------- what else changes while a command waits for the year or the student
 
     [Theory]
@@ -507,6 +545,9 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
 
     private static Task<HttpResponseMessage> DeleteTermAsync(HttpClient client, Guid term) =>
         client.DeleteAsync(TestApi.Url($"{Education}/terms/{term}"));
+
+    private Task<HttpResponseMessage> MakeT3SupplementaryAsync(HttpClient client) =>
+        client.PutAsJsonAsync(TestApi.Url($"{Education}/terms/{w.T3}"), SchoolWorld.TermBody("T3", 70, 200, "Supplementary"));
 
     // ---------------------------------------------------------------- the locks
 
