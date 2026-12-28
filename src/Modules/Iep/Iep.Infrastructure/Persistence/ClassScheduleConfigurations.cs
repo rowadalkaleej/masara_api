@@ -40,6 +40,7 @@ internal sealed class SchedulePlaceConfiguration : IEntityTypeConfiguration<Sche
         b.HasOne<Session>().WithOne().HasForeignKey<SchedulePlace>(p => p.SessionId).OnDelete(DeleteBehavior.Cascade);
         b.HasOne<Room>().WithMany().HasForeignKey(p => p.RoomId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(p => new { p.BranchId, p.Day });
+        b.HasIndex(p => p.GroupId).HasFilter("\"GroupId\" IS NOT NULL");
     }
 }
 

@@ -18,6 +18,12 @@ internal sealed record ScheduledSession(Session Session, SessionService Service,
 {
     public bool IsDraft => Place is not null;
 
+    /// <summary>The group that it stands in, here or by the draft; null for none, and when no other session of it stands on these days.</summary>
+    public Guid? GroupId { get; init; }
+
+    /// <summary>The other sessions of the group.</summary>
+    public IReadOnlyList<Guid> Together { get; init; } = [];
+
     public DateOnly Day => Place?.Day ?? Session.PlannedDate ?? Session.HeldDate!.Value;
 
     /// <summary>What it has now, or would have by the draft.</summary>
@@ -32,13 +38,18 @@ internal sealed record ScheduledSession(Session Session, SessionService Service,
     /// held on none.</summary>
     public DayMinutes? Minutes => Session.Status == SessionStatus.NotHeld ? null
         : Place is { } place && Session.HeldDate is null
-            ? new DayMinutes(Session.Id, place.Day, Session.HolderId, Iep.StudentId, place.RoomId, Session.Minutes)
-            : new DayMinutes(Session.Id, Session.PlannedDate ?? Session.HeldDate!.Value, Session.HolderId, Iep.StudentId, Session.RoomId, Session.Minutes);
+            ? new DayMinutes(Session.Id, place.Day, Session.HolderId, Iep.StudentId, place.RoomId, Session.Minutes, GroupId)
+            : new DayMinutes(
+                Session.Id, Session.PlannedDate ?? Session.HeldDate!.Value, Session.HolderId, Iep.StudentId, Session.RoomId, Session.Minutes,
+                IsDraft ? null : GroupId);
 
-    /// <summary>For the checks of another day.</summary>
+    /// <summary>For the checks of another day, on which it is in no group, or of the one that it has.</summary>
     /// <param name="day">The day that it would get.</param>
     public SessionToPlan ToPlan(DateOnly day) =>
-        new(Session.Id, IsDraft ? Session.HolderId : Session.HolderOn(day, Service), Iep.StudentId, Session.Minutes, Iep.LastSessionDay);
+        new(Session.Id, IsDraft ? Session.HolderId : Session.HolderOn(day, Service), Iep.StudentId, Session.Minutes, Iep.LastSessionDay)
+        {
+            Together = day == Day ? Together : [],
+        };
 }
 
 /// <summary>What stands on the days of a branch, in a fixed number of queries.</summary>
@@ -74,7 +85,15 @@ internal sealed class ScheduledSessionReads(IepDbContext db, IStudentDirectory s
             }
         }
 
-        return found;
+        // Of a student who has left the branch nothing stands here, and what is left alone is no group.
+        ILookup<Guid, Guid> groups = found.Where(s => GroupOf(s) is not null).ToLookup(s => GroupOf(s)!.Value, s => s.Session.Id);
+        return
+        [
+            .. found.Select(s => GroupOf(s) is { } group && groups[group].Skip(1).Any()
+                ? s with { GroupId = group, Together = [.. groups[group].Where(id => id != s.Session.Id)] } : s),
+        ];
+
+        static Guid? GroupOf(ScheduledSession s) => s.Place is { } place ? place.GroupId : s.Session.GroupId;
     }
 
     /// <summary>The sessions that are in force on these days, whatever the branch.</summary>

@@ -25,8 +25,8 @@ internal sealed record SessionToChange(Session Session, ServiceOnIep On, Student
 /// <summary>The way of every change of one session: who may do it and in which status, and its line in the history of the IEP. It is no edit of the IEP:
 /// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
-    IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, FollowUpCheckReads followUps, ProgressWrites progress, ICurrentUser user,
-    TimeProvider clock)
+    IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, FollowUpCheckReads followUps, ProgressWrites progress,
+    SessionGroupWrites groups, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -185,6 +185,7 @@ internal sealed class SessionEditWrites(
     public async Task<IepSessionRecord> SaveAsync(SessionToChange found, CancellationToken ct)
     {
         TellClosed(found);
+        await groups.FollowAsync(ct);
         await db.SaveChangesAsync(ct);
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
     }

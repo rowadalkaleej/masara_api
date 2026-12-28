@@ -9,28 +9,35 @@ using SharedKernel;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>The one rule for what is in the way of a start: the student, who holds the session and its Room are each in one running session at most, whatever
-/// the IEP or the branch.</summary>
+/// the IEP or the branch. The sessions of one group run together.</summary>
 internal sealed class RunningSessionChecks(IepDbContext db, IepAccess access)
 {
-    /// <summary>For a start, which has the lock of the student already. What runs is read after it.</summary>
-    public async Task LockAsync(SessionUse wanted, CancellationToken ct)
+    /// <summary>For a start, which has the locks of the students already. What runs is read after it.</summary>
+    /// <param name="wanted">One session, or those of a group.</param>
+    public async Task LockAsync(IReadOnlyCollection<SessionUse> wanted, CancellationToken ct)
     {
-        await db.Database.LockAsync(IepLocks.RunningTeacher, wanted.TeacherId, ct);
-        if (wanted.RoomId is { } room)
-        {
-            await db.Database.LockAsync(IepLocks.RunningRoom, room, ct);
-        }
+        await db.Database.LockManyAsync(IepLocks.RunningTeacher, wanted.Select(w => w.TeacherId), ct);
+        await db.Database.LockManyAsync(IepLocks.RunningRoom, wanted.Select(w => w.RoomId).OfType<Guid>(), ct);
     }
 
-    /// <summary>The first thing that is in the way of the start; null for none. Which session it is in, is only for who may record that one: nobody else reads
-    /// that it runs.</summary>
-    public async Task<Error?> RefusalOfAsync(SessionUse wanted, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The first thing that is in the way of the start, with the session in whose way it is; null for none. In which other session it is, is only for
+    /// who may record that one: nobody else reads that it runs.</summary>
+    public async Task<(Error Refusal, Guid SessionId)?> RefusalOfAsync(IReadOnlyCollection<SessionUse> wanted, DateTimeOffset now, CancellationToken ct)
     {
-        if (wanted.BusyWith(await RunningWithAsync([wanted], now, ct)) is not [(BusyPart part, SessionUse by), ..])
+        IReadOnlyList<SessionUse> running = await RunningWithAsync(wanted, now, ct);
+        foreach (SessionUse use in wanted)
         {
-            return null;
+            if (use.BusyWith(running) is [(BusyPart part, SessionUse by), ..])
+            {
+                return (await RefusalOfAsync(part, by, ct), use.SessionId);
+            }
         }
 
+        return null;
+    }
+
+    private async Task<Error> RefusalOfAsync(BusyPart part, SessionUse by, CancellationToken ct)
+    {
         Error refusal = IepErrors.SessionBusy(part);
         if (part == BusyPart.Room)
         {
@@ -66,6 +73,6 @@ internal sealed class RunningSessionChecks(IepDbContext db, IepAccess access)
             join i in db.Ieps on v.IepId equals i.Id
             where students.Contains(i.StudentId) || teachers.Contains(s.SubstituteId ?? s.ProviderId) || s.RoomId != null && rooms.Contains(s.RoomId.Value)
             orderby s.RunningSince, s.Id
-            select new SessionUse(s.Id, i.StudentId, s.SubstituteId ?? s.ProviderId, s.RoomId)).ToListAsync(ct);
+            select new SessionUse(s.Id, i.StudentId, s.SubstituteId ?? s.ProviderId, s.RoomId, s.GroupId)).ToListAsync(ct);
     }
 }

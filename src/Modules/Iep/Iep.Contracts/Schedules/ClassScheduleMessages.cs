@@ -50,12 +50,16 @@ public sealed record ClassScheduleRoom(Guid Id, string Name, bool IsActive);
 /// </param>
 /// <param name="CanRemove">It is taken out of the week.</param>
 /// <param name="Problem">Only of a draft: the code of the refusal that it would get now; null when there is none.</param>
+/// <param name="IsGroupService">Its service is marked as group, so it can be in a group.</param>
+/// <param name="GroupId">The same for the sessions of a group, which the teacher runs together; null for none.</param>
 /// <param name="Version">For its next change.</param>
 public sealed record ClassScheduleItem(
     Guid SessionId, Guid SessionServiceId, IepEntry Service, Guid StudentId, int Number, string Status, DateOnly Day, ClassScheduleRoom? Room, string Priority,
-    int Position, Guid TeacherId, bool IsSubstitute, int Minutes, bool IsDraft, bool CanChange, bool CanRemove, string? Problem, uint Version);
+    int Position, Guid TeacherId, bool IsSubstitute, int Minutes, bool IsDraft, bool CanChange, bool CanRemove, string? Problem, bool IsGroupService,
+    Guid? GroupId, uint Version);
 
 /// <param name="Sessions">Those that were Not held do not count, here and in the minutes.</param>
+/// <param name="Minutes">A group counts once, with its longest session.</param>
 public sealed record ClassScheduleTeacherDay(DateOnly Date, int Sessions, int Minutes, bool IsAbsent);
 
 /// <summary>Who holds a session of the week or gives a service of one of its students, with each day of the week.</summary>
@@ -99,6 +103,20 @@ public sealed record ClassScheduleDayChoice(DateOnly Date, ClassScheduleRefusal?
 /// <param name="Number">Of the session: the one that stands in the week, or the one that would be placed next.</param>
 public sealed record ClassScheduleChoice(Guid SessionServiceId, Guid SessionId, int Number, IReadOnlyList<ClassScheduleDayChoice> Days);
 
+/// <summary>A session that is in a group with another one, or could be.</summary>
+/// <param name="Room">Null for none.</param>
+/// <param name="GroupId">The group that it is in now, which it would leave; null for none.</param>
+/// <param name="Version">For its change.</param>
+public sealed record ClassScheduleGroupSession(
+    Guid SessionId, IepStudent Student, IepEntry Service, int Number, int Minutes, ClassScheduleRoom? Room, Guid? GroupId, uint Version);
+
+/// <summary>The group of a session, as it is and as it can grow.</summary>
+/// <param name="GroupId">Null while it is in none.</param>
+/// <param name="Members">The others of the group.</param>
+/// <param name="CanJoin">Those that can come to it now. Empty for a session whose service is not marked as group.</param>
+public sealed record ClassScheduleGroupChoice(
+    Guid? GroupId, IReadOnlyList<ClassScheduleGroupSession> Members, IReadOnlyList<ClassScheduleGroupSession> CanJoin);
+
 /// <param name="Sessions">Those in force. Those that were Not held do not count.</param>
 public sealed record ClassScheduleMonthDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, int Sessions);
 
@@ -113,7 +131,8 @@ public sealed record ClassScheduleMonth(DateOnly Today, IReadOnlyList<ClassSched
 public sealed record ClassScheduleLoggedPlan(DateOnly? Day, string? Room, string Priority);
 
 /// <summary>A change of an approved week.</summary>
-/// <param name="Kind"><c>Placed</c>, <c>Changed</c>, <c>Removed</c> or <c>OrderChanged</c>.</param>
+/// <param name="Kind"><c>Placed</c>, <c>Changed</c>, <c>Removed</c>, <c>OrderChanged</c>, <c>Grouped</c> (it came into a group) or <c>Ungrouped</c> (it is in
+/// none any more, on the same day).</param>
 /// <param name="Teacher">Who held the session after it, or whose day got another order.</param>
 /// <param name="OrderedDay">Only of another order. Then the rest is null.</param>
 /// <param name="Service">With the name it had.</param>
@@ -154,6 +173,21 @@ public sealed record PlaceNextSessionCommand(Guid BranchId, Guid? SessionService
 [RequiresPermission(IepPermissions.ClassSchedulesManage)]
 public sealed record ChangePlaceCommand(Guid BranchId, Guid SessionId, DateOnly? Day, Guid? RoomId, string? Priority, uint? ExpectedVersion)
     : ICommand<ClassScheduleEdit>, IRequiresActiveBranch;
+
+[RequiresPermission(IepPermissions.ClassSchedulesManage)]
+public sealed record GetGroupChoiceQuery(Guid BranchId, Guid SessionId) : IQuery<ClassScheduleGroupChoice>, IBranchScoped;
+
+/// <summary>Puts a session into a group with another one, and takes it out of the group that it has. It gets the Room of the other one.</summary>
+/// <param name="WithSessionId">In a group already, or alone. Then the two make a group.</param>
+/// <param name="ExpectedVersion">That of the item that comes.</param>
+[RequiresPermission(IepPermissions.ClassSchedulesManage)]
+public sealed record JoinGroupCommand(Guid BranchId, Guid SessionId, Guid? WithSessionId, uint? ExpectedVersion)
+    : ICommand<ClassScheduleEdit>, IRequiresActiveBranch;
+
+/// <summary>Takes a session out of its group. It keeps its day and its Room.</summary>
+/// <param name="ExpectedVersion">That of the item.</param>
+[RequiresPermission(IepPermissions.ClassSchedulesManage)]
+public sealed record LeaveGroupCommand(Guid BranchId, Guid SessionId, uint? ExpectedVersion) : ICommand<ClassScheduleEdit>, IRequiresActiveBranch;
 
 /// <param name="ExpectedVersion">That of the item.</param>
 [RequiresPermission(IepPermissions.ClassSchedulesManage)]

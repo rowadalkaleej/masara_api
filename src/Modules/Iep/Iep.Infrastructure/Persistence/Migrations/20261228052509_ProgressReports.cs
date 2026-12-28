@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261228043334_ProgressReports : Migration
+internal partial class _20261228052509_ProgressReports : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

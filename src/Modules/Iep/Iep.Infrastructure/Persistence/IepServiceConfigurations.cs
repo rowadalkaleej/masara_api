@@ -73,6 +73,9 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
             // A Room and an order are those of a day.
             t.HasCheckConstraint("ck_iep_sessions_day", "\"PlannedDate\" IS NOT NULL OR (\"RoomId\" IS NULL AND \"DayOrder\" IS NULL)");
             t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
+
+            // A group is on a day, and one that was not held is in none.
+            t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
             t.HasCheckConstraint("ck_iep_sessions_substitute", "\"SubstituteId\" IS NULL OR \"SubstituteId\" <> \"ProviderId\"");
         });
         b.HasKey(s => s.Id);
@@ -82,6 +85,7 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.Property(s => s.NotHeldReason).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.Version).IsRowVersion();
         b.Ignore(s => s.HolderId);
+        b.Ignore(s => s.HasLeftGroup);
         b.Ignore(s => s.Plan);
         b.Ignore(s => s.PlanRefusal);
         b.Ignore(s => s.Details);
@@ -105,13 +109,14 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.HasIndex(s => new { s.SessionServiceId, s.PlannedDate });
         b.HasIndex(s => s.ProviderId);
         b.HasIndex(s => s.SubstituteId);
+        b.HasIndex(s => s.GroupId).HasFilter("\"GroupId\" IS NOT NULL");
 
         // For the days of a branch: by the planned date, and by the held date of those that never had one.
         b.HasIndex(s => s.PlannedDate).HasFilter("\"PlannedDate\" IS NOT NULL");
         b.HasIndex(s => s.HeldDate).HasFilter("\"PlannedDate\" IS NULL AND \"HeldDate\" IS NOT NULL");
 
         // For what runs now, which each start asks. ex_iep_sessions_running_teacher and ex_iep_sessions_running_room back that a person and a Room are in one
-        // running session at most: exclusion constraints, so raw SQL in the migration. There is none for the student, whom a session does not name.
+        // running session at most, or in those of one group: exclusion constraints, so raw SQL in the migration. There is none for the student, whom a session does not name.
         b.HasIndex(s => s.RunningSince).HasFilter("\"RunningSince\" IS NOT NULL");
     }
 }

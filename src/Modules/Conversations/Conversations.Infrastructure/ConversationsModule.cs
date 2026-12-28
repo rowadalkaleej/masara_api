@@ -1,5 +1,6 @@
 using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Erasure;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
@@ -64,6 +65,7 @@ internal sealed class ConversationsModule : IModule
             .As<IAfterMessageTold>()
             .WithScopedLifetime());
         services.AddModuleIntegrationEvents<ConversationsDbContext>(application);
+        services.AddStudentErasers(application);
 
         return services;
     }

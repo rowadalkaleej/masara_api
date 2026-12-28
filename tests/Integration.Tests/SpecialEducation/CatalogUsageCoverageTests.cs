@@ -58,6 +58,15 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         ["iep.iep_accommodation_subjects.SubjectId"] = [], // an entry of Education, like that of a goal
         ["iep.iep_session_forms.SessionFormId"] = [],
         ["iep.iep_behaviour_strategies.StrategyId"] = [],
+        // What stays of erased students.
+        ["iep.anonymous_goals.DomainId"] = ["SubjectId"],
+        ["iep.anonymous_goals.SubjectId"] = ["DomainId"],
+        ["iep.anonymous_objectives.CatalogObjectiveId"] = [],
+        ["iep.anonymous_session_results.ServiceId"] = [],
+        ["students.anonymous_students.DiagnosisIds"] = ["CategoryIds"],
+        ["students.anonymous_students.CategoryIds"] = ["DiagnosisIds"],
+        ["students.anonymous_marks.SubjectId"] = [], // an entry of Education
+        ["students.anonymous_enrolments.StageId"] = ["GradeId", "ProgramId"], // an entry of Education
     };
 
     /// <summary>Columns that keep no entry: they go with it, copy what is counted elsewhere, or hold other things.</summary>
@@ -100,6 +109,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",
         "IepId", "EducationalDiagnosisId",
         "event_id",
+        "AnonymousStudentId",
     ];
 
     /// <summary>The free JSON attributes that name no other entry. A reference attribute is a link, and needs no line here.</summary>

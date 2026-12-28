@@ -1,6 +1,7 @@
 using BuildingBlocks.Events;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -12,7 +13,8 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>What happens to a student and concerns the Supervisors because of an open IEP. Nothing on the IEP changes by it: the access
 /// follows the student by itself, and what becomes of the IEP is for the Supervisors to decide. Each message goes by what is true now, and
 /// one that is told anew takes the place of the one before it.</summary>
-internal sealed class StudentNewsWrites(IepDbContext db, IStudentDirectory students, IepWorkWrites work, IepMessageWrites messages)
+internal sealed class StudentNewsWrites(
+    IepDbContext db, IStudentDirectory students, SessionGroupWrites groups, IepWorkWrites work, IepMessageWrites messages)
 {
     private static readonly Dictionary<string, (string Ar, string En)> Outcomes = new()
     {
@@ -31,6 +33,8 @@ internal sealed class StudentNewsWrites(IepDbContext db, IStudentDirectory stude
         (StudentSummary student, IReadOnlyList<OpenIep> ieps) = await ReadAsync(studentId, ct);
         foreach (OpenIep iep in ieps)
         {
+            // The others of a group stay behind. In the new branch the session keeps its day and stands there by itself.
+            await groups.LeaveAllAsync(db.Sessions.OfIep(db, iep.Id).Where(s => s.Status == SessionStatus.Planned), ct);
             await work.MarkForWhoLostAccessAsync(student, fromBranchId, iep.Id, ct);
 
             // One who had left is a student again with the move.

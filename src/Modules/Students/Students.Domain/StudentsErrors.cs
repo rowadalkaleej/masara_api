@@ -5,6 +5,8 @@ namespace Students.Domain;
 internal static class StudentsErrors
 {
     public static readonly Error StudentNotFound = Error.NotFound("students.students.not_found", "The student was not found.");
+    public static readonly Error ErasureStudentActive = Error.Conflict("students.erasure.student_active", "The student is at the school: their data is not erased.");
+    public static readonly Error ErasureRestFirst = Error.Conflict("students.erasure.rest_first", "The medical part is erased only after, or together with, the rest.");
     public static readonly Error IdNumberTaken = Error.Conflict("students.students.id_number_taken", "Another student has this ID number.");
     public static readonly Error IdChangeNeedsCode = Error.Conflict("students.students.id_change_needs_code", "The ID number changes only through the ID change, with a code.");
     public static readonly Error NationalityInvalid = Error.BadRequest("students.students.nationality_invalid", "Choose an active nationality.");

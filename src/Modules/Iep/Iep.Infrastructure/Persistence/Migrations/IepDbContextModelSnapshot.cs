@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228043334_ProgressReports";
+    public override string LastMigrationId => "20261228052509_ProgressReports";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -229,6 +229,168 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_teacher_absences_dates", "\"EndDate\" >= \"StartDate\"");
                     });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousGoal", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AnonymousIepId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("DomainId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("SubjectId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AnonymousIepId");
+
+                b.HasIndex("DomainId");
+
+                b.HasIndex("SubjectId");
+
+                b.ToTable("anonymous_goals", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousIep", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AnonymousStudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("EndMonth")
+                    .HasColumnType("date");
+
+                b.Property<DateOnly?>("StartMonth")
+                    .HasColumnType("date");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AnonymousStudentId");
+
+                b.ToTable("anonymous_ieps", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousObjective", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AnonymousGoalId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Baseline")
+                    .HasColumnType("numeric");
+
+                b.Property<Guid?>("CatalogObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("MasteryConsecutive")
+                    .HasColumnType("boolean");
+
+                b.Property<int>("MasterySessions")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MeasurementType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<int?>("MinimumAttempts")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<decimal?>("Target")
+                    .HasColumnType("numeric");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AnonymousGoalId");
+
+                b.HasIndex("CatalogObjectiveId");
+
+                b.ToTable("anonymous_objectives", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousSessionResult", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AnonymousObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Attempts")
+                    .HasColumnType("integer");
+
+                b.Property<int?>("Correct")
+                    .HasColumnType("integer");
+
+                b.Property<string>("HelpGiven")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<bool>("IsFollowUpCheck")
+                    .HasColumnType("boolean");
+
+                b.Property<DateOnly?>("Month")
+                    .HasColumnType("date");
+
+                b.Property<decimal?>("Quantity")
+                    .HasColumnType("numeric");
+
+                b.Property<int?>("Score")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("ServiceId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AnonymousObjectiveId");
+
+                b.HasIndex("ServiceId");
+
+                b.ToTable("anonymous_session_results", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.KeptMedicalSupport", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Medications")
+                    .HasColumnType("text");
+
+                b.Property<string>("StaffNote")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("Year")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StudentId");
+
+                b.ToTable("kept_medical_support", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.AccommodationLook", b =>
@@ -2324,6 +2486,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("DayOrder")
                     .HasColumnType("integer");
 
+                b.Property<Guid?>("GroupId")
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("PlacedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -2345,6 +2510,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("xmin");
 
                 b.HasKey("SessionId");
+
+                b.HasIndex("GroupId")
+                    .HasFilter("\"GroupId\" IS NOT NULL");
 
                 b.HasIndex("RoomId");
 
@@ -2388,6 +2556,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("DayOrder")
                     .HasColumnType("integer");
+
+                b.Property<Guid?>("GroupId")
+                    .HasColumnType("uuid");
 
                 b.Property<DateOnly?>("HeldDate")
                     .HasColumnType("date");
@@ -2465,6 +2636,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("GroupId")
+                    .HasFilter("\"GroupId\" IS NOT NULL");
+
                 b.HasIndex("HeldDate")
                     .HasFilter("\"PlannedDate\" IS NULL AND \"HeldDate\" IS NOT NULL");
 
@@ -2491,6 +2665,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_iep_sessions_day", "\"PlannedDate\" IS NOT NULL OR (\"RoomId\" IS NULL AND \"DayOrder\" IS NULL)");
 
                         t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
+
+                        t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
 
                         t.HasCheckConstraint("ck_iep_sessions_not_held", "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
 
@@ -2613,6 +2789,33 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_iep_session_results_shape", "CASE \"MeasurementType\" WHEN 'Rating' THEN \"Score\" IS NOT NULL AND \"Score\" BETWEEN 0 AND 10 AND \"Quantity\" IS NULL AND \"Correct\" IS NULL AND \"Attempts\" IS NULL AND \"HelpGiven\" IS NULL WHEN 'Quantity' THEN \"Quantity\" IS NOT NULL AND \"Quantity\" BETWEEN 0 AND 1000000 AND \"Score\" IS NULL AND \"Correct\" IS NULL AND \"Attempts\" IS NULL WHEN 'PercentCorrect' THEN \"Correct\" IS NOT NULL AND \"Attempts\" IS NOT NULL AND \"Attempts\" >= 1 AND \"Correct\" BETWEEN 0 AND \"Attempts\" AND \"Score\" IS NULL AND \"Quantity\" IS NULL ELSE FALSE END");
                     });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousGoal", b =>
+            {
+                b.HasOne("Iep.Domain.Erasure.AnonymousIep", null)
+                    .WithMany()
+                    .HasForeignKey("AnonymousIepId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousObjective", b =>
+            {
+                b.HasOne("Iep.Domain.Erasure.AnonymousGoal", null)
+                    .WithMany()
+                    .HasForeignKey("AnonymousGoalId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Erasure.AnonymousSessionResult", b =>
+            {
+                b.HasOne("Iep.Domain.Erasure.AnonymousObjective", null)
+                    .WithMany()
+                    .HasForeignKey("AnonymousObjectiveId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.AccommodationLook", b =>

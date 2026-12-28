@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Erasure;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
@@ -30,6 +31,7 @@ internal sealed class IepModule : IModule
         var application = Assembly.Load("Iep.Application");
         services.AddModuleCqrs<IepDbContext>(application);
         services.AddModuleIntegrationEvents<IepDbContext>(application);
+        services.AddStudentErasers(application);
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()

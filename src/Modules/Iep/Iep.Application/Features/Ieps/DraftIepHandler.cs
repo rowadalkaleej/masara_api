@@ -41,6 +41,10 @@ internal static class IepLocks
     /// Nothing that has that of a student takes this one.</summary>
     public const string ClassSchedule = "iep.class_schedule";
 
+    /// <summary>Whatever takes a session out of a group takes the one of the group, after those of the students and before it looks who is left
+    /// (<see cref="SessionGroupWrites"/>). Nothing that has it takes that of a branch or of a student.</summary>
+    public const string SessionGroup = "iep.session_group";
+
     /// <summary>A start takes the one of who holds the session and then that of its Room, after that of the student (<see cref="RunningSessionChecks"/>).
     /// Nothing that has one of these takes that of a branch or of a student.</summary>
     public const string RunningTeacher = "iep.running_teacher";

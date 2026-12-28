@@ -259,6 +259,17 @@ internal static class IepErrors
     /// <summary>Somebody placed, moved or removed one meanwhile.</summary>
     public static readonly Error ScheduleOrderOutdated = Error.Conflict(
         "iep.class_schedule.order_outdated", "The day has other sessions by now. Read it again.");
+    public static readonly Error GroupServiceNotGroup = Error.BadRequest(
+        "iep.session_groups.not_a_group_service", "Only sessions of a service that is marked as group can be in a group.");
+    public static readonly Error GroupAnotherTeacher = Error.BadRequest("iep.session_groups.another_teacher", "The sessions of a group have the same teacher.");
+    public static readonly Error GroupAnotherDay = Error.BadRequest("iep.session_groups.another_day", "The sessions of a group are on the same day.");
+    public static readonly Error GroupSameStudent = Error.BadRequest(
+        "iep.session_groups.same_student", "The group has a session of this student already. Each session of a group is of another student.");
+
+    /// <summary>One of the two is in force and the other one only in the draft.</summary>
+    public static readonly Error GroupApproveFirst = Error.Conflict(
+        "iep.session_groups.approve_first", "One of the sessions counts already, and the other one only once the week is approved. Approve the week first.");
+    public static readonly Error GroupNotFound = Error.NotFound("iep.session_groups.not_found", "The group of sessions was not found.");
     public static readonly Error RoomNotFound = Error.NotFound("iep.rooms.not_found", "The room was not found in this branch.");
     public static readonly Error RoomNameTaken = Error.Conflict("iep.rooms.name_taken", "Another active room of this branch has this name.");
     public static readonly Error AbsenceOverlap = Error.Conflict("iep.absences.overlap", "The person is already marked absent on one or more of these days.");

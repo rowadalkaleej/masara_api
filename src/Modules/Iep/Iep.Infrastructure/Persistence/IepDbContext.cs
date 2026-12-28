@@ -1,6 +1,7 @@
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Outbox;
 using Iep.Domain.Absences;
+using Iep.Domain.Erasure;
 using Iep.Domain.Ieps;
 using Iep.Domain.Reports;
 using Iep.Domain.Rooms;
@@ -57,6 +58,11 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<AccommodationLook> AccommodationLooks => Set<AccommodationLook>();
     public DbSet<ProgressReport> ProgressReports => Set<ProgressReport>();
     public DbSet<ReportOpening> ReportOpenings => Set<ReportOpening>();
+    public DbSet<AnonymousIep> AnonymousIeps => Set<AnonymousIep>();
+    public DbSet<AnonymousGoal> AnonymousGoals => Set<AnonymousGoal>();
+    public DbSet<AnonymousObjective> AnonymousObjectives => Set<AnonymousObjective>();
+    public DbSet<AnonymousSessionResult> AnonymousSessionResults => Set<AnonymousSessionResult>();
+    public DbSet<KeptMedicalSupport> KeptMedicalSupport => Set<KeptMedicalSupport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

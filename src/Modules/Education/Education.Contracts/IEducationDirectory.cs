@@ -42,6 +42,9 @@ public interface IEducationDirectory
     /// <summary>Grades by id, active or not, with their names, in the order of the structure: by stage, and within a stage by grade.</summary>
     Task<IReadOnlyList<StructureSummary>> GetGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
 
+    /// <summary>The stage of each of these grades.</summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> GetStagesOfGradesAsync(IEnumerable<Guid> gradeIds, CancellationToken ct = default);
+
     /// <summary>Programs by id, active or not, with the grades each one covers, in the order of the structure.</summary>
     Task<IReadOnlyList<ProgramSummary>> GetProgramsAsync(IEnumerable<Guid> programIds, CancellationToken ct = default);
 
