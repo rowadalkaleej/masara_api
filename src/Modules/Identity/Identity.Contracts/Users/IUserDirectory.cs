@@ -66,17 +66,26 @@ public interface IUserDirectory
     /// the Head Supervisors are not among them.</summary>
     Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
 
+    /// <summary>The subset of <paramref name="branchIds"/> that has a Supervisor, by the rule of <see cref="GetSupervisorsOfBranchAsync"/>.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesWithSupervisorAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
+
     /// <summary>The active users who hold the active Head Supervisor role.</summary>
     Task<IReadOnlyList<Guid>> GetHeadSupervisorsAsync(CancellationToken ct = default);
 
     /// <summary>The active users who hold the active Organization Administrator role (not the Platform Administrator).</summary>
     Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default);
 
+    /// <summary>Whether the active user holds the active Organization Administrator or Platform Administrator role.</summary>
+    Task<bool> HoldsAdministratorRoleAsync(Guid userId, CancellationToken ct = default);
+
     /// <summary>The active users who hold the active Branch Manager or Academic Coordinator role in that branch.</summary>
     Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
 
     /// <summary>The branches where the active user holds the active Branch Manager role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesManagedByAsync(Guid userId, CancellationToken ct = default);
+
+    /// <summary>The branches where the active user holds the active Academic Coordinator role.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesCoordinatedByAsync(Guid userId, CancellationToken ct = default);
 
     /// <summary>The active users who hold the active Teacher or Specialist system role in one of the branches, once for each
     /// branch; with <paramref name="userIds"/> only those of them. A custom role does not count, whatever it is called.</summary>

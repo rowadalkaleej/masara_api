@@ -108,7 +108,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.PublishProgressReport", "Iep.MakeReportVersion", "Iep.WithdrawProgressReport", "Iep.WriteReportComment", "Iep.WriteReportNote", "Iep.WriteReportObjectiveComment",
 
         // Conversations go by who the caller is, not by a permission.
-        "Conversations.BranchInbox", "Conversations.Close", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",
+        "Conversations.BranchInbox", "Conversations.Close", "Conversations.CountWaiting", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",
         "Conversations.GetAttachment", "Conversations.GetAudit", "Conversations.GetResponseTime", "Conversations.HideMessage",
         "Conversations.Live", "Conversations.Read", "Conversations.SetResponseTime", "Conversations.Type", "Conversations.WriteMessage",
         "Conversations.WriteMessageWithFiles", "Conversations.Added", "Conversations.AddMember", "Conversations.ListMemberCandidates",

@@ -35,6 +35,18 @@ internal sealed class ListSpecialistsHandler(TeacherReads reads, IUserDirectory 
         [.. links.SpecializationsOf(user.Id).OrderBy(s => s.Code, StringComparer.Ordinal)]);
 }
 
+internal sealed class ListStaffWithoutSpecializationHandler(TeacherReads reads, IUserDirectory users)
+    : IQueryHandler<ListStaffWithoutSpecializationQuery, IReadOnlyList<StaffWithoutSpecialization>>
+{
+    public async Task<Result<IReadOnlyList<StaffWithoutSpecialization>>> HandleAsync(ListStaffWithoutSpecializationQuery query, CancellationToken ct = default)
+    {
+        var isSpecialist = (await reads.WithoutSpecializationAsync([query.BranchId], ct)).ToDictionary(s => s.UserId, s => s.IsSpecialist);
+        return (await users.GetManyAsync(isSpecialist.Keys, ct))
+            .OrderBy(u => u.FullName, StringComparer.Ordinal).ThenBy(u => u.Id)
+            .Select(u => new StaffWithoutSpecialization(u.Id, u.FullName, u.FullNameEn, u.EmployeeCode, isSpecialist[u.Id])).ToArray();
+    }
+}
+
 internal sealed class SetSpecialistSpecializationsValidator : AbstractValidator<SetSpecialistSpecializationsCommand>
 {
     /// <summary>An empty list clears the specializations; a missing one is a mistake and must not.</summary>

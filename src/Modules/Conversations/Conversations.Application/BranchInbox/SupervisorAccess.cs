@@ -12,6 +12,10 @@ internal sealed class SupervisorAccess(IUserDirectory users, ICurrentUser curren
         currentUser.UserId is { } me && await users.GetSpecialEducationScopeAsync(me, ct) is { } held
         && (held.IsHeadSupervisor || held.SupervisorBranchIds.Contains(branchId));
 
+    /// <summary>Whether they are a Supervisor of this branch themselves. The Head Supervisor is not one by that role.</summary>
+    public async Task<bool> IsAssignedToAsync(Guid branchId, CancellationToken ct) =>
+        currentUser.UserId is { } me && (await users.GetSpecialEducationScopeAsync(me, ct)).SupervisorBranchIds.Contains(branchId);
+
     public async Task<bool> IsHeadSupervisorAsync(CancellationToken ct) =>
         currentUser.UserId is { } me && await users.GetSpecialEducationScopeAsync(me, ct) is { IsHeadSupervisor: true };
 }
