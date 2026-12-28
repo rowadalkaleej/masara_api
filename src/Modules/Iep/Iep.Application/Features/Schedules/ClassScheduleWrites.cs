@@ -97,9 +97,11 @@ internal sealed class ClassScheduleWrites(
         TellChanged(schedule, [teacherId]);
     }
 
-    /// <summary>The draft that a place needs: the one of the week, or a new one.</summary>
-    public void DraftIn(PlannedWeek week)
+    /// <summary>After every change of the places of a draft, and before it is saved: the last one of a group is in none any more, and the week has the draft that a
+    /// place needs, its own or a new one.</summary>
+    public async Task FollowDraftAsync(PlannedWeek week, CancellationToken ct)
     {
+        await groups.FollowAsync(ct);
         if (week.Schedule is { } schedule)
         {
             Touch(schedule);

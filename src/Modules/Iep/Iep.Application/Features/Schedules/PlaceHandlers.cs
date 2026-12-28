@@ -91,8 +91,7 @@ internal sealed class PlaceNextSessionValidator : AbstractValidator<PlaceNextSes
 }
 
 internal sealed class PlaceNextSessionHandler(
-    IepDbContext db, SchedulePlaceAccess access, PlannedWeekReads weeks, ClassScheduleWrites schedules, SessionGroupWrites groups, ClassScheduleReads shown,
-    TimeProvider clock)
+    IepDbContext db, SchedulePlaceAccess access, PlannedWeekReads weeks, ClassScheduleWrites schedules, ClassScheduleReads shown, TimeProvider clock)
     : ICommandHandler<PlaceNextSessionCommand, ClassScheduleEdit>
 {
     public async Task<Result<ClassScheduleEdit>> HandleAsync(PlaceNextSessionCommand command, CancellationToken ct = default)
@@ -135,8 +134,8 @@ internal sealed class PlaceNextSessionHandler(
         }
         else
         {
-            schedules.DraftIn(week);
             await PutAsync(next.Id, command.BranchId, plan, order, ct);
+            await schedules.FollowDraftAsync(week, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -150,7 +149,6 @@ internal sealed class PlaceNextSessionHandler(
         if (await db.SchedulePlaces.SingleOrDefaultAsync(p => p.SessionId == sessionId, ct) is { } old)
         {
             old.PutAnew(branchId, plan, order, schedules.UserId, now);
-            await groups.FollowAsync(ct);
         }
         else
         {
@@ -172,8 +170,7 @@ internal sealed class ChangePlaceValidator : AbstractValidator<ChangePlaceComman
 
 /// <summary>What the draft placed stays a draft, and what is in force changes at once, whatever the state of the week. On another day the session leaves its
 /// group. Another Room is that of the whole group.</summary>
-internal sealed class ChangePlaceHandler(
-    IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, SessionGroupWrites groups, ClassScheduleReads shown)
+internal sealed class ChangePlaceHandler(IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, ClassScheduleReads shown)
     : ICommandHandler<ChangePlaceCommand, ClassScheduleEdit>
 {
     public async Task<Result<ClassScheduleEdit>> HandleAsync(ChangePlaceCommand command, CancellationToken ct = default)
@@ -216,8 +213,7 @@ internal sealed class ChangePlaceHandler(
 
             if (session.IsDraft)
             {
-                await groups.FollowAsync(ct);
-                schedules.DraftIn(week);
+                await schedules.FollowDraftAsync(week, ct);
             }
 
             await db.SaveChangesAsync(ct);
@@ -243,8 +239,7 @@ internal sealed class ChangePlaceHandler(
 
 // ---- taking out
 
-internal sealed class RemovePlaceHandler(
-    IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, SessionGroupWrites groups, ClassScheduleReads shown)
+internal sealed class RemovePlaceHandler(IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, ClassScheduleReads shown)
     : ICommandHandler<RemovePlaceCommand, ClassScheduleEdit>
 {
     public async Task<Result<ClassScheduleEdit>> HandleAsync(RemovePlaceCommand command, CancellationToken ct = default)
@@ -260,8 +255,7 @@ internal sealed class RemovePlaceHandler(
         if (session.IsDraft)
         {
             db.SchedulePlaces.Remove(await db.SchedulePlaces.SingleAsync(p => p.SessionId == command.SessionId, ct));
-            await groups.FollowAsync(ct);
-            schedules.DraftIn(week);
+            await schedules.FollowDraftAsync(week, ct);
         }
         else
         {

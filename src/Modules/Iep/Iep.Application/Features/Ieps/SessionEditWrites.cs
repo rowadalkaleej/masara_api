@@ -185,7 +185,7 @@ internal sealed class SessionEditWrites(
     public async Task<IepSessionRecord> SaveAsync(SessionToChange found, CancellationToken ct)
     {
         TellClosed(found);
-        await groups.FollowAsync(ct);
+        await FollowGroupAsync(found, ct);
         await db.SaveChangesAsync(ct);
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
     }
@@ -196,12 +196,19 @@ internal sealed class SessionEditWrites(
     public async Task<IepSessionRecord> SaveCompleteAsync(SessionToChange found, IEnumerable<Guid> before, CancellationToken ct)
     {
         TellClosed(found);
+        await FollowGroupAsync(found, ct);
         await db.SaveChangesAsync(ct);
         await progress.FollowProgressAsync(found.On.Iep, [.. before.Union(found.Session.Results.Select(r => r.ObjectiveId))], UserId, ct);
         await db.SaveChangesAsync(ct);
 
         // The board says where each objective stands by now.
         return await records.ItemAsync(found.Session, await records.ServiceOfAsync(found.Session, ct), found.Rights, ct);
+    }
+
+    private async Task FollowGroupAsync(SessionToChange found, CancellationToken ct)
+    {
+        await groups.LeaveOthersElsewhereAsync(found.Session, found.Rights.Student!.BranchId, ct);
+        await groups.FollowAsync(ct);
     }
 
     /// <summary>However it was closed, nobody has to do it any more.</summary>

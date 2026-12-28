@@ -295,6 +295,78 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
         }
     }
 
+    /// <summary>Omar is the Supervisor of the new branch. Whatever became of the session that was started, the two who stay are a group that is started and
+    /// changed as before.</summary>
+    [Theory]
+    [InlineData("still open")]
+    [InlineData("saved for later")]
+    [InlineData("of an IEP that ended")]
+    public async Task OneThatWasStarted_LeavesTheGroupForGood_WhenItsStudentMoves(string how)
+    {
+        using GroupWorld g = await GroupWorldAsync();
+        GroupStudent another = await AnotherAsync(g.P, "1800000003");
+        (JsonElement salems, JsonElement others) = await GroupedAsync(g, Today);
+        JsonElement third = ItemOfEdit(await PlaceAsync(g.Huda, Id(another.Service), Today));
+        Guid group = GroupOf(ItemOfEdit(await ReadAsync(TryJoinAsync(g.Huda, third, others))));
+        JsonElement session = await SessionOfItemAsync(g.Huda, salems);
+        if (how == "still open")
+        {
+            await ReadAsync(TryStartAsync(g.Mohamed, session));
+        }
+        else
+        {
+            await StartAndLeaveAsync(g.Mohamed, session);
+        }
+
+        if (how == "of an IEP that ended")
+        {
+            await ReadAsync(TryCancelIepAsync(g.Huda, g.P.Iep));
+        }
+
+        await MoveBranchAsync(g.P.World);
+        await DeliverMoveAsync(g.Salem);
+
+        // Nothing touches one that is open: somebody can be saving it. It leaves with the save that closes it.
+        Assert.Equal((how == "still open" ? 3 : 2, 0), await StoredAsync());
+        if (how == "of an IEP that ended")
+        {
+            await ReadAsync(TryReopenAsync(g.P.World.Omar, g.P.Iep, End));
+        }
+
+        Assert.Equal("Planned", Text(await ReadAsync(TryUndoAsync(g.P.World.Omar, session)), "status"));
+        Assert.Equal((2, 0), await StoredAsync());
+
+        JsonElement row = Assert.Single(ListIn(await GetAsync(g.Mohamed, MyToday), "rows"));
+        Assert.Equal((group, true), (GroupOf(row), Is(row, "canStart")));
+        Assert.Equal(2, ListIn(await ReadAsync(TryStartGroupAsync(g.Mohamed, group)), "sessions").Length);
+        foreach (JsonElement started in new[] { others, third })
+        {
+            await ReadAsync(TryUndoAsync(g.Mohamed, await SessionOfItemAsync(g.Mohamed, started)));
+        }
+
+        await ReadAsync(TryLeaveAsync(g.Huda, others));
+        Assert.Equal((0, 0), await StoredAsync());
+    }
+
+    /// <summary>With two in the group the one who stays is in none, also while the session of the student who moved is still open.</summary>
+    [Fact]
+    public async Task WhoStaysBehindAlone_WhenTheStudentOfAnOpenSessionMoves_IsInNoGroup()
+    {
+        using GroupWorld g = await GroupWorldAsync();
+        (JsonElement salems, JsonElement others) = await GroupedAsync(g, Today);
+        JsonElement session = await SessionOfItemAsync(g.Huda, salems);
+        await ReadAsync(TryStartAsync(g.Mohamed, session));
+
+        await MoveBranchAsync(g.P.World);
+        await DeliverMoveAsync(g.Salem);
+
+        Assert.Equal((1, 0), await StoredAsync());
+        await ReadAsync(TryUndoAsync(g.P.World.Omar, session));
+        Assert.Equal((0, 0), await StoredAsync());
+        Assert.True(IsNull(Assert.Single(ListIn(await GetAsync(g.Mohamed, MyToday), "rows")), "groupId"));
+        await ReadAsync(TryStartAsync(g.Mohamed, await SessionOfItemAsync(g.Mohamed, others)));
+    }
+
     [Fact]
     public async Task InADraftToo_ASubstituteAndTheEndOfTheIep_TakeAPlaceOutOfItsGroup()
     {
@@ -382,6 +454,41 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
         }
 
         Assert.Equal((0, 0), await StoredAsync());
+    }
+
+    /// <summary>Salem's session is marked as Not held while another one comes to it, or to the one beside it. Whoever is first, his is in no group, and no other
+    /// one is in a group by itself.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public async Task OneThatJoins_WhileAnotherLeaves_IsInAGroupWithWhoIsThere_OrInNone(bool joinsFirst, bool joinsWhoLeaves)
+    {
+        using GroupWorld g = await GroupWorldAsync();
+        GroupStudent another = await AnotherAsync(g.P, "1800000003");
+        (JsonElement salems, JsonElement others) = await GroupedAsync(g, Wednesday);
+        JsonElement third = ItemOfEdit(await PlaceAsync(g.Huda, Id(another.Service), Wednesday));
+        JsonElement session = await SessionOfItemAsync(g.Mohamed, salems);
+        Task<HttpResponseMessage> JoinAsync() => TryJoinAsync(g.Huda, third, joinsWhoLeaves ? salems : others);
+        Task<HttpResponseMessage> LeaveAsync() => TryNotHeldAsync(g.Mohamed, session);
+
+        HttpResponseMessage[] answers = await InTurnAsync(g.P.World, joinsFirst ? [JoinAsync, LeaveAsync] : [LeaveAsync, JoinAsync]);
+
+        (HttpResponseMessage join, HttpResponseMessage leave) = joinsFirst ? (answers[0], answers[1]) : (answers[1], answers[0]);
+        await ReadAsync(Task.FromResult(leave));
+        bool isTooLate = !joinsFirst && joinsWhoLeaves;
+        if (isTooLate)
+        {
+            await AssertRefusedAsync(HttpStatusCode.Conflict, NotPlanned, Task.FromResult(join));
+        }
+        else
+        {
+            await ReadAsync(Task.FromResult(join));
+        }
+
+        Assert.Equal((isTooLate ? 0 : 2, 0), await StoredAsync());
+        Assert.Equal(isTooLate ? "" : "1*+1*", await GroupsAsync(g));
     }
 
     /// <summary>The newest lines of the log by the kind, the session and its Room before and after, in the order of the students.</summary>

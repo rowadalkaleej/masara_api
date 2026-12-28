@@ -1,7 +1,6 @@
 using BuildingBlocks.Events;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
-using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -31,10 +30,11 @@ internal sealed class StudentNewsWrites(
     {
         await work.LockAsync(studentId, ct);
         (StudentSummary student, IReadOnlyList<OpenIep> ieps) = await ReadAsync(studentId, ct);
+
+        // Also those of an IEP that ended: it can be reopened, and a start on it undone.
+        await groups.LeaveBranchAsync(studentId, ct);
         foreach (OpenIep iep in ieps)
         {
-            // The others of a group stay behind. In the new branch the session keeps its day and stands there by itself.
-            await groups.LeaveAllAsync(db.Sessions.OfIep(db, iep.Id).Where(s => s.Status == SessionStatus.Planned), ct);
             await work.MarkForWhoLostAccessAsync(student, fromBranchId, iep.Id, ct);
 
             // One who had left is a student again with the move.
