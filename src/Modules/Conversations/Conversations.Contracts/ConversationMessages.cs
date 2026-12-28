@@ -104,13 +104,13 @@ public sealed record ConversationMember(ConversationPerson User, string Permissi
 
 /// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or
 /// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. Or it is <c>ActivityDone</c> or
-/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. The id is a text, not
-/// that of anything else.</summary>
+/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. <see cref="By"/> is null for
+/// a guardian whose account was erased since. The id is a text, not that of anything else.</summary>
 public sealed record ConversationLine(
     string Id,
     string Kind,
     ConversationPerson? Person,
-    ConversationPerson By,
+    ConversationPerson? By,
     DateTimeOffset At,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineActivity? Activity = null);
 

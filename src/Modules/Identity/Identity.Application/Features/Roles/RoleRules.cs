@@ -18,13 +18,14 @@ internal static class RoleRules
     /// <summary>Every code exists, each is allowed at <paramref name="level"/>, and the caller holds each one
     /// they add (BR-014: nobody grants more than they hold). Roles belong to the organization, so what counts is
     /// what the caller holds organization-wide, not what one branch they are working in adds.</summary>
+    /// <param name="role">Null for one that is being made.</param>
     public static async Task<Result> CheckPermissionsAsync(
         PermissionCatalog catalog,
         ScopeContext scope,
         ScopeType level,
         IEnumerable<string> requested,
         IEnumerable<string> added,
-        bool isSupervisorRole,
+        Role? role,
         CancellationToken ct)
     {
         string[] codes = [.. requested.Distinct(StringComparer.Ordinal)];
@@ -41,7 +42,7 @@ internal static class RoleRules
         }
 
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(ScopeType.Platform, null, ct);
-        return added.All(c => catalog.MayGive(held, c, isSupervisorRole)) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
+        return added.All(c => catalog.MayGive(held, c, role)) ? Result.Success() : IdentityErrors.DelegationExceedsScope;
     }
 
     /// <summary>Every role: system roles and the organization's custom roles.</summary>

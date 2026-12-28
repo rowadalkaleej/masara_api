@@ -2,6 +2,9 @@ using System.Net;
 using System.Text.Json;
 using Conversations.Contracts;
 using Integration.Tests.Diagnosis;
+using Integration.Tests.Erasure;
+using Integration.Tests.Students;
+using Students.Contracts.Erasure;
 
 namespace Integration.Tests.Conversations;
 
@@ -114,6 +117,34 @@ public sealed class DoneMarkTests(ApiFactory factory) : ActivityRequestTestBase(
         await ReadAsync(Task.FromResult(answers[0]), HttpStatusCode.Created);
         await AssertRefusedAsync(HttpStatusCode.Conflict, $"{Codes}.already_done", Task.FromResult(answers[1]));
         Assert.Equal("الأول", Text(Assert.Single(DoneMarks(await OnlyIepAsync(w.Huda, w.Student))), "note"));
+    }
+
+    /// <summary>The aunt was taken off Salem, and her account went with the other child she had.</summary>
+    [Fact]
+    public async Task TheMarksOfAGuardianWhoseAccountWasErased_AreStillThere_WithoutTheirName()
+    {
+        (SectionWorld w, _) = await AtHomeAsync();
+        using SectionWorld world = w;
+        JsonElement opened = await OpenBothAsync(w);
+        (Guid id, Guid looks, Guid says) = (Id(opened), Id(Activities(opened)[0]), Id(Activities(opened)[1]));
+        using (HttpClient aunt = await AuntAsync())
+        {
+            await ReadAsync(TryDoneAsync(aunt, id, looks), HttpStatusCode.Created);
+            await ReadAsync(TryDoneAsync(aunt, id, says), HttpStatusCode.Created);
+            await TakeOffAsync(aunt, id, Id(Activities(await ReadRequestAsync(aunt, id))[1].GetProperty("done")));
+        }
+
+        Guid auntId = await Factory.UserIdAsync("aunt@parents.test");
+        Guid other = await RegisterAsync(w.Ahmed, Riyadh, "1800000010");
+        await FamilyTests.AddGuardianAsync(w.Ahmed, other, new { userId = auntId, link = new { relation = "Aunt", hasAccess = true } });
+        await SendAsync(w.Ahmed, HttpMethod.Delete, $"{Students}/{w.Student}/parents/{auntId}", null, HttpStatusCode.NoContent);
+        await Factory.Services.EraseAsync(other, ErasureParts.All);
+
+        JsonElement read = await ReadRequestAsync(w.Huda, id);
+        Assert.True(IsNull(Activities(read)[0].GetProperty("done"), "by"));
+        Assert.Equal(["ActivityDone", "ActivityDone", "ActivityUndone"], Lines(read).Select(l => Text(l, "kind")));
+        Assert.All(Lines(read), l => Assert.True(IsNull(l, "by")));
+        Assert.True(IsNull(Assert.Single(DoneMarks(await OnlyIepAsync(w.Huda, w.Student))), "by"));
     }
 
     [Fact]

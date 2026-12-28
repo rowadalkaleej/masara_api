@@ -15,6 +15,7 @@ internal enum ErasureDecision : short
     Refused = 2,
 }
 
+/// <summary>With the numbers of <c>ErasureRefusalReason</c> in the contracts.</summary>
 internal enum ErasureRefusal : short
 {
     StillEnrolled = 1,
@@ -169,7 +170,6 @@ internal sealed class ErasureMessage
     public string? ExtensionReason { get; init; }
     public bool MedicalKept { get; init; }
     public DateOnly? MedicalKeptUntil { get; init; }
-    public DateOnly? BackupExpiresOn { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 
@@ -196,6 +196,13 @@ internal sealed class ErasureHold
         LiftedAt = now;
         LiftedBy = by;
     }
+}
+
+/// <summary>When something was taken off the file of the student, or their rest was erased. Every other change is told by a row that is still there.</summary>
+internal sealed class StudentFileChange
+{
+    public Guid StudentId { get; init; }
+    public DateTimeOffset ChangedAt { get; init; }
 }
 
 /// <summary>That the list was looked at for this year: the Organization Administrators were told, or nobody was on it.</summary>

@@ -31,6 +31,8 @@ internal sealed class IepModule : IModule
         services.AddModuleCqrs<IepDbContext>(application);
         services.AddModuleIntegrationEvents<IepDbContext>(application);
         services.AddStudentErasers(application);
+        // The kept medical support is written by the erasure of the rest, and the Students module keeps the day of that.
+        services.AddStudentLastChange<IepDbContext>(new StudentFileTables(WithAnother: ["kept_medical_support"]));
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()

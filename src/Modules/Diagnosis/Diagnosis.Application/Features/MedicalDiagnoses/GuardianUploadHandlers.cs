@@ -102,7 +102,7 @@ internal sealed class ListWaitingUploadsHandler(DiagnosisDbContext db, Diagnosis
             .Select(u => new { u.Id, u.FileName, u.ContentType, u.SizeBytes, u.UploadedBy, u.UploadedAt, u.Version }).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(waiting.Select(u => (Guid?)u.UploadedBy), ct);
         return waiting.ConvertAll(u => new WaitingUploadItem(
-            u.Id, u.FileName, u.ContentType, u.SizeBytes, actors[u.UploadedBy], u.UploadedAt, u.Version));
+            u.Id, u.FileName, u.ContentType, u.SizeBytes, actors.GetValueOrDefault(u.UploadedBy), u.UploadedAt, u.Version));
     }
 }
 

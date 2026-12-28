@@ -104,10 +104,15 @@ public sealed class EndedPeriodTests(ApiFactory factory) : ErasureRequestTestBas
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
+        using HttpClient platform = await AdminAsync();
         Guid student = await LeftAsync(ahmed, "1720000025", "5 years 2 days");
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await sara.GetAsync(TestApi.Url(Ended))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await EraseEndedAsync(sara, student, Rest)).StatusCode);
+        foreach (HttpClient other in new[] { sara, platform })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync(TestApi.Url(Ended))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await EraseEndedAsync(other, student, Rest)).StatusCode);
+        }
+
         await AssertUntouchedAsync(student);
     }
 
@@ -126,44 +131,21 @@ public sealed class EndedPeriodTests(ApiFactory factory) : ErasureRequestTestBas
         await OkAsync(EraseEndedAsync(ahmed, student, Rest));
     }
 
-    // ---- an applicant who never enrolled
+    // ---- two at the same moment
 
     [Fact]
-    public async Task AnApplicant_GoesWhollyAYearAfterTheLastChange_AndAnyChangeStartsTheYearAgain()
+    public async Task TwoErasuresAtOnce_EraseOnce()
     {
         using HttpClient ahmed = await AhmedAsync();
-        Guid student = await RegisterAsync(ahmed, "1720000030");
-        await Factory.ExecuteAsync("update students.students set \"CreatedAt\" = \"CreatedAt\" - interval '2 years'");
-        Assert.Empty(StudentsIn(await GetAsync(ahmed, Ended), "ended"));
+        Guid student = await LeftAsync(ahmed, "1720000034", "5 years 2 days");
 
-        await AgeTheLogAsync();
-        JsonElement due = Assert.Single((await GetAsync(ahmed, Ended)).GetProperty("ended").EnumerateArray());
-        Assert.Equal((student, "Applicant"), (due.GetProperty("studentId").GetGuid(), due.GetProperty("period").GetString()));
-        Assert.Equal(Both, Strings(due.GetProperty("parts")));
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.students where \"Id\" = @id for update", [("id", student)],
+            () => EraseEndedAsync(ahmed, student, Rest), () => EraseEndedAsync(ahmed, student, Rest));
 
-        // Not the student's own row: something that names the student.
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/previous-schools", new { schoolName = "مدرسة تجريبية" }, HttpStatusCode.Created);
-        Assert.Empty(StudentsIn(await GetAsync(ahmed, Ended), "ended"));
-        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure.period_not_ended", EraseEndedAsync(ahmed, student, Both));
-
-        await AgeTheLogAsync();
-        await OkAsync(EraseEndedAsync(ahmed, student, Both));
-        Assert.Equal(0, await CountAsync("students.students where \"Id\" = @id", ("id", student)));
-    }
-
-    /// <summary>The erasure clears the audit log, which says when the last change was. The day that the person was told still holds.</summary>
-    [Fact]
-    public async Task AnApplicantWhoseRestWasErasedOnRequest_KeepsTheDayOfTheMedicalRecords()
-    {
-        using HttpClient ahmed = await AhmedAsync();
-        Guid student = await RegisterAsync(ahmed, "1720000031");
-        await Factory.ExecuteAsync("update students.students set \"CreatedAt\" = \"CreatedAt\" - interval '2 years'");
-        JsonElement erased = (await OkAsync(ApproveAsync(ahmed, await RecordAsync(ahmed, student)))).GetProperty("erased");
-        Assert.Equal(Today.AddYears(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), erased.GetProperty("medicalKeptUntil").GetString());
-        Assert.Empty(StudentsIn(await GetAsync(ahmed, Ended), "ended"));
-
-        await Factory.ExecuteAsync("update students.students set \"FileChangedAt\" = \"FileChangedAt\" - interval '2 years'");
-        Assert.Equal(Medical, Strings(Assert.Single((await GetAsync(ahmed, Ended)).GetProperty("ended").EnumerateArray()).GetProperty("parts")));
+        Assert.Equal(HttpStatusCode.OK, responses[0].StatusCode);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure.period_not_ended", Task.FromResult(responses[1]));
+        Assert.Equal(1, await CountAsync("students.erasures where \"StudentId\" = @id", ("id", student)));
     }
 
     // ---- the settings
@@ -215,8 +197,6 @@ public sealed class EndedPeriodTests(ApiFactory factory) : ErasureRequestTestBas
     private async Task<long> ToldAsync() => await CountAsync(
         "notifications.notifications where \"TemplateKey\" = 'students.erasure_periods_ended' and \"Link\" = '/students/erasure' and \"UserId\" = @user",
         ("user", await Factory.UserIdAsync(ApiFactory.Ahmed)));
-
-    private Task AgeTheLogAsync() => Factory.ExecuteAsync("update shared.audit_logs set timestamp = timestamp - interval '2 years'");
 
     private async Task<Guid> LeftAsync(HttpClient client, string idNumber, string ago)
     {

@@ -98,6 +98,35 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", head), ("c", code)));
     }
 
+    /// <summary>The Platform Administrator appoints the first Organization Administrator, but does not get what only that one may do.</summary>
+    [Fact]
+    public async Task WhatOnlyTheOrganizationAdministratorMayDo_IsNotTakenByThePlatformAdministrator()
+    {
+        const string Decide = "students.erasure.decide";
+        const string Holds = "select count(*) from identity.role_permissions where \"RoleId\" = @r and \"PermissionCode\" = @c";
+        const string Exceeds = "identity.delegation.exceeds_scope";
+        Guid platform = await factory.RoleIdAsync("platform_admin");
+        Guid organization = await factory.RoleIdAsync("company_admin");
+        // As an older release left it.
+        await factory.ExecuteAsync("insert into identity.role_permissions (\"RoleId\", \"PermissionCode\") values (@r, @c)", ("r", platform), ("c", Decide));
+        await factory.SeedAsync();
+        Assert.Equal(0L, await factory.ScalarAsync<long>(Holds, ("r", platform), ("c", Decide)));
+        Assert.Equal(1L, await factory.ScalarAsync<long>(Holds, ("r", organization), ("c", Decide)));
+
+        using HttpClient admin = await factory.SignInAsAdminAsync();
+        using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
+        foreach (HttpClient client in new[] { admin, ahmed })
+        {
+            Assert.Equal(Exceeds, await (await CreateAsync(client, "Eraser", "platform", [Decide])).CodeAsync());
+        }
+
+        Assert.Equal(Exceeds, await (await AssignAsync(ApiFactory.AdminEmail)).CodeAsync());
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ApiFactory.Mohamed)).StatusCode);
+
+        async Task<HttpResponseMessage> AssignAsync(string email) =>
+            await admin.PostAsJsonAsync(TestApi.Url($"/api/v1/identity/users/{await factory.UserIdAsync(email)}/access"), new { roleId = organization });
+    }
+
     [Fact]
     public async Task OrganizationAdministrator_IsAPlatformRole_ThatEditsGlobalSettings()
     {

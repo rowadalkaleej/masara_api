@@ -38,8 +38,9 @@ public sealed record ActivityRequestDetails(IReadOnlyList<ActivityItem> Activiti
 public sealed record ActivityItem(
     Guid Id, Guid ObjectiveId, ConversationText Objective, ConversationText Instruction, DateOnly? DueOn, ActivityDoneMark? Done);
 
+/// <param name="By">Null for a guardian whose account was erased since.</param>
 /// <param name="Photo">Opened like the file of a message.</param>
-public sealed record ActivityDoneMark(Guid Id, ConversationPerson By, DateTimeOffset At, string? Note, ConversationAttachment? Photo);
+public sealed record ActivityDoneMark(Guid Id, ConversationPerson? By, DateTimeOffset At, string? Note, ConversationAttachment? Photo);
 
 /// <summary>What a line about a done mark says beside who and when. <see cref="Note"/> and <see cref="Photo"/> are there while the mark
 /// stands.</summary>

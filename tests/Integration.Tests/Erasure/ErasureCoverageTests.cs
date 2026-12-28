@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using BuildingBlocks;
+using BuildingBlocks.Erasure;
 using Integration.Tests.Students;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -19,7 +20,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
     private static readonly HashSet<string> Erased =
     [
         "students.students", "students.enrolments", "students.student_guardians", "students.student_relatives", "students.student_previous_schools",
-        "students.subject_scores", "students.subject_term_levels", "students.year_results", "students.families",
+        "students.subject_scores", "students.subject_term_levels", "students.year_results", "students.families", "students.file_changes",
         "diagnosis.student_care_team_members", "diagnosis.consents_on_file", "diagnosis.consent_openings", "diagnosis.educational_diagnoses",
         "diagnosis.re_diagnosis_due_dates", "diagnosis.re_diagnosis_reminders", "diagnosis.review_reminders", "diagnosis.hidden_parts", "diagnosis.parent_items",
         "diagnosis.parent_items_requests", "diagnosis.guardian_uploads", "diagnosis.medical_diagnoses", "diagnosis.medical_files", "diagnosis.medical_file_openings",
@@ -63,6 +64,29 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         ["identity.security_events"] = "without e-mail, address, browser and details",
         ["shared.inbox_messages"] = "the ids of events, whose messages are gone",
     };
+
+    /// <summary>What is written to these is no change of a student's file, so the year of an applicant does not count from it.</summary>
+    private static readonly Dictionary<string, string> NoChangeOfTheFile = new()
+    {
+        ["notifications.notifications"] = "what somebody was told of a change",
+        ["notifications.deliveries"] = "what somebody was told of a change",
+        ["notifications.one_time_codes"] = "the guardian's own",
+        ["identity.users"] = "the guardian's own",
+        ["identity.user_sign_ins"] = "the guardian's own",
+        ["identity.user_sessions"] = "the guardian's own",
+        ["identity.password_reset_tokens"] = "the guardian's own",
+        ["identity.user_role_assignments"] = "the guardian's own",
+        ["identity.user_claims"] = "the guardian's own",
+        ["identity.user_logins"] = "the guardian's own",
+        ["identity.user_tokens"] = "the guardian's own",
+        ["conversations.last_seen"] = "the guardian's own",
+        ["catalog.own_text_objectives"] = "written with the objective of an IEP, which is asked",
+        ["shared.outbox_messages"] = "the message of a change that is asked",
+    };
+
+    /// <summary>The rows of these do not say when they changed. An applicant who has one is listed apart, and no period erases them. To take a table off this list,
+    /// give it a time that is always there, or make it auditable.</summary>
+    private static readonly string[] WithoutTime = ["iep.iep_session_results", "iep.iep_sessions"];
 
     /// <summary>Nothing in them is about a student.</summary>
     private static readonly HashSet<string> NoStudent =
@@ -109,6 +133,25 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
 
         string[] withStudent = [.. Entities().Where(e => e.GetProperties().Any(p => p.Name.EndsWith("StudentId", StringComparison.Ordinal) && p.Name != "AnonymousStudentId")).Select(TableOf)];
         Assert.Empty(withStudent.Except([.. Erased, "students.erasures", "students.erasure_requests", "students.erasure_holds"]));
+    }
+
+    /// <summary>The data of an applicant goes a year after the last change of their file. A table that is not asked for it would take a report of last month along.</summary>
+    [Fact]
+    public void EveryErasedTable_IsAskedWhenItChanged()
+    {
+        using IServiceScope scope = Factory.Services.CreateScope();
+        IStudentLastChange[] modules = [.. scope.ServiceProvider.GetServices<IStudentLastChange>()];
+        string[] asked = [.. modules.SelectMany(m => m.Tables)];
+
+        string[] missed = [.. Erased.Except(asked).Except(NoChangeOfTheFile.Keys).Order()];
+        Assert.True(missed.Length == 0, $"""
+            Nobody asks these tables when something about a student changed last: {string.Join(", ", missed)}.
+            A foreign key to a table that is asked, or a column StudentId, is enough. If a change there is none of the file, add it to {nameof(NoChangeOfTheFile)}.
+            See "Erasing a student" in masara_docs/api/data-and-persistence.md.
+            """);
+        Assert.Empty(asked.Except(Erased));
+        Assert.Empty(NoChangeOfTheFile.Keys.Intersect(asked));
+        Assert.Equal(WithoutTime, modules.SelectMany(m => m.TablesWithoutTime).Order());
     }
 
     [Fact]

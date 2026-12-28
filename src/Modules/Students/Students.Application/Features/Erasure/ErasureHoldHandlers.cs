@@ -43,12 +43,12 @@ internal sealed class PlaceErasureHoldValidator : AbstractValidator<PlaceErasure
 }
 
 /// <summary>On any student, also one who is Active. It waits for an erasure that is running, and one that comes later waits for it.</summary>
-internal sealed class PlaceErasureHoldHandler(StudentsDbContext db, ErasureWrites writes, ErasureHoldReads reads, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class PlaceErasureHoldHandler(StudentsDbContext db, ErasureHoldReads reads, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<PlaceErasureHoldCommand, ErasureHoldItem>
 {
     public async Task<Result<ErasureHoldItem>> HandleAsync(PlaceErasureHoldCommand command, CancellationToken ct = default)
     {
-        await writes.LockStudentAsync(command.StudentId, ct);
+        await db.LockStudentRowAsync(command.StudentId, ct);
         if (!await db.Students.AnyAsync(s => s.Id == command.StudentId, ct))
         {
             return StudentsErrors.StudentNotFound;
@@ -80,12 +80,12 @@ internal sealed class PlaceErasureHoldHandler(StudentsDbContext db, ErasureWrite
     }
 }
 
-internal sealed class LiftErasureHoldHandler(StudentsDbContext db, ErasureWrites writes, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class LiftErasureHoldHandler(StudentsDbContext db, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<LiftErasureHoldCommand>
 {
     public async Task<Result> HandleAsync(LiftErasureHoldCommand command, CancellationToken ct = default)
     {
-        await writes.LockStudentAsync(command.StudentId, ct);
+        await db.LockStudentRowAsync(command.StudentId, ct);
         if (await db.ErasureHolds.SingleOrDefaultAsync(h => h.StudentId == command.StudentId && h.LiftedAt == null, ct) is not { } hold)
         {
             return StudentsErrors.ErasureHoldNotFound;

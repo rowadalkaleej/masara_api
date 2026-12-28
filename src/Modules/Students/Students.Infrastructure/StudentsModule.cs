@@ -60,6 +60,9 @@ internal sealed class StudentsModule : IModule
             .AsImplementedInterfaces()
             .WithScopedLifetime());
         services.AddStudentErasers(application);
+        // What is about the erasure itself is no change of the file.
+        services.AddStudentLastChange<StudentsDbContext>(new StudentFileTables(
+            NotCounted: ["erasures", "erasure_requests", "erasure_holds"], StudentTable: "students", NamedByStudent: new Dictionary<string, string> { ["families"] = "FamilyId" }));
         services.AddModuleIntegrationEvents<StudentsDbContext>(application);
 
         return services;

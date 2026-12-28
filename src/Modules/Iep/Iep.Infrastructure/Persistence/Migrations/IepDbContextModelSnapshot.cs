@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228041203_ErasedStudents";
+    public override string LastMigrationId => "20261228065335_StudentOfAScheduleChange";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2327,6 +2327,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.HasKey("Id");
+
+                b.HasIndex("StudentId");
 
                 b.HasIndex("ClassScheduleId", "ChangedAt");
 

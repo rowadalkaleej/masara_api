@@ -13,6 +13,7 @@ internal sealed class PeopleReads(IStudentDirectory students, IUserDirectory use
 
     public static DiagnosisStudent NameOf(StudentSummary s) => new(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status, s.BranchId);
 
+    /// <summary>Without those whose account was erased: a guardian who was taken off the student can have sent, answered or opened something here.</summary>
     public async Task<IReadOnlyDictionary<Guid, DiagnosisActor>> ActorsAsync(IEnumerable<Guid?> ids, CancellationToken ct) =>
         (await users.GetManyAsync(ids.OfType<Guid>(), ct)).ToDictionary(u => u.Id, u => new DiagnosisActor(u.Id, u.FullName, u.FullNameEn));
 }

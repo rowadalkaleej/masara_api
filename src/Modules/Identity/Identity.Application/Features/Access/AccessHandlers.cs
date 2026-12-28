@@ -122,14 +122,15 @@ internal static class AccessQueries
 
     /// <summary>BR-014: the caller holds <c>identity.access.assign</c> at the scope and every permission of the role there,
     /// markers aside (a branch manager appoints teachers without being one) and, for the two supervisor roles, their
-    /// supervisor-only permissions aside (an administrator appoints supervisors without being one). The Supervisor role
+    /// supervisor-only permissions aside (an administrator appoints supervisors without being one), and for the Organization
+    /// Administrator what is for that role alone (a Platform Administrator appoints the first one). The Supervisor role
     /// asks for <c>identity.supervisors.appoint</c> instead, which only platform roles can hold.</summary>
     public static async Task<bool> MayDelegateAsync(
         ScopeContext scope, PermissionCatalog catalog, Role role, ScopeType scopeType, Guid? scopeId, CancellationToken ct)
     {
         string assign = role.IsSpecialEducationSupervisor ? IdentityPermissions.SupervisorsAppoint : IdentityPermissions.AccessAssign;
         IReadOnlySet<string> held = await scope.PermissionsAtAsync(scopeType, scopeType == ScopeType.Branch ? scopeId : null, ct);
-        return held.Contains(assign) && role.PermissionCodes.All(c => catalog.MayGive(held, c, role.IsSupervisorRole));
+        return held.Contains(assign) && role.PermissionCodes.All(c => catalog.MayGive(held, c, role));
     }
 }
 
@@ -187,6 +188,11 @@ internal sealed class AssignRoleHandler(
         }
 
         if (!await AccessQueries.MayDelegateAsync(scope, catalog, role, scopeType, scopeId, ct))
+        {
+            return IdentityErrors.DelegationExceedsScope;
+        }
+
+        if (command.UserId == currentUser.UserId && catalog.WouldGiveThemselves(await scope.PermissionsAtAsync(ScopeType.Platform, null, ct), role))
         {
             return IdentityErrors.DelegationExceedsScope;
         }

@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228055423_ErasureRequestsAndHolds";
+    public override string LastMigrationId => "20261228064005_AttendedStudents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -476,9 +476,6 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<DateOnly?>("BackupExpiresOn")
-                    .HasColumnType("date");
-
                 b.Property<string>("Contact")
                     .IsRequired()
                     .HasMaxLength(256)
@@ -677,6 +674,19 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_erasures_parts", "\"Rest\" OR \"Medical\"");
                     });
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.StudentFileChange", b =>
+            {
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("StudentId");
+
+                b.ToTable("file_changes", "students");
             });
 
         modelBuilder.Entity("Students.Domain.Families.Family", b =>
@@ -1263,9 +1273,6 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("FamilyId")
                     .HasColumnType("uuid");
 
-                b.Property<DateTimeOffset?>("FileChangedAt")
-                    .HasColumnType("timestamp with time zone");
-
                 b.Property<string>("FullNameAr")
                     .IsRequired()
                     .HasMaxLength(210)
@@ -1277,6 +1284,9 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<short>("Gender")
                     .HasColumnType("smallint");
+
+                b.Property<bool>("HasAttended")
+                    .HasColumnType("boolean");
 
                 b.Property<string>("HomePhone")
                     .HasMaxLength(32)
@@ -1295,6 +1305,9 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<short>("IdType")
                     .HasColumnType("smallint");
+
+                b.Property<DateTimeOffset?>("LastLeftAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTimeOffset?>("LeftAt")
                     .HasColumnType("timestamp with time zone");
@@ -1690,6 +1703,15 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("RequestId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.StudentFileChange", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithOne()
+                    .HasForeignKey("Students.Domain.Erasure.StudentFileChange", "StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

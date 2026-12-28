@@ -23,9 +23,10 @@ public sealed record GetErasureRequestQuery(Guid Id) : IQuery<ErasureRequestItem
 [RequiresPermission(StudentsPermissions.ErasureDecide)]
 public sealed record GetErasurePreviewQuery(Guid RequestId) : IQuery<ErasurePreview>;
 
+/// <param name="Parts">What <see cref="ErasurePreview.Goes"/> said. Refused when it is something else by now.</param>
 /// <param name="Tell">Whether the person who asked is told. Never assumed.</param>
 [RequiresPermission(StudentsPermissions.ErasureDecide)]
-public sealed record ApproveErasureRequestCommand(Guid RequestId, bool? Tell, string? Note) : ICommand<ErasureApproved>;
+public sealed record ApproveErasureRequestCommand(Guid RequestId, IReadOnlyList<string>? Parts, bool? Tell, string? Note) : ICommand<ErasureApproved>;
 
 /// <param name="Reason"><c>StillEnrolled</c>, <c>LawSetsPeriod</c>, <c>CourtCase</c>, <c>RepeatedWithoutCause</c> or <c>UnusualEffort</c>.</param>
 /// <param name="Tell">Whether the person who asked is told. Never assumed.</param>

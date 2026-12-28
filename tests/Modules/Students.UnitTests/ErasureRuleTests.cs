@@ -20,7 +20,7 @@ public class ErasureRuleTests
     {
         foreach (string status in new[] { "Withdrawn", "Transferred", "Graduated" })
         {
-            var kept = KeptUntil.Of(Enum.Parse<StudentStatus>(status), Day("2026-06-30"), null, Periods);
+            var kept = KeptUntil.Of(Enum.Parse<StudentStatus>(status), true, Day("2026-06-30"), null, Periods);
             Assert.Equal((rest, medical), (kept.RestEndedBy(Day(today)), kept.MedicalEndedBy(Day(today))));
         }
     }
@@ -28,7 +28,7 @@ public class ErasureRuleTests
     [Fact]
     public void AnApplicant_IsKeptAYearAfterTheLastChange_AndAllOfItGoesTogether()
     {
-        var kept = KeptUntil.Of(StudentStatus.Applicant, null, Day("2026-02-10"), Periods);
+        var kept = KeptUntil.Of(StudentStatus.Applicant, false, null, Day("2026-02-10"), Periods);
         Assert.Equal((Day("2027-02-10"), Day("2027-02-10")), (kept.Rest, kept.Medical));
     }
 
@@ -38,9 +38,11 @@ public class ErasureRuleTests
         KeptUntil[] never =
         [
             // Not even with a day that should not be there.
-            KeptUntil.Of(StudentStatus.Active, Day("2000-01-01"), Day("2000-01-01"), Periods),
-            KeptUntil.Of(StudentStatus.Withdrawn, null, Day("2000-01-01"), Periods),
-            KeptUntil.Of(StudentStatus.Applicant, Day("2000-01-01"), null, Periods),
+            KeptUntil.Of(StudentStatus.Active, true, Day("2000-01-01"), Day("2000-01-01"), Periods),
+            KeptUntil.Of(StudentStatus.Withdrawn, true, null, Day("2000-01-01"), Periods),
+            KeptUntil.Of(StudentStatus.Applicant, false, Day("2000-01-01"), null, Periods),
+            // Was here once and applied again: no applicant who never enrolled.
+            KeptUntil.Of(StudentStatus.Applicant, true, null, Day("2000-01-01"), Periods),
         ];
         Assert.All(never, k => Assert.False(k.RestEndedBy(DateOnly.MaxValue) || k.MedicalEndedBy(DateOnly.MaxValue)));
     }
@@ -70,4 +72,30 @@ public class ErasureRuleTests
         request.Extend(30, "why", tell: false, null, DateTimeOffset.UnixEpoch);
         Assert.Equal(Day("2027-02-26"), request.DueOn);
     }
+
+    [Fact]
+    public void WhoWasActiveOrLeftOnce_StaysSo_AndTheLastDayOfLeavingIsKept()
+    {
+        DateTimeOffset first = DateTimeOffset.UnixEpoch;
+        Student applicant = Registered(StudentStatus.Applicant, first);
+        Assert.False(applicant.HasAttended);
+
+        // Active without ever having an enrolment.
+        applicant.SetStatus(StudentStatus.Active, first);
+        Assert.True(applicant.HasAttended);
+        applicant.SetStatus(StudentStatus.Withdrawn, first.AddDays(1));
+        applicant.SetStatus(StudentStatus.Applicant, first.AddDays(2));
+        Assert.Equal((true, null, first.AddDays(1)), (applicant.HasAttended, applicant.LeftAt, applicant.LastLeftAt));
+
+        applicant.SetStatus(StudentStatus.Graduated, first.AddDays(3));
+        Assert.Equal(first.AddDays(3), applicant.LastLeftAt);
+        Assert.True(Registered(StudentStatus.Transferred, first).HasAttended);
+    }
+
+    private static Student Registered(StudentStatus status, DateTimeOffset now) => Student.Register(
+        Guid.NewGuid(),
+        new StudentPersonal(FourPartName.Empty, FourPartName.Empty, StudentGender.Male, Guid.NewGuid(), StudentIdType.Other, "1", null, null, PassportInfo.Empty,
+            Day("2015-01-01"), null, null, null, null, null, null, null, null, null, null, null, SharedKernel.People.NationalAddress.Empty, null, SocialResearch.Empty,
+            NoorRecord.Empty, null),
+        status, null, now);
 }

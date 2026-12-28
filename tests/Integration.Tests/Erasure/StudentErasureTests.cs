@@ -37,7 +37,8 @@ public sealed class StudentErasureTests(ApiFactory factory) : ErasureTestBase(fa
         Assert.Equal(
             [
                 "BranchId", "CreatedAt", "DateOfBirth", "FamilyNameAr", "FamilyNameEn", "FatherNameAr", "FatherNameEn", "FirstNameAr", "FirstNameEn",
-                "FullNameAr", "FullNameEn", "Gender", "GrandfatherNameAr", "GrandfatherNameEn", "Id", "IdNumber", "IdType", "LeftAt", "NationalityId", "Status", "StudentNumber",
+                "FullNameAr", "FullNameEn", "Gender", "GrandfatherNameAr", "GrandfatherNameEn", "HasAttended", "Id", "IdNumber", "IdType", "LastLeftAt", "LeftAt",
+                "NationalityId", "Status", "StudentNumber",
             ],
             row.RootElement.EnumerateObject().Where(p => p.Value.ValueKind != JsonValueKind.Null).Select(p => p.Name).Order(StringComparer.Ordinal));
         foreach (string table in new[] { "enrolments", "student_guardians", "student_previous_schools", "year_results", "subject_scores", "subject_term_levels" })

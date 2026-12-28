@@ -39,6 +39,7 @@ internal sealed class DiagnosisModule : IModule
         services.AddModuleCqrs<DiagnosisDbContext>(application);
         services.AddModuleIntegrationEvents<DiagnosisDbContext>(application);
         services.AddStudentErasers(application);
+        services.AddStudentLastChange<DiagnosisDbContext>();
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()

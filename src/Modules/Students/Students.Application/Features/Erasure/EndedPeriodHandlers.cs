@@ -36,7 +36,7 @@ internal sealed class EndedPeriodReads(StudentsDbContext db, ErasurePeriodReads 
             [.. ended.Where(e => !held.Contains(e.StudentId))],
             [.. ended.Where(e => held.Contains(e.StudentId))],
             [.. students.Where(s => keeping[s.Id].Until == KeptUntil.Unknown)
-                .Select(s => new StudentWithoutDay(s.Id, s.FullNameAr, s.FullNameEn, s.StudentNumber, s.BranchId, s.Status.ToString()))]);
+                .Select(s => new StudentWithoutDay(s.Id, s.FullNameAr, s.FullNameEn, s.StudentNumber, s.BranchId, s.Status.ToString(), keeping[s.Id].LastLeftOn))]);
     }
 
     /// <summary>What goes now, or null when no period has ended.</summary>
@@ -61,11 +61,7 @@ internal sealed class ListEndedPeriodsHandler(EndedPeriodReads reads) : IQueryHa
 
 internal sealed class EraseEndedPeriodValidator : AbstractValidator<EraseEndedPeriodCommand>
 {
-    public EraseEndedPeriodValidator()
-    {
-        RuleFor(c => c.Parts).NotEmpty();
-        RuleForEach(c => c.Parts).Must(p => EraseEndedPeriodHandler.TryRead(p, out _)).WithErrorCode("validation.invalid");
-    }
+    public EraseEndedPeriodValidator() => RuleFor(c => c.Parts).Must(ErasureWrites.AreParts).WithErrorCode("validation.invalid");
 }
 
 internal sealed class EraseEndedPeriodHandler(StudentsDbContext db, ErasureWrites writes, ErasurePeriodReads periods)
@@ -73,7 +69,7 @@ internal sealed class EraseEndedPeriodHandler(StudentsDbContext db, ErasureWrite
 {
     public async Task<Result<ErasedStudent>> HandleAsync(EraseEndedPeriodCommand command, CancellationToken ct = default)
     {
-        await writes.LockStudentAsync(command.StudentId, ct);
+        await db.LockStudentRowAsync(command.StudentId, ct);
         if (await db.Students.AsNoTracking().SingleOrDefaultAsync(s => s.Id == command.StudentId, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
@@ -90,8 +86,7 @@ internal sealed class EraseEndedPeriodHandler(StudentsDbContext db, ErasureWrite
             return StudentsErrors.ErasurePeriodNotEnded;
         }
 
-        ErasureParts asked = command.Parts!.Aggregate(default(ErasureParts), (all, p) => TryRead(p, out ErasureParts part) ? all | part : all);
-        if (asked != parts)
+        if (!ErasureWrites.AreConfirmed(parts, command.Parts))
         {
             return StudentsErrors.ErasurePartsChanged;
         }
@@ -101,9 +96,6 @@ internal sealed class EraseEndedPeriodHandler(StudentsDbContext db, ErasureWrite
             ? StudentsErrors.ErasureRequestOpen
             : await writes.EraseAsync(student, keeping, parts, ErasureReason.PeriodEnded, ct);
     }
-
-    public static bool TryRead(string? name, out ErasureParts part) =>
-        StudentMapping.TryParse(name, out part) && part is ErasureParts.Rest or ErasureParts.Medical;
 }
 
 /// <summary>Once a year, from 1 January at the school, raises <see cref="ErasurePeriodsEnded"/> when somebody is on the list. A run that missed the day makes up for

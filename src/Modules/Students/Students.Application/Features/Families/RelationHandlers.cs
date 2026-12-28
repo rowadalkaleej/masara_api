@@ -76,6 +76,8 @@ internal sealed class RemoveSiblingHandler(StudentsDbContext db, StudentAccess a
         }
 
         db.Relatives.Remove(row);
+        await db.KeepFileChangeAsync(row.StudentId, clock.GetUtcNow(), ct);
+        await db.KeepFileChangeAsync(row.RelativeStudentId, clock.GetUtcNow(), ct);
         db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), command.StudentId, "siblings"));
         await db.SaveChangesAsync(ct);
         return Result.Success();

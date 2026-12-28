@@ -6,7 +6,7 @@ using Students.Domain.Students;
 
 namespace Students.Infrastructure.Persistence.Configurations;
 
-// Erased students (masara_docs, ADR 1). None of these has a foreign key to a table with students in it.
+// Erased students (masara_docs, ADR 1). But for file_changes, which goes with the student, none of these has a foreign key to a table with students in it.
 
 internal sealed class AnonymousStudentConfiguration : IEntityTypeConfiguration<AnonymousStudent>
 {
@@ -140,6 +140,17 @@ internal sealed class ErasureHoldConfiguration : IEntityTypeConfiguration<Erasur
         b.Property(h => h.Note).HasMaxLength(ErasureRequest.TextMaxLength);
         b.HasIndex(h => h.StudentId);
         b.HasIndex(h => h.StudentId, OneOpenIndex).IsUnique().HasFilter("\"LiftedAt\" IS NULL");
+    }
+}
+
+internal sealed class StudentFileChangeConfiguration : IEntityTypeConfiguration<StudentFileChange>
+{
+    public void Configure(EntityTypeBuilder<StudentFileChange> b)
+    {
+        b.ToTable("file_changes");
+        b.HasKey(c => c.StudentId);
+        b.Property(c => c.StudentId).ValueGeneratedNever();
+        b.HasOne<Student>().WithOne().HasForeignKey<StudentFileChange>(c => c.StudentId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

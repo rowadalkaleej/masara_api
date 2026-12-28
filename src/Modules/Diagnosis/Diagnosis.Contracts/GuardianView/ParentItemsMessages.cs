@@ -5,8 +5,9 @@ using Diagnosis.Contracts.Sections;
 namespace Diagnosis.Contracts.GuardianView;
 
 /// <summary>What a guardian answered, for information only: no score, weak point or percentage comes from it.
-/// <see cref="Answer"/>, on a yes or no item: <c>Yes</c>, <c>No</c> or null.</summary>
-public sealed record ParentAnswer(int? Rating, decimal? Value, string? Answer, string? Note, DiagnosisActor AnsweredBy, DateTimeOffset AnsweredAt);
+/// <see cref="Answer"/>, on a yes or no item: <c>Yes</c>, <c>No</c> or null. <see cref="AnsweredBy"/> is null for a guardian whose account was erased
+/// since.</summary>
+public sealed record ParentAnswer(int? Rating, decimal? Value, string? Answer, string? Note, DiagnosisActor? AnsweredBy, DateTimeOffset AnsweredAt);
 
 /// <summary>A skill item of a section, as a parent item. <see cref="Answer"/> stays when the item is no longer chosen.</summary>
 public sealed record ParentItemEntry(

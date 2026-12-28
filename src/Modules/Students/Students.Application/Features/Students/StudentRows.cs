@@ -1,0 +1,22 @@
+using Microsoft.EntityFrameworkCore;
+using Students.Infrastructure.Persistence;
+
+namespace Students.Application.Features.Students;
+
+internal static class StudentRows
+{
+    /// <summary>
+    /// Holds the row of the student to the end of the transaction. Whoever enrols the student or changes their status writes it, and whoever erases them, decides a request, or
+    /// places or lifts a hold takes this. So each of them waits for the one before. Everything that is decided on is read after it.
+    /// <para>Not the lock of <see cref="Enrolments.EnrolmentReads.LockEnrolmentsOfAsync"/>, which is no lock of a row: neither waits for the other.</para>
+    /// </summary>
+    public static Task LockStudentRowAsync(this StudentsDbContext db, Guid studentId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.students WHERE \"Id\" = {studentId} FOR UPDATE", ct);
+
+    /// <summary>For what no row says afterwards: something was taken off the file, or the rest was erased. An earlier moment changes nothing.</summary>
+    public static Task KeepFileChangeAsync(this StudentsDbContext db, Guid studentId, DateTimeOffset at, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            INSERT INTO students.file_changes ("StudentId", "ChangedAt") VALUES ({studentId}, {at})
+            ON CONFLICT ("StudentId") DO UPDATE SET "ChangedAt" = greatest(file_changes."ChangedAt", excluded."ChangedAt")
+            """, ct);
+}

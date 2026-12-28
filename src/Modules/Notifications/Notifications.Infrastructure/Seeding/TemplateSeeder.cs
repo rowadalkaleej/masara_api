@@ -7,8 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {backup},
-/// {count}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {count}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -230,15 +229,23 @@ internal static class TemplateSeeder
             "لم يُقبل طلب حذف البيانات الذي قدمتموه يوم {requested}. السبب: {reason}.",
             "The request to erase data that you made on {requested} was refused. The reason: {reason}."),
         new(NotificationTemplateKeys.ErasureApproved, "حُذفت البيانات", "The data was erased",
-            "حُذفت البيانات التي طلبتم حذفها يوم {requested}. تنتهي آخر نسخة احتياطية تحتوي عليها يوم {backup}.",
-            "The data that you asked to erase on {requested} was erased. The last backup that holds it expires on {backup}."),
+            "حُذفت البيانات التي طلبتم حذفها يوم {requested}.",
+            "The data that you asked to erase on {requested} was erased."),
         new(NotificationTemplateKeys.ErasureApprovedMedicalKept, "حُذفت البيانات", "The data was erased",
-            "حُذفت البيانات التي طلبتم حذفها يوم {requested}، ما عدا السجلات الطبية: تُحفظ حتى {until} لأن النظام يحدد مدة لحفظها. تنتهي آخر نسخة احتياطية تحتوي على ما حُذف يوم {backup}.",
-            "The data that you asked to erase on {requested} was erased, except the medical records: they are kept until {until}, because the law sets a period for them. The last backup that holds what was erased expires on {backup}."),
+            "حُذفت البيانات التي طلبتم حذفها يوم {requested}، ما عدا السجلات الطبية: تُحفظ حتى {until} لأن النظام يحدد مدة لحفظها.",
+            "The data that you asked to erase on {requested} was erased, except the medical records: they are kept until {until}, because the law sets a period for them."),
         new(NotificationTemplateKeys.ErasurePeriodsEnded, "انتهت مدة حفظ بيانات طلاب", "The data of some students was kept long enough",
             "انتهت مدة حفظ بيانات طلاب غادروا المدرسة، وعددهم {count}. راجعوا القائمة: لا يُحذف شيء قبل تأكيدكم.",
             "The period for keeping the data of students who left has ended for {count} of them. See the list: nothing is erased before you confirm it.") { InAppOnly = true },
     ];
+
+    /// <summary>The default for a channel outside the app.</summary>
+    internal static Template OutsideDefaultOf(string key, Channel channel)
+    {
+        Text text = Defaults.Single(t => t.Key == key);
+        text = text.Outside ?? text;
+        return Template.Create(key, channel, text.TitleAr, text.TitleEn, text.BodyAr, text.BodyEn);
+    }
 
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)
     {

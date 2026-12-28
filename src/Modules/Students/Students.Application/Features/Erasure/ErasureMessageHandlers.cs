@@ -1,4 +1,5 @@
 using BuildingBlocks.Events;
+using BuildingBlocks.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Students.Contracts.Erasure;
 using Students.Domain.Erasure;
@@ -13,8 +14,8 @@ internal sealed class WaitingErasureMessages(StudentsDbContext db) : IErasureMes
     {
         Guid[] ids = [.. messageIds.Distinct()];
         return [.. (await db.ErasureMessages.AsNoTracking().Where(m => ids.Contains(m.Id)).ToListAsync(ct)).Select(m => new ErasureMessageContent(
-            m.Id, (ErasureMessageKind)m.Type, m.Contact, m.RequestedOn, m.DueOn, m.RefusalReason?.ToString(), m.ExtensionReason, m.MedicalKept, m.MedicalKeptUntil,
-            m.BackupExpiresOn))];
+            m.Id, (ErasureMessageKind)m.Type, m.Contact, m.RequestedOn, m.DueOn, (ErasureRefusalReason?)m.RefusalReason, m.ExtensionReason, m.MedicalKept,
+            m.MedicalKeptUntil))];
     }
 }
 
@@ -31,5 +32,28 @@ internal sealed class ErasureMessageFinishedHandler(StudentsDbContext db) : IInt
         ErasureRequest request = await db.ErasureRequests.SingleAsync(r => r.Id == message.RequestId, ct);
         request.Told(message.Type == ErasureMessageType.Extended, e.Sent);
         db.ErasureMessages.Remove(message);
+    }
+}
+
+/// <summary>Ends what is unfinished after a day, whatever went wrong with it: nobody knows whether the message arrived, so it counts as failed, and the contact goes.</summary>
+internal sealed class UnfinishedErasureMessagesJob(StudentsDbContext db, TimeProvider clock) : IPeriodicJob
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromDays(1);
+
+    public string Name => "students.unfinished-erasure-messages";
+
+    public async Task RunAsync(CancellationToken ct)
+    {
+        DateTimeOffset before = clock.GetUtcNow() - Patience;
+        List<ErasureMessage> unfinished = await db.ErasureMessages.Where(m => m.CreatedAt < before).ToListAsync(ct);
+        Guid[] ids = [.. unfinished.Select(m => m.RequestId).Distinct()];
+        Dictionary<Guid, ErasureRequest> requests = await db.ErasureRequests.Where(r => ids.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
+        foreach (ErasureMessage message in unfinished)
+        {
+            requests[message.RequestId].Told(message.Type == ErasureMessageType.Extended, sent: false);
+            db.ErasureMessages.Remove(message);
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 }

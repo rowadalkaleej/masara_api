@@ -67,5 +67,7 @@ internal sealed class ClassScheduleChangeConfiguration : IEntityTypeConfiguratio
         // The session is no foreign key: it can be removed later, and the log stays.
         b.HasOne<ClassSchedule>().WithMany().HasForeignKey(c => c.ClassScheduleId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(c => new { c.ClassScheduleId, c.ChangedAt });
+        // How long an applicant's data is kept asks for it.
+        b.HasIndex(c => c.StudentId);
     }
 }

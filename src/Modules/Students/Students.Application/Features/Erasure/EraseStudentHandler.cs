@@ -7,6 +7,7 @@ using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Students;
 using Students.Contracts.Erasure;
 using Students.Domain;
 using Students.Domain.Erasure;
@@ -32,8 +33,7 @@ internal sealed class EraseStudentHandler(
 {
     public async Task<Result<StudentErased>> HandleAsync(EraseStudentCommand command, CancellationToken ct = default)
     {
-        // Whoever enrols the student, changes their status or places a hold locks this row, so it is over before the check or waits until the end.
-        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.students WHERE \"Id\" = {command.StudentId} FOR UPDATE", ct);
+        await db.LockStudentRowAsync(command.StudentId, ct);
         if (await db.Students.AsNoTracking().Where(s => s.Id == command.StudentId).Select(s => (StudentStatus?)s.Status).SingleOrDefaultAsync(ct) is not { } status)
         {
             return StudentsErrors.StudentNotFound;

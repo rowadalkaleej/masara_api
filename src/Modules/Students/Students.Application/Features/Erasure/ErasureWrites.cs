@@ -1,22 +1,16 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
-using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Students;
 using Students.Contracts.Erasure;
 using Students.Domain.Erasure;
 using Students.Domain.Students;
-using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Erasure;
 
 /// <summary>What the two ways to erase a student share: the approval of a request, and the end of a period.</summary>
-internal sealed class ErasureWrites(StudentsDbContext db, ICommandHandler<EraseStudentCommand, StudentErased> erase, ICurrentUser currentUser)
+internal sealed class ErasureWrites(ICommandHandler<EraseStudentCommand, StudentErased> erase, ICurrentUser currentUser)
 {
-    /// <summary>Whoever erases or enrols the student, changes their status, places a hold or records a request holds this row to the end of the transaction.
-    /// Everything that is decided on is read after it.</summary>
-    public Task LockStudentAsync(Guid studentId, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.students WHERE \"Id\" = {studentId} FOR UPDATE", ct);
-
     /// <summary>The command itself refuses a student who is Active or on hold.</summary>
     public async Task<Result<ErasedStudent>> EraseAsync(Student student, StudentKeeping keeping, ErasureParts parts, ErasureReason reason, CancellationToken ct)
     {
@@ -31,4 +25,13 @@ internal sealed class ErasureWrites(StudentsDbContext db, ICommandHandler<EraseS
 
     public static IReadOnlyList<string> NamesOf(ErasureParts parts) =>
         [.. new[] { ErasureParts.Rest, ErasureParts.Medical }.Where(p => parts.HasFlag(p)).Select(p => p.ToString())];
+
+    /// <summary>For a validator: at least one part, and each by its own name.</summary>
+    public static bool AreParts(IReadOnlyList<string>? names) => names is { Count: > 0 } && names.All(n => TryRead(n, out _));
+
+    /// <summary>Whether what goes now is what was confirmed. A period can end, or a setting change, between the page and the confirmation.</summary>
+    public static bool AreConfirmed(ErasureParts parts, IReadOnlyList<string>? names) =>
+        (names ?? []).Aggregate(default(ErasureParts), (all, n) => TryRead(n, out ErasureParts part) ? all | part : all) == parts;
+
+    private static bool TryRead(string? name, out ErasureParts part) => StudentMapping.TryParse(name, out part) && part is ErasureParts.Rest or ErasureParts.Medical;
 }

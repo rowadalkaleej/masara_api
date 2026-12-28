@@ -43,7 +43,7 @@ internal sealed class ErasureEndpoints : IEndpoint
 
         g.MapPost("/erasure-requests/{requestId:guid}/approve", async (Guid requestId, [FromBody] ApproveRequest body,
                 ICommandHandler<ApproveErasureRequestCommand, ErasureApproved> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ApproveErasureRequestCommand(requestId, body.Tell, body.Note), ct)))
+                R.Ok(await h.HandleAsync(new ApproveErasureRequestCommand(requestId, body.Parts, body.Tell, body.Note), ct)))
             .RequirePermission(StudentsPermissions.ErasureDecide)
             .WithName("Students.ApproveErasureRequest");
 
@@ -85,7 +85,7 @@ internal sealed class ErasureEndpoints : IEndpoint
             .WithName("Students.EraseEndedPeriod");
     }
 
-    internal sealed record ApproveRequest(bool? Tell, string? Note);
+    internal sealed record ApproveRequest(IReadOnlyList<string>? Parts, bool? Tell, string? Note);
 
     internal sealed record RefuseRequest(string? Reason, bool? Tell, string? Note);
 

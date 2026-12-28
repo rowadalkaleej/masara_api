@@ -95,6 +95,21 @@ public sealed class ErasureHoldTests(ApiFactory factory) : ErasureRequestTestBas
         Assert.Equal(0, await CountAsync("students.erasure_holds"));
     }
 
+    [Fact]
+    public async Task TwoHoldsAtOnce_LeaveOne()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1710000006");
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.students where \"Id\" = @id for update", [("id", student)],
+            () => PlaceHoldAsync(ahmed, student), () => PlaceHoldAsync(ahmed, student));
+
+        Assert.Equal(HttpStatusCode.Created, responses[0].StatusCode);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure_holds.already_on_hold", Task.FromResult(responses[1]));
+        Assert.Equal(1, await CountAsync("students.erasure_holds"));
+    }
+
     private async Task<Guid> DueAsync(HttpClient ahmed, string idNumber, string leftAgo = "5 years 2 days")
     {
         Guid student = await RegisterAsync(ahmed, idNumber);

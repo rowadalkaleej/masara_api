@@ -53,13 +53,13 @@ internal sealed class RecordErasureRequestValidator : AbstractValidator<RecordEr
 }
 
 internal sealed class RecordErasureRequestHandler(
-    StudentsDbContext db, StudentAccess access, ErasureWrites writes, ErasureRequestReads reads, SchoolDayReads days, IEducationDirectory education,
+    StudentsDbContext db, StudentAccess access, ErasureRequestReads reads, SchoolDayReads days, IEducationDirectory education,
     IParentAccounts accounts, ICurrentUser currentUser, TimeProvider clock) : ICommandHandler<RecordErasureRequestCommand, ErasureRequestItem>
 {
     public async Task<Result<ErasureRequestItem>> HandleAsync(RecordErasureRequestCommand command, CancellationToken ct = default)
     {
         // An erasure takes the names from all requests of the student, so none may be saved behind its back.
-        await writes.LockStudentAsync(command.StudentId, ct);
+        await db.LockStudentRowAsync(command.StudentId, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.ErasureRequest, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
@@ -120,7 +120,7 @@ internal sealed class RecordErasureRequestHandler(
 }
 
 /// <summary>What the decisions share. The lock of the student comes first, so of two decisions at the same moment the second one finds the first.</summary>
-internal sealed class ErasureDecisionWrites(StudentsDbContext db, ErasureWrites writes, TimeProvider clock)
+internal sealed class ErasureDecisionWrites(StudentsDbContext db, TimeProvider clock)
 {
     /// <summary>The request, tracked, when it can still be decided and, with <paramref name="tell"/>, the person can be told.</summary>
     public async Task<Result<ErasureRequest>> OpenAsync(Guid requestId, bool tell, CancellationToken ct)
@@ -130,7 +130,7 @@ internal sealed class ErasureDecisionWrites(StudentsDbContext db, ErasureWrites 
             return StudentsErrors.ErasureRequestNotFound;
         }
 
-        await writes.LockStudentAsync(student, ct);
+        await db.LockStudentRowAsync(student, ct);
         ErasureRequest request = await db.ErasureRequests.SingleAsync(r => r.Id == requestId, ct);
         return request.Decision is not null ? StudentsErrors.ErasureRequestDecided
             : tell && request.Contact is null ? StudentsErrors.ErasureNoContact
@@ -150,6 +150,7 @@ internal sealed class ApproveErasureRequestValidator : AbstractValidator<Approve
 {
     public ApproveErasureRequestValidator()
     {
+        RuleFor(c => c.Parts).Must(ErasureWrites.AreParts).WithErrorCode("validation.invalid");
         RuleFor(c => c.Tell).NotNull();
         RuleFor(c => c.Note).MaximumLength(ErasureRequest.TextMaxLength);
     }
@@ -175,11 +176,17 @@ internal sealed class ApproveErasureRequestHandler(
         }
 
         StudentKeeping keeping = await periods.OfAsync(student, ct);
+        ErasureParts parts = PartsOf(keeping);
+        if (!ErasureWrites.AreConfirmed(parts, command.Parts))
+        {
+            return StudentsErrors.ErasurePartsChanged;
+        }
+
         string? contact = request.Contact;
         DateTimeOffset now = clock.GetUtcNow();
         request.Approve(command.Note, tell, currentUser.UserId, now);
         await db.SaveChangesAsync(ct);
-        Result<ErasedStudent> erased = await writes.EraseAsync(student, keeping, PartsOf(keeping), ErasureReason.Request, ct);
+        Result<ErasedStudent> erased = await writes.EraseAsync(student, keeping, parts, ErasureReason.Request, ct);
         if (erased.IsFailure)
         {
             return erased.Error;
@@ -195,7 +202,6 @@ internal sealed class ApproveErasureRequestHandler(
                 RequestedOn = request.RecordedOn,
                 MedicalKept = !keeping.MedicalIsDue,
                 MedicalKeptUntil = erased.Value!.MedicalKeptUntil,
-                BackupExpiresOn = erased.Value.BackupExpiresOn,
                 CreatedAt = now,
             }, ct);
         }

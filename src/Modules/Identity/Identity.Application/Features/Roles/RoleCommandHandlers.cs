@@ -28,7 +28,7 @@ internal sealed class CreateRoleHandler(
     public async Task<Result<RoleDetails>> HandleAsync(CreateRoleCommand command, CancellationToken ct = default)
     {
         ScopeType level = command.Level.ToDomain();
-        Result allowed = await RoleRules.CheckPermissionsAsync(catalog, scope, level, command.Permissions, command.Permissions, isSupervisorRole: false, ct);
+        Result allowed = await RoleRules.CheckPermissionsAsync(catalog, scope, level, command.Permissions, command.Permissions, role: null, ct);
         if (allowed.IsFailure)
         {
             return allowed.Error;
@@ -119,7 +119,7 @@ internal sealed class ReplaceRolePermissionsHandler(
 
         IReadOnlySet<string> current = role.PermissionCodes;
         string[] added = [.. command.Permissions.Where(c => !current.Contains(c))];
-        Result allowed = await RoleRules.CheckPermissionsAsync(catalog, scope, role.Level, command.Permissions, added, role.IsSupervisorRole, ct);
+        Result allowed = await RoleRules.CheckPermissionsAsync(catalog, scope, role.Level, command.Permissions, added, role, ct);
         if (allowed.IsFailure)
         {
             return allowed.Error;

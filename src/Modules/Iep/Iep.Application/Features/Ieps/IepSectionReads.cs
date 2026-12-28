@@ -48,7 +48,7 @@ internal sealed class IepSectionReads(IUserDirectory users, IFamilyDoneMarks don
                         p.Id, NameOf(iep, iep.PracticedIn(p)), new IepText(p.InstructionAr, p.InstructionEn), p.IsPrefilled)),
                 ],
                 iep.FamilyContactHow, iep.FamilyContactHowOften, iep.FamilyGuidance,
-                done?.Select(d => new IepDoneMark(d.Id, d.ObjectiveId, d.Objective, d.Instruction, people[d.MarkedBy], d.MarkedAt, d.Note, d.PhotoName))
+                done?.Select(d => new IepDoneMark(d.Id, d.ObjectiveId, d.Objective, d.Instruction, people.GetValueOrDefault(d.MarkedBy), d.MarkedAt, d.Note, d.PhotoName))
                     .ToArray()),
             new IepConsultationLog(
                 StateOf(IepSection.Consultation),

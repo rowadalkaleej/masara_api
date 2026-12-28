@@ -30,7 +30,8 @@ public static class StudentsPermissions
     /// <summary>Record a request for the erasure of a student of the branch.</summary>
     public const string ErasureRequest = "students.erasure.request";
 
-    /// <summary>Decide such a request, set and lift a hold, and erase at the end of a period; Platform level.</summary>
+    /// <summary>Decide such a request, set and lift a hold, and erase at the end of a period; Platform level, for the Organization
+    /// Administrator alone.</summary>
     public const string ErasureDecide = "students.erasure.decide";
 
     /// <summary>The Parent role: own children only; Platform level.</summary>
@@ -52,7 +53,7 @@ public static class StudentsPermissions
         new(ResultsApprove, PermissionLevel.Branch),
         new(IdNumberChange, PermissionLevel.Branch),
         new(ErasureRequest, PermissionLevel.Branch),
-        new(ErasureDecide, PermissionLevel.Platform),
+        new(ErasureDecide, PermissionLevel.Platform, IsOrganizationAdministratorOnly: true),
         new(MyChildrenView, PermissionLevel.Platform),
     ];
 }

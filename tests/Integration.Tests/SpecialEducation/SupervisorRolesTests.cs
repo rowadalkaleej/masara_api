@@ -42,6 +42,9 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] NotForAdministrators =
         [.. SupervisorsOnly, "catalog.special_education.manage", "diagnosis.referrals.send", "diagnosis.items.edit"];
 
+    /// <summary>The Platform Administrator goes without these too.</summary>
+    private static readonly string[] OrganizationAdministratorOnly = ["students.erasure.decide"];
+
     private static readonly string[] SupervisorDefaults =
     [
         .. SupervisorsOnly,
@@ -311,7 +314,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
             .Select(p => p.GetProperty("code").GetString()!)
             .Except(NotForAdministrators));
-        Assert.Equal(every, Codes(await RoleAsync(ahmed, "platform_admin")));
+        Assert.Equal(every.Except(OrganizationAdministratorOnly), Codes(await RoleAsync(ahmed, "platform_admin")));
         Assert.Equal(every, Codes(await RoleAsync(ahmed, "company_admin")));
     }
 

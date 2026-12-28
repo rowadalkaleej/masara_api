@@ -41,7 +41,7 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
         EnrolmentInput i = command.Input;
         Guid year = i.AcademicYearId!.Value;
         bool open = await reads.KeepYearAsync(year, ct);
-        await reads.LockStudentAsync(command.StudentId, ct);
+        await reads.LockEnrolmentsOfAsync(command.StudentId, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
@@ -171,7 +171,7 @@ internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAcce
         }
 
         bool open = await reads.KeepYearAsync(by.YearId, ct);
-        await reads.LockStudentAsync(by.StudentId, ct);
+        await reads.LockEnrolmentsOfAsync(by.StudentId, ct);
         if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
             || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
         {
@@ -224,7 +224,7 @@ internal sealed class TransferStudentHandler(
         // Only which year is current is read before the locks. When that year is still open after it, it is still the current one.
         Guid? current = await education.GetCurrentYearAsync(ct);
         bool open = current is { } id && await education.KeepYearAsync(id, ct);
-        await reads.LockStudentAsync(command.StudentId, ct);
+        await reads.LockEnrolmentsOfAsync(command.StudentId, ct);
         if (!await scope.HoldsOrganizationWideAsync(StudentsPermissions.Transfer, ct))
         {
             return StudentsErrors.TransferNotAllowed;

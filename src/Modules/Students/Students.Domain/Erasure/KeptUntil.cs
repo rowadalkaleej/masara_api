@@ -15,11 +15,13 @@ internal sealed record KeptUntil(DateOnly? Rest, DateOnly? Medical)
 
     public static KeptUntil Unknown { get; } = new(null, null);
 
+    /// <param name="hasAttended">See <see cref="Student.HasAttended"/>. One who applied again and stays away has no day that counts.</param>
     /// <param name="leftOn">Null when nobody knows it.</param>
-    /// <param name="changedOn">When the file of an applicant who never enrolled was changed last; null for everybody else.</param>
-    public static KeptUntil Of(StudentStatus status, DateOnly? leftOn, DateOnly? changedOn, KeepingPeriods periods) => status switch
+    /// <param name="changedOn">When the file of an applicant who never enrolled was changed last; null when that is not sure.</param>
+    public static KeptUntil Of(StudentStatus status, bool hasAttended, DateOnly? leftOn, DateOnly? changedOn, KeepingPeriods periods) => status switch
     {
         StudentStatus.Active => Unknown,
+        StudentStatus.Applicant when hasAttended => Unknown,
         StudentStatus.Applicant => new(changedOn?.AddYears(periods.ApplicantYears), changedOn?.AddYears(periods.ApplicantYears)),
         _ => new(leftOn?.AddYears(periods.Years), leftOn?.AddYears(periods.MedicalYears)),
     };

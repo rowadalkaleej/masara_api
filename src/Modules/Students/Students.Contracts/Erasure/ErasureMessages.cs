@@ -15,13 +15,22 @@ public enum ErasureMessageKind
     Approved = 3,
 }
 
+/// <summary>The reasons of <see cref="RefuseErasureRequestCommand"/>.</summary>
+public enum ErasureRefusalReason
+{
+    StillEnrolled = 1,
+    LawSetsPeriod = 2,
+    CourtCase = 3,
+    RepeatedWithoutCause = 4,
+    UnusualEffort = 5,
+}
+
 /// <param name="Contact">A phone number (E.164) or an e-mail address, of somebody who may have no account.</param>
-/// <param name="RefusalReason">As in <see cref="RefuseErasureRequestCommand"/>.</param>
 /// <param name="ExtensionReason">In the words of who extended it.</param>
 /// <param name="MedicalKept">Whether the medical records stay; <paramref name="MedicalKeptUntil"/> is null when that day is not known.</param>
 public sealed record ErasureMessageContent(
-    Guid Id, ErasureMessageKind Kind, string Contact, DateOnly RequestedOn, DateOnly? DueOn, string? RefusalReason, string? ExtensionReason,
-    bool MedicalKept, DateOnly? MedicalKeptUntil, DateOnly? BackupExpiresOn);
+    Guid Id, ErasureMessageKind Kind, string Contact, DateOnly RequestedOn, DateOnly? DueOn, ErasureRefusalReason? RefusalReason,
+    string? ExtensionReason, bool MedicalKept, DateOnly? MedicalKeptUntil);
 
 public interface IErasureMessages
 {

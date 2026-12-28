@@ -31,8 +31,9 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
 
     /// <summary>Commands that can add an enrolment without changing the running one, enrolling and transferring, and withdrawing, which
     /// asks whether another one is running, run one after the other for one student from here on. Taken after <see cref="KeepYearAsync"/>, always in this order. Everything that the
-    /// command decides on is read after this, the student too, because a tracked row stays as it was read first.</summary>
-    public Task LockStudentAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync("students.enrolments", studentId, ct);
+    /// command decides on is read after this, the student too, because a tracked row stays as it was read first. An advisory lock: it holds no row, see
+    /// <see cref="Students.StudentRows.LockStudentRowAsync"/>.</summary>
+    public Task LockEnrolmentsOfAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync("students.enrolments", studentId, ct);
 
     /// <summary>What the locks of an enrolment need. Neither ever changes, so they are the only things that are read before the locks. Not
     /// the enrolment itself, because a tracked row stays as it was read first.</summary>

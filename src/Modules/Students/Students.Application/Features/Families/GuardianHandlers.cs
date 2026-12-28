@@ -274,6 +274,7 @@ internal sealed class RemoveGuardianHandler(StudentsDbContext db, StudentAccess 
         }
 
         db.Guardians.Remove(guardian);
+        await db.KeepFileChangeAsync(student.Id, clock.GetUtcNow(), ct);
         db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), student.Id, "guardians"));
         if (guardian.IsPrimary && rest.Count > 0)
         {

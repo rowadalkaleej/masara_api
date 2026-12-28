@@ -33,8 +33,8 @@ public abstract class ErasureRequestTestBase(ApiFactory factory) : ErasureTestBa
     protected static async Task<Guid> RecordAsync(HttpClient client, Guid student, object? input = null) =>
         (await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Students}/{student}/erasure-requests", input ?? FormerGuardian(), HttpStatusCode.Created)).GetProperty("id").GetGuid();
 
-    protected static Task<HttpResponseMessage> ApproveAsync(HttpClient client, Guid request, bool? tell = false, string? note = null) =>
-        PostAsync(client, $"{Requests}/{request}/approve", new { tell, note });
+    protected static Task<HttpResponseMessage> ApproveAsync(HttpClient client, Guid request, bool? tell = false, string? note = null, string[]? parts = null) =>
+        PostAsync(client, $"{Requests}/{request}/approve", new { parts = parts ?? Rest, tell, note });
 
     protected static Task<HttpResponseMessage> RefuseAsync(HttpClient client, Guid request, bool? tell = false, string? reason = "CourtCase", string? note = null) =>
         PostAsync(client, $"{Requests}/{request}/refuse", new { reason, tell, note });

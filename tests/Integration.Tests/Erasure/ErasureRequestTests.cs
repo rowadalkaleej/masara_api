@@ -172,12 +172,18 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
+        using HttpClient platform = await AdminAsync();
         Guid student = await RegisterAsync(sara, "1700000012");
         Guid request = await RecordAsync(sara, student);
         await SetStatusAsync(sara, student, "Withdrawn");
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await ApproveAsync(sara, request)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await sara.GetAsync(TestApi.Url($"{Requests}/{request}/preview"))).StatusCode);
+        foreach (HttpClient other in new[] { sara, platform })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await ApproveAsync(other, request)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync(TestApi.Url($"{Requests}/{request}/preview"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await PlaceHoldAsync(other, student)).StatusCode);
+        }
+
         await AssertUntouchedAsync(student);
 
         // The choice whether to tell the person is never assumed.
@@ -231,12 +237,57 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         await LeftAgoAsync(student, "10 years 2 days");
         Guid request = await RecordAsync(ahmed, student);
 
-        JsonElement approved = await OkAsync(ApproveAsync(ahmed, request));
+        JsonElement approved = await OkAsync(ApproveAsync(ahmed, request, parts: Both));
 
         Assert.Equal(Both, Strings(approved.GetProperty("erased").GetProperty("parts")));
         Assert.Equal(JsonValueKind.Null, approved.GetProperty("erased").GetProperty("medicalKeptUntil").ValueKind);
         Assert.Equal(JsonValueKind.Null, approved.GetProperty("request").GetProperty("studentNameAr").ValueKind);
         Assert.Equal(0, await CountAsync("students.students where \"Id\" = @id", ("id", student)));
+    }
+
+    /// <summary>The page said that the medical records stay. They can be due by the time somebody confirms it.</summary>
+    [Fact]
+    public async Task OtherPartsThanWereConfirmed_EraseNothing()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1700000021");
+        await SetStatusAsync(ahmed, student, "Withdrawn");
+        await LeftAgoAsync(student, "10 years -2 days");
+        Guid request = await RecordAsync(ahmed, student);
+        string[] confirmed = Strings((await GetAsync(ahmed, $"{Requests}/{request}/preview")).GetProperty("goes"));
+        Assert.Equal(Rest, confirmed);
+
+        await LeftAgoAsync(student, "10 years 2 days");
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure.parts_changed", ApproveAsync(ahmed, request, parts: confirmed));
+        Assert.Equal(HttpStatusCode.BadRequest, (await ApproveAsync(ahmed, request, parts: [])).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ApproveAsync(ahmed, request, parts: ["Everything"])).StatusCode);
+
+        await AssertUntouchedAsync(student);
+        Assert.Equal(JsonValueKind.Null, (await GetAsync(ahmed, $"{Requests}/{request}")).GetProperty("decision").ValueKind);
+    }
+
+    // ---- two at the same moment
+
+    [Theory]
+    [InlineData("approve", "approve", 1)]
+    [InlineData("approve", "refuse", 1)]
+    [InlineData("refuse", "approve", 0)]
+    public async Task OfTwoDecisionsAtOnce_TheFirstCounts(string first, string second, int erasures)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1700000022");
+        await SetStatusAsync(ahmed, student, "Withdrawn");
+        Guid request = await RecordAsync(ahmed, student);
+        Task<HttpResponseMessage> Decide(string how) => how == "approve" ? ApproveAsync(ahmed, request) : RefuseAsync(ahmed, request);
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.students where \"Id\" = @id for update", [("id", student)], () => Decide(first), () => Decide(second));
+
+        Assert.Equal(HttpStatusCode.OK, responses[0].StatusCode);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure_requests.decided", Task.FromResult(responses[1]));
+        Assert.Equal(erasures, await CountAsync("students.erasures where \"StudentId\" = @id", ("id", student)));
+        Assert.Equal(first == "approve" ? "Approved" : "Refused",
+            (await GetAsync(ahmed, $"{Requests}/{request}")).GetProperty("decision").GetProperty("decision").GetString());
     }
 
     // ---- telling the person
@@ -257,12 +308,10 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         Assert.Equal(0, await CountAsync("shared.outbox_messages where content::text like '%591234577%' or content::text like @id", ("id", $"%{student}%")));
         await DeliverAsync();
 
+        // What it says is in ErasureMessageTests. The log does not hold it.
         string line = Assert.Single(Factory.Console.Lines);
         Assert.StartsWith("[notifications:console] Sms to +9665", line, StringComparison.Ordinal);
-        Assert.Contains($"kept until {Text(Today.AddYears(10))}", line, StringComparison.Ordinal);
-        Assert.Contains($"expires on {Text(Today.AddDays(90))}", line, StringComparison.Ordinal);
-        Assert.Contains("حُذفت البيانات", line, StringComparison.Ordinal);
-        Assert.DoesNotContain("سالم", line, StringComparison.Ordinal);
+        Assert.EndsWith("(private: the text is not written)", line, StringComparison.Ordinal);
         Assert.Equal("Sent", (await GetAsync(ahmed, $"{Requests}/{request}")).GetProperty("decision").GetProperty("telling").GetString());
         await AssertContactIsNowhereAsync("591234577");
     }
@@ -283,7 +332,7 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
     }
 
     [Fact]
-    public async Task AnExtensionAndARefusal_TellWhy_ToAnEmailToo()
+    public async Task AnExtensionAndARefusal_AreTold_ToAnEmailToo_AndTheReasonIsInNoLog()
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid request = await RecordAsync(ahmed, await RegisterAsync(ahmed, "1700000017"), FormerGuardian("asker@parents.test"));
@@ -294,15 +343,13 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         await DeliverAsync();
         string extended = Assert.Single(Factory.Console.Lines);
         Assert.StartsWith("[notifications:console] Email to", extended, StringComparison.Ordinal);
-        Assert.Contains("ننتظر رد فرع آخر", extended, StringComparison.Ordinal);
-        Assert.Contains(Text(Today.AddDays(40)), extended, StringComparison.Ordinal);
+        Assert.DoesNotContain("ننتظر", extended, StringComparison.Ordinal);
+        Assert.Equal("Sent", (await GetAsync(ahmed, $"{Requests}/{request}")).GetProperty("extension").GetProperty("telling").GetString());
 
         // The contact stays for the answer that is still to come.
         await OkAsync(RefuseAsync(ahmed, request, tell: true, note: "للإدارة فقط"));
         await DeliverAsync();
-        string refused = Factory.Console.Lines[^1];
-        Assert.Contains("a court case is open", refused, StringComparison.Ordinal);
-        Assert.DoesNotContain("للإدارة فقط", refused, StringComparison.Ordinal);
+        Assert.Equal(2, Factory.Console.Lines.Count);
         await AssertContactIsNowhereAsync("asker@parents.test");
     }
 
@@ -316,6 +363,24 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         await OkAsync(RefuseAsync(ahmed, request, tell: true));
         await DeliverAsync();
 
+        Assert.Equal("Failed", (await GetAsync(ahmed, $"{Requests}/{request}")).GetProperty("decision").GetProperty("telling").GetString());
+        await AssertContactIsNowhereAsync("591234577");
+    }
+
+    /// <summary>Whatever went wrong: the event was never handled, or its answer never came.</summary>
+    [Fact]
+    public async Task AMessageThatIsUnfinishedAfterADay_IsEndedByAJob_AndTheContactGoes()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid request = await RecordAsync(ahmed, await RegisterAsync(ahmed, "1700000020"));
+        await OkAsync(RefuseAsync(ahmed, request, tell: true));
+        await Factory.ExecuteAsync("delete from shared.outbox_messages");
+
+        await RunJobAsync("students.unfinished-erasure-messages");
+        Assert.Equal(1, await CountAsync("students.erasure_messages"));
+
+        await Factory.ExecuteAsync("update students.erasure_messages set \"CreatedAt\" = now() - interval '25 hours'");
+        await RunJobAsync("students.unfinished-erasure-messages");
         Assert.Equal("Failed", (await GetAsync(ahmed, $"{Requests}/{request}")).GetProperty("decision").GetProperty("telling").GetString());
         await AssertContactIsNowhereAsync("591234577");
     }

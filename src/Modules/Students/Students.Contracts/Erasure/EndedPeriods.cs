@@ -15,7 +15,8 @@ public sealed record EraseEndedPeriodCommand(Guid StudentId, IReadOnlyList<strin
 
 /// <param name="Ended">Can be erased.</param>
 /// <param name="OnHold">Would be among them without a hold.</param>
-/// <param name="WithoutDay">Never erased from here: nobody knows from when their period counts, for most because no day of leaving was kept.</param>
+/// <param name="WithoutDay">Never erased from here: it is not sure from when their period counts. No day of leaving was kept, they were at the school once and applied again, or
+/// something of an applicant does not say when it changed.</param>
 public sealed record EndedPeriods(IReadOnlyList<EndedPeriodItem> Ended, IReadOnlyList<EndedPeriodItem> OnHold, IReadOnlyList<StudentWithoutDay> WithoutDay);
 
 /// <param name="Period"><c>Rest</c>, <c>Medical</c>, or <c>Applicant</c> for one who never enrolled.</param>
@@ -26,7 +27,8 @@ public sealed record EndedPeriodItem(
     Guid StudentId, string NameAr, string? NameEn, string StudentNumber, Guid BranchId, string Status, DateOnly? LeftOn, string Period, DateOnly EndedOn,
     IReadOnlyList<string> Parts, bool HasOpenRequest);
 
-public sealed record StudentWithoutDay(Guid StudentId, string NameAr, string? NameEn, string StudentNumber, Guid BranchId, string Status);
+/// <param name="LastLeftOn">When they left, for one who applied again. No period counts from it.</param>
+public sealed record StudentWithoutDay(Guid StudentId, string NameAr, string? NameEn, string StudentNumber, Guid BranchId, string Status, DateOnly? LastLeftOn);
 
 /// <summary>Once a year, when somebody is on the list.</summary>
 public sealed record ErasurePeriodsEnded(Guid EventId, DateTimeOffset OccurredAtUtc, int Students) : IIntegrationEvent;
