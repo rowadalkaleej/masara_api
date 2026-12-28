@@ -215,15 +215,11 @@ public sealed class SessionsAtTheEndTests(ApiFactory factory) : SessionRecordTes
         await ReadAsync(TryNotHeldAsync(r.Mohamed, r.Sessions[0]));
         await ReadAsync(TryCancelIepAsync(r.Huda, r.Iep));
 
-        // One week is two sessions: the one that was Not held is one of them, so only one of the three others stays.
-        JsonElement refused = await ReadAsync(TryReopenAsync(r.Huda, r.Iep, NextSunday), HttpStatusCode.Conflict);
-        Assert.Equal(RemovesDays, Text(refused, "code"));
-        Assert.Equal([Thursday], DaysOf(refused));
-        Assert.Equal($"1:NotHeld 2:NotHeld 3@{Wednesday}:NotHeld 4@{Thursday}:NotHeld", await LineOfAsync(r.Huda, r.Iep, r.Service));
+        // One week is two sessions, and the one that was Not held is one of them. The one without a day goes, and those with a day stay beyond the total.
+        JsonElement read = await ReadAsync(TryReopenAsync(r.Huda, r.Iep, NextSunday));
 
-        await ReadAsync(TryPostAsync(r.Huda, r.Iep, "reopen", new { reason = "عاد الطالب.", endDate = NextSunday, confirmedDays = DaysOf(refused) }));
-
-        Assert.Equal($"1:NotHeld 2@{Wednesday}", await LineOfAsync(r.Huda, r.Iep, r.Service));
+        Assert.Equal(2, Number(SessionServices(read)[0], "totalSessions"));
+        Assert.Equal($"1:NotHeld 2@{Wednesday} 3@{Thursday}", await LineOfAsync(r.Huda, r.Iep, r.Service));
     }
 
     /// <summary>What was there before the migration: an IEP had ended, and its sessions had stayed as they were.</summary>

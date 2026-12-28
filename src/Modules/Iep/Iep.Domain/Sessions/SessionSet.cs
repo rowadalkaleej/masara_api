@@ -13,13 +13,15 @@ internal sealed class SessionSet
     /// <param name="total">How many it should have.</param>
     /// <param name="placed">Those that have a place in the draft of a Class Schedule, by id.</param>
     /// <param name="today">In the branch. A service that has ended by then gets no new ones.</param>
-    public SessionSet(SessionService service, IReadOnlyCollection<Session> sessions, int total, IReadOnlySet<Guid> placed, DateOnly today)
+    /// <param name="keepsDays">Only those without a day can go, so more can stay than the total says.</param>
+    public SessionSet(
+        SessionService service, IReadOnlyCollection<Session> sessions, int total, IReadOnlySet<Guid> placed, DateOnly today, bool keepsDays)
     {
         (Service, this.sessions, this.today) = (service, sessions, today);
         missing = !service.HasEnded(today) ? Math.Max(total - sessions.Count, 0) : 0;
         Removed =
         [
-            .. sessions.Where(s => s.IsPlanned).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate)
+            .. sessions.Where(s => s.IsPlanned && !(keepsDays && s.PlannedDate is not null)).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate)
                 .ThenBy(s => placed.Contains(s.Id)).ThenByDescending(s => s.Number)
                 .Take(Math.Max(sessions.Count - total, 0)),
         ];

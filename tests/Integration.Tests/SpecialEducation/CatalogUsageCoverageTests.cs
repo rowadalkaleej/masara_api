@@ -100,7 +100,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
     private static readonly HashSet<string> OtherIds =
     [
         "BranchId", "ScopeId",
-        "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "AssigneeId", "ResponsibleId", "SessionId", "FamilyId",
+        "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "TeacherBeforeId", "AssigneeId", "ResponsibleId", "SessionId", "FamilyId",
         "GuardianId", // a user
         "ReportId", // a progress report
         "ProviderId", // of a session service

@@ -8,7 +8,8 @@ namespace Integration.Tests.Iep;
 /// template the notice period is 14 days and the grace period 7. The tests run on a clock that they move.</summary>
 public sealed class IepEndDateTests(ApiFactory factory) : IepSectionTestBase(factory)
 {
-    private const string NotLater = "iep.end_date.not_later";
+    private const string TooEarly = "iep.end_date.too_early";
+    private const string MovesEarlier = "iep.end_date.moves_earlier";
     private const string NoticeKey = "iep.notice_started";
     private const string NoticesJob = "iep.end-notices";
 
@@ -48,7 +49,56 @@ public sealed class IepEndDateTests(ApiFactory factory) : IepSectionTestBase(fac
     }
 
     [Fact]
-    public async Task TheEndDate_NeverMovesToAnEarlierDay_NorToOneThatIsPast()
+    public async Task AnEarlierEndDate_IsConfirmed_AndIsLoggedAndRaisedLikeALaterOne()
+    {
+        MoveToDate("2030-01-15", 10);
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await DraftAsync(w);
+        await AddSessionAsync(w.Huda, iep, Session(await ServiceAsync(w, "SPEECH"), w.MohamedId));
+        await ReadyAsync(w, iep);
+        await ReadAsync(TryActivateAsync(w.Huda, iep, "2030-02-28"));
+
+        // Nothing has a day, so none loses it. It is asked all the same.
+        JsonElement asked = await ReadAsync(TryMoveEndAsync(w.Huda, iep, "2030-01-28"), HttpStatusCode.Conflict);
+        Assert.Equal((MovesEarlier, 0), (Text(asked, "code"), Number(asked, "count")));
+        Assert.Equal("2030-02-28", Text(await OnlyIepAsync(w.Huda, w.Student), "endDate"));
+
+        JsonElement read = await ReadAsync(TryMoveEndAsync(w.Huda, iep, "2030-01-28", confirmed: 0));
+
+        Assert.Equal(("Active", "2030-01-28", 4), (Text(read, "status"), Text(read, "endDate"), Number(SessionServices(read)[0], "totalSessions")));
+        Assert.Equal(("Notice", 13), (Text(read.GetProperty("ending"), "period"), Number(read.GetProperty("ending"), "endsInDays")));
+        JsonElement line = (await HistoryAsync(w.Mohamed, iep))[0];
+        Assert.Equal("EndDateChanged", Text(line, "kind"));
+        Assert.Equal([("endDate", "2030-02-28", "2030-01-28"), ("sessions", "14", "4")], ChangesOf(line));
+        Assert.Equal(1, await RaisedAsync("IepEndDateChanged"));
+    }
+
+    [Fact]
+    public async Task AnEarlierEndDate_HasANoticeOfItsOwn_AndADateThatComesBackIsToldAgain()
+    {
+        MoveTo(1, 10);
+        using SectionWorld w = await SectionWorldAsync();
+        JsonElement iep = await ReadyAsync(w, await DraftAsync(w));
+        (string near, string far) = (InDays(10), InDays(60));
+        await ReadAsync(TryActivateAsync(w.Huda, iep, far));
+        await RunJobAsync(NoticesJob);
+        await AssertWaitingAsync(w.Huda, NoticeKey, waiting: 0, handled: 0);
+
+        await ReadAsync(TryMoveEndAsync(w.Huda, iep, near, confirmed: 0));
+        await RunJobAsync(NoticesJob);
+        await AssertWaitingAsync(w.Huda, NoticeKey, waiting: 1, handled: 0);
+        await ReadAsync(TryMoveEndAsync(w.Huda, iep, far));
+        await DrainOutboxAsync();
+        await AssertWaitingAsync(w.Huda, NoticeKey, waiting: 0, handled: 1);
+
+        await ReadAsync(TryMoveEndAsync(w.Huda, iep, near, confirmed: 0));
+        await DrainOutboxAsync();
+        await RunJobAsync(NoticesJob);
+        await AssertWaitingAsync(w.Huda, NoticeKey, waiting: 1, handled: 1);
+    }
+
+    [Fact]
+    public async Task TheEndDate_DoesNotMoveToADayThatIsPast()
     {
         MoveToDate("2030-01-15", 10);
         using SectionWorld w = await SectionWorldAsync();
@@ -57,7 +107,8 @@ public sealed class IepEndDateTests(ApiFactory factory) : IepSectionTestBase(fac
         int lines = (await HistoryAsync(w.Huda, iep)).Length;
 
         await AssertInvalidAsync(TryMoveEndAsync(w.Huda, iep, null), "endDate");
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, NotLater, TryMoveEndAsync(w.Huda, iep, "2030-01-27"));
+        JsonElement refused = await ReadAsync(TryMoveEndAsync(w.Huda, iep, "2030-01-14", confirmed: 0), HttpStatusCode.BadRequest);
+        Assert.Equal((TooEarly, "2030-01-15"), (Text(refused, "code"), Text(refused, "earliest")));
 
         // The day it has changes nothing.
         await ReadAsync(TryMoveEndAsync(w.Huda, iep, "2030-01-28"));
@@ -66,7 +117,7 @@ public sealed class IepEndDateTests(ApiFactory factory) : IepSectionTestBase(fac
         // In the grace period it moves to today at the earliest.
         MoveToDate("2030-02-02", 10);
         using HttpClient huda = await LaterAsync("huda");
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, NotLater, TryMoveEndAsync(huda, iep, "2030-02-01"));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, TooEarly, TryMoveEndAsync(huda, iep, "2030-02-01"));
         JsonElement ending = (await ReadAsync(TryMoveEndAsync(huda, iep, "2030-02-02"))).GetProperty("ending");
         Assert.Equal(("Notice", 0), (Text(ending, "period"), Number(ending, "endsInDays")));
     }

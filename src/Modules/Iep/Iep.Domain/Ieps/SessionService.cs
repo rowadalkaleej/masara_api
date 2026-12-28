@@ -119,17 +119,17 @@ internal sealed class SessionService : IAuditable
         return ServiceValue.Changed(before, Values, Named(provider));
     }
 
-    /// <param name="more">1, or more when the recorded sessions are more than a calculated total: the total then catches up with them.</param>
-    public IReadOnlyList<IepChange> AddExtra(int more, IepValue provider)
+    /// <summary>One more, however many sessions there are beyond the total.</summary>
+    public IReadOnlyList<IepChange> AddExtra(IepValue provider)
     {
         ServiceValue[] before = Values;
         if (TotalByHand is { } byHand)
         {
-            TotalByHand = byHand + more;
+            TotalByHand = byHand + 1;
         }
         else
         {
-            ExtraSessions += more;
+            ExtraSessions++;
         }
 
         return ServiceValue.Changed(before, Values, Named(provider));

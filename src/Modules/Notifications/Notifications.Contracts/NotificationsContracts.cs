@@ -215,6 +215,21 @@ public static class NotificationTemplateKeys
     /// <summary>To the teacher concerned, in the app only: a Supervisor changed an approved week. One for each week until it is read.</summary>
     public const string ClassScheduleChanged = "iep.class_schedule_changed";
 
+    /// <summary>To the Supervisors of a branch, in the app only: a new Day off is on the day of sessions, which need rescheduling.</summary>
+    public const string IepDayOffSessions = "iep.day_off_sessions";
+
+    /// <summary>The same when a teacher or a specialist was marked absent.</summary>
+    public const string IepAbsenceSessions = "iep.absence_sessions";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: the provider of a session service left the care team.</summary>
+    public const string IepSessionsToReassign = "iep.sessions_to_reassign";
+
+    /// <summary>To the guardians, in the app only: a session of their child in the coming days changed.</summary>
+    public const string IepWeekChanged = "iep.week_changed";
+
+    /// <summary>To the guardians, in the app only: a session of their child in the coming days is no longer on its day, and the new day is not known to them.</summary>
+    public const string IepSessionOffDay = "iep.session_off_day";
+
     /// <summary>To the guardians when a diagnosis is approved; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisToRead = "diagnosis.educational_diagnosis_to_read";
 
@@ -243,7 +258,7 @@ public static class NotificationTemplateKeys
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
         IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportPublished,
-        IepReportUpdated, IepReportWithdrawn,
+        IepReportUpdated, IepReportWithdrawn, IepDayOffSessions, IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
         ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
     ];
 
@@ -256,7 +271,8 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
         IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
-        IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, ErasurePeriodsEnded,
+        IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, ErasurePeriodsEnded, IepDayOffSessions,
+        IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
@@ -295,8 +311,9 @@ public interface INotificationSender
 
     /// <summary>As <see cref="SendInAppAsync"/>, but not to who has an unread notification with the same key and link, whatever its day. Of two at the same
     /// moment only one is kept. For news that can come many times in a row, and that the reader finds all together where the link leads.</summary>
+    /// <param name="studentId">Whom it is about, so that it goes when the student is erased; null when it is about none.</param>
     Task SendInAppUnlessUnreadAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, string link,
-        CancellationToken ct = default);
+        Guid? studentId = null, bool asGuardians = false, CancellationToken ct = default);
 }
 
 /// <summary>Says of notifications that were sent before that nothing waits any more: their users do not have to open them. Which ones

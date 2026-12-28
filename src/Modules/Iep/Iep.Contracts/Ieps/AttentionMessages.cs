@@ -5,7 +5,8 @@ namespace Iep.Contracts.Ieps;
 /// <summary>Something about a student that waits for the caller.</summary>
 /// <param name="Kind">In the group that waits for a decision:
 /// <c>Referral</c>, <c>DiagnosisToApprove</c>, <c>GuardianUpload</c>, <c>DraftIep</c>, <c>PendingObjective</c>, <c>Suggestion</c>, <c>ToReassign</c>
-/// (objectives or sessions of somebody without access), <c>SessionChange</c>, <c>RuleMet</c>, <c>ReportToPublish</c> and <c>OverdueConversation</c>.
+/// (objectives or sessions of somebody without access), <c>SessionChange</c>, <c>NeedsRescheduling</c> (a session whose day can no longer hold), <c>RuleMet</c>,
+/// <c>ReportToPublish</c> and <c>OverdueConversation</c>.
 /// In the group that is worth a look: <c>NoImprovement</c>, <c>NoSession</c>, <c>CheckDue</c>, <c>SessionLeftOpen</c>, <c>IepEnding</c> (in the notice period, or
 /// after its end date), <c>ReDiagnosisDue</c> and <c>ReviewDate</c> (of an Under observation outcome).</param>
 /// <param name="BranchId">The branch that the student is in now.</param>

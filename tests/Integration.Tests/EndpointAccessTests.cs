@@ -125,6 +125,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Diagnosis.AnswerParentItems", "Diagnosis.GetGuardianDiagnosis", "Diagnosis.GetGuardianDiagnosisPage", "Diagnosis.ListAskedParentItems",
         "Diagnosis.ListChildrenToAnswerFor", "Diagnosis.ListMyGuardianUploads", "Diagnosis.OpenGuardianMedicalFile", "Diagnosis.SendGuardianUpload",
         "Iep.GetGuardianIep", "Iep.ListGuardianReports", "Iep.ListGuardianSessions", "Iep.ListUnopenedReports", "Iep.OpenGuardianReport",
+        "Iep.GetGuardianWeek", "Iep.ListGuardianNextSessions",
     ];
 
     private static readonly string[] GuardianWords = ["Guardian", "Parent", "Child"];

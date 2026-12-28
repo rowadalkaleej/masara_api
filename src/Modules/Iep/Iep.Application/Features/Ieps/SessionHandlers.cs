@@ -363,34 +363,27 @@ internal sealed class AddExtraSessionHandler(IepDbContext db, IepServiceWrites s
             return IepErrors.ServiceEnded;
         }
 
-        int total = service.TotalIn(edit.Iep.StartDate, edit.Iep.EndDate)!.Value;
-
-        // There can be more than the total says: recorded ones, and one of these whose start was undone.
-        int more = Math.Max(await db.Sessions.CountAsync(s => s.SessionServiceId == service.Id, ct) - total, 0) + 1;
-        return total + more > SessionService.MaxTotal ? IepErrors.SessionsAtLimit
+        // There can be more than the total says.
+        int most = Math.Max(
+            service.TotalIn(edit.Iep.StartDate, edit.Iep.EndDate)!.Value, await db.Sessions.CountAsync(s => s.SessionServiceId == service.Id, ct));
+        return most >= SessionService.MaxTotal ? IepErrors.SessionsAtLimit
             : await services.SaveAsync(
-                found.Value, IepHistoryKind.ExtraSessionAdded, service.AddExtra(more, await ieps.NameAsync(service.ProviderId, ct)), null,
-                now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
+                found.Value, IepHistoryKind.ExtraSessionAdded, service.AddExtra(await ieps.NameAsync(service.ProviderId, ct)), null,
+                now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct,
+                SessionNumber.OneMore);
     }
 }
 
 /// <summary>From the IEP. The day is one of the same Class Schedule, so it obeys the same checks, and in an approved week it is a change of that.</summary>
 internal sealed class SetPlannedDateHandler(
-    IepDbContext db, SessionEditWrites edits, SessionReads sessions, SessionRecordReads records, IStudentDirectory students, ScheduledSessionReads scheduled,
-    PlanningChecks checks, ClassScheduleWrites schedules, IBranchCalendar calendar, BranchDateReads dates)
+    IepDbContext db, SessionEditWrites edits, SessionReads sessions, SessionRecordReads records, ScheduledSessionReads scheduled, PlanningChecks checks,
+    ClassScheduleWrites schedules, CareTeamReads careTeams, IBranchCalendar calendar, BranchDateReads dates)
     : ICommandHandler<SetPlannedDateCommand, IepSession>
 {
     public async Task<Result<IepSession>> HandleAsync(SetPlannedDateCommand command, CancellationToken ct = default)
     {
         // The lock of the branch comes before that of the student, who can move until both are taken.
-        Guid iepId = await records.IepOfAsync(command.SessionId, ct);
-        Guid studentId = await db.Ieps.Where(i => i.Id == iepId).Select(i => i.StudentId).SingleOrDefaultAsync(ct);
-        Guid? branchId = (await students.GetAsync([studentId], ct)).SingleOrDefault()?.BranchId;
-        if (branchId is { } locked)
-        {
-            await schedules.LockAsync(locked, ct);
-        }
-
+        Guid? branchId = await schedules.LockBranchOfAsync(await records.IepOfAsync(command.SessionId, ct), ct);
         Result<SessionToChange> found = await edits.FindToChangeAsync(command.SessionId, command.ExpectedVersion, s => s.PlanRefusal, alsoEnded: false, ct);
         if (found.IsFailure)
         {
@@ -403,6 +396,11 @@ internal sealed class SetPlannedDateHandler(
             return ConcurrencyErrors.Conflict;
         }
 
+        if (command.HolderId is { } holder && !(await careTeams.WithAccessAsync(rights.Student, ct)).Contains(holder))
+        {
+            return IepErrors.SubstituteNotOnCareTeam;
+        }
+
         SessionPlan plan = session.Plan with { Day = command.PlannedDate, RoomId = command.PlannedDate is null ? null : session.RoomId };
         if (plan != session.Plan)
         {
@@ -410,7 +408,7 @@ internal sealed class SetPlannedDateHandler(
             if (plan.Day is { } day)
             {
                 IReadOnlyList<ScheduledSession> onDay = await scheduled.InAsync(rights.Student.BranchId, day, day, ct);
-                SessionToPlan wanted = new(session.Id, session.HolderOn(day, on.Service), rights.Student.Id, session.Minutes, on.Iep.LastSessionDay);
+                SessionToPlan wanted = new(session.Id, command.HolderId ?? session.HolderOn(day, on.Service), rights.Student.Id, session.Minutes, on.Iep.LastSessionDay);
                 PlanningDays planning = await checks.OfAsync(
                     rights.Student.BranchId, await dates.TodayAsync(rights.Student, ct), await calendar.GetDaysAsync(rights.Student.BranchId, day, day, ct),
                     onDay, [wanted.TeacherId], ct);
@@ -422,7 +420,13 @@ internal sealed class SetPlannedDateHandler(
                 order = DayList.NextOrder(onDay.Where(s => s.Session.HolderId == wanted.TeacherId).Select(s => s.Entry));
             }
 
-            await schedules.PlanAsync(new SessionToSchedule(session, on.Service, rights.Student.Id, rights.Student.BranchId), plan, order, ct);
+            Guid? substitute = session.SubstituteId;
+            await schedules.PlanAsync(new SessionToSchedule(session, on.Service, rights.Student.Id, rights.Student.BranchId), plan, order, ct, command.HolderId);
+            if (command.HolderId is not null && session.SubstituteId != substitute)
+            {
+                await edits.LogSubstituteAsync(found.Value!, substitute, ct);
+            }
+
             await db.SaveChangesAsync(ct);
         }
 

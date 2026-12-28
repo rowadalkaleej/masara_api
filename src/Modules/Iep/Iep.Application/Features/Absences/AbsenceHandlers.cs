@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
 using Education.Contracts;
@@ -69,8 +70,10 @@ internal sealed class MarkTeacherAbsentHandler(IepDbContext db, IUserDirectory u
             return IepErrors.AbsenceOverlap;
         }
 
-        var absence = TeacherAbsence.Create(command.BranchId, command.TeacherId, start, end, clock.GetUtcNow(), user.UserId);
+        DateTimeOffset now = clock.GetUtcNow();
+        var absence = TeacherAbsence.Create(command.BranchId, command.TeacherId, start, end, now, user.UserId);
         db.TeacherAbsences.Add(absence);
+        db.Outbox().Enqueue(new TeacherMarkedAbsent(Guid.CreateVersion7(), now, command.BranchId, absence.Id, command.TeacherId, start, end, user.UserId));
         try
         {
             await db.SaveChangesAsync(ct);

@@ -172,8 +172,11 @@ internal sealed class BranchCalendar(EducationDbContext db) : IBranchCalendar
         return
         [
             .. Enumerable.Range(0, Math.Max(0, to.DayNumber - from.DayNumber + 1)).Select(from.AddDays)
-                .Select(date => new BranchCalendarDay(date, settings.SchoolDays.Contains(date.DayOfWeek),
-                    daysOff.FirstOrDefault(d => d.StartDate <= date && d.EndDate >= date)?.Name, settings.SchoolDayMinutes)),
+                .Select(date => (Date: date, Off: daysOff.FirstOrDefault(d => d.StartDate <= date && d.EndDate >= date)))
+                .Select(d => new BranchCalendarDay(d.Date, settings.SchoolDays.Contains(d.Date.DayOfWeek), d.Off?.Name, settings.SchoolDayMinutes)
+                {
+                    DayOffAddedAt = d.Off?.CreatedAt,
+                }),
         ];
     }
 }

@@ -70,6 +70,14 @@ internal sealed class MyDayReads(
         IReadOnlyList<IepSession> items = await sessions.ItemsAsync(found, services, ct);
         Guid[] roomIds = [.. found.Select(s => s.RoomId).OfType<Guid>().Distinct()];
         Dictionary<Guid, Room> rooms = await db.Rooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
+        foreach (Session planned in found.Where(s => s is { IsPlanned: true, RoomId: not null }))
+        {
+            if (rooms[planned.RoomId!.Value].BranchId != services[planned.SessionServiceId].Rights.Student!.BranchId)
+            {
+                planned.LeaveRoom();
+            }
+        }
+
         Guid[] groupIds = [.. found.Select(s => s.GroupId).OfType<Guid>().Distinct()];
         Dictionary<Guid, MyGroup> groups = await db.Sessions.Where(s => s.GroupId != null && groupIds.Contains(s.GroupId.Value))
             .GroupBy(s => s.GroupId!.Value).Where(g => g.Count() > 1)

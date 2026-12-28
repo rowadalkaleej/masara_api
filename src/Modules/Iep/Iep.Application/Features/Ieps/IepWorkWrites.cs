@@ -26,7 +26,7 @@ internal sealed class IepWorkWrites(
     [
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
         NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
-        NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
+        NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepSessionsToReassign, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
         NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder, NotificationTemplateKeys.IepRuleMet,
         NotificationTemplateKeys.IepRuleNoLongerMet, NotificationTemplateKeys.IepCheckNotReached, NotificationTemplateKeys.IepNoImprovement,
         NotificationTemplateKeys.IepNoSession,
@@ -103,8 +103,13 @@ internal sealed class IepWorkWrites(
         return !recorded.Exists(at => BranchDateReads.DateIn(zone, at) >= ReviewReminder.FirstDay(last.TermEnd));
     }
 
-    public async Task MarkProvidersAsync(StudentSummary student, Guid iepId, CancellationToken ct) =>
-        await MarkAsync(NotificationTemplateKeys.IepProvidersToSet, iepId, await NeedsProviderAsync(student, iepId, ct), ct);
+    /// <summary>Both that the student moved and that a provider left the care team wait for a new provider.</summary>
+    public async Task MarkProvidersAsync(StudentSummary student, Guid iepId, CancellationToken ct)
+    {
+        bool waits = await NeedsProviderAsync(student, iepId, ct);
+        await MarkAsync(NotificationTemplateKeys.IepProvidersToSet, iepId, waits, ct);
+        await MarkAsync(NotificationTemplateKeys.IepSessionsToReassign, iepId, waits, ct);
+    }
 
     /// <summary>It waits while the student is away and nobody ended the IEP.</summary>
     public async Task MarkLeftAsync(StudentSummary student, Guid iepId, CancellationToken ct) =>

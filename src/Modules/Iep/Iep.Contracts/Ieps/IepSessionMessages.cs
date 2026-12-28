@@ -83,8 +83,10 @@ public sealed record AddExtraSessionCommand(Guid Id, Guid SessionServiceId, uint
 
 /// <summary>Sets, changes or clears the day of a Planned session.</summary>
 /// <param name="PlannedDate">Null for none.</param>
+/// <param name="HolderId">Who holds it on another day: the provider of the service, or somebody else of the care team as a substitute. Null for no other person than
+/// it has.</param>
 /// <param name="ExpectedVersion">That of the session.</param>
-public sealed record SetPlannedDateCommand(Guid SessionId, DateOnly? PlannedDate, uint? ExpectedVersion) : ICommand<IepSession>;
+public sealed record SetPlannedDateCommand(Guid SessionId, DateOnly? PlannedDate, Guid? HolderId, uint? ExpectedVersion) : ICommand<IepSession>;
 
 /// <summary>The caller's sessions with one student.</summary>
 /// <param name="Sessions">How many of the Active IEP the caller holds, those as a substitute included.</param>

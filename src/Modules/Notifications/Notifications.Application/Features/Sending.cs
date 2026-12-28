@@ -40,6 +40,7 @@ internal sealed partial class NotificationSender(
     public async Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId,
         Guid branchId, string link, bool unlessUnread = false, CancellationToken ct = default)
     {
+        await AmbientTransactions.EnlistAsync(db, ct);
         DateTimeOffset today = await StartOfTodayAsync(branchId, ct);
         if (unlessUnread)
         {
@@ -58,14 +59,14 @@ internal sealed partial class NotificationSender(
     }
 
     public async Task SendInAppUnlessUnreadAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, string link,
-        CancellationToken ct = default)
+        Guid? studentId = null, bool asGuardians = false, CancellationToken ct = default)
     {
         // The handler of an event has a transaction. This context joins it by itself only when it saves, and the locks have to last as long.
         await AmbientTransactions.EnlistAsync(db, ct);
         await db.Database.LockManyAsync($"notifications.unread:{templateKey}:{link}", userIds, ct);
         await SendInAppAsync(
-            await WithoutUnreadAsync(userIds, db.Notifications.Where(n => n.TemplateKey == templateKey && n.Link == link), ct), templateKey, data, null, link,
-            ct: ct);
+            await WithoutUnreadAsync(userIds, db.Notifications.Where(n => n.TemplateKey == templateKey && n.Link == link), ct), templateKey, data, studentId,
+            link, asGuardians: asGuardians, ct: ct);
     }
 
     /// <summary>Those of the users who have none of these that is unread.</summary>
@@ -96,6 +97,9 @@ internal sealed partial class NotificationSender(
             return;
         }
 
+        // An earlier handler of the same event can have sent something. Until this context joins the running transaction it holds the one of that handler, which is
+        // over, and cannot read.
+        await AmbientTransactions.EnlistAsync(db, ct);
         if (link is not null)
         {
             // Outside the app a path is not enough to open the page.

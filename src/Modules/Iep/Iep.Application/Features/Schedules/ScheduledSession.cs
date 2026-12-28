@@ -70,7 +70,16 @@ internal sealed class ScheduledSessionReads(IepDbContext db, IStudentDirectory s
             join v in db.SessionServices on s.SessionServiceId equals v.Id
             join i in db.Ieps on v.IepId equals i.Id
             where ids.Contains(s.Id) && inBranch.Contains(i.StudentId)
-            select new { Session = s, Service = v, i.StudentId, i.Status, i.EndDate, i.GraceDays }).AsNoTracking().ToListAsync(ct);
+            select new
+            {
+                Session = s, Service = v, i.StudentId, i.Status, i.EndDate, i.GraceDays,
+                HasRoomElsewhere = s.Status == SessionStatus.Planned && db.Rooms.Any(r => r.Id == s.RoomId && r.BranchId != branchId),
+            }).AsNoTracking().ToListAsync(ct);
+        foreach (Session elsewhere in rows.Where(r => r.HasRoomElsewhere).Select(r => r.Session))
+        {
+            elsewhere.LeaveRoom();
+        }
+
         Dictionary<Guid, SchedulePlace> places = await placed.ToDictionaryAsync(p => p.SessionId, ct);
         List<ScheduledSession> found = [];
         foreach (var row in rows)

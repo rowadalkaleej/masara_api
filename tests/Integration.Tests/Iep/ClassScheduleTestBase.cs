@@ -1,8 +1,11 @@
 using System.Net;
 using System.Text.Json;
+using BuildingBlocks.Events;
 using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
 using Integration.Tests.Students;
+using Microsoft.Extensions.DependencyInjection;
+using Students.Contracts.Enrolments;
 
 namespace Integration.Tests.Iep;
 
@@ -92,6 +95,20 @@ public abstract class ClassScheduleTestBase(ApiFactory factory) : SessionRecordT
         Factory.SendInTurnWhileAnotherCommitsAsync(
             "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("iep.class_schedule", Riyadh))], requests);
 
+    /// <summary>Answers it once another change is saved, which had the lock of the branch when it came.</summary>
+    /// <param name="change">What the other one does, in SQL.</param>
+    protected Task<HttpResponseMessage> AfterAnotherChangeInTheBranchAsync(
+        string change, Func<Task<HttpResponseMessage>> request, params (string Name, object Value)[] with) =>
+        Factory.SendWhileAnotherCommitsAsync(
+            $"select pg_advisory_xact_lock(@key); {change}", [("key", AdvisoryLocks.Key("iep.class_schedule", Riyadh)), .. with], request);
+
+    /// <summary>Delivers what waits in the outbox, for a test in which that has to wait for a lock.</summary>
+    protected async Task<HttpResponseMessage> DeliverAsync()
+    {
+        await Factory.ProcessOutboxAsync();
+        return new HttpResponseMessage(HttpStatusCode.OK);
+    }
+
     // ---- reading the answers
 
     protected static JsonElement HeaderOf(JsonElement answer) => answer.GetProperty("schedule");
@@ -143,6 +160,17 @@ public abstract class ClassScheduleTestBase(ApiFactory factory) : SessionRecordT
         [.. ItemsOfWeek(week).Where(i => !IsNull(i, "problem")).OrderBy(NumberIn).Select(i => $"{NumberIn(i)}:{Text(i, "problem")}")];
 
     // ---- the branch
+
+    /// <summary>What Students says of a move from Riyadh to Jeddah, once: the test moves the student in the database.</summary>
+    protected async Task DeliverMoveAsync(Guid student)
+    {
+        StudentMoved moved = new(Guid.CreateVersion7(), Factory.Clock.GetUtcNow(), student, Guid.CreateVersion7(), Riyadh, Jeddah);
+        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
+        foreach (IIntegrationEventHandler<StudentMoved> handler in scope.ServiceProvider.GetServices<IIntegrationEventHandler<StudentMoved>>())
+        {
+            await handler.HandleAsync(moved, CancellationToken.None);
+        }
+    }
 
     protected Task SetLengthAsync(HttpClient supervisor, int minutes) => SchoolWorld.SetSchoolDayLengthAsync(supervisor, Riyadh, minutes);
 

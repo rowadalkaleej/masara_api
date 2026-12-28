@@ -1,3 +1,4 @@
+using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
@@ -29,3 +30,8 @@ public sealed record MarkTeacherAbsentCommand(Guid BranchId, Guid TeacherId, Dat
 
 [RequiresPermission(IepPermissions.AbsencesManage)]
 public sealed record RemoveAbsenceCommand(Guid BranchId, Guid Id) : ICommand, IRequiresActiveBranch;
+
+/// <summary><see cref="By"/> marked a teacher or a specialist absent in a branch, from <see cref="StartDate"/> to <see cref="EndDate"/>, both included.</summary>
+public sealed record TeacherMarkedAbsent(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid BranchId, Guid AbsenceId, Guid TeacherId, DateOnly StartDate, DateOnly EndDate, Guid? By)
+    : IIntegrationEvent;

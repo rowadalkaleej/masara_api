@@ -22,6 +22,9 @@ internal enum ClassScheduleChangeKind
 
     /// <summary>It is no longer in a group, on the same day and in the same Room.</summary>
     Ungrouped,
+
+    /// <summary>Somebody else holds it, on the same day: its service got another provider, or a substitute was set or taken off.</summary>
+    TeacherChanged,
 }
 
 /// <summary>The session that changed, as it was then. It can be gone later, when its service gets fewer sessions.</summary>
@@ -47,6 +50,9 @@ internal sealed class ClassScheduleChange
     /// <summary>Who holds the session after it, or whose day got another order.</summary>
     public Guid TeacherId { get; private set; }
 
+    /// <summary>Who held it before; null when it is the same person.</summary>
+    public Guid? TeacherBeforeId { get; private set; }
+
     /// <summary>Only of another order: the day of the teacher.</summary>
     public DateOnly? OrderedDay { get; private set; }
 
@@ -64,10 +70,12 @@ internal sealed class ClassScheduleChange
     public SessionPriority? PriorityAfter { get; private set; }
 
     public static ClassScheduleChange OfSession(
-        ClassSchedule schedule, ClassScheduleChangeKind kind, ChangedSession of, Guid teacherId, LoggedPlan before, LoggedPlan after, Guid by, DateTimeOffset now) =>
+        ClassSchedule schedule, ClassScheduleChangeKind kind, ChangedSession of, Guid teacherId, Guid teacherBeforeId, LoggedPlan before, LoggedPlan after,
+        Guid by, DateTimeOffset now) =>
         new()
         {
             Id = Guid.CreateVersion7(), ClassScheduleId = schedule.Id, Kind = kind, ChangedBy = by, ChangedAt = now, TeacherId = teacherId,
+            TeacherBeforeId = teacherBeforeId == teacherId ? null : teacherBeforeId,
             SessionId = of.SessionId, StudentId = of.StudentId, ServiceNameAr = of.ServiceNameAr, ServiceNameEn = of.ServiceNameEn, SessionNumber = of.Number,
             DayBefore = before.Day, RoomBefore = before.RoomName, PriorityBefore = before.Priority,
             DayAfter = after.Day, RoomAfter = after.RoomName, PriorityAfter = after.Priority,

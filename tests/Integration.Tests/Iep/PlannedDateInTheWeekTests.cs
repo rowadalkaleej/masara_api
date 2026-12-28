@@ -123,7 +123,7 @@ public sealed class PlannedDateInTheWeekTests(ApiFactory factory) : ClassSchedul
 
         Assert.Equal(string.Empty, LineOf(await ScheduleAsync(p.Huda)));
         JsonElement item = Assert.Single(ItemsOfWeek(await ScheduleAsync(p.World.Omar, branch: Jeddah)));
-        Assert.Equal((Wednesday, "Blue"), (Text(item, "day"), Text(item.GetProperty("room"), "name")));
+        Assert.Equal((Wednesday, true), (Text(item, "day"), IsNull(item, "room")));
 
         await AssertRefusedAsync(RoomNotOffered, TryChangeAsync(p.World.Omar, item, Thursday, blue, branch: Jeddah));
         await ReadAsync(TryChangeAsync(p.World.Omar, item, Thursday, branch: Jeddah));

@@ -95,9 +95,9 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
         Assert.Equal(2, Number(SessionServices(read)[0], "totalSessions"));
         Assert.Equal("1:Complete 2:Complete 5:Complete", await LineOfAsync(w.Huda, iep, service));
 
-        // One more is one more than there are, and the total catches up with it. It takes the first number that is free.
+        // One more is one more than there are, and the total has only that one more. It takes the first number that is free.
         read = await ReadAsync(TryAddExtraAsync(w.Huda, iep, service));
-        Assert.Equal(4, Number(SessionServices(read)[0], "totalSessions"));
+        Assert.Equal(3, Number(SessionServices(read)[0], "totalSessions"));
         Assert.Equal("1:Complete 2:Complete 3 5:Complete", await LineOfAsync(w.Huda, iep, service));
     }
 
@@ -200,29 +200,27 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
     }
 
     [Fact]
-    public async Task AnIepThatEnded_HasItsPlannedSessionsNotHeld_AndAReopenedOneHasWhatItsNewEndDateGives()
+    public async Task AnIepThatEnded_HasItsPlannedSessionsNotHeld_AndAnEarlierEndDateOfAReopening_TakesOnlyThoseWithoutADay()
     {
         using SectionWorld w = await TuesdayAsync();
         JsonElement iep = await ActiveAsync(w);
         JsonElement service = Assert.Single(SessionServices(iep));
-        await PlanAsync(w.Huda, iep, service, (1, Wednesday), (2, Thursday), (3, NextSunday), (4, "2030-01-21"));
+        await PlanAsync(w.Huda, iep, service, (1, Wednesday), (2, Thursday), (3, NextSunday));
         await ReadAsync(TryCancelIepAsync(w.Huda, iep));
-        Assert.Equal($"1@{Wednesday}:NotHeld 2@{Thursday}:NotHeld 3@{NextSunday}:NotHeld 4@2030-01-21:NotHeld", await LineOfAsync(w.Mohamed, iep, service));
+        Assert.Equal($"1@{Wednesday}:NotHeld 2@{Thursday}:NotHeld 3@{NextSunday}:NotHeld 4:NotHeld", await LineOfAsync(w.Mohamed, iep, service));
         Assert.Empty(await ItemsAsync(w.Mohamed, "/api/v1/iep/sessions/mine"));
 
-        // It ends sooner than before, so half of them go.
-        JsonElement refused = await ReadAsync(TryReopenAsync(w.Huda, iep, NextSunday), HttpStatusCode.Conflict);
-        Assert.Equal((RemovesDays, 2), (Text(refused, "code"), Number(refused, "count")));
-        Assert.Equal("Cancelled", Text(await OnlyIepAsync(w.Huda, w.Student), "status"));
-        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Post, $"{IepUrl(Id(iep))}/reopen",
-            new { reason = "عاد الطالب.", endDate = NextSunday, confirmedDays = DaysOf(refused) }, null));
-        Assert.Equal($"1@{Wednesday} 2@{Thursday}", await LineOfAsync(w.Huda, iep, service));
-        Assert.Equal(2, Number(Assert.Single(await ItemsAsync(w.Mohamed, "/api/v1/iep/sessions/mine")), "sessions"));
+        // It ends sooner than before: one week is two sessions, and three have a day.
+        JsonElement read = await ReadAsync(TryReopenAsync(w.Huda, iep, NextSunday));
+        Assert.Equal(2, Number(SessionServices(read)[0], "totalSessions"));
+        Assert.Equal($"1@{Wednesday} 2@{Thursday} 3@{NextSunday}", await LineOfAsync(w.Huda, iep, service));
+        Assert.Contains(("sessions", "4", "3"), ChangesOf((await HistoryAsync(w.Huda, iep))[0]));
+        Assert.Equal(3, Number(Assert.Single(await ItemsAsync(w.Mohamed, "/api/v1/iep/sessions/mine")), "sessions"));
 
         await ReadAsync(TryCompleteAsync(w.Huda, iep));
         await ReadAsync(TryReopenAsync(w.Huda, iep, End));
-        Assert.Equal($"1@{Wednesday} 2@{Thursday} 3 4", await LineOfAsync(w.Huda, iep, service));
-        Assert.Contains(("sessions", "2", "4"), ChangesOf((await HistoryAsync(w.Huda, iep))[0]));
+        Assert.Equal($"1@{Wednesday} 2@{Thursday} 3@{NextSunday} 4", await LineOfAsync(w.Huda, iep, service));
+        Assert.Contains(("sessions", "3", "4"), ChangesOf((await HistoryAsync(w.Huda, iep))[0]));
     }
 
     [Fact]
@@ -241,11 +239,9 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
         await ReadAsync(TryCancelIepAsync(w.Omar, iep));
         await AssertRefusedAsync(HttpStatusCode.NotFound, IepNotFound, TryReopenAsync(w.Huda, iep, NextSunday));
 
-        JsonElement refused = await ReadAsync(TryReopenAsync(w.Omar, iep, NextSunday), HttpStatusCode.Conflict);
-        Assert.Equal([NextSunday], DaysOf(refused));
-        await ReadAsync(SendVersionedAsync(w.Omar, HttpMethod.Post, $"{IepUrl(Id(iep))}/reopen",
-            new { reason = "عاد الطالب.", endDate = NextSunday, confirmedDays = DaysOf(refused) }, null));
-        Assert.Equal($"1@{Wednesday} 2@{Thursday}", await LineOfAsync(w.Omar, iep, service));
+        // The fourth one, which the calculated total had brought back, has no day.
+        await ReadAsync(TryReopenAsync(w.Omar, iep, NextSunday));
+        Assert.Equal($"1@{Wednesday} 2@{Thursday} 3@{NextSunday}", await LineOfAsync(w.Omar, iep, service));
     }
 
     /// <summary>The session with the last number is the one that a lower total takes.</summary>
@@ -288,6 +284,62 @@ public sealed class SessionTotalTests(ApiFactory factory) : SessionTestBase(fact
             () => Factory.ExecuteAsync("update iep.iep_sessions set \"Number\" = 1 where \"Number\" = 2"));
 
         Assert.Equal("ux_iep_sessions_number", refused.ConstraintName);
+    }
+
+    /// <summary>All four have a day, and with one week the total is two.</summary>
+    [Fact]
+    public async Task AnExtraSession_AfterAnEarlierEnd_IsOneMore_AlsoOnceTheEndMovesBack()
+    {
+        using SectionWorld w = await TuesdayAsync();
+        (JsonElement iep, JsonElement service, string line) = await EndedEarlierAsync(w);
+
+        JsonElement read = await ReadAsync(TryAddExtraAsync(w.Huda, iep, service));
+
+        Assert.Equal((3, 1), (Number(SessionServices(read)[0], "totalSessions"), Number(SessionServices(read)[0], "extraSessions")));
+        Assert.Equal($"{line} 5", await LineOfAsync(w.Huda, iep, service));
+
+        read = await ReadAsync(TryMoveEndAsync(w.Huda, iep, End));
+        Assert.Equal((5, 1), (Number(SessionServices(read)[0], "totalSessions"), Number(SessionServices(read)[0], "extraSessions")));
+        Assert.Equal($"{line} 5", await LineOfAsync(w.Huda, iep, service));
+    }
+
+    [Fact]
+    public async Task WhatIsBeyondTheTotalAfterAnEarlierEnd_IsAskedAboutOnlyByAnEditThatMakesFewer()
+    {
+        using SectionWorld w = await TuesdayAsync();
+        (await StaffAsync(w.Ahmed, "rami", Teacher, Riyadh)).Dispose();
+        Guid rami = await JoinCareTeamAsync(w.World, "rami@masara.test");
+        (JsonElement iep, JsonElement service, string line) = await EndedEarlierAsync(w);
+
+        // Another provider, another length and a total that grows, from two to three.
+        await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service, "/provider"), new { providerId = rami }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service),
+            new { serviceId = Id(service.GetProperty("service")), sessionsPerWeek = 2, sessionMinutes = 30, mode = "Individual" }));
+        await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service), Weekly(service, 3)));
+        Assert.Equal(line, await LineOfAsync(w.Huda, iep, service));
+
+        // From three to one a week.
+        JsonElement refused = await ReadAsync(TryPutAsync(w.Huda, iep, UrlOf(service), Weekly(service, 1)), HttpStatusCode.Conflict);
+        Assert.Equal(RemovesDays, Text(refused, "code"));
+        Assert.Equal([Thursday, NextSunday, "2030-01-21"], DaysOf(refused));
+
+        // A total by hand is a number of sessions itself, also when it is not lower than the calculated one.
+        refused = await ReadAsync(TryTotalAsync(w.Huda, iep, service, 3), HttpStatusCode.Conflict);
+        Assert.Equal(["2030-01-21"], DaysOf(refused));
+        await ReadAsync(TryTotalAsync(w.Huda, iep, service, 3, DaysOf(refused)));
+        Assert.Equal($"1@{Wednesday} 2@{Thursday} 3@{NextSunday}", await LineOfAsync(w.Huda, iep, service));
+    }
+
+    /// <summary>The IEP with its end on Sunday instead of a week later. Each of its four sessions has a day that still holds, with the days of grace.</summary>
+    private async Task<(JsonElement Iep, JsonElement Service, string Line)> EndedEarlierAsync(SectionWorld w)
+    {
+        JsonElement iep = await ActiveAsync(w);
+        JsonElement service = Assert.Single(SessionServices(iep));
+        await PlanAsync(w.Huda, iep, service, (1, Wednesday), (2, Thursday), (3, NextSunday), (4, "2030-01-21"));
+        await ReadAsync(TryMoveEndAsync(w.Huda, iep, NextSunday, confirmed: 0));
+        string line = await LineOfAsync(w.Huda, iep, service);
+        Assert.Equal($"1@{Wednesday} 2@{Thursday} 3@{NextSunday} 4@2030-01-21", line);
+        return (iep, service, line);
     }
 
     private static object Weekly(JsonElement service, int sessionsPerWeek, params string[] confirmedDays) =>

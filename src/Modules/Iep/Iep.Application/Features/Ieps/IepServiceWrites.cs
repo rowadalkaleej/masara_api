@@ -60,14 +60,14 @@ internal sealed class IepServiceWrites(IepDbContext db, IepEditWrites edits, Ser
     /// <param name="confirmedDays">Of the sessions that may go; null when the edit never makes fewer.</param>
     public async Task<Result<IepItem>> SaveAsync(
         PartToChange<SessionService> found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, IReadOnlyList<DateOnly>? confirmedDays,
-        Func<DateTimeOffset, IIntegrationEvent> message, CancellationToken ct)
+        Func<DateTimeOffset, IIntegrationEvent> message, CancellationToken ct, SessionNumber number = SessionNumber.Follows)
     {
         if (changes.Count == 0)
         {
             return await edits.ItemAsync(found.Edit, ct);
         }
 
-        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(found.Edit, [found.Part], confirmedDays, ct);
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(found.Edit, [found.Part], confirmedDays, ct, number);
         return followed.IsFailure ? followed.Error : await edits.SaveAsync(found.Edit, kind, [.. changes, .. followed.Value!], message, ct);
     }
 

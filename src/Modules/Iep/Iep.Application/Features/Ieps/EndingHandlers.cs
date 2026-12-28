@@ -171,7 +171,8 @@ internal sealed class ChangeIepEndDateValidator : AbstractValidator<ChangeIepEnd
     public ChangeIepEndDateValidator() => RuleFor(c => c.EndDate).NotNull();
 }
 
-internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, SessionWrites sessions, BranchDateReads dates, TimeProvider clock)
+/// <summary>Only an earlier day has to be confirmed. The sessions that have a day after it then need rescheduling.</summary>
+internal sealed class ChangeIepEndDateHandler(IepDbContext db, IepEditWrites edits, SessionWrites sessions, BranchDateReads dates, TimeProvider clock)
     : ICommandHandler<ChangeIepEndDateCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepEndDateCommand command, CancellationToken ct = default)
@@ -189,9 +190,10 @@ internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, SessionWrites
         }
 
         (DateOnly before, DateOnly next) = (iep.EndDate!.Value, command.EndDate!.Value);
-        if (next < before || next != before && next < await dates.TodayAsync(found.Value.Rights.Student!, ct))
+        if (next != before
+            && await RefusalAsync(iep, next, await dates.TodayAsync(found.Value.Rights.Student!, ct), command.ConfirmedSessions, ct) is { } refused)
         {
-            return IepErrors.EndDateNotLater;
+            return refused;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -201,8 +203,9 @@ internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, SessionWrites
             return await edits.ItemAsync(found.Value, ct);
         }
 
-        // It never moves to an earlier day, but a service can have more than its total: a session whose start was undone.
-        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, command.ConfirmedDays, ct);
+        // The staff can have been told of this date before it was moved, so they are told again.
+        db.EndNotices.RemoveRange(await db.EndNotices.Where(n => n.IepId == iep.Id && n.EndDate == next).ToListAsync(ct));
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, ct);
         if (followed.IsFailure)
         {
             return followed.Error;
@@ -210,6 +213,28 @@ internal sealed class ChangeIepEndDateHandler(IepEditWrites edits, SessionWrites
 
         edits.Tell(new IepEndDateChanged(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, before, next, edits.UserId));
         return await edits.SaveAsync(found.Value, IepHistoryKind.EndDateChanged, [.. changes, .. followed.Value!], now, ct);
+    }
+
+    /// <summary>Why it does not move there; null when it does.</summary>
+    /// <param name="next">Another day than it has.</param>
+    private async Task<Error?> RefusalAsync(IndividualPlan iep, DateOnly next, DateOnly today, int? confirmed, CancellationToken ct)
+    {
+        if (next > iep.EndDate)
+        {
+            return next < today ? IepErrors.EndDateTooEarly(today) : null;
+        }
+
+        IQueryable<Session> sessionsOfIep = db.Sessions.OfIep(db, iep.Id);
+        DateOnly? recorded = await sessionsOfIep.Where(s => s.Status != SessionStatus.Planned).MaxAsync(s => s.HeldDate ?? s.PlannedDate, ct);
+        DateOnly earliest = recorded > today ? recorded.Value : today;
+        if (next < earliest)
+        {
+            return IepErrors.EndDateTooEarly(earliest);
+        }
+
+        (DateOnly? last, DateOnly? nextLast) = (iep.LastSessionDay, IndividualPlan.LastSessionDayOf(next, iep.GraceDays));
+        int waiting = await sessionsOfIep.CountAsync(s => s.Status == SessionStatus.Planned && s.PlannedDate > nextLast && s.PlannedDate <= last, ct);
+        return confirmed == waiting ? null : IepErrors.EndDateMovesEarlier(waiting);
     }
 }
 

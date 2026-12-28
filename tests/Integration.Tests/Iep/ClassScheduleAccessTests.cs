@@ -101,7 +101,8 @@ public sealed class ClassScheduleAccessTests(ApiFactory factory) : ClassSchedule
             string[] urls =
             [
                 IepsOf(p.World.Student), iep, $"{iep}/history?pageSize=100", SessionsUrl(p.Iep), SessionsUrl(p.Iep, NextMonday), UndatedUrl(p.Iep, p.Speech),
-                .. sessions, "/api/v1/iep/sessions/mine", NeedingAction, child, $"{child}/{Id(p.Iep)}/sessions", ClassUrl(p.World.Student), MyClasses, "/api/v1/notifications/me",
+                .. sessions, "/api/v1/iep/sessions/mine", NeedingAction, child, $"{child}/{Id(p.Iep)}/sessions",
+                $"/api/v1/iep/my-children/{p.World.Student}/week", "/api/v1/iep/my-children/next-sessions", ClassUrl(p.World.Student), MyClasses, "/api/v1/notifications/me",
                 "/api/v1/audit?pageSize=100", "/api/v1/audit?module=iep&pageSize=100", SchoolWorld.Rooms(Riyadh), ScheduleUrl(), ScheduleUrl("/changes"),
             ];
             List<string> answers = [];
