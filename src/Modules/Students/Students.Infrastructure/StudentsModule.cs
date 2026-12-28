@@ -1,6 +1,8 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Erasure;
+using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Microsoft.AspNetCore.Routing;
@@ -46,6 +48,11 @@ internal sealed class StudentsModule : IModule
             .AddClasses(classes => classes.AssignableTo<Identity.Contracts.Parents.IGuardianBranches>(), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
+            .As<IPeriodicJob>()
+            .WithScopedLifetime());
+        services.AddStudentErasers(application);
         services.AddModuleIntegrationEvents<StudentsDbContext>(application);
 
         return services;

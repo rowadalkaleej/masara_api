@@ -66,6 +66,11 @@ public interface IParentAccounts
     /// <summary>Gives the Parent role (and sends the invitation if the parent never set a password), or removes it;
     /// a user left with no role at all is deactivated (students plan R1).</summary>
     Task<Result> SetAccessAsync(Guid userId, bool hasAccess, CancellationToken ct = default);
+
+    /// <summary>Deletes the account with all that is its own (masara_docs, ADR 1). The security events stay, without e-mail, address, browser and details.
+    /// The caller knows that no other child is left; never for a user who holds a staff role.</summary>
+    /// <returns>The key of the profile image, for the caller to delete.</returns>
+    Task<string?> EraseAsync(Guid userId, CancellationToken ct = default);
 }
 
 public static class ParentRole

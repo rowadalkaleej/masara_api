@@ -4,8 +4,8 @@ using System.Text.Json;
 namespace Identity.Domain.SecurityEvents;
 
 /// <summary>
-/// One row of security activity (BR-IAM-006, BR-012). Append-only: never updated, deleted only by the
-/// retention job. <see cref="Details"/> is small JSON (a reason, a role id, a permission diff) and never
+/// One row of security activity (BR-IAM-006, BR-012). Append-only: deleted only by the
+/// retention job, and updated only when a student is erased, whose guardian then leaves nothing but type and time and bare ids. <see cref="Details"/> is small JSON (a reason, a role id, a permission diff) and never
 /// holds passwords, tokens or hashes.
 /// </summary>
 internal sealed class SecurityEvent
