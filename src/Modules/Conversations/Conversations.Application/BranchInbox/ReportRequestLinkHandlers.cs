@@ -145,7 +145,9 @@ internal sealed class RemoveReportLinkHandler(
             return ConversationsErrors.ReportLinkNotFound;
         }
 
-        link.Remove(currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
+        (Guid by, DateTimeOffset now) = (currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
+        link.Remove(by, now);
+        db.AuditEntries.Add(ConversationAuditEntry.CreateForReport(request, report.NewestId, report.FirstDay, report.LastDay, by, now));
         requests.TellAfterCommit(request);
         await db.SaveChangesAsync(ct);
         return Result.Success();

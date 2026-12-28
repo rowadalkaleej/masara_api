@@ -267,6 +267,44 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
     }
 
     [Fact]
+    public async Task RemovingALink_LeavesAnEntryInTheAudit_WithWhoWhenAndWhichReport()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        JsonElement line = await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+        string audit = $"{Conversations}/{Id(request)}/audit";
+        Assert.Empty(await ListAsync(r.Huda, audit));
+        DateTimeOffset before = Factory.Clock.GetUtcNow().AddSeconds(-1);
+
+        await RemoveAsync(r.Huda, request, report);
+        // What is refused leaves nothing.
+        await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.link_not_found", TryRemoveAsync(r.Huda, request, report));
+
+        foreach (HttpClient supervisor in new[] { r.Huda, r.World.Layla })
+        {
+            JsonElement entry = Assert.Single(await ListAsync(supervisor, audit));
+            Assert.Equal(("ReportRemoved", ""), (Text(entry, "action"), Text(entry, "oldText")));
+            Assert.Equal(line.GetProperty("by").GetProperty("userId").GetGuid(), entry.GetProperty("by").GetProperty("userId").GetGuid());
+            Assert.InRange(entry.GetProperty("at").GetDateTimeOffset(), before, Factory.Clock.GetUtcNow().AddSeconds(1));
+            JsonElement about = entry.GetProperty("report");
+            Assert.Equal((Id(report), Today, Today), (about.GetProperty("reportId").GetGuid(), Text(about, "firstDay"), Text(about, "lastDay")));
+            foreach (string none in new[] { "messageId", "newText", "reason", "fromStudent", "toStudent" })
+            {
+                Assert.True(IsNull(entry, none));
+            }
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "conversations.audit.not_allowed", TryGetAsync(father, audit));
+
+        // Each removal has an entry of its own.
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+        await RemoveAsync(r.World.Layla, request, report);
+        Assert.Equal(2, (await ListAsync(r.Huda, audit)).Length);
+    }
+
+    [Fact]
     public async Task ADraftMadeFromTheRequest_IsInTheRequestOnceItIsPublished()
     {
         using Recording r = await PublishableAsync();

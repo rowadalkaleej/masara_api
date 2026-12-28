@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228222424_ReportRequestReads";
+    public override string LastMigrationId => "20261228222748_AuditOfRemovedReports";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -524,6 +524,15 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("Reason")
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)");
+
+                b.Property<DateOnly?>("ReportFirstDay")
+                    .HasColumnType("date");
+
+                b.Property<Guid?>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("ReportLastDay")
+                    .HasColumnType("date");
 
                 b.Property<Guid?>("ToStudentId")
                     .HasColumnType("uuid");
