@@ -2,6 +2,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Results;
 using Identity.Contracts.Auth;
+using Identity.Domain;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -145,6 +146,9 @@ internal sealed class AuthEndpoints : IEndpoint
     /// <param name="IdleSeconds">How long ago the user last did something, in any tab. Only this moves the idle limit.</param>
     internal sealed record RefreshRequest(int? IdleSeconds);
 
+    /// <summary>Refusals of a refresh that leave the session as it is. The browser keeps the cookie: to go on later, and to sign out until then.</summary>
+    private static readonly Error[] KeepTheSession = [IdentityErrors.GuardianPortalClosed, IdentityErrors.GuardianAccessPaused];
+
     private static async Task<IResult> RefreshAsync(
         [FromBody] RefreshRequest? request,
         HttpContext http,
@@ -153,7 +157,7 @@ internal sealed class AuthEndpoints : IEndpoint
     {
         Result<IssuedSession> result = await handler.HandleAsync(
             new RefreshCommand(RefreshCookie.Read(http.Request) ?? string.Empty, Client(http), IdleFor(request)), ct);
-        if (result.IsFailure)
+        if (result.IsFailure && !KeepTheSession.Contains(result.Error))
         {
             RefreshCookie.Clear(http.Response);
         }

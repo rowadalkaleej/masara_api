@@ -23,19 +23,19 @@ namespace Notifications.Application.Features;
 /// recipients; a send is tried up to <see cref="Delivery.MaxAttempts"/> times.
 /// </summary>
 internal sealed partial class NotificationSender(
-    NotificationsDbContext db, IParentAccounts accounts, ISettingsReader settings, IEnumerable<IChannelSender> senders, TimeProvider clock,
-    IConfiguration cfg, ILogger<NotificationSender> logger) : INotificationSender
+    NotificationsDbContext db, IParentAccounts accounts, ISettingsReader settings, IGuardianPortal guardianPortal, IEnumerable<IChannelSender> senders,
+    TimeProvider clock, IConfiguration cfg, ILogger<NotificationSender> logger) : INotificationSender
 {
     private static readonly string DefaultTimeZone =
         new ConfigurationSettings().GetDefinitions().Single(d => d.Key == ConfigurationSettings.TimeZone).DefaultValue.GetString()!;
 
     public Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId = null, CancellationToken ct = default) =>
-        SendAsync(userIds, templateKey, data, studentId, link, subjectId, _ => true, ct);
+        Guid? subjectId = null, bool asGuardians = false, CancellationToken ct = default) =>
+        SendAsync(userIds, templateKey, data, studentId, link, subjectId, asGuardians, _ => true, ct);
 
     public Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId = null, CancellationToken ct = default) =>
-        SendAsync(userIds, templateKey, data, studentId, link, subjectId, _ => false, ct);
+        Guid? subjectId = null, bool asGuardians = false, CancellationToken ct = default) =>
+        SendAsync(userIds, templateKey, data, studentId, link, subjectId, asGuardians, _ => false, ct);
 
     public async Task SendNewlyShownAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid studentId,
         Guid branchId, string link, bool unlessUnread = false, CancellationToken ct = default)
@@ -43,15 +43,18 @@ internal sealed partial class NotificationSender(
         DateTimeOffset today = await StartOfTodayAsync(branchId, ct);
         if (unlessUnread)
         {
-            userIds = await WithoutUnreadAsync(userIds, db.Notifications.Where(n => n.Link == link && n.CreatedAt >= today), ct);
+            // One that the closed Guardian portal stopped brought them no link. Once it is open, the next news does.
+            bool isClosed = await guardianPortal.IsClosedAsync(ct);
+            userIds = await WithoutUnreadAsync(userIds, db.Notifications.Where(n => n.Link == link && n.CreatedAt >= today
+                && (isClosed || !db.Deliveries.Any(d => d.NotificationId == n.Id && d.Status == DeliveryStatus.PortalClosed))), ct);
         }
 
         List<Guid> hadALink = await db.Deliveries.AsNoTracking()
-            .Where(d => d.CreatedAt >= today && d.Channel != Channel.InApp && d.Status != DeliveryStatus.Failed)
+            .Where(d => d.CreatedAt >= today && d.Channel != Channel.InApp && d.Status != DeliveryStatus.Failed && d.Status != DeliveryStatus.PortalClosed)
             .Join(db.Notifications.Where(n => n.StudentId == studentId && userIds.Contains(n.UserId) && NotificationTemplateKeys.NewlyShown.Contains(n.TemplateKey)),
                 d => d.NotificationId, n => n.Id, (_, n) => n.UserId)
             .Distinct().ToListAsync(ct);
-        await SendAsync(userIds, templateKey, data, studentId, link, null, user => !hadALink.Contains(user), ct);
+        await SendAsync(userIds, templateKey, data, studentId, link, null, asGuardians: true, user => !hadALink.Contains(user), ct);
     }
 
     public async Task SendInAppUnlessUnreadAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, string link,
@@ -86,7 +89,7 @@ internal sealed partial class NotificationSender(
     }
 
     private async Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId, Func<Guid, bool> alsoOutside, CancellationToken ct)
+        Guid? subjectId, bool asGuardians, Func<Guid, bool> alsoOutside, CancellationToken ct)
     {
         if (userIds.Count == 0)
         {
@@ -113,7 +116,7 @@ internal sealed partial class NotificationSender(
         {
             var notification = Notification.Create(user.Id, templateKey,
                 TemplateText.Render(inApp.TitleAr, data, true), TemplateText.Render(inApp.TitleEn, data, false),
-                TemplateText.Render(inApp.BodyAr, data, true), TemplateText.Render(inApp.BodyEn, data, false), link, studentId, subjectId, now);
+                TemplateText.Render(inApp.BodyAr, data, true), TemplateText.Render(inApp.BodyEn, data, false), link, studentId, subjectId, asGuardians, now);
             db.Notifications.Add(notification);
             var shown = Delivery.Create(notification.Id, Channel.InApp, null, notification.TitleEn, notification.BodyEn, now);
             shown.Sent(null, now);
@@ -134,15 +137,22 @@ internal sealed partial class NotificationSender(
         await db.SaveChangesAsync(ct);
         foreach ((Delivery delivery, Channel channel) in toSend)
         {
-            await TrySendAsync(delivery, channel, ct);
+            await TrySendAsync(delivery, channel, asGuardians, ct);
         }
 
         await db.SaveChangesAsync(ct);
     }
 
-    /// <summary>Sends a delivery, retrying up to the attempt limit.</summary>
-    public async Task TrySendAsync(Delivery delivery, Channel channel, CancellationToken ct)
+    /// <summary>Sends a delivery, retrying up to the attempt limit. Every SMS and email of a notification passes here, also one that is tried again by hand. So
+    /// this is where those for a guardian stop while the Guardian portal is closed.</summary>
+    public async Task TrySendAsync(Delivery delivery, Channel channel, bool isForGuardian, CancellationToken ct)
     {
+        if (isForGuardian && await guardianPortal.IsClosedAsync(ct))
+        {
+            delivery.SkippedForClosedPortal();
+            return;
+        }
+
         if (delivery.Destination is null)
         {
             delivery.Failed("No destination for this channel.");

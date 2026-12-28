@@ -31,7 +31,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         ["catalog.definitions.review", "catalog.development.manage", "catalog.measurement.manage", "catalog.services.manage", "catalog.special_education.manage"];
 
     private static readonly string[] CatalogViewOnly = ["catalog.view"];
-    private static readonly string[] HeadOnly = [.. CatalogWide, "identity.supervisors.appoint"];
+    private static readonly string[] HeadOnly = [.. CatalogWide, "configuration.guardian_portal.manage", "identity.supervisors.appoint"];
 
     /// <summary>The branch scheduling settings belong to the supervisors: no other role holds them, administrators included.</summary>
     private static readonly string[] SupervisorsOnly =
@@ -66,7 +66,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         "organization.branches.update", "organization.branches.view",
         "students.enrolments.manage", "students.erasure.request", "students.id_number.change", "students.parents.manage", "students.relations.manage",
         "students.relations.view", "students.results.approve", "students.scores.enter", "students.scores.enter_assigned",
-        "students.scores.view", "students.students.manage", "students.students.view", "students.students.view_assigned",
+        "students.scores.view", "students.students.manage", "students.students.suspend", "students.students.view", "students.students.view_assigned",
     ];
 
     private static readonly string[] AcademicCoordinatorDefaults =

@@ -1,9 +1,12 @@
 using BuildingBlocks.Messaging;
+using Identity.Application.Features.Users;
 using Identity.Contracts.Auth;
+using Identity.Contracts.Parents;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
 using Identity.Domain.Users;
+using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Auth;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Sessions;
@@ -22,6 +25,8 @@ internal sealed class RefreshHandler(
     Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
     SessionStateCache sessionCache,
+    IPausedGuardians pausedGuardians,
+    ClosedGuardianPortal closedPortal,
     TimeProvider clock) : ICommandHandler<RefreshCommand, IssuedSession>
 {
     public static readonly TimeSpan ReuseLeeway = TimeSpan.FromSeconds(30);
@@ -50,9 +55,25 @@ internal sealed class RefreshHandler(
         }
 
         ApplicationUser? user = await db.Users.SingleOrDefaultAsync(u => u.Id == session.UserId, ct);
-        if (!session.IsActiveAt(now) || user is null || !user.IsActive || user.SecurityStamp != session.SecurityStamp)
+        if (!session.IsActiveAt(now) || user is null || user.SecurityStamp != session.SecurityStamp)
         {
             return IdentityErrors.SessionExpired;
+        }
+
+        if (await PausedAccess.IsAllTheyHaveAsync(db, pausedGuardians, user, ct))
+        {
+            return IdentityErrors.GuardianAccessPaused;
+        }
+
+        if (!user.IsActive)
+        {
+            return IdentityErrors.SessionExpired;
+        }
+
+        // The session stays as it is, for when the portal opens again.
+        if (await closedPortal.RefusesAsync(user.Id, withPhone: false, ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
         }
 
         SessionPolicy policy = await SessionPolicy.ReadAsync(settings, ct);

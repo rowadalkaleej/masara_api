@@ -27,6 +27,9 @@ internal sealed class UnreliableStudents(IStudentDirectory real, StudentsTrouble
         return await real.GetStudentsWithAccessAsync(guardianUserId, ct);
     }
 
+    public Task<IReadOnlySet<Guid>> GetSuspendedChildrenAsync(Guid guardianUserId, CancellationToken ct = default) =>
+        real.GetSuspendedChildrenAsync(guardianUserId, ct);
+
     public async Task<IReadOnlySet<Guid>> GetGuardiansAmongAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. userIds];

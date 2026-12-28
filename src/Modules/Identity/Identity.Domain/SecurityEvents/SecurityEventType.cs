@@ -32,4 +32,5 @@ internal static class LoginFailureReasons
     public const string BadPassword = "bad_password";
     public const string LockedOut = "locked_out";
     public const string Inactive = "inactive";
+    public const string GuardianAccessPaused = "guardian_access_paused";
 }

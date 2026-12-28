@@ -39,6 +39,7 @@ public class ErasureRuleTests
         [
             // Not even with a day that should not be there.
             KeptUntil.Of(StudentStatus.Active, true, Day("2000-01-01"), Day("2000-01-01"), Periods),
+            KeptUntil.Of(StudentStatus.Suspended, true, Day("2000-01-01"), Day("2000-01-01"), Periods),
             KeptUntil.Of(StudentStatus.Withdrawn, true, null, Day("2000-01-01"), Periods),
             KeptUntil.Of(StudentStatus.Applicant, false, Day("2000-01-01"), null, Periods),
             // Was here once and applied again: no applicant who never enrolled.

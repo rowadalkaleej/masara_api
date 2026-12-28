@@ -37,6 +37,11 @@ internal sealed class ActivityRequestAccess(IEnumerable<IParticipantSource> sour
             return ConversationsErrors.ActivityStudentLeft;
         }
 
+        if (student.IsSuspended)
+        {
+            return ConversationsErrors.StudentSuspended;
+        }
+
         return (await families.GetAsync([studentId], ct)).SingleOrDefault() is not { } offered ? ConversationsErrors.NoActiveIep
             : offered.Activities.Count == 0 ? ConversationsErrors.NothingToSend
             : (student, offered);

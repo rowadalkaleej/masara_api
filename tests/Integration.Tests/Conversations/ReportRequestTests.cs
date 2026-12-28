@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Integration.Tests.Configuration;
 using Integration.Tests.Students;
 
 namespace Integration.Tests.Conversations;
@@ -127,5 +128,48 @@ public sealed class ReportRequestTests(ApiFactory factory) : LiveTestBase(factor
         await MoveAsync(await w.LaylaAsync(), id, nephew);
 
         Assert.Equal([id], (await BranchInboxAsync(await w.ReemAsync(), Jeddah)).Select(Id));
+    }
+
+    /// <summary>Khaled has another child here, so that he still signs in.</summary>
+    [Fact]
+    public async Task WhileTheStudentIsSuspended_NobodyAsksForAReport_AndNobodyAnswersARequest()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpClient khaled = await w.KhaledAsync();
+        Guid nephew = await w.AddKhaledsNephewInJeddahAsync();
+        Guid id = Id(await RequestAsync(khaled, w.Student));
+        await Suspending.SuspendAsync(await w.AhmedAsync(), w.Student);
+
+        Assert.Equal("conversations.questions.student_not_found", Text(await RequestAsync(khaled, w.Student, expected: HttpStatusCode.NotFound), "code"));
+        await ReadConversationAsync(khaled, id, HttpStatusCode.NotFound);
+        Assert.Equal("conversations.conversations.student_suspended", Text(await WriteAsync(await w.HudaAsync(), id, "رد", HttpStatusCode.Conflict), "code"));
+        await RequestAsync(khaled, nephew);
+
+        await Suspending.LiftAsync(await w.AhmedAsync(), w.Student);
+        await RequestAsync(khaled, w.Student);
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+    }
+
+    /// <summary>Huda is a guardian of the student too, and is told of the request as the Supervisor that she is.</summary>
+    [Fact]
+    public async Task WhileTheGuardianPortalIsClosed_NobodyAsksForAReport_AndTheSupervisorsAreToldOfOneFromJustBefore()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await FamilyTests.AddGuardianAsync(await w.AhmedAsync(), w.Student, new { userId = w.HudaId, link = new { relation = "Aunt", hasAccess = true } });
+        Guid id = Id(await RequestAsync(await w.KhaledAsync(), w.Student));
+        await GuardianPortal.CloseAsync(await w.LaylaAsync());
+        await Factory.ProcessOutboxAsync();
+
+        foreach (HttpClient guardian in new[] { await w.KhaledAsync(), await w.HudaAsync() })
+        {
+            Assert.Equal(GuardianPortal.Closed, Text(await RequestAsync(guardian, w.Student, expected: HttpStatusCode.Forbidden), "code"));
+        }
+
+        JsonElement told = Assert.Single(await ToldAsync(await w.HudaAsync()));
+        Assert.Equal(($"/conversations/{id}", "staff"), (Text(told, "link"), Text(told, "portal")));
+        await WriteAsync(await w.HudaAsync(), id, "رد هدى");
+
+        await GuardianPortal.OpenAsync(await w.LaylaAsync());
+        await RequestAsync(await w.KhaledAsync(), w.Student);
     }
 }

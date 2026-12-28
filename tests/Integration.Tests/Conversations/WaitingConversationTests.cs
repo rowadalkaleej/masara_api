@@ -57,6 +57,18 @@ public sealed class WaitingConversationTests(ApiFactory factory) : ConversationT
     }
 
     [Fact]
+    public async Task WhatNobodyCanAnswer_BecauseTheStudentIsSuspended_DoesNotWait()
+    {
+        using ConversationWorld w = await WorldAsync();
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        await Suspending.SuspendAsync(await w.AhmedAsync(), w.Student);
+        Assert.Equal(0, await WaitingAsync(await w.HudaAsync(), Riyadh));
+
+        await Suspending.LiftAsync(await w.AhmedAsync(), w.Student);
+        Assert.Equal(1, await WaitingAsync(await w.HudaAsync(), Riyadh));
+    }
+
+    [Fact]
     public async Task AHiddenConversation_DoesNotWait()
     {
         using ConversationWorld w = await WorldAsync();

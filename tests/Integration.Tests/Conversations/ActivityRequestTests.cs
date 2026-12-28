@@ -90,6 +90,21 @@ public sealed class ActivityRequestTests(ApiFactory factory) : ActivityRequestTe
     }
 
     [Fact]
+    public async Task WhileTheStudentIsSuspended_NoneIsOpened()
+    {
+        (SectionWorld w, _) = await AtHomeAsync();
+        using SectionWorld world = w;
+        object[] looks = [new { sourceId = SourceOf(Offered(await ReadAsync(TryOfferAsync(w.Huda, w.Student)), "LOOKS")) }];
+        await Suspending.SuspendAsync(w.Ahmed, w.Student);
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "conversations.conversations.student_suspended", TryOfferAsync(w.Huda, w.Student));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "conversations.conversations.student_suspended", TryOpenAsync(w.Huda, w.Student, looks));
+
+        await Suspending.LiftAsync(w.Ahmed, w.Student);
+        await ReadAsync(TryOpenAsync(w.Huda, w.Student, looks), HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task OnlyASupervisorOfTheBranchAndTheHeadSupervisor_OpenOne()
     {
         (SectionWorld w, _) = await AtHomeAsync();

@@ -19,7 +19,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
     /// <summary>The rows of the student go: by a DELETE, or with the row they belong to.</summary>
     private static readonly HashSet<string> Erased =
     [
-        "students.students", "students.enrolments", "students.student_guardians", "students.student_relatives", "students.student_previous_schools",
+        "students.students", "students.enrolments", "students.student_guardians", "students.student_relatives", "students.student_previous_schools", "students.student_suspensions",
         "students.subject_scores", "students.subject_term_levels", "students.year_results", "students.families", "students.file_changes",
         "diagnosis.student_care_team_members", "diagnosis.consents_on_file", "diagnosis.consent_openings", "diagnosis.educational_diagnoses",
         "diagnosis.re_diagnosis_due_dates", "diagnosis.re_diagnosis_reminders", "diagnosis.review_reminders", "diagnosis.hidden_parts", "diagnosis.parent_items",

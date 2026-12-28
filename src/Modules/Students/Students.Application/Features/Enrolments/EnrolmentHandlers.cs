@@ -33,7 +33,8 @@ internal sealed class ListEnrolmentsHandler(StudentsDbContext db, StudentAccess 
     }
 }
 
-internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, GuardianWrites guardians, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class EnrolStudentHandler(
+    StudentsDbContext db, StudentAccess access, EnrolmentReads reads, GuardianWrites guardians, SuspensionReads suspensions, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<EnrolStudentCommand, EnrolmentItem>
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(EnrolStudentCommand command, CancellationToken ct = default)
@@ -42,6 +43,7 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
         Guid year = i.AcademicYearId!.Value;
         bool open = await reads.KeepYearAsync(year, ct);
         await reads.LockEnrolmentsOfAsync(command.StudentId, ct);
+        await db.LockStudentStatusAsync(command.StudentId, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
@@ -70,8 +72,8 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
             return StudentsErrors.EnrolmentOverlap;
         }
 
-        bool becomesActive = student.Status != StudentStatus.Active;
-        if (becomesActive && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        bool comesToTheSchool = !student.Status.IsAtTheSchool();
+        if (comesToTheSchool && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
         {
             return StudentsErrors.GuardianRequired;
         }
@@ -79,14 +81,14 @@ internal sealed class EnrolStudentHandler(StudentsDbContext db, StudentAccess ac
         DateTimeOffset now = clock.GetUtcNow();
         var enrolment = Enrolment.Start(student.Id, year, student.BranchId, i.GradeId.Value, i.GroupId.Value, program.Value, start.Id, i.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        if (becomesActive)
+        if (comesToTheSchool)
         {
-            student.SetStatus(StudentStatus.Active, now);
+            student.SetStatus(await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct), now);
         }
 
         db.Outbox().Enqueue(new StudentEnrolled(Guid.CreateVersion7(), now, student.Id, enrolment.Id));
         await db.SaveChangesAsync(ct);
-        if (becomesActive)
+        if (comesToTheSchool)
         {
             // The guardians of a student who had left get their sign-in back.
             await guardians.SyncStudentGuardiansAsync(student.Id, ct);
@@ -160,7 +162,8 @@ internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess a
     }
 }
 
-internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAccess access, EnrolmentReads reads, GuardianWrites guardians, TimeProvider clock)
+internal sealed class WithdrawEnrolmentHandler(
+    StudentsDbContext db, StudentAccess access, EnrolmentReads reads, GuardianWrites guardians, TimeProvider clock)
     : ICommandHandler<WithdrawEnrolmentCommand, EnrolmentItem>
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(WithdrawEnrolmentCommand command, CancellationToken ct = default)
@@ -172,6 +175,7 @@ internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAcce
 
         bool open = await reads.KeepYearAsync(by.YearId, ct);
         await reads.LockEnrolmentsOfAsync(by.StudentId, ct);
+        await db.LockStudentStatusAsync(by.StudentId, ct);
         if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
             || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is not { } student)
         {
@@ -216,7 +220,8 @@ internal sealed class WithdrawEnrolmentHandler(StudentsDbContext db, StudentAcce
 /// <summary>Moves a student to another branch (Platform permission): the running enrolment ends at the term before
 /// (or is removed when it started in that term) and a new one starts in the new branch's group.</summary>
 internal sealed class TransferStudentHandler(
-    StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, ICurrentUser currentUser, TimeProvider clock)
+    StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, GuardianWrites guardians, SuspensionReads suspensions,
+    ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<TransferStudentCommand, EnrolmentItem>
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(TransferStudentCommand command, CancellationToken ct = default)
@@ -225,6 +230,7 @@ internal sealed class TransferStudentHandler(
         Guid? current = await education.GetCurrentYearAsync(ct);
         bool open = current is { } id && await education.KeepYearAsync(id, ct);
         await reads.LockEnrolmentsOfAsync(command.StudentId, ct);
+        await db.LockStudentStatusAsync(command.StudentId, ct);
         if (!await scope.HoldsOrganizationWideAsync(StudentsPermissions.Transfer, ct))
         {
             return StudentsErrors.TransferNotAllowed;
@@ -263,6 +269,12 @@ internal sealed class TransferStudentHandler(
             return program.Error;
         }
 
+        bool comesToTheSchool = !student.Status.IsAtTheSchool();
+        if (comesToTheSchool && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        {
+            return StudentsErrors.GuardianRequired;
+        }
+
         var seq = terms.ToDictionary(t => t.Id, t => t.Sequence);
         Guid fromBranch = student.BranchId;
         // The year is open: a completed enrolment in it is one that runs again as soon as the reopening of the year is handled.
@@ -282,13 +294,19 @@ internal sealed class TransferStudentHandler(
         student.MoveToBranch(command.ToBranchId);
         var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id, null, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        if (student.Status != StudentStatus.Active)
+        if (comesToTheSchool)
         {
-            student.SetStatus(StudentStatus.Active, now);
+            student.SetStatus(await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct), now);
         }
 
         db.Outbox().Enqueue(new StudentMoved(Guid.CreateVersion7(), now, student.Id, enrolment.Id, fromBranch, command.ToBranchId));
         await db.SaveChangesAsync(ct);
+        if (comesToTheSchool)
+        {
+            // The guardians of a student who had left get their sign-in back.
+            await guardians.SyncStudentGuardiansAsync(student.Id, ct);
+        }
+
         return await reads.ItemAsync(enrolment, ct);
     }
 }

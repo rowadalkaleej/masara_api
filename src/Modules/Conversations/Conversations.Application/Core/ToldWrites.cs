@@ -13,11 +13,11 @@ namespace Conversations.Application.Core;
 internal sealed record Told(Guid ParticipantId, Guid AuthorId, DateTimeOffset At, Guid? SubjectId);
 
 /// <summary>Tells the other participants, each the way its row says. The participant the author wrote as is not told; someone in it who is also found in
-/// another is told as the other. Those who are told of replies only (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it.
+/// another is told as the other. While the Guardian portal is closed, a guardian who takes part as staff too is told as staff. Those who are told of replies only (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it.
 /// The author is never told, and nobody is in a conversation hidden by then.</summary>
 internal sealed class ToldWrites(
-    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender,
-    IEnumerable<ICountsAsMessage> counting)
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, PortalReads portal,
+    INotificationSender sender, IEnumerable<ICountsAsMessage> counting)
 {
     /// <returns>False when there was nobody to ask about: the conversation is hidden, or its student is gone.</returns>
     public async Task<bool> TellAsync(Conversation conversation, Told message, CancellationToken ct)
@@ -53,6 +53,12 @@ internal sealed class ToldWrites(
         // So is who was added only after the message.
         IEnumerable<Participant> others = conversation.TakingPart()
             .Where(p => p.Id != message.ParticipantId && (p.AddedAt is null || p.AddedAt <= message.At));
+        if (await portal.IsClosedAsync(ct))
+        {
+            // The first one that somebody is found in counts, so the guardians come last.
+            others = others.OrderBy(AreGuardians);
+        }
+
         await foreach ((Participant participant, IReadOnlyList<Guid> found) in access.PlaceAsync(others,
             async source => [.. await source.GetUsersToTellAsync(student, ct), .. await FollowersAsync(source)]))
         {
@@ -66,14 +72,17 @@ internal sealed class ToldWrites(
 
         return true;
 
+        bool AreGuardians(Participant participant) => sources.Single(s => s.Key == participant.Source).AreGuardians;
+
         async Task<IEnumerable<Guid>> FollowersAsync(IParticipantSource source) => (await source.GetUsersToTellOfRepliesAsync(ct)).Intersect(wroteBefore);
 
         async Task SendAsync(Participant participant, IEnumerable<Guid> found)
         {
             Guid[] users = [.. found.Where(told.Add)];
+            bool asGuardians = AreGuardians(participant);
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
-                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.SubjectId, ct)
-                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.SubjectId, ct));
+                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.SubjectId, asGuardians, ct)
+                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.SubjectId, asGuardians, ct));
         }
     }
 }

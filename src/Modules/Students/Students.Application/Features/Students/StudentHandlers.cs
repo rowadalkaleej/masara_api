@@ -189,14 +189,23 @@ internal sealed class RegisterStudentHandler(StudentsDbContext db, StudentReads 
 
         // The primary guardian first, so the rules see the student's first parent as the primary one. The command
         // runs in one transaction: a guardian that fails rolls the whole registration back.
+        List<Guid> toSync = [];
         foreach (Contracts.Families.NewGuardianInput guardian in given.OrderByDescending(g => g.Link?.IsPrimary == true))
         {
-            Result<(Domain.Families.StudentGuardian Guardian, Identity.Contracts.Parents.ParentAccount Parent)> linked = await guardians.LinkAsync(student, guardian, ct);
+            Result<LinkedGuardian> linked = await guardians.LinkAsync(student, guardian, ct);
             if (linked.IsFailure)
             {
                 return linked.Error;
             }
+
+            if (linked.Value!.HasToBeSynced)
+            {
+                toSync.Add(linked.Value.Guardian.UserId);
+            }
         }
+
+        // All at once, because the locks of several guardians are taken in one order.
+        await guardians.SyncAccessAsync(toSync, ct);
 
         if (status == StudentStatus.Active && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
         {
@@ -243,20 +252,32 @@ internal sealed class UpdateStudentHandler(StudentsDbContext db, StudentAccess a
     }
 }
 
-internal sealed class SetStudentStatusHandler(StudentsDbContext db, StudentAccess access, StudentReads reads, GuardianWrites guardians, TimeProvider clock)
+internal sealed class SetStudentStatusHandler(
+    StudentsDbContext db, StudentAccess access, StudentReads reads, GuardianWrites guardians, SuspensionReads suspensions, TimeProvider clock)
     : ICommandHandler<SetStudentStatusCommand, StudentDetails>
 {
     public async Task<Result<StudentDetails>> HandleAsync(SetStudentStatusCommand command, CancellationToken ct = default)
     {
+        await db.LockStudentStatusAsync(command.Id, ct);
         if (await access.FindAsync(command.Id, StudentsPermissions.StudentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
         }
 
         StudentStatus status = StudentMapping.Parse<StudentStatus>(command.Status);
+        if (student.Status == StudentStatus.Suspended && status is StudentStatus.Applicant or StudentStatus.Active)
+        {
+            return StudentsErrors.LiftSuspensionFirst;
+        }
+
         if (status == StudentStatus.Active && student.Status != status && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
         {
             return StudentsErrors.GuardianRequired;
+        }
+
+        if (status == StudentStatus.Active)
+        {
+            status = await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct);
         }
 
         if (student.Status != status)

@@ -25,7 +25,13 @@ internal sealed class GetMyBranchesHandler(
 {
     public async Task<Result<IReadOnlyList<MyBranch>>> HandleAsync(GetMyBranchesQuery query, CancellationToken ct = default)
     {
-        (Portal? portal, IReadOnlyList<Portal> held) = await scope.ResolvePortalAsync(query.Portal, ct);
+        Result<(Portal? Portal, IReadOnlyList<Portal> Held)> resolved = await scope.ResolvePortalAsync(query.Portal, ct);
+        if (resolved.IsFailure)
+        {
+            return Result.Failure<IReadOnlyList<MyBranch>>(resolved.Error);
+        }
+
+        (Portal? portal, IReadOnlyList<Portal> held) = resolved.Value;
         IReadOnlyList<(BranchSummary Branch, IReadOnlySet<string> Permissions)> branches = await scope.GetWorkableBranchesAsync(portal, ct);
         Guid userId = currentUser.UserId ?? Guid.Empty;
         var roles = await (
@@ -61,7 +67,13 @@ internal sealed class GetMyPermissionsHandler(ScopeContext scope)
 {
     public async Task<Result<MyPermissions>> HandleAsync(GetMyPermissionsQuery query, CancellationToken ct = default)
     {
-        (Portal? portal, IReadOnlyList<Portal> held) = await scope.ResolvePortalAsync(query.Portal, ct);
+        Result<(Portal? Portal, IReadOnlyList<Portal> Held)> resolved = await scope.ResolvePortalAsync(query.Portal, ct);
+        if (resolved.IsFailure)
+        {
+            return resolved.Error;
+        }
+
+        (Portal? portal, IReadOnlyList<Portal> held) = resolved.Value;
         IReadOnlySet<string> permissions = await scope.GetPermissionsAsync(portal, ct);
         return new MyPermissions(
             scope.ActiveBranchId, [.. permissions.Order(StringComparer.Ordinal)], held.Contains(Portal.Guardian), portal, held);

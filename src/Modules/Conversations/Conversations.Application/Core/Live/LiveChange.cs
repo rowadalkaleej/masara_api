@@ -5,7 +5,11 @@ namespace Conversations.Application.Core.Live;
 
 /// <summary>Something to tell on live connections. What each user is told, if anything, is worked out for each connection
 /// when it is their turn (see <see cref="LiveReads"/>).</summary>
-internal abstract record LiveChange;
+internal abstract record LiveChange
+{
+    /// <summary>Whether the Guardian portal was closed when the change was handed out, asked once for all connections.</summary>
+    public bool IsPortalClosed { get; init; }
+}
 
 /// <summary>Nothing came for a while.</summary>
 internal sealed record NoChange : LiveChange

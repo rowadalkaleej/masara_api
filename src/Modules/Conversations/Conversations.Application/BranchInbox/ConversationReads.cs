@@ -26,16 +26,18 @@ internal sealed class ConversationReads(
         ActivitiesShown? asked = await activities.InAsync(conversation, caller, ct);
         ReportDiscussionDetails? report = await reports.InAsync(id, ct);
         bool isWithdrawn = report is { IsWithdrawn: true };
-        bool managesMembers = !conversation.IsHidden && CareTeamMember.MayBeManagedBy(caller);
+        bool isReadOnly = conversation.IsHidden || student.IsSuspended;
+        bool managesMembers = !isReadOnly && CareTeamMember.MayBeManagedBy(caller);
         return new ConversationDetails(
             id, entry.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             conversation.Title, entry.Status.ToString(), openedBy, conversation.OpenedAt,
-            caller.CanWrite && !isWithdrawn, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), await access.MayReadAuditAsync(conversation, caller, ct),
-            InboxEntry.MayBeClosedBy(caller) ? !conversation.IsHidden && !isWithdrawn && entry.Status != ConversationStatus.Closed : null,
+            caller.CanWrite && !isWithdrawn && !student.IsSuspended, !student.IsSuspended && caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), await access.MayReadAuditAsync(conversation, caller, ct),
+            InboxEntry.MayBeClosedBy(caller) ? !isReadOnly && !isWithdrawn && entry.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct),
             managesMembers, managesMembers ? await members.InAsync(conversation, student, ct) : null,
             [.. (await members.LinesAsync(conversation, ct)).Concat(asked?.Lines ?? []).Concat(await requests.LinesAsync(id, ct)).OrderBy(l => l.At)],
-            await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden, asked?.Details, report);
+            !isReadOnly && await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden, asked?.Details, report,
+            student.IsSuspended ? true : null);
     }
 
     /// <summary>The conversations about these students that <paramref name="takingPart"/> take part in, the one

@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Scope;
+using Configuration.Contracts.Settings;
 using Identity.Contracts.Access;
 using Identity.Domain;
 using Identity.Infrastructure.Persistence;
@@ -21,6 +22,7 @@ internal sealed class ScopeContext(
     ICurrentUser currentUser,
     IdentityModuleDbContext db,
     IBranchDirectory branches,
+    IGuardianPortal guardianPortal,
     IMemoryCache cache) : IScopeContext, IScopeContextInitializer
 {
     private static readonly TimeSpan GrantCacheDuration = TimeSpan.FromMinutes(10);
@@ -38,9 +40,15 @@ internal sealed class ScopeContext(
 
     public bool MustChangePassword { get; private set; }
 
-    public async Task<Result> InitializeAsync(Guid? activeBranchId, CancellationToken ct = default)
+    public async Task<Result> InitializeAsync(Guid? activeBranchId, bool isOfGuardianPortal, CancellationToken ct = default)
     {
         await EnsureLoadedAsync(ct);
+        IReadOnlyList<Portal> held = grants?.Portals ?? [];
+        if ((PortalGrants.IsOnlyAGuardian(held) || isOfGuardianPortal && held.Contains(Portal.Guardian)) && await guardianPortal.IsClosedAsync(ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
+        }
+
         if (activeBranchId is { } branchId)
         {
             if (!await CanAccessBranchAsync(branchId, null, ct))
@@ -64,11 +72,18 @@ internal sealed class ScopeContext(
         return grants is null ? new HashSet<string>() : Effective(portal, ActiveBranchId);
     }
 
-    /// <summary>The portals the user holds, and the one that answers when <paramref name="requested"/> is asked for.</summary>
-    public async Task<(Portal? Portal, IReadOnlyList<Portal> Held)> ResolvePortalAsync(Portal? requested, CancellationToken ct = default)
+    /// <summary>The portals the user holds, and the one that answers when <paramref name="requested"/> is asked for. Fails when that is the
+    /// Guardian portal and it is closed.</summary>
+    public async Task<Result<(Portal? Portal, IReadOnlyList<Portal> Held)>> ResolvePortalAsync(Portal? requested, CancellationToken ct = default)
     {
         await EnsureLoadedAsync(ct);
-        return grants is null ? (null, []) : (grants.Resolve(requested), grants.Portals);
+        Portal? portal = grants?.Resolve(requested);
+        if (portal == Portal.Guardian && await guardianPortal.IsClosedAsync(ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
+        }
+
+        return (portal, grants?.Portals ?? []);
     }
 
     public async Task<bool> CanAccessBranchAsync(Guid branchId, string? permission, CancellationToken ct = default)

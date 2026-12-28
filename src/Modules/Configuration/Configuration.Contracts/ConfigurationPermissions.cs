@@ -16,11 +16,15 @@ public static class ConfigurationPermissions
     public const string SettingsUpdateGlobal = "configuration.settings.update_global";
     public const string HistoryView = "configuration.history.view";
 
+    /// <summary>Close the Guardian portal for every guardian, and open it again.</summary>
+    public const string GuardianPortalManage = "configuration.guardian_portal.manage";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(SettingsView, PermissionLevel.Branch),
         new(SettingsManageBranchOverrides, PermissionLevel.Branch),
         new(SettingsUpdateGlobal, PermissionLevel.Platform),
         new(HistoryView, PermissionLevel.Branch),
+        new(GuardianPortalManage, PermissionLevel.Platform),
     ];
 }

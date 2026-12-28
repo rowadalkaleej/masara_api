@@ -24,7 +24,8 @@ internal sealed class EndedPeriodReads(StudentsDbContext db, ErasurePeriodReads 
         DateTimeOffset leftBefore = tomorrow.AddYears(-years.Years);
         DateTimeOffset madeBefore = tomorrow.AddYears(-years.ApplicantYears);
         List<Student> students = await db.Students.AsNoTracking()
-            .Where(s => s.Status == StudentStatus.Applicant ? s.CreatedAt <= madeBefore : s.Status != StudentStatus.Active && (s.LeftAt == null || s.LeftAt <= leftBefore))
+            .Where(s => s.Status == StudentStatus.Applicant ? s.CreatedAt <= madeBefore
+                : s.Status != StudentStatus.Active && s.Status != StudentStatus.Suspended && (s.LeftAt == null || s.LeftAt <= leftBefore))
             .OrderBy(s => s.FullNameAr).ThenBy(s => s.Id).ToListAsync(ct);
         Guid[] ids = [.. students.Select(s => s.Id)];
         IReadOnlyDictionary<Guid, StudentKeeping> keeping = await periods.OfManyAsync(students, years, ct);
@@ -75,7 +76,7 @@ internal sealed class EraseEndedPeriodHandler(StudentsDbContext db, ErasureWrite
             return StudentsErrors.StudentNotFound;
         }
 
-        if (student.Status == StudentStatus.Active)
+        if (student.Status.IsAtTheSchool())
         {
             return StudentsErrors.ErasureStudentActive;
         }

@@ -16,6 +16,10 @@ internal static class IdentityErrors
     public static readonly Error Inactive =
         Error.Unauthorized("auth.inactive", "The account is deactivated.");
 
+    /// <summary>For a guardian whose only children are suspended. It does not say of whom or why.</summary>
+    public static readonly Error GuardianAccessPaused =
+        Error.Unauthorized("auth.guardian_access_paused", "Your access is paused for now. Please contact the school.");
+
     /// <summary>Missing, unknown, revoked or expired refresh token.</summary>
     public static readonly Error SessionExpired =
         Error.Unauthorized("auth.session_expired", "The session has ended. Sign in again.");
@@ -29,6 +33,10 @@ internal static class IdentityErrors
 
     public static readonly Error BranchNotAccessible =
         Error.Forbidden("identity.scope.branch_not_accessible", "You cannot work in this branch.");
+
+    /// <summary>Every request to the Guardian portal, and every sign-in as a guardian, while it is closed for everybody.</summary>
+    public static readonly Error GuardianPortalClosed =
+        Error.Forbidden("identity.guardian_portal.closed", "The Guardian portal is closed for now.");
 
     public static readonly Error PasswordChangeRequired =
         Error.Forbidden("identity.auth.password_change_required", "Change your password to continue.");

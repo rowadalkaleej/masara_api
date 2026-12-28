@@ -16,7 +16,7 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209130646_OneOrganization";
+    public override string LastMigrationId => "20261228180733_GuardianPortalChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -194,6 +194,49 @@ partial class ConfigurationDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("outbox_messages", "shared", t =>
                     {
                         t.ExcludeFromMigrations();
+                    });
+            });
+
+        modelBuilder.Entity("Configuration.Domain.Settings.GuardianPortalChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Change")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ChangedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("NoteAr")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<string>("NoteEn")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                var number = b.Property<long>("Number")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(number);
+
+                b.HasKey("Id");
+
+                b.HasIndex("Number")
+                    .IsUnique()
+                    .HasDatabaseName("ux_guardian_portal_changes_number");
+
+                b.ToTable("guardian_portal_changes", "configuration", t =>
+                    {
+                        t.HasCheckConstraint("ck_guardian_portal_changes_change", "\"Change\" in ('Closed', 'NoteChanged', 'Opened')");
                     });
             });
 

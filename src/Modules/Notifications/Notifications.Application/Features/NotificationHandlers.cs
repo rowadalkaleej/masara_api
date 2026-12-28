@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
+using Configuration.Contracts.Settings;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -13,7 +14,8 @@ using Students.Contracts;
 
 namespace Notifications.Application.Features;
 
-internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, IStudentDirectory students, ICurrentUser currentUser)
+internal sealed class ListMyNotificationsHandler(
+    MyNotificationReads notifications, IStudentDirectory students, IGuardianPortal guardianPortal, ICurrentUser currentUser)
     : IQueryHandler<ListMyNotificationsQuery, MyNotifications>
 {
     public async Task<Result<MyNotifications>> HandleAsync(ListMyNotificationsQuery query, CancellationToken ct = default)
@@ -21,7 +23,7 @@ internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, IStu
         Guid me = currentUser.UserId ?? Guid.Empty;
         int page = Math.Max(1, query.Page);
         int size = Math.Clamp(query.PageSize, 1, 100);
-        IQueryable<Notification> rows = db.Notifications.AsNoTracking().Where(n => n.UserId == me);
+        IQueryable<Notification> rows = (await notifications.MineAsync(ct)).AsNoTracking();
         int unread = await rows.CountAsync(Notification.IsUnread, ct);
         if (query.UnreadOnly)
         {
@@ -34,17 +36,21 @@ internal sealed class ListMyNotificationsHandler(NotificationsDbContext db, IStu
             .ToListAsync(ct);
 
         // Worked out on every read, because who is whose guardian changes after the notification was sent.
-        IReadOnlySet<Guid> children = items.Exists(i => LinkPortal.IsConversation(i.Link)) ? await students.GetChildrenAsync(me, ct) : new HashSet<Guid>();
+        // While the Guardian portal is closed they take part in every conversation as staff.
+        IReadOnlySet<Guid> children = items.Exists(i => LinkPortal.IsConversation(i.Link)) && !await guardianPortal.IsClosedAsync(ct)
+            ? await students.GetChildrenAsync(me, ct) : new HashSet<Guid>();
         items = [.. items.Select(i => i with { Portal = LinkPortal.Of(i.Link, i.StudentId, children) })];
         return new MyNotifications(unread, new PageResponse<NotificationItem>(items, page, size, total));
     }
 }
 
-internal sealed class MarkNotificationReadHandler(NotificationsDbContext db, ICurrentUser currentUser, TimeProvider clock) : ICommandHandler<MarkNotificationReadCommand>
+internal sealed class MarkNotificationReadHandler(NotificationsDbContext db, IStudentDirectory students, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<MarkNotificationReadCommand>
 {
     public async Task<Result> HandleAsync(MarkNotificationReadCommand command, CancellationToken ct = default)
     {
-        if (await db.Notifications.SingleOrDefaultAsync(n => n.Id == command.Id && n.UserId == currentUser.UserId, ct) is not { } notification)
+        IQueryable<Notification> mine = await ShownNotifications.OfAsync(db, students, currentUser.UserId ?? Guid.Empty, ct);
+        if (await mine.SingleOrDefaultAsync(n => n.Id == command.Id, ct) is not { } notification)
         {
             return NotificationsErrors.NotificationNotFound;
         }
@@ -55,13 +61,13 @@ internal sealed class MarkNotificationReadHandler(NotificationsDbContext db, ICu
     }
 }
 
-internal sealed class MarkAllNotificationsReadHandler(NotificationsDbContext db, ICurrentUser currentUser, TimeProvider clock) : ICommandHandler<MarkAllNotificationsReadCommand>
+internal sealed class MarkAllNotificationsReadHandler(MyNotificationReads notifications, TimeProvider clock) : ICommandHandler<MarkAllNotificationsReadCommand>
 {
     public async Task<Result> HandleAsync(MarkAllNotificationsReadCommand command, CancellationToken ct = default)
     {
         // One UPDATE (review fix): the rows are not audited, so nothing needs them loaded.
         DateTimeOffset now = clock.GetUtcNow();
-        await db.Notifications.Where(n => n.UserId == currentUser.UserId).Where(Notification.IsUnread)
+        await (await notifications.MineAsync(ct)).Where(Notification.IsUnread)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
         return Result.Success();
     }
@@ -159,7 +165,8 @@ internal sealed class ListDeliveriesHandler(NotificationsDbContext db, DeliveryR
     }
 }
 
-internal sealed class RetryDeliveryHandler(NotificationsDbContext db, NotificationSender sender, DeliveryReads reads) : ICommandHandler<RetryDeliveryCommand, DeliveryItem>
+internal sealed class RetryDeliveryHandler(NotificationsDbContext db, IStudentDirectory students, NotificationSender sender, DeliveryReads reads)
+    : ICommandHandler<RetryDeliveryCommand, DeliveryItem>
 {
     public async Task<Result<DeliveryItem>> HandleAsync(RetryDeliveryCommand command, CancellationToken ct = default)
     {
@@ -168,10 +175,18 @@ internal sealed class RetryDeliveryHandler(NotificationsDbContext db, Notificati
             return NotificationsErrors.DeliveryNotFound;
         }
 
-        if (delivery.Status != DeliveryStatus.Sent)
+        // One that the closed Guardian portal stopped is not sent later either.
+        if (delivery.Status is not (DeliveryStatus.Sent or DeliveryStatus.PortalClosed))
         {
+            Guid to = await db.Notifications.Where(n => n.Id == delivery.NotificationId).Select(n => n.UserId).SingleAsync(ct);
+            if (!await (await ShownNotifications.OfAsync(db, students, to, ct)).AnyAsync(n => n.Id == delivery.NotificationId, ct))
+            {
+                return NotificationsErrors.StudentSuspended;
+            }
+
             delivery.ResetAttempts();
-            await sender.TrySendAsync(delivery, delivery.Channel, ct);
+            bool isForGuardian = await db.Notifications.Where(n => n.Id == delivery.NotificationId).Select(n => n.IsForGuardian).SingleAsync(ct);
+            await sender.TrySendAsync(delivery, delivery.Channel, isForGuardian, ct);
             await db.SaveChangesAsync(ct);
         }
 

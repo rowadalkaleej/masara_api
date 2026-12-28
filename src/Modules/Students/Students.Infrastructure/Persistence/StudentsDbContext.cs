@@ -23,6 +23,7 @@ internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> opti
     public DbSet<EducationLevel> EducationLevels => Set<EducationLevel>();
     public DbSet<Student> Students => Set<Student>();
     public DbSet<StudentPreviousSchool> PreviousSchools => Set<StudentPreviousSchool>();
+    public DbSet<StudentSuspension> Suspensions => Set<StudentSuspension>();
     public DbSet<StudentGuardian> Guardians => Set<StudentGuardian>();
     public DbSet<Family> Families => Set<Family>();
     public DbSet<StudentRelative> Relatives => Set<StudentRelative>();

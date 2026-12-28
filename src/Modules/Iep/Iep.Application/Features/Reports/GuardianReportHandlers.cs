@@ -77,7 +77,7 @@ internal sealed class ListUnopenedReportsHandler(IepDbContext db, IStudentDirect
 }
 
 /// <summary>What the guardians were told about a report is read once there is nothing more to open under it.</summary>
-internal sealed class ReportToldWrites(IStudentDirectory students, INotificationMarks marks)
+internal sealed class ReportToldWrites(INotificationMarks marks)
 {
     /// <summary>Those that lead to one version of a report.</summary>
     private static readonly string[] AboutAVersion = [NotificationTemplateKeys.IepReportPublished, NotificationTemplateKeys.IepReportUpdated];
@@ -85,15 +85,12 @@ internal sealed class ReportToldWrites(IStudentDirectory students, INotification
     public Task MarkReadAsync(Guid guardianId, Guid studentId, Guid reportId, DateTimeOffset at, CancellationToken ct) =>
         marks.MarkReadAsync(guardianId, AboutAVersion, IepMessageWrites.ReportLinkTo(studentId, reportId), [reportId], at, ct);
 
-    /// <summary>For every guardian who sees the student.</summary>
+    /// <summary>For every guardian who was told, also while the student is suspended: they do not find a message that leads nowhere afterwards.</summary>
     public async Task MarkReadByAllAsync(Guid studentId, IReadOnlyCollection<Guid> reportIds, DateTimeOffset at, CancellationToken ct)
     {
-        foreach (Guid guardian in await students.GetGuardiansSeeingAsync(studentId, ct))
+        foreach (Guid report in reportIds)
         {
-            foreach (Guid report in reportIds)
-            {
-                await MarkReadAsync(guardian, studentId, report, at, ct);
-            }
+            await marks.MarkReadByAllAsync(AboutAVersion, IepMessageWrites.ReportLinkTo(studentId, report), [report], at, ct);
         }
     }
 }

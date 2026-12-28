@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Integration.Tests.Configuration;
 using Integration.Tests.Iep;
 using Integration.Tests.Students;
 
@@ -11,6 +12,7 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
 {
     private const string Conversations = "/api/v1/conversations";
     private const string Codes = "conversations.report_requests";
+    private const string Suspended = "conversations.conversations.student_suspended";
     private const string MessagePosted = "conversations.message_posted";
 
     [Fact]
@@ -390,6 +392,79 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
             JsonElement draft = await ReadAsync(TryCreateForAsync(r.Huda, r.Iep, Id(request)), HttpStatusCode.Created);
             return await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryCommentAsync(r.Huda, draft, Letter))));
         }
+    }
+
+    /// <summary>A link is written in the conversation like a message, and so is its removal. The Father has another child, so that he still signs in.</summary>
+    [Fact]
+    public async Task WhileTheStudentIsSuspended_NoReportIsLinkedOrRemoved_AlsoNotByThePublishing()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        using HttpClient sara = await SaraAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement other = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        JsonElement waiting = await RequestAsync(father, r.World.Student);
+        await SisterAsync(r, request);
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+        JsonElement draft = await ReadAsync(TryCreateForAsync(r.Huda, r.Iep, Id(waiting)), HttpStatusCode.Created);
+        JsonElement made = await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryCommentAsync(r.Huda, draft, Letter))));
+
+        await Suspending.SuspendAsync(r.World.Ahmed, r.World.Student);
+        await DrainOutboxAsync();
+
+        foreach (HttpClient supervisor in new[] { r.Huda, r.World.Layla })
+        {
+            await AssertRefusedAsync(HttpStatusCode.Conflict, Suspended, TryLinkAsync(supervisor, request, other));
+            await AssertRefusedAsync(HttpStatusCode.Conflict, Suspended, TryRemoveAsync(supervisor, request, report));
+            JsonElement read = await ReadRequestAsync(supervisor, request);
+            AssertLinks(LinkIn(read), report, isWithdrawn: false);
+            Assert.Equal((true, false), (Is(read, "isStudentSuspended"), Is(read, "canWrite")));
+        }
+
+        // Who may not answer at all is told that first.
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, $"{Codes}.answering_not_allowed", TryLinkAsync(sara, request, other));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "conversations.conversations.not_found", TryLinkAsync(father, request, other));
+        Assert.Empty(LinksIn(await ReadRequestAsync(r.Huda, waiting)));
+        Assert.Empty(await UnopenedAsync(father));
+
+        // The report that was made for the request is linked by hand afterwards.
+        await Suspending.LiftAsync(r.World.Ahmed, r.World.Student);
+        await DrainOutboxAsync();
+        Assert.Empty(await ToldAsync(father, MessagePosted));
+        Assert.Equal("WaitingForSupervisor", Text(await ReadRequestAsync(father, waiting), "status"));
+        await ReadAsync(TryLinkAsync(r.Huda, waiting, made), HttpStatusCode.Created);
+        await RemoveAsync(r.Huda, request, report);
+    }
+
+    /// <summary>Mohamed was added to the request, and is a guardian of the student too.</summary>
+    [Fact]
+    public async Task WhileTheGuardianPortalIsClosed_AReportIsLinked_AndTheGuardiansFindItOnceItIsOpen()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        await FamilyTests.AddGuardianAsync(
+            r.World.Ahmed, r.World.Student, new { userId = r.World.MohamedId, link = new { relation = "Uncle", hasAccess = true } });
+        await SendAsync(
+            r.Huda, HttpMethod.Post, $"{Conversations}/{Id(request)}/members", new { userId = r.World.MohamedId, permission = "Read" }, HttpStatusCode.Created);
+        JsonElement draft = await ReadAsync(TryCreateForAsync(r.Huda, r.Iep, Id(request)), HttpStatusCode.Created);
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+        await GuardianPortal.CloseAsync(r.World.Layla);
+
+        JsonElement report = await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryCommentAsync(r.Huda, draft, Letter))));
+        await DrainOutboxAsync();
+
+        AssertLinks(LinkIn(await ReadRequestAsync(r.Huda, request)), report, isWithdrawn: false);
+        Assert.Empty(SentOutside());
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, GuardianPortal.Closed, TryGetAsync(father, $"{Conversations}/{Id(request)}"));
+        Assert.Equal("staff", Text(Assert.Single(await ToldAsync(r.Mohamed, MessagePosted)), "portal"));
+
+        await GuardianPortal.OpenAsync(r.World.Layla);
+        Assert.True(IsNull(Assert.Single(await ToldAsync(father, MessagePosted)), "readAt"));
+        Assert.Equal([Id(request)], await UnopenedAsync(father));
+        Assert.Equal("WaitingForGuardian", Text(await ReadRequestAsync(father, request), "status"));
     }
 
     /// <summary>With one Complete session today.</summary>

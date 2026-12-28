@@ -6,11 +6,32 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Conversations.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261228211255_ReportRequestLinks : Migration
+internal partial class _20261228223554_ReportRequests : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.AddColumn<DateOnly>(
+            name: "ReportFirstDay",
+            schema: "conversations",
+            table: "audit_entries",
+            type: "date",
+            nullable: true);
+
+        migrationBuilder.AddColumn<Guid>(
+            name: "ReportId",
+            schema: "conversations",
+            table: "audit_entries",
+            type: "uuid",
+            nullable: true);
+
+        migrationBuilder.AddColumn<DateOnly>(
+            name: "ReportLastDay",
+            schema: "conversations",
+            table: "audit_entries",
+            type: "date",
+            nullable: true);
+
         migrationBuilder.CreateTable(
             name: "report_request_links",
             schema: "conversations",
@@ -29,6 +50,27 @@ internal partial class _20261228211255_ReportRequestLinks : Migration
                 table.PrimaryKey("PK_report_request_links", x => x.Id);
                 table.ForeignKey(
                     name: "FK_report_request_links_conversations_ConversationId",
+                    column: x => x.ConversationId,
+                    principalSchema: "conversations",
+                    principalTable: "conversations",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Cascade);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "report_request_reads",
+            schema: "conversations",
+            columns: table => new
+            {
+                ConversationId = table.Column<Guid>(type: "uuid", nullable: false),
+                UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                ReadAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_report_request_reads", x => new { x.ConversationId, x.UserId });
+                table.ForeignKey(
+                    name: "FK_report_request_reads_conversations_ConversationId",
                     column: x => x.ConversationId,
                     principalSchema: "conversations",
                     principalTable: "conversations",
@@ -57,5 +99,24 @@ internal partial class _20261228211255_ReportRequestLinks : Migration
         migrationBuilder.DropTable(
             name: "report_request_links",
             schema: "conversations");
+
+        migrationBuilder.DropTable(
+            name: "report_request_reads",
+            schema: "conversations");
+
+        migrationBuilder.DropColumn(
+            name: "ReportFirstDay",
+            schema: "conversations",
+            table: "audit_entries");
+
+        migrationBuilder.DropColumn(
+            name: "ReportId",
+            schema: "conversations",
+            table: "audit_entries");
+
+        migrationBuilder.DropColumn(
+            name: "ReportLastDay",
+            schema: "conversations",
+            table: "audit_entries");
     }
 }

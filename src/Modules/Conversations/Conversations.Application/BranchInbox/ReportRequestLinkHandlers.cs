@@ -224,7 +224,8 @@ internal sealed class ReportRequests(ConversationsDbContext db) : IReportRequest
 }
 
 /// <summary>Links a report that was made for a request there, once it is published. Not when the request was hidden or moved to another student since, nor when
-/// the report was linked by hand meanwhile, removed after that or not, or was withdrawn.</summary>
+/// the report was linked by hand meanwhile, removed after that or not, or was withdrawn, nor while the student is suspended: it is an answer, and nobody writes
+/// one then. A Supervisor links it by hand afterwards.</summary>
 internal sealed class RequestedReportPublishedHandler(
     ConversationsDbContext db, ConversationAccess access, ReportRequestWrites requests, IProgressReports reports) : IIntegrationEventHandler<ProgressReportPublished>
 {
@@ -238,6 +239,7 @@ internal sealed class RequestedReportPublishedHandler(
         await access.LockAsync(id, ct);
         if (await db.Conversations.Include(c => c.Participants).SingleOrDefaultAsync(c => c.Id == id, ct) is { IsHidden: false } request
             && request.StudentId == e.StudentId
+            && (await access.MayChangeAsync(request, ct)).IsSuccess
             && (await reports.GetAsync([e.ReportId], ct)).SingleOrDefault() is { IsPublished: true } report
             && !await db.ReportRequestLinks.AnyAsync(l => l.ConversationId == id && l.ReportId == report.RootId, ct))
         {

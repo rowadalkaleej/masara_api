@@ -29,6 +29,7 @@ internal static class SystemRoles
     private const string StudentsView = "students.students.view";
     private const string StudentsViewAssigned = "students.students.view_assigned";
     private const string StudentsManage = "students.students.manage";
+    private const string StudentsSuspend = "students.students.suspend";
     private const string ParentsManage = "students.parents.manage";
     private const string RelationsView = "students.relations.view";
     private const string RelationsManage = "students.relations.manage";
@@ -82,7 +83,7 @@ internal static class SystemRoles
             CalendarView, StructureView,
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
-            StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
+            StudentsView, StudentsViewAssigned, StudentsManage, StudentsSuspend, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
             ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange, ErasureRequest, ReferralsSend,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
@@ -114,6 +115,7 @@ internal static class SystemRoles
         [
             .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
             "catalog.services.manage", "catalog.special_education.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
+            ConfigurationPermissions.GuardianPortalManage,
         ]),
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
             SupervisorDefaults),

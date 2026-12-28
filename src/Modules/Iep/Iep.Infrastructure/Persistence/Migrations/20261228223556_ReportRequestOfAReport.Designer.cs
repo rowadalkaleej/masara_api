@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261228212607_ReportRequestOfAReport")]
-partial class _20261228212607_ReportRequestOfAReport
+[Migration("20261228223556_ReportRequestOfAReport")]
+partial class _20261228223556_ReportRequestOfAReport
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

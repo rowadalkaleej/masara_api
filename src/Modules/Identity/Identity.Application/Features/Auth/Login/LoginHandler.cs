@@ -1,9 +1,12 @@
 using BuildingBlocks.Messaging;
+using Configuration.Contracts.Settings;
+using Identity.Application.Features.Users;
 using Identity.Contracts.Auth;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
 using Identity.Domain.Users;
+using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Auth;
 using Identity.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -13,7 +16,8 @@ using SharedKernel;
 namespace Identity.Application.Features.Auth.Login;
 
 /// <summary>
-/// Email and password sign-in (BR-IAM-002, AC-003). Every attempt writes a security event. Unknown email
+/// Email and password sign-in (BR-IAM-002, AC-003). Every attempt writes a security event, but one that only the closed Guardian
+/// portal refuses: it is no attack, and guardians try again. Unknown email
 /// and wrong password give the same error and take about the same time (a hash is always verified).
 /// The password is checked before the account's state, so "deactivated" is only revealed to someone who
 /// knows the password. Reaching the failed-attempt limit locks the account for the configured duration.
@@ -25,6 +29,9 @@ internal sealed class LoginHandler(
     Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
     BuildingBlocks.OneTimeCodes.IOneTimeCodeService codes,
+    Identity.Contracts.Parents.IPausedGuardians pausedGuardians,
+    IGuardianPortal guardianPortal,
+    ClosedGuardianPortal closedPortal,
     TimeProvider clock) : ICommandHandler<LoginCommand, IssuedSession>, ICommandHandler<LoginWithPhoneCommand, IssuedSession>,
     ICommandHandler<LoginWithPhoneCodeCommand, IssuedSession>, ICommandHandler<RequestSignInCodeCommand>
 {
@@ -36,25 +43,26 @@ internal sealed class LoginHandler(
     {
         string normalizedEmail = ApplicationUser.NormalizeEmail(command.Email);
         ApplicationUser? user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
-        return await SignInAsync(user, normalizedEmail, command.Password, null, command.Client, ct);
+        return await SignInAsync(new SignInAs(user, normalizedEmail), command.Password, null, command.Client, ct);
     }
 
-    public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCommand command, CancellationToken ct = default)
-    {
-        (ApplicationUser? user, string identifier) = await ParentByPhoneAsync(command.Phone, ct);
-        return await SignInAsync(user, identifier, command.Password, null, command.Client, ct);
-    }
+    public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCommand command, CancellationToken ct = default) =>
+        await SignInAsync(await ParentByPhoneAsync(command.Phone, ct), command.Password, null, command.Client, ct);
 
-    public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCodeCommand command, CancellationToken ct = default)
-    {
-        (ApplicationUser? user, string identifier) = await ParentByPhoneAsync(command.Phone, ct);
-        return await SignInAsync(user, identifier, null, command.Code, command.Client, ct);
-    }
+    public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCodeCommand command, CancellationToken ct = default) =>
+        await SignInAsync(await ParentByPhoneAsync(command.Phone, ct), null, command.Code, command.Client, ct);
 
     public async Task<Result> HandleAsync(RequestSignInCodeCommand command, CancellationToken ct = default)
     {
-        (ApplicationUser? user, _) = await ParentByPhoneAsync(command.Phone, ct);
-        if (user is { IsActive: true, NormalizedPhone: { } phone })
+        // Before the number is looked up: the answer never says who is registered.
+        if (await guardianPortal.IsClosedAsync(ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
+        }
+
+        ApplicationUser? user = (await ParentByPhoneAsync(command.Phone, ct)).User;
+        // A guardian whose access is paused gets a code too: only once they prove who they are does the sign-in tell them so.
+        if (user is { NormalizedPhone: { } phone } && PausedAccess.CanBePaused(user))
         {
             // A rate-limited request is answered like any other: the answer never says who is registered.
             _ = await codes.SendAsync(phone, BuildingBlocks.OneTimeCodes.OneTimeCodePurpose.SignIn, ct);
@@ -63,17 +71,25 @@ internal sealed class LoginHandler(
         return Result.Success();
     }
 
-    /// <summary>Phone sign-in is for parents only for now (G6: staff sign in with their email).</summary>
-    private async Task<(ApplicationUser? User, string Identifier)> ParentByPhoneAsync(string raw, CancellationToken ct)
+    /// <param name="User">As read without a lock; null when nobody is found.</param>
+    /// <param name="Identifier">Recorded for an unknown user.</param>
+    /// <param name="IsPausedByPhone">By phone: whether they were found only as a guardian whose access is paused. Null by email, where it is asked once the password is
+    /// proven.</param>
+    private sealed record SignInAs(ApplicationUser? User, string Identifier, bool? IsPausedByPhone = null);
+
+    /// <summary>Phone sign-in is for parents only for now (G6: staff sign in with their email), also for those whose access is paused.</summary>
+    private async Task<SignInAs> ParentByPhoneAsync(string raw, CancellationToken ct)
     {
         string? phone = SharedKernel.People.PhoneNumbers.Normalize(raw);
         ApplicationUser? user = phone is null ? null : await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedPhone == phone, ct);
-        if (user is not null && !await Features.Users.ParentAccounts.IsParentAsync(db, user.Id, ct))
+        bool isPaused = false;
+        if (user is not null && !await ParentAccounts.IsParentAsync(db, user.Id, ct))
         {
-            user = null;
+            isPaused = await pausedGuardians.IsPausedAsync(user.Id, ct);
+            user = isPaused ? user : null;
         }
 
-        return (user, "phone:" + SharedKernel.People.PhoneNumbers.Mask(phone ?? raw));
+        return new SignInAs(user, "phone:" + SharedKernel.People.PhoneNumbers.Mask(phone ?? raw), isPaused);
     }
 
     /// <summary>A user without a password costs the same as a wrong password.</summary>
@@ -88,10 +104,10 @@ internal sealed class LoginHandler(
         return PasswordVerificationResult.Failed;
     }
 
-    /// <summary>The shared sign-in with a password, or (<paramref name="code"/>) a one-time SMS code;
-    /// <paramref name="identifier"/> is recorded for an unknown user. <paramref name="found"/> is the user as read without a lock.</summary>
-    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? found, string identifier, string? password, string? code, ClientInfo client, CancellationToken ct)
+    /// <summary>The shared sign-in with a password, or (<paramref name="code"/>) a one-time SMS code.</summary>
+    private async Task<Result<IssuedSession>> SignInAsync(SignInAs who, string? password, string? code, ClientInfo client, CancellationToken ct)
     {
+        (ApplicationUser? found, string identifier, bool? isPausedByPhone) = who;
         DateTimeOffset now = clock.GetUtcNow();
         System.Net.IPAddress? ip = SessionIssuer.ParseIp(client.IpAddress);
         SessionPolicy policy = await SessionPolicy.ReadAsync(settings, ct);
@@ -146,9 +162,19 @@ internal sealed class LoginHandler(
             return IdentityErrors.LockedOut(policy.LockoutDuration);
         }
 
+        if (isPausedByPhone is { } isPaused ? isPaused && PausedAccess.CanBePaused(user) : await PausedAccess.IsAllTheyHaveAsync(db, pausedGuardians, user, ct))
+        {
+            return await FailAsync(user, null, LoginFailureReasons.GuardianAccessPaused, IdentityErrors.GuardianAccessPaused);
+        }
+
         if (!user.IsActive)
         {
             return await FailAsync(user, null, LoginFailureReasons.Inactive, IdentityErrors.Inactive);
+        }
+
+        if (await closedPortal.RefusesAsync(user.Id, withPhone: isPausedByPhone is not null, ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
         }
 
         if (verification == PasswordVerificationResult.SuccessRehashNeeded && password is not null)

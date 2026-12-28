@@ -20,7 +20,8 @@ internal sealed class StudentMessages(IStudentDirectory students, INotificationS
             return;
         }
 
-        IReadOnlyCollection<Guid> users = to ?? await students.GetGuardianUsersAsync(studentId, ct);
+        IReadOnlyList<Guid> guardians = await students.GetGuardianUsersAsync(studentId, ct);
+        IReadOnlyCollection<Guid> users = to is null ? guardians : [.. to.Intersect(guardians)];
         Dictionary<string, string> data = new()
         {
             ["studentAr"] = student.FullNameAr,
@@ -28,7 +29,7 @@ internal sealed class StudentMessages(IStudentDirectory students, INotificationS
             ["number"] = student.StudentNumber,
         };
         more?.Invoke(data);
-        await sender.SendAsync(users, templateKey, data, studentId, $"/my-children/{studentId}", ct: ct);
+        await sender.SendAsync(users, templateKey, data, studentId, $"/my-children/{studentId}", asGuardians: true, ct: ct);
     }
 
     public async Task SendEnrolmentAsync(Guid studentId, Guid enrolmentId, string templateKey, CancellationToken ct)
@@ -122,6 +123,6 @@ internal sealed class ParentInvitedNotification(Identity.Contracts.Parents.IPare
         }
 
         // No phone or email in the text: the console log of SMS masks only the destination.
-        await sender.SendAsync([parent.Id], K.ParentInvited, new Dictionary<string, string>(), null, "/my-children", ct: ct);
+        await sender.SendAsync([parent.Id], K.ParentInvited, new Dictionary<string, string>(), null, "/my-children", asGuardians: true, ct: ct);
     }
 }

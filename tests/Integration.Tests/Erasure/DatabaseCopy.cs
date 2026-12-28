@@ -29,7 +29,7 @@ internal sealed class DatabaseCopy : IAsyncDisposable
         return new DatabaseCopy(factory);
     }
 
-    /// <summary>In one transaction, and without the checks of the foreign keys: what is put back is whole.</summary>
+    /// <summary>In one transaction, and without the checks of the foreign keys: what is put back is whole. Rows that the database numbered keep their numbers.</summary>
     public Task RestoreAsync() => factory.ExecuteAsync($"""
         do $$
         declare t record;
@@ -37,7 +37,7 @@ internal sealed class DatabaseCopy : IAsyncDisposable
             set local session_replication_role = replica;
             for t in {EachTable} loop
                 execute format('delete from %I.%I', t.table_schema, t.table_name);
-                execute format('insert into %I.%I select * from %s', t.table_schema, t.table_name, t.copy);
+                execute format('insert into %I.%I overriding system value select * from %s', t.table_schema, t.table_name, t.copy);
             end loop;
         end $$
         """);

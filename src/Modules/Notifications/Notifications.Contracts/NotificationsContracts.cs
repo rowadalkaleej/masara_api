@@ -267,11 +267,12 @@ public static class NotificationTemplateKeys
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
 /// as a full web address. <c>subjectId</c> is the id, in the module that sends it, of the one thing it is about, for
-/// <see cref="INotificationMarks"/>.</summary>
+/// <see cref="INotificationMarks"/>. <c>asGuardians</c> says that they are told as guardians of the student, and not as staff, who can be the same people:
+/// that is hidden while the student is suspended or the Guardian portal is closed, and nothing of it leaves on the primary channel then.</summary>
 public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId = null, CancellationToken ct = default);
+        Guid? subjectId = null, bool asGuardians = false, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
     /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
@@ -283,7 +284,7 @@ public interface INotificationSender
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId = null, CancellationToken ct = default);
+        Guid? subjectId = null, bool asGuardians = false, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendInAppAsync"/>, but not to who has an unread notification with the same key and link, whatever its day. Of two at the same
     /// moment only one is kept. For news that can come many times in a row, and that the reader finds all together where the link leads.</summary>
@@ -313,6 +314,10 @@ public interface INotificationMarks
     /// <summary>The user has seen these where the link leads.</summary>
     Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
         DateTimeOffset othersBefore, CancellationToken ct = default);
+
+    /// <summary>The same for everyone who was told, also who does not see it at the moment: there is nothing more to open under it.</summary>
+    Task MarkReadByAllAsync(IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds, DateTimeOffset othersBefore,
+        CancellationToken ct = default);
 }
 
 public static class NotificationsErrors
@@ -322,6 +327,8 @@ public static class NotificationsErrors
     public static readonly Error NotificationNotFound = Error.NotFound("notifications.not_found", "The notification was not found.");
     public static readonly Error TemplateNotFound = Error.NotFound("notifications.templates.not_found", "The template was not found.");
     public static readonly Error DeliveryNotFound = Error.NotFound("notifications.deliveries.not_found", "The delivery was not found.");
+    public static readonly Error StudentSuspended =
+        Error.Conflict("notifications.deliveries.student_suspended", "The student is suspended: nothing about them is sent to the guardians for now.");
 }
 
 // ---------------------------------------------------------------- in-app (any signed-in user)

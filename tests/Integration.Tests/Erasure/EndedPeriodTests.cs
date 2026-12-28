@@ -8,6 +8,21 @@ namespace Integration.Tests.Erasure;
 /// erasure.</summary>
 public sealed class EndedPeriodTests(ApiFactory factory) : ErasureRequestTestBase(factory)
 {
+    /// <summary>They have not left, so no period of theirs has begun.</summary>
+    [Fact]
+    public async Task ASuspendedStudent_IsNotOnTheList_AndIsNotErased()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1720000099");
+        await Suspending.SuspendAsync(ahmed, student);
+
+        JsonElement ended = await GetAsync(ahmed, Ended);
+
+        Assert.DoesNotContain(student, (Guid[])[.. StudentsIn(ended, "ended"), .. StudentsIn(ended, "onHold"), .. StudentsIn(ended, "withoutDay")]);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure.student_active", EraseEndedAsync(ahmed, student, Rest));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure.student_active", ApproveAsync(ahmed, await RecordAsync(ahmed, student)));
+    }
+
     [Fact]
     public async Task TheList_SaysWhichPeriodEnded_AndWhatGoes()
     {

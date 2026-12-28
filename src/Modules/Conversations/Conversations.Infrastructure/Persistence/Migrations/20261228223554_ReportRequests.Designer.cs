@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Conversations.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(ConversationsDbContext))]
-[Migration("20261228222748_AuditOfRemovedReports")]
-partial class _20261228222748_AuditOfRemovedReports
+[Migration("20261228223554_ReportRequests")]
+partial class _20261228223554_ReportRequests
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

@@ -85,6 +85,18 @@ public sealed class ReportDiscussionTests(ApiFactory factory) : ProgressReportTe
     }
 
     [Fact]
+    public async Task WhileTheStudentIsSuspended_NoneIsOpened()
+    {
+        using Recording r = await PublishableAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        await Suspending.SuspendAsync(r.World.Ahmed, r.World.Student);
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "conversations.conversations.student_suspended", TryAskAsync(r.Huda, report));
+
+        Assert.Empty(await ItemsAsync(r.Huda, $"{Conversations}/branches/{Riyadh}/inbox"));
+    }
+
+    [Fact]
     public async Task TwoWhoOpenItAtTheSameTime_EndInOne_AndAHiddenOneIsNotOpenedAgain()
     {
         using Recording r = await PublishableAsync();

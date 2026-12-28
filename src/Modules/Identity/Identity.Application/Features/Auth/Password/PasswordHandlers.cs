@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using FluentValidation;
 using Identity.Application.Features.Users;
 using Identity.Contracts.Auth;
+using Identity.Contracts.Parents;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
@@ -26,6 +27,7 @@ internal sealed class ResetPasswordHandler(
     PasswordPolicy policy,
     SessionRevoker sessions,
     SecurityEventWriter events,
+    IPausedGuardians pausedGuardians,
     TimeProvider clock) : ICommandHandler<ResetPasswordCommand>
 {
     public async Task<Result> HandleAsync(ResetPasswordCommand command, CancellationToken ct = default)
@@ -40,7 +42,17 @@ internal sealed class ResetPasswordHandler(
 
         // After the lock: of two requests with the same link, the second finds it used.
         PasswordResetToken token = await db.PasswordResetTokens.SingleAsync(t => t.TokenHash == hash, ct);
-        if (!token.IsUsableAt(now) || !user.IsActive)
+        if (!token.IsUsableAt(now))
+        {
+            return IdentityErrors.InvalidResetToken;
+        }
+
+        if (await PausedAccess.IsAllTheyHaveAsync(db, pausedGuardians, user, ct))
+        {
+            return IdentityErrors.GuardianAccessPaused;
+        }
+
+        if (!user.IsActive)
         {
             return IdentityErrors.InvalidResetToken;
         }
