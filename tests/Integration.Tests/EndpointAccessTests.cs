@@ -103,6 +103,9 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.UndoSessionStart", "Iep.AcceptSessionChange", "Iep.ChangeSession", "Iep.ListGuardianSessions", "Iep.MarkSessionNotHeld",
         "Iep.RejectSessionChange", "Iep.SetSessionBack", "Iep.SetSessionGuardianView", "Iep.SetSubstitute",
         "Iep.GetClassAccommodations", "Iep.ListMyClassAccommodations", "Iep.MarkClassAccommodationsSeen",
+        "Iep.CreateProgressReport", "Iep.DiscardProgressReport", "Iep.GetProgressReport", "Iep.ListProgressReports", "Iep.ListReportsToPublish",
+        "Iep.PublishProgressReport", "Iep.WriteReportComment", "Iep.WriteReportNote", "Iep.WriteReportObjectiveComment",
+        "Iep.ListGuardianReports", "Iep.ListUnopenedReports", "Iep.OpenGuardianReport",
 
         // Conversations go by who the caller is, not by a permission.
         "Conversations.BranchInbox", "Conversations.Close", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",
@@ -111,7 +114,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Conversations.WriteMessageWithFiles", "Conversations.Added", "Conversations.AddMember", "Conversations.ListMemberCandidates",
         "Conversations.RemoveMember", "Conversations.SetMemberPermission", "Conversations.Hide", "Conversations.ListMoveCandidates", "Conversations.Move",
         "Conversations.GetActivityOffer", "Conversations.MarkActivityDone", "Conversations.MarkActivityDoneWithPhoto", "Conversations.OpenActivityRequest",
-        "Conversations.RemoveDoneMark",
+        "Conversations.RemoveDoneMark", "Conversations.OpenReportDiscussion",
     ];
 
     [Fact]

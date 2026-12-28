@@ -5,6 +5,7 @@ using Diagnosis.Contracts.CareTeam;
 using Identity.Contracts.Users;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Reports;
 using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -45,6 +46,14 @@ internal sealed record StudentIepRights(
 
     /// <summary>The same people. The Branch Managers and the others who only read the IEP are not given them.</summary>
     public bool MayReadDoneMarks => MayAddObjective;
+
+    /// <summary>The same people. For the others who read the IEP there is no report before a Supervisor published it.</summary>
+    public bool MayReadDraftReports => MayAddObjective;
+
+    public bool MayReadReport(ReportStatus status) => status == ReportStatus.Published ? Right != IepRight.None : MayReadDraftReports;
+
+    /// <summary>A Supervisor on any objective, and who is responsible for it.</summary>
+    public bool MayNoteOn(IepObjective objective) => Right == IepRight.Change || MemberId is { } member && objective.ResponsibleId == member;
 
     /// <summary>Not a Supervisor who is not on the care team: the review itself is theirs to write.</summary>
     public bool MayWriteReviewView => IsOnCareTeam;
@@ -190,6 +199,14 @@ internal sealed class IepAccess(
         IReadOnlyList<Guid> supervised = await supervision.WhereCanActAsSupervisorAsync(UserId, ids, ct);
         IReadOnlyList<StudentSummary> onTeam = await OnCareTeamAsync(inReach, ct);
         return inReach.FindAll(s => supervised.Contains(s.Id) || onTeam.Contains(s));
+    }
+
+    /// <summary>Those of the students whose IEPs the caller changes, for a list.</summary>
+    public async Task<IReadOnlyList<StudentSummary>> SupervisesAsync(IReadOnlyCollection<Guid> studentIds, CancellationToken ct)
+    {
+        List<StudentSummary> inReach = await InReachAsync(studentIds, ct);
+        IReadOnlyList<Guid> supervised = inReach.Count == 0 ? [] : await supervision.WhereCanActAsSupervisorAsync(UserId, [.. inReach.Select(s => s.Id)], ct);
+        return inReach.FindAll(s => supervised.Contains(s.Id));
     }
 
     /// <summary>What the caller may do for those of the students on whose care team they are with access now, for a list. Being their Supervisor alone does

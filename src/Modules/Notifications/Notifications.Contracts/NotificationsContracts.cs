@@ -162,6 +162,9 @@ public static class NotificationTemplateKeys
     /// link only.</summary>
     public const string IepNewsToRead = "iep.news_to_read";
 
+    /// <summary>To the guardians each time a progress report of their child is published; outside the app it carries the link only.</summary>
+    public const string IepReportPublished = "iep.report_published";
+
     /// <summary>To the Supervisors of the student's branch and the care team, in the app only: an Active IEP is near its end date.</summary>
     public const string IepNoticeStarted = "iep.notice_started";
 
@@ -215,7 +218,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
-        IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached,
+        IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached, IepReportPublished,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>

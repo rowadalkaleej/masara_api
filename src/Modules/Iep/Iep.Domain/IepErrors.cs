@@ -56,6 +56,21 @@ internal static class IepErrors
     public static readonly Error GoalSubjectNeeded = Error.BadRequest("iep.goals.subject_needed", "A goal of the Academic domain names a subject.");
     public static readonly Error GoalSubjectNotOffered = Error.BadRequest(
         "iep.goals.subject_not_offered", "Only a goal of the Academic domain names a subject, and an active one.");
+
+    /// <summary>Also for who reads the IEP and no Draft of a report.</summary>
+    public static readonly Error ReportNotFound = Error.NotFound("iep.reports.not_found", "The progress report was not found.");
+    public static readonly Error ReportOnActiveOrCompletedOnly = Error.Conflict(
+        "iep.reports.active_or_completed_only", "Only an Active or a Completed IEP has progress reports.");
+    public static readonly Error ReportWithoutSession = Error.Conflict("iep.reports.no_session", "No Complete session was held in this period.");
+    public static readonly Error ReportDraftOnly = Error.Conflict("iep.reports.draft_only", "The progress report was published or discarded, so it no longer changes.");
+    public static readonly Error ReportNoteNotYours = Error.Forbidden(
+        "iep.reports.note_not_yours", "Only who is responsible for the objective or a Supervisor writes a note on it.");
+    public static readonly Error ReportNotShown = Error.Conflict("iep.reports.not_shown", "The guardians see nothing of the IEP, so they get no report of it.");
+    public static readonly Error ReportCommentNeeded = Error.Conflict("iep.reports.comment_needed", "Write the overall comment before the report is published.");
+
+    /// <summary>A session, the IEP or a text changed since the Supervisor read the report.</summary>
+    public static readonly Error ReportContentChanged = Error.Conflict(
+        "iep.reports.content_changed", "The report says something else by now. Read it again before it is published.");
     public static readonly Error ServiceNotFound = Error.NotFound("iep.services.not_found", "The IEP has no such service.");
     public static readonly Error ServiceNotOffered = Error.BadRequest("iep.services.not_offered", "This service is not offered to the student.");
     public static readonly Error ServiceModeNotOffered =
@@ -288,6 +303,12 @@ internal static class IepErrors
     /// <param name="lastDay">The last one that a session of the IEP can have.</param>
     public static Error SessionDayAfterEnd(DateOnly lastDay) =>
         Error.BadRequest("iep.sessions.day_after_end", "The IEP and its grace period are over by this day.").WithExtension("lastDay", lastDay);
+
+    /// <param name="firstDay">The first day that a report of the IEP can have.</param>
+    /// <param name="lastDay">The last one.</param>
+    public static Error ReportPeriodOutside(DateOnly firstDay, DateOnly lastDay) =>
+        Error.BadRequest("iep.reports.period_outside", "The period is not within the days that the IEP has had so far.")
+            .WithExtension("firstDay", firstDay).WithExtension("lastDay", lastDay);
 
     /// <param name="startDate">Of the IEP: the first day that it can be.</param>
     public static Error SessionHeldBeforeStart(DateOnly startDate) =>

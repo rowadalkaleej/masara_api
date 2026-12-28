@@ -74,7 +74,7 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// everyone, the oldest first. <see cref="CanActOnHistory"/> is there for the Head Supervisor, who may hide the conversation or move it. Only
 /// they still read it when <see cref="IsHidden"/>, and nobody does anything in it then: every flag but
 /// <see cref="CanReadAudit"/> is false. <see cref="ActivityRequest"/> is there for that kind only, and such a conversation may have no
-/// message.</summary>
+/// message. <see cref="ReportDiscussion"/> is there for that kind only.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -95,7 +95,8 @@ public sealed record ConversationDetails(
     IReadOnlyList<ConversationLine> Lines,
     bool CanActOnHistory,
     bool IsHidden,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActivityRequestDetails? ActivityRequest);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActivityRequestDetails? ActivityRequest,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReportDiscussionDetails? ReportDiscussion);
 
 /// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
 /// <c>ReadAndWrite</c>. Without <see cref="HasAccess"/> they no longer work in the student's branch: they reach the conversation

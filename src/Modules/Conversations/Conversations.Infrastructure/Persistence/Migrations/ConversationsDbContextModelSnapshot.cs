@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227164958_ActivityRequests";
+    public override string LastMigrationId => "20261228043338_ReportDiscussions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -287,6 +287,22 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Status", "WaitingSince");
 
                 b.ToTable("inbox_entries", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportDiscussion", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ConversationId");
+
+                b.HasIndex("ReportId")
+                    .IsUnique();
+
+                b.ToTable("report_discussions", "conversations");
             });
 
         modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
@@ -640,6 +656,15 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
                     .WithOne()
                     .HasForeignKey("Conversations.Domain.BranchInbox.InboxEntry", "ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportDiscussion", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithOne()
+                    .HasForeignKey("Conversations.Domain.BranchInbox.ReportDiscussion", "ConversationId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

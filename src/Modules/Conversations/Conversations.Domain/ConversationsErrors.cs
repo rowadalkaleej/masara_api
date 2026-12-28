@@ -89,6 +89,17 @@ internal static class ConversationsErrors
 
     public static readonly Error DoneMarkRemoved = Error.Conflict("conversations.activity_requests.mark_removed", "The done mark was taken off already.");
 
+    /// <summary>Also the answer to who may not see the report, and to a guardian before it is published.</summary>
+    public static readonly Error ReportNotFound = Error.NotFound("conversations.report_discussions.report_not_found", "The progress report was not found.");
+
+    public static readonly Error ReportDiscussionNotAllowed = Error.Forbidden("conversations.report_discussions.opening_not_allowed",
+        "Only a guardian or a Supervisor may open the discussion of a report.");
+
+    public static readonly Error ReportNotPublished = Error.Conflict("conversations.report_discussions.not_published",
+        "Only a published progress report has a discussion.");
+
+    public static readonly Error ReportStudentLeft = Error.Conflict("conversations.report_discussions.student_left", "The student has left the school.");
+
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
         "Only a Supervisor may read or set the response time.");
 
