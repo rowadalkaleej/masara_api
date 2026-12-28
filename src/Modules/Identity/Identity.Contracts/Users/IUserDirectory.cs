@@ -84,6 +84,9 @@ public interface IUserDirectory
     /// <summary>The branches where the active user holds the active Branch Manager role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesManagedByAsync(Guid userId, CancellationToken ct = default);
 
+    /// <summary>The branches where the active user holds the active Academic Coordinator role.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesCoordinatedByAsync(Guid userId, CancellationToken ct = default);
+
     /// <summary>The active users who hold the active Teacher or Specialist system role in one of the branches, once for each
     /// branch; with <paramref name="userIds"/> only those of them. A custom role does not count, whatever it is called.</summary>
     Task<IReadOnlyList<TeacherOrSpecialist>> GetTeachersAndSpecialistsAsync(

@@ -45,6 +45,16 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
     public async Task<Guid[]> SpecialistsAsync(Guid branchId, Guid? userId, CancellationToken ct) =>
         [.. (await users.GetTeachersAndSpecialistsAsync([branchId], userId is { } id ? [id] : null, ct)).Where(s => s.IsSpecialist).Select(s => s.UserId)];
 
+    /// <summary>The teachers and specialists of the branches with no professional specialization, by the rule that decides who can be on a
+    /// care team: once for each branch.</summary>
+    public async Task<IReadOnlyList<TeacherOrSpecialist>> WithoutSpecializationAsync(IReadOnlyCollection<Guid> branchIds, CancellationToken ct)
+    {
+        IReadOnlyList<TeacherOrSpecialist> staff = await users.GetTeachersAndSpecialistsAsync(branchIds, ct: ct);
+        Guid[] ids = [.. staff.Select(s => s.UserId).Distinct()];
+        HashSet<Guid> specialized = [.. await db.TeacherSpecializations.AsNoTracking().Where(t => ids.Contains(t.UserId)).Select(t => t.UserId).ToListAsync(ct)];
+        return [.. staff.Where(s => !specialized.Contains(s.UserId))];
+    }
+
     /// <summary>The search of the teachers and specialists lists; no search finds everyone.</summary>
     public static bool IsFound(UserSummary user, string? search)
     {
