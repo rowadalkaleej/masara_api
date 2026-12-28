@@ -92,7 +92,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
     /// <summary>Nothing in them is about a student.</summary>
     private static readonly HashSet<string> NoStudent =
     [
-        "students.nationalities", "students.education_levels", "students.mastery_levels", "students.general_grades", "students.erasure_year_notices",
+        "students.nationalities", "students.education_levels", "students.mastery_levels", "students.general_grades", "students.erasure_year_notices", "students.erasure_ledger_marks",
         "iep.rooms", "iep.teacher_absences", "iep.class_schedules",
         "conversations.response_time", "notifications.templates",
         "identity.roles", "identity.role_permissions", "identity.system_role_default_grants",

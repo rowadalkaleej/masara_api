@@ -12,6 +12,7 @@ using Students.Contracts.Erasure;
 using Students.Domain;
 using Students.Domain.Erasure;
 using Students.Domain.Students;
+using Students.Infrastructure.Erasure;
 using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Erasure;
@@ -25,10 +26,8 @@ internal sealed class EraseStudentValidator : AbstractValidator<EraseStudentComm
     }
 }
 
-/// <summary>Runs the erasers of all modules in one transaction, and then clears what the modules share. The files go once that is committed.</summary>
-internal sealed class EraseStudentHandler(
-    StudentsDbContext db, IEnumerable<IStudentEraser> erasers, IParentAccounts parents, IUserDirectory users, ErasurePeriodReads periods, ErasedFileWrites files,
-    AfterCommit afterCommit, TimeProvider clock)
+/// <summary>Erases a student whose period has ended, or for whom somebody asked.</summary>
+internal sealed class EraseStudentHandler(StudentsDbContext db, ErasingWrites erasing, ErasurePeriodReads periods, TimeProvider clock)
     : ICommandHandler<EraseStudentCommand, StudentErased>
 {
     public async Task<Result<StudentErased>> HandleAsync(EraseStudentCommand command, CancellationToken ct = default)
@@ -55,10 +54,33 @@ internal sealed class EraseStudentHandler(
             return StudentsErrors.ErasureRestFirst;
         }
 
+        StudentErasureRecord record = new()
+        {
+            Id = Guid.CreateVersion7(),
+            StudentId = command.StudentId,
+            Rest = command.Parts.HasFlag(ErasureParts.Rest),
+            Medical = command.Parts.HasFlag(ErasureParts.Medical),
+            Reason = command.Reason.ToString(),
+            ErasedAt = clock.GetUtcNow(),
+            ErasedBy = command.By,
+        };
+        return new StudentErased(record.Id, record.ErasedAt, await erasing.EraseAsync(command.StudentId, [record], ct));
+    }
+}
+
+/// <summary>Runs the erasers of all modules in the transaction of the command, and then clears what the modules share. The files go once that is committed.</summary>
+internal sealed class ErasingWrites(
+    StudentsDbContext db, IEnumerable<IStudentEraser> erasers, IParentAccounts parents, IUserDirectory users, ErasedFileWrites files,
+    ErasureLedger ledger, ErasureLedgerWrites ledgerWrites, AfterCommit afterCommit, TimeProvider clock)
+{
+    /// <summary>Whoever calls it holds the row of the student, and knows that they may be erased.</summary>
+    /// <param name="records">What is written down of it, the earliest first. They say which parts go.</param>
+    public async Task<IReadOnlyList<DataRecipient>> EraseAsync(Guid studentId, IReadOnlyList<StudentErasureRecord> records, CancellationToken ct)
+    {
         // The rest even when it went years ago: a photo or a Draft IEP can have come after it, and nothing may outlive the student.
-        IReadOnlyList<FormerGuardian> former = await FormerGuardiansAsync(command.StudentId, ct);
+        IReadOnlyList<FormerGuardian> former = await FormerGuardiansAsync(studentId, ct);
         StudentErasure erasure = new(
-            command.StudentId, command.Parts.HasFlag(ErasureParts.Medical), await GuardiansWhoGoAsync(command.StudentId, former, ct));
+            studentId, records.Any(r => r.Medical), await GuardiansWhoGoAsync(studentId, former, ct), records[0].ErasedAt);
         foreach (FormerGuardian guardian in former.Where(g => g.HadAccess))
         {
             erasure.Received(RecipientKind.Guardian, guardian.UserId);
@@ -75,26 +97,21 @@ internal sealed class EraseStudentHandler(
             erasure.RemovedFiles([await parents.EraseAsync(guardian.UserId, ct)]);
         }
 
-        DateTimeOffset now = clock.GetUtcNow();
-        StudentErasureRecord record = new()
-        {
-            Id = Guid.CreateVersion7(),
-            StudentId = command.StudentId,
-            Rest = command.Parts.HasFlag(ErasureParts.Rest),
-            Medical = command.Parts.HasFlag(ErasureParts.Medical),
-            Reason = command.Reason.ToString(),
-            ErasedAt = now,
-            ErasedBy = command.By,
-        };
-        db.Erasures.Add(record);
+        db.Erasures.AddRange(records);
         string[] waiting = await db.FilesToDelete.Where(f => erasure.Files.Contains(f.StorageKey)).Select(f => f.StorageKey).ToArrayAsync(ct);
-        db.FilesToDelete.AddRange(erasure.Files.Except(waiting).Select(key => new FileToDelete { StorageKey = key, AddedAt = now }));
+        db.FilesToDelete.AddRange(erasure.Files.Except(waiting).Select(key => new FileToDelete { StorageKey = key, AddedAt = clock.GetUtcNow() }));
         await db.SaveChangesAsync(ct);
 
         // Last: the erasers wrote entries with old values of their own.
         await db.ClearTracesAsync(erasure, ct);
+        foreach (StudentErasureRecord record in records)
+        {
+            Guid entry = await ledgerWrites.AddAsync(record, ct);
+            afterCommit.Add(() => ledger.Confirm(entry));
+        }
+
         afterCommit.Add(() => files.DeleteWaitingAsync(CancellationToken.None));
-        return new StudentErased(record.Id, now, recipients);
+        return recipients;
     }
 
     /// <summary>Those who were taken off the student before. Only the audit log still knows them.</summary>

@@ -170,6 +170,7 @@ internal sealed class ErasureMessage
     public string? ExtensionReason { get; init; }
     public bool MedicalKept { get; init; }
     public DateOnly? MedicalKeptUntil { get; init; }
+    public DateOnly? BackupExpiresOn { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
 }
 

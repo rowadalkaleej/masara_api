@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228064005_AttendedStudents";
+    public override string LastMigrationId => "20261228162443_ErasureLedgerMarks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -471,10 +471,29 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("erasure_holds", "students");
             });
 
+        modelBuilder.Entity("Students.Domain.Erasure.ErasureLedgerMark", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("MadeAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.ToTable("erasure_ledger_marks", "students", t =>
+                    {
+                        t.HasCheckConstraint("ck_erasure_ledger_marks_one", "\"Id\" = 1");
+                    });
+            });
+
         modelBuilder.Entity("Students.Domain.Erasure.ErasureMessage", b =>
             {
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
+
+                b.Property<DateOnly?>("BackupExpiresOn")
+                    .HasColumnType("date");
 
                 b.Property<string>("Contact")
                     .IsRequired()

@@ -19,6 +19,7 @@ namespace BuildingBlocks.Jobs;
 /// </summary>
 public sealed class PeriodicJobWorker(
     IServiceScopeFactory scopeFactory,
+    PlatformGate gate,
     IConfiguration configuration,
     ILogger<PeriodicJobWorker> logger) : BackgroundService
 {
@@ -124,6 +125,12 @@ public sealed class PeriodicJobWorker(
                 if (job is null)
                 {
                     logger.LogWarning("Periodic job {Job} was enumerated but could not be resolved — skipping.", jobName);
+                    continue;
+                }
+
+                // Asked for each job: the one before can have closed or opened the platform.
+                if (!gate.IsOpen && !job.RunsWhileClosed)
+                {
                     continue;
                 }
 

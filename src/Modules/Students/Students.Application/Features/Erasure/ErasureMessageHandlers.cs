@@ -15,7 +15,7 @@ internal sealed class WaitingErasureMessages(StudentsDbContext db) : IErasureMes
         Guid[] ids = [.. messageIds.Distinct()];
         return [.. (await db.ErasureMessages.AsNoTracking().Where(m => ids.Contains(m.Id)).ToListAsync(ct)).Select(m => new ErasureMessageContent(
             m.Id, (ErasureMessageKind)m.Type, m.Contact, m.RequestedOn, m.DueOn, (ErasureRefusalReason?)m.RefusalReason, m.ExtensionReason, m.MedicalKept,
-            m.MedicalKeptUntil))];
+            m.MedicalKeptUntil, m.BackupExpiresOn))];
     }
 }
 

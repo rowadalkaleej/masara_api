@@ -7,7 +7,7 @@ using Students.Infrastructure.Persistence;
 namespace Students.Application.Features.Erasure;
 
 /// <summary>The student file. First, because its anonymous copy asks the Diagnosis module what the student had.</summary>
-internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites copy, ErasurePeriodReads periods, TimeProvider clock) : IStudentEraser
+internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites copy, ErasurePeriodReads periods) : IStudentEraser
 {
     public int Order => -10;
 
@@ -34,8 +34,8 @@ internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites c
         erasure.RemovedFiles([student.PhotoKey]);
         if (student is { Status: StudentStatus.Applicant, HasAttended: false })
         {
-            // Before the rows go that say it. Where that is not sure it was not later than now.
-            await db.KeepFileChangeAsync(id, (await periods.LastChangesAsync([student], ct)).TryGetValue(id, out DateTimeOffset at) ? at : clock.GetUtcNow(), ct);
+            // Before the rows go that say it. Where that is not sure it was not later than the erasure.
+            await db.KeepFileChangeAsync(id, (await periods.LastChangesAsync([student], ct)).TryGetValue(id, out DateTimeOffset at) ? at : erasure.At, ct);
         }
 
         await db.Scores.Where(s => s.StudentId == id).ExecuteDeleteAsync(ct);

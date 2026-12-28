@@ -270,6 +270,8 @@ Generated_Code/
 # because we have git ;-)
 _UpgradeReport_Files/
 Backup*/
+# Where git ignores the case, the line above would take these scripts too.
+!/scripts/backup/
 UpgradeLog*.XML
 UpgradeLog*.htm
 ServiceFabricBackup/

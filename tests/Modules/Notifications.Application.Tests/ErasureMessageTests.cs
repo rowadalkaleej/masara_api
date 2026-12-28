@@ -15,7 +15,8 @@ public sealed class ErasureMessageTests
 
     private static ErasureMessageContent Message(
         ErasureMessageKind kind, string contact = Phone, ErasureRefusalReason? refusal = null, string? extension = null, bool medicalKept = false, string? until = null) =>
-        new(Guid.NewGuid(), kind, contact, Day("2026-12-28"), Day("2027-02-06"), refusal, extension, medicalKept, until is null ? null : Day(until));
+        new(Guid.NewGuid(), kind, contact, Day("2026-12-28"), Day("2027-02-06"), refusal, extension, medicalKept, until is null ? null : Day(until),
+            kind == ErasureMessageKind.Approved ? Day("2027-03-28") : null);
 
     private static DateOnly Day(string day) => DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -25,7 +26,7 @@ public sealed class ErasureMessageTests
     // ---- the text
 
     [Fact]
-    public void AnApproval_SaysUntilWhenTheMedicalRecordsAreKeptAndWhy_AndNothingOfBackups()
+    public void AnApproval_SaysUntilWhenTheMedicalRecordsAreKeptAndWhy_AndWhenTheLastBackupIsGone()
     {
         string kept = BodyOf(Message(ErasureMessageKind.Approved, medicalKept: true, until: "2036-06-30"));
         Assert.Contains("kept until 2036-06-30, because the law sets a period", kept, StringComparison.Ordinal);
@@ -34,9 +35,8 @@ public sealed class ErasureMessageTests
 
         string all = BodyOf(Message(ErasureMessageKind.Approved));
         Assert.DoesNotContain("medical", all, StringComparison.Ordinal);
-        // Nothing deletes them by itself yet.
-        Assert.All([kept, all], text => Assert.DoesNotContain("backup", text, StringComparison.OrdinalIgnoreCase));
-        Assert.All([kept, all], text => Assert.DoesNotContain("احتياطية", text, StringComparison.Ordinal));
+        Assert.All([kept, all], text => Assert.Contains("Backups that still hold the erased data are deleted by 2027-03-28 at the latest.", text, StringComparison.Ordinal));
+        Assert.All([kept, all], text => Assert.Contains("نسخة احتياطية ما زالت تحتوي على البيانات المحذوفة في موعد أقصاه 2027-03-28.", text, StringComparison.Ordinal));
     }
 
     [Fact]

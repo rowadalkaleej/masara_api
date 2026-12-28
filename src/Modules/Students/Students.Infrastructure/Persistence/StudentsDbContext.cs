@@ -42,6 +42,7 @@ internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> opti
     public DbSet<ErasureHold> ErasureHolds => Set<ErasureHold>();
     public DbSet<StudentFileChange> FileChanges => Set<StudentFileChange>();
     public DbSet<ErasureYearNotice> ErasureYearNotices => Set<ErasureYearNotice>();
+    public DbSet<ErasureLedgerMark> ErasureLedgerMarks => Set<ErasureLedgerMark>();
     public DbSet<FileToDelete> FilesToDelete => Set<FileToDelete>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

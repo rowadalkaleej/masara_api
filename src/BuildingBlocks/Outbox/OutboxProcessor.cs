@@ -57,6 +57,7 @@ namespace BuildingBlocks.Outbox;
 public sealed class OutboxProcessor(
     IServiceScopeFactory scopeFactory,
     OutboxSignal signal,
+    PlatformGate gate,
     IConfiguration configuration,
     TimeProvider timeProvider,
     ILogger<OutboxProcessor> logger) : BackgroundService
@@ -104,6 +105,7 @@ public sealed class OutboxProcessor(
         {
             try
             {
+                await gate.WaitUntilOpenAsync(stoppingToken);
                 // Whether this returns because of a real nudge or because the fallback timed out, the
                 // next step is identical: go process whatever's pending now. OutboxSignal.WaitAsync
                 // deliberately returns plain Task, not Task<bool>, so there's nothing to branch on here.
@@ -142,7 +144,7 @@ public sealed class OutboxProcessor(
                     .ToListAsync(ct);
             }
 
-            foreach (Guid id in pendingIds)
+            foreach (Guid id in pendingIds.TakeWhile(_ => gate.IsOpen))
             {
                 try
                 {

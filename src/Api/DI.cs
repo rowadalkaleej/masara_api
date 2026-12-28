@@ -156,7 +156,8 @@ public static class DI
                 : ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
         });
 
-        services.AddHealthChecks();
+        services.AddSingleton<PlatformGate>();
+        services.AddHealthChecks().AddCheck<PlatformGateHealthCheck>("platform-gate");
 
         // Fixed-window policies, rejected at once (no queue), each configurable under
         // RateLimiting:<Name>:PermitLimit / :WindowSeconds so tests can raise or lower them.
