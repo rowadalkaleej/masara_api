@@ -46,7 +46,13 @@ internal sealed class CountWaitingConversationsHandler(ConversationsDbContext db
         }
 
         Guid[] inBranch = [.. await students.GetIdsInBranchAsync(query.BranchId, ct)];
-        return new WaitingConversations(await db.InboxEntries.CountAsync(e => e.Status == ConversationStatus.WaitingForSupervisor
-            && db.Conversations.Any(c => c.Id == e.ConversationId && c.HiddenAt == null && inBranch.Contains(c.StudentId)), ct));
+        Guid[] about = await db.Conversations.AsNoTracking()
+            .Where(c => c.HiddenAt == null && inBranch.Contains(c.StudentId)
+                && db.InboxEntries.Any(e => e.ConversationId == c.Id && e.Status == ConversationStatus.WaitingForSupervisor))
+            .Select(c => c.StudentId).ToArrayAsync(ct);
+
+        // While the student is suspended nobody can answer.
+        var suspended = (await students.GetAsync(about.Distinct(), ct)).Where(s => s.IsSuspended).Select(s => s.Id).ToHashSet();
+        return new WaitingConversations(about.Count(id => !suspended.Contains(id)));
     }
 }

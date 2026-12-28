@@ -36,10 +36,27 @@ internal sealed class OverdueReads(
             return new HashSet<Guid>();
         }
 
+        waiting = await CountedAsync(waiting, ct);
+        if (waiting.Count == 0)
+        {
+            return new HashSet<Guid>();
+        }
+
         TimeZoneInfo zone = await branchClock.ZoneAsync(branchId, ct);
         DateTimeOffset now = clock.GetUtcNow();
         DateOnly[] workingDates = await WorkingDatesAsync(branchId, waiting.Values.Min(), now, zone, ct);
         return waiting.Where(w => WorkingDays.Between(w.Value, now, zone, workingDates) >= allowed).Select(w => w.Key).ToHashSet();
+    }
+
+    /// <summary>Since when each of them counts as waiting. While the student is suspended no Supervisor can answer: those are left out, and count from the
+    /// end of the suspension afterwards.</summary>
+    private async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> CountedAsync(IReadOnlyDictionary<Guid, DateTimeOffset> waiting, CancellationToken ct)
+    {
+        Guid[] ids = [.. waiting.Keys];
+        Dictionary<Guid, Guid> about = await db.Conversations.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.StudentId, ct);
+        var able = (await students.GetAsync(about.Values, ct)).Where(s => !s.IsSuspended).ToDictionary(s => s.Id, s => s.SuspensionEndedAt);
+        return waiting.Where(w => able.ContainsKey(about[w.Key]))
+            .ToDictionary(w => w.Key, w => able[about[w.Key]] is { } ended && ended > w.Value ? ended : w.Value);
     }
 
     /// <summary>Whether the Supervisors of the branch may be reminded now (see <see cref="ReminderHours"/>). It says nothing of

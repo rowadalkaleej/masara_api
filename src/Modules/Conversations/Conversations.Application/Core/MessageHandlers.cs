@@ -86,6 +86,17 @@ internal sealed class HideMessageHandler(ConversationsDbContext db, Conversation
 
         (Conversation conversation, Participant caller) = opened.Value;
 
+        if (!caller.Moderation.HasFlag(ParticipantModeration.HidesMessages))
+        {
+            return ConversationsErrors.HidingNotAllowed;
+        }
+
+        Result allowed = await access.MayChangeAsync(conversation, ct);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
         Result hidden = await writes.HideAsync(conversation, caller, command.MessageId, ct);
         if (hidden.IsSuccess)
         {

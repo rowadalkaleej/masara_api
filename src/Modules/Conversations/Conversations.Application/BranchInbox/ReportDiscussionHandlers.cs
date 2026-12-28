@@ -32,8 +32,8 @@ internal sealed class ReportDiscussionReads(ConversationsDbContext db, IProgress
 /// one that comes before it is closed over by <see cref="ReportWithdrawnHandler"/>.</summary>
 internal sealed class WithdrawnReportRule(ReportDiscussionReads discussions) : IWritingRule
 {
-    public async Task<Error?> RefusalAsync(Guid conversationId, CancellationToken ct) =>
-        await discussions.InAsync(conversationId, ct) is { IsWithdrawn: true } ? ConversationsErrors.ReportWithdrawn : null;
+    public async Task<Error?> RefusalAsync(Conversation conversation, CancellationToken ct) =>
+        await discussions.InAsync(conversation.Id, ct) is { IsWithdrawn: true } ? ConversationsErrors.ReportWithdrawn : null;
 }
 
 /// <summary>Who opens the discussion of a report.</summary>

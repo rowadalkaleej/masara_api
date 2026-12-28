@@ -1,10 +1,12 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
+using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.MyChildren;
 using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Families;
@@ -14,6 +16,9 @@ using Students.Domain.Students;
 using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Families;
+
+/// <param name="HasToBeSynced">The caller has to call <see cref="GuardianWrites.SyncAccessAsync"/> for them, together with the others it linked.</param>
+internal sealed record LinkedGuardian(StudentGuardian Guardian, bool HasToBeSynced);
 
 /// <summary>
 /// The guardian rules (students plan F4, S6): exactly one primary guardian per student (the first one linked, or
@@ -25,7 +30,7 @@ internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accou
     /// <summary>Links a guardian (an existing user, or a parent account found or created from <c>Parent</c>) to the
     /// student with the primary and access rules (F4, S6). Used when a guardian is added and when a student is
     /// registered with its guardians in one request (review fix).</summary>
-    public async Task<Result<(StudentGuardian Guardian, ParentAccount Parent)>> LinkAsync(Student student, NewGuardianInput input, CancellationToken ct)
+    public async Task<Result<LinkedGuardian>> LinkAsync(Student student, NewGuardianInput input, CancellationToken ct)
     {
         GuardianLinkInput link = input.Link ?? new GuardianLinkInput(null);
         GuardianRelation relation = RelationOf(link);
@@ -35,6 +40,9 @@ internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accou
             return StudentsErrors.AccessRequired;
         }
 
+        // While a suspension stands nobody is invited or told: lifting it does that.
+        bool isSuspended = await db.Suspensions.AnyAsync(s => s.StudentId == student.Id && s.EndedAt == null, ct);
+        bool givesAccess = wantsAccess && !isSuspended;
         ParentAccount? parent;
         bool created = false;
         if (input.UserId is { } userId)
@@ -56,7 +64,7 @@ internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accou
 
             if (parent is null)
             {
-                Result<ParentAccount> made = await accounts.CreateAsync(account, wantsAccess, ct);
+                Result<ParentAccount> made = await accounts.CreateAsync(account, givesAccess, ct);
                 if (made.IsFailure)
                 {
                     return made.Error;
@@ -79,19 +87,13 @@ internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accou
         DateTimeOffset now = clock.GetUtcNow();
         var guardian = StudentGuardian.Link(student.Id, parent.Id, now);
         await JoinFamilyAsync(student, parent.Id, relation, now, ct);
-        db.Outbox().Enqueue(new ParentLinked(Guid.CreateVersion7(), now, student.Id, parent.Id, wantsAccess));
+        if (!isSuspended)
+        {
+            db.Outbox().Enqueue(new ParentLinked(Guid.CreateVersion7(), now, student.Id, parent.Id, wantsAccess));
+        }
+
         Result<StudentGuardian> saved = await ApplyAsync(student, guardian, link, isNew: true, ct);
-        if (saved.IsFailure)
-        {
-            return saved.Error;
-        }
-
-        if (!created || !wantsAccess)
-        {
-            await SyncAccessAsync(parent.Id, ct);
-        }
-
-        return (guardian, (await accounts.GetManyAsync([parent.Id], ct)).Single());
+        return saved.IsFailure ? saved.Error : new LinkedGuardian(guardian, HasToBeSynced: !created || !givesAccess);
     }
 
     /// <summary>Review fix (S-AC-17): a student is made active only with a primary guardian, and with at least one
@@ -142,25 +144,25 @@ internal sealed class GuardianWrites(StudentsDbContext db, IParentAccounts accou
         return guardian;
     }
 
-    /// <summary>Gives or removes the Parent role so it matches the user's links: only links with access to an
-    /// applicant or active student count, so sign-in ends once every child has left (R1).</summary>
-    public async Task SyncAccessAsync(Guid userId, CancellationToken ct)
+    /// <summary>The last lock of a command, after that of the student. Of two children whose status changes at once, the second command has to see what the first one did.
+    /// A command gives all its guardians in one call, so that they are always taken in the order of their ids. Before their accounts are written.</summary>
+    public Task LockAccessAsync(IEnumerable<Guid> userIds, CancellationToken ct) => db.Database.LockManyAsync("students.guardian_access", userIds, ct);
+
+    /// <summary>Gives or removes the Parent role so it matches what each user sees (<see cref="ParentAccess.Links"/>): sign-in
+    /// ends once every child has left (R1) or is suspended.</summary>
+    public async Task SyncAccessAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
-        bool any = await db.Guardians.Where(g => g.UserId == userId && g.HasAccess)
-            .Join(db.Students, g => g.StudentId, s => s.Id, (g, s) => s.Status)
-            .AnyAsync(s => s == StudentStatus.Applicant || s == StudentStatus.Active, ct);
-        _ = await accounts.SetAccessAsync(userId, any, ct);
+        await LockAccessAsync(userIds, ct);
+        List<Guid> seeing = await ParentAccess.Links(db).Where(g => userIds.Contains(g.UserId)).Select(g => g.UserId).Distinct().ToListAsync(ct);
+        foreach (Guid userId in userIds.Distinct().Order())
+        {
+            _ = await accounts.SetAccessAsync(userId, seeing.Contains(userId), ct);
+        }
     }
 
     /// <summary>Re-checks the access of every guardian of a student whose status changed.</summary>
-    public async Task SyncStudentGuardiansAsync(Guid studentId, CancellationToken ct)
-    {
-        List<Guid> users = await db.Guardians.Where(g => g.StudentId == studentId && g.HasAccess).Select(g => g.UserId).ToListAsync(ct);
-        foreach (Guid userId in users)
-        {
-            await SyncAccessAsync(userId, ct);
-        }
-    }
+    public async Task SyncStudentGuardiansAsync(Guid studentId, CancellationToken ct) =>
+        await SyncAccessAsync(await db.Guardians.Where(g => g.StudentId == studentId && g.HasAccess).Select(g => g.UserId).ToListAsync(ct), ct);
 
     /// <summary>A student with no family joins the family of the parent's other children, or starts one.</summary>
     public async Task JoinFamilyAsync(Student student, Guid userId, GuardianRelation relation, DateTimeOffset now, CancellationToken ct)
@@ -193,19 +195,31 @@ internal sealed class ListGuardiansHandler(StudentAccess access, FamilyReads rea
             : Result.Success(await reads.GuardiansAsync(query.StudentId, ct));
 }
 
-internal sealed class AddGuardianHandler(StudentAccess access, GuardianWrites writes)
+internal sealed class AddGuardianHandler(StudentsDbContext db, StudentAccess access, GuardianWrites writes, IParentAccounts accounts)
     : ICommandHandler<AddGuardianCommand, GuardianItem>
 {
     public async Task<Result<GuardianItem>> HandleAsync(AddGuardianCommand command, CancellationToken ct = default)
     {
+        // Whoever lifts a suspension at the same moment tells those who were linked before.
+        await db.LockStudentStatusAsync(command.StudentId, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.ParentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
         }
 
-        Result<(StudentGuardian Guardian, ParentAccount Parent)> linked =
-            await writes.LinkAsync(student, new NewGuardianInput(command.UserId, command.Parent, command.Link), ct);
-        return linked.IsFailure ? linked.Error : linked.Value.Guardian.ToItem(linked.Value.Parent);
+        Result<LinkedGuardian> linked = await writes.LinkAsync(student, new NewGuardianInput(command.UserId, command.Parent, command.Link), ct);
+        if (linked.IsFailure)
+        {
+            return linked.Error;
+        }
+
+        (StudentGuardian guardian, bool hasToBeSynced) = linked.Value!;
+        if (hasToBeSynced)
+        {
+            await writes.SyncAccessAsync([guardian.UserId], ct);
+        }
+
+        return guardian.ToItem((await accounts.GetManyAsync([guardian.UserId], ct)).Single());
     }
 }
 
@@ -215,6 +229,7 @@ internal sealed class UpdateGuardianHandler(
 {
     public async Task<Result<GuardianItem>> HandleAsync(UpdateGuardianCommand command, CancellationToken ct = default)
     {
+        await db.LockStudentStatusAsync(command.StudentId, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.ParentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
@@ -227,6 +242,7 @@ internal sealed class UpdateGuardianHandler(
 
         if (command.Parent is { } input)
         {
+            await writes.LockAccessAsync([command.UserId], ct);
             Result<ParentAccount> updated = await accounts.UpdateAsync(command.UserId, input, command.ParentVersion, ct);
             if (updated.IsFailure)
             {
@@ -241,7 +257,7 @@ internal sealed class UpdateGuardianHandler(
             return saved.Error;
         }
 
-        await writes.SyncAccessAsync(command.UserId, ct);
+        await writes.SyncAccessAsync([command.UserId], ct);
         return guardian.ToItem((await accounts.GetManyAsync([command.UserId], ct)).Single());
     }
 }
@@ -251,6 +267,7 @@ internal sealed class RemoveGuardianHandler(StudentsDbContext db, StudentAccess 
 {
     public async Task<Result> HandleAsync(RemoveGuardianCommand command, CancellationToken ct = default)
     {
+        await db.LockStudentStatusAsync(command.StudentId, ct);
         if (await access.FindAsync(command.StudentId, StudentsPermissions.ParentsManage, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
@@ -263,7 +280,7 @@ internal sealed class RemoveGuardianHandler(StudentsDbContext db, StudentAccess 
         }
 
         List<StudentGuardian> rest = [.. all.Where(g => g != guardian)];
-        if (rest.Count == 0 && student.Status is StudentStatus.Applicant or StudentStatus.Active)
+        if (rest.Count == 0 && (student.Status == StudentStatus.Applicant || student.Status.IsAtTheSchool()))
         {
             return StudentsErrors.GuardianRequired;
         }
@@ -288,7 +305,7 @@ internal sealed class RemoveGuardianHandler(StudentsDbContext db, StudentAccess 
             await db.SaveChangesAsync(ct);
         }
 
-        await writes.SyncAccessAsync(command.UserId, ct);
+        await writes.SyncAccessAsync([command.UserId], ct);
         return Result.Success();
     }
 }

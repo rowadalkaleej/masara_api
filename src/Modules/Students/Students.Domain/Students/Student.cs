@@ -27,6 +27,16 @@ internal enum StudentStatus : short
     Withdrawn = 3,
     Transferred = 4,
     Graduated = 5,
+
+    /// <summary>The student has not left, and the guardians are kept out for the time being (see <see cref="StudentSuspension"/>). Entered from
+    /// <see cref="Active"/>, or by coming back while the suspension stands, and lifted to <see cref="Active"/>.</summary>
+    Suspended = 6,
+}
+
+internal static class StudentStatuses
+{
+    /// <summary>For everything but the access of the guardians, a suspended student is at the school like an active one.</summary>
+    public static bool IsAtTheSchool(this StudentStatus status) => status is StudentStatus.Active or StudentStatus.Suspended;
 }
 
 /// <summary>The four-part name (الاسم الرباعي) in one language; the full name joins the parts that are set.</summary>

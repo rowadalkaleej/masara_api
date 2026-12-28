@@ -15,14 +15,19 @@ internal sealed class StudentDirectory(StudentsDbContext db, IEducationDirectory
         Guid[] ids = [.. studentIds.Distinct()];
         return await db.Students.AsNoTracking().Where(s => ids.Contains(s.Id))
             .Select(s => new StudentSummary(
-                s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.BranchId, s.Status.ToString(), s.DateOfBirth, s.Gender.ToString())).ToListAsync(ct);
+                s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.BranchId, s.Status.ToString(), s.DateOfBirth, s.Gender.ToString(),
+                db.Suspensions.Any(x => x.StudentId == s.Id && x.EndedAt == null),
+                db.Suspensions.Where(x => x.StudentId == s.Id).Max(x => x.EndedAt))).ToListAsync(ct);
     }
 
     public async Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default) =>
-        await db.Guardians.AsNoTracking().Where(g => g.StudentId == studentId && g.HasAccess).Select(g => g.UserId).Distinct().ToListAsync(ct);
+        await ParentAccess.LinksAlsoAfterLeaving(db).AsNoTracking().Where(g => g.StudentId == studentId).Select(g => g.UserId).Distinct().ToListAsync(ct);
 
     public async Task<IReadOnlySet<Guid>> GetStudentsWithAccessAsync(Guid guardianUserId, CancellationToken ct = default) =>
-        (await db.Guardians.AsNoTracking().Where(g => g.UserId == guardianUserId && g.HasAccess).Select(g => g.StudentId).ToListAsync(ct)).ToHashSet();
+        (await ParentAccess.LinksAlsoAfterLeaving(db).AsNoTracking().Where(g => g.UserId == guardianUserId).Select(g => g.StudentId).ToListAsync(ct)).ToHashSet();
+
+    public async Task<IReadOnlySet<Guid>> GetSuspendedChildrenAsync(Guid guardianUserId, CancellationToken ct = default) =>
+        (await ParentAccess.SuspendedLinks(db).AsNoTracking().Where(g => g.UserId == guardianUserId).Select(g => g.StudentId).ToListAsync(ct)).ToHashSet();
 
     public async Task<IReadOnlySet<Guid>> GetChildrenAsync(Guid guardianUserId, CancellationToken ct = default) =>
         (await ParentAccess.Links(db).AsNoTracking().Where(g => g.UserId == guardianUserId).Select(g => g.StudentId).ToListAsync(ct)).ToHashSet();

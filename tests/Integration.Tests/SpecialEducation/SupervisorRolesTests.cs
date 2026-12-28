@@ -66,7 +66,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         "organization.branches.update", "organization.branches.view",
         "students.enrolments.manage", "students.erasure.request", "students.id_number.change", "students.parents.manage", "students.relations.manage",
         "students.relations.view", "students.results.approve", "students.scores.enter", "students.scores.enter_assigned",
-        "students.scores.view", "students.students.manage", "students.students.view", "students.students.view_assigned",
+        "students.scores.view", "students.students.manage", "students.students.suspend", "students.students.view", "students.students.view_assigned",
     ];
 
     private static readonly string[] AcademicCoordinatorDefaults =

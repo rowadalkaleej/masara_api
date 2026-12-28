@@ -20,7 +20,8 @@ internal sealed class StudentMessages(IStudentDirectory students, INotificationS
             return;
         }
 
-        IReadOnlyCollection<Guid> users = to ?? await students.GetGuardianUsersAsync(studentId, ct);
+        IReadOnlyList<Guid> guardians = await students.GetGuardianUsersAsync(studentId, ct);
+        IReadOnlyCollection<Guid> users = to is null ? guardians : [.. to.Intersect(guardians)];
         Dictionary<string, string> data = new()
         {
             ["studentAr"] = student.FullNameAr,

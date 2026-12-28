@@ -26,6 +26,12 @@ internal sealed class CloseConversationHandler(ConversationsDbContext db, Conver
             return ConversationsErrors.ClosingNotAllowed;
         }
 
+        Result allowed = await access.MayChangeAsync(conversation, ct);
+        if (allowed.IsFailure)
+        {
+            return allowed;
+        }
+
         await inbox.ChangeLockedAsync(conversation, entry => entry.Close(clock.GetUtcNow()), ct);
         await db.SaveChangesAsync(ct);
         return Result.Success();

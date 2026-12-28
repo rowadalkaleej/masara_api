@@ -99,7 +99,7 @@ public sealed class RestoredBackupTests(ApiFactory factory) : ErasureRequestTest
 
     /// <summary>They left, and the hold was lifted, after the backup and before the erasure. Every day counts from the first erasure, which is 10 days ago here.</summary>
     [Fact]
-    public async Task WhoWasActiveAndOnHoldInTheBackup_IsErasedAgainAllTheSame_ByTheDayOfTheFirstErasure()
+    public async Task WhoWasAtTheSchoolAndOnHoldInTheBackup_IsErasedAgainAllTheSame_ByTheDayOfTheFirstErasure()
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid rest = await RegisterAsync(ahmed, "1800000002");
@@ -110,6 +110,8 @@ public sealed class RestoredBackupTests(ApiFactory factory) : ErasureRequestTest
             await OkAsync(PlaceHoldAsync(ahmed, student), HttpStatusCode.Created);
         }
 
+        // A suspended one is at the school like an active one.
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{rest}/suspension", new { reason = "بانتظار المراجعة" }, HttpStatusCode.OK);
         await using DatabaseCopy backup = await DatabaseCopy.TakeAsync(Factory);
         foreach (Guid student in new[] { rest, whole })
         {

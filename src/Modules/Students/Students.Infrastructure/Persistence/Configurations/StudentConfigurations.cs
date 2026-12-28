@@ -118,6 +118,22 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
     }
 }
 
+internal sealed class StudentSuspensionConfiguration : IEntityTypeConfiguration<StudentSuspension>
+{
+    public const string OneOpenIndex = "ix_student_suspensions_one_open";
+
+    public void Configure(EntityTypeBuilder<StudentSuspension> b)
+    {
+        b.ToTable("student_suspensions");
+        b.HasKey(s => s.Id);
+        b.Property(s => s.Id).ValueGeneratedNever();
+        b.Property(s => s.Reason).HasMaxLength(StudentSuspension.ReasonMaxLength);
+        b.HasOne<Student>().WithMany().HasForeignKey(s => s.StudentId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(s => s.StudentId);
+        b.HasIndex(s => s.StudentId, OneOpenIndex).IsUnique().HasFilter("\"EndedAt\" IS NULL");
+    }
+}
+
 internal sealed class StudentPreviousSchoolConfiguration : IEntityTypeConfiguration<StudentPreviousSchool>
 {
     public void Configure(EntityTypeBuilder<StudentPreviousSchool> b)

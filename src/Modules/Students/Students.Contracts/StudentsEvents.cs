@@ -17,16 +17,22 @@ public sealed record StudentFileChanged(Guid EventId, DateTimeOffset OccurredAtU
 /// <summary>The ID number (and so the student number) changed after an SMS code check (G3).</summary>
 public sealed record StudentIdChanged(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId) : IIntegrationEvent;
 
-/// <param name="Status">The student's status by name; <see cref="Applicant"/> and <see cref="Active"/> are the students
+/// <param name="Status">The student's status by name; <see cref="Applicant"/>, <see cref="Active"/> and <see cref="Suspended"/> are the students
 /// the school is working with.</param>
 /// <param name="Gender"><c>Male</c> or <c>Female</c>.</param>
+/// <param name="IsSuspended">A suspension stands: the guardians are kept out through this student, whatever the status is. It stands also once the student left.</param>
+/// <param name="SuspensionEndedAt">When the last suspension that is over ended. Null when there was none.</param>
 public sealed record StudentSummary(
-    Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId, string Status, DateOnly DateOfBirth, string Gender)
+    Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId, string Status, DateOnly DateOfBirth, string Gender,
+    bool IsSuspended = false, DateTimeOffset? SuspensionEndedAt = null)
 {
     public const string Applicant = "Applicant";
     public const string Active = "Active";
+    public const string Suspended = "Suspended";
 
-    public bool IsApplicantOrEnrolled => Status is Applicant or Active;
+    /// <summary>Whether the student still belongs to the school. It says nothing of the guardians: whom they see is asked of
+    /// <see cref="IStudentDirectory"/>.</summary>
+    public bool IsApplicantOrEnrolled => Status is Applicant or Active or Suspended;
 }
 
 /// <summary>What other modules read about students (Notifications: whom to tell, and the child's name).</summary>
@@ -34,12 +40,15 @@ public interface IStudentDirectory
 {
     Task<IReadOnlyList<StudentSummary>> GetAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default);
 
-    /// <summary>The guardians with access of the student (F4): the users every message about the child goes to.</summary>
+    /// <summary>The guardians with access of the student (F4): the users every message about the child goes to. Also once the student has left, but
+    /// nobody while a suspension stands.</summary>
     Task<IReadOnlyList<Guid>> GetGuardianUsersAsync(Guid studentId, CancellationToken ct = default);
 
-    /// <summary>The students a user is a guardian of with access, whatever the student's status: also those who left the
-    /// school.</summary>
+    /// <summary>The students a user is a guardian of with access, also those who left the school. Not while a suspension stands.</summary>
     Task<IReadOnlySet<Guid>> GetStudentsWithAccessAsync(Guid guardianUserId, CancellationToken ct = default);
+
+    /// <summary>The students a user is a guardian of with access and whose suspension stands: what they saw of them is hidden for now.</summary>
+    Task<IReadOnlySet<Guid>> GetSuspendedChildrenAsync(Guid guardianUserId, CancellationToken ct = default);
 
     /// <summary>The children a guardian sees in the parent area: the students they are a guardian of with access, while
     /// the student is an applicant or active.</summary>

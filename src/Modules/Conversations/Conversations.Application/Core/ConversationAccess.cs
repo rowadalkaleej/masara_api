@@ -113,16 +113,13 @@ internal sealed class ConversationAccess(
             return ConversationsErrors.ReadOnly;
         }
 
-        foreach (IWritingRule rule in rules)
-        {
-            if (await rule.RefusalAsync(conversation.Id, ct) is Error refusal)
-            {
-                return refusal;
-            }
-        }
-
-        return await sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct);
+        Result allowed = await RefusedByAsync(rules, conversation, ct);
+        return allowed.IsFailure ? allowed : await sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct);
     }
+
+    /// <summary>Whether anything else can be done to the conversation now: closing, hiding, moving, and changing the members. Asked once the caller is known to be
+    /// someone who may.</summary>
+    public Task<Result> MayChangeAsync(Conversation conversation, CancellationToken ct) => RefusedByAsync(rules.Where(r => r.StopsEveryChange), conversation, ct);
 
     /// <summary>These participants in the order they are given, each with those of the users <paramref name="ask"/> finds in its
     /// source whom it stands for. A user found in two takes part as the first, and is left out of the second. A source is asked
@@ -141,6 +138,19 @@ internal sealed class ConversationAccess(
 
             yield return (participant, [.. participant.People().Among(found).Where(placed.Add)]);
         }
+    }
+
+    private static async Task<Result> RefusedByAsync(IEnumerable<IWritingRule> rules, Conversation conversation, CancellationToken ct)
+    {
+        foreach (IWritingRule rule in rules)
+        {
+            if (await rule.RefusalAsync(conversation, ct) is Error refusal)
+            {
+                return refusal;
+            }
+        }
+
+        return Result.Success();
     }
 
     /// <summary>Of a hidden conversation they see the messages and the audit, and nothing that goes on.</summary>

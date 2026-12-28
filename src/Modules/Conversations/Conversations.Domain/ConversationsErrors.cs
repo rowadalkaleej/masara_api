@@ -9,6 +9,11 @@ internal static class ConversationsErrors
 
     public static readonly Error ReadOnly = Error.Forbidden("conversations.conversations.read_only", "You may read this conversation but not write in it.");
 
+    /// <summary>For opening one about the student, and for every change of one: a message, an edit, a delete, hiding, closing, the members, and moving it from or to the
+    /// student. The guardians do not get it: for them it is <see cref="ConversationNotFound"/>.</summary>
+    public static readonly Error StudentSuspended = Error.Conflict("conversations.conversations.student_suspended",
+        "The student is suspended: their conversations are only read until that is lifted.");
+
     public static readonly Error ClosingNotAllowed = Error.Forbidden("conversations.conversations.closing_not_allowed", "Only a Supervisor may close this conversation.");
 
     public static readonly Error MessageNotFound = Error.NotFound("conversations.messages.not_found", "The message was not found.");

@@ -12,10 +12,10 @@ namespace Conversations.Application.BranchInbox;
 internal sealed class MemberWrites(ConversationAccess access, LiveWrites live)
 {
     /// <summary>The conversation, for someone who may change its members.</summary>
-    public async Task<Result<Conversation>> FindAsync(Guid id, CancellationToken ct) => ForManager(await access.FindToChangeAsync(id, ct));
+    public async Task<Result<Conversation>> FindAsync(Guid id, CancellationToken ct) => await ForManagerAsync(await access.FindToChangeAsync(id, ct), ct);
 
     /// <summary>The same, opened for the change.</summary>
-    public async Task<Result<Conversation>> OpenAsync(Guid id, CancellationToken ct) => ForManager(await access.OpenAsync(id, ct));
+    public async Task<Result<Conversation>> OpenAsync(Guid id, CancellationToken ct) => await ForManagerAsync(await access.OpenAsync(id, ct), ct);
 
     /// <param name="removed">The member who was just removed, if one was.</param>
     public void TellAfterCommit(Conversation conversation, Guid? removed = null)
@@ -24,8 +24,9 @@ internal sealed class MemberWrites(ConversationAccess access, LiveWrites live)
         live.TellAfterCommit(conversation, _ => told, removed is { } userId ? new ToldOnLeaving(userId, told) : null);
     }
 
-    private static Result<Conversation> ForManager(Result<(Conversation Conversation, Participant Caller)> found) =>
+    private async Task<Result<Conversation>> ForManagerAsync(Result<(Conversation Conversation, Participant Caller)> found, CancellationToken ct) =>
         found.IsFailure ? found.Error
-        : CareTeamMember.MayBeManagedBy(found.Value.Caller) ? found.Value.Conversation
-        : ConversationsErrors.MembersNotAllowed;
+        : !CareTeamMember.MayBeManagedBy(found.Value.Caller) ? ConversationsErrors.MembersNotAllowed
+        : await access.MayChangeAsync(found.Value.Conversation, ct) is { IsFailure: true } refused ? refused.Error
+        : found.Value.Conversation;
 }

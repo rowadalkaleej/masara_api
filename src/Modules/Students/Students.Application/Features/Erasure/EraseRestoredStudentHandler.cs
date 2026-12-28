@@ -34,7 +34,7 @@ internal sealed class EraseRestoredStudentHandler(StudentsDbContext db, ErasingW
             Reason = StudentErasureRecord.BackupRestored,
             ErasedAt = NoonOf(e.ErasedOn),
         })];
-        if (student.Status == StudentStatus.Active)
+        if (student.Status.IsAtTheSchool())
         {
             // They left before they were erased. The day of that is lost, and without one the medical records would never be due.
             student.SetStatus(StudentStatus.Withdrawn, records[0].ErasedAt);

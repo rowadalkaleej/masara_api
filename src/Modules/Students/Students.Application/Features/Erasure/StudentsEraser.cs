@@ -43,6 +43,7 @@ internal sealed class StudentsEraser(StudentsDbContext db, AnonymousCopyWrites c
         await db.YearResults.Where(r => r.StudentId == id).ExecuteDeleteAsync(ct);
         await db.Enrolments.Where(e => e.StudentId == id).ExecuteDeleteAsync(ct);
         await db.PreviousSchools.Where(p => p.StudentId == id).ExecuteDeleteAsync(ct);
+        await db.Suspensions.Where(s => s.StudentId == id).ExecuteDeleteAsync(ct);
         await db.Guardians.Where(g => g.StudentId == id).ExecuteDeleteAsync(ct);
         await db.Relatives.Where(r => r.StudentId == id || r.RelativeStudentId == id).ExecuteDeleteAsync(ct);
 
