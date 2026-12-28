@@ -2,6 +2,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using Diagnosis.Contracts.EducationalDiagnoses;
 using FluentValidation;
+using Iep.Application.Features.Reports;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
@@ -81,9 +82,11 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, Wait
 }
 
 /// <summary>The end of an IEP, in whatever way it comes. Whoever ends one has taken the lock of its student's IEPs.</summary>
-internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, SessionEndWrites sessions, BranchDateReads dates)
+internal sealed class IepEndWrites(
+    IepDbContext db, IepHistoryWrites history, SessionEndWrites sessions, SystemReportWrites reports, BranchDateReads dates)
 {
-    /// <summary>Saves it. What still waits for a Supervisor is rejected by the system: nobody can decide on it any more.</summary>
+    /// <summary>Saves it. What still waits for a Supervisor is rejected by the system: nobody can decide on it any more. One that
+    /// is Completed gets a Draft of its Final report.</summary>
     /// <param name="iep">With its objectives.</param>
     /// <param name="reason">Only of a cancel.</param>
     /// <param name="by">Null when it ends by itself.</param>
@@ -120,6 +123,11 @@ internal sealed class IepEndWrites(IepDbContext db, IepHistoryWrites history, Se
 
         DateOnly endedOn = BranchDateReads.DateIn(await dates.ZoneAsync(student.BranchId, ct), now);
         db.Outbox().Enqueue(new IepEnded(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, how.ToString(), iep.StartDate, endedOn, by));
+        if (how != IepEndKind.Cancelled)
+        {
+            await reports.PrepareFinalAsync(iep, endedOn, now, ct);
+        }
+
         await db.SaveChangesAsync(ct);
     }
 }

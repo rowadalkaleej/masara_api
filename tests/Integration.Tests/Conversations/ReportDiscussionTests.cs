@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Integration.Tests.Erasure;
 using Integration.Tests.Iep;
@@ -13,6 +14,7 @@ public sealed class ReportDiscussionTests(ApiFactory factory) : ProgressReportTe
     private const string Conversations = "/api/v1/conversations";
     private const string Codes = "conversations.report_discussions";
     private const string NotAllowed = $"{Codes}.opening_not_allowed";
+    private const string Withdrawn = $"{Codes}.report_withdrawn";
 
     [Fact]
     public async Task AGuardianAsksAboutAReport_AndEveryoneElseWhoAsksLandsInTheSameConversation()
@@ -98,6 +100,97 @@ public sealed class ReportDiscussionTests(ApiFactory factory) : ProgressReportTe
         await SendAsync(r.World.Layla, HttpMethod.Post, $"{Conversations}/{Id(only)}/hide", new { reason = "سبب" }, HttpStatusCode.NoContent);
         Assert.True(IsNull(await GetAsync(father, MyReport(r.World.Student, report)), "discussionId"));
         await AssertRefusedAsync(HttpStatusCode.NotFound, "conversations.conversations.not_found", TryAskAsync(father, report));
+    }
+
+    [Fact]
+    public async Task TheDiscussionGoesOn_WithAnUpdatedVersion_AndLeadsToTheNewest()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement first = await PublishAsync(r.Huda, r.Iep);
+        JsonElement opened = await ReadAsync(TryAskAsync(father, first), HttpStatusCode.Created);
+        JsonElement draft = await ReadAsync(TryNewVersionAsync(r.Huda, first), HttpStatusCode.Created);
+        await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.report_not_found", TryAskAsync(father, draft));
+        JsonElement next = await ReadAsync(TryPublishAsync(r.Huda, draft));
+
+        foreach (JsonElement version in new[] { first, next })
+        {
+            Assert.Equal(Id(opened), Id(await ReadAsync(TryAskAsync(father, version))));
+            Assert.Equal(Id(opened), (await GetAsync(father, MyReport(r.World.Student, version))).GetProperty("discussionId").GetGuid());
+            Assert.Equal(Id(opened), (await GetAsync(r.Huda, ReportUrl(version))).GetProperty("discussionId").GetGuid());
+        }
+
+        JsonElement about = (await GetAsync(father, $"{Conversations}/{Id(opened)}")).GetProperty("reportDiscussion");
+        Assert.Equal((Id(next), false), (about.GetProperty("reportId").GetGuid(), Is(about, "isWithdrawn")));
+    }
+
+    [Fact]
+    public async Task WhenTheReportIsWithdrawn_TheDiscussionCloses_AndIsReadButNotWrittenInByAnyone()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        using HttpClient sara = await SaraAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement opened = await ReadAsync(TryAskAsync(father, report, "كيف نساعده؟"), HttpStatusCode.Created);
+        string discussion = $"{Conversations}/{Id(opened)}";
+        JsonElement asked = opened.GetProperty("messages")[0];
+
+        await ReadAsync(TryWithdrawAsync(r.Huda, report));
+
+        // Refused from the first moment on, also before the discussion was closed.
+        await AssertNobodyWritesAsync();
+        await DrainOutboxAsync();
+        await AssertNobodyWritesAsync();
+
+        foreach (HttpClient reader in new[] { father, r.Huda })
+        {
+            JsonElement read = await GetAsync(reader, discussion);
+            Assert.Equal(("Closed", false, true), (Text(read, "status"), Is(read, "canWrite"), Is(read.GetProperty("reportDiscussion"), "isWithdrawn")));
+            Assert.Equal((Text(opened, "title"), "كيف نساعده؟"), (Text(read, "title"), Text(Assert.Single(read.GetProperty("messages").EnumerateArray().ToArray()), "text")));
+        }
+
+        Assert.False(Is(await GetAsync(r.Huda, discussion), "canClose"));
+
+        async Task AssertNobodyWritesAsync()
+        {
+            foreach (HttpClient writer in new[] { father, r.Huda, r.World.Layla })
+            {
+                await AssertRefusedAsync(HttpStatusCode.Conflict, Withdrawn, writer.PostAsJsonAsync(TestApi.Url($"{discussion}/messages"), new { text = "رسالة" }));
+            }
+
+            await AssertRefusedAsync(
+                HttpStatusCode.Conflict, Withdrawn, father.PutAsJsonAsync(TestApi.Url($"{discussion}/messages/{Id(asked)}"), new { text = "كلام آخر" }));
+            await AssertRefusedAsync(HttpStatusCode.Conflict, Withdrawn, father.PostAsync(TestApi.Url($"{discussion}/messages/{Id(asked)}/delete"), null));
+            await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.report_not_found", TryAskAsync(father, report));
+            await AssertRefusedAsync(HttpStatusCode.Conflict, Withdrawn, TryAskAsync(r.Huda, report));
+            foreach (HttpClient reader in new[] { r.Mohamed, sara })
+            {
+                await AssertRefusedAsync(HttpStatusCode.Forbidden, NotAllowed, TryAskAsync(reader, report));
+            }
+        }
+    }
+
+    /// <summary>Whichever comes first, no discussion of a withdrawn report is left open.</summary>
+    [Fact]
+    public async Task AMessageAndTheWithdrawal_InTheSameMoment_LeaveNoOpenDiscussion()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement asked = await PublishAsync(r.Huda, r.Iep);
+        JsonElement unasked = await PublishAsync(r.Huda, r.Iep);
+        string discussion = $"{Conversations}/{Id(await ReadAsync(TryAskAsync(father, asked), HttpStatusCode.Created))}";
+
+        HttpResponseMessage[] answers = await Task.WhenAll(
+            TryWithdrawAsync(r.Huda, asked), TryWithdrawAsync(r.World.Layla, unasked),
+            father.PostAsJsonAsync(TestApi.Url($"{discussion}/messages"), new { text = "رسالة" }), TryAskAsync(father, unasked));
+        await DrainOutboxAsync();
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], answers[..2].Select(a => a.StatusCode));
+        Assert.Contains(answers[2].StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.Conflict });
+        Assert.Contains(answers[3].StatusCode, new[] { HttpStatusCode.Created, HttpStatusCode.NotFound });
+        JsonElement[] left = await ItemsAsync(r.Huda, $"{Conversations}/branches/{Riyadh}/inbox");
+        Assert.Equal(answers[3].StatusCode == HttpStatusCode.Created ? 2 : 1, left.Length);
+        Assert.All(left, c => Assert.Equal("Closed", Text(c, "status")));
     }
 
     /// <summary>The Aunt was taken off Salem, and her account went with another child.</summary>

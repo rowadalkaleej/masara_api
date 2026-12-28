@@ -54,7 +54,8 @@ internal sealed record ReportResult(decimal Value, DateOnly? On);
 internal sealed record ReportChange(ReportChangeKind Kind, DateOnly On, decimal? From, decimal? To, string? Reason);
 
 /// <summary>The numbers of a skill that was begun, as they stood at the end of the period.</summary>
-/// <param name="Start">The last result that counts from before the period, else the first one in it, else the baseline.</param>
+/// <param name="Start">The last result that counts from before the period, else the first one in it, else the baseline. In a Final report
+/// the baseline.</param>
 /// <param name="Points">Every result up to the end of the period, by day.</param>
 internal sealed record ReportProgress(
     ProgressWord Word, int? Steps, MeasurementType MeasurementType, BilingualText? Unit, string Direction, ReportResult? Start, ReportResult? Now, decimal? Target,
@@ -63,8 +64,10 @@ internal sealed record ReportProgress(
 /// <param name="ObjectiveId">For the staff. It is not sent to a guardian.</param>
 /// <param name="Changes">Null when the progress is hidden, like <paramref name="Progress"/>, which is also null of a skill that was not begun or was stopped.</param>
 /// <param name="Comment">The Supervisor's.</param>
+/// <param name="CarriesOver">Of a Final report: whether the next IEP goes on with it. Null when nobody knows, and in every other report.</param>
 internal sealed record ReportSkill(
-    Guid ObjectiveId, BilingualText Name, SkillStatus Status, IReadOnlyList<ReportChange>? Changes, ReportProgress? Progress, string? Comment);
+    Guid ObjectiveId, BilingualText Name, SkillStatus Status, IReadOnlyList<ReportChange>? Changes, ReportProgress? Progress, string? Comment,
+    bool? CarriesOver = null);
 
 /// <summary>Something to do at home.</summary>
 internal sealed record ReportActivity(BilingualText Skill, BilingualText Instruction);

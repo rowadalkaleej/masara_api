@@ -3,6 +3,7 @@ using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Validation;
 using FluentValidation;
+using Iep.Application.Features.Reports;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
@@ -28,7 +29,7 @@ internal sealed class ReopenIepValidator : AbstractValidator<ReopenIepCommand>
 /// again.</summary>
 internal sealed class ReopenIepHandler(
     IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionEndWrites endedSessions, SessionWrites sessions, ProgressWrites progress,
-    BranchDateReads dates, TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
+    SystemReportWrites reports, BranchDateReads dates, TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
 {
     private static readonly ValidationError EndsInThePast =
         new([new FieldError("endDate", ValidationErrorCodes.Range, "The end date is not before today.")]);
@@ -70,6 +71,7 @@ internal sealed class ReopenIepHandler(
         // The staff were told of an end that did not hold, so they are told again, also of the same date.
         db.EndNotices.RemoveRange(await db.EndNotices.Where(n => n.IepId == iep.Id).ToListAsync(ct));
         await progress.TellAgainAsync(iep, ct);
+        await reports.FollowReopeningAsync(iep.Id, command.Reason!.Trim(), now, ct);
 
         Guid[] running = await db.SessionServices.Where(s => s.IepId == iep.Id && (s.EndDate == null || s.EndDate > today)).Select(s => s.Id).ToArrayAsync(ct);
         edits.Tell(new IepReopened(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, endedHow, endedOn, start, end, running, edits.UserId));

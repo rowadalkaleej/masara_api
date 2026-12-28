@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using Conversations.Domain;
 using Conversations.Domain.Core;
+using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -9,7 +10,8 @@ namespace Conversations.Application.Core;
 
 /// <summary>Who takes part in a conversation, and as which participant. For someone who does not, the conversation does
 /// not exist (404). A hidden one exists only for whoever may act on the history, and they only read it.</summary>
-internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<IParticipantSource> sources, ICurrentUser currentUser)
+internal sealed class ConversationAccess(
+    ConversationsDbContext db, IEnumerable<IParticipantSource> sources, IEnumerable<IWritingRule> rules, ICurrentUser currentUser)
 {
     private Guid Me => currentUser.UserId ?? Guid.Empty;
 
@@ -104,10 +106,23 @@ internal sealed class ConversationAccess(ConversationsDbContext db, IEnumerable<
     }
 
     /// <summary>Whether this participant can write in the conversation now, and edit and delete what they wrote.</summary>
-    public async Task<Result> MayWriteAsync(Conversation conversation, Participant caller, CancellationToken ct) =>
-        caller.CanWrite
-            ? await sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct)
-            : ConversationsErrors.ReadOnly;
+    public async Task<Result> MayWriteAsync(Conversation conversation, Participant caller, CancellationToken ct)
+    {
+        if (!caller.CanWrite)
+        {
+            return ConversationsErrors.ReadOnly;
+        }
+
+        foreach (IWritingRule rule in rules)
+        {
+            if (await rule.RefusalAsync(conversation.Id, ct) is Error refusal)
+            {
+                return refusal;
+            }
+        }
+
+        return await sources.Single(s => s.Key == caller.Source).MayWriteAsync(conversation.StudentId, ct);
+    }
 
     /// <summary>These participants in the order they are given, each with those of the users <paramref name="ask"/> finds in its
     /// source whom it stands for. A user found in two takes part as the first, and is left out of the second. A source is asked

@@ -33,8 +33,9 @@ internal sealed record ObjectiveStory(
     /// were held by then count.</summary>
     /// <param name="results">Of the Complete sessions, in any order.</param>
     /// <param name="showsProgress">False when a Supervisor hides the progress: then only the name and the status are told.</param>
+    /// <param name="startsAtBaseline">Of a Final report: the skill starts at its baseline, and not at a result.</param>
     /// <returns>Null when it was not on the IEP by then, or was stopped before the period.</returns>
-    public ReportSkill? In(ReportPeriod period, IEnumerable<ObjectiveResult> results, bool showsProgress, string? comment)
+    public ReportSkill? In(ReportPeriod period, IEnumerable<ObjectiveResult> results, bool showsProgress, string? comment, bool startsAtBaseline = false)
     {
         if (AddedOn > period.LastDay || StoppedOn < period.FirstDay)
         {
@@ -59,7 +60,7 @@ internal sealed record ObjectiveStory(
         bool hasBegun = status is SkillStatus.Mastered or SkillStatus.InProgress;
         return new ReportSkill(
             Objective.Id, Objective.Performance, status, showsProgress ? ChangesIn(period) : null,
-            showsProgress && hasBegun ? ProgressIn(period, status, terms, progress) : null, comment);
+            showsProgress && hasBegun ? ProgressIn(period, status, terms, progress, startsAtBaseline) : null, comment);
     }
 
     /// <summary>Whether it was mastered in the period, and still was at its end.</summary>
@@ -68,11 +69,11 @@ internal sealed record ObjectiveStory(
 
     private MasteryTurn? LastTurnBy(DateOnly day) => Masteries.LastOrDefault(m => m.On <= day);
 
-    private ReportProgress ProgressIn(ReportPeriod period, SkillStatus status, ProgressTerms terms, ObjectiveProgress progress)
+    private ReportProgress ProgressIn(ReportPeriod period, SkillStatus status, ProgressTerms terms, ObjectiveProgress progress, bool startsAtBaseline)
     {
         ReportResult? baseline = terms.Baseline is { } value ? new ReportResult(value, ValueOn(period.LastDay, BaselineDays, Objective.BaselineOn)) : null;
         ProgressPoint[] counted = [.. progress.Points.Where(p => !p.IsBelowMinimum)];
-        ProgressPoint? start = counted.LastOrDefault(p => p.HeldDate < period.FirstDay) ?? counted.FirstOrDefault();
+        ProgressPoint? start = startsAtBaseline ? null : counted.LastOrDefault(p => p.HeldDate < period.FirstDay) ?? counted.FirstOrDefault();
         var step = ProgressStep.Of(status == SkillStatus.Mastered ? IepObjectiveStatus.Mastered : IepObjectiveStatus.InProgress, progress.Percent);
         return new ReportProgress(
             step.Word, step.Steps, Objective.MeasurementType,

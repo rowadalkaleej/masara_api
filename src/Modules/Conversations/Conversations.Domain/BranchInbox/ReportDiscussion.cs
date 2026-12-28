@@ -3,7 +3,8 @@ using Conversations.Domain.Core;
 
 namespace Conversations.Domain.BranchInbox;
 
-/// <summary>What the kind Report discussion has beside its conversation: the progress report, which is known by its id only. A report has one.</summary>
+/// <summary>What the kind Report discussion has beside its conversation: the progress report, which is known by the id of its first version only. A report has one, for all its
+/// versions.</summary>
 internal sealed class ReportDiscussion
 {
     private ReportDiscussion()

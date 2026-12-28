@@ -50,7 +50,9 @@ internal sealed record StudentIepRights(
     /// <summary>The same people. For the others who read the IEP there is no report before a Supervisor published it.</summary>
     public bool MayReadDraftReports => MayAddObjective;
 
-    public bool MayReadReport(ReportStatus status) => status == ReportStatus.Published ? Right != IepRight.None : MayReadDraftReports;
+    /// <summary>One that was published stays readable for all of them, whatever came after.</summary>
+    public bool MayReadReport(ReportStatus status) =>
+        status is ReportStatus.Draft or ReportStatus.Discarded ? MayReadDraftReports : Right != IepRight.None;
 
     /// <summary>A Supervisor on any objective, and who is responsible for it.</summary>
     public bool MayNoteOn(IepObjective objective) => Right == IepRight.Change || MemberId is { } member && objective.ResponsibleId == member;

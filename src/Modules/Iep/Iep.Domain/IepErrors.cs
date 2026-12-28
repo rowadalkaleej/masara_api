@@ -62,7 +62,13 @@ internal static class IepErrors
     public static readonly Error ReportOnActiveOrCompletedOnly = Error.Conflict(
         "iep.reports.active_or_completed_only", "Only an Active or a Completed IEP has progress reports.");
     public static readonly Error ReportWithoutSession = Error.Conflict("iep.reports.no_session", "No Complete session was held in this period.");
-    public static readonly Error ReportDraftOnly = Error.Conflict("iep.reports.draft_only", "The progress report was published or discarded, so it no longer changes.");
+    public static readonly Error ReportDraftOnly = Error.Conflict("iep.reports.draft_only", "The progress report is no longer a Draft, so it does not change any more.");
+    public static readonly Error ReportNotLatestPublished = Error.Conflict(
+        "iep.reports.not_latest_published", "Only the published version of a progress report is updated or withdrawn.");
+
+    /// <summary>The system prepares the next version when the IEP ends again.</summary>
+    public static readonly Error ReportIepReopened = Error.Conflict(
+        "iep.reports.iep_reopened", "The IEP was reopened after this final report. The next version comes when the IEP ends.");
     public static readonly Error ReportNoteNotYours = Error.Forbidden(
         "iep.reports.note_not_yours", "Only who is responsible for the objective or a Supervisor writes a note on it.");
     public static readonly Error ReportNotShown = Error.Conflict("iep.reports.not_shown", "The guardians see nothing of the IEP, so they get no report of it.");
@@ -328,6 +334,10 @@ internal static class IepErrors
     public static Error ReportPeriodOutside(DateOnly firstDay, DateOnly lastDay) =>
         Error.BadRequest("iep.reports.period_outside", "The period is not within the days that the IEP has had so far.")
             .WithExtension("firstDay", firstDay).WithExtension("lastDay", lastDay);
+
+    /// <summary>One Draft at a time follows a report.</summary>
+    public static Error ReportNewVersionExists(Guid draftId) =>
+        Error.Conflict("iep.reports.new_version_exists", "There is a Draft of the next version already.").WithExtension("draftId", draftId);
 
     /// <param name="startDate">Of the IEP: the first day that it can be.</param>
     public static Error SessionHeldBeforeStart(DateOnly startDate) =>

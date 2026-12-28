@@ -188,7 +188,8 @@ internal enum IepHistoryKind
     /// <summary>A Mastered objective is worked on again.</summary>
     ObjectiveReopened,
 
-    /// <summary>A Supervisor made a Draft of a progress report. This one and the next three are only for who reads such a Draft.</summary>
+    /// <summary>A Supervisor made a Draft of a progress report. Which of these lines are only for who reads such a Draft is in
+    /// <see cref="IepHistoryEntry.OfDraftReports"/>.</summary>
     ReportCreated,
 
     /// <summary>The Supervisor's comment for the guardians, on the whole or on one objective.</summary>
@@ -203,6 +204,18 @@ internal enum IepHistoryKind
 
     /// <summary>By a guardian, for the first time.</summary>
     ReportOpened,
+
+    /// <summary>The system made a Draft: at the end of a term, or when the IEP was Completed.</summary>
+    ReportPrepared,
+
+    /// <summary>A Supervisor made a Draft that follows a published report.</summary>
+    ReportNewVersion,
+
+    /// <summary>With the reason.</summary>
+    ReportWithdrawn,
+
+    /// <summary>With the code of the reason.</summary>
+    ReportDiscardedBySystem,
 }
 
 /// <summary>One value that changed; null for none.</summary>
@@ -238,9 +251,13 @@ internal sealed record IepValue(string? Value, string? Ar, string? En)
 /// <summary>A line of the history of an IEP, for its readers. It never changes. The audit log stands beside it.</summary>
 internal sealed class IepHistoryEntry
 {
-    /// <summary>What tells that there is, or was, a Draft of a progress report. Not every reader of the history may know.</summary>
+    /// <summary>What is only for who reads a Draft of a progress report: that there is or was one, and the line of a
+    /// withdrawal. The report itself gives the reason of its withdrawal to everybody who may read it.</summary>
     public static readonly IReadOnlyList<IepHistoryKind> OfDraftReports =
-        [IepHistoryKind.ReportCreated, IepHistoryKind.ReportCommentChanged, IepHistoryKind.ReportNoteChanged, IepHistoryKind.ReportDiscarded];
+    [
+        IepHistoryKind.ReportCreated, IepHistoryKind.ReportCommentChanged, IepHistoryKind.ReportNoteChanged, IepHistoryKind.ReportDiscarded,
+        IepHistoryKind.ReportPrepared, IepHistoryKind.ReportNewVersion, IepHistoryKind.ReportWithdrawn, IepHistoryKind.ReportDiscardedBySystem,
+    ];
 
     private IepHistoryEntry()
     {

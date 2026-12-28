@@ -21,16 +21,7 @@ internal sealed class ProgressReportEndpoints : IEndpoint
             .WithName("Iep.ListProgressReports");
 
         ofIep.MapPost("/", async (Guid id, [FromBody] PeriodRequest b, HttpContext http, ICommandHandler<CreateProgressReportCommand, ProgressReportItem> h,
-                CancellationToken ct) =>
-            {
-                Result<ProgressReportItem> made = await h.HandleAsync(new CreateProgressReportCommand(id, b.FirstDay, b.LastDay), ct);
-                if (made.IsSuccess)
-                {
-                    IfMatch.WriteETag(http.Response, made.Value!.Version);
-                }
-
-                return R.Created(made, r => $"/api/v1/iep/reports/{r.Id}");
-            })
+                CancellationToken ct) => Created(http, await h.HandleAsync(new CreateProgressReportCommand(id, b.FirstDay, b.LastDay), ct)))
             .WithName("Iep.CreateProgressReport");
 
         RouteGroupBuilder g = app.MapGroup("/api/v1/iep/reports").WithTags("Iep: progress reports").RequireAuthorization();
@@ -69,6 +60,25 @@ internal sealed class ProgressReportEndpoints : IEndpoint
                 ICommandHandler<DiscardProgressReportCommand, ProgressReportItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new DiscardProgressReportCommand(reportId, b.Reason, IfMatch.Read(http.Request)), ct), r => r.Version))
             .WithName("Iep.DiscardProgressReport");
+
+        g.MapPost("/{reportId:guid}/new-version", async (Guid reportId, HttpContext http, ICommandHandler<MakeReportVersionCommand, ProgressReportItem> h,
+                CancellationToken ct) => Created(http, await h.HandleAsync(new MakeReportVersionCommand(reportId), ct)))
+            .WithName("Iep.MakeReportVersion");
+
+        g.MapPost("/{reportId:guid}/withdraw", async (Guid reportId, [FromBody] ReasonRequest b, HttpContext http,
+                ICommandHandler<WithdrawProgressReportCommand, ProgressReportItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new WithdrawProgressReportCommand(reportId, b.Reason, IfMatch.Read(http.Request)), ct), r => r.Version))
+            .WithName("Iep.WithdrawProgressReport");
+    }
+
+    private static IResult Created(HttpContext http, Result<ProgressReportItem> made)
+    {
+        if (made.IsSuccess)
+        {
+            IfMatch.WriteETag(http.Response, made.Value!.Version);
+        }
+
+        return R.Created(made, r => $"/api/v1/iep/reports/{r.Id}");
     }
 
     internal sealed record PeriodRequest(DateOnly? FirstDay, DateOnly? LastDay);

@@ -53,8 +53,8 @@ public sealed class SessionsAtTheEndTests(ApiFactory factory) : SessionRecordTes
         Assert.Contains("The IEP ended", Text(Assert.Single(await ToldAsync(mohamed, RejectedKey)), "bodyEn"), StringComparison.Ordinal);
         await AssertWaitingAsync(huda, ProposedKey, waiting: 0, handled: 1);
 
-        // One number for all of them, and a line by nobody for the change.
-        JsonElement[] lines = (await HistoryAsync(huda, r.Iep))[..2];
+        // One number for all of them, and a line by nobody for the change. The third is that of the final report.
+        JsonElement[] lines = (await HistoryAsync(huda, r.Iep))[..3];
         Assert.Contains(("sessionsNotHeld", null, "1"), ChangesOf(lines.Single(l => Text(l, "kind") == "Completed")));
         JsonElement rejected = lines.Single(l => Text(l, "kind") == "SessionChangeRejected");
         Assert.True(IsNull(rejected, "by"));

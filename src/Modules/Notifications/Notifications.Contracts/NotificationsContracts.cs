@@ -176,6 +176,12 @@ public static class NotificationTemplateKeys
     /// <summary>To the guardians each time a progress report of their child is published; outside the app it carries the link only.</summary>
     public const string IepReportPublished = "iep.report_published";
 
+    /// <summary>To the same people when a newer version of a report takes the place of the one they read; outside the app it carries the link only.</summary>
+    public const string IepReportUpdated = "iep.report_updated";
+
+    /// <summary>To the same people, in the app only: a report was withdrawn. It leads to the reports that are there.</summary>
+    public const string IepReportWithdrawn = "iep.report_withdrawn";
+
     /// <summary>To the Supervisors of the student's branch and the care team, in the app only: an Active IEP is near its end date.</summary>
     public const string IepNoticeStarted = "iep.notice_started";
 
@@ -230,6 +236,7 @@ public static class NotificationTemplateKeys
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
         IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached, IepReportPublished,
+        IepReportUpdated, IepReportWithdrawn,
         ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
     ];
 
@@ -242,7 +249,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
         IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
-        IepRuleNoLongerMet, IepCheckNotReached, ErasurePeriodsEnded,
+        IepRuleNoLongerMet, IepCheckNotReached, IepReportWithdrawn, ErasurePeriodsEnded,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

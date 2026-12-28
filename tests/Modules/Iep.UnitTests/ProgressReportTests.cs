@@ -220,6 +220,82 @@ public sealed class ProgressReportTests
         Assert.NotEqual(content.Fingerprint(), (content with { AtHome = null }).Fingerprint());
     }
 
+    [Fact]
+    public void AFinalReport_StartsAtTheBaseline_WhateverTheSessionsSay()
+    {
+        ReportProgress progress = Story().In(Period, [Result(12, 6), Result(15, 7)], showsProgress: true, null, startsAtBaseline: true)!.Progress!;
+
+        Assert.Equal((new ReportResult(4, Day(1)), 7m), (progress.Start, progress.Now!.Value));
+    }
+
+    [Theory]
+    [InlineData(5, 25, "10-20")]
+    [InlineData(12, 25, "12-20")]
+    [InlineData(5, 15, "10-15")]
+    [InlineData(20, 25, "20-20")]
+    [InlineData(5, 9, null)] // the IEP ended before the term began
+    [InlineData(21, 25, null)]
+    public void ATermReport_IsAboutTheDaysThatTheTermAndTheIepShare(int iepStart, int iepEnd, string? days)
+    {
+        ReportPeriod? period = TermReport.PeriodOf(Day(10), Day(20), Day(iepStart), Day(iepEnd));
+
+        Assert.Equal(days, period is null ? null : $"{period.FirstDay.Day}-{period.LastDay.Day}");
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(11, true)]
+    [InlineData(24, true)]
+    [InlineData(25, false)]
+    public void ATermReport_IsDueFromTheDayAfterTheTerm_ForFourteenDays(int today, bool isDue) => Assert.Equal(isDue, TermReport.IsDue(Day(10), Day(today)));
+
+    [Theory]
+    [InlineData(null, true)] // still Active
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    [InlineData(11, true)]
+    public void ATermReport_IsForAnIepThatWasActiveOnTheLastDayOfTheTerm(int? endedOn, bool covers) =>
+        Assert.Equal(covers, TermReport.Covers(Day(10), endedOn is { } day ? Day(day) : null));
+
+    [Fact]
+    public void AChangeOfASession_ChangesAReport_OnlyByItsDayOrAResultThatCounts()
+    {
+        KeptRecord before = Kept(12, new ResultValue(5, null, null, null, null, null));
+
+        Assert.True(Period.IsChangedBy(before, Kept(12, new ResultValue(6, null, null, null, null, null))));
+        Assert.True(Period.IsChangedBy(before, Kept(13, before.Results[0].Value)));
+        Assert.True(Period.IsChangedBy(before, Kept(21, before.Results[0].Value))); // out of the period
+        Assert.True(Period.IsChangedBy(before, before with { Results = [] }));
+        Assert.False(Period.IsChangedBy(before, Kept(12, before.Results[0].Value with { Note = "ملاحظة" })));
+        Assert.False(Period.IsChangedBy(before, before with { Details = before.Details with { ActualMinutes = 30, SessionNote = "ملاحظة" } }));
+        Assert.False(Period.IsChangedBy(Kept(21, before.Results[0].Value), Kept(22, new ResultValue(6, null, null, null, null, null))));
+
+        KeptRecord Kept(int day, ResultValue value) => new(new SessionDetails(Day(day), 45, null, null), [KeptResult.Of(objective, value, null)]);
+    }
+
+    /// <summary>A published Final report whose IEP was reopened, by what the IEP is now and whether a Draft follows the report.</summary>
+    [Theory]
+    [InlineData("Active", false, "iep.reports.iep_reopened", true)]
+    [InlineData("Completed", true, "iep.reports.new_version_exists", true)]
+    [InlineData("Completed", false, null, false)]
+    [InlineData("Cancelled", false, "iep.reports.active_or_completed_only", false)]
+    public void AfterAReopening_ANewFinalReportComes_UntilTheIepEndedWithoutOne(string iep, bool hasDraft, string? refusal, bool comes)
+    {
+        IepStatus status = Enum.Parse<IepStatus>(iep);
+        Guid? draft = hasDraft ? Guid.CreateVersion7() : null;
+        var report = ProgressReport.Of(Guid.CreateVersion7(), ReportKind.Final, null, Period, null, At(20));
+        ReportContent content = new(Period, new ReportStudent("سالم", null, null), null, "رسالة", null, null, null);
+        report.Publish(ReportSnapshot.Of(content, new ReportPerson("هدى", null), []), Guid.CreateVersion7(), At(20));
+        Assert.False(report.AwaitsNewFinal(draft, status));
+
+        report.MarkIepReopened("عاد الطالب.", At(21));
+
+        Assert.Equal((refusal, comes), (report.NextVersionRefusal(draft, status)?.Code, report.AwaitsNewFinal(draft, status)));
+
+        report.Replace(At(22));
+        Assert.False(report.AwaitsNewFinal(draft, status));
+    }
+
     private static DateOnly Day(int day) => new(2030, 1, day);
 
     private static DateTimeOffset At(int day) => new(2030, 1, day, 9, 0, 0, TimeSpan.Zero);

@@ -29,12 +29,23 @@ internal sealed class ReportWrites(
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
-    /// <summary>The report for a Supervisor.</summary>
-    public async Task<Result<ReportToChange>> FindForSupervisorAsync(Guid id, uint? expectedVersion, CancellationToken ct)
+    /// <summary>The Draft for a Supervisor.</summary>
+    public Task<Result<ReportToChange>> FindForSupervisorAsync(Guid id, uint? expectedVersion, CancellationToken ct) =>
+        FindForSupervisorAsync(id, r => RefusalOf(r, expectedVersion), ct);
+
+    /// <summary>The published one for a Supervisor. It is the last of its versions: only a Draft can follow it.</summary>
+    public Task<Result<ReportToChange>> FindPublishedAsync(Guid id, uint? expectedVersion, CancellationToken ct) => FindForSupervisorAsync(
+        id, r => r.Status != ReportStatus.Published ? IepErrors.ReportNotLatestPublished : ConflictOf(r, expectedVersion), ct);
+
+    private async Task<Result<ReportToChange>> FindForSupervisorAsync(Guid id, Func<ProgressReport, Error?> refusalOf, CancellationToken ct)
     {
         Result<ReportToChange> read = await ReadAsync(id, r => r.Right == IepRight.Change, ct);
-        return read.IsFailure ? read.Error : RefusalOf(read.Value!.Report, expectedVersion) is { } refusal ? refusal : read;
+        return read.IsFailure ? read.Error : refusalOf(read.Value!.Report) is { } refusal ? refusal : read;
     }
+
+    /// <summary>The Draft of the next version of this report, if there is one.</summary>
+    public Task<ProgressReport?> DraftAfterAsync(Guid id, CancellationToken ct) =>
+        db.ProgressReports.SingleOrDefaultAsync(r => r.FollowsId == id && r.Status == ReportStatus.Draft, ct);
 
     /// <summary>The report with one of its objectives, for a Supervisor who comments on it.</summary>
     public Task<Result<(ReportToChange Found, IepObjective Objective)>> FindToCommentAsync(
@@ -85,12 +96,19 @@ internal sealed class ReportWrites(
             : new ReportToChange(report, rights);
     }
 
-    private static Error? RefusalOf(ProgressReport report, uint? expectedVersion) => report.Status != ReportStatus.Draft ? IepErrors.ReportDraftOnly
-        : expectedVersion is { } expected && expected != report.Version ? ConcurrencyErrors.Conflict : null;
+    private static Error? RefusalOf(ProgressReport report, uint? expectedVersion) =>
+        report.Status != ReportStatus.Draft ? IepErrors.ReportDraftOnly : ConflictOf(report, expectedVersion);
+
+    private static Error? ConflictOf(ProgressReport report, uint? expectedVersion) =>
+        expectedVersion is { } expected && expected != report.Version ? ConcurrencyErrors.Conflict : null;
 
     /// <summary>A line in the history of the IEP. It names the report by its period.</summary>
-    public void Log(ProgressReport report, IepHistoryKind kind, DateTimeOffset now, params IepChange[] changes) => db.History.Add(IepHistoryEntry.Of(
-        report.IepId, kind, [new IepChange("reportPeriod", null, IepValue.Of(PeriodOf(report))), .. changes], UserId, now));
+    public void Log(ProgressReport report, IepHistoryKind kind, DateTimeOffset now, params IepChange[] changes) =>
+        db.History.Add(LineOf(report, kind, UserId, now, changes));
+
+    /// <param name="by">Null when the system did it.</param>
+    public static IepHistoryEntry LineOf(ProgressReport report, IepHistoryKind kind, Guid? by, DateTimeOffset now, params IepChange[] changes) =>
+        IepHistoryEntry.Of(report.IepId, kind, [new IepChange("reportPeriod", null, IepValue.Of(PeriodOf(report))), .. changes], by, now);
 
     /// <summary>Saves a text, unless it is as it was.</summary>
     /// <param name="objective">Null for the overall comment.</param>
@@ -155,14 +173,13 @@ internal sealed class CreateProgressReportHandler(
             return IepErrors.ReportPeriodOutside(iep.StartDate.Value, last);
         }
 
-        if (!await db.Sessions.OfIep(db, iep.Id)
-            .AnyAsync(s => s.Status == SessionStatus.Complete && s.HeldDate >= period.FirstDay && s.HeldDate <= period.LastDay, ct))
+        if (!await db.Sessions.OfIep(db, iep.Id).CompleteIn(period).AnyAsync(ct))
         {
             return IepErrors.ReportWithoutSession;
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        var report = ProgressReport.Of(iep.Id, period, writes.UserId, now);
+        var report = ProgressReport.Of(iep.Id, ReportKind.OnDemand, null, period, writes.UserId, now);
         db.ProgressReports.Add(report);
         writes.Log(report, IepHistoryKind.ReportCreated, now);
         await db.SaveChangesAsync(ct);
@@ -197,13 +214,15 @@ internal sealed class ListReportsToPublishHandler(IepDbContext db, IepAccess acc
     public async Task<Result<IReadOnlyList<ReportToPublish>>> HandleAsync(ListReportsToPublishQuery query, CancellationToken ct = default)
     {
         var drafts = await db.ProgressReports.AsNoTracking().Where(r => r.Status == ReportStatus.Draft)
-            .Join(db.Ieps, r => r.IepId, i => i.Id, (r, i) => new { r.Id, r.IepId, i.StudentId, r.FirstDay, r.LastDay, r.CreatedAt })
-            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToListAsync(ct);
+            .Join(db.Ieps, r => r.IepId, i => i.Id, (r, i) => new { Report = r, i.StudentId })
+            .OrderBy(r => r.Report.CreatedAt).ThenBy(r => r.Report.Id).ToListAsync(ct);
         var students = (await access.SupervisesAsync([.. drafts.Select(r => r.StudentId).Distinct()], ct)).ToDictionary(s => s.Id);
         return Result.Success<IReadOnlyList<ReportToPublish>>(
         [
-            .. drafts.Where(r => students.ContainsKey(r.StudentId))
-                .Select(r => new ReportToPublish(r.Id, r.IepId, IepReads.StudentOf(students[r.StudentId]), r.FirstDay, r.LastDay, r.CreatedAt)),
+            .. drafts.Where(d => students.ContainsKey(d.StudentId)).Select(d => (d.Report, Student: students[d.StudentId]))
+                .Select(d => new ReportToPublish(
+                    d.Report.Id, d.Report.IepId, IepReads.StudentOf(d.Student), d.Report.Kind.ToString(), ProgressReportReads.TermOf(d.Report),
+                    d.Report.VersionNumber, d.Report.FirstDay, d.Report.LastDay, d.Report.CreatedAt)),
         ]);
     }
 }
@@ -284,7 +303,8 @@ internal sealed class PublishProgressReportValidator : AbstractValidator<Publish
     public PublishProgressReportValidator() => RuleFor(c => c.Fingerprint).NotEmpty();
 }
 
-/// <summary>Stores what the report says at this moment, when it is what the Supervisor read. From here on it is shown from that alone.</summary>
+/// <summary>Stores what the report says at this moment, when it is what the Supervisor read. From here on it is shown from that alone. The version that it
+/// follows is replaced by it.</summary>
 internal sealed class PublishProgressReportHandler(
     IepDbContext db, ReportWrites writes, ReportContentReads contents, ProgressReportReads reports, IepReads ieps, TimeProvider clock)
     : ICommandHandler<PublishProgressReportCommand, ProgressReportItem>
@@ -311,10 +331,17 @@ internal sealed class PublishProgressReportHandler(
         }
 
         DateTimeOffset at = clock.GetUtcNow();
+        if (report.FollowsId is { } former)
+        {
+            // Saved first: the database takes one published version at a time.
+            (await db.ProgressReports.SingleAsync(r => r.Id == former, ct)).Replace(at);
+            await db.SaveChangesAsync(ct);
+        }
+
         IepPerson me = (await ieps.PeopleAsync([writes.UserId], ct))[writes.UserId];
         report.Publish(ReportSnapshot.Of(now.Content, new ReportPerson(me.FullName, me.FullNameEn), now.Objectives), me.Id, at);
         writes.Log(report, IepHistoryKind.ReportPublished, at);
-        db.Outbox().Enqueue(new ProgressReportPublished(Guid.CreateVersion7(), at, report.Id, report.IepId, student.Id, me.Id));
+        db.Outbox().Enqueue(new ProgressReportPublished(Guid.CreateVersion7(), at, report.Id, report.IepId, student.Id, me.Id, report.FollowsId));
         await db.SaveChangesAsync(ct);
         return await reports.ItemAsync(report.Id, rights, ct);
     }

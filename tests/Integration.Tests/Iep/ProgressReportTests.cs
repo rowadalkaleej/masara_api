@@ -282,6 +282,9 @@ public sealed class ProgressReportTests(ApiFactory factory) : ProgressReportTest
         {
             ("\"Status\" = 'Published'", "ck_progress_reports_published"), ("\"PublishedAt\" = now()", "ck_progress_reports_published"),
             ("\"Status\" = 'Discarded'", "ck_progress_reports_discarded"), ("\"LastDay\" = date '2030-01-14'", "ck_progress_reports_period"),
+            ("\"ReplacedAt\" = now()", "ck_progress_reports_replaced"), ("\"WithdrawReason\" = 'x'", "ck_progress_reports_withdrawn"),
+            ("\"DiscardCode\" = 'IepReopened'", "ck_progress_reports_discarded"), ("\"Kind\" = 'Term'", "ck_progress_reports_term"),
+            ("\"VersionNumber\" = 2", "ck_progress_reports_version"), ("\"IepReopeningReason\" = 'x'", "ck_progress_reports_iep_reopened"),
         })
         {
             Npgsql.PostgresException refused = await Assert.ThrowsAsync<Npgsql.PostgresException>(
