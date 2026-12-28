@@ -11,26 +11,77 @@ using Students.Contracts;
 namespace Iep.Application.Features.Schedules;
 
 /// <summary>A session service of an Active IEP in the branch.</summary>
-/// <param name="Next">The session that would be placed next: the first Planned one without a day and without a place that counts. Null when there is none.
-/// </param>
+/// <param name="Upcoming">The first Planned sessions without a day and without a place that counts, by number: as many as a week can need.</param>
 /// <param name="Open">How many such sessions there are.</param>
-internal sealed record ServiceToPlan(SessionService Service, ScheduledIep Iep, Session? Next, int Open);
+internal sealed record ServiceToPlan(SessionService Service, ScheduledIep Iep, IReadOnlyList<Session> Upcoming, int Open)
+{
+    /// <summary>The session that would be placed next. Null when there is none.</summary>
+    public Session? Next => Upcoming.Count > 0 ? Upcoming[0] : null;
+
+    /// <summary>For the checks of an upcoming session: it has no day, so who holds it does not go by one.</summary>
+    public SessionToPlan ToPlan(Session session) => new(session.Id, session.HolderId, Iep.StudentId, session.Minutes, Iep.LastSessionDay);
+}
 
 /// <summary>A week of a branch with everything that is decided on in it.</summary>
 /// <param name="Schedule">Null while there is none.</param>
 /// <param name="InBranch">Every student who is in the branch now.</param>
 /// <param name="Services">By id.</param>
 /// <param name="Planning">For every teacher of the sessions and the services.</param>
+/// <param name="Previous">What stands in the week directly before, whatever became of it. Only read while this one is empty and can still be planned.</param>
 internal sealed record PlannedWeek(
     BranchWeek Week, DateOnly Today, ClassSchedule? Schedule, IReadOnlySet<Guid> InBranch, IReadOnlyList<ScheduledSession> Sessions,
-    IReadOnlyDictionary<Guid, ServiceToPlan> Services, PlanningDays Planning)
+    IReadOnlyDictionary<Guid, ServiceToPlan> Services, PlanningDays Planning, IReadOnlyList<ScheduledSession> Previous)
 {
     public bool IsOver => Week.IsOver(Today);
+
+    /// <summary>Something of the week before has a session for this one.</summary>
+    public bool CanCopy => Previous.Any(s => Services.TryGetValue(s.Service.Id, out ServiceToPlan? service) && LeftOf(service) > 0);
+
+    public ClassScheduleStep? NextStep =>
+        ClassScheduleSteps.Next(IsOver, Schedule?.Status, Sessions.Count == 0, CanCopy, Services.Values.Sum(LeftOf));
 
     /// <summary>The version of the Class Schedule when the week was read; null while there is none. Saving a change gives <see cref="Schedule"/> another one.</summary>
     public uint? Version { get; } = Schedule?.Version;
 
     public ScheduledSession? Find(Guid sessionId) => Sessions.SingleOrDefault(s => s.Session.Id == sessionId);
+
+    /// <summary>How many of the service are still to place in this week, by its sessions per week. Those that stand in it count whatever became of them.</summary>
+    public int LeftOf(ServiceToPlan of)
+    {
+        SessionService service = of.Service;
+
+        // None is left for a week in which the service does not run.
+        bool runs = !service.HasEnded(Today) && !(service.EndDate < Week.First) && !(service.StartDate > Week.Last) && !(of.Iep.LastSessionDay < Week.First);
+        return runs ? Math.Clamp(service.SessionsPerWeek - Sessions.Count(s => s.Service.Id == service.Id), 0, of.Open) : 0;
+    }
+
+    /// <summary>The day that is suggested for an upcoming session of the service; null when there is none.</summary>
+    public DateOnly? SuggestedDay(ServiceToPlan of, Session session) =>
+        Planning.SuggestedDay(of.ToPlan(session), of.Service, [.. Sessions.Where(s => s.Service.Id == of.Service.Id).Select(s => s.Day)]);
+
+    /// <summary>An upcoming session as it would stand in the draft. Nothing is saved by it.</summary>
+    /// <param name="plan">With a day.</param>
+    public ScheduledSession Placed(ServiceToPlan of, Session session, SessionPlan plan, int order) =>
+        new(session, of.Service, of.Iep, SchedulePlace.Of(session.Id, Week.BranchId, plan, order, Guid.Empty, default));
+
+    /// <summary>The week as it would be once these stand in it, each in place of how it stood before.</summary>
+    public PlannedWeek With(params IReadOnlyList<ScheduledSession> placed)
+    {
+        var ids = placed.Select(p => p.Session.Id).ToHashSet();
+        Dictionary<Guid, ServiceToPlan> services = new(Services);
+        foreach (Guid id in placed.Select(p => p.Service.Id).Distinct())
+        {
+            ServiceToPlan before = services[id];
+            Session[] upcoming = [.. before.Upcoming.Where(s => !ids.Contains(s.Id))];
+            services[id] = before with { Upcoming = upcoming, Open = before.Open - before.Upcoming.Count + upcoming.Length };
+        }
+
+        return this with
+        {
+            Sessions = [.. Sessions.Where(s => !ids.Contains(s.Session.Id)), .. placed], Services = services,
+            Planning = Planning.With([.. placed.Select(p => p.Minutes).OfType<DayMinutes>()]),
+        };
+    }
 
     /// <summary>The others of its group.</summary>
     public IReadOnlyList<ScheduledSession> TogetherWith(ScheduledSession session) => [.. session.Together.Select(id => Find(id)!)];
@@ -77,9 +128,11 @@ internal sealed class PlannedWeekReads(
         IReadOnlyList<ServiceToPlan> services = await ServicesAsync(week, today, inBranch, ct);
         PlanningDays planning = await checks.OfAsync(
             branchId, today, week.Days, sessions,
-            sessions.Select(s => s.Session.HolderId).Concat(services.Select(s => s.Service.ProviderId)).Concat(services.Select(s => s.Next?.HolderId).OfType<Guid>()),
+            sessions.Select(s => s.Session.HolderId).Concat(services.Select(s => s.Service.ProviderId)).Concat(services.SelectMany(s => s.Upcoming).Select(s => s.HolderId)),
             ct);
-        return new PlannedWeek(week, today, schedule, ids, sessions, services.ToDictionary(s => s.Service.Id), planning);
+        IReadOnlyList<ScheduledSession> previous = sessions.Count > 0 || schedule is { IsApproved: true } || week.IsOver(today) ? []
+            : await scheduled.InAsync(branchId, inBranch, week.From.AddDays(-7), week.Last.AddDays(-7), ct);
+        return new PlannedWeek(week, today, schedule, ids, sessions, services.ToDictionary(s => s.Service.Id), planning, previous);
     }
 
     /// <summary>The Class Schedule of a week; null while there is none. When the school days changed since, two can fall in the seven days of one week. Then it
@@ -110,15 +163,15 @@ internal sealed class PlannedWeekReads(
             && s.Status == SessionStatus.Planned && s.PlannedDate == null && !holding.Any(p => p.SessionId == s.Id));
         Dictionary<Guid, int> counts = await open.GroupBy(s => s.SessionServiceId).Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Count, ct);
-        Dictionary<Guid, Session> next = await (
-            from first in open.GroupBy(s => s.SessionServiceId).Select(g => new { SessionServiceId = g.Key, Number = g.Min(s => s.Number) })
-            join s in open on first equals new { s.SessionServiceId, s.Number }
-            select s).ToDictionaryAsync(s => s.SessionServiceId, ct);
+        int most = services.Select(s => s.Service.SessionsPerWeek).DefaultIfEmpty().Max();
+        ILookup<Guid, Session> upcoming = (await db.SessionServices.Where(v => serviceIds.Contains(v.Id))
+            .SelectMany(v => open.Where(s => s.SessionServiceId == v.Id).OrderBy(s => s.Number).Take(most)).AsNoTracking().ToListAsync(ct))
+            .ToLookup(s => s.SessionServiceId);
         return
         [
             .. services.Select(s => new ServiceToPlan(
                 s.Service, new ScheduledIep(s.Service.IepId, s.StudentId, s.Status, IndividualPlan.LastSessionDayOf(s.EndDate, s.GraceDays)),
-                next.GetValueOrDefault(s.Service.Id), counts.GetValueOrDefault(s.Service.Id))),
+                [.. upcoming[s.Service.Id].OrderBy(u => u.Number)], counts.GetValueOrDefault(s.Service.Id))),
         ];
     }
 }

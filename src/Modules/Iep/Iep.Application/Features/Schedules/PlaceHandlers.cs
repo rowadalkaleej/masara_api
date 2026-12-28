@@ -16,11 +16,6 @@ namespace Iep.Application.Features.Schedules;
 
 internal static class PlaceHandlers
 {
-    /// <summary>For the checks of the next session of a service: it has no day, so who holds it does not go by one.</summary>
-    /// <param name="service">With a next session.</param>
-    public static Func<DateOnly, SessionToPlan> ToPlace(ServiceToPlan service) =>
-        _ => new SessionToPlan(service.Next!.Id, service.Next.HolderId, service.Iep.StudentId, service.Next.Minutes, service.Iep.LastSessionDay);
-
     public static IRuleBuilderOptions<T, string?> IsAPriority<T>(this IRuleBuilder<T, string?> rule) =>
         rule.Must(p => p is null || Enum.GetNames<SessionPriority>().Contains(p)).WithErrorCode(ValidationErrorCodes.Invalid);
 }
@@ -120,7 +115,7 @@ internal sealed class PlaceNextSessionHandler(
             return IepErrors.ScheduleNothingLeft;
         }
 
-        if (week.Planning.RefusalOf(PlaceHandlers.ToPlace(service)(day), day, command.RoomId) is { } refused)
+        if (week.Planning.RefusalOf(service.ToPlan(next), day, command.RoomId) is { } refused)
         {
             return refused;
         }

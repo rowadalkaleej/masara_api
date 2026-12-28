@@ -1,6 +1,7 @@
 using Education.Contracts;
 using Iep.Contracts;
 using Iep.Domain;
+using Iep.Domain.Ieps;
 using Iep.Domain.Schedules;
 using SharedKernel;
 
@@ -56,6 +57,10 @@ internal sealed class PlanningDays
         inRooms = planned.Where(p => p.RoomId is not null).ToLookup(p => (p.RoomId!.Value, p.Day));
     }
 
+    /// <summary>The same days as they would be once these stand there, each in place of what it took before.</summary>
+    public PlanningDays With(IReadOnlyCollection<DayMinutes> placed) => new(
+        today, calendar.Values, absences.SelectMany(a => a), Rooms, [.. planned.Values.ExceptBy(placed.Select(p => p.SessionId), p => p.SessionId), .. placed]);
+
     /// <summary>Those that can be chosen, as they were given.</summary>
     public IReadOnlyList<RoomSummary> Rooms { get; }
 
@@ -78,6 +83,12 @@ internal sealed class PlanningDays
             : IsOver(session with { Together = [] }, day, students[(session.StudentId, day)]) ? IepErrors.SessionStudentFull
             : null;
     }
+
+    /// <summary>The lightest day on which the session can stand; null when there is none.</summary>
+    /// <param name="service">Its own. Outside its dates a Supervisor can place a session, but no day is suggested.</param>
+    /// <param name="withService">The days on which the student has the service already.</param>
+    public DateOnly? SuggestedDay(SessionToPlan session, SessionService service, IReadOnlyCollection<DateOnly> withService) => DaySuggestion.Of(calendar.Keys.Select(day =>
+        new DayToSuggest(day, service.RunsOn(day) && RefusalOfDay(session, day) is null, DayMinutes.Of(teachers[(session.TeacherId, day)]), withService.Contains(day))));
 
     /// <summary>Why a session that stands somewhere cannot change so. What it keeps is not asked about again, however full or impossible it is by now. On a
     /// day before today it keeps everything, unless it goes to a later one.</summary>

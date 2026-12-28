@@ -9,12 +9,14 @@ namespace Iep.Contracts.Schedules;
 /// <param name="StartDate">The first school day of the week. <paramref name="EndDate"/> is the last one.</param>
 /// <param name="Today">In the branch.</param>
 /// <param name="IsOver">The last school day is before today, so nothing changes any more.</param>
-/// <param name="State"><c>None</c> until something is placed, then <c>Draft</c>, then <c>Approved</c>.</param>
+/// <param name="State"><c>None</c> until something is placed or the week is copied or filled, then <c>Draft</c>, then <c>Approved</c>.</param>
 /// <param name="Version">For the approval. Null while there is none.</param>
 /// <param name="SchoolDayMinutes">Null while the branch has not set it. Then no day is ever full.</param>
+/// <param name="NextStep"><c>CopyPreviousWeek</c>, <c>Fill</c>, <c>ChooseDays</c> or <c>Approve</c>. Null when the week is over, and when it is approved with
+/// nothing left to place.</param>
 public sealed record ClassScheduleHeader(
     DateOnly StartDate, DateOnly EndDate, DateOnly Today, bool IsOver, string State, uint? Version, IepPerson? ApprovedBy, DateTimeOffset? ApprovedAt,
-    int? SchoolDayMinutes);
+    int? SchoolDayMinutes, string? NextStep);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
 /// <param name="DayOffName">Null when it is no day off.</param>
@@ -103,6 +105,16 @@ public sealed record ClassScheduleDayChoice(DateOnly Date, ClassScheduleRefusal?
 /// <param name="Number">Of the session: the one that stands in the week, or the one that would be placed next.</param>
 public sealed record ClassScheduleChoice(Guid SessionServiceId, Guid SessionId, int Number, IReadOnlyList<ClassScheduleDayChoice> Days);
 
+/// <summary>A session of the week that is still to place. Its student, its teacher and its minutes are in the week.</summary>
+/// <param name="SuggestedDay">Only shown: placing it is another request. Null when there is none, also when only days fit that are never suggested.</param>
+/// <param name="Days">For the session that would be placed next, once those of the same service before it in the list are on their suggested days.</param>
+public sealed record ClassScheduleToPlace(Guid SessionServiceId, DateOnly? SuggestedDay, IReadOnlyList<ClassScheduleDayChoice> Days);
+
+/// <summary>What copying the week before, or filling a week with suggested days, leaves.</summary>
+/// <param name="Placed">How many sessions got a day.</param>
+/// <param name="NotPlaced">How many are still to place.</param>
+public sealed record ClassSchedulePlanned(ClassScheduleWeek Week, int Placed, int NotPlaced);
+
 /// <summary>A session that is in a group with another one, or could be.</summary>
 /// <param name="Room">Null for none.</param>
 /// <param name="GroupId">The group that it is in now, which it would leave; null for none.</param>
@@ -149,6 +161,10 @@ public sealed record GetClassScheduleQuery(Guid BranchId, DateOnly? Week) : IQue
 [RequiresPermission(IepPermissions.ClassSchedulesManage)]
 public sealed record GetClassScheduleDaysQuery(Guid BranchId, DateOnly? Week, Guid? SessionId, Guid? StudentId)
     : IQuery<IReadOnlyList<ClassScheduleChoice>>, IBranchScoped;
+
+/// <summary>As many of each service as are left for the week, by grade and by student.</summary>
+[RequiresPermission(IepPermissions.ClassSchedulesManage)]
+public sealed record GetSessionsToPlaceQuery(Guid BranchId, DateOnly? Week) : IQuery<IReadOnlyList<ClassScheduleToPlace>>, IBranchScoped;
 
 /// <param name="Month">As <c>2030-01</c>.</param>
 [RequiresPermission(IepPermissions.ClassSchedulesManage)]
@@ -197,6 +213,15 @@ public sealed record RemovePlaceCommand(Guid BranchId, Guid SessionId, uint? Exp
 [RequiresPermission(IepPermissions.ClassSchedulesManage)]
 public sealed record SetDayOrderCommand(Guid BranchId, Guid? TeacherId, DateOnly? Day, IReadOnlyList<Guid>? SessionIds)
     : ICommand<ClassScheduleEdit>, IRequiresActiveBranch;
+
+/// <summary>Plans an empty week as the one before it was, as a draft, with the next sessions of each service.</summary>
+/// <param name="Week">The one that is planned.</param>
+[RequiresPermission(IepPermissions.ClassSchedulesManage)]
+public sealed record CopyPreviousWeekCommand(Guid BranchId, DateOnly? Week) : ICommand<ClassSchedulePlanned>, IRequiresActiveBranch;
+
+/// <summary>Plans an empty week by the suggested days, as a draft, when the week before has nothing for it.</summary>
+[RequiresPermission(IepPermissions.ClassSchedulesManage)]
+public sealed record FillClassScheduleCommand(Guid BranchId, DateOnly? Week) : ICommand<ClassSchedulePlanned>, IRequiresActiveBranch;
 
 /// <param name="ExpectedVersion">That of the Class Schedule. Left out only when the week has none.</param>
 [RequiresPermission(IepPermissions.ClassSchedulesManage)]

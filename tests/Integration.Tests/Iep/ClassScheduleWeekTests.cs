@@ -187,10 +187,42 @@ public sealed class ClassScheduleWeekTests(ApiFactory factory) : ClassScheduleTe
         Assert.Equal(forTwo, queries.Count);
     }
 
+    [Fact]
+    public async Task PlanningAWholeWeek_AsksTheSameQueries_ForTwoStudentsAndForAHundredAndFifty()
+    {
+        using Planned p = await PlannedAsync();
+
+        // Each copy of Salem has this one on Wednesday too.
+        await PlanAsync(p.Huda, p.Iep, p.Speech, (1, Wednesday));
+        await CopyForManyAsync(p, 1);
+        (int, int, int) forTwo = await QueriesAsync(2);
+
+        await Factory.ExecuteAsync("delete from iep.class_schedule_places; delete from iep.class_schedules");
+        await CopyForManyAsync(p, 148, from: 2);
+
+        Assert.Equal(forTwo, await QueriesAsync(150));
+
+        async Task<(int ToPlace, int Copy, int Fill)> QueriesAsync(int students)
+        {
+            // Once before it counts: the check of her session is cached for a few seconds only.
+            await ScheduleAsync(p.Huda);
+            using QueryCounter queries = new();
+            Assert.Equal(2 * students, (await ToPlaceAsync(p.Huda, NextSunday)).Length);
+            int toPlace = queries.Count;
+            queries.Reset();
+            Assert.Equal((students, students), PlacedIn(await ReadAsync(TryCopyAsync(p.Huda, NextSunday))));
+            int copy = queries.Count;
+            queries.Reset();
+            Assert.Equal((2 * students, 0), PlacedIn(await ReadAsync(TryFillAsync(p.Huda, "2030-02-03"))));
+            return (toPlace, copy, queries.Count);
+        }
+    }
+
     /// <summary>Salem so many times more, each with his IEP, its service and its sessions.</summary>
-    private Task CopyForManyAsync(Planned p, int students) => Factory.ExecuteAsync(
+    /// <param name="from">Another one than before for more of them.</param>
+    private Task CopyForManyAsync(Planned p, int students, int from = 1) => Factory.ExecuteAsync(
         """
-        with made as (select n, gen_random_uuid() student, gen_random_uuid() iep, gen_random_uuid() service from generate_series(1, @students) n),
+        with made as (select n, gen_random_uuid() student, gen_random_uuid() iep, gen_random_uuid() service from generate_series(@from, @from + @students - 1) n),
         copied as (insert into students.students select r.* from made, students.students s,
             jsonb_populate_record(s, jsonb_build_object('Id', made.student::text, 'IdNumber', (1810000000 + made.n)::text, 'StudentNumber', 'RA' || (1810000000 + made.n))) r
             where s."Id" = @student),
@@ -201,7 +233,7 @@ public sealed class ClassScheduleWeekTests(ApiFactory factory) : ClassScheduleTe
         insert into iep.iep_sessions select r.* from made, iep.iep_sessions s,
             jsonb_populate_record(s, jsonb_build_object('Id', gen_random_uuid()::text, 'SessionServiceId', made.service::text)) r where s."SessionServiceId" = @service
         """,
-        ("students", students), ("student", p.World.Student), ("iep", Id(p.Iep)), ("service", p.Service));
+        ("from", from), ("students", students), ("student", p.World.Student), ("iep", Id(p.Iep)), ("service", p.Service));
 
     private async Task<JsonElement> PlaceWeekAsync(Planned p, string day)
     {

@@ -12,6 +12,8 @@ namespace Integration.Tests.Iep;
 public abstract class ClassScheduleTestBase(ApiFactory factory) : SessionRecordTestBase(factory)
 {
     protected const string WeekOver = "iep.class_schedule.week_over";
+    protected const string NotEmpty = "iep.class_schedule.not_empty";
+    protected const string NothingToCopy = "iep.class_schedule.nothing_to_copy";
     protected const string DayPast = "iep.sessions.day_past";
     protected const string TeacherAbsent = "iep.sessions.teacher_absent";
     protected const string TeacherFull = "iep.sessions.teacher_full";
@@ -76,6 +78,13 @@ public abstract class ClassScheduleTestBase(ApiFactory factory) : SessionRecordT
     protected async Task<JsonElement> ApproveWeekAsync(HttpClient client, string week = Wednesday) =>
         await ReadAsync(TryApproveWeekAsync(client, week, VersionOf(await ScheduleAsync(client, week))));
 
+    protected Task<JsonElement[]> ToPlaceAsync(HttpClient client, string week = Wednesday) => ListAsync(client, ScheduleUrl($"/to-place?week={week}"));
+
+    protected Task<HttpResponseMessage> TryFillAsync(HttpClient client, string? week) => TryPlanWeekAsync(client, "/fill", week);
+
+    /// <summary>Copies the week before into this one.</summary>
+    protected Task<HttpResponseMessage> TryCopyAsync(HttpClient client, string? week) => TryPlanWeekAsync(client, "/copy", week);
+
     protected Task<JsonElement[]> ChangesOfWeekAsync(HttpClient client, string week = Wednesday) => ItemsAsync(client, ScheduleUrl($"/changes?week={week}&pageSize=100"));
 
     /// <summary>Answers each once those before it wait for the lock of the branch, so they get it in this order.</summary>
@@ -88,6 +97,9 @@ public abstract class ClassScheduleTestBase(ApiFactory factory) : SessionRecordT
     protected static JsonElement HeaderOf(JsonElement answer) => answer.GetProperty("schedule");
 
     protected static string? StateOfWeek(JsonElement answer) => Text(HeaderOf(answer), "state");
+
+    /// <summary>Null when there is none.</summary>
+    protected static string? NextStepOf(JsonElement answer) => Text(HeaderOf(answer), "nextStep");
 
     /// <summary>Null while the week has no Class Schedule.</summary>
     protected static uint? VersionOf(JsonElement answer) => IsNull(HeaderOf(answer), "version") ? null : Version(HeaderOf(answer));
@@ -135,6 +147,13 @@ public abstract class ClassScheduleTestBase(ApiFactory factory) : SessionRecordT
     protected Task SetLengthAsync(HttpClient supervisor, int minutes) => SchoolWorld.SetSchoolDayLengthAsync(supervisor, Riyadh, minutes);
 
     protected Task<Guid> RoomAsync(HttpClient supervisor, string name) => SchoolWorld.AddRoomAsync(supervisor, Riyadh, name);
+
+    /// <summary>How many sessions a copy or a fill gave a day, and how many are still to place.</summary>
+    protected static (int Placed, int NotPlaced) PlacedIn(JsonElement planned) =>
+        (planned.GetProperty("placed").GetInt32(), planned.GetProperty("notPlaced").GetInt32());
+
+    private Task<HttpResponseMessage> TryPlanWeekAsync(HttpClient client, string part, string? week) =>
+        SendVersionedAsync(client, HttpMethod.Post, ScheduleUrl($"{part}{(week is null ? "" : $"?week={week}")}"), null, null);
 
     protected static async Task AssertRefusedAsync(string code, Task<HttpResponseMessage> request) => await AssertRefusedAsync(HttpStatusCode.BadRequest, code, request);
 }
