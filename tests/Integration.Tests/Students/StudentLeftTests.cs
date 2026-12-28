@@ -64,7 +64,7 @@ public sealed class StudentLeftTests(ApiFactory factory) : AcceptanceBase(factor
         Assert.NotNull(await LeftAtAsync(ahmed, student));
 
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/transfer",
-            new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ }, HttpStatusCode.OK);
+            ToJeddah(w), HttpStatusCode.OK);
         Assert.Null(await LeftAtAsync(ahmed, student));
     }
 
@@ -100,6 +100,40 @@ public sealed class StudentLeftTests(ApiFactory factory) : AcceptanceBase(factor
     }
 
     [Fact]
+    public async Task TransferringAStudentWhoLeft_BringsThemBack_AndTheGuardianSignsInAgain()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid student = await RegisterAsync(ahmed, "1400000008");
+        await WithdrawAsync(ahmed, await EnrolAsync(ahmed, w, student));
+        Assert.False(await GuardianIsActiveAsync(student));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/transfer", ToJeddah(w), HttpStatusCode.OK);
+        Assert.Equal("Active", await StatusAsync(ahmed, student));
+        Assert.True(await GuardianIsActiveAsync(student));
+    }
+
+    [Theory]
+    [InlineData("Withdrawn")]
+    [InlineData("Applicant")]
+    public async Task ATransferThatMakesAStudentActive_NeedsAGuardian(string status)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        JsonElement registered = await StudentFileTests.RegisterAsync(ahmed, Riyadh, StudentFileTests.Student(await StudentFileTests.SaudiAsync(ahmed), "1400000009"));
+        Guid student = registered.GetProperty("id").GetGuid();
+        if (status != "Applicant")
+        {
+            await SetStatusAsync(ahmed, student, status);
+        }
+
+        HttpResponseMessage refused = await ahmed.PostAsJsonAsync(TestApi.Url($"{Students}/{student}/transfer"), ToJeddah(w));
+        Assert.Equal((HttpStatusCode.Conflict, "students.guardians.required"), (refused.StatusCode, await refused.CodeAsync()));
+        JsonElement after = await SchoolWorld.SendAsync(ahmed, HttpMethod.Get, $"{Students}/{student}", null, HttpStatusCode.OK);
+        Assert.Equal((status, Riyadh), (after.GetProperty("status").GetString(), after.GetProperty("branchId").GetGuid()));
+    }
+
+    [Fact]
     public async Task AStudentRegisteredAsOneWhoLeft_HasTheDayOfTheEntry()
     {
         using HttpClient sara = await SaraAsync();
@@ -121,6 +155,8 @@ public sealed class StudentLeftTests(ApiFactory factory) : AcceptanceBase(factor
         await SetStatusAsync(sara, student, "Graduated");
         Assert.Null(await LeftAtAsync(sara, student));
     }
+
+    private object ToJeddah(SchoolWorld w) => new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ };
 
     private async Task<Guid> RegisterAsync(HttpClient client, string idNumber) =>
         (await StudentFileTests.RegisterWithGuardianAsync(client, Riyadh, await StudentFileTests.SaudiAsync(client), idNumber)).GetProperty("id").GetGuid();

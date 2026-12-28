@@ -23,6 +23,9 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         ["save marks"] = "subject_scores", ["save levels"] = "subject_term_levels",
     };
 
+    /// <summary>The student is withdrawn, and has no guardian any more.</summary>
+    private const string LeftWithoutGuardians = "update students.students set \"Status\" = 3; delete from students.student_guardians";
+
     private SchoolWorld w = null!;
     private Guid student;
     private Guid enrolment;
@@ -204,12 +207,14 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     [InlineData("update organization.branches set \"IsActive\" = false where \"Id\" = @jeddah", "students.students.branch_invalid", "student")]
     [InlineData("update education.groups set \"Status\" = 2", "students.enrolments.group_invalid")]
     [InlineData("update education.groups set \"Status\" = 2", "students.enrolments.group_invalid", "student")]
-    public async Task ATransferIsDecidedOnWhatIsThereAfterTheWait(string change, string code, string of = "year")
+    [InlineData(LeftWithoutGuardians, "students.guardians.required", "year", HttpStatusCode.Conflict)]
+    [InlineData(LeftWithoutGuardians, "students.guardians.required", "student", HttpStatusCode.Conflict)]
+    public async Task ATransferIsDecidedOnWhatIsThereAfterTheWait(string change, string code, string of = "year", HttpStatusCode status = HttpStatusCode.BadRequest)
     {
         using HttpClient ahmed = await AhmedAsync();
         Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, "transfer", null);
 
-        await AssertRefusedAsync(HttpStatusCode.BadRequest, code, ChangedWhileItWaitsAsync(change, send, of));
+        await AssertRefusedAsync(status, code, ChangedWhileItWaitsAsync(change, send, of));
     }
 
     [Theory]
