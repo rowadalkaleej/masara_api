@@ -44,8 +44,8 @@ public sealed class SessionCreationTests(ApiFactory factory) : SessionTestBase(f
             [
                 "id", "sessionServiceId", "service", "number", "total", "provider", "substitute", "minutes", "plannedDate", "heldDate", "status", "priority",
                 "notHeld", "isEnteredLate", "needsRecording", "isUnfinished", "hasWaitingChange", "isHiddenFromGuardian", "isReadByGuardian", "isMine",
-                "canStart", "canRecord", "canMarkNotHeld", "canSetBack", "canSetSubstitute", "canChange", "canPropose", "canDecide", "canSetGuardianView",
-                "version",
+                "canStart", "canEnterAsHeld", "canRecord", "canMarkNotHeld", "canSetBack", "canSetSubstitute", "canChange", "canPropose", "canDecide",
+                "canSetGuardianView", "version",
             ],
             group[0].EnumerateObject().Select(p => p.Name));
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from iep.iep_sessions where \"RoomId\" is not null"));

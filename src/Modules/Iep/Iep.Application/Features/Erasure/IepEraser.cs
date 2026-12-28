@@ -126,6 +126,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
             Correct = r.Result.Correct,
             Attempts = r.Result.Attempts,
             HelpGiven = r.Result.HelpGiven,
+            IsFollowUpCheck = r.Result.CheckOfMastery is not null,
         }));
     }
 

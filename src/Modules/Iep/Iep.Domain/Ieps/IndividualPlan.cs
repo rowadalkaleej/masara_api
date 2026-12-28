@@ -474,6 +474,17 @@ internal sealed partial class IndividualPlan : IAuditable
     public IReadOnlyList<IepChange> StopObjective(IepObjective objective, string reason, Guid by, DateTimeOffset now) =>
         Changed(objective.Stop(reason, PointsOf(objective), by, now), now);
 
+    /// <summary>Its follow-up check is as many days away as the settings say now. A later change of them moves no day that is set.</summary>
+    /// <param name="reason">Null for none.</param>
+    /// <param name="today">In the branch.</param>
+    public IReadOnlyList<IepChange> MasterObjective(IepObjective objective, string? reason, DateOnly today, Guid by, DateTimeOffset now) =>
+        Changed(objective.Master(reason, FollowUpCheckDays is { } days ? today.AddDays(days) : null, by, now), now);
+
+    /// <summary>With its family activity, when the family role came on the IEP while it was Mastered.</summary>
+    /// <param name="today">In the branch.</param>
+    public IReadOnlyList<IepChange> ReopenObjective(IepObjective objective, DateOnly today, DateTimeOffset now) =>
+        Changed([.. objective.Reopen(today, now), .. SettleFamilyRole(now)], now);
+
     /// <summary>The same with what changed, when anything did.</summary>
     public IReadOnlyList<IepChange> Changed(IReadOnlyList<IepChange> changes, DateTimeOffset now)
     {

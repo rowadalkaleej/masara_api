@@ -270,7 +270,8 @@ internal sealed class PendingObjectiveRejectedNotification(IepDbContext db, IepW
 }
 
 /// <summary>Asks the Supervisors to give the objectives of someone who left the care team to somebody else. The objectives keep the
-/// name until then. Not when they are back on the care team by now.</summary>
+/// name until then. Not when they are back on the care team by now. One that was reopened since they left was Mastered then:
+/// <see cref="ReopenedToReassignNotification"/> tells of it.</summary>
 internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICareTeamDirectory careTeams, IepWorkWrites work, IepMessageWrites messages)
     : IIntegrationEventHandler<CareTeamMemberLeft>
 {
@@ -279,7 +280,8 @@ internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICar
         await work.LockAsync(e.StudentId, ct);
         Guid[] ieps = await db.Ieps
             .Where(i => i.StudentId == e.StudentId && (i.Status == IepStatus.Draft || i.Status == IepStatus.Active)
-                && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status != IepObjectiveStatus.Mastered && o.Status != IepObjectiveStatus.Stopped))
+                && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status != IepObjectiveStatus.Mastered && o.Status != IepObjectiveStatus.Stopped
+                    && (o.ReopenedAt == null || o.ReopenedAt < e.OccurredAtUtc)))
             .OrderBy(i => i.CreatedAt).Select(i => i.Id).ToArrayAsync(ct);
         if (ieps.Length == 0 || (await careTeams.GetMembersAsync([e.StudentId], ct)).Any(m => m.UserId == e.UserId))
         {
@@ -289,6 +291,23 @@ internal sealed class ObjectivesLeftToReassignNotification(IepDbContext db, ICar
         foreach (Guid iep in ieps)
         {
             await messages.ToSupervisorsAsync(e.StudentId, iep, NotificationTemplateKeys.IepObjectivesToReassign, e.By, ct);
+        }
+    }
+}
+
+/// <summary>The same for one that was reopened after they had left.</summary>
+internal sealed class ReopenedToReassignNotification(IepDbContext db, ICareTeamDirectory careTeams, IepWorkWrites work, IepMessageWrites messages)
+    : IIntegrationEventHandler<ReopenedObjectiveToReassign>
+{
+    public async Task HandleAsync(ReopenedObjectiveToReassign e, CancellationToken ct)
+    {
+        await work.LockAsync(e.StudentId, ct);
+        bool waits = await db.Ieps.AnyAsync(
+            i => i.Id == e.IepId && i.Status == IepStatus.Active
+                && i.Objectives.Any(o => o.ResponsibleId == e.UserId && o.Status != IepObjectiveStatus.Mastered && o.Status != IepObjectiveStatus.Stopped), ct);
+        if (waits && (await careTeams.GetMembersAsync([e.StudentId], ct)).All(m => m.UserId != e.UserId))
+        {
+            await messages.ToSupervisorsAsync(e.StudentId, e.IepId, NotificationTemplateKeys.IepObjectivesToReassign, e.By, ct);
         }
     }
 }

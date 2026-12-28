@@ -143,6 +143,18 @@ public static class NotificationTemplateKeys
     /// a Supervisor to confirm it.</summary>
     public const string IepRuleMet = "iep.rule_met";
 
+    /// <summary>To who holds the session and the Supervisors of the student's branch, in the app only: it was started, and nobody saved it for twice its planned
+    /// length.</summary>
+    public const string IepSessionLeftOpen = "iep.session_left_open";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: the mastery rule of a Mastered objective is no longer met. They decide whether to
+    /// reopen it.</summary>
+    public const string IepRuleNoLongerMet = "iep.rule_no_longer_met";
+
+    /// <summary>To the Supervisors of the student's branch, in the app only: the follow-up check of a Mastered objective did not reach the target. They decide
+    /// whether to reopen it.</summary>
+    public const string IepCheckNotReached = "iep.check_not_reached";
+
     /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
     public const string IepToRead = "iep.to_read";
 
@@ -203,7 +215,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
-        IepRuleMet,
+        IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -214,7 +226,8 @@ public static class NotificationTemplateKeys
         EducationalDiagnosisApproved, ReviewDateReached, ReDiagnosisDue, MedicalDiagnosisAdded, OwnTextWaiting, IepDraftCreated,
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
-        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet,
+        IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
+        IepRuleNoLongerMet, IepCheckNotReached,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

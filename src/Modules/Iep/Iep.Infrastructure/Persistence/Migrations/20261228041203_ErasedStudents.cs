@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261227193510_ErasedStudents : Migration
+internal partial class _20261228041203_ErasedStudents : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -106,7 +106,8 @@ internal partial class _20261227193510_ErasedStudents : Migration
                 Quantity = table.Column<decimal>(type: "numeric", nullable: true),
                 Correct = table.Column<int>(type: "integer", nullable: true),
                 Attempts = table.Column<int>(type: "integer", nullable: true),
-                HelpGiven = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true)
+                HelpGiven = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: true),
+                IsFollowUpCheck = table.Column<bool>(type: "boolean", nullable: false)
             },
             constraints: table =>
             {

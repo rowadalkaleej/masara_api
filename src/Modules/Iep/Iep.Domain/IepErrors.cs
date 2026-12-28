@@ -39,9 +39,15 @@ internal static class IepErrors
     public static readonly Error RemoveOnDraftOnly = Error.Conflict(
         "iep.objectives.remove_draft_only", "An objective is removed from a Draft IEP only. On an Active one it is stopped.");
 
-    /// <summary>No session was recorded against it, so there is nothing to stop.</summary>
-    public static readonly Error PendingNotStopped = Error.Conflict(
-        "iep.objectives.pending", "A Pending objective is not stopped: it is rejected or withdrawn.");
+    /// <summary>No session was recorded against it, so there is nothing to stop or to master.</summary>
+    public static readonly Error ObjectiveIsPending = Error.Conflict(
+        "iep.objectives.pending", "A Pending objective is neither stopped nor mastered: it is rejected or withdrawn.");
+    public static readonly Error MasterOnActiveOnly = Error.Conflict("iep.objectives.master_active_only", "Only an objective of an Active IEP is mastered.");
+
+    /// <summary>It goes by the status now: a session can have changed it since the page was opened.</summary>
+    public static readonly Error MasteryReasonNeeded = Error.Conflict(
+        "iep.objectives.mastery_reason_needed", "The mastery rule is not met. Say why the objective is mastered.");
+    public static readonly Error ObjectiveNotMastered = Error.Conflict("iep.objectives.not_mastered", "Only a Mastered objective is reopened.");
     public static readonly Error ObjectiveNotPending = Error.Conflict("iep.objectives.not_pending", "Only the wording of a Pending objective changes.");
 
     /// <summary>Also for the second of two Supervisors who decide at once.</summary>
@@ -75,6 +81,10 @@ internal static class IepErrors
         "iep.sessions.student_full", "With this session the day of the student is longer than the school day.");
     public static readonly Error SessionNotYours = Error.Forbidden("iep.sessions.not_yours", "Only who holds the session or a Supervisor does this.");
     public static readonly Error SessionAlreadyStarted = Error.Conflict("iep.sessions.already_started", "Only a Planned session is started.");
+
+    /// <summary>It is entered as already held on a day that has not come.</summary>
+    public static readonly Error SessionDayToCome = Error.Conflict(
+        "iep.sessions.day_to_come", "The planned day of the session is still to come, so it was not held on it. Start it, or give it another day.");
     public static readonly Error SessionNotDraft = Error.Conflict("iep.sessions.not_draft", "Only the start of a Draft session is undone.");
     public static readonly Error SessionHasRecord = Error.Conflict(
         "iep.sessions.has_record", "The session has a result or a note. Clear these before its start is undone.");
@@ -288,6 +298,14 @@ internal static class IepErrors
         Error.Conflict("iep.sessions.missing", $"The session is not Complete yet. Missing: {string.Join(", ", missing)}.")
             .WithExtension("missing", missing.Select(m => m.ToString()).ToArray());
 
+    /// <summary>Why a session does not start while another one runs.</summary>
+    public static Error SessionBusy(BusyPart part) => part switch
+    {
+        BusyPart.Student => Error.Conflict("iep.sessions.student_busy", "The student is in another running session. That one is saved first."),
+        BusyPart.Teacher => Error.Conflict("iep.sessions.teacher_busy", "Who holds the session is in another running session. That one is saved first."),
+        _ => Error.Conflict("iep.sessions.room_busy", "The room is in use by another running session. That one is saved first."),
+    };
+
     /// <summary>Each of these names the objective, because a record has the results of many.</summary>
     public static Error ResultRefused(ResultRefusal refusal, Guid objectiveId)
     {
@@ -297,6 +315,8 @@ internal static class IepErrors
                 "iep.session_results.not_yours", "Only who is responsible for the objective or a Supervisor records a result of it."),
             ResultRefusal.Pending => Error.Conflict("iep.session_results.pending", "A Pending objective gets no result before it is approved."),
             ResultRefusal.Mastered => Error.Conflict("iep.session_results.mastered", "A Mastered objective gets no more results."),
+            ResultRefusal.BeforeCheck => Error.Conflict(
+                "iep.session_results.before_check", "The session was held before the day of the follow-up check of the objective."),
             ResultRefusal.Stopped => Error.Conflict("iep.session_results.stopped", "A Stopped objective gets no more results."),
             _ => Error.Conflict("iep.session_results.no_responsible", "The objective gets a result once somebody is responsible for it."),
         };

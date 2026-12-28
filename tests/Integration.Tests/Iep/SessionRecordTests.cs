@@ -228,7 +228,7 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
     public async Task AStoppedOrMasteredObjective_StaysOnTheBoardToRead_AndKeepsTheResultThatItHad(string status, string code)
     {
         using Recording r = await RecordingAsync();
-        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        await StartAndLeaveAsync(r.Mohamed, r.Sessions[0]);
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[1]));
         await ReadAsync(TryRecordAsync(r.Mohamed, r.Sessions[0], Record(Score(Own(r.Iep, Looks), 6))));
         if (status == "Stopped")
@@ -237,8 +237,7 @@ public sealed class SessionRecordTests(ApiFactory factory) : SessionRecordTestBa
         }
         else
         {
-            // No route masters one yet.
-            await Factory.ExecuteAsync("update iep.iep_objectives set \"Status\" = 'Mastered' where \"Id\" = @id", ("id", Id(Own(r.Iep, Looks))));
+            await MasterAsync(r, Looks);
         }
 
         foreach (HttpClient client in new[] { r.Mohamed, r.Huda })

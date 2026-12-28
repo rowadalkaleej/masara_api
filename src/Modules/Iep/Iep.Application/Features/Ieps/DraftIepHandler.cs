@@ -40,4 +40,9 @@ internal static class IepLocks
     /// <summary>Everything that puts a session on a day of a branch, takes it off or orders it takes the one of the branch, and always before that of a student.
     /// Nothing that has that of a student takes this one.</summary>
     public const string ClassSchedule = "iep.class_schedule";
+
+    /// <summary>A start takes the one of who holds the session and then that of its Room, after that of the student (<see cref="RunningSessionChecks"/>).
+    /// Nothing that has one of these takes that of a branch or of a student.</summary>
+    public const string RunningTeacher = "iep.running_teacher";
+    public const string RunningRoom = "iep.running_room";
 }

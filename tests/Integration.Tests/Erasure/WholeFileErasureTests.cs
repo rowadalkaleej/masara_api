@@ -117,15 +117,37 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
             """);
     }
 
+    [Fact]
+    public async Task AFollowUpCheck_StaysApartFromTheResults()
+    {
+        using Recording r = await RecordingAsync();
+        await EnrolAsync(r.World);
+        await CompleteAsync(r, 0);
+        await ReadAsync(TryPutAsync(r.Huda, await OnlyIepAsync(r.Huda, r.World.Student), "settings", SettingsWith(r.Iep, s => s["followUpCheckDays"] = 1)));
+        await MasterAsync(r, Looks);
+        MoveToDate(Wednesday, 10);
+        using HttpClient mohamed = await MohamedAsync();
+        using HttpClient ahmed = await AhmedAsync();
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[1]));
+        await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[1], RecordOf(Wednesday, 45, null, null, Score(Own(r.Iep, Looks), 9))));
+        await WithdrawAsync(ahmed, r.World.Student);
+        await DrainOutboxAsync();
+
+        await Factory.Services.EraseAsync(r.World.Student, ErasureParts.Rest);
+
+        Assert.Equal("Mastered 5 false, Mastered 9 true", await Factory.ScalarAsync<string>("""
+            select string_agg(concat(o."Status", ' ', r."Score", ' ', r."IsFollowUpCheck"::text), ', ' order by r."Score") from iep.anonymous_session_results r
+            join iep.anonymous_objectives o on o."Id" = r."AnonymousObjectiveId"
+            """));
+    }
+
     // ---- the file
 
     private async Task FillAsync(Recording r)
     {
         SectionWorld w = r.World;
         JsonElement iep = r.Iep;
-        SchoolWorld school = await SchoolWorld.CreateAsync(w.Ahmed, Riyadh, Jeddah);
-        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/enrolments",
-            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA }, HttpStatusCode.Created);
+        await EnrolAsync(w);
         await ProposeAsync(r, 0);
         await ReadAsync(TryNotHeldAsync(r.Mohamed, r.Sessions[1]));
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[2]));
@@ -196,6 +218,13 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : SessionRecordTes
         await DrainOutboxAsync();
         await WithdrawAsync(w.Ahmed, w.Student);
         await DrainOutboxAsync();
+    }
+
+    private async Task EnrolAsync(SectionWorld w)
+    {
+        SchoolWorld school = await SchoolWorld.CreateAsync(w.Ahmed, Riyadh, Jeddah);
+        await SendAsync(w.Ahmed, HttpMethod.Post, $"{Students}/{w.Student}/enrolments",
+            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA }, HttpStatusCode.Created);
     }
 
     private static async Task<JsonElement> UploadAsync(HttpClient client, string url, HttpStatusCode expected = HttpStatusCode.OK)

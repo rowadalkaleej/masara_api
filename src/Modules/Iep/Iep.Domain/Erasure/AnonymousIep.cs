@@ -59,6 +59,9 @@ internal sealed class AnonymousSessionResult
     public int? Correct { get; init; }
     public int? Attempts { get; init; }
     public HelpGiven? HelpGiven { get; init; }
+
+    /// <summary>It says whether a Mastered objective still held, and counts neither toward mastery nor in the progress.</summary>
+    public bool IsFollowUpCheck { get; init; }
 }
 
 /// <summary>The medical support of an IEP that is gone. It is part of the medical records, which stay longer than the rest, and names the student for as

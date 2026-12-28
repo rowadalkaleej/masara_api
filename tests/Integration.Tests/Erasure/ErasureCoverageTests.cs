@@ -32,7 +32,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         "iep.iep_meeting_copies", "iep.iep_meeting_copy_openings", "iep.iep_objective_marks", "iep.iep_objective_sources", "iep.iep_objectives", "iep.iep_points",
         "iep.iep_present_levels", "iep.iep_printings", "iep.iep_review_decisions", "iep.iep_review_file_openings", "iep.iep_review_files", "iep.iep_review_views",
         "iep.iep_reviews", "iep.iep_session_changes", "iep.iep_session_forms", "iep.iep_session_results", "iep.iep_session_services", "iep.iep_sessions",
-        "iep.iep_suggestions", "iep.iep_support_services", "iep.iep_team_meetings", "iep.iep_transition_actions", "iep.iep_transitions", "iep.kept_medical_support",
+        "iep.iep_suggestions", "iep.left_open_notices", "iep.iep_support_services", "iep.iep_team_meetings", "iep.iep_transition_actions", "iep.iep_transitions", "iep.kept_medical_support",
         "conversations.conversations", "conversations.participants", "conversations.messages", "conversations.message_reads", "conversations.read_marks",
         "conversations.attachments", "conversations.audit_entries", "conversations.activity_requests", "conversations.requested_activities", "conversations.done_marks",
         "conversations.inbox_entries", "conversations.last_seen",

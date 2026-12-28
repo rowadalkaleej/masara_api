@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using BuildingBlocks.Events;
 using BuildingBlocks.Persistence;
 using Diagnosis.Contracts;
@@ -19,13 +20,15 @@ internal sealed class IepWorkWrites(
     IepDbContext db, IStudentDirectory students, IUserDirectory users, ISpecialEducationSupervision supervision, ICareTeamDirectory careTeams,
     CareTeamReads careTeamReads, WaitingChangeReads waitingChanges, BranchDateReads dates, INotificationMarks marks, TimeProvider clock)
 {
-    /// <summary>Every message that asks somebody to do something and leads to the IEP. That a change of a session waits leads to the session.</summary>
+    /// <summary>Every message that asks somebody to do something and leads to the IEP. That a change of a session waits and that one was left
+    /// left open too long lead to the session.</summary>
     private static readonly string[] AsksForWork =
     [
         NotificationTemplateKeys.IepDraftCreated, NotificationTemplateKeys.IepActivationNear, NotificationTemplateKeys.IepPendingObjectiveSent,
         NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
         NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
         NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder, NotificationTemplateKeys.IepRuleMet,
+        NotificationTemplateKeys.IepRuleNoLongerMet, NotificationTemplateKeys.IepCheckNotReached,
     ];
 
     /// <summary>Taken by whoever tells and whoever marks, before they read what waits. Without it, work that is done while the message goes
@@ -40,6 +43,8 @@ internal sealed class IepWorkWrites(
         await MarkReassignedAsync(studentId, iepId, ct);
         await MarkSuggestionsAsync(iepId, ct);
         await MarkRuleMetAsync(iepId, null, ct);
+        await MarkRuleNoLongerMetAsync(iepId, null, ct);
+        await MarkCheckNotReachedAsync(iepId, null, ct);
         await MarkDraftAsync(iepId, ct);
         await MarkNoticeAsync(iepId, toldAnew: false, ct);
         StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
@@ -135,6 +140,11 @@ internal sealed class IepWorkWrites(
             await marks.MarkHandledAsync(
                 lost, [NotificationTemplateKeys.IepSessionChangeProposed], IepMessageWrites.SessionLinkTo(change.SessionId), [change.Id], now, ct);
         }
+
+        foreach (Guid session in await ToldLeftOpen().OfIep(db, iepId).Select(s => s.Id).ToListAsync(ct))
+        {
+            await marks.MarkHandledAsync(lost, [NotificationTemplateKeys.IepSessionLeftOpen], IepMessageWrites.SessionLinkTo(session), [session], now, ct);
+        }
     }
 
     /// <summary>A Draft waits to be finished and activated.</summary>
@@ -166,6 +176,20 @@ internal sealed class IepWorkWrites(
         await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepSessionChangeProposed, IepMessageWrites.SessionLinkTo(sessionId), waiting, ct);
     }
 
+    /// <summary>That a session was left open too long waits until it is saved for later, signed or undone, or its IEP ended. Each of these raises
+    /// <see cref="LeftOpenSessionClosed"/>.</summary>
+    /// <param name="toldAnew">It is told of another run now, so what was told before is handled.</param>
+    public async Task MarkLeftOpenAsync(Guid sessionId, bool toldAnew, CancellationToken ct)
+    {
+        bool waits = !toldAnew && await ToldLeftOpen().AnyAsync(s => s.Id == sessionId, ct);
+        await marks.MarkHandledExceptAsync(
+            NotificationTemplateKeys.IepSessionLeftOpen, IepMessageWrites.SessionLinkTo(sessionId), waits ? [sessionId] : [], ct);
+    }
+
+    /// <summary>The sessions that are still open since the run of which was told.</summary>
+    private IQueryable<Session> ToldLeftOpen() =>
+        db.Sessions.Where(s => db.LeftOpenNotices.Any(n => n.SessionId == s.Id && n.RunningSince == s.RunningSince));
+
     /// <summary>What was told when Pending objectives came into this state is handled for those that are no longer in it.</summary>
     /// <param name="again">One that came into it again: what was told before is handled too, because it is told anew.</param>
     public async Task MarkPendingObjectivesAsync(Guid iepId, OwnTextState state, Guid? again, CancellationToken ct)
@@ -178,11 +202,25 @@ internal sealed class IepWorkWrites(
 
     /// <summary>That the mastery rule of an objective is met waits while it is Rule met and the IEP is Active.</summary>
     /// <param name="again">One that became Rule met once more: what was told before is handled, because it is told anew.</param>
-    public async Task MarkRuleMetAsync(Guid iepId, Guid? again, CancellationToken ct)
+    public Task MarkRuleMetAsync(Guid iepId, Guid? again, CancellationToken ct) =>
+        MarkObjectivesAsync(NotificationTemplateKeys.IepRuleMet, iepId, o => o.Status == IepObjectiveStatus.RuleMet, again, ct);
+
+    /// <summary>That the rule of a Mastered objective is no longer met waits until it is met again, or the objective is reopened.</summary>
+    /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
+    public Task MarkRuleNoLongerMetAsync(Guid iepId, Guid? again, CancellationToken ct) =>
+        MarkObjectivesAsync(NotificationTemplateKeys.IepRuleNoLongerMet, iepId, o => o.RuleSinceMastery == MasteryRuleState.NoLongerMet, again, ct);
+
+    /// <summary>That a follow-up check does not reach the target waits until it does, or the objective is reopened.</summary>
+    /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
+    public Task MarkCheckNotReachedAsync(Guid iepId, Guid? again, CancellationToken ct) =>
+        MarkObjectivesAsync(NotificationTemplateKeys.IepCheckNotReached, iepId, o => o.IsCheckNotReached, again, ct);
+
+    /// <summary>What was told with this key is handled, but for the objectives of an Active IEP that still wait.</summary>
+    private async Task MarkObjectivesAsync(string key, Guid iepId, Expression<Func<IepObjective, bool>> waits, Guid? again, CancellationToken ct)
     {
         Guid[] waiting = await db.Ieps.Where(i => i.Id == iepId && i.Status == IepStatus.Active)
-            .SelectMany(i => i.Objectives).Where(o => o.Status == IepObjectiveStatus.RuleMet && o.Id != again).Select(o => o.Id).ToArrayAsync(ct);
-        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepRuleMet, IepMessageWrites.LinkTo(iepId), waiting, ct);
+            .SelectMany(i => i.Objectives).Where(waits).Where(o => o.Id != again).Select(o => o.Id).ToArrayAsync(ct);
+        await marks.MarkHandledExceptAsync(key, IepMessageWrites.LinkTo(iepId), waiting, ct);
     }
 
     /// <summary>It waits while someone who is not on the care team is responsible for an objective that is worked on.</summary>

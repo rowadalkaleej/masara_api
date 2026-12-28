@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261227193510_ErasedStudents")]
-partial class _20261227193510_ErasedStudents
+[Migration("20261228041203_ErasedStudents")]
+partial class _20261228041203_ErasedStudents
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -342,6 +342,9 @@ partial class _20261227193510_ErasedStudents
                 b.Property<string>("HelpGiven")
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
+
+                b.Property<bool>("IsFollowUpCheck")
+                    .HasColumnType("boolean");
 
                 b.Property<DateOnly?>("Month")
                     .HasColumnType("date");
@@ -908,6 +911,9 @@ partial class _20261227193510_ErasedStudents
                 b.Property<Guid?>("CatalogObjectiveId")
                     .HasColumnType("uuid");
 
+                b.Property<DateOnly?>("CheckOn")
+                    .HasColumnType("date");
+
                 b.Property<string>("ConditionAr")
                     .HasColumnType("text");
 
@@ -951,11 +957,26 @@ partial class _20261227193510_ErasedStudents
                 b.Property<bool>("IsBaselineFromSession")
                     .HasColumnType("boolean");
 
+                b.Property<bool>("IsCheckNotReached")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("IsFamilyActivityTaken")
                     .HasColumnType("boolean");
 
+                b.Property<DateTimeOffset?>("MasteredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("MasteredBy")
+                    .HasColumnType("uuid");
+
                 b.Property<bool>("MasteryConsecutive")
                     .HasColumnType("boolean");
+
+                b.Property<int>("MasteryNumber")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MasteryReason")
+                    .HasColumnType("text");
 
                 b.Property<int>("MasterySessions")
                     .HasColumnType("integer");
@@ -988,8 +1009,18 @@ partial class _20261227193510_ErasedStudents
                 b.Property<string>("RejectReason")
                     .HasColumnType("text");
 
+                b.Property<DateTimeOffset?>("ReopenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateOnly?>("ReopenedOn")
+                    .HasColumnType("date");
+
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
+
+                b.Property<string>("RuleSinceMastery")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<DateTimeOffset?>("SentAt")
                     .HasColumnType("timestamp with time zone");
@@ -1066,9 +1097,13 @@ partial class _20261227193510_ErasedStudents
                     {
                         t.HasCheckConstraint("ck_iep_objectives_author", "\"OwnText\" is null or (\"AuthorId\" is not null and \"SentAt\" is not null)");
 
+                        t.HasCheckConstraint("ck_iep_objectives_mastered", "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) and (\"MasteredAt\" is null) = (\"RuleSinceMastery\" is null) and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckNotReached\"))");
+
                         t.HasCheckConstraint("ck_iep_objectives_pending", "coalesce(\"OwnText\", 'Approved') = 'Approved' or \"Status\" = 'NotStarted'");
 
                         t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null or \"RejectCode\" is not null) = (\"OwnText\" is not distinct from 'Rejected') and (\"RejectReason\" is null or \"RejectCode\" is null)");
+
+                        t.HasCheckConstraint("ck_iep_objectives_reopened", "(\"ReopenedAt\" is null) = (\"ReopenedOn\" is null)");
 
                         t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
                     });
@@ -2345,6 +2380,22 @@ partial class _20261227193510_ErasedStudents
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Sessions.LeftOpenNotice", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("RunningSince")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("ToldAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("SessionId", "RunningSince");
+
+                b.ToTable("left_open_notices", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
             {
                 b.Property<Guid>("Id")
@@ -2448,6 +2499,9 @@ partial class _20261227193510_ErasedStudents
 
                 b.HasIndex("RoomId");
 
+                b.HasIndex("RunningSince")
+                    .HasFilter("\"RunningSince\" IS NOT NULL");
+
                 b.HasIndex("SubstituteId");
 
                 b.HasIndex("SessionServiceId", "PlannedDate");
@@ -2547,6 +2601,9 @@ partial class _20261227193510_ErasedStudents
                 b.Property<int?>("Attempts")
                     .HasColumnType("integer");
 
+                b.Property<int?>("CheckOfMastery")
+                    .HasColumnType("integer");
+
                 b.Property<int?>("Correct")
                     .HasColumnType("integer");
 
@@ -2571,6 +2628,10 @@ partial class _20261227193510_ErasedStudents
                 b.HasKey("SessionId", "ObjectiveId");
 
                 b.HasIndex("ObjectiveId");
+
+                b.HasIndex(new[] { "ObjectiveId", "CheckOfMastery" }, "ux_iep_session_results_one_check")
+                    .IsUnique()
+                    .HasFilter("\"CheckOfMastery\" IS NOT NULL");
 
                 b.ToTable("iep_session_results", "iep", t =>
                     {
@@ -3019,6 +3080,15 @@ partial class _20261227193510_ErasedStudents
                 b.HasOne("Iep.Domain.Sessions.Session", null)
                     .WithOne()
                     .HasForeignKey("Iep.Domain.Schedules.SchedulePlace", "SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.LeftOpenNotice", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -170,6 +170,17 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepRuleMet, "هدف حقّق قاعدة الإتقان", "The mastery rule of an objective is met",
             "تحقّقت قاعدة الإتقان لأحد أهداف الخطة التربوية الفردية للطالب {student}. يبقى الهدف بانتظار تأكيد المشرف.",
             "The mastery rule of an objective in the IEP of {student} is met. The objective waits for a Supervisor to confirm it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepSessionLeftOpen, "جلسة بقيت مفتوحة مدة طويلة", "A session was left open too long",
+            "بدأت جلسة الطالب {student} مع {teacher}، ومضى ضعف مدتها المخططة دون أن تُحفظ. لم تعد تُحسب جلسة جارية، ويبقى ما سُجّل فيها. افتحوا الجلسة لحفظها أو توقيعها.",
+            "The session of {student} with {teacher} was started and not saved for twice its planned length. It no longer counts as running, and what was recorded stays. Open it to save or sign it.") { InAppOnly = true },
+        new(NotificationTemplateKeys.IepRuleNoLongerMet, "قاعدة الإتقان لم تعد محقّقة", "The rule is no longer met",
+            "لم تعد قاعدة الإتقان محقّقة لأحد الأهداف المتقنة في الخطة التربوية الفردية للطالب {student}. يبقى الهدف متقنًا ما لم تعيدوا فتحه.",
+            "The mastery rule of a Mastered objective in the IEP of {student} is no longer met. The objective stays Mastered unless you reopen it.")
+            { InAppOnly = true },
+        new(NotificationTemplateKeys.IepCheckNotReached, "فحص المتابعة لم يبلغ المستهدف", "A follow-up check did not reach the target",
+            "لم تبلغ نتيجة فحص المتابعة المستهدف لأحد الأهداف المتقنة في الخطة التربوية الفردية للطالب {student}. يبقى الهدف متقنًا ما لم تعيدوا فتحه.",
+            "The follow-up check of a Mastered objective in the IEP of {student} did not reach the target. The objective stays Mastered unless you reopen it.")
+            { InAppOnly = true },
         new(NotificationTemplateKeys.ClassScheduleApproved, "اعتماد الجدول الأسبوعي للجلسات", "Your Class Schedule is approved",
             "اعتُمد الجدول الأسبوعي للجلسات من {from} إلى {to}. عدد جلساتكم فيه: {count}.",
             "The Class Schedule from {from} to {to} was approved. Your sessions in it: {count}.")

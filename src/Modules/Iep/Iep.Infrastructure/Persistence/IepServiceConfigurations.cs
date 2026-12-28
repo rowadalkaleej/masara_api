@@ -109,6 +109,21 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         // For the days of a branch: by the planned date, and by the held date of those that never had one.
         b.HasIndex(s => s.PlannedDate).HasFilter("\"PlannedDate\" IS NOT NULL");
         b.HasIndex(s => s.HeldDate).HasFilter("\"PlannedDate\" IS NULL AND \"HeldDate\" IS NOT NULL");
+
+        // For what runs now, which each start asks. ex_iep_sessions_running_teacher and ex_iep_sessions_running_room back that a person and a Room are in one
+        // running session at most: exclusion constraints, so raw SQL in the migration. There is none for the student, whom a session does not name.
+        b.HasIndex(s => s.RunningSince).HasFilter("\"RunningSince\" IS NOT NULL");
+    }
+}
+
+internal sealed class LeftOpenNoticeConfiguration : IEntityTypeConfiguration<LeftOpenNotice>
+{
+    public void Configure(EntityTypeBuilder<LeftOpenNotice> b)
+    {
+        // A session whose start was undone can be removed, and takes them along.
+        b.ToTable("left_open_notices");
+        b.HasKey(n => new { n.SessionId, n.RunningSince });
+        b.HasOne<Session>().WithMany().HasForeignKey(n => n.SessionId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -160,6 +175,12 @@ internal sealed class SessionResultConfiguration : IEntityTypeConfiguration<Sess
         b.Property(r => r.MeasurementType).HasConversion<string>().HasMaxLength(20);
         b.Property(r => r.HelpGiven).HasConversion<string>().HasMaxLength(20);
         b.HasOne<IepObjective>().WithMany().HasForeignKey(r => r.ObjectiveId).OnDelete(DeleteBehavior.Restrict);
+
+        // Named here, because EF takes the filtered index below for one of the foreign key and leaves this one out.
+        b.HasIndex(r => r.ObjectiveId);
+
+        // One follow-up check for each mastery, in whatever session. The lock of the student's IEPs sees to it first.
+        b.HasIndex(r => new { r.ObjectiveId, r.CheckOfMastery }, "ux_iep_session_results_one_check").IsUnique().HasFilter("\"CheckOfMastery\" IS NOT NULL");
     }
 }
 

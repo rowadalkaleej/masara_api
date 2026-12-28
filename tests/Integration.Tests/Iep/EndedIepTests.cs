@@ -148,6 +148,8 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.ChangeResponsible"] = new { userId = w.MohamedId },
             ["Iep.CorrectBaseline"] = new { baseline = 5, baselineOn = InDays(0), reason = "أعيد القياس." },
             ["Iep.StopIepObjective"] = reason,
+            ["Iep.MasterIepObjective"] = reason,
+            ["Iep.ReopenIepObjective"] = null,
             ["Iep.RemoveIepObjective"] = null,
             ["Iep.WritePendingObjective"] = new { wording = Words(), pointIds = Array.Empty<Guid>(), domainId = domain },
             ["Iep.RewordPendingObjective"] = new { wording = Words() },
