@@ -78,6 +78,7 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
         Guid blue = await RoomAsync(g.Huda, "Blue");
         JsonElement salems = ItemOfEdit(await PlaceAsync(g.Huda, g.P.Service, Wednesday, blue));
         JsonElement others = ItemOfEdit(await PlaceAsync(g.Huda, Id(g.Other.Service), Wednesday, await RoomAsync(g.Huda, "Red")));
+        await DrainOutboxAsync(); // what the set-up tells
         string[] before = await AnswersAsync();
 
         JsonElement joined = ItemOfEdit(await ReadAsync(TryJoinAsync(g.Huda, others, salems)));
@@ -237,10 +238,12 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
         using GroupWorld g = await GroupWorldAsync();
         using HttpClient rami = await StaffAsync(g.P.World.Ahmed, "rami", Teacher, Riyadh);
         Guid ramiId = await JoinCareTeamAsync(g.P.World.World, "rami@masara.test");
+        // Before the group: another student gets the sessions of Salem as they are, the group too.
+        GroupStudent? another = areThree ? await AnotherAsync(g.P, "1800000003") : null;
         (JsonElement salems, JsonElement others) = await GroupedAsync(g, Wednesday);
-        if (areThree)
+        if (another is not null)
         {
-            JsonElement third = ItemOfEdit(await PlaceAsync(g.Huda, Id((await AnotherAsync(g.P, "1800000003")).Service), Wednesday));
+            JsonElement third = ItemOfEdit(await PlaceAsync(g.Huda, Id(another.Service), Wednesday));
             await ReadAsync(TryJoinAsync(g.Huda, third, others));
         }
 
@@ -363,8 +366,9 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
     public async Task OfThreeInAGroup_TwoWhoLeaveAtOnce_LeaveNoneBehindInIt()
     {
         using GroupWorld g = await GroupWorldAsync();
+        GroupStudent another = await AnotherAsync(g.P, "1800000003");
         (JsonElement salems, JsonElement others) = await GroupedAsync(g, Wednesday);
-        JsonElement third = ItemOfEdit(await PlaceAsync(g.Huda, Id((await AnotherAsync(g.P, "1800000003")).Service), Wednesday));
+        JsonElement third = ItemOfEdit(await PlaceAsync(g.Huda, Id(another.Service), Wednesday));
         Guid group = GroupOf(ItemOfEdit(await ReadAsync(TryJoinAsync(g.Huda, third, salems))));
         (JsonElement first, JsonElement second) = (await SessionOfItemAsync(g.Mohamed, salems), await SessionOfItemAsync(g.Mohamed, others));
 
