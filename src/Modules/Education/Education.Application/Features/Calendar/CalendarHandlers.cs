@@ -238,7 +238,7 @@ internal static class CalendarValidation
 
 internal static class TermWrites
 {
-    /// <param name="usage">Asked only when a stored term gets another type.</param>
+    /// <param name="usage">Asked only when a stored term gets another type or another place in the order.</param>
     /// <param name="termId">The term to change; null adds one.</param>
     public static async Task<Result<TermItem>> SaveAsync(
         EducationDbContext db, IEnumerable<ITermUsage> usage, Guid yearId, Guid? termId, TermInput input, uint? expected, CancellationToken ct)
@@ -314,6 +314,13 @@ internal static class TermWrites
         if (await calendar.AnyAsync(t => t.Sequence == sequence, ct))
         {
             return EducationErrors.TermSequenceTaken;
+        }
+
+        // What uses a term compares it with others by the sequence, so past another one its end could come before its start.
+        if (term is not null && sequence != term.Sequence
+            && await calendar.AnyAsync(t => t.Sequence > term.Sequence != t.Sequence > sequence, ct) && await InUseAsync(db, usage, term.Id, ct))
+        {
+            return EducationErrors.TermInUse;
         }
 
         string ar = CalendarValidation.Like(input.NameAr!);
