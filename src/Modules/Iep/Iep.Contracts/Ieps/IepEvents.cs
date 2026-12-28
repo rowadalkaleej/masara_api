@@ -29,6 +29,14 @@ public sealed record SessionChangeProposed(
 public sealed record SessionChangeDecided(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, Guid ChangeId, Guid? By) : IIntegrationEvent;
 
+/// <summary>A session was started and nobody saved it for twice its planned length, so it no longer counts as running. Raised once for each run.</summary>
+/// <param name="RunningSince">When this run began.</param>
+public sealed record SessionLeftOpen(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId, DateTimeOffset RunningSince) : IIntegrationEvent;
+
+/// <summary>A session that was left open too long was saved for later, signed or undone, or its IEP ended.</summary>
+public sealed record LeftOpenSessionClosed(Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid SessionId) : IIntegrationEvent;
+
 /// <summary>An objective became Rule met, or it is no longer: by a session that <see cref="By"/> completed or changed, or by their edit of the objective. Also
 /// that the rule of a Mastered objective is no longer met, or is met again. It stays Mastered.</summary>
 /// <param name="IsMet">False when the rule is no longer met.</param>

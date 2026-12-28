@@ -24,11 +24,11 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         // The first is Incomplete, and the last Complete. A Supervisor started the third, and it is still Mohamed's.
         await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
         await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[0], RecordOf(Today, null, null, null), finishLater: true));
-        await ReadAsync(TryStartAsync(mohamed, r.Sessions[1]));
         await ReadAsync(TryStartAsync(huda, r.Sessions[2]));
         await ReadAsync(TryRecordAsync(huda, r.Sessions[2], Record()));
         await ReadAsync(TryStartAsync(mohamed, r.Sessions[3]));
         await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[3], Record(Score(Own(r.Iep, Looks), 5))));
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[1]));
 
         JsonElement[] items = await ItemsAsync(mohamed, NeedingAction);
 
@@ -57,7 +57,7 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Thursday), (2, Wednesday), (3, NextSunday));
         MoveToDate(NextSunday, 10);
         using HttpClient mohamed = await MohamedAsync();
-        await ReadAsync(TryStartAsync(mohamed, r.Sessions[3]));
+        await StartAndLeaveAsync(mohamed, r.Sessions[3]);
 
         // The planned day of the third is today, which has not passed.
         JsonElement[] items = await ItemsAsync(mohamed, NeedingAction);
@@ -151,7 +151,7 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Today), (2, Wednesday), (3, Thursday), (4, NextSunday));
         foreach (int index in new[] { 0, 1, 2, 4 })
         {
-            await ReadAsync(TryStartAsync(r.Mohamed, sessions[index]));
+            await StartAndLeaveAsync(r.Mohamed, sessions[index]);
         }
 
         // The first is a Draft, like the fifth, which has no day. The second is Incomplete and the third Complete.
@@ -172,7 +172,7 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         using Recording r = await RecordingAsync();
         await ReadAsync(TryTotalAsync(r.Huda, r.Iep, r.Service, 40));
         JsonElement[] sessions = await SessionsOfAsync(r.Huda, r.Iep, r.Service);
-        await ReadAsync(TryStartAsync(r.Mohamed, sessions[0]));
+        await StartAndLeaveAsync(r.Mohamed, sessions[0]);
         await ItemsAsync(r.Mohamed, NeedingAction);
         await ItemsAsync(r.Mohamed, Mine);
         using QueryCounter queries = new();
@@ -183,7 +183,7 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
         int mine = queries.Count;
         foreach (JsonElement session in sessions[1..6])
         {
-            await ReadAsync(TryStartAsync(r.Mohamed, session));
+            await StartAndLeaveAsync(r.Mohamed, session);
         }
 
         // Once before it counts: the check of his session is cached for a few seconds only.

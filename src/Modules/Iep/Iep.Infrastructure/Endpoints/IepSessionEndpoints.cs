@@ -47,6 +47,14 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListMySessionsNeedingActionQuery(page ?? 1, pageSize ?? 20), ct)))
             .WithName("Iep.ListMySessionsNeedingAction");
 
+        g.MapGet("/sessions/mine/today", async (IQueryHandler<GetMyTodayQuery, MyToday> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetMyTodayQuery(), ct)))
+            .WithName("Iep.GetMyToday");
+
+        g.MapGet("/sessions/mine/week", async ([FromQuery] DateOnly? week, IQueryHandler<GetMyWeekQuery, MyWeek> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetMyWeekQuery(week), ct)))
+            .WithName("Iep.GetMyWeek");
+
         RouteGroupBuilder one = g.MapGroup("/sessions/{sessionId:guid}");
         MapRecord(one);
         MapAround(one);
@@ -59,8 +67,10 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new GetSessionQuery(sessionId), ct), s => s.Version))
             .WithName("Iep.GetSession");
 
-        g.MapPost("/start", async (Guid sessionId, HttpContext http, ICommandHandler<StartSessionCommand, IepSessionRecord> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new StartSessionCommand(sessionId, IfMatch.Read(http.Request)), ct), s => s.Version))
+        g.MapPost("/start", async (Guid sessionId, [FromBody] StartRequest? b, HttpContext http, ICommandHandler<StartSessionCommand, IepSessionRecord> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new StartSessionCommand(sessionId, IfMatch.Read(http.Request), b?.AlreadyHeld ?? false), ct), s => s.Version))
             .WithName("Iep.StartSession");
 
         g.MapPost("/undo-start", async (Guid sessionId, HttpContext http, ICommandHandler<UndoSessionStartCommand, IepSessionRecord> h,
@@ -128,6 +138,8 @@ internal sealed class IepSessionEndpoints : IEndpoint
                     new SetSessionGuardianViewCommand(sessionId, b.IsHidden, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Iep.SetSessionGuardianView");
     }
+
+    internal sealed record StartRequest(bool AlreadyHeld);
 
     internal sealed record NotHeldRequest(string? Reason, string? Text);
 

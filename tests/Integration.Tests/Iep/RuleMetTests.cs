@@ -121,7 +121,7 @@ public sealed class RuleMetTests(ApiFactory factory) : SessionRecordTestBase(fac
     {
         using Recording r = await RecordingAsync();
         await MeasureAsync(r, Looks, rule: (2, true));
-        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        await StartAndLeaveAsync(r.Mohamed, r.Sessions[0]);
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[1]));
 
         HttpResponseMessage[] answers = await InTurnAsync(

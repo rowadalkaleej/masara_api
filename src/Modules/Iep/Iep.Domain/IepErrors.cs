@@ -81,6 +81,10 @@ internal static class IepErrors
         "iep.sessions.student_full", "With this session the day of the student is longer than the school day.");
     public static readonly Error SessionNotYours = Error.Forbidden("iep.sessions.not_yours", "Only who holds the session or a Supervisor does this.");
     public static readonly Error SessionAlreadyStarted = Error.Conflict("iep.sessions.already_started", "Only a Planned session is started.");
+
+    /// <summary>It is entered as already held on a day that has not come.</summary>
+    public static readonly Error SessionDayToCome = Error.Conflict(
+        "iep.sessions.day_to_come", "The planned day of the session is still to come, so it was not held on it. Start it, or give it another day.");
     public static readonly Error SessionNotDraft = Error.Conflict("iep.sessions.not_draft", "Only the start of a Draft session is undone.");
     public static readonly Error SessionHasRecord = Error.Conflict(
         "iep.sessions.has_record", "The session has a result or a note. Clear these before its start is undone.");
@@ -293,6 +297,14 @@ internal static class IepErrors
     public static Error SessionMissing(IReadOnlyList<SessionGap> missing) =>
         Error.Conflict("iep.sessions.missing", $"The session is not Complete yet. Missing: {string.Join(", ", missing)}.")
             .WithExtension("missing", missing.Select(m => m.ToString()).ToArray());
+
+    /// <summary>Why a session does not start while another one runs.</summary>
+    public static Error SessionBusy(BusyPart part) => part switch
+    {
+        BusyPart.Student => Error.Conflict("iep.sessions.student_busy", "The student is in another running session. That one is saved first."),
+        BusyPart.Teacher => Error.Conflict("iep.sessions.teacher_busy", "Who holds the session is in another running session. That one is saved first."),
+        _ => Error.Conflict("iep.sessions.room_busy", "The room is in use by another running session. That one is saved first."),
+    };
 
     /// <summary>Each of these names the objective, because a record has the results of many.</summary>
     public static Error ResultRefused(ResultRefusal refusal, Guid objectiveId)

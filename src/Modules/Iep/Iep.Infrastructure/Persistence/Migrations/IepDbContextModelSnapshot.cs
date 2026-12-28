@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227194240_ObjectiveMastery";
+    public override string LastMigrationId => "20261227200235_SessionsLeftOpen";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2220,6 +2220,22 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Sessions.LeftOpenNotice", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("RunningSince")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("ToldAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("SessionId", "RunningSince");
+
+                b.ToTable("left_open_notices", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
             {
                 b.Property<Guid>("Id")
@@ -2322,6 +2338,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ProviderId");
 
                 b.HasIndex("RoomId");
+
+                b.HasIndex("RunningSince")
+                    .HasFilter("\"RunningSince\" IS NOT NULL");
 
                 b.HasIndex("SubstituteId");
 
@@ -2874,6 +2893,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Iep.Domain.Sessions.Session", null)
                     .WithOne()
                     .HasForeignKey("Iep.Domain.Schedules.SchedulePlace", "SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.LeftOpenNotice", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

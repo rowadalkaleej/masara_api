@@ -63,6 +63,10 @@ internal sealed class Session
     /// <summary>One that was entered more days than this after it was held was entered late. It is no setting.</summary>
     public const int LateAfterDays = 7;
 
+    /// <summary>It runs for so many times its planned length at most. Then it was left open too long. It is no setting. The constraints
+    /// ex_iep_sessions_running_teacher and ex_iep_sessions_running_room have it too, in the migration SessionsLeftOpen.</summary>
+    private const int LongestRun = 2;
+
     /// <summary>What the guardians read, once a Supervisor shows them the sessions of the IEP: those that took place and those that did not. Not one that
     /// a Supervisor hides, nor what the end of the IEP took. This is the one place for it, for one session and for a query.</summary>
     public static readonly Expression<Func<Session, bool>> ReadByGuardians = s => !s.IsHiddenFromGuardians
@@ -71,6 +75,12 @@ internal sealed class Session
     /// <summary>A Draft or an Incomplete one. Once its IEP ended it is unfinished: it stays, and never counts. Also for a query.</summary>
     public static readonly Expression<Func<Session, bool>> InWork = s => s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete;
 
+    /// <summary>Whether it is running (glossary: Running session) at a moment. From the end of its longest run on it is not. This is the one place for it:
+    /// <see cref="IsRunning"/> for one session, and <see cref="RunningAt"/> for a query.</summary>
+    private static readonly Expression<Func<Session, DateTimeOffset, bool>> Runs =
+        (s, now) => s.RunningSince != null && now < s.RunningSince.Value.AddMinutes(LongestRun * s.Minutes);
+
+    private static readonly Func<Session, DateTimeOffset, bool> AreRunning = Runs.Compile();
     private static readonly Func<Session, bool> AreReadByGuardians = ReadByGuardians.Compile();
     private static readonly Func<Session, bool> AreInWork = InWork.Compile();
 
@@ -110,7 +120,8 @@ internal sealed class Session
     /// <summary>Its number among those of who holds it on that day, by the rule of <see cref="DayList"/>. A suggestion only. Null without a day.</summary>
     public int? DayOrder { get; private set; }
 
-    /// <summary>Since when it is running (glossary: Running session). Only of a Draft, and null once that was saved for later.</summary>
+    /// <summary>Since when it is open: started, and not yet saved for later or signed. Only of a Draft. One that is open is running, or was left open too
+    /// long.</summary>
     public DateTimeOffset? RunningSince { get; private set; }
 
     /// <summary>The day it really took place. The planned date stays beside it.</summary>
@@ -167,6 +178,10 @@ internal sealed class Session
     /// <summary>Why it is not started now; null when it can be. So for each of these refusals.</summary>
     public Error? StartRefusal => IsPlanned ? null : IepErrors.SessionAlreadyStarted;
 
+    /// <summary>Why it is not entered as already held; null when it can be.</summary>
+    /// <param name="today">In the branch.</param>
+    public Error? EnterAsHeldRefusal(DateOnly today) => StartRefusal ?? (PlannedDate > today ? IepErrors.SessionDayToCome : null);
+
     public Error? UndoStartRefusal => Status != SessionStatus.Draft ? IepErrors.SessionNotDraft
         : results.Count > 0 || SessionNote is not null || InternalNote is not null ? IepErrors.SessionHasRecord
         : null;
@@ -222,6 +237,19 @@ internal sealed class Session
     /// <summary>Those that this person holds.</summary>
     public static Expression<Func<Session, bool>> HeldBy(Guid userId) =>
         s => s.SubstituteId == userId || s.SubstituteId == null && s.ProviderId == userId;
+
+    /// <summary>Those that are running at this moment.</summary>
+    public static Expression<Func<Session, bool>> RunningAt(DateTimeOffset now)
+    {
+        // As a variable that the query captures, so that it is a parameter in SQL.
+        Expression<Func<DateTimeOffset>> moment = () => now;
+        return Expression.Lambda<Func<Session, bool>>(new Replacement(Runs.Parameters[1], moment.Body).Visit(Runs.Body), Runs.Parameters[0]);
+    }
+
+    public bool IsRunning(DateTimeOffset now) => AreRunning(this, now);
+
+    /// <summary>Nobody saved it, and it no longer counts as running (glossary: Left open too long).</summary>
+    public bool IsLeftOpenTooLong(DateTimeOffset now) => RunningSince is not null && !IsRunning(now);
 
     /// <summary>Those that need recording, when their IEP is Active: the day has passed, and nobody said what became of them.
     /// <see cref="NeedsRecording"/> is the same for one session. It depends on the day, so it cannot be compiled once for both.</summary>
@@ -318,13 +346,20 @@ internal sealed class Session
     /// <summary>In any status.</summary>
     public void HideFromGuardians(bool isHidden) => IsHiddenFromGuardians = isHidden;
 
-    /// <summary>It is a Draft, and runs from now on.</summary>
+    /// <summary>It is a Draft, is held today whatever its planned date, and runs from now on.</summary>
     /// <param name="today">In the branch.</param>
     public void Start(DateOnly today, Guid by, DateTimeOffset now)
     {
         Require(StartRefusal);
-        (Status, RunningSince, RecordedBy) = (SessionStatus.Draft, now, by);
-        (HeldDate, ActualMinutes) = (PlannedDate < today ? PlannedDate : today, Minutes);
+        (Status, RunningSince, RecordedBy, HeldDate, ActualMinutes) = (SessionStatus.Draft, now, by, today, Minutes);
+    }
+
+    /// <summary>It is a Draft of a session that took place before: on its planned date, or today without one. It does not run.</summary>
+    /// <param name="today">In the branch.</param>
+    public void EnterAsHeld(DateOnly today, Guid by)
+    {
+        Require(EnterAsHeldRefusal(today));
+        (Status, RecordedBy, HeldDate, ActualMinutes) = (SessionStatus.Draft, by, PlannedDate ?? today, Minutes);
     }
 
     /// <summary>It is Planned as before, and takes what the service says by now.</summary>
@@ -352,12 +387,12 @@ internal sealed class Session
         Require(Missing.Count == 0 ? null : IepErrors.SessionMissing(Missing));
     }
 
-    /// <returns>Whether it was running.</returns>
+    /// <returns>Whether it was open.</returns>
     public bool StopRunning()
     {
-        bool wasRunning = RunningSince is not null;
+        bool wasOpen = RunningSince is not null;
         RunningSince = null;
-        return wasRunning;
+        return wasOpen;
     }
 
     public SessionResult? ResultOf(Guid objectiveId) => results.Find(r => r.ObjectiveId == objectiveId);
@@ -423,5 +458,10 @@ internal sealed class Session
         {
             throw new InvalidOperationException(refusal.Description);
         }
+    }
+
+    private sealed class Replacement(ParameterExpression parameter, Expression by) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node) => node == parameter ? by : base.VisitParameter(node);
     }
 }

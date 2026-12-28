@@ -236,7 +236,7 @@ public sealed class FollowUpCheckTests(ApiFactory factory) : SessionRecordTestBa
         using HttpClient mohamed = await MohamedAsync();
         using HttpClient rami = await LaterAsync("rami");
         await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
-        await ReadAsync(TryStartAsync(mohamed, r.Sessions[1]));
+        await ReadAsync(TryEnterAsHeldAsync(mohamed, r.Sessions[1]));
 
         HttpResponseMessage[] answers = await InTurnAsync(
             r.World,
