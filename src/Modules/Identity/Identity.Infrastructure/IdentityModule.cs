@@ -81,6 +81,8 @@ internal sealed class IdentityModule : IModule
         // The real scope: replaces the deny-all fallback AddModuleCqrs registers. One instance per request
         // serves both the scope questions and the middleware that initializes it.
         services.AddScoped<ScopeContext>();
+        services.AddScoped<ClosedGuardianPortal>();
+        services.AddScoped<Identity.Contracts.Parents.IOnlyGuardians, OnlyGuardians>();
         services.Replace(ServiceDescriptor.Scoped<IScopeContext>(sp => sp.GetRequiredService<ScopeContext>()));
         services.AddScoped<IScopeContextInitializer>(sp => sp.GetRequiredService<ScopeContext>());
         services.Scan(scan => scan.FromAssemblies(application)

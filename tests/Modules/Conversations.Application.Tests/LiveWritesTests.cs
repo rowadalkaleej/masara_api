@@ -1,4 +1,5 @@
 using BuildingBlocks.Behaviors;
+using Configuration.Contracts.Settings;
 using Conversations.Application.Core;
 using Conversations.Application.Core.Live;
 using Conversations.Contracts;
@@ -32,7 +33,7 @@ public sealed class LiveWritesTests
 
         var conversation = Conversation.Open(student.Id, "الواجبات", [Rule("guardians"), Rule("supervisors"), Rule("readers", ParticipantPermission.Read)], khaled, DateTimeOffset.UtcNow);
         LiveWrites live = new(connections, students, [new Source("guardians", [khaled, both]), new Source("supervisors", [huda, both]), new Source("readers", [ahmed])],
-            new AfterCommit(NullLogger<AfterCommit>.Instance), NullLogger<LiveWrites>.Instance);
+            new PortalReads(Substitute.For<IGuardianPortal>()), new AfterCommit(NullLogger<AfterCommit>.Instance), NullLogger<LiveWrites>.Instance);
 
         await live.TellOtherWritersAsync(conversation, conversation.Participants[0], new LiveEvent("typing", new object()), CancellationToken.None);
         connections.Send([khaled, huda, both, ahmed], NoChange.Instance);
@@ -42,6 +43,32 @@ public sealed class LiveWritesTests
         Assert.IsType<ConversationChange>(await open[1].NextAsync(Timeout, CancellationToken.None));
         Assert.IsType<ConversationChange>(await open[2].NextAsync(Timeout, CancellationToken.None));
         Assert.IsType<NoChange>(await open[3].NextAsync(Timeout, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AChange_IsHandedToEveryoneWithWhetherThePortalIsClosed_WhichIsAskedOnce()
+    {
+        (Guid khaled, Guid huda) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        StudentSummary student = new(Guid.CreateVersion7(), "1", "سالم", null, Guid.CreateVersion7(), StudentSummary.Active, new DateOnly(2016, 3, 10), "Male");
+        IStudentDirectory students = Substitute.For<IStudentDirectory>();
+        students.GetAsync([], default).ReturnsForAnyArgs([student]);
+        IGuardianPortal portal = Substitute.For<IGuardianPortal>();
+        portal.IsClosedAsync(default).ReturnsForAnyArgs(true);
+        LiveConnections connections = new(Substitute.For<IHostApplicationLifetime>(), TimeProvider.System);
+        LiveConnection[] open = [.. new[] { khaled, khaled, huda }.Select(u => new LiveConnection(u, Guid.CreateVersion7(), DateTimeOffset.MaxValue, () => { }))];
+        Array.ForEach(open, connections.Open);
+        LiveWrites live = new(connections, students, [new Source("guardians", [khaled]), new Source("supervisors", [huda])],
+            new PortalReads(portal), new AfterCommit(NullLogger<AfterCommit>.Instance), NullLogger<LiveWrites>.Instance);
+
+        await live.TellAsync(student.Id, [new ParticipantPeople("guardians", null), new ParticipantPeople("supervisors", null)],
+            new ConversationChange(Guid.CreateVersion7(), _ => null), CancellationToken.None);
+
+        foreach (LiveConnection connection in open)
+        {
+            Assert.True((await connection.NextAsync(Timeout, CancellationToken.None))!.IsPortalClosed);
+        }
+
+        await portal.ReceivedWithAnyArgs(1).IsClosedAsync(default);
     }
 
     private static ParticipantRule Rule(string source, ParticipantPermission permission = ParticipantPermission.ReadAndWrite) =>

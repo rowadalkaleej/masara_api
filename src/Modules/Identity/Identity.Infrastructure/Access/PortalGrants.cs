@@ -22,6 +22,9 @@ internal sealed class PortalGrants
     public static Portal PortalOf(string? roleSystemKey) =>
         roleSystemKey == ParentRole.SystemKey ? Portal.Guardian : Portal.Staff;
 
+    /// <summary>By the portals of someone's active roles. The one meaning of it, also for <see cref="OnlyGuardians"/>.</summary>
+    public static bool IsOnlyAGuardian(IEnumerable<Portal> ofActiveRoles) => ofActiveRoles.Distinct().ToArray() is [Portal.Guardian];
+
     public void Add(string? roleSystemKey, ScopeType scopeType, Guid? scopeId, string? code)
     {
         All.Add(scopeType, scopeId, code);

@@ -4,6 +4,7 @@ using Identity.Domain;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
 using Identity.Domain.Users;
+using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Auth;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Sessions;
@@ -22,6 +23,7 @@ internal sealed class RefreshHandler(
     Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
     SessionStateCache sessionCache,
+    ClosedGuardianPortal closedPortal,
     TimeProvider clock) : ICommandHandler<RefreshCommand, IssuedSession>
 {
     public static readonly TimeSpan ReuseLeeway = TimeSpan.FromSeconds(30);
@@ -53,6 +55,12 @@ internal sealed class RefreshHandler(
         if (!session.IsActiveAt(now) || user is null || !user.IsActive || user.SecurityStamp != session.SecurityStamp)
         {
             return IdentityErrors.SessionExpired;
+        }
+
+        // The session stays as it is, for when the portal opens again.
+        if (await closedPortal.RefusesAsync(user.Id, withPhone: false, ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
         }
 
         SessionPolicy policy = await SessionPolicy.ReadAsync(settings, ct);

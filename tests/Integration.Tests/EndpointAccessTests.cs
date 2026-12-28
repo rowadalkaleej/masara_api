@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
+using Students.Contracts;
 
 namespace Integration.Tests;
 
@@ -21,7 +22,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
 {
     private static readonly string[] Anonymous =
     [
-        "Configuration.GetPublicSettings", "Identity.ForgotPassword", "Identity.Login", "Identity.LoginWithPhone",
+        "Configuration.GetGuardianPortalNotice", "Configuration.GetPublicSettings", "Identity.ForgotPassword", "Identity.Login", "Identity.LoginWithPhone",
         "Identity.LoginWithPhoneCode", "Identity.Logout", "Identity.Refresh", "Identity.RequestSignInCode", "Identity.ResetPassword",
         "/health", "/openapi/{documentName}.json", "/scalar/{documentName?}", "/scalar/favicon.svg", "/scalar/scalar.aspnetcore.js",
         "/scalar/scalar.js",
@@ -53,22 +54,22 @@ public sealed class EndpointAccessTests(ApiFactory factory)
 
         // The handler goes by who the caller is for the student: care team, Supervisor, manager or guardian.
         "Diagnosis.AcceptGuardianUpload", "Diagnosis.AcceptReferral", "Diagnosis.AddCareTeamMember", "Diagnosis.AddMedicalDiagnosis",
-        "Diagnosis.AddSectionChecklist", "Diagnosis.AddSectionItems", "Diagnosis.AnswerParentItems",
+        "Diagnosis.AddSectionChecklist", "Diagnosis.AddSectionItems",
         "Diagnosis.ApproveEducationalDiagnosis", "Diagnosis.AssignSection", "Diagnosis.AttachMedicalFile",
         "Diagnosis.CancelEducationalDiagnosis", "Diagnosis.ChooseParentItems", "Diagnosis.ChooseTellGuardian", "Diagnosis.DeclineReferral",
         "Diagnosis.GetCareTeam", "Diagnosis.GetDiagnosisReview", "Diagnosis.GetEducationalDiagnosis",
-        "Diagnosis.GetGuardianDiagnosis", "Diagnosis.GetGuardianDiagnosisPage", "Diagnosis.GetParentItems",
+        "Diagnosis.GetParentItems",
         "Diagnosis.GetReDiagnosisOptions", "Diagnosis.GetReferral", "Diagnosis.GetReportMark", "Diagnosis.GetSection",
-        "Diagnosis.GetStudentDiagnosisPage", "Diagnosis.ListAskedParentItems", "Diagnosis.ListCareTeamCandidates",
-        "Diagnosis.ListChecklistOptions", "Diagnosis.ListChildrenToAnswerFor", "Diagnosis.ListConsentOpenings", "Diagnosis.ListEducationalDiagnoses",
+        "Diagnosis.GetStudentDiagnosisPage", "Diagnosis.ListCareTeamCandidates",
+        "Diagnosis.ListChecklistOptions", "Diagnosis.ListConsentOpenings", "Diagnosis.ListEducationalDiagnoses",
         "Diagnosis.ListItemOptions", "Diagnosis.ListMedicalFileOpenings", "Diagnosis.ListMyCareTeamStudents",
-        "Diagnosis.ListMyGuardianUploads", "Diagnosis.ListMyReferrals", "Diagnosis.ListMySections", "Diagnosis.ListOutsideReportOpenings",
+        "Diagnosis.ListMyReferrals", "Diagnosis.ListMySections", "Diagnosis.ListOutsideReportOpenings",
         "Diagnosis.ListReferrals", "Diagnosis.ListSectionAssignees", "Diagnosis.ListSectionOptions", "Diagnosis.ListSectionsToReassign",
         "Diagnosis.ListToolOptions", "Diagnosis.ListUncoveredCareTeams", "Diagnosis.ListWaitingUploads", "Diagnosis.MarkNoLongerApplies",
-        "Diagnosis.OpenConsentFile", "Diagnosis.OpenGuardianMedicalFile", "Diagnosis.OpenGuardianUpload", "Diagnosis.OpenMedicalFile", "Diagnosis.OpenOutsideReport",
+        "Diagnosis.OpenConsentFile", "Diagnosis.OpenGuardianUpload", "Diagnosis.OpenMedicalFile", "Diagnosis.OpenOutsideReport",
         "Diagnosis.PickSection", "Diagnosis.RemoveCareTeamMember", "Diagnosis.RemoveSectionItem", "Diagnosis.ReturnSection",
         "Diagnosis.SaveConsent", "Diagnosis.SaveOutsideReport", "Diagnosis.SaveSection", "Diagnosis.SaveStudentFacts",
-        "Diagnosis.SendGuardianUpload", "Diagnosis.SendReferral", "Diagnosis.SetGuardianVisibilityOfEducationalDiagnosis",
+        "Diagnosis.SendReferral", "Diagnosis.SetGuardianVisibilityOfEducationalDiagnosis",
         "Diagnosis.SetGuardianVisibilityOfMedicalDiagnosis", "Diagnosis.SetGuardianVisibilityOfMedicalFile",
         "Diagnosis.SetGuardianVisibilityOfSection", "Diagnosis.SetReDiagnosisDueDate", "Diagnosis.SetReportExpectation",
         "Diagnosis.SetWeakPointLine", "Diagnosis.SignSection", "Diagnosis.StartReDiagnosis",
@@ -94,18 +95,17 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.OpenMeetingCopy", "Iep.RecordTeamMeeting",
         "Iep.CancelIep", "Iep.ChangeIepEndDate", "Iep.CompleteIep", "Iep.MakeDraftIep",
         "Iep.CarryObjectivesOver", "Iep.DeleteDraftIep", "Iep.GetIepCarryOver", "Iep.GetIepNewDraft", "Iep.PrepareNextIep", "Iep.ReopenIep",
-        "Iep.GetGuardianIep", "Iep.ListIepPrintings", "Iep.PrintIep", "Iep.ShowCancelledIep",
+        "Iep.ListIepPrintings", "Iep.PrintIep", "Iep.ShowCancelledIep",
         "Iep.AttachReviewFile", "Iep.CorrectIepReview", "Iep.ListReviewFileOpenings", "Iep.OpenReviewFile", "Iep.RecordIepReview",
         "Iep.RemoveIepReview", "Iep.WriteReviewView",
         "Iep.AddExtraSession", "Iep.GetIepSessions", "Iep.ListMySessions", "Iep.ListUndatedSessions", "Iep.SetPlannedDate",
         "Iep.GetMyToday", "Iep.GetMyWeek", "Iep.GetSessionGroup", "Iep.StartSessionGroup",
         "Iep.CompleteSession", "Iep.GetSession", "Iep.ListMySessionsNeedingAction", "Iep.RecordSession", "Iep.SignSession", "Iep.StartSession",
-        "Iep.UndoSessionStart", "Iep.AcceptSessionChange", "Iep.ChangeSession", "Iep.ListGuardianSessions", "Iep.MarkSessionNotHeld",
+        "Iep.UndoSessionStart", "Iep.AcceptSessionChange", "Iep.ChangeSession", "Iep.MarkSessionNotHeld",
         "Iep.RejectSessionChange", "Iep.SetSessionBack", "Iep.SetSessionGuardianView", "Iep.SetSubstitute",
         "Iep.GetClassAccommodations", "Iep.ListMyClassAccommodations", "Iep.MarkClassAccommodationsSeen",
         "Iep.CreateProgressReport", "Iep.DiscardProgressReport", "Iep.GetProgressReport", "Iep.ListProgressReports", "Iep.ListReportsToPublish",
         "Iep.PublishProgressReport", "Iep.MakeReportVersion", "Iep.WithdrawProgressReport", "Iep.WriteReportComment", "Iep.WriteReportNote", "Iep.WriteReportObjectiveComment",
-        "Iep.ListGuardianReports", "Iep.ListUnopenedReports", "Iep.OpenGuardianReport",
 
         // Conversations go by who the caller is, not by a permission.
         "Conversations.BranchInbox", "Conversations.Close", "Conversations.CountWaiting", "Conversations.DeleteMessage", "Conversations.EditMessage", "Conversations.Get",
@@ -117,6 +117,30 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Conversations.RemoveDoneMark", "Conversations.OpenReportDiscussion",
     ];
 
+    /// <summary>Of those that need only a sign-in: the pages of a guardian about their own child. The handler answers 404 to anyone who is not the
+    /// child's guardian.</summary>
+    private static readonly string[] GuardiansOnly =
+    [
+        "Diagnosis.AnswerParentItems", "Diagnosis.GetGuardianDiagnosis", "Diagnosis.GetGuardianDiagnosisPage", "Diagnosis.ListAskedParentItems",
+        "Diagnosis.ListChildrenToAnswerFor", "Diagnosis.ListMyGuardianUploads", "Diagnosis.OpenGuardianMedicalFile", "Diagnosis.SendGuardianUpload",
+        "Iep.GetGuardianIep", "Iep.ListGuardianReports", "Iep.ListGuardianSessions", "Iep.ListUnopenedReports", "Iep.OpenGuardianReport",
+    ];
+
+    private static readonly string[] GuardianWords = ["Guardian", "Parent", "Child"];
+
+    /// <summary>Named after guardians or children, and yet for staff, or for anyone.</summary>
+    private static readonly string[] AboutGuardians =
+    [
+        "Configuration.ChangeGuardianPortalNote", "Configuration.CloseGuardianPortal", "Configuration.GetGuardianPortal", "Configuration.GetGuardianPortalNotice",
+        "Configuration.OpenGuardianPortal",
+        "Diagnosis.AcceptGuardianUpload", "Diagnosis.ChooseParentItems", "Diagnosis.ChooseTellGuardian", "Diagnosis.GetParentItems", "Diagnosis.OpenGuardianUpload",
+        "Diagnosis.SetGuardianVisibilityOfEducationalDiagnosis", "Diagnosis.SetGuardianVisibilityOfMedicalDiagnosis",
+        "Diagnosis.SetGuardianVisibilityOfMedicalFile", "Diagnosis.SetGuardianVisibilityOfSection",
+        "Iep.ChangeGuardianView", "Iep.SetSessionGuardianView",
+        "Students.AddGuardian", "Students.FindParent", "Students.GetParent", "Students.ListGuardians", "Students.ListParents", "Students.RemoveGuardian",
+        "Students.UpdateGuardian",
+    ];
+
     [Fact]
     public void EveryRoute_NeedsAPermission_OrIsListed()
     {
@@ -124,7 +148,32 @@ public sealed class EndpointAccessTests(ApiFactory factory)
 
         Assert.NotEmpty(routes[Access.Permission]);
         AssertSame(Anonymous, routes[Access.Anonymous], "is open to everybody");
-        AssertSame(SignInOnly, routes[Access.SignIn], "needs a sign-in but no permission");
+        AssertSame([.. SignInOnly, .. GuardiansOnly], routes[Access.SignIn], "needs a sign-in but no permission");
+    }
+
+    /// <summary>Those are refused while the Guardian portal is closed. A route that is missed stays open to a guardian who is staff too.</summary>
+    [Fact]
+    public void ARouteThatOnlyGuardiansUse_IsKnownAsOne()
+    {
+        RouteEndpoint[] routes = [.. Routes()];
+        string[] known = [.. routes.Where(IsOfGuardians).Select(NameOf)];
+
+        AssertSame(GuardiansOnly, routes.Where(r => IsOfGuardians(r) && AccessOf(r) == Access.SignIn).Select(NameOf), "is a route of guardians without a permission");
+        string[] missed = [.. routes.Select(NameOf).Where(IsNamedAfterGuardians).Except(known).Except(AboutGuardians).Order(StringComparer.Ordinal)];
+        Assert.True(missed.Length == 0,
+            $"{string.Join(", ", missed)}: if only guardians use it, put it under my-children or give it students.my_children.view; if not, add it to {nameof(AboutGuardians)}.");
+        Assert.Empty(AboutGuardians.Except(routes.Select(NameOf).Except(known)));
+    }
+
+    [Fact]
+    public void ARouteOfGuardians_IsFound_ByItsAddressOrItsPermission()
+    {
+        Assert.True(GuardianRoutes.Includes("/api/v1/iep/my-children/{studentId:guid}/ieps", []));
+        Assert.True(GuardianRoutes.Includes("/api/v1/conversations/mine", ["students.my_children.view"]));
+        Assert.False(GuardianRoutes.Includes("/api/v1/iep/my-children-x/{id}", ["students.students.view"]));
+        Assert.False(GuardianRoutes.Includes(null, []));
+        Assert.True(IsNamedAfterGuardians("Iep.ListGuardianLetters"));
+        Assert.False(IsNamedAfterGuardians("Iep.ListLetters"));
     }
 
     [Fact]
@@ -169,6 +218,11 @@ public sealed class EndpointAccessTests(ApiFactory factory)
             .. route.Metadata.GetOrderedMetadata<HasPermissionAttribute>().Select(p => p.Permission),
             .. route.Metadata.GetOrderedMetadata<HasAnyPermissionAttribute>().SelectMany(p => p.Permissions),
         ];
+
+    private static bool IsOfGuardians(RouteEndpoint route) => GuardianRoutes.Includes(route.RoutePattern.RawText, PermissionsOf(route));
+
+    private static bool IsNamedAfterGuardians(string name) =>
+        GuardianWords.Any(word => name.Contains(word, StringComparison.Ordinal));
 
     private static string NameOf(RouteEndpoint route) => route.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName ?? route.RoutePattern.RawText!;
 

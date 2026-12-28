@@ -131,7 +131,7 @@ internal sealed class IepMessageWrites(
         {
             await sender.SendAsync(
                 [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Except(opened)], key, DataOf(student), student.Id, ReportLinkTo(studentId, reportId),
-                reportId, ct);
+                reportId, asGuardians: true, ct);
         }
     }
 
@@ -143,7 +143,7 @@ internal sealed class IepMessageWrites(
         {
             await sender.SendInAppAsync(
                 await students.GetGuardiansSeeingAsync(studentId, ct), NotificationTemplateKeys.IepReportWithdrawn, DataOf(student), student.Id,
-                $"{GuardianLinkTo(studentId)}#reports", reportId, ct);
+                $"{GuardianLinkTo(studentId)}#reports", reportId, asGuardians: true, ct);
         }
     }
 
@@ -160,7 +160,7 @@ internal sealed class IepMessageWrites(
                 ["reasonAr"] = reason?.Ar ?? string.Empty,
                 ["reasonEn"] = reason?.En ?? string.Empty,
             },
-            student.Id, link ?? LinkTo(iepId), subjectId, ct);
+            student.Id, link ?? LinkTo(iepId), subjectId, ct: ct);
 
     private static Dictionary<string, string> DataOf(StudentSummary student) => new()
     {

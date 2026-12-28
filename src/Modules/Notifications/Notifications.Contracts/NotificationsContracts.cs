@@ -267,11 +267,12 @@ public static class NotificationTemplateKeys
 /// in <paramref name="data"/> fill the template's <c>{placeholders}</c>; a value with an <c>Ar</c>/<c>En</c> pair
 /// (<c>studentAr</c>, <c>studentEn</c>) is chosen by the recipient's language, and <c>{link}</c> is <paramref name="link"/>
 /// as a full web address. <c>subjectId</c> is the id, in the module that sends it, of the one thing it is about, for
-/// <see cref="INotificationMarks"/>.</summary>
+/// <see cref="INotificationMarks"/>. <c>asGuardians</c> says that they are told as guardians of the student, and not as staff, who can be the same people:
+/// while the Guardian portal is closed that is hidden from them, and nothing of it leaves on the primary channel.</summary>
 public interface INotificationSender
 {
     Task SendAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId = null, CancellationToken ct = default);
+        Guid? subjectId = null, bool asGuardians = false, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendAsync"/>, for a key of <see cref="NotificationTemplateKeys.NewlyShown"/>: on the primary channel a
     /// guardian gets one link a day for each student, by the clock of the branch. What comes later that day is in the app
@@ -283,7 +284,7 @@ public interface INotificationSender
 
     /// <summary>As <see cref="SendAsync"/>, with nothing sent on the primary channel.</summary>
     Task SendInAppAsync(IReadOnlyCollection<Guid> userIds, string templateKey, IReadOnlyDictionary<string, string> data, Guid? studentId, string? link,
-        Guid? subjectId = null, CancellationToken ct = default);
+        Guid? subjectId = null, bool asGuardians = false, CancellationToken ct = default);
 
     /// <summary>As <see cref="SendInAppAsync"/>, but not to who has an unread notification with the same key and link, whatever its day. Of two at the same
     /// moment only one is kept. For news that can come many times in a row, and that the reader finds all together where the link leads.</summary>
