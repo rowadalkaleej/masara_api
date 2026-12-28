@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BuildingBlocks;
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
@@ -82,7 +83,7 @@ internal sealed class ListBranchHistoryHandler(OrganizationDbContext db) : IQuer
     private static JsonElement? Parse(string? json) => string.IsNullOrWhiteSpace(json) ? null : JsonElement.Parse(json);
 }
 
-internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users)
+internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users, ICurrentUser currentUser)
     : IQueryHandler<GetOrganizationOverviewQuery, OrganizationOverview>
 {
     public async Task<Result<OrganizationOverview>> HandleAsync(GetOrganizationOverviewQuery query, CancellationToken ct = default)
@@ -106,6 +107,18 @@ internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, I
             counts.TryGetValue(b.Id, out int n) ? n : 0))];
 
         int staff = await users.CountUsersInBranchesAsync(branches.Select(b => b.Id), ct);
-        return new OrganizationOverview(rows.Count, rows.Count(r => r.IsActive), staff, rows);
+        return new OrganizationOverview(rows.Count, rows.Count(r => r.IsActive), staff, rows, await SupervisionAsync(rows, ct));
+    }
+
+    private async Task<OverviewSupervision?> SupervisionAsync(List<OverviewBranch> branches, CancellationToken ct)
+    {
+        if (currentUser.UserId is not { } me || !await users.HoldsAdministratorRoleAsync(me, ct))
+        {
+            return null;
+        }
+
+        Guid[] active = [.. branches.Where(b => b.IsActive).Select(b => b.Id)];
+        IReadOnlySet<Guid> supervised = await users.GetBranchesWithSupervisorAsync(active, ct);
+        return new OverviewSupervision((await users.GetHeadSupervisorsAsync(ct)).Count > 0, [.. active.Where(b => !supervised.Contains(b))]);
     }
 }

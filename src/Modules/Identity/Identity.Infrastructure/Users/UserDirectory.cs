@@ -180,6 +180,16 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
     public Task<IReadOnlyList<Guid>> GetSupervisorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
         GetHoldersInBranchAsync(branchId, [SystemRoleKeys.SpecialEducationSupervisor], ct);
 
+    public async Task<IReadOnlySet<Guid>> GetBranchesWithSupervisorAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default)
+    {
+        Guid?[] ids = [.. branchIds.Distinct().Select(id => (Guid?)id)];
+        return ids.Length == 0 ? new HashSet<Guid>() : (await db.Assignments.AsNoTracking()
+            .Where(a => a.ScopeType == ScopeType.Branch && ids.Contains(a.ScopeId)
+                && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.SpecialEducationSupervisor)
+                && db.Users.Any(u => u.Id == a.UserId && u.IsActive))
+            .Select(a => a.ScopeId!.Value).Distinct().ToListAsync(ct)).ToHashSet();
+    }
+
     public Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
         GetHoldersInBranchAsync(branchId, [SystemRoleKeys.BranchManager, SystemRoleKeys.AcademicCoordinator], ct);
 
@@ -224,6 +234,11 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
 
     public Task<IReadOnlyList<Guid>> GetOrganizationAdministratorsAsync(CancellationToken ct = default) =>
         GetHoldersAsync(SystemRoleKeys.OrganizationAdministrator, ct);
+
+    public Task<bool> HoldsAdministratorRoleAsync(Guid userId, CancellationToken ct = default) =>
+        db.Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsActive && db.Assignments.Any(a => a.UserId == userId
+            && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive
+                && (r.SystemKey == SystemRoleKeys.OrganizationAdministrator || r.SystemKey == SystemRoleKeys.PlatformAdministrator))), ct);
 
     private async Task<IReadOnlyList<Guid>> GetHoldersAsync(string systemRoleKey, CancellationToken ct) =>
         await db.Users.AsNoTracking().Where(u => u.IsActive && db.Assignments.Any(a => a.UserId == u.Id
