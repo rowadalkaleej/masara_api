@@ -151,15 +151,15 @@ internal sealed class ChangeAcademicYearStatusHandler(EducationDbContext db, Tim
 internal sealed class CreateTermHandler(EducationDbContext db) : ICommandHandler<CreateTermCommand, TermItem>
 {
     public Task<Result<TermItem>> HandleAsync(CreateTermCommand command, CancellationToken ct = default) =>
-        TermWrites.SaveAsync(db, command.AcademicYearId, null, command.Input, null, ct);
+        TermWrites.SaveAsync(db, [], command.AcademicYearId, null, command.Input, null, ct);
 }
 
-internal sealed class UpdateTermHandler(EducationDbContext db) : ICommandHandler<UpdateTermCommand, TermItem>
+internal sealed class UpdateTermHandler(EducationDbContext db, IEnumerable<ITermUsage> usage) : ICommandHandler<UpdateTermCommand, TermItem>
 {
     public async Task<Result<TermItem>> HandleAsync(UpdateTermCommand command, CancellationToken ct = default) =>
         // Only the year, which never changes, is read before the lock.
         await db.AcademicTerms.Where(t => t.Id == command.TermId).Select(t => (Guid?)t.AcademicYearId).FirstOrDefaultAsync(ct) is { } yearId
-            ? await TermWrites.SaveAsync(db, yearId, command.TermId, command.Input, command.ExpectedVersion, ct)
+            ? await TermWrites.SaveAsync(db, usage, yearId, command.TermId, command.Input, command.ExpectedVersion, ct)
             : EducationErrors.TermNotFound;
 }
 
@@ -238,9 +238,10 @@ internal static class CalendarValidation
 
 internal static class TermWrites
 {
+    /// <param name="usage">Asked only when a stored term gets another type.</param>
     /// <param name="termId">The term to change; null adds one.</param>
     public static async Task<Result<TermItem>> SaveAsync(
-        EducationDbContext db, Guid yearId, Guid? termId, TermInput input, uint? expected, CancellationToken ct)
+        EducationDbContext db, IEnumerable<ITermUsage> usage, Guid yearId, Guid? termId, TermInput input, uint? expected, CancellationToken ct)
     {
         await db.LockYearAsync(yearId, ct);
         AcademicTerm? term = null;
@@ -303,6 +304,11 @@ internal static class TermWrites
             return new ValidationError(errors);
         }
 
+        if (term is not null && kind != term.Kind && await InUseAsync(db, usage, term.Id, ct))
+        {
+            return EducationErrors.TermInUse;
+        }
+
         IQueryable<AcademicTerm> calendar = db.AcademicTerms.Where(t => t.AcademicYearId == yearId && t.Id != termId);
         int sequence = input.Sequence ?? term?.Sequence ?? (await calendar.MaxAsync(t => (int?)t.Sequence, ct) ?? 0) + 1;
         if (await calendar.AnyAsync(t => t.Sequence == sequence, ct))
@@ -360,23 +366,34 @@ internal static class TermWrites
             return EducationErrors.TermNotFound;
         }
 
+        if (await InUseAsync(db, usage, termId, ct))
+        {
+            return EducationErrors.TermInUse;
+        }
+
+        db.AcademicTerms.Remove(term);
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+
+    /// <summary>Asked while the caller holds the lock of the year, so nothing starts to use the term meanwhile.</summary>
+    private static async Task<bool> InUseAsync(EducationDbContext db, IEnumerable<ITermUsage> usage, Guid termId, CancellationToken ct)
+    {
         if (await db.GradeSubjectPeriods.AnyAsync(p => p.StartTermId == termId || p.EndTermId == termId, ct)
             || await db.TeachingAssignments.AnyAsync(a => a.StartTermId == termId || a.EndTermId == termId, ct))
         {
-            return EducationErrors.TermInUse;
+            return true;
         }
 
         foreach (ITermUsage source in usage)
         {
             if (await source.IsUsedAsync(termId, ct))
             {
-                return EducationErrors.TermInUse;
+                return true;
             }
         }
 
-        db.AcademicTerms.Remove(term);
-        await db.SaveChangesAsync(ct);
-        return Result.Success();
+        return false;
     }
 }
 
