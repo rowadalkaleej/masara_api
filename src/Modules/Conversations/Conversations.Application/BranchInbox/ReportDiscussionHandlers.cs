@@ -1,3 +1,4 @@
+using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Persistence;
 using Conversations.Application.Core;
@@ -5,9 +6,11 @@ using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.BranchInbox;
 using Conversations.Domain.Core;
+using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using FluentValidation;
 using Iep.Contracts;
+using Iep.Contracts.Reports;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using Students.Contracts;
@@ -21,16 +24,25 @@ internal sealed class ReportDiscussionReads(ConversationsDbContext db, IProgress
     public async Task<ReportDiscussionDetails?> InAsync(Guid conversationId, CancellationToken ct) =>
         await db.ReportDiscussions.AsNoTracking().SingleOrDefaultAsync(d => d.ConversationId == conversationId, ct) is { } discussion
             && (await reports.GetAsync([discussion.ReportId], ct)).SingleOrDefault() is { } report
-                ? new ReportDiscussionDetails(report.Id, report.FirstDay, report.LastDay)
+                ? new ReportDiscussionDetails(report.NewestId, report.FirstDay, report.LastDay, report.IsWithdrawn)
                 : null;
+}
+
+/// <summary>Once its report is withdrawn, nobody writes in a discussion. The report is asked itself: a message that comes after the withdrawal is refused, and
+/// one that comes before it is closed over by <see cref="ReportWithdrawnHandler"/>.</summary>
+internal sealed class WithdrawnReportRule(ReportDiscussionReads discussions) : IWritingRule
+{
+    public async Task<Error?> RefusalAsync(Guid conversationId, CancellationToken ct) =>
+        await discussions.InAsync(conversationId, ct) is { IsWithdrawn: true } ? ConversationsErrors.ReportWithdrawn : null;
 }
 
 /// <summary>Who opens the discussion of a report.</summary>
 internal sealed class ReportDiscussionAccess(
     IEnumerable<IParticipantSource> sources, ConversationAccess conversations, OpeningWrites opening, IStudentDirectory students, IProgressReports reports)
 {
-    /// <summary>A conversation about the report that is not saved yet, and as whom the caller takes part in it: as a guardian or a Supervisor.</summary>
-    public async Task<Result<(Conversation Conversation, Participant Author)>> NewAsync(Guid reportId, CancellationToken ct)
+    /// <summary>A conversation about the report that is not saved yet, and as whom the caller takes part in it: as a guardian or a Supervisor. With the first
+    /// version of the report, by which the discussion is kept.</summary>
+    public async Task<Result<(Conversation Conversation, Participant Author, Guid RootId)>> NewAsync(Guid reportId, CancellationToken ct)
     {
         if ((await reports.GetAsync([reportId], ct)).SingleOrDefault() is not { } report)
         {
@@ -39,7 +51,12 @@ internal sealed class ReportDiscussionAccess(
 
         Conversation discussion = opening.New(report.StudentId, ReportDiscussion.TitleOf(report.FirstDay, report.LastDay));
         Participant? caller = await conversations.CallerInAsync(discussion, ct);
-        if (!report.IsPublished)
+        if (report.IsWithdrawn && await IsOneOfAsync(ParticipantSources.Supervisors))
+        {
+            return ConversationsErrors.ReportWithdrawn;
+        }
+
+        if (!report.IsPublished && !report.IsWithdrawn)
         {
             // Only the Supervisors and the care team know that there is a report.
             return await IsOneOfAsync(ParticipantSources.Supervisors) ? ConversationsErrors.ReportNotPublished
@@ -51,9 +68,9 @@ internal sealed class ReportDiscussionAccess(
         {
             // Without the child at the school a guardian does not read the report either.
             { Source: ParticipantSources.Guardians, CanWrite: false } => ConversationsErrors.ReportNotFound,
-            { Source: ParticipantSources.Guardians } => (discussion, caller),
+            { Source: ParticipantSources.Guardians } => report.IsWithdrawn ? ConversationsErrors.ReportNotFound : (discussion, caller, report.RootId),
             { Source: ParticipantSources.Supervisors } => (await students.GetAsync([report.StudentId], ct)).Single().IsApplicantOrEnrolled
-                ? (discussion, caller) : ConversationsErrors.ReportStudentLeft,
+                ? (discussion, caller, report.RootId) : ConversationsErrors.ReportStudentLeft,
             null when !await IsOneOfAsync(ParticipantSources.CareTeamMembers) => ConversationsErrors.ReportNotFound,
             _ => ConversationsErrors.ReportDiscussionNotAllowed,
         };
@@ -73,21 +90,28 @@ internal sealed class OpenReportDiscussionHandler(
 {
     public async Task<Result<OpenedReportDiscussion>> HandleAsync(OpenReportDiscussionCommand command, CancellationToken ct = default)
     {
-        Result<(Conversation Conversation, Participant Author)> asked = await access.NewAsync(command.ReportId, ct);
+        Result<(Conversation Conversation, Participant Author, Guid RootId)> asked = await access.NewAsync(command.ReportId, ct);
         if (asked.IsFailure)
         {
             return asked.Error;
         }
 
-        // Of two who open it at once, the second one finds what the first one opened.
-        await db.Database.LockAsync("conversations.report_discussion", command.ReportId, ct);
-        if (await db.ReportDiscussions.AsNoTracking().SingleOrDefaultAsync(d => d.ReportId == command.ReportId, ct) is { } known)
+        // Of two who open it at once, the second one finds what the first one opened. The report can have been withdrawn while this waited.
+        Guid rootId = asked.Value.RootId;
+        await db.Database.LockAsync(ReportWithdrawnHandler.Lock, rootId, ct);
+        asked = await access.NewAsync(command.ReportId, ct);
+        if (asked.IsFailure)
+        {
+            return asked.Error;
+        }
+
+        if (await db.ReportDiscussions.AsNoTracking().SingleOrDefaultAsync(d => d.ReportId == rootId, ct) is { } known)
         {
             return await WriteInAsync(known.ConversationId, command.Message, ct);
         }
 
-        (Conversation discussion, Participant author) = asked.Value;
-        db.ReportDiscussions.Add(ReportDiscussion.For(discussion, command.ReportId));
+        (Conversation discussion, Participant author, _) = asked.Value;
+        db.ReportDiscussions.Add(ReportDiscussion.For(discussion, rootId));
         Result<ConversationDetails> opened = await opening.OpenAsync(discussion, ConversationKind.ReportDiscussion, author, author, command.Message, [], ct);
         return opened.IsFailure ? opened.Error : new OpenedReportDiscussion(opened.Value!, IsNew: true);
     }
@@ -117,6 +141,24 @@ internal sealed class OpenReportDiscussionHandler(
         await inbox.ChangeLockedAsync(conversation, entry => entry.MessageWritten(caller, conversation.LastMessageAt), ct);
         await db.SaveChangesAsync(ct);
         return new OpenedReportDiscussion(await reads.DetailsAsync(conversation, caller, ct), IsNew: false);
+    }
+}
+
+/// <summary>Closes the discussion of a report that was withdrawn. It takes the lock of who opens one, so a discussion that was opened in the same moment is
+/// there already.</summary>
+internal sealed class ReportWithdrawnHandler(ConversationsDbContext db, BranchInboxWrites inbox, TimeProvider clock) : IIntegrationEventHandler<ProgressReportWithdrawn>
+{
+    /// <summary>Of a report, by its first version.</summary>
+    public const string Lock = "conversations.report_discussion";
+
+    public async Task HandleAsync(ProgressReportWithdrawn e, CancellationToken ct)
+    {
+        await db.Database.LockAsync(Lock, e.RootId, ct);
+        if (await db.Conversations.Include(c => c.Participants)
+            .SingleOrDefaultAsync(c => db.ReportDiscussions.Any(d => d.ConversationId == c.Id && d.ReportId == e.RootId), ct) is { } discussion)
+        {
+            await inbox.ChangeAsync(discussion, entry => entry.Close(clock.GetUtcNow()), ct);
+        }
     }
 }
 

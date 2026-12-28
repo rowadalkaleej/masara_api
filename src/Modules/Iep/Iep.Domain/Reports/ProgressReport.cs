@@ -1,16 +1,48 @@
+using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
+using SharedKernel;
+
 namespace Iep.Domain.Reports;
 
 /// <summary>Stored and sent by name.</summary>
 internal enum ReportStatus
 {
-    /// <summary>A Supervisor made it and has not decided. What it says is worked out each time somebody reads it.</summary>
+    /// <summary>Nobody has decided on it. What it says is worked out each time somebody reads it.</summary>
     Draft,
 
-    /// <summary>A Supervisor decided that it does not go out, with a reason. Final.</summary>
+    /// <summary>It does not go out: a Supervisor decided so, with a reason, or the system, with a code. Final.</summary>
     Discarded,
 
-    /// <summary>The guardians read it. What it says is stored, and does not change any more.</summary>
+    /// <summary>The guardians read it. What it says is stored, and does not change any more, whatever comes after this.</summary>
     Published,
+
+    /// <summary>A newer version was published. Final.</summary>
+    Replaced,
+
+    /// <summary>A Supervisor took it back, with a reason. Final.</summary>
+    Withdrawn,
+}
+
+/// <summary>Stored and sent by name.</summary>
+internal enum ReportKind
+{
+    /// <summary>A Supervisor chose the period.</summary>
+    OnDemand,
+
+    /// <summary>The system prepared it at the end of a term.</summary>
+    Term,
+
+    /// <summary>The system prepared it when the IEP was Completed. It is about the whole IEP.</summary>
+    Final,
+}
+
+/// <summary>Why the system, and no person, discarded a Draft. Stored and sent by name, for the screens to put into words.</summary>
+internal enum ReportDiscardCode
+{
+    IepReopened,
+
+    /// <summary>The version that it follows.</summary>
+    ReportWithdrawn,
 }
 
 /// <summary>The days that a report is about, both included.</summary>
@@ -18,10 +50,25 @@ internal sealed record ReportPeriod(DateOnly FirstDay, DateOnly LastDay)
 {
     /// <param name="day">Null when it has none.</param>
     public bool Holds(DateOnly? day) => day >= FirstDay && day <= LastDay;
+
+    /// <summary>Whether a change of a Complete session changes what a report of these days is made of: a result that counts, or the day. Not a note, the help or
+    /// the minutes, which no report has.</summary>
+    public bool IsChangedBy(KeptRecord before, KeptRecord after)
+    {
+        (DateOnly? from, DateOnly? to) = (before.Details.HeldDate, after.Details.HeldDate);
+        return (Holds(from) || Holds(to)) && (from != to || !CountedOf(before).SetEquals(CountedOf(after)));
+
+        static HashSet<(Guid, int?, decimal?, int?, int?, int?)> CountedOf(KeptRecord record) =>
+            [.. record.Results.Select(r => (r.ObjectiveId, r.Value.Score, r.Value.Quantity, r.Value.Correct, r.Value.Attempts, r.CheckOfMastery))];
+    }
 }
 
-/// <summary>A Progress report (glossary) of one IEP. It is never deleted. Not audited: the history of the IEP has a line for each act, for those who read a
-/// Draft of a report. The audit log has other readers.</summary>
+/// <summary>A term as it was when its report was prepared.</summary>
+internal sealed record PickedTerm(Guid Id, BilingualText Name, BilingualText AcademicYear);
+
+/// <summary>A Progress report (glossary) of one IEP, in one version. The versions of a report are a line: each but the first follows another, and all name the
+/// first one as their root. It is never deleted. Not audited: the history of the IEP has a line for each act, for those who read a Draft of a report. The
+/// audit log has other readers.</summary>
 internal sealed class ProgressReport
 {
     private readonly List<ReportComment> comments = [];
@@ -33,13 +80,32 @@ internal sealed class ProgressReport
 
     public Guid Id { get; private set; }
     public Guid IepId { get; private set; }
+    public ReportKind Kind { get; private set; }
+
+    // Only of a Term report, all five.
+    public Guid? TermId { get; private set; }
+    public string? TermNameAr { get; private set; }
+    public string? TermNameEn { get; private set; }
+    public string? TermYearAr { get; private set; }
+    public string? TermYearEn { get; private set; }
     public DateOnly FirstDay { get; private set; }
     public DateOnly LastDay { get; private set; }
+
+    /// <summary>The first version of the line: itself when it is that one.</summary>
+    public Guid RootId { get; private set; }
+
+    /// <summary>The version before it; null for the first.</summary>
+    public Guid? FollowsId { get; private set; }
+
+    /// <summary>From 1. One that follows a version has the next number, also after another Draft that did was discarded.</summary>
+    public int VersionNumber { get; private set; }
     public ReportStatus Status { get; private set; }
 
     /// <summary>The Supervisor's message to the guardians, as written; null while there is none.</summary>
     public string? OverallComment { get; private set; }
-    public Guid CreatedBy { get; private set; }
+
+    /// <summary>Null when the system prepared it.</summary>
+    public Guid? CreatedBy { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     /// <summary>The last time that a text was written. It moves the version also when the text has a row of its own.</summary>
@@ -50,9 +116,25 @@ internal sealed class ProgressReport
     public Guid? PublishedBy { get; private set; }
     public DateTimeOffset? PublishedAt { get; private set; }
 
+    /// <summary>When a newer version was published.</summary>
+    public DateTimeOffset? ReplacedAt { get; private set; }
+
+    public string? WithdrawReason { get; private set; }
+    public Guid? WithdrawnBy { get; private set; }
+    public DateTimeOffset? WithdrawnAt { get; private set; }
+
     public string? DiscardReason { get; private set; }
+
+    /// <summary>In place of the reason, when the system discarded it. Then nobody did.</summary>
+    public ReportDiscardCode? DiscardCode { get; private set; }
     public Guid? DiscardedBy { get; private set; }
     public DateTimeOffset? DiscardedAt { get; private set; }
+
+    /// <summary>When its IEP was reopened after a Final report was published: it tells of an end that did not hold. Null for every other one.</summary>
+    public DateTimeOffset? IepReopenedAt { get; private set; }
+
+    /// <summary>Why, for the staff.</summary>
+    public string? IepReopeningReason { get; private set; }
 
     /// <summary>PostgreSQL <c>xmin</c>.</summary>
     public uint Version { get; private set; }
@@ -65,16 +147,68 @@ internal sealed class ProgressReport
 
     public ReportPeriod Period => new(FirstDay, LastDay);
 
-    public static ProgressReport Of(Guid iepId, ReportPeriod period, Guid by, DateTimeOffset now) => new()
+    /// <summary>Null unless it is a Term report.</summary>
+    public PickedTerm? Term => TermId is { } id ? new(id, new(TermNameAr, TermNameEn), new(TermYearAr, TermYearEn)) : null;
+
+    /// <param name="by">Null when the system prepares it.</param>
+    /// <param name="follows">The version before it; null for the first one.</param>
+    public static ProgressReport Of(
+        Guid iepId, ReportKind kind, PickedTerm? term, ReportPeriod period, Guid? by, DateTimeOffset now, ProgressReport? follows = null)
     {
-        Id = Guid.CreateVersion7(),
-        IepId = iepId,
-        FirstDay = period.FirstDay,
-        LastDay = period.LastDay,
-        Status = ReportStatus.Draft,
-        CreatedBy = by,
-        CreatedAt = now,
-    };
+        var id = Guid.CreateVersion7();
+        return new()
+        {
+            Id = id,
+            IepId = iepId,
+            Kind = kind,
+            TermId = term?.Id,
+            TermNameAr = term?.Name.Ar,
+            TermNameEn = term?.Name.En,
+            TermYearAr = term?.AcademicYear.Ar,
+            TermYearEn = term?.AcademicYear.En,
+            FirstDay = period.FirstDay,
+            LastDay = period.LastDay,
+            RootId = follows?.RootId ?? id,
+            FollowsId = follows?.Id,
+            VersionNumber = (follows?.VersionNumber ?? 0) + 1,
+            Status = ReportStatus.Draft,
+            CreatedBy = by,
+            CreatedAt = now,
+        };
+    }
+
+    /// <summary>Why nobody makes the next version by hand; null when a Supervisor can.</summary>
+    /// <param name="draftId">Of the Draft that follows this one already; null for none.</param>
+    /// <param name="iep">The status of its IEP.</param>
+    public Error? NextVersionRefusal(Guid? draftId, IepStatus iep) => Status != ReportStatus.Published ? IepErrors.ReportNotLatestPublished
+        : IepReopenedAt is not null && iep == IepStatus.Active ? IepErrors.ReportIepReopened
+        : draftId is { } draft ? IepErrors.ReportNewVersionExists(draft)
+        : iep is not (IepStatus.Active or IepStatus.Completed) ? IepErrors.ReportOnActiveOrCompletedOnly
+        : null;
+
+    /// <summary>Whether another Final report is on its way to take the place of this one, from before the IEP was reopened: it is prepared when the IEP ends, or
+    /// waits as a Draft.</summary>
+    /// <param name="draftId">As for <see cref="NextVersionRefusal"/>, like <paramref name="iep"/>.</param>
+    public bool AwaitsNewFinal(Guid? draftId, IepStatus iep) => Status == ReportStatus.Published && IepReopenedAt is not null
+        && (iep == IepStatus.Active || iep == IepStatus.Completed && draftId is not null);
+
+    /// <summary>A Draft of the next version of a published one, with the comments that this has for the guardians. The internal notes stay behind.</summary>
+    public ProgressReport NextVersion(Guid by, DateTimeOffset now)
+    {
+        ProgressReport next = Of(IepId, Kind, Term, Period, by, now, this);
+        next.OverallComment = OverallComment;
+        foreach (ReportComment comment in comments.Where(c => c.Text is not null))
+        {
+            next.CommentOn(comment.ObjectiveId, comment.Text, comment.WrittenBy, comment.WrittenAt);
+        }
+
+        next.ChangedAt = null;
+        return next;
+    }
+
+    /// <summary>The published version that this Draft follows is withdrawn, and tells of another end of the IEP. So this one is no newer version of it: it is a
+    /// report of its own.</summary>
+    public void StandAlone() => (RootId, FollowsId, VersionNumber) = (Id, null, 1);
 
     /// <summary>The overall comment.</summary>
     /// <param name="text">Null for none, as for the two after it.</param>
@@ -87,8 +221,20 @@ internal sealed class ProgressReport
     public void Publish(ReportSnapshot snapshot, Guid by, DateTimeOffset now) =>
         (Status, Snapshot, PublishedBy, PublishedAt) = (ReportStatus.Published, snapshot.ToJson(), by, now);
 
+    /// <summary>A newer version of the published one goes out.</summary>
+    public void Replace(DateTimeOffset now) => (Status, ReplacedAt) = (ReportStatus.Replaced, now);
+
+    public void Withdraw(string reason, Guid by, DateTimeOffset now) =>
+        (Status, WithdrawReason, WithdrawnBy, WithdrawnAt) = (ReportStatus.Withdrawn, reason, by, now);
+
     public void Discard(string reason, Guid by, DateTimeOffset now) =>
         (Status, DiscardReason, DiscardedBy, DiscardedAt) = (ReportStatus.Discarded, reason, by, now);
+
+    /// <summary>By the system.</summary>
+    public void Discard(ReportDiscardCode code, DateTimeOffset now) => (Status, DiscardCode, DiscardedAt) = (ReportStatus.Discarded, code, now);
+
+    /// <summary>The IEP of the published Final report runs again.</summary>
+    public void MarkIepReopened(string reason, DateTimeOffset now) => (IepReopenedAt, IepReopeningReason) = (now, reason);
 
     /// <summary>A text that is emptied keeps its row, with who did it.</summary>
     private void Write<T>(List<T> texts, Guid objectiveId, string? text, Guid by, DateTimeOffset now)

@@ -36,7 +36,7 @@ public sealed record GuardianReportChange(
 /// <param name="MeasurementType"><c>Rating</c>, <c>Quantity</c> or <c>PercentCorrect</c>. All numbers are in it.</param>
 /// <param name="Unit">Only of a quantity.</param>
 /// <param name="Direction"><c>HigherIsBetter</c> or <c>LowerIsBetter</c>.</param>
-/// <param name="Start">The result at the start of the period.</param>
+/// <param name="Start">The result at the start of the period; in a <c>Final</c> report the baseline.</param>
 /// <param name="Now">The last result by the end of the period. Null without one.</param>
 /// <param name="Points">The results line of the chart, by day.</param>
 /// <param name="FollowUpCheck"><c>Holding</c> or <c>WorkedOnAgain</c>. Only when a follow-up check in the period says one of the two.</param>
@@ -54,11 +54,13 @@ public sealed record GuardianReportProgress(
 /// <param name="Comment">The Supervisor's, as written.</param>
 /// <param name="Changes">The first one first.</param>
 /// <param name="Progress">Only of the first two statuses.</param>
+/// <param name="CarriesOver">Only in a <c>Final</c> report, once it is known: whether the next IEP goes on with it.</param>
 public sealed record GuardianReportSkill(
     IepText Name, string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Comment,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GuardianReportChange>? Changes,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianReportProgress? Progress);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianReportProgress? Progress,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? CarriesOver);
 
 public sealed record GuardianReportActivity(IepText Skill, IepText Instruction);
 
@@ -84,15 +86,31 @@ public sealed record GuardianReportContent(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GuardianReportActivity>? AtHome,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianReportSessions? Sessions);
 
-/// <param name="Supervisor">Who published it.</param>
-/// <param name="DiscussionId">The conversation about the report; null while nobody opened one.</param>
-public sealed record GuardianReport(Guid Id, GuardianReportContent Content, GuardianProvider Supervisor, DateTimeOffset PublishedAt, Guid? DiscussionId);
+/// <summary>The term of a report, with the names that it had when the report was prepared.</summary>
+public sealed record ReportTerm(IepText Name, IepText AcademicYear);
 
-/// <param name="IsOpened">This guardian opened it before.</param>
-public sealed record GuardianReportSummary(Guid Id, DateOnly FirstDay, DateOnly LastDay, DateTimeOffset PublishedAt, bool IsOpened);
+/// <param name="Id">Of the newest version, also when an older one was asked for.</param>
+/// <param name="Kind"><c>OnDemand</c>, <c>Term</c> or <c>Final</c>.</param>
+/// <param name="Term">Only of a <c>Term</c> report.</param>
+/// <param name="Supervisor">Who published it.</param>
+/// <param name="UpdatedOn">The day on which this version was published; null when it is the first.</param>
+/// <param name="IepReopenedOn">The day on which the IEP was reopened after this <c>Final</c> report; null for every other one.</param>
+/// <param name="NewFinalReportComes">A new final report is to take the place of this one, from before the reopening: the IEP is Active, or was Completed and a
+/// Draft follows this report. Else false.</param>
+/// <param name="DiscussionId">The conversation about the report; null while nobody opened one.</param>
+public sealed record GuardianReport(
+    Guid Id, string Kind, ReportTerm? Term, GuardianReportContent Content, GuardianProvider Supervisor, DateTimeOffset PublishedAt, DateOnly? UpdatedOn,
+    DateOnly? IepReopenedOn, bool NewFinalReportComes, Guid? DiscussionId);
+
+/// <summary>The fields are those of <see cref="GuardianReport"/>.</summary>
+/// <param name="IsOpened">This guardian opened this version before.</param>
+public sealed record GuardianReportSummary(
+    Guid Id, string Kind, ReportTerm? Term, DateOnly FirstDay, DateOnly LastDay, DateTimeOffset PublishedAt, DateOnly? UpdatedOn, DateOnly? IepReopenedOn,
+    bool IsOpened);
 
 /// <summary>A published report that the signed-in guardian has not opened.</summary>
-public sealed record UnopenedReport(Guid StudentId, Guid ReportId, DateOnly FirstDay, DateOnly LastDay);
+/// <param name="IsUpdated">It is not the first version.</param>
+public sealed record UnopenedReport(Guid StudentId, Guid ReportId, string Kind, DateOnly FirstDay, DateOnly LastDay, bool IsUpdated);
 
 /// <summary>A guardian of the student opens a published report. The first time is kept, and what they were told of the report is read by it.</summary>
 public sealed record OpenGuardianReportCommand(Guid StudentId, Guid ReportId) : ICommand<GuardianReport>;

@@ -64,6 +64,11 @@ internal sealed class ConversationsModule : IModule
             .AddClasses(classes => classes.AssignableTo<IAfterMessageTold>(), publicOnly: false)
             .As<IAfterMessageTold>()
             .WithScopedLifetime());
+        // What can end the writing in a conversation.
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IWritingRule>(), publicOnly: false)
+            .As<IWritingRule>()
+            .WithScopedLifetime());
         services.AddModuleIntegrationEvents<ConversationsDbContext>(application);
         services.AddStudentErasers(application);
         // Each is written with its conversation or its message. What is changed later has a time there, or in the audit entries.

@@ -16,38 +16,64 @@ public sealed record ReportObjectiveItem(Guid ObjectiveId, IepText Performance, 
 
 public sealed record ReportDecision(IepPerson By, DateTimeOffset At);
 
-public sealed record ReportDiscard(string Reason, IepPerson By, DateTimeOffset At);
+/// <param name="By">Null when the system prepared it.</param>
+public sealed record ReportCreated(IepPerson? By, DateTimeOffset At);
+
+/// <param name="Reason">Of a person; null when the system discarded it, like <paramref name="By"/>.</param>
+/// <param name="Code">In place of the reason: <c>IepReopened</c> or <c>ReportWithdrawn</c>.</param>
+public sealed record ReportDiscard(string? Reason, string? Code, IepPerson? By, DateTimeOffset At);
+
+public sealed record ReportWithdrawal(string Reason, IepPerson By, DateTimeOffset At);
+
+/// <summary>A version of a report, as the others name it.</summary>
+/// <param name="IepReopenedOn">As on <see cref="ProgressReportItem"/>.</param>
+public sealed record ReportVersionItem(Guid Id, int VersionNumber, string Status, DateTimeOffset? PublishedAt, DateOnly? IepReopenedOn);
 
 /// <param name="Guardian">Null when their account was erased since.</param>
 public sealed record ReportOpeningItem(IepPerson? Guardian, DateTimeOffset OpenedAt);
 
-/// <summary>A progress report as the staff read it.</summary>
-/// <param name="Status"><c>Draft</c>, <c>Discarded</c> or <c>Published</c>.</param>
+/// <summary>A progress report as the staff read it: one version.</summary>
+/// <param name="Kind"><c>OnDemand</c>, <c>Term</c> or <c>Final</c>.</param>
+/// <param name="Term">Only of a <c>Term</c> report.</param>
+/// <param name="Status"><c>Draft</c>, <c>Discarded</c>, <c>Published</c>, <c>Replaced</c> or <c>Withdrawn</c>.</param>
 /// <param name="Content">Exactly what the guardians read. Of a Draft it is worked out now, and so it is of a Discarded one.</param>
 /// <param name="Objectives">In the order of the IEP.</param>
 /// <param name="Fingerprint">Of the content, for the publishing; null when there is nothing to publish.</param>
 /// <param name="IsShownToGuardians">The guardians see something of the IEP now. Without that a Draft is not published.</param>
-/// <param name="Openings">Which guardians opened it, the first one first.</param>
-/// <param name="DiscussionId">The conversation about the report; null while there is none, and for a care team member.</param>
+/// <param name="Openings">Which guardians opened this version, the first one first.</param>
+/// <param name="DiscussionId">The conversation about the report, one for all its versions; null while there is none, and for a care team member.</param>
+/// <param name="IepReopenedOn">The day on which the IEP was reopened after this <c>Final</c> report was published; null for every other one.</param>
+/// <param name="NewFinalReportComes">A new final report is to take the place of this one, from before the reopening: the IEP is Active, or was Completed and a
+/// Draft follows this report. Else false.</param>
+/// <param name="IepReopeningReason">Why. Not for the guardians.</param>
+/// <param name="DataChanged">Only of the <c>Published</c> one: a session of its period was completed or changed since.</param>
+/// <param name="VersionNumber">From 1.</param>
+/// <param name="Versions">Those that the caller reads, the newest first, this one too. Not the Discarded ones.</param>
+/// <param name="FollowsId">The version before it; null for the first.</param>
 /// <param name="CanEdit">The caller writes the comments, publishes and discards.</param>
 public sealed record ProgressReportItem(
-    Guid Id, Guid IepId, IepStudent Student, string Status, GuardianReportContent Content, IReadOnlyList<ReportObjectiveItem> Objectives, string? Fingerprint,
-    bool IsShownToGuardians, ReportDecision Created, ReportDecision? Published, ReportDiscard? Discarded, IReadOnlyList<ReportOpeningItem> Openings, Guid? DiscussionId,
-    bool CanEdit, uint Version);
+    Guid Id, Guid IepId, IepStudent Student, string Kind, ReportTerm? Term, string Status, GuardianReportContent Content,
+    IReadOnlyList<ReportObjectiveItem> Objectives, string? Fingerprint, bool IsShownToGuardians, ReportCreated Created, ReportDecision? Published,
+    ReportDiscard? Discarded, ReportWithdrawal? Withdrawn, IReadOnlyList<ReportOpeningItem> Openings, Guid? DiscussionId, DateOnly? IepReopenedOn,
+    bool NewFinalReportComes, string? IepReopeningReason, bool DataChanged, int VersionNumber, IReadOnlyList<ReportVersionItem> Versions, Guid? FollowsId, bool CanEdit,
+    bool CanMakeNewVersion, bool CanWithdraw, uint Version);
 
+/// <summary>One version. The fields are those of <see cref="ProgressReportItem"/>.</summary>
 public sealed record ProgressReportSummary(
-    Guid Id, string Status, DateOnly FirstDay, DateOnly LastDay, ReportDecision Created, DateTimeOffset? PublishedAt, DateTimeOffset? DiscardedAt);
+    Guid Id, string Kind, ReportTerm? Term, string Status, DateOnly FirstDay, DateOnly LastDay, int VersionNumber, ReportCreated Created,
+    DateTimeOffset? PublishedAt, DateTimeOffset? DiscardedAt, DateTimeOffset? ReplacedAt, DateTimeOffset? WithdrawnAt, DateOnly? IepReopenedOn, bool DataChanged);
 
 /// <summary>A Draft that waits for a Supervisor to publish or discard it.</summary>
-public sealed record ReportToPublish(Guid ReportId, Guid IepId, IepStudent Student, DateOnly FirstDay, DateOnly LastDay, DateTimeOffset CreatedAt);
+public sealed record ReportToPublish(
+    Guid ReportId, Guid IepId, IepStudent Student, string Kind, ReportTerm? Term, int VersionNumber, DateOnly FirstDay, DateOnly LastDay, DateTimeOffset CreatedAt);
 
 /// <summary>A Supervisor makes a Draft for a period of an Active or a Completed IEP. A Complete session was held in it.</summary>
 public sealed record CreateProgressReportCommand(Guid IepId, DateOnly? FirstDay, DateOnly? LastDay) : ICommand<ProgressReportItem>;
 
-/// <summary>The reports of the IEP that the caller reads, the newest first.</summary>
+/// <summary>The reports of the IEP that the caller reads, every version of each, the newest first.</summary>
 public sealed record ListProgressReportsQuery(Guid IepId) : IQuery<IReadOnlyList<ProgressReportSummary>>;
 
-/// <summary>A Draft and a Discarded one for the Supervisors and the care team, a published one for every reader of the IEP.</summary>
+/// <summary>A Draft and a Discarded one for the Supervisors and the care team, one that was published for every reader of the IEP.</summary>
 public sealed record GetProgressReportQuery(Guid Id) : IQuery<ProgressReportItem>;
 
 /// <summary>Every Draft about the students whose Supervisor the caller is, the one that waits longest first. Empty for everyone else.</summary>
@@ -65,3 +91,9 @@ public sealed record WriteReportNoteCommand(Guid Id, Guid ObjectiveId, string? T
 public sealed record PublishProgressReportCommand(Guid Id, string? Fingerprint, uint? ExpectedVersion) : ICommand<ProgressReportItem>;
 
 public sealed record DiscardProgressReportCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<ProgressReportItem>;
+
+/// <summary>A Supervisor makes a Draft of the next version of a published report. It is published and discarded like any other.</summary>
+public sealed record MakeReportVersionCommand(Guid Id) : ICommand<ProgressReportItem>;
+
+/// <summary>A Supervisor takes a published report back. The guardians read no version of it any more, and its discussion closes.</summary>
+public sealed record WithdrawProgressReportCommand(Guid Id, string? Reason, uint? ExpectedVersion) : ICommand<ProgressReportItem>;

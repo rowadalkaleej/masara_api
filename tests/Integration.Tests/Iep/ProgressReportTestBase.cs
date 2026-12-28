@@ -13,7 +13,9 @@ public abstract class ProgressReportTestBase(ApiFactory factory) : SessionRecord
     protected const string ToPublish = $"{Reports}/to-publish";
     protected const string Unopened = "/api/v1/iep/my-children/reports/unopened";
     protected const string PublishedKey = "iep.report_published";
+    protected const string UpdatedKey = "iep.report_updated";
     protected const string NotFound = "iep.reports.not_found";
+    protected const string NotLatestPublished = "iep.reports.not_latest_published";
     protected const string DraftOnly = "iep.reports.draft_only";
     protected const string ContentChanged = "iep.reports.content_changed";
     protected const string Letter = "أسبوع جيد لسالم.";
@@ -51,6 +53,16 @@ public abstract class ProgressReportTestBase(ApiFactory factory) : SessionRecord
 
     protected static Task<HttpResponseMessage> TryDiscardAsync(HttpClient client, JsonElement report, string? reason) =>
         SendVersionedAsync(client, HttpMethod.Post, ReportUrl(report, "/discard"), new { reason }, null);
+
+    /// <param name="waiting">The Draft as "report to publish" lists it.</param>
+    protected static Task<JsonElement> ReadDraftAsync(HttpClient client, JsonElement waiting) =>
+        GetAsync(client, $"{Reports}/{waiting.GetProperty("reportId").GetGuid()}");
+
+    protected static Task<HttpResponseMessage> TryNewVersionAsync(HttpClient client, JsonElement report) =>
+        SendVersionedAsync(client, HttpMethod.Post, ReportUrl(report, "/new-version"), null, null);
+
+    protected static Task<HttpResponseMessage> TryWithdrawAsync(HttpClient client, JsonElement report, string? reason = "أُرسل بالخطأ.", uint? version = null) =>
+        SendVersionedAsync(client, HttpMethod.Post, ReportUrl(report, "/withdraw"), new { reason }, version);
 
     /// <summary>The report once this Supervisor made it, wrote <see cref="Letter"/> and published it.</summary>
     protected static async Task<JsonElement> PublishAsync(HttpClient supervisor, JsonElement iep, string firstDay = Today, string lastDay = Today)

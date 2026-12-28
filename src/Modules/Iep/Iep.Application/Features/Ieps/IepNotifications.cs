@@ -123,14 +123,27 @@ internal sealed class IepMessageWrites(
 
     /// <summary>The same guardians about a published report, also who published it. In the app and on the main channel each time: the limit of one a day is
     /// for news of the IEP itself.</summary>
+    /// <param name="key">That it is new, or an updated version.</param>
     /// <param name="opened">Those who read it already.</param>
-    public async Task OfReportAsync(Guid studentId, Guid reportId, IReadOnlyCollection<Guid> opened, CancellationToken ct)
+    public async Task OfReportAsync(Guid studentId, Guid reportId, string key, IReadOnlyCollection<Guid> opened, CancellationToken ct)
     {
         if (await FindAsync(studentId, ct) is { } student)
         {
             await sender.SendAsync(
-                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Except(opened)], NotificationTemplateKeys.IepReportPublished, DataOf(student),
-                student.Id, ReportLinkTo(studentId, reportId), reportId, ct);
+                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Except(opened)], key, DataOf(student), student.Id, ReportLinkTo(studentId, reportId),
+                reportId, ct);
+        }
+    }
+
+    /// <summary>The same guardians in the app only, that a report is no longer there. The link leads to the list of the child's reports on their page of the IEP.
+    /// It is not the link of that page itself: an unread message with that one holds back the news of the same day.</summary>
+    public async Task OfWithdrawnReportAsync(Guid studentId, Guid reportId, CancellationToken ct)
+    {
+        if (await FindAsync(studentId, ct) is { } student)
+        {
+            await sender.SendInAppAsync(
+                await students.GetGuardiansSeeingAsync(studentId, ct), NotificationTemplateKeys.IepReportWithdrawn, DataOf(student), student.Id,
+                $"{GuardianLinkTo(studentId)}#reports", reportId, ct);
         }
     }
 

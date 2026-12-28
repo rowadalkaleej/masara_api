@@ -97,6 +97,23 @@ public sealed class GuardianReportTests(ApiFactory factory) : ProgressReportTest
         Assert.False(Is(Assert.Single(await ListAsync(aunt, MyReports(r.World.Student))), "isOpened"));
     }
 
+    /// <summary>What a report says can be long, and the list shows none of it.</summary>
+    [Fact]
+    public async Task TheListOfReports_DoesNotReadWhatTheySay()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await FatherAsync();
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 6));
+        await PublishAsync(r.Huda, r.Iep);
+
+        using QueryCounter queries = new();
+        Assert.Single(await ListAsync(father, MyReports(r.World.Student)));
+
+        string[] ofReports = [.. queries.Commands.Where(c => c.Contains("progress_reports", StringComparison.Ordinal))];
+        Assert.NotEmpty(ofReports);
+        Assert.All(ofReports, c => Assert.DoesNotContain("Snapshot", c, StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task TheLetter_HasWhatTheChildCanDo_WhatIsWorkedOn_AndHome_AndNothingThatIsForTheStaff()
     {
@@ -145,8 +162,8 @@ public sealed class GuardianReportTests(ApiFactory factory) : ProgressReportTest
         // Every field by its name: a new one fails here until somebody decides that a guardian reads it.
         Assert.Equal(
             "ar atHome baseline beingCompleted changes comment content count date direction discussionId en firstDay from fullName fullNameAr fullNameEn gender headline "
-            + "held id instruction kind lastDay masteredInPeriod measurementType message name notHeld notRecorded now points progress publishedAt reason reasons sessions "
-            + "skill skills start status steps student supervisor target to total unit value word workingOn",
+            + "held id iepReopenedOn instruction kind lastDay masteredInPeriod measurementType message name newFinalReportComes notHeld notRecorded now points progress publishedAt reason reasons sessions "
+            + "skill skills start status steps student supervisor target term to total unit updatedOn value word workingOn",
             NamesIn(letter));
         Assert.All(
             ["RuleMet", "STAFF-TEXT", "percent\"", "goal", Id(r.Sessions[0]).ToString(), Id(Own(r.Iep, Looks)).ToString(), r.World.MohamedId.ToString()],

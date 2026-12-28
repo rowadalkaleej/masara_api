@@ -98,6 +98,10 @@ internal static class ConversationsErrors
     public static readonly Error ReportNotPublished = Error.Conflict("conversations.report_discussions.not_published",
         "Only a published progress report has a discussion.");
 
+    /// <summary>For opening its discussion, and for each message, edit and delete in it.</summary>
+    public static readonly Error ReportWithdrawn = Error.Conflict("conversations.report_discussions.report_withdrawn",
+        "The progress report was withdrawn, so nobody writes about it any more.");
+
     public static readonly Error ReportStudentLeft = Error.Conflict("conversations.report_discussions.student_left", "The student has left the school.");
 
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",

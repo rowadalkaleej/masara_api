@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228070323_StudentOfAScheduleChange";
+    public override string LastMigrationId => "20261228144741_ReportVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2189,8 +2189,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid>("CreatedBy")
+                b.Property<Guid?>("CreatedBy")
                     .HasColumnType("uuid");
+
+                b.Property<string>("DiscardCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<string>("DiscardReason")
                     .HasColumnType("text");
@@ -2204,8 +2208,22 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly>("FirstDay")
                     .HasColumnType("date");
 
+                b.Property<Guid?>("FollowsId")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("IepId")
                     .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("IepReopenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("IepReopeningReason")
+                    .HasColumnType("text");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
                 b.Property<DateOnly>("LastDay")
                     .HasColumnType("date");
@@ -2219,6 +2237,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("PublishedBy")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("ReplacedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("RootId")
+                    .HasColumnType("uuid");
+
                 b.Property<string>("Snapshot")
                     .HasColumnType("jsonb");
 
@@ -2227,26 +2251,79 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<Guid?>("TermId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("TermNameAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("TermNameEn")
+                    .HasColumnType("text");
+
+                b.Property<string>("TermYearAr")
+                    .HasColumnType("text");
+
+                b.Property<string>("TermYearEn")
+                    .HasColumnType("text");
+
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("xid")
                     .HasColumnName("xmin");
 
+                b.Property<int>("VersionNumber")
+                    .HasColumnType("integer");
+
+                b.Property<string>("WithdrawReason")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("WithdrawnAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("WithdrawnBy")
+                    .HasColumnType("uuid");
+
                 b.HasKey("Id");
 
                 b.HasIndex("CreatedAt")
                     .HasFilter("\"Status\" = 'Draft'");
 
+                b.HasIndex("FollowsId");
+
                 b.HasIndex("IepId");
+
+                b.HasIndex("RootId");
+
+                b.HasIndex(new[] { "FollowsId" }, "ux_progress_reports_one_draft_after")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Draft'");
+
+                b.HasIndex(new[] { "IepId", "TermId" }, "ux_progress_reports_one_of_a_term")
+                    .IsUnique()
+                    .HasFilter("\"TermId\" IS NOT NULL AND \"FollowsId\" IS NULL");
+
+                b.HasIndex(new[] { "RootId" }, "ux_progress_reports_one_published")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Published'");
 
                 b.ToTable("progress_reports", "iep", t =>
                     {
-                        t.HasCheckConstraint("ck_progress_reports_discarded", "(\"Status\" = 'Discarded') = (\"DiscardReason\" IS NOT NULL) AND (\"DiscardReason\" IS NULL) = (\"DiscardedBy\" IS NULL) AND (\"DiscardReason\" IS NULL) = (\"DiscardedAt\" IS NULL)");
+                        t.HasCheckConstraint("ck_progress_reports_discarded", "(\"Status\" = 'Discarded') = (\"DiscardedAt\" IS NOT NULL) AND (\"DiscardReason\" IS NULL) = (\"DiscardedBy\" IS NULL) AND num_nonnulls(\"DiscardReason\", \"DiscardCode\") = num_nonnulls(\"DiscardedAt\")");
+
+                        t.HasCheckConstraint("ck_progress_reports_iep_reopened", "(\"IepReopenedAt\" IS NULL) = (\"IepReopeningReason\" IS NULL) AND (\"IepReopenedAt\" IS NULL OR \"Kind\" = 'Final' AND \"Snapshot\" IS NOT NULL)");
 
                         t.HasCheckConstraint("ck_progress_reports_period", "\"LastDay\" >= \"FirstDay\"");
 
-                        t.HasCheckConstraint("ck_progress_reports_published", "(\"Status\" = 'Published') = (\"Snapshot\" IS NOT NULL) AND (\"Snapshot\" IS NULL) = (\"PublishedBy\" IS NULL) AND (\"Snapshot\" IS NULL) = (\"PublishedAt\" IS NULL) AND (\"Status\" <> 'Published' OR \"OverallComment\" IS NOT NULL)");
+                        t.HasCheckConstraint("ck_progress_reports_published", "(\"Status\" IN ('Published', 'Replaced', 'Withdrawn')) = (\"Snapshot\" IS NOT NULL) AND (\"Snapshot\" IS NULL) = (\"PublishedBy\" IS NULL) AND (\"Snapshot\" IS NULL) = (\"PublishedAt\" IS NULL) AND (\"Snapshot\" IS NULL OR \"OverallComment\" IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_progress_reports_replaced", "(\"Status\" = 'Replaced') = (\"ReplacedAt\" IS NOT NULL)");
+
+                        t.HasCheckConstraint("ck_progress_reports_term", "num_nonnulls(\"TermId\", \"TermNameAr\", \"TermNameEn\", \"TermYearAr\", \"TermYearEn\") = CASE WHEN \"Kind\" = 'Term' THEN 5 ELSE 0 END");
+
+                        t.HasCheckConstraint("ck_progress_reports_version", "\"VersionNumber\" >= 1 AND (\"FollowsId\" IS NULL) = (\"VersionNumber\" = 1) AND (\"FollowsId\" IS NULL) = (\"RootId\" = \"Id\")");
+
+                        t.HasCheckConstraint("ck_progress_reports_withdrawn", "(\"Status\" = 'Withdrawn') = (\"WithdrawnAt\" IS NOT NULL) AND (\"WithdrawnAt\" IS NULL) = (\"WithdrawnBy\" IS NULL) AND (\"WithdrawnAt\" IS NULL) = (\"WithdrawReason\" IS NULL)");
                     });
             });
 
@@ -3217,6 +3294,11 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Iep.Domain.Reports.ProgressReport", b =>
             {
+                b.HasOne("Iep.Domain.Reports.ProgressReport", null)
+                    .WithMany()
+                    .HasForeignKey("FollowsId")
+                    .OnDelete(DeleteBehavior.NoAction);
+
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
                     .WithMany()
                     .HasForeignKey("IepId")

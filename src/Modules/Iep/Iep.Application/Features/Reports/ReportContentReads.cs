@@ -43,10 +43,13 @@ internal sealed class ReportContentReads(IepDbContext db, ProgressReads progress
             iep.Objectives, await db.History.AsNoTracking().Where(h => h.IepId == iep.Id && AboutObjectives.Contains(h.Kind))
                 .OrderBy(h => h.DoneAt).ThenBy(h => h.Id).ToListAsync(ct), zone);
         ILookup<Guid, ObjectiveResult> results = await progress.ResultsAsync([.. objectives.Select(o => o.Id)], ct);
+        bool isFinal = report.Kind == ReportKind.Final;
+        IndividualPlan? next = isFinal ? await NextAsync(iep.Id, ct) : null;
         (ObjectiveStory Story, ReportSkill Skill)[] told = [.. objectives.Select(stories.Of).Select(s => (
             Story: s,
-            Skill: s.In(report.Period, results[s.Objective.Id], showsProgress, report.Comments.SingleOrDefault(c => c.ObjectiveId == s.Objective.Id)?.Text)))
-            .Where(s => s.Skill is not null).Select(s => (s.Story, s.Skill!))];
+            Skill: s.In(report.Period, results[s.Objective.Id], showsProgress, report.Comments.SingleOrDefault(c => c.ObjectiveId == s.Objective.Id)?.Text, isFinal)))
+            .Where(s => s.Skill is not null)
+            .Select(s => (s.Story, s.Skill! with { CarriesOver = next is null ? null : next.TakenFrom(s.Story.Objective) is not null }))];
         IReadOnlyList<GuardianPractice> practices = parts.Contains(GuardianPart.FamilyRole) ? GuardianIepReads.PracticesOf(iep, objectives) : [];
         return new ReportNow(
             new ReportContent(
@@ -63,6 +66,11 @@ internal sealed class ReportContentReads(IepDbContext db, ProgressReads progress
     /// <summary>What the report is about, also of one that is published: that is stored.</summary>
     public async Task<IReadOnlyList<ReportObjective>> ObjectivesAsync(ProgressReport report, StudentSummary student, CancellationToken ct) =>
         report.Snapshot is { } json ? ReportSnapshot.Read(json).Objectives : (await OfAsync(report, student, ct)).Objectives;
+
+    /// <summary>The IEP that comes after this one, with its objectives. Null also while it is a Draft for which nobody has chosen what goes on.</summary>
+    private Task<IndividualPlan?> NextAsync(Guid iepId, CancellationToken ct) => db.Ieps.AsNoTracking().Include(i => i.Objectives)
+        .Where(i => i.PreparedFromId == iepId && i.Status != IepStatus.Cancelled && (i.ObjectivesChosenAt != null || i.Status != IepStatus.Draft))
+        .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).FirstOrDefaultAsync(ct);
 
     private async Task<ReportSessions> SessionsAsync(ProgressReport report, TimeZoneInfo zone, CancellationToken ct)
     {

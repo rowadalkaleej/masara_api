@@ -24,16 +24,18 @@ internal sealed class ConversationReads(
         StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
         ConversationPerson? openedBy = (await people.GetAsync([conversation.OpenedBy], ct)).GetValueOrDefault(conversation.OpenedBy);
         ActivitiesShown? asked = await activities.InAsync(conversation, caller, ct);
+        ReportDiscussionDetails? report = await reports.InAsync(id, ct);
+        bool isWithdrawn = report is { IsWithdrawn: true };
         bool managesMembers = !conversation.IsHidden && CareTeamMember.MayBeManagedBy(caller);
         return new ConversationDetails(
             id, entry.Kind.ToString(), new ConversationStudent(student.Id, student.FullNameAr, student.FullNameEn), student.BranchId,
             conversation.Title, entry.Status.ToString(), openedBy, conversation.OpenedAt,
-            caller.CanWrite, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), await access.MayReadAuditAsync(conversation, caller, ct),
-            InboxEntry.MayBeClosedBy(caller) ? !conversation.IsHidden && entry.Status != ConversationStatus.Closed : null,
+            caller.CanWrite && !isWithdrawn, caller.Moderation.HasFlag(ParticipantModeration.HidesMessages), await access.MayReadAuditAsync(conversation, caller, ct),
+            InboxEntry.MayBeClosedBy(caller) ? !conversation.IsHidden && !isWithdrawn && entry.Status != ConversationStatus.Closed : null,
             await messages.InConversationAsync(id, caller, ct), await presence.SeenByAsync(conversation, caller, ct),
             managesMembers, managesMembers ? await members.InAsync(conversation, student, ct) : null,
             [.. (await members.LinesAsync(conversation, ct)).Concat(asked?.Lines ?? []).OrderBy(l => l.At)],
-            await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden, asked?.Details, await reports.InAsync(id, ct));
+            await access.MayActOnHistoryAsync(conversation, ct), conversation.IsHidden, asked?.Details, report);
     }
 
     /// <summary>The conversations about these students that <paramref name="takingPart"/> take part in, the one

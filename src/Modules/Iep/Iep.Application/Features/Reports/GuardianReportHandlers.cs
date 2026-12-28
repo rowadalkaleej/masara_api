@@ -22,49 +22,42 @@ internal sealed class OpenGuardianReportHandler(
 {
     public async Task<Result<GuardianReport>> HandleAsync(OpenGuardianReportCommand command, CancellationToken ct = default)
     {
-        Result<ProgressReport> found = await FindAsync();
-        if (found.IsSuccess && !await HasOpenedAsync())
+        Result<(StudentSummary Student, ProgressReport Report)> found = await FindAsync();
+        if (found.IsSuccess && !await HasOpenedAsync(found.Value.Report))
         {
-            // Two requests of the same guardian at once keep one opening. While this one waited, the student can have been erased, or the guardian have lost
-            // their access.
+            // Two requests of the same guardian at once keep one opening. While this one waited, the student can have been erased, the guardian have lost
+            // their access, or a newer version have been published.
             await db.Database.LockAsync(IepLocks.Student, command.StudentId, ct);
             found = await FindAsync();
-            if (found.IsSuccess && !await HasOpenedAsync())
+            if (found.IsSuccess && !await HasOpenedAsync(found.Value.Report))
             {
                 DateTimeOffset now = clock.GetUtcNow();
-                db.ReportOpenings.Add(ReportOpening.Of(command.ReportId, writes.UserId, now));
-                writes.Log(found.Value!, IepHistoryKind.ReportOpened, now);
-                db.Outbox().Enqueue(new ProgressReportOpened(Guid.CreateVersion7(), now, command.ReportId, command.StudentId, writes.UserId));
+                ProgressReport report = found.Value.Report;
+                db.ReportOpenings.Add(ReportOpening.Of(report.Id, writes.UserId, now));
+                writes.Log(report, IepHistoryKind.ReportOpened, now);
+                db.Outbox().Enqueue(new ProgressReportOpened(Guid.CreateVersion7(), now, report.Id, command.StudentId, writes.UserId));
                 await db.SaveChangesAsync(ct);
             }
         }
 
-        return found.IsFailure ? found.Error : await reports.ItemAsync(found.Value!, ct);
+        return found.IsFailure ? found.Error : await reports.ItemAsync(found.Value.Report, found.Value.Student.BranchId, ct);
 
-        async Task<Result<ProgressReport>> FindAsync() => await access.OwnChildAsync(command.StudentId, ct) is null ? IepErrors.StudentNotFound
-            : await reports.PublishedOf([command.StudentId]).SingleOrDefaultAsync(r => r.Id == command.ReportId, ct) is { } report ? report
+        async Task<Result<(StudentSummary, ProgressReport)>> FindAsync() =>
+            await access.OwnChildAsync(command.StudentId, ct) is not { } student ? IepErrors.StudentNotFound
+            : await reports.FindAsync(command.StudentId, command.ReportId, ct) is { } report ? (student, report)
             : IepErrors.ReportNotFound;
 
-        Task<bool> HasOpenedAsync() => db.ReportOpenings.AnyAsync(o => o.ReportId == command.ReportId && o.GuardianId == writes.UserId, ct);
+        Task<bool> HasOpenedAsync(ProgressReport report) => db.ReportOpenings.AnyAsync(o => o.ReportId == report.Id && o.GuardianId == writes.UserId, ct);
     }
 }
 
-internal sealed class ListGuardianReportsHandler(IepDbContext db, IepAccess access, GuardianReportReads reports, ICurrentUser user)
+internal sealed class ListGuardianReportsHandler(IepAccess access, GuardianReportReads reports, ICurrentUser user)
     : IQueryHandler<ListGuardianReportsQuery, IReadOnlyList<GuardianReportSummary>>
 {
-    public async Task<Result<IReadOnlyList<GuardianReportSummary>>> HandleAsync(ListGuardianReportsQuery query, CancellationToken ct = default)
-    {
-        if (await access.OwnChildAsync(query.StudentId, ct) is not { } student)
-        {
-            return IepErrors.StudentNotFound;
-        }
-
-        Guid me = user.UserId ?? Guid.Empty;
-        return Result.Success<IReadOnlyList<GuardianReportSummary>>(await reports.PublishedOf([student.Id])
-            .OrderByDescending(r => r.PublishedAt).ThenByDescending(r => r.Id)
-            .Select(r => new GuardianReportSummary(
-                r.Id, r.FirstDay, r.LastDay, r.PublishedAt!.Value, db.ReportOpenings.Any(o => o.ReportId == r.Id && o.GuardianId == me))).ToListAsync(ct));
-    }
+    public async Task<Result<IReadOnlyList<GuardianReportSummary>>> HandleAsync(ListGuardianReportsQuery query, CancellationToken ct = default) =>
+        await access.OwnChildAsync(query.StudentId, ct) is { } student
+            ? Result.Success(await reports.ListAsync(student, user.UserId ?? Guid.Empty, ct))
+            : IepErrors.StudentNotFound;
 }
 
 internal sealed class ListUnopenedReportsHandler(IepDbContext db, IStudentDirectory students, GuardianReportReads reports, ICurrentUser user)
@@ -74,32 +67,66 @@ internal sealed class ListUnopenedReportsHandler(IepDbContext db, IStudentDirect
     {
         Guid me = user.UserId ?? Guid.Empty;
         Guid[] children = [.. await students.GetChildrenAsync(me, ct)];
-        return Result.Success<IReadOnlyList<UnopenedReport>>(await reports.PublishedOf(children)
+        var unopened = await reports.PublishedOf(children)
             .Where(r => !db.ReportOpenings.Any(o => o.ReportId == r.Id && o.GuardianId == me))
             .OrderBy(r => r.PublishedAt).ThenBy(r => r.Id)
-            .Join(db.Ieps, r => r.IepId, i => i.Id, (r, i) => new UnopenedReport(i.StudentId, r.Id, r.FirstDay, r.LastDay)).ToListAsync(ct));
+            .Join(db.Ieps, r => r.IepId, i => i.Id, (r, i) => new { i.StudentId, r.Id, r.Kind, r.FirstDay, r.LastDay, IsUpdated = r.FollowsId != null }).ToListAsync(ct);
+        return Result.Success<IReadOnlyList<UnopenedReport>>(
+            unopened.ConvertAll(r => new UnopenedReport(r.StudentId, r.Id, r.Kind.ToString(), r.FirstDay, r.LastDay, r.IsUpdated)));
     }
 }
 
-/// <summary>Tells every guardian who sees the student, also outside the app, each time that a report is published. Not who opened it by now.</summary>
-internal sealed class ReportPublishedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages) : IIntegrationEventHandler<ProgressReportPublished>
+/// <summary>What the guardians were told about a report is read once there is nothing more to open under it.</summary>
+internal sealed class ReportToldWrites(IStudentDirectory students, INotificationMarks marks)
+{
+    /// <summary>Those that lead to one version of a report.</summary>
+    private static readonly string[] AboutAVersion = [NotificationTemplateKeys.IepReportPublished, NotificationTemplateKeys.IepReportUpdated];
+
+    public Task MarkReadAsync(Guid guardianId, Guid studentId, Guid reportId, DateTimeOffset at, CancellationToken ct) =>
+        marks.MarkReadAsync(guardianId, AboutAVersion, IepMessageWrites.ReportLinkTo(studentId, reportId), [reportId], at, ct);
+
+    /// <summary>For every guardian who sees the student.</summary>
+    public async Task MarkReadByAllAsync(Guid studentId, IReadOnlyCollection<Guid> reportIds, DateTimeOffset at, CancellationToken ct)
+    {
+        foreach (Guid guardian in await students.GetGuardiansSeeingAsync(studentId, ct))
+        {
+            foreach (Guid report in reportIds)
+            {
+                await MarkReadAsync(guardian, studentId, report, at, ct);
+            }
+        }
+    }
+}
+
+/// <summary>Tells every guardian who sees the student, also outside the app, each time that a report is published. Not who opened it by now, and nobody when
+/// it was replaced or withdrawn by now.</summary>
+internal sealed class ReportPublishedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages, ReportToldWrites told)
+    : IIntegrationEventHandler<ProgressReportPublished>
 {
     public async Task HandleAsync(ProgressReportPublished e, CancellationToken ct)
     {
         await work.LockAsync(e.StudentId, ct);
-        Guid[] opened = await db.ReportOpenings.Where(o => o.ReportId == e.ReportId).Select(o => o.GuardianId).ToArrayAsync(ct);
-        await messages.OfReportAsync(e.StudentId, e.ReportId, opened, ct);
+        if (e.ReplacedId is { } replaced)
+        {
+            await told.MarkReadByAllAsync(e.StudentId, [replaced], e.OccurredAtUtc, ct);
+        }
+
+        if (await db.ProgressReports.AnyAsync(r => r.Id == e.ReportId && r.Status == ReportStatus.Published, ct))
+        {
+            Guid[] opened = await db.ReportOpenings.Where(o => o.ReportId == e.ReportId).Select(o => o.GuardianId).ToArrayAsync(ct);
+            await messages.OfReportAsync(
+                e.StudentId, e.ReportId, e.ReplacedId is null ? NotificationTemplateKeys.IepReportPublished : NotificationTemplateKeys.IepReportUpdated, opened, ct);
+        }
     }
 }
 
 /// <summary>Who opened the report does not have to open the message about it as well. It takes the lock, so the message is there already or is not sent any
 /// more.</summary>
-internal sealed class ReportOpenedHandler(IepWorkWrites work, INotificationMarks marks) : IIntegrationEventHandler<ProgressReportOpened>
+internal sealed class ReportOpenedHandler(IepWorkWrites work, ReportToldWrites told) : IIntegrationEventHandler<ProgressReportOpened>
 {
     public async Task HandleAsync(ProgressReportOpened e, CancellationToken ct)
     {
         await work.LockAsync(e.StudentId, ct);
-        await marks.MarkReadAsync(
-            e.GuardianId, [NotificationTemplateKeys.IepReportPublished], IepMessageWrites.ReportLinkTo(e.StudentId, e.ReportId), [e.ReportId], e.OccurredAtUtc, ct);
+        await told.MarkReadAsync(e.GuardianId, e.StudentId, e.ReportId, e.OccurredAtUtc, ct);
     }
 }
