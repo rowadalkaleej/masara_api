@@ -26,7 +26,7 @@ public sealed class SessionGroupTests
         Assert.Equal(Group, session.GroupId);
 
         session.PlanFor(new SessionPlan(Thursday, null, SessionPriority.High), 1, service);
-        Assert.Equal((null, true), (session.GroupId, session.HasLeftGroup));
+        Assert.Equal((null, true), (session.GroupId, session.LeavesAnyGroup));
 
         session = Grouped();
         session.PlanFor(new SessionPlan(null, null, SessionPriority.Normal), null, service);

@@ -51,8 +51,7 @@ internal sealed class JoinGroupValidator : AbstractValidator<JoinGroupCommand>
 }
 
 /// <summary>Everything about the other session is read after the locks, so only the version of the one that comes is asked for.</summary>
-internal sealed class JoinGroupHandler(
-    IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, SessionGroupWrites groups, ClassScheduleReads shown)
+internal sealed class JoinGroupHandler(IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, ClassScheduleReads shown)
     : ICommandHandler<JoinGroupCommand, ClassScheduleEdit>
 {
     public async Task<Result<ClassScheduleEdit>> HandleAsync(JoinGroupCommand command, CancellationToken ct = default)
@@ -95,8 +94,7 @@ internal sealed class JoinGroupHandler(
                 place.JoinGroup(groupId);
             }
 
-            await groups.FollowAsync(ct);
-            schedules.DraftIn(week);
+            await schedules.FollowDraftAsync(week, ct);
             return;
         }
 
@@ -107,8 +105,7 @@ internal sealed class JoinGroupHandler(
 }
 
 /// <summary>Never refused because the day is longer then: the session keeps what it has. In a draft the approval says so.</summary>
-internal sealed class LeaveGroupHandler(
-    IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, SessionGroupWrites groups, ClassScheduleReads shown)
+internal sealed class LeaveGroupHandler(IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, ClassScheduleReads shown)
     : ICommandHandler<LeaveGroupCommand, ClassScheduleEdit>
 {
     public async Task<Result<ClassScheduleEdit>> HandleAsync(LeaveGroupCommand command, CancellationToken ct = default)
@@ -131,8 +128,7 @@ internal sealed class LeaveGroupHandler(
             if (session.IsDraft)
             {
                 (await db.SchedulePlaces.SingleAsync(p => p.SessionId == command.SessionId, ct)).LeaveGroup();
-                await groups.FollowAsync(ct);
-                schedules.DraftIn(week);
+                await schedules.FollowDraftAsync(week, ct);
             }
             else
             {

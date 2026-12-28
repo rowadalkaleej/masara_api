@@ -124,9 +124,9 @@ internal sealed class Session
     /// them and the Room. One that was started stays in it: that is how it was held.</summary>
     public Guid? GroupId { get; private set; }
 
-    /// <summary>Something happened to it since it was read that takes a session out of its group, whether that is in force or in a draft Class Schedule. Not
-    /// stored: who saves the change sees to the others.</summary>
-    public bool HasLeftGroup { get; private set; }
+    /// <summary>Since it was read something happened to it that ends any group it is in, here or in a draft Class Schedule. It does not say that there was one.
+    /// Not stored: who saves the change looks for the group and sees to the others.</summary>
+    public bool LeavesAnyGroup { get; private set; }
 
     /// <summary>Since when it is open: started, and not yet saved for later or signed. Only of a Draft. One that is open is running, or was left open too
     /// long.</summary>
@@ -345,7 +345,7 @@ internal sealed class Session
         }
     }
 
-    public void LeaveGroup() => (GroupId, HasLeftGroup) = (null, true);
+    public void LeaveGroup() => (GroupId, LeavesAnyGroup) = (null, true);
 
     /// <param name="userId">Not the provider; null for nobody.</param>
     public void SetSubstitute(Guid? userId)

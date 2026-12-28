@@ -85,7 +85,7 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.Property(s => s.NotHeldReason).HasConversion<string>().HasMaxLength(20);
         b.Property(s => s.Version).IsRowVersion();
         b.Ignore(s => s.HolderId);
-        b.Ignore(s => s.HasLeftGroup);
+        b.Ignore(s => s.LeavesAnyGroup);
         b.Ignore(s => s.Plan);
         b.Ignore(s => s.PlanRefusal);
         b.Ignore(s => s.Details);
