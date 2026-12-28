@@ -139,7 +139,7 @@ public class StudentLastChangeTests
     {
         string sql = Of(new StudentFileTables(NotCounted: ["holds"])).Sql;
         Assert.Contains("\"hidden\" t2 ON t2.\"RecordId\" = t1.\"Id\"", sql, StringComparison.Ordinal);
-        Assert.Contains("\"hidden\" t3 ON t3.\"FileId\" = t2.\"Id\"", sql, StringComparison.Ordinal);
+        Assert.Contains("\"hidden\" t3 ON t3.\"AttachmentId\" = t2.\"Id\"", sql, StringComparison.Ordinal);
         Assert.Contains("\"moves\" t1 ON t1.\"FromStudentId\" = s.id", sql, StringComparison.Ordinal);
         Assert.Contains("\"moves\" t2 ON t2.\"RecordId\" = t1.\"Id\"", sql, StringComparison.Ordinal);
     }

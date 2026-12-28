@@ -195,7 +195,7 @@ public sealed class EndedPeriodTests(ApiFactory factory) : ErasureRequestTestBas
     }
 
     private async Task<long> ToldAsync() => await CountAsync(
-        "notifications.notifications where \"TemplateKey\" = 'students.erasure_periods_ended' and \"Link\" = '/students/erasure' and \"UserId\" = @user",
+        "notifications.notifications where \"TemplateKey\" = 'students.erasure_periods_ended' and \"Link\" = '/students/erasure?tab=ended' and \"UserId\" = @user",
         ("user", await Factory.UserIdAsync(ApiFactory.Ahmed)));
 
     private async Task<Guid> LeftAsync(HttpClient client, string idNumber, string ago)
