@@ -6,6 +6,7 @@ using Conversations.Application.Core.Live;
 using Conversations.Contracts;
 using Conversations.Domain;
 using Conversations.Domain.Core;
+using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -49,7 +50,8 @@ internal sealed class ReadConversationValidator : AbstractValidator<ReadConversa
 }
 
 internal sealed class ReadConversationHandler(
-    ConversationsDbContext db, ConversationAccess access, ReadMarkWrites marks, ICurrentUser currentUser, TimeProvider clock)
+    ConversationsDbContext db, ConversationAccess access, ReadMarkWrites marks, IEnumerable<ICountsAsMessage> counting, ICurrentUser currentUser,
+    TimeProvider clock)
     : ICommandHandler<ReadConversationCommand>
 {
     public async Task<Result> HandleAsync(ReadConversationCommand command, CancellationToken ct = default)
@@ -66,15 +68,23 @@ internal sealed class ReadConversationHandler(
         }
 
         // Accepted, so a client needs no rule of its own about whose reading counts.
-        if (command.MessageId is { } messageId && caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded)
-            && await marks.ReadUpToAsync(conversation.Id, messageId, ct) is { IsFailure: true } refused)
+        Guid me = currentUser.UserId ?? Guid.Empty;
+        if (caller.Visibility.HasFlag(ParticipantVisibility.ReadingIsRecorded))
         {
-            return refused;
+            if (command.MessageId is { } messageId && await marks.ReadUpToAsync(conversation.Id, messageId, ct) is { IsFailure: true } refused)
+            {
+                return refused;
+            }
+
+            foreach (ICountsAsMessage other in counting)
+            {
+                await other.ReadAsync(conversation.Id, me, ct);
+            }
         }
 
         // Also when they were shown as much before: they may have been told of it only since then.
         db.Outbox().Enqueue(new ConversationRead(
-            Guid.CreateVersion7(), clock.GetUtcNow(), conversation.Id, currentUser.UserId ?? Guid.Empty, command.MessageId));
+            Guid.CreateVersion7(), clock.GetUtcNow(), conversation.Id, me, command.MessageId));
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }

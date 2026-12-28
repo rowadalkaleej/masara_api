@@ -38,6 +38,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         "conversations.conversations", "conversations.participants", "conversations.messages", "conversations.message_reads", "conversations.read_marks",
         "conversations.attachments", "conversations.audit_entries", "conversations.activity_requests", "conversations.requested_activities", "conversations.done_marks",
         "conversations.inbox_entries", "conversations.last_seen", "conversations.report_discussions", "conversations.report_request_links",
+        "conversations.report_request_reads",
         "notifications.notifications", "notifications.deliveries", "notifications.one_time_codes",
         "catalog.own_text_objectives",
         "identity.users", "identity.user_sign_ins", "identity.user_sessions", "identity.password_reset_tokens", "identity.user_role_assignments", "identity.user_claims",

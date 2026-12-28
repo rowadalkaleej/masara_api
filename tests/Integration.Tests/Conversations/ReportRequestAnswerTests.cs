@@ -215,6 +215,57 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
         Assert.Empty(LinksIn(await ReadRequestAsync(father, request)));
     }
 
+    /// <summary>Whether the report itself was opened makes no difference: it is an answer in the conversation, like a message.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("ملاحظة")]
+    public async Task ALinkedReport_IsNewForEachGuardian_UntilThatOneReadsTheRequest(string? note)
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        using HttpClient aunt = await AuntAsync(r.World.Ahmed, r.World.Student);
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        await GetAsync(father, MyReport(r.World.Student, report));
+        JsonElement request = await RequestAsync(father, r.World.Student, note);
+        await ReadUpToTheEndAsync();
+        Assert.Empty(await UnopenedAsync(father));
+
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+        Assert.Equal([Id(request)], await UnopenedAsync(father));
+
+        await ReadUpToTheEndAsync();
+        Assert.Empty(await UnopenedAsync(father));
+        Assert.Equal([Id(request)], await UnopenedAsync(aunt));
+
+        // The next one is new again.
+        await ReadAsync(TryLinkAsync(r.Huda, request, await PublishAsync(r.Huda, r.Iep)), HttpStatusCode.Created);
+        Assert.Equal([Id(request)], await UnopenedAsync(father));
+        await ReadUpToTheEndAsync();
+        Assert.Empty(await UnopenedAsync(father));
+
+        async Task ReadUpToTheEndAsync()
+        {
+            JsonElement[] messages = [.. (await ReadRequestAsync(father, request)).GetProperty("messages").EnumerateArray()];
+            Guid? messageId = messages.Length == 0 ? null : Id(messages[^1]);
+            await SendAsync(father, HttpMethod.Post, $"{Conversations}/{Id(request)}/read", new { messageId }, HttpStatusCode.NoContent);
+        }
+    }
+
+    [Fact]
+    public async Task ARemovedReport_IsNotNew()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+        Assert.Equal([Id(request)], await UnopenedAsync(father));
+
+        await RemoveAsync(r.Huda, request, report);
+
+        Assert.Empty(await UnopenedAsync(father));
+    }
+
     [Fact]
     public async Task ADraftMadeFromTheRequest_IsInTheRequestOnceItIsPublished()
     {
@@ -336,6 +387,10 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
         Assert.Equal(HttpStatusCode.NoContent, (await TryRemoveAsync(client, request, report)).StatusCode);
 
     private static Task<JsonElement> ReadRequestAsync(HttpClient client, JsonElement request) => GetAsync(client, $"{Conversations}/{Id(request)}");
+
+    /// <summary>The conversations that are new to the guardian.</summary>
+    private static async Task<Guid[]> UnopenedAsync(HttpClient guardian) =>
+        [.. (await ListAsync(guardian, $"{Conversations}/mine/unopened")).Select(c => c.GetProperty("conversationId").GetGuid())];
 
     private static JsonElement[] LinksIn(JsonElement conversation) =>
         [.. conversation.GetProperty("lines").EnumerateArray().Where(l => Text(l, "kind") == "ReportLinked")];

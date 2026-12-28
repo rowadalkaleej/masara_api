@@ -138,7 +138,7 @@ public sealed record ConversationItem(
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
 public sealed record ListMyConversationsQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<ConversationItem>>;
 
-/// <summary>A conversation with a message of the school that the guardian has not read, and the child it is about.</summary>
+/// <summary>A conversation with a message of the school, or a report that answers a request, that the guardian has not read, and the child it is about.</summary>
 public sealed record UnopenedConversation(Guid ConversationId, Guid StudentId);
 
 /// <summary>The conversations about the signed-in guardian's own children that hold something new to them, the one written in last

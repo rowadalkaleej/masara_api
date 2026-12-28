@@ -20,3 +20,13 @@ internal sealed class ReportRequestLinkConfiguration : IEntityTypeConfiguration<
         b.HasIndex(l => l.ConversationId);
     }
 }
+
+internal sealed class ReportRequestReadConfiguration : IEntityTypeConfiguration<ReportRequestRead>
+{
+    public void Configure(EntityTypeBuilder<ReportRequestRead> b)
+    {
+        b.ToTable("report_request_reads");
+        b.HasKey(r => new { r.ConversationId, r.UserId });
+        b.HasOne<Conversation>().WithMany().HasForeignKey(r => r.ConversationId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

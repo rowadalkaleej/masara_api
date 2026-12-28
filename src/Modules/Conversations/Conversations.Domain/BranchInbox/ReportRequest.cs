@@ -40,3 +40,20 @@ internal sealed class ReportRequestLink
 
     public void Remove(Guid by, DateTimeOffset now) => (RemovedBy, RemovedAt) = (by, now);
 }
+
+/// <summary>When a guardian last read a report request: what was linked by then is not new to them. Beside their <see cref="ReadMark"/>, which names a message, and
+/// a report is none.</summary>
+internal sealed class ReportRequestRead
+{
+    private ReportRequestRead()
+    {
+    }
+
+    public Guid ConversationId { get; private set; }
+    public Guid UserId { get; private set; }
+    public DateTimeOffset ReadAt { get; private set; }
+
+    public static ReportRequestRead Create(Guid conversationId, Guid userId, DateTimeOffset now) => new() { ConversationId = conversationId, UserId = userId, ReadAt = now };
+
+    public void ReadAgain(DateTimeOffset now) => ReadAt = now;
+}

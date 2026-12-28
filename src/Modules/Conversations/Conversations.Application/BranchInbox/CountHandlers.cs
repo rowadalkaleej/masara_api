@@ -21,14 +21,15 @@ internal sealed class ListUnopenedConversationsHandler(ConversationsDbContext db
         Guid me = currentUser.UserId ?? Guid.Empty;
         Guid[] children = [.. await students.GetChildrenAsync(me, ct)];
 
-        // New is a message of the other side that can still be read, after the caller's read mark (see ReadMark.Covers).
+        // New is a message of the other side that can still be read, after the caller's read mark (see ReadMark.Covers), or a report that answers a request.
+        IQueryable<ReportRequestLink> newReports = LinkedReports.NewTo(db, me);
         return await db.Conversations.AsNoTracking()
             .Where(c => c.HiddenAt == null && children.Contains(c.StudentId)
-                && db.Messages.Any(m => m.ConversationId == c.Id && m.AuthorId != me
+                && (newReports.Any(l => l.ConversationId == c.Id) || db.Messages.Any(m => m.ConversationId == c.Id && m.AuthorId != me
                     && m.State != MessageState.Deleted && m.State != MessageState.Hidden
                     && c.Participants.Any(p => p.Id == m.ParticipantId && p.Source != ParticipantSources.Guardians)
                     && !db.ReadMarks.Any(r => r.ConversationId == c.Id && r.UserId == me
-                        && (m.SentAt < r.MessageSentAt || m.SentAt == r.MessageSentAt && m.Id.CompareTo(r.MessageId) <= 0))))
+                        && (m.SentAt < r.MessageSentAt || m.SentAt == r.MessageSentAt && m.Id.CompareTo(r.MessageId) <= 0)))))
             .OrderByDescending(c => c.LastMessageAt).ThenByDescending(c => c.Id)
             .Select(c => new UnopenedConversation(c.Id, c.StudentId))
             .ToArrayAsync(ct);

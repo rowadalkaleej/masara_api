@@ -178,11 +178,37 @@ internal sealed class ReportRequestReadHandler(ConversationsDbContext db, INotif
     }
 }
 
-/// <summary>So that the Head Supervisor follows a request that they answered with a report, as one they wrote in.</summary>
-internal sealed class LinkedReports(ConversationsDbContext db) : ICountsAsMessage
+/// <summary>So that the Head Supervisor follows a request that they answered with a report, as one they wrote in, and that a report is new to a guardian until
+/// they read the request.</summary>
+internal sealed class LinkedReports(ConversationsDbContext db, ConversationAccess access, TimeProvider clock) : ICountsAsMessage
 {
     public async Task<IReadOnlyCollection<Guid>> GetAuthorsAsync(Guid conversationId, DateTimeOffset before, CancellationToken ct) =>
         await db.ReportRequestLinks.Where(l => l.ConversationId == conversationId && l.LinkedAt < before).Select(l => l.LinkedBy).Distinct().ToArrayAsync(ct);
+
+    public async Task ReadAsync(Guid conversationId, Guid userId, CancellationToken ct)
+    {
+        // Most calls have nothing new here, and take no lock.
+        IQueryable<ReportRequestLink> unread = NewTo(db, userId).Where(l => l.ConversationId == conversationId);
+        if (!await unread.AnyAsync(ct))
+        {
+            return;
+        }
+
+        await access.LockAsync(conversationId, ct);
+        if (await db.ReportRequestReads.SingleOrDefaultAsync(r => r.ConversationId == conversationId && r.UserId == userId, ct) is { } read)
+        {
+            read.ReadAgain(clock.GetUtcNow());
+        }
+        else
+        {
+            db.ReportRequestReads.Add(ReportRequestRead.Create(conversationId, userId, clock.GetUtcNow()));
+        }
+    }
+
+    /// <summary>The links that were not removed, and that somebody else made since this user last read the request.</summary>
+    public static IQueryable<ReportRequestLink> NewTo(ConversationsDbContext db, Guid userId) =>
+        db.ReportRequestLinks.Where(l => l.RemovedAt == null && l.LinkedBy != userId
+            && !db.ReportRequestReads.Any(r => r.ConversationId == l.ConversationId && r.UserId == userId && r.ReadAt >= l.LinkedAt));
 }
 
 /// <summary>The requests as the IEP module asks for them, to make a report for one.</summary>
