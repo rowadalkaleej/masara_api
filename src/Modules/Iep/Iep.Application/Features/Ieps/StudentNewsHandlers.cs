@@ -12,7 +12,8 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>What happens to a student and concerns the Supervisors because of an open IEP. Nothing on the IEP changes by it: the access
 /// follows the student by itself, and what becomes of the IEP is for the Supervisors to decide. Each message goes by what is true now, and
 /// one that is told anew takes the place of the one before it.</summary>
-internal sealed class StudentNewsWrites(IepDbContext db, IStudentDirectory students, IepWorkWrites work, IepMessageWrites messages)
+internal sealed class StudentNewsWrites(
+    IepDbContext db, IStudentDirectory students, SessionGroupWrites groups, IepWorkWrites work, IepMessageWrites messages)
 {
     private static readonly Dictionary<string, (string Ar, string En)> Outcomes = new()
     {
@@ -29,6 +30,9 @@ internal sealed class StudentNewsWrites(IepDbContext db, IStudentDirectory stude
     {
         await work.LockAsync(studentId, ct);
         (StudentSummary student, IReadOnlyList<OpenIep> ieps) = await ReadAsync(studentId, ct);
+
+        // Also those of an IEP that ended: it can be reopened, and a start on it undone.
+        await groups.LeaveBranchAsync(studentId, ct);
         foreach (OpenIep iep in ieps)
         {
             await work.MarkForWhoLostAccessAsync(student, fromBranchId, iep.Id, ct);

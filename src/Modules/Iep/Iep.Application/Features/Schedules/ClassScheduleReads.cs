@@ -116,7 +116,7 @@ internal sealed class ClassScheduleReads(
             s.Session.Id, s.Session.SessionServiceId, IepReads.Entry(s.Service.Entry), s.Iep.StudentId, s.Session.Number, s.Session.Status.ToString(), s.Day,
             s.Plan.RoomId is { } room ? new ClassScheduleRoom(room, rooms[room].Name, rooms[room].IsActive) : null, s.Plan.Priority.ToString(), position,
             s.Session.HolderId, s.Session.SubstituteId is not null, s.Session.Minutes, s.IsDraft, CanChange: !week.IsOver && s.Session.IsPlanned,
-            CanRemove: !week.IsOver && (s.IsDraft || s.Session.IsPlanned), week.ProblemOf(s), s.Version);
+            CanRemove: !week.IsOver && (s.IsDraft || s.Session.IsPlanned), week.ProblemOf(s), s.Service.IsGroup, s.GroupId, s.Version);
     }
 
     /// <param name="inWeek">How many of the service stand in the week, whatever became of them.</param>
@@ -134,12 +134,12 @@ internal sealed class ClassScheduleReads(
 
     private static ClassScheduleTeacherDay[] TeacherDaysOf(PlannedWeek week, Guid teacherId)
     {
-        ILookup<DateOnly, int> minutes = week.Sessions.Select(s => s.Minutes).OfType<DayMinutes>().Where(m => m.TeacherId == teacherId)
-            .ToLookup(m => m.Day, m => m.Minutes);
+        ILookup<DateOnly, DayMinutes> minutes = week.Sessions.Select(s => s.Minutes).OfType<DayMinutes>().Where(m => m.TeacherId == teacherId)
+            .ToLookup(m => m.Day);
         return
         [
             .. week.Week.Days.Where(d => d.Date >= week.Week.First || minutes.Contains(d.Date))
-                .Select(d => new ClassScheduleTeacherDay(d.Date, minutes[d.Date].Count(), minutes[d.Date].Sum(), week.Planning.IsAbsent(teacherId, d.Date))),
+                .Select(d => new ClassScheduleTeacherDay(d.Date, minutes[d.Date].Count(), DayMinutes.Of(minutes[d.Date]), week.Planning.IsAbsent(teacherId, d.Date))),
         ];
     }
 

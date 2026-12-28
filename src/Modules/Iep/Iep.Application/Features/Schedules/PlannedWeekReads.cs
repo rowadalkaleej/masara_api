@@ -1,9 +1,11 @@
 using Iep.Application.Features.Ieps;
+using Iep.Domain;
 using Iep.Domain.Ieps;
 using Iep.Domain.Schedules;
 using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using SharedKernel;
 using Students.Contracts;
 
 namespace Iep.Application.Features.Schedules;
@@ -30,11 +32,29 @@ internal sealed record PlannedWeek(
 
     public ScheduledSession? Find(Guid sessionId) => Sessions.SingleOrDefault(s => s.Session.Id == sessionId);
 
+    /// <summary>The others of its group.</summary>
+    public IReadOnlyList<ScheduledSession> TogetherWith(ScheduledSession session) => [.. session.Together.Select(id => Find(id)!)];
+
     /// <summary>The list of a teacher's day.</summary>
     public IReadOnlyList<ScheduledSession> DayOf(Guid teacherId, DateOnly day) => [.. Sessions.Where(s => s.Session.HolderId == teacherId && s.Day == day)];
 
     /// <summary>The number of one that comes to the day of this teacher.</summary>
     public int NextOrder(Guid teacherId, DateOnly day) => DayList.NextOrder(DayOf(teacherId, day).Select(s => s.Entry));
+
+    /// <summary>Why a session does not come to another one and its group; null when it does. It is the one place for it, for what is offered and for what is
+    /// asked.</summary>
+    public Error? RefusalOfJoining(ScheduledSession joining, ScheduledSession to)
+    {
+        ScheduledSession[] members = [to, .. TogetherWith(to)];
+        return !joining.Service.IsGroup || !to.Service.IsGroup ? IepErrors.GroupServiceNotGroup
+            : joining.Session.HolderId != to.Session.HolderId ? IepErrors.GroupAnotherTeacher
+            : joining.Day != to.Day ? IepErrors.GroupAnotherDay
+            : Array.Exists(members, m => m.Iep.StudentId == joining.Iep.StudentId) ? IepErrors.GroupSameStudent
+            : members.Append(joining).Select(m => m.Session.PlanRefusal).FirstOrDefault(r => r is not null) is { } notNow ? notNow
+            : joining.IsDraft != to.IsDraft ? IepErrors.GroupApproveFirst
+            : Planning.RefusalOfJoining(
+                joining.ToPlan(joining.Day) with { Together = [.. members.Select(m => m.Session.Id)] }, joining.Plan, to.Plan.RoomId);
+    }
 
     /// <summary>What a place is refused with now; null when it still holds, and of a session that is in force.</summary>
     public string? ProblemOf(ScheduledSession session) => session.Place is not { } place ? null

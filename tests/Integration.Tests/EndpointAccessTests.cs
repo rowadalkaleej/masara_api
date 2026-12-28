@@ -98,7 +98,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.AttachReviewFile", "Iep.CorrectIepReview", "Iep.ListReviewFileOpenings", "Iep.OpenReviewFile", "Iep.RecordIepReview",
         "Iep.RemoveIepReview", "Iep.WriteReviewView",
         "Iep.AddExtraSession", "Iep.GetIepSessions", "Iep.ListMySessions", "Iep.ListUndatedSessions", "Iep.SetPlannedDate",
-        "Iep.GetMyToday", "Iep.GetMyWeek",
+        "Iep.GetMyToday", "Iep.GetMyWeek", "Iep.GetSessionGroup", "Iep.StartSessionGroup",
         "Iep.CompleteSession", "Iep.GetSession", "Iep.ListMySessionsNeedingAction", "Iep.RecordSession", "Iep.SignSession", "Iep.StartSession",
         "Iep.UndoSessionStart", "Iep.AcceptSessionChange", "Iep.ChangeSession", "Iep.ListGuardianSessions", "Iep.MarkSessionNotHeld",
         "Iep.RejectSessionChange", "Iep.SetSessionBack", "Iep.SetSessionGuardianView", "Iep.SetSubstitute",

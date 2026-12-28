@@ -8,12 +8,22 @@ namespace Iep.Application.Features.Schedules;
 
 /// <summary>What a session takes of the day of who holds it, of its student and of its Room.</summary>
 /// <param name="Minutes">As it is planned, also when it took longer.</param>
-internal sealed record DayMinutes(Guid SessionId, DateOnly Day, Guid TeacherId, Guid StudentId, Guid? RoomId, int Minutes);
+/// <param name="GroupId">Null for none.</param>
+internal sealed record DayMinutes(Guid SessionId, DateOnly Day, Guid TeacherId, Guid StudentId, Guid? RoomId, int Minutes, Guid? GroupId = null)
+{
+    /// <summary>What these take together of the day of a teacher or of a Room. A group is run at once, so it counts once, with its longest session.</summary>
+    public static int Of(IEnumerable<DayMinutes> sessions) =>
+        sessions.GroupBy(s => s.GroupId ?? s.SessionId).Sum(together => together.Max(s => s.Minutes));
+}
 
 /// <summary>A session for which a day is sought.</summary>
 /// <param name="TeacherId">Who would hold it then.</param>
 /// <param name="LastDay">The last one that it can have; null for no limit.</param>
-internal sealed record SessionToPlan(Guid SessionId, Guid TeacherId, Guid StudentId, int Minutes, DateOnly? LastDay);
+internal sealed record SessionToPlan(Guid SessionId, Guid TeacherId, Guid StudentId, int Minutes, DateOnly? LastDay)
+{
+    /// <summary>The other sessions of the group that it would be in there, which stand on that day. They go to its Room with it.</summary>
+    public IReadOnlyCollection<Guid> Together { get; init; } = [];
+}
 
 /// <summary>The one rule for which day and Room a session can have, on days that were read before (<see cref="PlanningChecks"/>). It asks no database.</summary>
 internal sealed class PlanningDays
@@ -23,9 +33,9 @@ internal sealed class PlanningDays
     private readonly ILookup<Guid, TeacherAbsenceSummary> absences;
     private readonly Dictionary<Guid, string> rooms;
     private readonly Dictionary<Guid, DayMinutes> planned;
-    private readonly Dictionary<(Guid Id, DateOnly Day), int> teachers;
-    private readonly Dictionary<(Guid Id, DateOnly Day), int> students;
-    private readonly Dictionary<(Guid Id, DateOnly Day), int> inRooms;
+    private readonly ILookup<(Guid Id, DateOnly Day), DayMinutes> teachers;
+    private readonly ILookup<(Guid Id, DateOnly Day), DayMinutes> students;
+    private readonly ILookup<(Guid Id, DateOnly Day), DayMinutes> inRooms;
 
     /// <param name="today">In the branch.</param>
     /// <param name="days">Every day that is asked about.</param>
@@ -41,9 +51,9 @@ internal sealed class PlanningDays
         this.absences = absences.ToLookup(a => a.TeacherId);
         this.rooms = rooms.ToDictionary(r => r.Id, r => r.Name);
         this.planned = planned.ToDictionary(p => p.SessionId);
-        teachers = SumOf(planned, p => p.TeacherId);
-        students = SumOf(planned, p => p.StudentId);
-        inRooms = SumOf(planned.Where(p => p.RoomId is not null), p => p.RoomId!.Value);
+        teachers = planned.ToLookup(p => (p.TeacherId, p.Day));
+        students = planned.ToLookup(p => (p.StudentId, p.Day));
+        inRooms = planned.Where(p => p.RoomId is not null).ToLookup(p => (p.RoomId!.Value, p.Day));
     }
 
     /// <summary>Those that can be chosen, as they were given.</summary>
@@ -64,8 +74,8 @@ internal sealed class PlanningDays
             : !at.IsSchoolDay ? IepErrors.SessionDayNoSchool
             : at.DayOffName is { } name ? IepErrors.SessionDayOff(name)
             : IsAbsent(session.TeacherId, day) ? IepErrors.SessionTeacherAbsent
-            : IsOver(session, day, teachers, session.TeacherId, p => p.TeacherId) ? IepErrors.SessionTeacherFull
-            : IsOver(session, day, students, session.StudentId, p => p.StudentId) ? IepErrors.SessionStudentFull
+            : IsOver(session, day, teachers[(session.TeacherId, day)]) ? IepErrors.SessionTeacherFull
+            : IsOver(session with { Together = [] }, day, students[(session.StudentId, day)]) ? IepErrors.SessionStudentFull
             : null;
     }
 
@@ -82,6 +92,25 @@ internal sealed class PlanningDays
             : null;
     }
 
+    /// <summary>Why a session cannot come to a group on the day that it has already; null when it can. The day itself is not asked about again, and one that is
+    /// too long already is in the way only when the group makes it longer.</summary>
+    /// <param name="session">With those that it comes to.</param>
+    /// <param name="from">With a day.</param>
+    /// <param name="roomId">That of the group; null for none.</param>
+    public Error? RefusalOfJoining(SessionToPlan session, SessionPlan from, Guid? roomId)
+    {
+        DateOnly day = from.Day!.Value;
+        return day < today ? IepErrors.SessionDayPast
+            : IsLongerAndOver(teachers[(session.TeacherId, day)]) ? IepErrors.SessionTeacherFull
+            : roomId is not { } room ? null
+            : room != from.RoomId && !rooms.ContainsKey(room) ? IepErrors.SessionRoomNotOffered(room)
+            : IsLongerAndOver(inRooms[(room, day)]) ? IepErrors.SessionRoomFull(room, rooms.GetValueOrDefault(room) ?? string.Empty)
+            : null;
+
+        bool IsLongerAndOver(IEnumerable<DayMinutes> standing) =>
+            IsOver(session, day, standing) && MinutesWith(session, standing) > DayMinutes.Of(standing);
+    }
+
     /// <summary>The Rooms in which the session would not fit on this day.</summary>
     public IReadOnlyList<Guid> FullRooms(SessionToPlan session, DateOnly day) => [.. rooms.Keys.Where(r => IsRoomOver(session, day, r))];
 
@@ -91,22 +120,15 @@ internal sealed class PlanningDays
         : IsRoomOver(session, day, room) ? IepErrors.SessionRoomFull(room, name)
         : null;
 
-    private bool IsRoomOver(SessionToPlan session, DateOnly day, Guid roomId) => IsOver(session, day, inRooms, roomId, p => p.RoomId);
+    private bool IsRoomOver(SessionToPlan session, DateOnly day, Guid roomId) => IsOver(session, day, inRooms[(roomId, day)]);
 
     /// <summary>With the session the day would be longer than the school day. Exactly as long fits, and without a length everything does.</summary>
-    /// <param name="of">Which of the three it is about.</param>
-    private bool IsOver(SessionToPlan session, DateOnly day, Dictionary<(Guid Id, DateOnly Day), int> sums, Guid id, Func<DayMinutes, Guid?> of)
-    {
-        if (calendar[day].SchoolDayMinutes is not { } length)
-        {
-            return false;
-        }
+    /// <param name="standing">What stands on the day of the teacher, the student or the Room that it is about.</param>
+    private bool IsOver(SessionToPlan session, DateOnly day, IEnumerable<DayMinutes> standing) =>
+        calendar[day].SchoolDayMinutes is { } length && MinutesWith(session, standing) > length;
 
-        // It can be among them already.
-        int own = planned.GetValueOrDefault(session.SessionId) is { } p && p.Day == day && of(p) == id ? p.Minutes : 0;
-        return sums.GetValueOrDefault((id, day)) - own + session.Minutes > length;
-    }
-
-    private static Dictionary<(Guid Id, DateOnly Day), int> SumOf(IEnumerable<DayMinutes> planned, Func<DayMinutes, Guid> of) =>
-        planned.GroupBy(p => (of(p), p.Day)).ToDictionary(g => g.Key, g => g.Sum(p => p.Minutes));
+    /// <summary>How long the day is with the session and those that are together with it, which can be among those that stand there already.</summary>
+    private int MinutesWith(SessionToPlan session, IEnumerable<DayMinutes> standing) =>
+        DayMinutes.Of(standing.Where(p => p.SessionId != session.SessionId && !session.Together.Contains(p.SessionId)))
+            + session.Together.Select(id => planned.GetValueOrDefault(id)?.Minutes ?? 0).Append(session.Minutes).Max();
 }

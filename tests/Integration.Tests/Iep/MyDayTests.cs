@@ -37,16 +37,16 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
         JsonElement today = await GetAsync(mohamed, MyToday);
 
         Assert.Equal((Thursday, 6, "4 3 2 1 6 5"), (Text(today, "today"), Number(today, "left"), LineIn(today, p.World.Student)));
-        Assert.True(IsNull(today, "running"));
+        Assert.Empty(ListIn(today, "running"));
         Assert.Empty(ListIn(today, "leftOpen"));
         Assert.Empty(ListIn(today, "done"));
-        JsonElement second = ListIn(today)[2];
+        JsonElement second = LeftIn(today)[2];
         JsonElement session = second.GetProperty("session");
         Assert.Equal(
             (p.World.Student, Thursday, 45, "Normal", "Entry SPEECH", "Blue"),
             (Id(second.GetProperty("student")), Text(session, "plannedDate"), Number(session, "minutes") ?? 0, Text(session, "priority"),
                 Text(session.GetProperty("service"), "nameEn"), Text(second.GetProperty("room"), "name")));
-        Assert.All(ListIn(today), row =>
+        Assert.All(LeftIn(today), row =>
         {
             JsonElement of = row.GetProperty("session");
             Assert.True(Is(of, "canStart") && Is(of, "canEnterAsHeld") && Is(of, "canMarkNotHeld"));
@@ -54,12 +54,13 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
         });
 
         // The order is a suggestion only: the last one starts, on another day than it was planned for.
-        JsonElement started = await ReadAsync(TryStartAsync(mohamed, ListIn(today)[^1].GetProperty("session")));
+        JsonElement started = await ReadAsync(TryStartAsync(mohamed, LeftIn(today)[^1].GetProperty("session")));
         Assert.Equal((5, Wednesday, Thursday), (NumberIn(started), Text(started, "plannedDate"), Text(started, "heldDate")));
         today = await GetAsync(mohamed, MyToday);
-        Assert.Equal((5, 5), (Number(today, "left"), NumberIn(today.GetProperty("running").GetProperty("session"))));
+        JsonElement running = Assert.Single(ListIn(today, "running"));
+        Assert.Equal((5, 5, true), (Number(today, "left"), NumberIn(running.GetProperty("session")), IsNull(running, "groupId")));
         // The database keeps a moment to the microsecond.
-        Assert.Equal(started.GetProperty("runningSince").GetDateTimeOffset(), today.GetProperty("running").GetProperty("runningSince").GetDateTimeOffset(),
+        Assert.Equal(started.GetProperty("runningSince").GetDateTimeOffset(), running.GetProperty("runningSince").GetDateTimeOffset(),
             TimeSpan.FromMicroseconds(1));
     }
 
@@ -80,9 +81,9 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
         await ReadAsync(TryStartAsync(r.Rami, r.Sessions[3]));
         JsonElement today = await GetAsync(r.Mohamed, MyToday);
         Assert.Equal((3, "2* 1 2"), (Number(today, "left"), LineIn(today, r.World.Student)));
-        Assert.Equal(["true ", "false iep.sessions.student_busy", "false iep.sessions.student_busy"], ListIn(today).Select(StartOf));
-        Assert.All(ListIn(today), row => Assert.True(Is(row.GetProperty("session"), "canEnterAsHeld") && Is(row.GetProperty("session"), "canMarkNotHeld")));
-        Assert.True(IsNull(today, "running"));
+        Assert.Equal(["true ", "false iep.sessions.student_busy", "false iep.sessions.student_busy"], LeftIn(today).Select(StartOf));
+        Assert.All(LeftIn(today), row => Assert.True(Is(row.GetProperty("session"), "canEnterAsHeld") && Is(row.GetProperty("session"), "canMarkNotHeld")));
+        Assert.Empty(ListIn(today, "running"));
         await ReadAsync(TryRecordAsync(r.Rami, r.Sessions[3], Record()));
 
         // Now Mohamed is with the other one. That alone moves nothing.
@@ -91,7 +92,7 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
         Assert.Equal("1 2 2*", LineIn(today, r.World.Student));
         Assert.Equal(
             ["false iep.sessions.teacher_busy", "false iep.sessions.teacher_busy", "false iep.sessions.student_busy iep.sessions.teacher_busy"],
-            ListIn(today).Select(StartOf));
+            LeftIn(today).Select(StartOf));
 
         static string StartOf(JsonElement row) =>
             $"{(Is(row.GetProperty("session"), "canStart") ? "true" : "false")} {string.Join(' ', Strings(row, "blockedBy"))}";
@@ -134,10 +135,10 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
 
         JsonElement today = await GetAsync(mohamed, MyToday);
 
-        Assert.True(IsNull(today, "running"));
+        Assert.Empty(ListIn(today, "running"));
         JsonElement open = Assert.Single(ListIn(today, "leftOpen"));
         Assert.Equal((1, true), (NumberIn(open.GetProperty("session")), Is(open, "isLeftOpenTooLong")));
-        Assert.True(Is(Assert.Single(ListIn(today)).GetProperty("session"), "canStart"));
+        Assert.True(Is(Assert.Single(LeftIn(today)).GetProperty("session"), "canStart"));
     }
 
     // ---- the week
@@ -224,8 +225,8 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
         static async Task AssertNothingAsync(HttpClient client)
         {
             JsonElement today = await GetAsync(client, MyToday);
-            Assert.Equal((0, 0), (Number(today, "left"), ListIn(today).Length + ListIn(today, "done").Length + ListIn(today, "leftOpen").Length));
-            Assert.True(IsNull(today, "running") && IsNull(today, "today"));
+            Assert.Equal((0, 0), (Number(today, "left"), LeftIn(today).Length + ListIn(today, "done").Length + ListIn(today, "leftOpen").Length + ListIn(today, "running").Length));
+            Assert.True(IsNull(today, "today"));
             Assert.Empty(ListIn(await GetAsync(client, MyWeek), "days"));
         }
     }
@@ -261,6 +262,19 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
 
     private static JsonElement[] ListIn(JsonElement of, string list = "sessions") => [.. of.GetProperty(list).EnumerateArray()];
 
-    private static string LineIn(JsonElement today, Guid salem, string list = "sessions") => string.Join(
-        ' ', ListIn(today, list).Select(s => $"{NumberIn(s.GetProperty("session"))}{(Id(s.GetProperty("student")) == salem ? "" : "*")}"));
+    /// <summary>The sessions that are left. Here none is in a group, so each has a row of its own, which says the same as the session.</summary>
+    private static JsonElement[] LeftIn(JsonElement today) =>
+    [
+        .. ListIn(today, "rows").Select(row =>
+        {
+            JsonElement only = Assert.Single(ListIn(row));
+            Assert.True(IsNull(row, "groupId"));
+            Assert.Equal(Is(only.GetProperty("session"), "canStart"), Is(row, "canStart"));
+            Assert.Equal(Strings(only, "blockedBy"), Strings(row, "blockedBy"));
+            return only;
+        }),
+    ];
+
+    private static string LineIn(JsonElement today, Guid salem, string list = "rows") => string.Join(
+        ' ', (list == "rows" ? LeftIn(today) : ListIn(today, list)).Select(s => $"{NumberIn(s.GetProperty("session"))}{(Id(s.GetProperty("student")) == salem ? "" : "*")}"));
 }

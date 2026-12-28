@@ -163,10 +163,97 @@ public sealed class PlanningDaysTests
         Assert.Null(days.RefusalOfMove(session, stands, new SessionPlan(Wednesday, Red, SessionPriority.Low)));
     }
 
+    /// <summary>45 and 30 minutes together are 45 of the teacher and of the Room, and 55 more fill the day of 100.</summary>
+    [Theory]
+    [InlineData(55, null, null)]
+    [InlineData(56, "iep.sessions.teacher_full", "iep.sessions.room_full")]
+    public void AGroup_CountsOnce_WithItsLongestSession_ForTheTeacherAndTheRoom(int beside, string? teacher, string? room)
+    {
+        var group = Guid.CreateVersion7();
+        DayMinutes longest = Planned(Wednesday, 45, Teacher, room: Blue, group: group);
+        DayMinutes shorter = Planned(Wednesday, 30, Teacher, room: Blue, group: group);
+        SessionToPlan next = session with { Minutes = beside };
+
+        Assert.Equal(teacher, Code(Days(planned: [longest, shorter]).RefusalOf(next, Wednesday, null)));
+        Assert.Equal(room, Code(Days(planned: [longest, shorter]).RefusalOf(next with { TeacherId = Guid.CreateVersion7() }, Wednesday, Blue)));
+        Assert.Equal(75, DayMinutes.Of([longest, Planned(Wednesday, 30)]));
+        Assert.Equal(45, DayMinutes.Of([longest, shorter]));
+    }
+
+    [Fact]
+    public void ASessionOfAGroupThatStandsThere_CountsWithTheOthers_AndItsStudentByItself()
+    {
+        var group = Guid.CreateVersion7();
+        DayMinutes own = new(session.SessionId, Wednesday, Teacher, Student, Blue, 45, group);
+        DayMinutes other = Planned(Wednesday, 60, Teacher, room: Blue, group: group);
+        SessionToPlan together = session with { Together = [other.SessionId] };
+
+        // 60 for the two and 40 beside them.
+        Assert.Null(Days(planned: [own, other, Planned(Wednesday, 40, Teacher, room: Blue)]).RefusalOf(together, Wednesday, Blue));
+        Assert.Equal("iep.sessions.teacher_full", Code(Days(planned: [own, other, Planned(Wednesday, 41, Teacher)]).RefusalOf(together, Wednesday, Blue)));
+
+        // The student is not in the session of the other one.
+        Assert.Null(Days(planned: [own, other, Planned(Wednesday, 55, student: Student)]).RefusalOf(together, Wednesday, Blue));
+        Assert.Equal("iep.sessions.student_full", Code(Days(planned: [own, other, Planned(Wednesday, 56, student: Student)]).RefusalOf(together, Wednesday, Blue)));
+    }
+
+    [Theory]
+    [InlineData(40, null)]
+    [InlineData(41, "iep.sessions.room_full")]
+    public void AnotherRoom_HasToFitTheWholeGroup(int planned, string? code)
+    {
+        var group = Guid.CreateVersion7();
+        DayMinutes own = new(session.SessionId, Wednesday, Teacher, Student, Blue, 45, group);
+        DayMinutes other = Planned(Wednesday, 60, Teacher, room: Blue, group: group);
+        PlanningDays days = Days(planned: [own, other, Planned(Wednesday, planned, room: Red)]);
+        SessionToPlan together = session with { Together = [other.SessionId] };
+        SessionPlan stands = new(Wednesday, Blue, SessionPriority.Normal);
+
+        Assert.Equal(code, Code(days.RefusalOfMove(together, stands, stands with { RoomId = Red })));
+        Assert.Equal(code is null ? [] : [Red], days.FullRooms(together, Wednesday));
+    }
+
+    [Fact]
+    public void ComingToAGroup_IsRefusedOnlyByWhatItMakesLonger()
+    {
+        DayMinutes own = new(session.SessionId, Wednesday, Teacher, Student, null, 45);
+        DayMinutes other = Planned(Wednesday, 30, Teacher, room: Blue);
+        SessionToPlan coming = session with { Together = [other.SessionId] };
+        SessionPlan stands = new(Wednesday, null, SessionPriority.Normal);
+
+        // The day of the teacher gets shorter by it, however long it is, and an absence is not asked about again.
+        PlanningDays days = Days(
+            absences: [new TeacherAbsenceSummary(Teacher, Wednesday, Wednesday)], planned: [own, other, Planned(Wednesday, 300, Teacher)]);
+        Assert.Null(days.RefusalOfJoining(coming, stands, Blue));
+
+        // The Room has the longer of the two from then on: 45 instead of 30.
+        Assert.Null(Days(planned: [own, other, Planned(Wednesday, 55, room: Blue)]).RefusalOfJoining(coming, stands, Blue));
+        Assert.Equal("iep.sessions.room_full", Code(Days(planned: [own, other, Planned(Wednesday, 56, room: Blue)]).RefusalOfJoining(coming, stands, Blue)));
+        Assert.Null(Days(planned: [own with { Minutes = 30 }, other, Planned(Wednesday, 300, room: Blue)])
+            .RefusalOfJoining(coming with { Minutes = 30 }, stands, Blue));
+
+        var closed = Guid.CreateVersion7();
+        Assert.Equal("iep.sessions.room_not_offered", Code(days.RefusalOfJoining(coming, stands, closed)));
+        Assert.Equal("iep.sessions.day_past", Code(days.RefusalOfJoining(coming, stands with { Day = Monday }, null)));
+    }
+
+    /// <summary>With 60 and 50 in one group, 30 beside it and a day of 100: when the 60 goes to the 30, the 50 stays behind, and that is 110.</summary>
+    [Fact]
+    public void GoingFromOneGroupToAnother_CanMakeTheDayTooLong()
+    {
+        var group = Guid.CreateVersion7();
+        DayMinutes own = new(session.SessionId, Wednesday, Teacher, Student, null, 60, group);
+        DayMinutes left = Planned(Wednesday, 50, Teacher, group: group);
+        DayMinutes to = Planned(Wednesday, 30, Teacher);
+
+        Assert.Equal("iep.sessions.teacher_full", Code(Days(planned: [own, left, to]).RefusalOfJoining(
+            session with { Minutes = 60, Together = [to.SessionId] }, new SessionPlan(Wednesday, null, SessionPriority.Normal), null)));
+    }
+
     private static string? Code(Error? refusal) => refusal?.Code;
 
-    private static DayMinutes Planned(DateOnly day, int minutes, Guid? teacher = null, Guid? student = null, Guid? room = null) =>
-        new(Guid.CreateVersion7(), day, teacher ?? Guid.CreateVersion7(), student ?? Guid.CreateVersion7(), room, minutes);
+    private static DayMinutes Planned(DateOnly day, int minutes, Guid? teacher = null, Guid? student = null, Guid? room = null, Guid? group = null) =>
+        new(Guid.CreateVersion7(), day, teacher ?? Guid.CreateVersion7(), student ?? Guid.CreateVersion7(), room, minutes, group);
 
     private static PlanningDays Days(
         int? length = 100, DateOnly? dayOff = null, TeacherAbsenceSummary[]? absences = null, DayMinutes[]? planned = null) =>
