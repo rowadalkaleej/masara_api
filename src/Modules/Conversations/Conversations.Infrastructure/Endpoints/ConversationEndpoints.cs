@@ -138,6 +138,10 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListMyConversationsQuery(page ?? 1, pageSize ?? 20), ct)))
             .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.Mine");
 
+        g.MapGet("/mine/unopened", async (IQueryHandler<ListUnopenedConversationsQuery, IReadOnlyList<UnopenedConversation>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListUnopenedConversationsQuery(), ct)))
+            .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.Unopened");
+
         g.MapGet("/branches/{branchId:guid}/inbox", async (Guid branchId, [FromQuery] int? page, [FromQuery] int? pageSize,
                 IQueryHandler<GetBranchInboxQuery, PageResponse<ConversationItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetBranchInboxQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
