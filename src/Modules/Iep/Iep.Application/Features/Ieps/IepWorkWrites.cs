@@ -28,7 +28,8 @@ internal sealed class IepWorkWrites(
         NotificationTemplateKeys.IepPendingObjectiveRejected, NotificationTemplateKeys.IepObjectivesToReassign, NotificationTemplateKeys.IepSuggestionWaiting,
         NotificationTemplateKeys.IepProvidersToSet, NotificationTemplateKeys.IepStudentLeft, NotificationTemplateKeys.IepEligibilityChanged,
         NotificationTemplateKeys.IepNoticeStarted, NotificationTemplateKeys.IepReviewReminder, NotificationTemplateKeys.IepRuleMet,
-        NotificationTemplateKeys.IepRuleNoLongerMet, NotificationTemplateKeys.IepCheckNotReached,
+        NotificationTemplateKeys.IepRuleNoLongerMet, NotificationTemplateKeys.IepCheckNotReached, NotificationTemplateKeys.IepNoImprovement,
+        NotificationTemplateKeys.IepNoSession,
     ];
 
     /// <summary>Taken by whoever tells and whoever marks, before they read what waits. Without it, work that is done while the message goes
@@ -45,6 +46,7 @@ internal sealed class IepWorkWrites(
         await MarkRuleMetAsync(iepId, null, ct);
         await MarkRuleNoLongerMetAsync(iepId, null, ct);
         await MarkCheckNotReachedAsync(iepId, null, ct);
+        await MarkReviewFlagsAsync(iepId, null, ct);
         await MarkDraftAsync(iepId, ct);
         await MarkNoticeAsync(iepId, toldAnew: false, ct);
         StudentSummary student = (await students.GetAsync([studentId], ct)).Single();
@@ -130,6 +132,7 @@ internal sealed class IepWorkWrites(
         [
             iepId, .. await db.Objectives.Where(o => o.IepId == iepId).Select(o => o.Id).ToArrayAsync(ct),
             .. await db.Suggestions.Where(s => s.IepId == iepId).Select(s => s.Id).ToArrayAsync(ct),
+            .. await ReviewFlagsToAnswer(iepId).Select(f => f.Id).ToArrayAsync(ct),
         ];
         DateTimeOffset now = clock.GetUtcNow();
         await marks.MarkHandledAsync(lost, AsksForWork, IepMessageWrites.LinkTo(iepId), subjects, now, ct);
@@ -214,6 +217,23 @@ internal sealed class IepWorkWrites(
     /// <param name="again">As on <see cref="MarkRuleMetAsync"/>.</param>
     public Task MarkCheckNotReachedAsync(Guid iepId, Guid? again, CancellationToken ct) =>
         MarkObjectivesAsync(NotificationTemplateKeys.IepCheckNotReached, iepId, o => o.IsCheckNotReached, again, ct);
+
+    /// <summary>The flags of an Active IEP that somebody has to answer or dismiss.</summary>
+    public IQueryable<ReviewFlag> ReviewFlagsToAnswer(Guid iepId) => db.ReviewFlags.AsNoTracking().Where(ReviewFlag.Waiting).Where(f =>
+        db.Objectives.Any(o => o.Id == f.ObjectiveId && o.IepId == iepId && db.Ieps.Any(i => i.Id == iepId && i.Status == IepStatus.Active)));
+
+    /// <summary>That an objective needs review waits until somebody answers or dismisses the flag, or it clears by itself, and once more when it waits again after an answer.
+    /// Each flag waits by itself.</summary>
+    /// <param name="again">One that is told now: what was told of it before is handled.</param>
+    public async Task MarkReviewFlagsAsync(Guid iepId, Guid? again, CancellationToken ct)
+    {
+        var waiting = await ReviewFlagsToAnswer(iepId).Where(f => f.Id != again).Select(f => new { f.Id, f.Kind }).ToListAsync(ct);
+        foreach (ReviewFlagKind kind in Enum.GetValues<ReviewFlagKind>())
+        {
+            await marks.MarkHandledExceptAsync(
+                ReviewFlagNotification.KeyOf(kind), IepMessageWrites.LinkTo(iepId), [.. waiting.Where(f => f.Kind == kind).Select(f => f.Id)], ct);
+        }
+    }
 
     /// <summary>What was told with this key is handled, but for the objectives of an Active IEP that still wait.</summary>
     private async Task MarkObjectivesAsync(string key, Guid iepId, Expression<Func<IepObjective, bool>> waits, Guid? again, CancellationToken ct)

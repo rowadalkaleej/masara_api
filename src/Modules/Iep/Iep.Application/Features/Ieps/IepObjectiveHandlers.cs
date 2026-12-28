@@ -234,7 +234,7 @@ internal sealed class ChangeIepObjectiveValidator : AbstractValidator<ChangeIepO
 }
 
 internal sealed class ChangeIepObjectiveHandler(
-    SessionRecordReads records, IepEditWrites edits, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
+    SessionRecordReads records, IepEditWrites edits, ReviewFlagReads flags, ISkillItemDirectory skillItems, TeachingStrategyReads strategies)
     : ICommandHandler<ChangeIepObjectiveCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepObjectiveCommand command, CancellationToken ct = default)
@@ -298,9 +298,30 @@ internal sealed class ChangeIepObjectiveHandler(
             return new ValidationError([new FieldError("reason", ValidationErrorCodes.Required, "Say why the target changes.")]);
         }
 
+        bool isAnswer = (objective.Target, objective.MasterySessions, objective.MasteryConsecutive) != (next.Target, next.MasterySessions, next.MasteryConsecutive);
+        if (command.AnswersFlagId is { } flagId)
+        {
+            Result<ReviewFlag> flag = await flags.FindOpenAsync(objective.Id, flagId, ct);
+            if (flag.IsFailure)
+            {
+                return flag.Error;
+            }
+
+            if (!isAnswer)
+            {
+                return IepErrors.ReviewFlagAnswerIsNone;
+            }
+        }
+
+        // Whoever may edit the objective may answer its flags, and this is one of the two ways to do it.
+        IReadOnlyList<ReviewFlag> answered = isAnswer ? await flags.FindAllOpenAsync(objective.Id, ct) : [];
         return await edits.SaveAsync(
             found.Value.In, IepHistoryKind.ObjectiveChanged,
-            (i, now) => i.ChangeObjective(objective, next with { Strategy = strategy }, points.Value!, reason, now), ct);
+            (i, now) =>
+            [
+                .. i.ChangeObjective(objective, next with { Strategy = strategy }, points.Value!, reason, now),
+                .. answered.SelectMany(f => f.Answer(objective, null, edits.UserId, now)),
+            ], ct);
     }
 }
 

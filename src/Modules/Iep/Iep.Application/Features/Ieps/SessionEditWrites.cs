@@ -20,13 +20,16 @@ internal sealed record SessionToChange(Session Session, ServiceOnIep On, Student
 {
     /// <summary>It was left open too long when it was read.</summary>
     public bool WasLeftOpenTooLong { get; init; }
+
+    /// <summary>The objectives that had a result in it when it was read.</summary>
+    public IReadOnlyList<Guid> HadResultsOf { get; init; } = [];
 }
 
 /// <summary>The way of every change of one session: who may do it and in which status, and its line in the history of the IEP. It is no edit of the IEP:
 /// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
     IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, FollowUpCheckReads followUps, ProgressWrites progress,
-    SessionGroupWrites groups, ICurrentUser user, TimeProvider clock)
+    ReviewFlagWrites flags, SessionGroupWrites groups, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -58,7 +61,10 @@ internal sealed class SessionEditWrites(
         return !alsoEnded && on.Iep.Status != IepStatus.Active ? on.Iep.IsOpen ? IepErrors.SessionsOnActiveOnly : IepErrors.IepNotOpen
             : statusRefusal(session) is { } notNow ? notNow
             : expectedVersion is { } expected && expected != session.Version ? ConcurrencyErrors.Conflict
-            : new SessionToChange(session, on, rights) { WasLeftOpenTooLong = session.IsLeftOpenTooLong(clock.GetUtcNow()) };
+            : new SessionToChange(session, on, rights)
+            {
+                WasLeftOpenTooLong = session.IsLeftOpenTooLong(clock.GetUtcNow()), HadResultsOf = [.. session.Results.Select(r => r.ObjectiveId)],
+            };
     }
 
     /// <summary>The same for who may record it.</summary>
@@ -163,7 +169,7 @@ internal sealed class SessionEditWrites(
         SessionStatus before = session.Status;
         step(session, UserId, clock.GetUtcNow());
         await LogStatusAsync(found.Value, kind, before, ct);
-        return session.Status == SessionStatus.Complete ? await SaveCompleteAsync(found.Value, [], ct) : await SaveAsync(found.Value, ct);
+        return session.Status == SessionStatus.Complete ? await SaveCompleteAsync(found.Value, ct) : await SaveAsync(found.Value, ct);
     }
 
     /// <summary>A line of the history about one of its values.</summary>
@@ -181,24 +187,30 @@ internal sealed class SessionEditWrites(
     public async Task LogNameAsync(SessionToChange found, IepHistoryKind kind, CancellationToken ct) =>
         Log(found, kind, [new IepChange("session", null, await NameAsync(found, ct))]);
 
-    /// <summary>Saves it, and answers with it as the caller sees it from now on.</summary>
+    /// <summary>Saves it, and answers with it as the caller sees it from now on. One that is signed was held, also while something is missing: the days without a
+    /// session go by it, and nothing else does.</summary>
     public async Task<IepSessionRecord> SaveAsync(SessionToChange found, CancellationToken ct)
     {
         TellClosed(found);
         await FollowGroupAsync(found, ct);
         await db.SaveChangesAsync(ct);
+        if (found.Session.Status == SessionStatus.Incomplete)
+        {
+            await flags.FollowAllAsync(found.On.Iep, ct);
+            await db.SaveChangesAsync(ct);
+        }
+
         return await records.ItemAsync(found.Session, found.On, found.Rights, ct);
     }
 
-    /// <summary>The same for one that is Complete now, or that is and says something else: its objectives follow it. First it is saved, because their progress is
-    /// worked out from what is stored.</summary>
-    /// <param name="before">The objectives that had a result in it before the change, in which one can have been cleared.</param>
-    public async Task<IepSessionRecord> SaveCompleteAsync(SessionToChange found, IEnumerable<Guid> before, CancellationToken ct)
+    /// <summary>The same for one that is Complete now, or that is and says something else: its objectives follow it, also one whose result was
+    /// cleared. First it is saved, because their progress is worked out from what is stored.</summary>
+    public async Task<IepSessionRecord> SaveCompleteAsync(SessionToChange found, CancellationToken ct)
     {
         TellClosed(found);
         await FollowGroupAsync(found, ct);
         await db.SaveChangesAsync(ct);
-        await progress.FollowProgressAsync(found.On.Iep, [.. before.Union(found.Session.Results.Select(r => r.ObjectiveId))], UserId, ct);
+        await progress.FollowProgressAsync(found.On.Iep, [.. found.HadResultsOf.Union(found.Session.Results.Select(r => r.ObjectiveId))], UserId, ct);
         await db.SaveChangesAsync(ct);
 
         // The board says where each objective stands by now.

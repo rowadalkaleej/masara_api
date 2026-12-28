@@ -166,6 +166,13 @@ public static class NotificationTemplateKeys
     /// whether to reopen it.</summary>
     public const string IepCheckNotReached = "iep.check_not_reached";
 
+    /// <summary>To the Supervisors of the student's branch and who is responsible for the objective, in the app only: it needs review, because none of its last
+    /// results is better than the best one before them.</summary>
+    public const string IepNoImprovement = "iep.no_improvement";
+
+    /// <summary>The same because it had no session for some time.</summary>
+    public const string IepNoSession = "iep.no_session";
+
     /// <summary>To the guardians when the IEP of their child became visible to them; outside the app it carries the link only.</summary>
     public const string IepToRead = "iep.to_read";
 
@@ -235,7 +242,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
-        IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached, IepReportPublished,
+        IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportPublished,
         IepReportUpdated, IepReportWithdrawn,
         ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
     ];
@@ -249,7 +256,7 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
         IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
-        IepRuleNoLongerMet, IepCheckNotReached, IepReportWithdrawn, ErasurePeriodsEnded,
+        IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, ErasurePeriodsEnded,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

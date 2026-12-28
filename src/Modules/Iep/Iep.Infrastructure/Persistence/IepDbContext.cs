@@ -31,6 +31,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepObjective> Objectives => Set<IepObjective>();
     public DbSet<IepObjectiveSource> ObjectiveSources => Set<IepObjectiveSource>();
     public DbSet<ObjectiveMark> ObjectiveMarks => Set<ObjectiveMark>();
+    public DbSet<ReviewFlag> ReviewFlags => Set<ReviewFlag>();
     public DbSet<PresentLevel> PresentLevels => Set<PresentLevel>();
     public DbSet<SessionService> SessionServices => Set<SessionService>();
     public DbSet<Session> Sessions => Set<Session>();
@@ -51,6 +52,7 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<IepHistoryEntry> History => Set<IepHistoryEntry>();
     public DbSet<ActivationReminder> ActivationReminders => Set<ActivationReminder>();
     public DbSet<EndNotice> EndNotices => Set<EndNotice>();
+    public DbSet<ReassignmentNotice> ReassignmentNotices => Set<ReassignmentNotice>();
     public DbSet<LeftOpenNotice> LeftOpenNotices => Set<LeftOpenNotice>();
     public DbSet<IepPrinting> Printings => Set<IepPrinting>();
     public DbSet<IepDeletion> Deletions => Set<IepDeletion>();
