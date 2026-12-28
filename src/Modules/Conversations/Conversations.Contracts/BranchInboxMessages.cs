@@ -1,10 +1,19 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Scope;
+using Students.Contracts;
 
 namespace Conversations.Contracts;
 
 /// <summary>Closes a conversation, whomever it waits for. Closing a closed one changes nothing. For a Supervisor of the
 /// branch and the Head Supervisor; 403 for the others who take part, 404 for anyone else.</summary>
 public sealed record CloseConversationCommand(Guid ConversationId) : ICommand;
+
+public sealed record WaitingConversations(int Count);
+
+/// <summary>How many conversations in the inbox of the branch wait for a Supervisor, overdue or not. For the Supervisors of the
+/// branch only: 404 for everyone else, also for the Head Supervisor and the others who read the inbox.</summary>
+[RequiresPermission(StudentsPermissions.StudentsView)]
+public sealed record CountWaitingConversationsQuery(Guid BranchId) : IQuery<WaitingConversations>, IBranchScoped;
 
 /// <summary>A conversation that has waited for a Supervisor longer than the response time, and since when it waits.</summary>
 public sealed record OverdueConversation(Guid Id, ConversationStudent Student, string Title, DateTimeOffset WaitingSince);

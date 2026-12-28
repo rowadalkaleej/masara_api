@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Scope;
 using Conversations.Contracts;
 using Conversations.Domain.BranchInbox;
 using Conversations.Domain.Core;
@@ -31,5 +32,21 @@ internal sealed class ListUnopenedConversationsHandler(ConversationsDbContext db
             .OrderByDescending(c => c.LastMessageAt).ThenByDescending(c => c.Id)
             .Select(c => new UnopenedConversation(c.Id, c.StudentId))
             .ToArrayAsync(ct);
+    }
+}
+
+internal sealed class CountWaitingConversationsHandler(ConversationsDbContext db, SupervisorAccess supervisors, IStudentDirectory students)
+    : IQueryHandler<CountWaitingConversationsQuery, WaitingConversations>
+{
+    public async Task<Result<WaitingConversations>> HandleAsync(CountWaitingConversationsQuery query, CancellationToken ct = default)
+    {
+        if (!await supervisors.IsAssignedToAsync(query.BranchId, ct))
+        {
+            return ScopeErrors.NotFound;
+        }
+
+        Guid[] inBranch = [.. await students.GetIdsInBranchAsync(query.BranchId, ct)];
+        return new WaitingConversations(await db.InboxEntries.CountAsync(e => e.Status == ConversationStatus.WaitingForSupervisor
+            && db.Conversations.Any(c => c.Id == e.ConversationId && c.HiddenAt == null && inBranch.Contains(c.StudentId)), ct));
     }
 }

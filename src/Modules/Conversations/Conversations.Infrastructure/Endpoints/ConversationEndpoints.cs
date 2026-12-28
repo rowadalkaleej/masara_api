@@ -147,6 +147,11 @@ internal sealed class ConversationEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetBranchInboxQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
             .WithName("Conversations.BranchInbox");
 
+        g.MapGet("/branches/{branchId:guid}/inbox/waiting", async (Guid branchId, IQueryHandler<CountWaitingConversationsQuery, WaitingConversations> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new CountWaitingConversationsQuery(branchId), ct)))
+            .WithName("Conversations.CountWaiting");
+
         // Goes by who was added: empty for everyone else.
         g.MapGet("/added", async ([FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListAddedConversationsQuery, PageResponse<ConversationItem>> h,
                 CancellationToken ct) =>
