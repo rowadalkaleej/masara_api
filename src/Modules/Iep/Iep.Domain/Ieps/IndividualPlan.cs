@@ -339,11 +339,12 @@ internal sealed partial class IndividualPlan : IAuditable
         return point;
     }
 
+    /// <summary>The system puts it on the Draft that it makes.</summary>
     /// <param name="covered">The points it is for, at least one, the most important first. It stands under the goal of the
     /// first.</param>
     /// <param name="responsibleId">Null when nobody is yet.</param>
     public void AddObjective(PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId) =>
-        AddObjective(objective, covered[0].GoalId, covered, responsibleId);
+        AddObjective(objective, covered[0].GoalId, covered, responsibleId, CreatedAt);
 
     /// <summary>A person puts an objective on it. The Academic points it covers go to the goal of its subject.</summary>
     /// <param name="domain">Of the goal the objective has in the catalog, like <paramref name="subject"/>.</param>
@@ -357,7 +358,7 @@ internal sealed partial class IndividualPlan : IAuditable
             MoveTo(GoalOf(domain, subject), covered);
         }
 
-        IepObjective added = AddObjective(objective, covered.Count > 0 ? covered[0].GoalId : GoalOf(domain, subject).Id, covered, responsibleId);
+        IepObjective added = AddObjective(objective, covered.Count > 0 ? covered[0].GoalId : GoalOf(domain, subject).Id, covered, responsibleId, now);
         return Changed([.. AdditionOf(added, covered), .. SettleFamilyRole(now)], now);
     }
 
@@ -406,8 +407,9 @@ internal sealed partial class IndividualPlan : IAuditable
         .. covered.Count > 0 ? [added.ChangeOf("points", null, IepPoint.NamesOf(covered))] : Array.Empty<IepChange>(),
     ];
 
-    private IepObjective AddObjective(PickedObjective objective, Guid goalId, IReadOnlyList<IepPoint> covered, Guid? responsibleId) =>
-        Add(IepObjective.Of(Id, goalId, objective, covered, responsibleId), covered);
+    private IepObjective AddObjective(
+        PickedObjective objective, Guid goalId, IReadOnlyList<IepPoint> covered, Guid? responsibleId, DateTimeOffset now) =>
+        Add(IepObjective.Of(Id, goalId, objective, covered, responsibleId, now), covered);
 
     private IepObjective Add(IepObjective added, IReadOnlyList<IepPoint> covered)
     {

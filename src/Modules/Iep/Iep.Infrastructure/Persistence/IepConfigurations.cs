@@ -113,6 +113,17 @@ internal sealed class EndNoticeConfiguration : IEntityTypeConfiguration<EndNotic
     }
 }
 
+internal sealed class ReassignmentNoticeConfiguration : IEntityTypeConfiguration<ReassignmentNotice>
+{
+    public void Configure(EntityTypeBuilder<ReassignmentNotice> b)
+    {
+        b.ToTable("reassignment_notices");
+        b.HasKey(n => n.IepId);
+        b.Property(n => n.IepId).ValueGeneratedNever();
+        b.HasOne<IndividualPlan>().WithOne().HasForeignKey<ReassignmentNotice>(n => n.IepId);
+    }
+}
+
 internal sealed class IepPrintingConfiguration : IEntityTypeConfiguration<IepPrinting>
 {
     public void Configure(EntityTypeBuilder<IepPrinting> b)
@@ -215,6 +226,7 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
                 "(\"Status\" = 'Mastered') = (\"MasteredAt\" is not null) and (\"MasteredAt\" is null) = (\"MasteredBy\" is null) "
                 + "and (\"MasteredAt\" is null) = (\"RuleSinceMastery\" is null) "
                 + "and (\"MasteredAt\" is not null or (\"MasteryReason\" is null and \"CheckOn\" is null and not \"IsCheckNotReached\"))");
+            t.HasCheckConstraint("ck_iep_objectives_rule_met", "(\"Status\" = 'RuleMet') = (\"RuleMetAt\" is not null)");
             t.HasCheckConstraint("ck_iep_objectives_reopened", "(\"ReopenedAt\" is null) = (\"ReopenedOn\" is null)");
         });
         b.HasKey(o => o.Id);
@@ -224,6 +236,8 @@ internal sealed class IepObjectiveConfiguration : IEntityTypeConfiguration<IepOb
         b.Ignore(o => o.IsReadOnly);
         b.Ignore(o => o.IsPending);
         b.Ignore(o => o.CurrentMastery);
+        b.Ignore(o => o.WorkedOnSince);
+        b.Ignore(o => o.CanNeedReview);
         b.Property(o => o.OwnText).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.RejectCode).HasConversion<string>().HasMaxLength(20);
         b.Property(o => o.Status).HasConversion<string>().HasMaxLength(20);
@@ -283,6 +297,34 @@ internal sealed class ObjectiveMarkConfiguration : IEntityTypeConfiguration<Obje
         b.Property(m => m.Id).ValueGeneratedNever();
         b.Property(m => m.Kind).HasConversion<string>().HasMaxLength(20);
         b.HasIndex(m => new { m.ObjectiveId, m.At });
+    }
+}
+
+internal sealed class ReviewFlagConfiguration : IEntityTypeConfiguration<ReviewFlag>
+{
+    public void Configure(EntityTypeBuilder<ReviewFlag> b)
+    {
+        // It cleared by itself or somebody dismissed it, not both. A dismissal has its note.
+        b.ToTable("iep_review_flags", t =>
+        {
+            t.HasCheckConstraint("ck_iep_review_flags_closed", "\"ClearedAt\" IS NULL OR \"DismissedAt\" IS NULL");
+            t.HasCheckConstraint(
+                "ck_iep_review_flags_dismissed", "(\"DismissedAt\" IS NULL) = (\"DismissedBy\" IS NULL) AND (\"DismissedAt\" IS NULL) = (\"DismissNote\" IS NULL)");
+            t.HasCheckConstraint(
+                "ck_iep_review_flags_answered",
+                "(\"AnsweredAt\" IS NULL) = (\"AnsweredBy\" IS NULL) AND (\"AnsweredAt\" IS NOT NULL OR \"AnswerNote\" IS NULL AND \"WaitsAgainAt\" IS NULL)");
+        });
+        b.HasKey(f => f.Id);
+        b.Property(f => f.Id).ValueGeneratedNever();
+        b.Ignore(f => f.IsOpen);
+        b.Ignore(f => f.IsWaiting);
+        b.Ignore(f => f.WaitsSince);
+        b.Property(f => f.Kind).HasConversion<string>().HasMaxLength(20);
+        b.HasOne<IepObjective>().WithMany().HasForeignKey(f => f.ObjectiveId);
+        b.HasIndex(f => f.ObjectiveId);
+
+        // One open flag of each rule. The lock of the student's IEPs sees to it first.
+        b.HasIndex(f => new { f.ObjectiveId, f.Kind }, "ux_iep_review_flags_one_open").IsUnique().HasFilter("\"ClearedAt\" IS NULL AND \"DismissedAt\" IS NULL");
     }
 }
 

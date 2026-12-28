@@ -75,6 +75,9 @@ internal sealed class Session
     /// <summary>A Draft or an Incomplete one. Once its IEP ended it is unfinished: it stays, and never counts. Also for a query.</summary>
     public static readonly Expression<Func<Session, bool>> InWork = s => s.Status == SessionStatus.Draft || s.Status == SessionStatus.Incomplete;
 
+    /// <summary>It took place: somebody signed it, also while something is missing. A Draft that nobody signed does not say so.</summary>
+    public static readonly Expression<Func<Session, bool>> WasHeld = s => s.Status == SessionStatus.Incomplete || s.Status == SessionStatus.Complete;
+
     /// <summary>Whether it is running (glossary: Running session) at a moment. From the end of its longest run on it is not. This is the one place for it:
     /// <see cref="IsRunning"/> for one session, and <see cref="RunningAt"/> for a query.</summary>
     private static readonly Expression<Func<Session, DateTimeOffset, bool>> Runs =
@@ -255,6 +258,9 @@ internal sealed class Session
     }
 
     public bool IsRunning(DateTimeOffset now) => AreRunning(this, now);
+
+    /// <summary>When its longest run is over, from which moment on it is left open too long. Null when it is not open.</summary>
+    public DateTimeOffset? LongestRunEndsAt => RunningSince?.AddMinutes(LongestRun * Minutes);
 
     /// <summary>Nobody saved it, and it no longer counts as running (glossary: Left open too long).</summary>
     public bool IsLeftOpenTooLong(DateTimeOffset now) => RunningSince is not null && !IsRunning(now);

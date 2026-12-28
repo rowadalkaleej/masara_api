@@ -21,6 +21,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
     private static readonly HashSet<string> ForTheCareTeam =
     [
         "Iep.AddIepObjective", "Iep.ChangeIepObjective", "Iep.RemoveIepObjective", "Iep.WritePendingObjective", "Iep.RewordPendingObjective",
+        "Iep.AnswerReviewFlag", "Iep.DismissReviewFlag",
         "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", "Iep.CorrectConsultation", ViewOfAReview,
         "Iep.StartSession", "Iep.UndoSessionStart", "Iep.RecordSession", "Iep.SignSession", "Iep.CompleteSession", "Iep.MarkSessionNotHeld", "Iep.SetSessionBack",
         "Iep.ChangeSession",
@@ -133,6 +134,7 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
         object review = new { reviewedOn = InDays(0), recommendations = "نعم", decisions = new[] { new { goalId = other, decision = "Continue" } } };
         object reason = new { reason = "سبب" };
         object text = new { text = "نص" };
+        object note = new { note = "نص" };
         object record = new { record = new { results = Array.Empty<object>() } };
         Dictionary<string, object?> bodies = new()
         {
@@ -151,6 +153,8 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.StopIepObjective"] = reason,
             ["Iep.MasterIepObjective"] = reason,
             ["Iep.ReopenIepObjective"] = null,
+            ["Iep.AnswerReviewFlag"] = note,
+            ["Iep.DismissReviewFlag"] = note,
             ["Iep.RemoveIepObjective"] = null,
             ["Iep.WritePendingObjective"] = new { wording = Words(), pointIds = Array.Empty<Guid>(), domainId = domain },
             ["Iep.RewordPendingObjective"] = new { wording = Words() },

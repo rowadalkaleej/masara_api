@@ -114,7 +114,7 @@ internal sealed partial class IndividualPlan
         }
 
         MoveTo(goal, covered);
-        IepObjective taken = Add(objective.CarryTo(Id, goal.Id, baseline, responsibleId), covered);
+        IepObjective taken = Add(objective.CarryTo(Id, goal.Id, baseline, responsibleId, now), covered);
         if (taken.HasDefaultRule)
         {
             taken.GoBy(MasterySessions, MasteryConsecutive);

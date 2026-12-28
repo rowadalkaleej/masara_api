@@ -112,7 +112,8 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
         g.MapPut("/objectives/{objectiveId:guid}", async (Guid id, Guid objectiveId, [FromBody] ObjectiveRequest body, HttpContext http,
                 ICommandHandler<ChangeIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(
-                    http, await h.HandleAsync(new ChangeIepObjectiveCommand(id, objectiveId, body.Objective, body.Reason, IfMatch.Read(http.Request)), ct),
+                    http, await h.HandleAsync(new ChangeIepObjectiveCommand(
+                        id, objectiveId, body.Objective, body.Reason, body.AnswersFlagId, IfMatch.Read(http.Request)), ct),
                     i => i.Version))
             .WithName("Iep.ChangeIepObjective");
 
@@ -142,6 +143,18 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
                 ICommandHandler<ReopenIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new ReopenIepObjectiveCommand(id, objectiveId, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.ReopenIepObjective");
+
+        g.MapPost("/objectives/{objectiveId:guid}/review-flags/{flagId:guid}/answer", async (Guid id, Guid objectiveId, Guid flagId, [FromBody] FlagRequest body,
+                HttpContext http, ICommandHandler<AnswerReviewFlagCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(
+                    http, await h.HandleAsync(new AnswerReviewFlagCommand(id, objectiveId, flagId, body.Note, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.AnswerReviewFlag");
+
+        g.MapPost("/objectives/{objectiveId:guid}/review-flags/{flagId:guid}/dismiss", async (Guid id, Guid objectiveId, Guid flagId, [FromBody] FlagRequest body,
+                HttpContext http, ICommandHandler<DismissReviewFlagCommand, IepItem> h, CancellationToken ct) =>
+                R.OkWithETag(
+                    http, await h.HandleAsync(new DismissReviewFlagCommand(id, objectiveId, flagId, body.Note, IfMatch.Read(http.Request)), ct), i => i.Version))
+            .WithName("Iep.DismissReviewFlag");
 
         g.MapDelete("/objectives/{objectiveId:guid}", async (Guid id, Guid objectiveId, HttpContext http,
                 ICommandHandler<RemoveIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
@@ -189,13 +202,15 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
 
     internal sealed record NewObjectiveRequest(Guid? ObjectiveId, IReadOnlyList<Guid>? PointIds);
 
-    internal sealed record ObjectiveRequest(IepObjectiveValues? Objective, string? Reason);
+    internal sealed record ObjectiveRequest(IepObjectiveValues? Objective, string? Reason, Guid? AnswersFlagId);
 
     internal sealed record ResponsibleRequest(Guid? UserId);
 
     internal sealed record BaselineRequest(decimal? Baseline, DateOnly? BaselineOn, string? Reason);
 
     internal sealed record StopRequest(string? Reason);
+
+    internal sealed record FlagRequest(string? Note);
 
     internal sealed record MasterRequest(string? Reason);
 

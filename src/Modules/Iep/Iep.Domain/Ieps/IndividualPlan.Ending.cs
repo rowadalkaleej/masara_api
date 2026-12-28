@@ -49,6 +49,9 @@ internal sealed partial class IndividualPlan
     [AuditIgnore]
     public string? CancelReason { get; private set; }
 
+    /// <summary>The last time that it was made Active again after an end; null when it never was.</summary>
+    public DateTimeOffset? ReopenedAt { get; private set; }
+
     /// <summary>Null on an IEP that is not Active, and before its notice period.</summary>
     /// <param name="today">In the branch of the student.</param>
     public EndPeriod? PeriodOn(DateOnly today) =>
@@ -111,7 +114,7 @@ internal sealed partial class IndividualPlan
             new("cancelReason", IepValue.Of(CancelReason), null),
             new("reason", null, IepValue.Of(reason)),
         ];
-        (Status, EndDate, IsCancelledShown) = (IepStatus.Active, nextEnd, false);
+        (Status, EndDate, IsCancelledShown, ReopenedAt) = (IepStatus.Active, nextEnd, false, now);
         (EndedHow, EndedAt, EndedBy, CancelReason) = (null, null, null, null);
         return Changed([.. changes.Where(c => c.Before != c.After)], now);
     }
