@@ -67,7 +67,10 @@ public sealed record IepObjectiveValues(
     int? Priority,
     IReadOnlyList<Guid>? PointIds);
 
-public sealed record ChangeIepObjectiveCommand(Guid Id, Guid ObjectiveId, IepObjectiveValues? Objective, uint? ExpectedVersion) : ICommand<IepItem>;
+/// <param name="Reason">Why the target changes. Needed when it is another one on an Active IEP, in the measure that the objective has, unless the objective is
+/// Pending. The guardians read it in a progress report. Otherwise it is not asked for, and one that is sent is not kept.</param>
+public sealed record ChangeIepObjectiveCommand(
+    Guid Id, Guid ObjectiveId, IepObjectiveValues? Objective, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
 
 /// <param name="UserId">A care team member with access.</param>
 public sealed record ChangeResponsibleCommand(Guid Id, Guid ObjectiveId, Guid? UserId, uint? ExpectedVersion) : ICommand<IepItem>;

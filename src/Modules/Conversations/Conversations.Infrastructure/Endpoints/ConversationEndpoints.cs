@@ -43,6 +43,19 @@ internal sealed class ConversationEndpoints : IEndpoint
 
         MapActivityRequests(g);
 
+        // No route permission: both sides open it. 200 when the discussion was there already.
+        g.MapPost("/report-discussions", async ([FromBody] OpenReportDiscussionRequest body,
+                ICommandHandler<OpenReportDiscussionCommand, OpenedReportDiscussion> h, CancellationToken ct) =>
+            {
+                Result<OpenedReportDiscussion> opened = await h.HandleAsync(
+                    new OpenReportDiscussionCommand(body.ReportId ?? Guid.Empty, body.Message ?? string.Empty), ct);
+                return opened.IsFailure ? opened.ToProblem()
+                    : opened.Value!.IsNew
+                        ? TypedResults.Created($"/api/v1/conversations/{opened.Value.Conversation.Id}", opened.Value.Conversation)
+                        : TypedResults.Ok(opened.Value.Conversation);
+            })
+            .WithName("Conversations.OpenReportDiscussion");
+
         g.MapGet("/{id:guid}", async (Guid id, IQueryHandler<GetConversationQuery, ConversationDetails> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetConversationQuery(id), ct)))
             .WithName("Conversations.Get");
@@ -252,6 +265,8 @@ internal sealed class ConversationEndpoints : IEndpoint
     internal sealed record MemberPermissionRequest(string? Permission);
 
     internal sealed record HideRequest(string? Reason);
+
+    internal sealed record OpenReportDiscussionRequest(Guid? ReportId, string? Message);
 
     internal sealed record MoveRequest(Guid StudentId, string? Reason);
 

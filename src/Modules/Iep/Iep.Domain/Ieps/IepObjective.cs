@@ -542,6 +542,9 @@ internal sealed class IepObjective : IAuditable
     /// <summary>Whether this result is the follow-up check of the mastery that it stands in now.</summary>
     public bool IsCheckedBy(SessionResult? result) => CurrentMastery is { } now && result?.CheckOfMastery == now;
 
+    /// <summary>Whether the edit gives it another target in the measure that it has. In another measure the two numbers cannot be compared.</summary>
+    public bool ChangesTarget(ObjectiveEdit next) => Target != next.Target && IsMeasuredIn(next.MeasurementType, next.Quantity?.Unit);
+
     /// <summary>Whether the edit leaves everything but the target and the mastery rule as it is. The points are not in it.</summary>
     public bool KeepsTheRest(ObjectiveEdit next) =>
         IsMeasuredIn(next.MeasurementType, next.Quantity?.Unit)

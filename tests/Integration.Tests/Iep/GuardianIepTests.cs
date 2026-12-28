@@ -269,7 +269,7 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
                 || r.RoutePattern.RawText.EndsWith("/students/{studentId:guid}/ieps", StringComparison.Ordinal)),
         ];
         Assert.True(ofOneIep.Length > 50, $"Only {ofOneIep.Length} routes were found.");
-        Assert.Equal(["Iep.GetGuardianIep", "Iep.ListGuardianSessions"],
+        Assert.Equal(["Iep.GetGuardianIep", "Iep.ListGuardianReports", "Iep.ListGuardianSessions", "Iep.ListUnopenedReports", "Iep.OpenGuardianReport"],
             routes[true].Select(r => r.Metadata.GetRequiredMetadata<IEndpointNameMetadata>().EndpointName).Order(StringComparer.Ordinal));
         Assert.All(routes[true].SelectMany(r => r.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods), m => Assert.Equal("GET", m));
 

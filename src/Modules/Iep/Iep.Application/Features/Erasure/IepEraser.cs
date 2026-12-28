@@ -50,6 +50,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         erasure.Removed(deleted.Select(d => d.IepId));
         erasure.Removed(await ieps.ToListAsync(ct));
         erasure.Removed(await SessionsOf(erasure.StudentId).ToListAsync(ct));
+        erasure.Removed(await db.ProgressReports.Where(r => ieps.Contains(r.IepId)).Select(r => r.Id).ToListAsync(ct));
         erasure.Removed(await db.Objectives.Where(o => ieps.Contains(o.IepId)).Select(o => o.Id).ToListAsync(ct));
         erasure.RemovedFiles(await db.ClassTimetables.Where(f => ieps.Contains(f.IepId)).Select(f => f.StorageKey).ToListAsync(ct));
         erasure.RemovedFiles(await db.MeetingCopies.Where(f => ieps.Contains(f.IepId)).Select(f => f.StorageKey).ToListAsync(ct));
@@ -146,6 +147,9 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         await db.MeetingCopies.Where(f => ieps.Contains(f.IepId)).ExecuteDeleteAsync(ct);
         await db.Set<ReviewFileOpening>().Where(o => db.ReviewFiles.Any(f => f.Id == o.FileId && ieps.Contains(f.IepId))).ExecuteDeleteAsync(ct);
         await db.ReviewFiles.Where(f => ieps.Contains(f.IepId)).ExecuteDeleteAsync(ct);
+        // Their comments and notes go with them, and name the objectives of the IEP.
+        await db.ReportOpenings.Where(o => db.ProgressReports.Any(r => r.Id == o.ReportId && ieps.Contains(r.IepId))).ExecuteDeleteAsync(ct);
+        await db.ProgressReports.Where(r => ieps.Contains(r.IepId)).ExecuteDeleteAsync(ct);
         // Its decisions name the goals of the IEP.
         await db.Reviews.Where(r => ieps.Contains(r.IepId)).ExecuteDeleteAsync(ct);
         await db.Printings.Where(p => ieps.Contains(p.IepId)).ExecuteDeleteAsync(ct);

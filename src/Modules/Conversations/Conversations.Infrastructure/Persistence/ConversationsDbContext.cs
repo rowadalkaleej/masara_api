@@ -20,6 +20,7 @@ internal sealed class ConversationsDbContext(DbContextOptions<ConversationsDbCon
     public DbSet<LastSeen> LastSeen => Set<LastSeen>();
     public DbSet<InboxEntry> InboxEntries => Set<InboxEntry>();
     public DbSet<ActivityRequest> ActivityRequests => Set<ActivityRequest>();
+    public DbSet<ReportDiscussion> ReportDiscussions => Set<ReportDiscussion>();
     public DbSet<ResponseTimeSetting> ResponseTime => Set<ResponseTimeSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

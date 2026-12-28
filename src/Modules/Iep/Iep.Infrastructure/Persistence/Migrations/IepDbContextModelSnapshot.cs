@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228045621_SessionGroups";
+    public override string LastMigrationId => "20261228052509_ProgressReports";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2178,6 +2178,142 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Iep.Domain.Reports.ProgressReport", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CreatedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("DiscardReason")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("DiscardedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DiscardedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("FirstDay")
+                    .HasColumnType("date");
+
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("LastDay")
+                    .HasColumnType("date");
+
+                b.Property<string>("OverallComment")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("PublishedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Snapshot")
+                    .HasColumnType("jsonb");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CreatedAt")
+                    .HasFilter("\"Status\" = 'Draft'");
+
+                b.HasIndex("IepId");
+
+                b.ToTable("progress_reports", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_progress_reports_discarded", "(\"Status\" = 'Discarded') = (\"DiscardReason\" IS NOT NULL) AND (\"DiscardReason\" IS NULL) = (\"DiscardedBy\" IS NULL) AND (\"DiscardReason\" IS NULL) = (\"DiscardedAt\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_progress_reports_period", "\"LastDay\" >= \"FirstDay\"");
+
+                        t.HasCheckConstraint("ck_progress_reports_published", "(\"Status\" = 'Published') = (\"Snapshot\" IS NOT NULL) AND (\"Snapshot\" IS NULL) = (\"PublishedBy\" IS NULL) AND (\"Snapshot\" IS NULL) = (\"PublishedAt\" IS NULL) AND (\"Status\" <> 'Published' OR \"OverallComment\" IS NOT NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ReportComment", b =>
+            {
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Text")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("WrittenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("WrittenBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ReportId", "ObjectiveId");
+
+                b.HasIndex("ObjectiveId");
+
+                b.ToTable("report_comments", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ReportNote", b =>
+            {
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Text")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("WrittenAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("WrittenBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ReportId", "ObjectiveId");
+
+                b.HasIndex("ObjectiveId");
+
+                b.ToTable("report_notes", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ReportOpening", b =>
+            {
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("GuardianId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("ReportId", "GuardianId");
+
+                b.ToTable("report_openings", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Rooms.Room", b =>
             {
                 b.Property<Guid>("Id")
@@ -3077,6 +3213,54 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.NoAction);
             });
 
+        modelBuilder.Entity("Iep.Domain.Reports.ProgressReport", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithMany()
+                    .HasForeignKey("IepId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ReportComment", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Reports.ProgressReport", null)
+                    .WithMany("Comments")
+                    .HasForeignKey("ReportId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ReportNote", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Iep.Domain.Reports.ProgressReport", null)
+                    .WithMany("Notes")
+                    .HasForeignKey("ReportId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ReportOpening", b =>
+            {
+                b.HasOne("Iep.Domain.Reports.ProgressReport", null)
+                    .WithMany()
+                    .HasForeignKey("ReportId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Schedules.ClassScheduleChange", b =>
             {
                 b.HasOne("Iep.Domain.Schedules.ClassSchedule", null)
@@ -3195,6 +3379,13 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("SessionForms");
 
                 b.Navigation("Transition");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Reports.ProgressReport", b =>
+            {
+                b.Navigation("Comments");
+
+                b.Navigation("Notes");
             });
 
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>

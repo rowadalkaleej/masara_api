@@ -187,6 +187,22 @@ internal enum IepHistoryKind
 
     /// <summary>A Mastered objective is worked on again.</summary>
     ObjectiveReopened,
+
+    /// <summary>A Supervisor made a Draft of a progress report. This one and the next three are only for who reads such a Draft.</summary>
+    ReportCreated,
+
+    /// <summary>The Supervisor's comment for the guardians, on the whole or on one objective.</summary>
+    ReportCommentChanged,
+
+    /// <summary>The internal note on one objective.</summary>
+    ReportNoteChanged,
+
+    /// <summary>With the reason.</summary>
+    ReportDiscarded,
+    ReportPublished,
+
+    /// <summary>By a guardian, for the first time.</summary>
+    ReportOpened,
 }
 
 /// <summary>One value that changed; null for none.</summary>
@@ -222,6 +238,10 @@ internal sealed record IepValue(string? Value, string? Ar, string? En)
 /// <summary>A line of the history of an IEP, for its readers. It never changes. The audit log stands beside it.</summary>
 internal sealed class IepHistoryEntry
 {
+    /// <summary>What tells that there is, or was, a Draft of a progress report. Not every reader of the history may know.</summary>
+    public static readonly IReadOnlyList<IepHistoryKind> OfDraftReports =
+        [IepHistoryKind.ReportCreated, IepHistoryKind.ReportCommentChanged, IepHistoryKind.ReportNoteChanged, IepHistoryKind.ReportDiscarded];
+
     private IepHistoryEntry()
     {
     }

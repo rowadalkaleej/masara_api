@@ -296,8 +296,13 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     protected static JsonElement ObjectiveNamed(JsonElement iep, string code) =>
         ObjectivesOf(iep).Single(o => Text(o.GetProperty("performance"), "en") == $"Entry {code}" && IsNull(o, "stop"));
 
+    /// <summary>Why a target changes, when a test says nothing else.</summary>
+    protected const string TargetReason = "تقدّم أسرع من المتوقع.";
+
     /// <summary>Saves the objective as its form does: as it is, but for what <paramref name="change"/> does.</summary>
-    protected static Task<HttpResponseMessage> TryEditObjectiveAsync(HttpClient client, JsonElement iep, JsonElement objective, Action<JsonObject> change)
+    /// <param name="reason">Needed when the target of an Active IEP changes, and else ignored.</param>
+    protected static Task<HttpResponseMessage> TryEditObjectiveAsync(
+        HttpClient client, JsonElement iep, JsonElement objective, Action<JsonObject> change, string? reason = TargetReason)
     {
         JsonObject values = [];
         foreach (string field in new[] { "measurementType", "unit", "direction", "target", "trials", "minimumAttempts", "masteryRule", "priority" })
@@ -308,7 +313,7 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
         values["strategyId"] = IsNull(objective, "suggestedStrategy") ? null : Id(objective.GetProperty("suggestedStrategy"));
         values["pointIds"] = new JsonArray([.. objective.GetProperty("points").EnumerateArray().Select(p => (JsonNode)Id(p))]);
         change(values);
-        return TryPutAsync(client, iep, $"objectives/{Id(objective)}", new { objective = values });
+        return TryPutAsync(client, iep, $"objectives/{Id(objective)}", new { objective = values, reason });
     }
 
     protected static Task<HttpResponseMessage> TryGiveToAsync(HttpClient client, JsonElement iep, JsonElement objective, Guid? user) =>

@@ -18,7 +18,7 @@ internal sealed class AuditReads(ConversationsDbContext db, PeopleReads people, 
         var moved = (await students.GetAsync(rows.SelectMany(r => new[] { r.FromStudentId, r.ToStudentId }).OfType<Guid>(), ct)).ToDictionary(s => s.Id);
         return
         [
-            .. rows.Select(r => new ConversationAuditItem(r.Id, r.MessageId, r.Action.ToString(), by[r.UserId], r.At, r.OldText, r.NewText, r.FileNames, r.Reason,
+            .. rows.Select(r => new ConversationAuditItem(r.Id, r.MessageId, r.Action.ToString(), by.GetValueOrDefault(r.UserId), r.At, r.OldText, r.NewText, r.FileNames, r.Reason,
                 Student(r.FromStudentId), Student(r.ToStudentId))),
         ];
 
