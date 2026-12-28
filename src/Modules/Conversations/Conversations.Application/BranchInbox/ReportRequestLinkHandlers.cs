@@ -125,6 +125,32 @@ internal sealed class LinkReportHandler(
     }
 }
 
+internal sealed class RemoveReportLinkHandler(
+    ConversationsDbContext db, ReportRequestWrites requests, IProgressReports reports, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<RemoveReportLinkCommand>
+{
+    public async Task<Result> HandleAsync(RemoveReportLinkCommand command, CancellationToken ct = default)
+    {
+        Result<Conversation> opened = await requests.OpenAsync(command.ConversationId, ct);
+        if (opened.IsFailure)
+        {
+            return opened.Error;
+        }
+
+        Conversation request = opened.Value!;
+        if ((await reports.GetAsync([command.ReportId], ct)).SingleOrDefault() is not { } report
+            || await db.ReportRequestLinks.SingleOrDefaultAsync(l => l.ConversationId == request.Id && l.ReportId == report.RootId && l.RemovedAt == null, ct) is not { } link)
+        {
+            return ConversationsErrors.ReportLinkNotFound;
+        }
+
+        link.Remove(currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
+        requests.TellAfterCommit(request);
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
 /// <summary>Tells of a linked report as of a message of the Supervisor who linked it, unless it was removed by then.</summary>
 internal sealed class ReportLinkedHandler(ConversationsDbContext db, ToldWrites told) : IIntegrationEventHandler<ReportLinkedToRequest>
 {

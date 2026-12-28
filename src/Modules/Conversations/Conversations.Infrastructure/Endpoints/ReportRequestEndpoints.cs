@@ -26,6 +26,10 @@ internal sealed class ReportRequestEndpoints : IEndpoint
         g.MapPost("/{id:guid}/reports", async (Guid id, [FromBody] LinkRequest body, ICommandHandler<LinkReportCommand, ConversationLine> h, CancellationToken ct) =>
                 R.Created(await h.HandleAsync(new LinkReportCommand(id, body.ReportId ?? Guid.Empty), ct), _ => $"/api/v1/conversations/{id}"))
             .WithName("Conversations.LinkReport");
+
+        g.MapPost("/{id:guid}/reports/{reportId:guid}/remove", async (Guid id, Guid reportId, ICommandHandler<RemoveReportLinkCommand> h, CancellationToken ct) =>
+                R.NoContent(await h.HandleAsync(new RemoveReportLinkCommand(id, reportId), ct)))
+            .WithName("Conversations.RemoveReportLink");
     }
 
     internal sealed record OpenRequest(Guid? StudentId, string? Note);

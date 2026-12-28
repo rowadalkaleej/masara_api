@@ -37,4 +37,6 @@ internal sealed class ReportRequestLink
         LinkedBy = by,
         LinkedAt = now,
     };
+
+    public void Remove(Guid by, DateTimeOffset now) => (RemovedBy, RemovedAt) = (by, now);
 }

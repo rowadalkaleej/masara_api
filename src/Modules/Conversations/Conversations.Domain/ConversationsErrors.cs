@@ -120,6 +120,8 @@ internal static class ConversationsErrors
     public static readonly Error ReportAlreadyLinked = Error.Conflict("conversations.report_requests.already_linked",
         "The progress report is in this request already.");
 
+    public static readonly Error ReportLinkNotFound = Error.NotFound("conversations.report_requests.link_not_found", "The progress report is not in this request.");
+
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
         "Only a Supervisor may read or set the response time.");
 

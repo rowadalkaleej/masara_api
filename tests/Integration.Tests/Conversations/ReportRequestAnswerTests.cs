@@ -183,6 +183,41 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
         Assert.Single(await ToldAsync(r.World.Layla, MessagePosted));
     }
 
+    [Fact]
+    public async Task ASupervisorRemovesALink_WhateverBecameOfTheReport_AndTheStatusStays()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        await DrainOutboxAsync();
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, $"{Codes}.answering_not_allowed", TryRemoveAsync(father, request, report));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "conversations.conversations.not_found", TryRemoveAsync(r.World.Omar, request, report));
+        await using (LiveClient live = await LiveClient.ConnectAsync(father))
+        {
+            await RemoveAsync(r.World.Layla, request, report);
+            Assert.Equal(Id(request), (await live.SkipToAsync("reportsChanged")).Guid("conversationId"));
+        }
+
+        JsonElement read = await ReadRequestAsync(father, request);
+        Assert.Empty(LinksIn(read));
+        Assert.Equal("WaitingForGuardian", Text(read, "status"));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.link_not_found", TryRemoveAsync(r.Huda, request, report));
+
+        // It was gone before anybody was told of it.
+        await DrainOutboxAsync();
+        Assert.Empty(await ToldAsync(father, MessagePosted));
+
+        // It can be linked again, and is removed by any of its versions, also after it was withdrawn.
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+        JsonElement next = await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryNewVersionAsync(r.Huda, report), HttpStatusCode.Created)));
+        await ReadAsync(TryWithdrawAsync(r.Huda, next));
+        await RemoveAsync(r.Huda, request, next);
+        Assert.Empty(LinksIn(await ReadRequestAsync(father, request)));
+    }
+
     /// <summary>With one Complete session today.</summary>
     private async Task<Recording> PublishableAsync()
     {
@@ -196,6 +231,12 @@ public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressRepor
 
     private static Task<HttpResponseMessage> TryLinkAsync(HttpClient client, JsonElement request, JsonElement report) =>
         client.PostAsJsonAsync(TestApi.Url($"{Conversations}/{Id(request)}/reports"), new { reportId = Id(report) });
+
+    private static Task<HttpResponseMessage> TryRemoveAsync(HttpClient client, JsonElement request, JsonElement report) =>
+        client.PostAsync(TestApi.Url($"{Conversations}/{Id(request)}/reports/{Id(report)}/remove"), null);
+
+    private static async Task RemoveAsync(HttpClient client, JsonElement request, JsonElement report) =>
+        Assert.Equal(HttpStatusCode.NoContent, (await TryRemoveAsync(client, request, report)).StatusCode);
 
     private static Task<JsonElement> ReadRequestAsync(HttpClient client, JsonElement request) => GetAsync(client, $"{Conversations}/{Id(request)}");
 
