@@ -25,6 +25,7 @@
     <InternalsVisibleTo Include="Students.Application" />
     <InternalsVisibleTo Include="Students.Application.Tests" />
     <InternalsVisibleTo Include="Students.Infrastructure.Tests" />
+    <InternalsVisibleTo Include="Students.UnitTests" />
   </ItemGroup>
 
 </Project>

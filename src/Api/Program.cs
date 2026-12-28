@@ -2,6 +2,7 @@ using System.Reflection;
 using Api;
 using BuildingBlocks;
 using BuildingBlocks.Web;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Scalar.AspNetCore;
 using Serilog;
 
@@ -58,6 +59,8 @@ if (!app.Environment.IsDevelopment())
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler();
 app.UseCors(CorsPolicies.Default);
+// Before anything reads the database: after a backup was restored, erased students are still in it.
+app.UseMiddleware<PlatformGateMiddleware>();
 app.UseHttpsRedirection();
 // Authentication before rate limiting, so session-keyed policies can partition by user. The session check
 // follows authentication: a valid token whose session ended is refused here; then the active branch
@@ -70,7 +73,7 @@ app.UseAuthorization();
 app.UseSerilogRequestLogging();
 
 // Anonymous on purpose: load balancers and orchestrators probe it without credentials.
-app.MapHealthChecks("/health").AllowAnonymous();
+app.MapHealthChecks(PlatformGateMiddleware.HealthPath, new HealthCheckOptions { ResponseWriter = PlatformGateHealthCheck.WriteAsync }).AllowAnonymous();
 
 foreach (IModule module in modules)
 {

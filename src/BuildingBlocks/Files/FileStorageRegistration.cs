@@ -10,8 +10,10 @@ public static class FileStorageRegistration
     public static IServiceCollection AddFileStorage(this IServiceCollection services, IConfiguration cfg)
     {
         services.TryAddSingleton(TimeProvider.System);
-        string root = cfg["Files:Local:Root"] is { Length: > 0 } configured ? configured : Path.Combine("App_Data", "files");
+        string root = RootOf(cfg);
         services.TryAddSingleton<IFileStorage>(sp => new LocalDiskFileStorage(root, sp.GetRequiredService<TimeProvider>()));
         return services;
     }
+
+    public static string RootOf(IConfiguration cfg) => cfg["Files:Local:Root"] is { Length: > 0 } configured ? configured : Path.Combine("App_Data", "files");
 }

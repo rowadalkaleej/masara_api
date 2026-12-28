@@ -16,5 +16,8 @@ public interface IPeriodicJob
     /// re-resolve this job in its own scope. Must be unique across every registered job.</summary>
     string Name { get; }
 
+    /// <summary>Also while the <see cref="PlatformGate"/> is closed: for the job that can open it.</summary>
+    bool RunsWhileClosed => false;
+
     Task RunAsync(CancellationToken ct);
 }

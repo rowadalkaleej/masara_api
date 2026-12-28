@@ -31,7 +31,8 @@ public enum RecipientKind
 
 /// <summary>What is erased, and what the erasers tell each other and the command.</summary>
 /// <param name="medical">Also the diagnoses, the medical support, and the student. Without it only everything else goes.</param>
-public sealed class StudentErasure(Guid studentId, bool medical, IReadOnlyList<ErasedGuardian> guardians)
+/// <param name="at">For every day that an eraser sets. A student whom a restored backup brought back was erased earlier than now.</param>
+public sealed class StudentErasure(Guid studentId, bool medical, IReadOnlyList<ErasedGuardian> guardians, DateTimeOffset at)
 {
     private readonly HashSet<Guid> ids = [studentId];
     private readonly HashSet<string> files = new(StringComparer.Ordinal);
@@ -40,6 +41,7 @@ public sealed class StudentErasure(Guid studentId, bool medical, IReadOnlyList<E
 
     public Guid StudentId { get; } = studentId;
     public bool Medical { get; } = medical;
+    public DateTimeOffset At { get; } = at;
 
     /// <summary>What the anonymous rows of all modules have in common. Not one with the time in it, which would lead back to the erasure.</summary>
     public Guid AnonymousId { get; } = Guid.NewGuid();

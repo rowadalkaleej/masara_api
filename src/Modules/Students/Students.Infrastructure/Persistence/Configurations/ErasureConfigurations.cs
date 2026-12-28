@@ -164,6 +164,16 @@ internal sealed class ErasureYearNoticeConfiguration : IEntityTypeConfiguration<
     }
 }
 
+internal sealed class ErasureLedgerMarkConfiguration : IEntityTypeConfiguration<ErasureLedgerMark>
+{
+    public void Configure(EntityTypeBuilder<ErasureLedgerMark> b)
+    {
+        b.ToTable("erasure_ledger_marks", t => t.HasCheckConstraint("ck_erasure_ledger_marks_one", "\"Id\" = 1"));
+        b.HasKey(m => m.Id);
+        b.Property(m => m.Id).ValueGeneratedNever();
+    }
+}
+
 internal sealed class FileToDeleteConfiguration : IEntityTypeConfiguration<FileToDelete>
 {
     public void Configure(EntityTypeBuilder<FileToDelete> b)

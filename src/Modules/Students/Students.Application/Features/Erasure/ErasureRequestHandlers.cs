@@ -202,6 +202,7 @@ internal sealed class ApproveErasureRequestHandler(
                 RequestedOn = request.RecordedOn,
                 MedicalKept = !keeping.MedicalIsDue,
                 MedicalKeptUntil = erased.Value!.MedicalKeptUntil,
+                BackupExpiresOn = erased.Value.BackupExpiresOn,
                 CreatedAt = now,
             }, ct);
         }

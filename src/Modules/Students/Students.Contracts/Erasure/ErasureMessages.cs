@@ -28,9 +28,10 @@ public enum ErasureRefusalReason
 /// <param name="Contact">A phone number (E.164) or an e-mail address, of somebody who may have no account.</param>
 /// <param name="ExtensionReason">In the words of who extended it.</param>
 /// <param name="MedicalKept">Whether the medical records stay; <paramref name="MedicalKeptUntil"/> is null when that day is not known.</param>
+/// <param name="BackupExpiresOn">The day on which the last backup with the data expires; only after an approval.</param>
 public sealed record ErasureMessageContent(
     Guid Id, ErasureMessageKind Kind, string Contact, DateOnly RequestedOn, DateOnly? DueOn, ErasureRefusalReason? RefusalReason,
-    string? ExtensionReason, bool MedicalKept, DateOnly? MedicalKeptUntil);
+    string? ExtensionReason, bool MedicalKept, DateOnly? MedicalKeptUntil, DateOnly? BackupExpiresOn);
 
 public interface IErasureMessages
 {

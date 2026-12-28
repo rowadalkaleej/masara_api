@@ -49,6 +49,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The files the host stores. Each process has its own folder, so runs at the same time share none.</summary>
     public string FilesFolder { get; } = Path.Combine(Path.GetTempPath(), $"masara-integration-files-{Environment.ProcessId}");
 
+    /// <summary>The erasure ledger of this host, and of those made from it.</summary>
+    public string LedgerFolder => Path.Combine(LedgerRoot, "erasure-ledger");
+
+    private string LedgerRoot => FilesFolder + "-ledger";
+
     private readonly PostgreSqlContainer? container =
         Environment.GetEnvironmentVariable("MASARA_TEST_CONNECTION") is { Length: > 0 }
             ? null
@@ -66,6 +71,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             await container.StartAsync();
         }
 
+        EmptyLedger();
         // Force the host to start now, so migrations run before the first test.
         _ = Services;
 
@@ -86,6 +92,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             TablesToIgnore = ["__EFMigrationsHistory"],
         });
         await respawner.ResetAsync(connection);
+        EmptyLedger();
         Clock.Reset();
         Emails.Clear();
         Console.Clear();
@@ -126,12 +133,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         try
         {
+            Directory.Delete(LedgerRoot, recursive: true);
             Directory.Delete(FilesFolder, recursive: true);
         }
         catch (IOException)
         {
             // No test stored a file, or Windows still holds one. The temp folder may keep it: the tests are not wrong.
         }
+    }
+
+    /// <summary>Empty, but there: a database of an earlier run remembers that it had one.</summary>
+    private void EmptyLedger()
+    {
+        Directory.CreateDirectory(LedgerFolder);
+        Array.ForEach(Directory.GetFiles(LedgerFolder), File.Delete);
     }
 
     private static bool IsWithin(DateTime? from, DateTime? until, DateTime now) => (from is null || from <= now) && now < until;
@@ -146,6 +161,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting(BackgroundLoops.EnabledKey, "false");
         builder.UseSetting("Files:Local:Root", FilesFolder);
+        builder.UseSetting("ErasureLedger:Root", LedgerRoot);
         builder.UseSetting("MASARA_SEED_ADMIN_EMAIL", AdminEmail);
         builder.UseSetting("MASARA_SEED_ADMIN_PASSWORD", AdminPassword);
         builder.UseSetting("MASARA_SEED_DEMO_PASSWORD", DemoPassword);

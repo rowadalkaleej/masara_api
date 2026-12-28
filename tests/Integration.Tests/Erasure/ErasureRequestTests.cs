@@ -304,6 +304,7 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
 
         JsonElement approved = await OkAsync(ApproveAsync(ahmed, request, tell: true));
         Assert.Equal("Waiting", approved.GetProperty("request").GetProperty("decision").GetProperty("telling").GetString());
+        Assert.Equal(1, await CountAsync("students.erasure_messages where \"BackupExpiresOn\" = @day", ("day", Today.AddDays(90))));
         // The event is kept, so not even it may hold the contact or the student.
         Assert.Equal(0, await CountAsync("shared.outbox_messages where content::text like '%591234577%' or content::text like @id", ("id", $"%{student}%")));
         await DeliverAsync();

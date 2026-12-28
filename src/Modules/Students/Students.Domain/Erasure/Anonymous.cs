@@ -81,6 +81,9 @@ internal sealed class StudentErasureRecord
 {
     public const int ReasonMaxLength = 20;
 
+    /// <summary>The student was erased before, and a restored backup brought them back. It is no <c>ErasureReason</c>: nobody can ask for it.</summary>
+    public const string BackupRestored = "BackupRestored";
+
     public Guid Id { get; init; }
     public Guid StudentId { get; init; }
     public bool Rest { get; init; }
@@ -90,6 +93,15 @@ internal sealed class StudentErasureRecord
 
     /// <summary>Null for a job.</summary>
     public Guid? ErasedBy { get; init; }
+}
+
+/// <summary>That the erasure ledger of this database was made, in the one row of its table. From then on a ledger that is not there is lost.</summary>
+internal sealed class ErasureLedgerMark
+{
+    public const int OnlyId = 1;
+
+    public int Id { get; init; } = OnlyId;
+    public DateTimeOffset MadeAt { get; init; }
 }
 
 /// <summary>A file of an erased student that is still to be deleted, which no transaction can do. The row goes once the file is gone.</summary>

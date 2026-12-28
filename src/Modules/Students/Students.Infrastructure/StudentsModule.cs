@@ -9,8 +9,10 @@ using Configuration.Contracts.Settings;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Students.Contracts;
 using Students.Contracts.Erasure;
+using Students.Infrastructure.Erasure;
 using Students.Infrastructure.Persistence;
 using Students.Infrastructure.Seeding;
 
@@ -60,6 +62,12 @@ internal sealed class StudentsModule : IModule
             .AsImplementedInterfaces()
             .WithScopedLifetime());
         services.AddStudentErasers(application);
+        services.AddSingleton(sp => new ErasureLedger(
+            ErasureLedger.RootOf(cfg, sp.GetRequiredService<IHostEnvironment>().ContentRootPath), sp.GetRequiredService<TimeProvider>()));
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IHostedService>(), publicOnly: false)
+            .As<IHostedService>()
+            .WithSingletonLifetime());
         // What is about the erasure itself is no change of the file.
         services.AddStudentLastChange<StudentsDbContext>(new StudentFileTables(
             NotCounted: ["erasures", "erasure_requests", "erasure_holds"], StudentTable: "students", NamedByStudent: new Dictionary<string, string> { ["families"] = "FamilyId" }));

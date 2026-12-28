@@ -19,6 +19,10 @@ public static class AdvisoryLocks
     public static Task LockAsync(this DatabaseFacade database, string purpose, Guid id, CancellationToken ct) =>
         LockAsync(database, Key(purpose, id), ct);
 
+    /// <summary>The same without waiting. False when somebody else holds it.</summary>
+    public static Task<bool> TryLockAsync(this DatabaseFacade database, string purpose, Guid id, CancellationToken ct) =>
+        database.SqlQuery<bool>($"select pg_try_advisory_xact_lock({Key(purpose, id)}) as \"Value\"").SingleAsync(ct);
+
     /// <summary>The same for many things, for a command that is about all of them. They are always taken in the order of their ids, so that two such commands
     /// never wait for each other.</summary>
     public static Task LockManyAsync(this DatabaseFacade database, string purpose, IEnumerable<Guid> ids, CancellationToken ct)

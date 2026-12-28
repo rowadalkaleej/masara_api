@@ -43,6 +43,7 @@ internal static class ErasureMessageText
             ["reasonEn"] = en,
             ["untilAr"] = message.MedicalKeptUntil is null ? "يوم لم يُحدد بعد" : Text(message.MedicalKeptUntil),
             ["untilEn"] = message.MedicalKeptUntil is null ? "a day that is not set yet" : Text(message.MedicalKeptUntil),
+            ["backupDay"] = Text(message.BackupExpiresOn),
         };
     }
 
