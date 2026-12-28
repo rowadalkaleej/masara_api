@@ -74,6 +74,16 @@ public sealed record IepObjectiveMastery(IepPerson By, DateTimeOffset At, string
 public sealed record IepOwnText(
     string State, IepPerson Author, DateTimeOffset SentAt, string? RejectReason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt, string? RejectCode);
 
+/// <param name="Note">What will be tried. Null when the target or the mastery rule was changed.</param>
+public sealed record IepReviewFlagAnswer(IepPerson By, DateTimeOffset At, string? Note);
+
+/// <summary>That an objective needs review. It changes nothing about the objective.</summary>
+/// <param name="Kind"><c>NoImprovement</c>: none of the last results is better than the best one before them. <c>NoSession</c>: it had no session for some
+/// days. How many is in the settings of the IEP.</param>
+/// <param name="Since">The day on which it was raised, in the branch of the student.</param>
+/// <param name="Answer">The last one; null while there is none. The flag stays until its rule no longer holds or somebody dismisses it.</param>
+public sealed record IepReviewFlag(Guid Id, string Kind, DateOnly Since, IepReviewFlagAnswer? Answer);
+
 /// <param name="CatalogObjectiveId">Null for one in own words.</param>
 /// <param name="Status"><c>NotStarted</c>, <c>InProgress</c>, <c>RuleMet</c>, <c>Mastered</c> or <c>Stopped</c>; null while the IEP is a Draft, and of a
 /// Pending objective.</param>
@@ -102,6 +112,8 @@ public sealed record IepOwnText(
 /// <param name="CanRemove">On a Draft; on an Active IEP only a Pending one.</param>
 /// <param name="CanDecide">The caller approves or rejects it: it waits for a Supervisor.</param>
 /// <param name="Progress">Null when it has no status.</param>
+/// <param name="ReviewFlags">The open ones, at most one of each kind, and only on an Active IEP. Who has <paramref name="CanEdit"/> answers and dismisses them.
+/// Never on paper.</param>
 public sealed record IepObjectiveItem(
     Guid Id,
     Guid? CatalogObjectiveId,
@@ -139,7 +151,8 @@ public sealed record IepObjectiveItem(
     bool CanReopen,
     bool CanRemove,
     bool CanDecide,
-    IepObjectiveProgress? Progress);
+    IepObjectiveProgress? Progress,
+    IReadOnlyList<IepReviewFlag> ReviewFlags);
 
 /// <param name="Subject">Only of a goal of the Academic domain; null there while no objective gives it one.</param>
 /// <param name="PointsWithoutObjective">The points of the goal that no objective covers yet.</param>
@@ -285,7 +298,9 @@ public sealed record IepHistoryChange(string Field, IepHistoryValue? Before, Iep
 /// <c>EndDateChanged</c>, <c>Completed</c>, <c>Cancelled</c>, <c>ObjectivesCarriedOver</c>, which has no changes in it when none went on,
 /// <c>Reopened</c>, <c>ExtraSessionAdded</c>, <c>PlannedDateChanged</c>, <c>SessionStarted</c>, <c>SessionStartUndone</c>, <c>SessionRecorded</c>,
 /// <c>SessionSigned</c>, <c>SessionCompleted</c>, <c>ReportCreated</c>, <c>ReportCommentChanged</c>, <c>ReportNoteChanged</c>, <c>ReportDiscarded</c>,
-/// <c>ReportPublished</c>, <c>ReportOpened</c>, <c>ReportPrepared</c>, <c>ReportNewVersion</c>, <c>ReportWithdrawn</c> and <c>ReportDiscardedBySystem</c>. Those of
+/// <c>ReportPublished</c>, <c>ReportOpened</c>, <c>ReportPrepared</c>, <c>ReportNewVersion</c>, <c>ReportWithdrawn</c>,
+/// <c>ReportDiscardedBySystem</c>, <c>ReviewFlagAnswered</c> and <c>ReviewFlagDismissed</c>. The last two name the <c>reviewFlag</c> by its kind and have the
+/// <c>note</c>, and an <c>ObjectiveChanged</c> that answers a flag names it too. Those of
 /// a report, but for <c>ReportPublished</c> and <c>ReportOpened</c>, are only for who reads a Draft of one. A corrected baseline, a stop, a rejection, a cancel, a reopening, and a report
 /// that was discarded or withdrawn have their <c>reason</c>. What the system rejected or discarded has a <c>reasonCode</c>. <c>MedicationsChanged</c> has no changes in it.</param>
 /// <param name="By">The person who really acted; null when the system did, and of a <c>ReportOpened</c> when the account of the guardian was erased since.</param>

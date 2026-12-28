@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\Education\Education.Contracts\Education.Contracts.csproj" />
     <ProjectReference Include="..\..\Identity\Identity.Contracts\Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\Notifications\Notifications.Contracts\Notifications.Contracts.csproj" />
+    <ProjectReference Include="..\..\Organization\Organization.Contracts\Organization.Contracts.csproj" />
     <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
     <ProjectReference Include="..\Iep.Domain\Iep.Domain.csproj" />
     <!-- Application references its own module's Infrastructure (handlers use the DbContext directly). -->

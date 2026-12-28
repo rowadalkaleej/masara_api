@@ -154,6 +154,36 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         }
     }
 
+    [Fact]
+    public async Task AnOverdueConversation_IsOnTheAttentionListOfItsBranch_UntilItIsAnswered()
+    {
+        using ConversationWorld w = await WorldAsync();
+        w.MoveTo(DayOfWeek.Sunday, 10);
+        Guid id = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        Assert.Empty(await ListedAsync());
+
+        w.MoveTo(DayOfWeek.Tuesday, 11);
+        JsonElement item = Assert.Single(await ListedAsync());
+        Assert.Equal((id, w.Student, true), (item.GetProperty("subjectId").GetGuid(), Id(item.GetProperty("student")), item.GetProperty("iepId").ValueKind == JsonValueKind.Null));
+
+        // Another response time counts at once, as in the inbox.
+        await SetResponseTimeAsync(await w.HudaAsync(), null);
+        Assert.Empty(await ListedAsync());
+        await SetResponseTimeAsync(await w.HudaAsync(), 3);
+        Assert.Empty(await ListedAsync());
+        await SetResponseTimeAsync(await w.HudaAsync(), 2);
+        Assert.Single(await ListedAsync());
+
+        await WriteAsync(await w.HudaAsync(), id, "رد");
+        Assert.Empty(await ListedAsync());
+
+        async Task<JsonElement[]> ListedAsync() =>
+        [
+            .. (await (await (await w.HudaAsync()).GetAsync(TestApi.Url("/api/v1/iep/attention-list"))).ReadAsync<JsonElement>())
+                .GetProperty("waitsForDecision").EnumerateArray().Where(i => Text(i, "kind") == "OverdueConversation"),
+        ];
+    }
+
     /// <summary>A stored id may be unknown on the host that reads it, which has a list of time zones of its own.</summary>
     [Fact]
     public async Task ATimeZoneTheHostDoesNotKnow_CountsAsTheOneInRiyadh()

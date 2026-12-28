@@ -33,9 +33,9 @@ internal sealed class ProgressReads(IepDbContext db)
         from r in db.SessionResults.AsNoTracking()
         join s in db.Sessions on r.SessionId equals s.Id
         where objectiveIds.Contains(r.ObjectiveId) && s.Status == SessionStatus.Complete
-        select new { Result = r, s.HeldDate, s.Number, CompletedAt = s.CompletedAt ?? s.SignedAt }).ToListAsync(ct))
+        select new { Result = r, s.HeldDate, s.Number, s.SignedAt, CompletedAt = s.CompletedAt ?? s.SignedAt }).ToListAsync(ct))
         .ToLookup(r => r.Result.ObjectiveId, r => new ObjectiveResult(
-            r.Result.SessionId, r.HeldDate!.Value, r.Number, r.Result.Value, r.CompletedAt!.Value, r.Result.CheckOfMastery));
+            r.Result.SessionId, r.HeldDate!.Value, r.Number, r.Result.Value, r.SignedAt!.Value, r.CompletedAt!.Value, r.Result.CheckOfMastery));
 
     /// <summary>Of a goal or of the IEP. A Pending objective is no part of either yet.</summary>
     /// <param name="progress">Of each of the objectives.</param>
@@ -53,8 +53,8 @@ internal sealed class ProgressReads(IepDbContext db)
     public static IepProgressAverage ItemOf(ProgressAverage average) => new(ObjectiveProgress.Shown(average.Percent), average.Mastered, average.Total);
 }
 
-/// <summary>The one place where the status of an objective follows its sessions. Whoever calls it has the lock of the student's IEPs.</summary>
-internal sealed class ProgressWrites(IepDbContext db, ProgressReads progress, TimeProvider clock)
+/// <summary>The one place where the status of an objective follows its sessions, and its flags with it. Whoever calls it has the lock of the student's IEPs.</summary>
+internal sealed class ProgressWrites(IepDbContext db, ProgressReads progress, ReviewFlagWrites flags, TimeProvider clock)
 {
     /// <summary>Works the status of these objectives out again, and tells when one became Rule met or is no longer. A Mastered one stays Mastered: it is told
     /// when its rule is no longer met, and when its follow-up check does not reach the target. After every change of what counts: a session that is Complete
@@ -67,11 +67,15 @@ internal sealed class ProgressWrites(IepDbContext db, ProgressReads progress, Ti
         IReadOnlyDictionary<Guid, ObjectiveProgress> now = await progress.OfAsync(objectives, ct);
         foreach (IepObjective objective in objectives)
         {
-            Tell(iep, objective, objective.Follow(now[objective.Id]), by);
+            Tell(iep, objective, objective.Follow(now[objective.Id], clock.GetUtcNow()), by);
         }
+
+        await flags.FollowAsync(iep, objectives, now, ct);
     }
 
-    /// <summary>What was told of the objectives that wait for a Supervisor was handled by the end of the IEP. It is reopened, so they wait again.</summary>
+    /// <summary>What was told of the objectives that wait for a Supervisor, or need review, was handled by the end of the IEP. It is reopened, so they wait
+    /// again.</summary>
+    /// <param name="iep">With its objectives.</param>
     public async Task TellAgainAsync(IndividualPlan iep, CancellationToken ct)
     {
         foreach (IepObjective objective in await db.Objectives.Where(o => o.IepId == iep.Id && (
@@ -80,6 +84,8 @@ internal sealed class ProgressWrites(IepDbContext db, ProgressReads progress, Ti
             bool isAboutTheRule = objective.Status == IepObjectiveStatus.RuleMet || objective.RuleSinceMastery == MasteryRuleState.NoLongerMet;
             Tell(iep, objective, new FollowedChange(isAboutTheRule, objective.IsCheckNotReached), by: null);
         }
+
+        await flags.FollowAllAsync(iep, ct, tellAgain: true);
     }
 
     private void Tell(IndividualPlan iep, IepObjective objective, FollowedChange changed, Guid? by)

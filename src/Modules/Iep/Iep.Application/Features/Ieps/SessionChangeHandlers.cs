@@ -62,7 +62,7 @@ internal sealed class ChangeSessionHandler(IepDbContext db, SessionEditWrites ed
         {
             session.Change(edit.Value);
             edits.SetRecorder(session);
-            return await edits.SaveCompleteAsync(found.Value!, before.Results.Select(r => r.ObjectiveId), ct);
+            return await edits.SaveCompleteAsync(found.Value!, ct);
         }
 
         edits.Touch(session);
@@ -120,7 +120,7 @@ internal sealed class AcceptSessionChangeHandler(SessionChangeWrites changes, Se
         change.Accept(edits.UserId, now);
         changes.TellDecided(found, change, now);
         await edits.LogNameAsync(found, IepHistoryKind.SessionChangeAccepted, ct);
-        return await edits.SaveCompleteAsync(found, change.ReadBefore().Results.Select(r => r.ObjectiveId), ct);
+        return await edits.SaveCompleteAsync(found, ct);
     }
 }
 

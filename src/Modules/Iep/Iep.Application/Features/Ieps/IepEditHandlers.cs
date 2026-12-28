@@ -50,7 +50,8 @@ internal sealed class ChangeIepSettingsValidator : AbstractValidator<ChangeIepSe
     }
 }
 
-internal sealed class ChangeIepSettingsHandler(IepEditWrites edits, BranchDateReads dates) : ICommandHandler<ChangeIepSettingsCommand, IepItem>
+internal sealed class ChangeIepSettingsHandler(IepEditWrites edits, ReviewFlagWrites flags, BranchDateReads dates, TimeProvider clock)
+    : ICommandHandler<ChangeIepSettingsCommand, IepItem>
 {
     public async Task<Result<IepItem>> HandleAsync(ChangeIepSettingsCommand command, CancellationToken ct = default)
     {
@@ -71,7 +72,15 @@ internal sealed class ChangeIepSettingsHandler(IepEditWrites edits, BranchDateRe
             return IepErrors.GracePeriodOver;
         }
 
-        return await edits.SaveAsync(found.Value, IepHistoryKind.SettingsChanged, (i, now) => i.ChangeSettings(next, now), ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        IReadOnlyList<IepChange> changes = iep.ChangeSettings(next, now);
+        if (changes.Count == 0)
+        {
+            return await edits.ItemAsync(found.Value, ct);
+        }
+
+        await flags.FollowAllAsync(iep, ct);
+        return await edits.SaveAsync(found.Value, IepHistoryKind.SettingsChanged, changes, now, ct);
     }
 }
 

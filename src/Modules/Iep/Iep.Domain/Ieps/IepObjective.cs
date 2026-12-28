@@ -150,6 +150,12 @@ internal sealed class IepObjective : IAuditable
     /// that joined the catalog.</summary>
     public Guid? CatalogObjectiveId { get; private set; }
 
+    /// <summary>When it was put on this IEP.</summary>
+    public DateTimeOffset AddedAt { get; private set; }
+
+    /// <summary>Since when sessions can work on it, once the IEP is Active: on one in own words since a Supervisor approved it.</summary>
+    public DateTimeOffset WorkedOnSince => OwnText == OwnTextState.Approved && DecidedAt > AddedAt ? DecidedAt.Value : AddedAt;
+
     /// <summary>The objective of the earlier IEP that this one goes on with. Null for one that began here.</summary>
     public Guid? CarriedOverFromId { get; private set; }
 
@@ -194,6 +200,9 @@ internal sealed class IepObjective : IAuditable
 
     /// <summary>Says nothing while <see cref="IsPending"/>. Only <see cref="Become(IepObjectiveStatus)"/> sets it.</summary>
     public IepObjectiveStatus Status { get; private set; }
+
+    /// <summary>Since when it is Rule met; null in every other status.</summary>
+    public DateTimeOffset? RuleMetAt { get; private set; }
     public MeasurementType MeasurementType { get; private set; }
 
     // Only of a quantity. It starts with those of the first quantity it covers. The unit can be in own words too.
@@ -300,8 +309,12 @@ internal sealed class IepObjective : IAuditable
     /// <summary>Nobody works on it any more: it stays for reference. A Mastered one can be reopened.</summary>
     public bool IsReadOnly => Status is IepObjectiveStatus.Mastered or IepObjectiveStatus.Stopped;
 
+    /// <summary>Whether it can be flagged on an Active IEP (glossary: Needs review).</summary>
+    public bool CanNeedReview => !IsPending && Status is IepObjectiveStatus.NotStarted or IepObjectiveStatus.InProgress;
+
     /// <param name="covered">The most important first; empty for an objective of a domain without points.</param>
-    public static IepObjective Of(Guid iepId, Guid goalId, PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId)
+    public static IepObjective Of(
+        Guid iepId, Guid goalId, PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId, DateTimeOffset now)
     {
         bool isQuantity = objective.MeasurementType == MeasurementType.Quantity;
         IepPoint? first = isQuantity ? covered.FirstOrDefault(p => p.Type == PointType.Quantity) : null;
@@ -313,6 +326,7 @@ internal sealed class IepObjective : IAuditable
             IepId = iepId,
             GoalId = goalId,
             CatalogObjectiveId = objective.Id,
+            AddedAt = now,
             MeasurementType = objective.MeasurementType,
             UnitAr = unit?.Unit.Ar,
             UnitEn = unit?.Unit.En,
@@ -338,7 +352,7 @@ internal sealed class IepObjective : IAuditable
     public static IepObjective Write(
         Guid iepId, Guid goalId, PickedObjective objective, IReadOnlyList<IepPoint> covered, Guid? responsibleId, Guid authorId, DateTimeOffset now)
     {
-        IepObjective written = Of(iepId, goalId, objective, covered, responsibleId);
+        IepObjective written = Of(iepId, goalId, objective, covered, responsibleId, now);
         (written.OwnText, written.AuthorId, written.SentAt) = (OwnTextState.Waiting, authorId, now);
         return written;
     }
@@ -346,7 +360,7 @@ internal sealed class IepObjective : IAuditable
     /// <summary>The same objective on the next IEP: with its wording, how it is measured and where it came from. Nobody has worked on it there
     /// yet.</summary>
     /// <param name="responsibleId">Null when nobody is.</param>
-    public IepObjective CarryTo(Guid iepId, Guid goalId, StartingBaseline baseline, Guid? responsibleId)
+    public IepObjective CarryTo(Guid iepId, Guid goalId, StartingBaseline baseline, Guid? responsibleId, DateTimeOffset now)
     {
         IepObjective next = new()
         {
@@ -355,6 +369,7 @@ internal sealed class IepObjective : IAuditable
             GoalId = goalId,
             CatalogObjectiveId = CatalogObjectiveId,
             CarriedOverFromId = Id,
+            AddedAt = now,
             OwnText = OwnText,
             AuthorId = AuthorId,
             SentAt = SentAt,
@@ -553,7 +568,7 @@ internal sealed class IepObjective : IAuditable
 
     /// <summary>Takes the status that its sessions give it. What a Supervisor decided stays, and a Pending one has none. A Mastered one keeps beside it what
     /// the sessions say by now about its mastery rule and its follow-up check.</summary>
-    public FollowedChange Follow(ObjectiveProgress progress)
+    public FollowedChange Follow(ObjectiveProgress progress, DateTimeOffset now)
     {
         if (Status == IepObjectiveStatus.Mastered)
         {
@@ -571,7 +586,9 @@ internal sealed class IepObjective : IAuditable
         }
 
         bool wasMet = Status == IepObjectiveStatus.RuleMet;
+        DateTimeOffset? metAt = RuleMetAt;
         Become(progress.Status);
+        RuleMetAt = Status == IepObjectiveStatus.RuleMet ? metAt ?? now : null;
         return new FollowedChange(wasMet != (Status == IepObjectiveStatus.RuleMet), false);
     }
 
@@ -579,7 +596,7 @@ internal sealed class IepObjective : IAuditable
     private IepChange Become(IepObjectiveStatus next)
     {
         IepChange change = ChangeOf("status", IepValue.Of(Status.ToString()), IepValue.Of(next.ToString()));
-        Status = next;
+        (Status, RuleMetAt) = (next, null);
         return change;
     }
 

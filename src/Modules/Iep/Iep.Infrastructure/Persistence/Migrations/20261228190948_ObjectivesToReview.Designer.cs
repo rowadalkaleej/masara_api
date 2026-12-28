@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261228223556_ReportRequestOfAReport")]
-partial class _20261228223556_ReportRequestOfAReport
+[Migration("20261228190948_ObjectivesToReview")]
+partial class _20261228190948_ObjectivesToReview
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -896,6 +896,9 @@ partial class _20261228223556_ReportRequestOfAReport
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<Guid?>("AuthorId")
                     .HasColumnType("uuid");
 
@@ -1018,6 +1021,9 @@ partial class _20261228223556_ReportRequestOfAReport
                 b.Property<Guid?>("ResponsibleId")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("RuleMetAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("RuleSinceMastery")
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
@@ -1104,6 +1110,8 @@ partial class _20261228223556_ReportRequestOfAReport
                         t.HasCheckConstraint("ck_iep_objectives_rejected", "(\"RejectReason\" is not null or \"RejectCode\" is not null) = (\"OwnText\" is not distinct from 'Rejected') and (\"RejectReason\" is null or \"RejectCode\" is null)");
 
                         t.HasCheckConstraint("ck_iep_objectives_reopened", "(\"ReopenedAt\" is null) = (\"ReopenedOn\" is null)");
+
+                        t.HasCheckConstraint("ck_iep_objectives_rule_met", "(\"Status\" = 'RuleMet') = (\"RuleMetAt\" is not null)");
 
                         t.HasCheckConstraint("ck_iep_objectives_source", "(\"CatalogObjectiveId\" is null) = (\"OwnText\" is not null)");
                     });
@@ -1665,6 +1673,9 @@ partial class _20261228223556_ReportRequestOfAReport
                 b.Property<Guid?>("PreparedFromId")
                     .HasColumnType("uuid");
 
+                b.Property<DateTimeOffset?>("ReopenedAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<int?>("SessionsWithoutImprovement")
                     .HasColumnType("integer");
 
@@ -1931,6 +1942,19 @@ partial class _20261228223556_ReportRequestOfAReport
                 b.ToTable("iep_present_levels", "iep");
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.ReassignmentNotice", b =>
+            {
+                b.Property<Guid>("IepId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("Since")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("IepId");
+
+                b.ToTable("reassignment_notices", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.ReviewFile", b =>
             {
                 b.Property<Guid>("Id")
@@ -2005,6 +2029,64 @@ partial class _20261228223556_ReportRequestOfAReport
                 b.HasIndex("FileId");
 
                 b.ToTable("iep_review_file_openings", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewFlag", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("AnswerNote")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AnsweredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("ClearedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("DismissNote")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("DismissedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DismissedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("ObjectiveId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("RaisedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("WaitsAgainAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ObjectiveId");
+
+                b.HasIndex(new[] { "ObjectiveId", "Kind" }, "ux_iep_review_flags_one_open")
+                    .IsUnique()
+                    .HasFilter("\"ClearedAt\" IS NULL AND \"DismissedAt\" IS NULL");
+
+                b.ToTable("iep_review_flags", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_review_flags_answered", "(\"AnsweredAt\" IS NULL) = (\"AnsweredBy\" IS NULL) AND (\"AnsweredAt\" IS NOT NULL OR \"AnswerNote\" IS NULL AND \"WaitsAgainAt\" IS NULL)");
+
+                        t.HasCheckConstraint("ck_iep_review_flags_closed", "\"ClearedAt\" IS NULL OR \"DismissedAt\" IS NULL");
+
+                        t.HasCheckConstraint("ck_iep_review_flags_dismissed", "(\"DismissedAt\" IS NULL) = (\"DismissedBy\" IS NULL) AND (\"DismissedAt\" IS NULL) = (\"DismissNote\" IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Ieps.ReviewReminder", b =>
@@ -2237,9 +2319,6 @@ partial class _20261228223556_ReportRequestOfAReport
 
                 b.Property<DateTimeOffset?>("ReplacedAt")
                     .HasColumnType("timestamp with time zone");
-
-                b.Property<Guid?>("ReportRequestId")
-                    .HasColumnType("uuid");
 
                 b.Property<Guid>("RootId")
                     .HasColumnType("uuid");
@@ -3238,6 +3317,15 @@ partial class _20261228223556_ReportRequestOfAReport
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Ieps.ReassignmentNotice", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
+                    .WithOne()
+                    .HasForeignKey("Iep.Domain.Ieps.ReassignmentNotice", "IepId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Ieps.ReviewFile", b =>
             {
                 b.HasOne("Iep.Domain.Ieps.IndividualPlan", null)
@@ -3258,6 +3346,15 @@ partial class _20261228223556_ReportRequestOfAReport
                     .WithMany()
                     .HasForeignKey("FileId")
                     .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Ieps.ReviewFlag", b =>
+            {
+                b.HasOne("Iep.Domain.Ieps.IepObjective", null)
+                    .WithMany()
+                    .HasForeignKey("ObjectiveId")
+                    .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 

@@ -136,7 +136,7 @@ public sealed class ObjectiveProgressTests
         Assert.Equal(InProgress, progress.Status.ToString());
 
         static ObjectiveResult Result(int day, int number, int score) =>
-            new(Guid.CreateVersion7(), FirstDay.AddDays(day), number, ResultValue.Blank with { Score = score }, Completed, CheckOfMastery: null);
+            new(Guid.CreateVersion7(), FirstDay.AddDays(day), number, ResultValue.Blank with { Score = score }, Completed, Completed, CheckOfMastery: null);
     }
 
     /// <summary>Neither do they say anything about the result.</summary>
@@ -168,7 +168,8 @@ public sealed class ObjectiveProgressTests
         ObjectiveResult[] results =
         [
             .. sessions.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((s, i) => new ObjectiveResult(
-                Guid.CreateVersion7(), FirstDay.AddDays(Number(s[..1]) - 1), i, Value(s[2..]), noon.AddHours(s[1] == 'm' ? -1 : 1), CheckOfMastery: null)),
+                Guid.CreateVersion7(), FirstDay.AddDays(Number(s[..1]) - 1), i, Value(s[2..]), noon.AddHours(s[1] == 'm' ? -1 : 1), noon.AddHours(s[1] == 'm' ? -1 : 1),
+                CheckOfMastery: null)),
         ];
 
         var progress = ObjectiveProgress.Of(Rating with { MasterySessions = 2, Reopening = new Reopening(noon, FirstDay.AddDays(2)) }, results);
@@ -179,6 +180,81 @@ public sealed class ObjectiveProgressTests
         var never = ObjectiveProgress.Of(Rating with { MasterySessions = 2 }, results);
         Assert.Equal((never.Percent, never.Counted, never.Latest), (progress.Percent, progress.Counted, progress.Latest));
         Assert.Equal(never.Points, progress.Points);
+    }
+
+    [Theory]
+    [InlineData(4, "6 5 6 4 6", true)] // the example of the spec
+    [InlineData(4, "6 5 6 4 7", false)]
+    [InlineData(4, "6 5 6 4 7 7 6 5", false)] // the better one is among the last four
+    [InlineData(4, "6 5 6 4 7 7 6 5 7", true)]
+    [InlineData(4, "6 5 6 4", false)] // nothing came before the last four
+    [InlineData(1, "6 6", true)]
+    [InlineData(4, "", false)]
+    public void WithoutImprovement_NoneOfTheLastResultsIsBetterThanTheBestBeforeThem(int sessions, string results, bool isWithout) =>
+        Assert.Equal(isWithout, ObjectiveProgress.Of(Rating, Results(results)).IsWithoutImprovement(sessions, anew: null));
+
+    [Theory]
+    [InlineData("6 7 6 8 6", true)]
+    [InlineData("6 7 6 8 5", false)]
+    public void WhenLowerIsBetter_ALowerResultIsAnImprovement(string results, bool isWithout) => Assert.Equal(
+        isWithout, ObjectiveProgress.Of(Rating with { LowerIsBetter = true, Baseline = 9, Target = 2 }, Results(results)).IsWithoutImprovement(4, anew: null));
+
+    /// <summary>One right answer of one would be the best result for ever.</summary>
+    [Theory]
+    [InlineData("3/5 1/1 3/5", 1, true)]
+    [InlineData("3/5 4/5 5/5 1/1", 2, false)]
+    public void BelowTheMinimumOfAttempts_AResultIsNoImprovement_AndNoneOfTheLast(string results, int sessions, bool isWithout) =>
+        Assert.Equal(isWithout, ObjectiveProgress.Of(Percent, Results(results)).IsWithoutImprovement(sessions, anew: null));
+
+    /// <summary>Somebody dismissed or answered it at noon on the 20th. Each session is written as its day, "m" or "e" for whether it was signed in the morning or
+    /// the evening of that day, or "l" for one that was entered late, on the 28th, and its score. None is better than the first.</summary>
+    [Theory]
+    [InlineData("15m6 16m5 17m6 18m4 19m6", false)]
+    [InlineData("15m6 16m5 17m6 18m4 19m6 21e5 22e5 23e5", false)]
+    [InlineData("15m6 16m5 17m6 18m4 19m6 21e5 22e5 23e5 24e5", true)]
+    [InlineData("11l6 12l5 13l5 14l5 15m6 16m5 17m6 18m4 19m6", false)] // the last ones are those that were judged
+    [InlineData("15m6 16m5 17m6 18m4 18l5 18l5 19l5 19l5 19m6", false)]
+    [InlineData("15m6 16m5 17m6 18m4 19m6 19l5 21e5 22e5 23e5", false)] // three that were held since, and one before
+    [InlineData("15m6 16m5 17m6 18m4 19m6 21l5 22l5 23l5 24l5", true)] // entered late, and held since
+    [InlineData("15m6 16m5 17m6 18m4 20m6 21e5 22e5 23e5", false)] // on the same day, and before it
+    [InlineData("15m6 16m5 17m6 18m4 20e6 21e5 22e5 23e5", true)]
+    [InlineData("15m6 16m5 17m6 18m4 19m6 21e5 22e5 23e5 24e7", false)]
+    public void OnceItWasDismissedOrAnswered_TheLastResultsMustAllBeOfSessionsHeldSince(string sessions, bool isWithout)
+    {
+        DateTimeOffset noon = new(2030, 1, 20, 12, 0, 0, TimeSpan.Zero);
+        ObjectiveResult[] results =
+        [
+            .. sessions.Split(' ').Select((s, i) =>
+            {
+                DateOnly held = new(2030, 1, Number(s[..2]));
+                DateTimeOffset signed = s[2] == 'l' ? noon.AddDays(8) : new(held.ToDateTime(new TimeOnly(s[2] == 'm' ? 9 : 18, 0)), TimeSpan.Zero);
+                return new ObjectiveResult(Guid.CreateVersion7(), held, i, Value(s[3..]), signed, signed, CheckOfMastery: null);
+            }),
+        ];
+
+        Assert.Equal(isWithout, ObjectiveProgress.Of(Rating, results).IsWithoutImprovement(4, new CountsAnew(noon, new DateOnly(2030, 1, 20))));
+    }
+
+    /// <summary>It was signed before the dismissal and Complete only after it, so it was held before.</summary>
+    [Fact]
+    public void ASessionThatWasOnlyCompletedAfterTheDismissal_WasHeldBeforeIt()
+    {
+        ObjectiveResult[] results = [.. Results("6 5").Select(r => r with { SignedAt = Completed.AddHours(-2), CompletedAt = Completed.AddHours(2) })];
+        CountsAnew sameDay = new(Completed, FirstDay.AddDays(1));
+
+        Assert.False(ObjectiveProgress.Of(Rating, results).IsWithoutImprovement(1, sameDay));
+        Assert.True(ObjectiveProgress.Of(Rating, results).IsWithoutImprovement(1, sameDay with { At = Completed.AddHours(-3) }));
+    }
+
+    /// <summary>What the student could do before the skill was lost is no measure for how it comes back.</summary>
+    [Fact]
+    public void AfterAReopening_OnlyTheResultsSinceAreCompared()
+    {
+        ObjectiveResult[] results = [.. Results("10 10 4 5 6").Select((r, i) => i < 2 ? r : r with { CompletedAt = Completed.AddDays(2) })];
+        ProgressTerms reopened = Rating with { Reopening = new Reopening(Completed.AddDays(1), FirstDay.AddDays(2)) };
+
+        Assert.True(ObjectiveProgress.Of(Rating, results).IsWithoutImprovement(2, anew: null));
+        Assert.False(ObjectiveProgress.Of(reopened, results).IsWithoutImprovement(2, anew: null));
     }
 
     [Theory]
@@ -259,10 +335,10 @@ public sealed class ObjectiveProgressTests
 
     private static ObjectiveResult[] Results(string results) =>
         [.. results.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((r, i) => new ObjectiveResult(
-            Guid.CreateVersion7(), FirstDay.AddDays(i), 1, Value(r), Completed, CheckOfMastery: null))];
+            Guid.CreateVersion7(), FirstDay.AddDays(i), 1, Value(r), Completed, Completed, CheckOfMastery: null))];
 
     private static ObjectiveResult Check(string result, int day, int mastery) =>
-        new(Guid.CreateVersion7(), FirstDay.AddDays(day), 1, Value(result), Completed, mastery);
+        new(Guid.CreateVersion7(), FirstDay.AddDays(day), 1, Value(result), Completed, Completed, mastery);
 
     private static ResultValue Value(string result) => result.Split('/') is [var correct, var attempts]
         ? ResultValue.Blank with { Correct = Number(correct), Attempts = Number(attempts) }

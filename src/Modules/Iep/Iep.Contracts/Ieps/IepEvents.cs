@@ -51,6 +51,13 @@ public sealed record ObjectiveRuleMetChanged(
 public sealed record FollowUpCheckChanged(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, bool HasReached, Guid? By) : IIntegrationEvent;
 
+/// <summary>An objective needs review by one of the two rules, or that rule no longer holds.</summary>
+/// <param name="IsRaised">Also true when the flag was open before and waits again: after an answer, or because the IEP was reopened. False when it
+/// cleared by itself, and when it no longer waits after an answer, because the rule does not hold for what came since. An answer and a
+/// dismissal are an <see cref="IepEdited"/>.</param>
+public sealed record ReviewFlagChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid IepId, Guid StudentId, Guid ObjectiveId, Guid FlagId, bool IsRaised) : IIntegrationEvent;
+
 /// <summary><see cref="By"/> reopened a Mastered objective whose responsible person, <see cref="UserId"/>, left the care team meanwhile. Not raised when that person
 /// is responsible for another objective that is worked on: then it was told already that they left.</summary>
 public sealed record ReopenedObjectiveToReassign(

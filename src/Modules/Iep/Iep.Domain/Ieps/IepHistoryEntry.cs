@@ -216,6 +216,13 @@ internal enum IepHistoryKind
 
     /// <summary>With the code of the reason.</summary>
     ReportDiscardedBySystem,
+
+    /// <summary>Somebody wrote what will be tried for an objective that needs review. An answer by another target or mastery rule is an
+    /// <see cref="ObjectiveChanged"/> that names the flag.</summary>
+    ReviewFlagAnswered,
+
+    /// <summary>With the note.</summary>
+    ReviewFlagDismissed,
 }
 
 /// <summary>One value that changed; null for none.</summary>

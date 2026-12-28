@@ -29,6 +29,10 @@ internal sealed record ProgressTerms(
             o is { ReopenedAt: { } at, ReopenedOn: { } on } ? new Reopening(at, on) : null, o.CurrentMastery);
 
     public bool Reaches(decimal value) => LowerIsBetter ? value <= Target : value >= Target;
+
+    public decimal BestOf(IEnumerable<ProgressPoint> points) => LowerIsBetter ? points.Min(p => p.Value) : points.Max(p => p.Value);
+
+    public bool IsBetter(decimal value, decimal than) => LowerIsBetter ? value < than : value > than;
 }
 
 /// <summary>That a Mastered objective was reopened.</summary>
@@ -41,16 +45,18 @@ internal sealed record Reopening(DateTimeOffset At, DateOnly On)
 
 /// <summary>What a Complete session says about an objective. No other session has one of these.</summary>
 /// <param name="Number">Of the session in its service.</param>
+/// <param name="SignedAt">When it was signed, also while something was missing.</param>
 /// <param name="CompletedAt">When the session became Complete.</param>
 /// <param name="CheckOfMastery">As on <see cref="SessionResult"/>.</param>
 internal sealed record ObjectiveResult(
-    Guid SessionId, DateOnly HeldDate, int Number, ResultValue Value, DateTimeOffset CompletedAt, int? CheckOfMastery);
+    Guid SessionId, DateOnly HeldDate, int Number, ResultValue Value, DateTimeOffset SignedAt, DateTimeOffset CompletedAt, int? CheckOfMastery);
 
 /// <summary>A result as a number in the measure of the objective.</summary>
 /// <param name="Value">Exact.</param>
 /// <param name="Shown">As the session shows it.</param>
 /// <param name="IsBelowMinimum">It had too few attempts: it is shown, and counts neither toward mastery nor in the percent.</param>
-internal sealed record ProgressPoint(Guid SessionId, DateOnly HeldDate, decimal Value, decimal Shown, bool IsBelowMinimum, DateTimeOffset CompletedAt);
+internal sealed record ProgressPoint(
+    Guid SessionId, DateOnly HeldDate, decimal Value, decimal Shown, bool IsBelowMinimum, DateTimeOffset SignedAt, DateTimeOffset CompletedAt);
 
 /// <summary>
 /// How far the student is on an objective (glossary: Progress), worked out from the results of its Complete sessions. This is the one calculation: every
@@ -62,9 +68,16 @@ internal sealed class ObjectiveProgress
     /// <summary>The percent goes by the average of so many sessions, or of those that there are.</summary>
     private const int RecentSessions = 3;
 
-    private ObjectiveProgress(IReadOnlyList<ProgressPoint> points, IReadOnlyList<ProgressPoint> counted, bool isRuleMet, decimal? percent)
+    private readonly ProgressTerms terms;
+
+    /// <summary>Those that count, since the objective was reopened when it was.</summary>
+    private readonly ProgressPoint[] towardRule;
+
+    private ObjectiveProgress(
+        ProgressTerms terms, IReadOnlyList<ProgressPoint> points, IReadOnlyList<ProgressPoint> counted, ProgressPoint[] towardRule, decimal? percent)
     {
-        (Points, IsRuleMet, Percent) = (points, isRuleMet, percent);
+        (this.terms, this.towardRule) = (terms, towardRule);
+        (Points, IsRuleMet, Percent) = (points, IsMet(terms, towardRule), percent);
         (Counted, LatestCounted) = (counted.Count, counted.Count > 0 ? counted[^1] : null);
     }
 
@@ -110,20 +123,30 @@ internal sealed class ObjectiveProgress
     public IepObjectiveStatus Status =>
         Points.Count == 0 && !WasReopened ? IepObjectiveStatus.NotStarted : IsRuleMet ? IepObjectiveStatus.RuleMet : IepObjectiveStatus.InProgress;
 
+    /// <summary>None of the last results is better than the best one before them (glossary: Needs review). Only results that count are compared, and after a
+    /// reopening those since.</summary>
+    /// <param name="sessions">How many of the last ones.</param>
+    /// <param name="anew">Since when it counts anew: then the last ones all have to be of sessions held since. Null for from the beginning.</param>
+    public bool IsWithoutImprovement(int sessions, CountsAnew? anew) =>
+        towardRule.Length > sessions
+            && (anew is null || towardRule.TakeLast(sessions).All(anew.IsBefore))
+            && !terms.IsBetter(terms.BestOf(towardRule.TakeLast(sessions)), terms.BestOf(towardRule.SkipLast(sessions)));
+
     /// <param name="results">In any order.</param>
     public static ObjectiveProgress Of(ProgressTerms terms, IEnumerable<ObjectiveResult> results)
     {
         (int? CheckOf, ProgressPoint Point)[] all =
         [
             .. results.OrderBy(r => r.HeldDate).ThenBy(r => r.Number).ThenBy(r => r.SessionId).Select(r => (r.CheckOfMastery, new ProgressPoint(
-                r.SessionId, r.HeldDate, r.Value.ToNumber(), r.Value.ToPercentage() ?? r.Value.ToNumber(), r.Value.Attempts < terms.MinimumAttempts, r.CompletedAt))),
+                r.SessionId, r.HeldDate, r.Value.ToNumber(), r.Value.ToPercentage() ?? r.Value.ToNumber(), r.Value.Attempts < terms.MinimumAttempts,
+                r.SignedAt, r.CompletedAt))),
         ];
         ProgressPoint[] points = [.. all.Where(r => r.CheckOf is null).Select(r => r.Point)];
         ProgressPoint[] counted = [.. points.Where(p => !p.IsBelowMinimum)];
         ProgressPoint[] towardRule = terms.Reopening is { } reopening ? [.. counted.Where(reopening.IsBefore)] : counted;
         ProgressPoint? check = terms.Mastery is { } mastery ? all.SingleOrDefault(r => r.CheckOf == mastery).Point : null;
         return new ObjectiveProgress(
-            points, counted, IsMet(terms, towardRule), PercentOf(terms, [.. counted.TakeLast(RecentSessions).Select(p => p.Value)]))
+            terms, points, counted, towardRule, PercentOf(terms, [.. counted.TakeLast(RecentSessions).Select(p => p.Value)]))
         {
             Checks = [.. all.Where(r => r.CheckOf is not null).Select(r => r.Point)],
             Check = check,

@@ -63,6 +63,10 @@ public interface IStudentDirectory
     /// <summary>Every student whose file is in the branch now, whatever their status.</summary>
     Task<IReadOnlySet<Guid>> GetIdsInBranchAsync(Guid branchId, CancellationToken ct = default);
 
+    /// <summary>The applicants and enrolled students (<see cref="StudentSummary.IsApplicantOrEnrolled"/>) whose file is in one of these branches now, in one
+    /// query.</summary>
+    Task<IReadOnlyList<StudentSummary>> GetApplicantsAndEnrolledAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
+
     /// <summary>The group each of these students is in now, in the branch their file is in. A student without a running enrolment is left
     /// out, and one who is enrolled in two years is there twice.</summary>
     Task<IReadOnlyList<StudentGroup>> GetGroupsAsync(IEnumerable<Guid> studentIds, CancellationToken ct = default);

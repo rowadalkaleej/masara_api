@@ -41,6 +41,14 @@ public abstract class SessionRecordTestBase(ApiFactory factory) : SessionTestBas
         return new Recording(w, rami, ramiId, iep, service, await SessionsOfAsync(w.Huda, iep, service));
     }
 
+    /// <summary>The same with an IEP that runs until the end of March, so that weeks can pass in it.</summary>
+    internal async Task<Recording> LongRecordingAsync()
+    {
+        Recording r = await RecordingAsync();
+        await ReadAsync(TryMoveEndAsync(r.Huda, r.Iep, "2030-03-31"));
+        return r;
+    }
+
     /// <summary>The IEP with an approved objective with this performance. Who writes it is responsible for it, and for one of a Supervisor nobody
     /// is.</summary>
     internal static async Task<JsonElement> ObjectiveOfAsync(SectionWorld w, HttpClient author, JsonElement iep, string performance)

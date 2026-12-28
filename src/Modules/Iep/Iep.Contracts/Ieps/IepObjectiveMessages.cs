@@ -69,8 +69,18 @@ public sealed record IepObjectiveValues(
 
 /// <param name="Reason">Why the target changes. Needed when it is another one on an Active IEP, in the measure that the objective has, unless the objective is
 /// Pending. The guardians read it in a progress report. Otherwise it is not asked for, and one that is sent is not kept.</param>
+/// <param name="AnswersFlagId">The flag for which the form was opened (<see cref="IepReviewFlag"/>): it has to be open, and the target or the mastery rule another
+/// one. Null for none. With another target or rule every open flag of the objective is answered, also without this.</param>
 public sealed record ChangeIepObjectiveCommand(
-    Guid Id, Guid ObjectiveId, IepObjectiveValues? Objective, string? Reason, uint? ExpectedVersion) : ICommand<IepItem>;
+    Guid Id, Guid ObjectiveId, IepObjectiveValues? Objective, string? Reason, Guid? AnswersFlagId, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>Answers a flag with what will be tried. The flag stays open, and waits for nobody until its rule holds once more for what
+/// came since. For a Supervisor and who is responsible for the objective.</summary>
+public sealed record AnswerReviewFlagCommand(Guid Id, Guid ObjectiveId, Guid FlagId, string? Note, uint? ExpectedVersion) : ICommand<IepItem>;
+
+/// <summary>Closes a flag, for the same people. The other flag of the objective stays.</summary>
+/// <param name="Note">Why nothing has to be done. Required.</param>
+public sealed record DismissReviewFlagCommand(Guid Id, Guid ObjectiveId, Guid FlagId, string? Note, uint? ExpectedVersion) : ICommand<IepItem>;
 
 /// <param name="UserId">A care team member with access.</param>
 public sealed record ChangeResponsibleCommand(Guid Id, Guid ObjectiveId, Guid? UserId, uint? ExpectedVersion) : ICommand<IepItem>;

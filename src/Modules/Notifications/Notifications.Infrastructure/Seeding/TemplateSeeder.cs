@@ -181,6 +181,14 @@ internal static class TemplateSeeder
             "لم تبلغ نتيجة فحص المتابعة المستهدف لأحد الأهداف المتقنة في الخطة التربوية الفردية للطالب {student}. يبقى الهدف متقنًا ما لم تعيدوا فتحه.",
             "The follow-up check of a Mastered objective in the IEP of {student} did not reach the target. The objective stays Mastered unless you reopen it.")
             { InAppOnly = true },
+        new(NotificationTemplateKeys.IepNoImprovement, "هدف يحتاج إلى مراجعة: نتائجه لا تتحسّن", "An objective needs review: its results are not improving",
+            "النتائج الأخيرة لأحد أهداف الخطة التربوية الفردية للطالب {student} ليست أفضل مما سبقها. افتحوا الخطة لتغيير المستهدف أو قاعدة الإتقان، أو لكتابة ما ستجرّبونه، أو لإغلاق التنبيه بملاحظة.",
+            "The last results of an objective in the IEP of {student} are not better than those before. Open the IEP to change the target or the mastery rule, to write what you will try, or to dismiss the flag with a note.")
+            { InAppOnly = true },
+        new(NotificationTemplateKeys.IepNoSession, "هدف يحتاج إلى مراجعة: بلا جلسات منذ مدة", "An objective needs review: no session for some time",
+            "لم يُعمل على أحد أهداف الخطة التربوية الفردية للطالب {student} في أي جلسة منذ مدة. يزول التنبيه بعد أول جلسة موقّعة يُعمل فيها عليه. ويمكنكم في الخطة كتابة ما ستجرّبونه، أو إغلاق التنبيه بملاحظة.",
+            "An objective in the IEP of {student} was not worked on in a session for some time. The flag clears after the next signed session that works on it. In the IEP you can also write what you will try, or dismiss the flag with a note.")
+            { InAppOnly = true },
         new(NotificationTemplateKeys.ClassScheduleApproved, "اعتماد الجدول الأسبوعي للجلسات", "Your Class Schedule is approved",
             "اعتُمد الجدول الأسبوعي للجلسات من {from} إلى {to}. عدد جلساتكم فيه: {count}.",
             "The Class Schedule from {from} to {to} was approved. Your sessions in it: {count}.")

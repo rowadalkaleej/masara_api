@@ -16,7 +16,7 @@ public sealed class ProgressReportTests
         Guid.CreateVersion7(), Guid.CreateVersion7(),
         new PickedObjective(
             Guid.CreateVersion7(), new ObjectiveWords(new("ينظر", "Looks"), new(null, null), new(null, null)), MeasurementType.Rating, 10, null, null, 3, true, true, null,
-            null, []), [], null);
+            null, []), [], null, DateTimeOffset.UnixEpoch);
 
     public ProgressReportTests() => objective.CorrectBaseline(4, Day(1), "أعيد القياس.");
 
@@ -84,7 +84,7 @@ public sealed class ProgressReportTests
             Guid.CreateVersion7(), Guid.CreateVersion7(),
             new PickedObjective(
                 Guid.CreateVersion7(), new ObjectiveWords(new("يجيب", "Answers"), new(null, null), new(null, null)), MeasurementType.PercentCorrect, 80, null, null, 3, true,
-                true, null, null, []), [], null);
+                true, null, null, []), [], null, DateTimeOffset.UnixEpoch);
         ObjectiveResult eightOfTen = Result(12, 0) with { Value = new ResultValue(null, null, 8, 10, null, null) };
         ObjectiveStory now = new(percent, null, null, [], [], []);
 
@@ -305,7 +305,7 @@ public sealed class ProgressReportTests
     private static MasteryTurn Reopened(int number, int day) => new(false, number, At(day), Day(day), null);
 
     private static ObjectiveResult Result(int day, int score, int? check = null) =>
-        new(Guid.CreateVersion7(), Day(day), day, new ResultValue(score, null, null, null, null, null), At(day), check);
+        new(Guid.CreateVersion7(), Day(day), day, new ResultValue(score, null, null, null, null, null), At(day), At(day), check);
 
     private ObjectiveStory Story(MasteryTurn[]? masteries = null, ValueTurn[]? targets = null, ValueTurn[]? baselines = null) =>
         new(objective, null, null, masteries ?? [], targets ?? [], baselines ?? []);
