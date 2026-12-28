@@ -250,6 +250,17 @@ internal sealed class Student : IAuditable
         Status = status;
     }
 
+    /// <summary>Leaves only what says whose the medical records are (masara_docs, ADR 1): the names, the ID and student number, the date of birth, the
+    /// gender, the nationality, the branch, the status and when the student left.</summary>
+    public void EraseRest()
+    {
+        Update(new StudentPersonal(NameAr, NameEn, Gender, NationalityId, IdType, IdNumber, null, null, PassportInfo.Empty, DateOfBirth, null, null, null, null, null,
+            null, null, null, null, null, null, NationalAddress.Empty, null, SocialResearch.Empty, NoorRecord.Empty, null));
+        PhotoKey = null;
+        FamilyId = null;
+        CreatedBy = null;
+    }
+
     public void MoveToBranch(Guid branchId) => BranchId = branchId;
 
     private static bool HasLeft(StudentStatus status) => status is StudentStatus.Withdrawn or StudentStatus.Transferred or StudentStatus.Graduated;

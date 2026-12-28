@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Persistence;
 using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
@@ -217,6 +218,33 @@ internal sealed class ParentAccounts(
 
         await db.SaveChangesAsync(ct);
         return Result.Success();
+    }
+
+    public async Task<string?> EraseAsync(Guid userId, CancellationToken ct = default)
+    {
+        if ((await HoldersAsync([userId], ct)).Staff.Contains(userId))
+        {
+            throw new InvalidOperationException("The account of a member of the staff is not erased with a student.");
+        }
+
+        await AmbientTransactions.EnlistAsync(db, ct);
+        var user = await db.Users.Where(u => u.Id == userId).Select(u => new { u.Email, u.NormalizedEmail, u.PhoneNumber, u.ProfileImageKey }).SingleOrDefaultAsync(ct);
+        if (user is null)
+        {
+            return null;
+        }
+
+        // A sign-in that failed names what was typed, and not always the user.
+        string[] typed = [.. new[] { user.Email, user.NormalizedEmail, user.PhoneNumber }.OfType<string>()];
+        await db.SecurityEvents.Where(e => e.ActorUserId == userId || e.TargetUserId == userId || e.TargetEmail != null && typed.Contains(e.TargetEmail))
+            .ExecuteUpdateAsync(e => e.SetProperty(x => x.TargetEmail, (string?)null).SetProperty(x => x.IpAddress, (System.Net.IPAddress?)null)
+                .SetProperty(x => x.UserAgent, (string?)null).SetProperty(x => x.Details, (string?)null), ct);
+        await db.Sessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.PasswordResetTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.Assignments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
+        // SQL, because EF deletes no rows that are split over two tables. The database takes the claims, logins, tokens and sign-ins along.
+        await db.Database.ExecuteSqlAsync($"""DELETE FROM identity.users WHERE "Id" = {userId}""", ct);
+        return user.ProfileImageKey;
     }
 
     /// <summary>Whether the user holds the Parent role.</summary>

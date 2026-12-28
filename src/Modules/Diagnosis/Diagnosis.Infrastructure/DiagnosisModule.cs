@@ -1,6 +1,7 @@
 using System.Reflection;
 using BuildingBlocks;
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Erasure;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
@@ -14,6 +15,7 @@ using Diagnosis.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Students.Contracts.Erasure;
 
 namespace Diagnosis.Infrastructure;
 
@@ -36,11 +38,12 @@ internal sealed class DiagnosisModule : IModule
         var application = Assembly.Load("Diagnosis.Application");
         services.AddModuleCqrs<DiagnosisDbContext>(application);
         services.AddModuleIntegrationEvents<DiagnosisDbContext>(application);
+        services.AddStudentErasers(application);
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime()
-            .AddClasses(classes => classes.AssignableToAny(typeof(IApprovedDiagnosisDirectory), typeof(ISupervisorWork)), publicOnly: false)
+            .AddClasses(classes => classes.AssignableToAny(typeof(IApprovedDiagnosisDirectory), typeof(ISupervisorWork), typeof(IStudentDiagnoses)), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo<ICatalogBasisDirectory>(), publicOnly: false)

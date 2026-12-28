@@ -12,6 +12,7 @@
     <ProjectReference Include="..\..\..\SharedKernel\SharedKernel.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\BuildingBlocks.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks.Web\BuildingBlocks.Web.csproj" />
+    <ProjectReference Include="..\..\Students\Students.Contracts\Students.Contracts.csproj" />
     <ProjectReference Include="..\Diagnosis.Contracts\Diagnosis.Contracts.csproj" />
     <ProjectReference Include="..\Diagnosis.Domain\Diagnosis.Domain.csproj" />
   </ItemGroup>
