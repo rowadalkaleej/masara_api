@@ -14,23 +14,35 @@ namespace Iep.Contracts.Ieps;
 public sealed record TodaySession(
     IepStudent Student, Guid IepId, IepSession Session, ClassScheduleRoom? Room, int? Order, IReadOnlyList<string> BlockedBy);
 
+/// <summary>A row of the Today list: one session, or the Planned sessions of one group, which are started together.</summary>
+/// <param name="GroupId">Null for a single session. Those of the group that were started before are not in the row.</param>
+/// <param name="Room">Null for none.</param>
+/// <param name="Order">Of a group the one of its first session, like the place of the row.</param>
+/// <param name="CanStart">The row starts now: every session of it does.</param>
+/// <param name="BlockedBy">What is in the way of any of them, as on <see cref="TodaySession"/>. Of a group also <c>iep.sessions.not_yours</c>, when the caller may
+/// not record all of its Planned sessions any more.</param>
+/// <param name="Sessions">At least one.</param>
+public sealed record TodayRow(
+    Guid? GroupId, ClassScheduleRoom? Room, int? Order, bool CanStart, IReadOnlyList<string> BlockedBy, IReadOnlyList<TodaySession> Sessions);
+
 /// <summary>The Today list of the caller.</summary>
 /// <param name="Today">In the branch that the caller works in. Null for who holds no sessions.</param>
-/// <param name="Left">How many <paramref name="Sessions"/> there are: the N of "N sessions left".</param>
-/// <param name="Sessions">The Planned ones: those of today by priority and order, then those of earlier days, the oldest first, and last those whose student or
+/// <param name="Left">How many <paramref name="Rows"/> there are: the N of "N sessions left". A group is one.</param>
+/// <param name="Rows">The Planned sessions: those of today by priority and order, then those of earlier days, the oldest first, and last those whose student or
 /// Room is busy now.</param>
-/// <param name="Running">The one that the caller has running; null for none.</param>
+/// <param name="Running">What the caller has running: nothing, one session, or several of one group.</param>
 /// <param name="LeftOpen">Those that are left open too long, the longest first.</param>
 /// <param name="Done">Those that are finished today: held today and Complete, or Not held and planned for today or marked today.</param>
 public sealed record MyToday(
-    DateOnly? Today, int Left, IReadOnlyList<TodaySession> Sessions, SessionNeedingAction? Running, IReadOnlyList<SessionNeedingAction> LeftOpen,
+    DateOnly? Today, int Left, IReadOnlyList<TodayRow> Rows, IReadOnlyList<SessionNeedingAction> Running, IReadOnlyList<SessionNeedingAction> LeftOpen,
     IReadOnlyList<TodaySession> Done);
 
 public sealed record GetMyTodayQuery : IQuery<MyToday>;
 
 /// <summary>A session in the week of who holds it.</summary>
 /// <param name="Position">Its number in their list of the day, from 1.</param>
-public sealed record MyWeekSession(IepStudent Student, Guid IepId, IepSession Session, ClassScheduleRoom? Room, int Position);
+/// <param name="GroupId">The same for the sessions of a group; null for none.</param>
+public sealed record MyWeekSession(IepStudent Student, Guid IepId, IepSession Session, ClassScheduleRoom? Room, int Position, Guid? GroupId);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
 /// <param name="DayOffName">Null when it is no day off.</param>

@@ -38,6 +38,16 @@ internal sealed class ClassScheduleEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new RemovePlaceCommand(branchId, sessionId, IfMatch.Read(http.Request)), ct)))
             .WithName("Iep.RemovePlace");
 
+        g.MapPut("/places/{sessionId:guid}/group", async (Guid branchId, Guid sessionId, [FromBody] JoinGroupRequest b, HttpContext http,
+                ICommandHandler<JoinGroupCommand, ClassScheduleEdit> h, CancellationToken ct) =>
+                OfItem(http, await h.HandleAsync(new JoinGroupCommand(branchId, sessionId, b.WithSessionId, IfMatch.Read(http.Request)), ct)))
+            .WithName("Iep.JoinGroup");
+
+        g.MapDelete("/places/{sessionId:guid}/group", async (Guid branchId, Guid sessionId, HttpContext http,
+                ICommandHandler<LeaveGroupCommand, ClassScheduleEdit> h, CancellationToken ct) =>
+                OfItem(http, await h.HandleAsync(new LeaveGroupCommand(branchId, sessionId, IfMatch.Read(http.Request)), ct)))
+            .WithName("Iep.LeaveGroup");
+
         g.MapPut("/order", async (Guid branchId, [FromBody] OrderRequest b, ICommandHandler<SetDayOrderCommand, ClassScheduleEdit> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new SetDayOrderCommand(branchId, b.TeacherId, b.Day, b.SessionIds), ct)))
             .WithName("Iep.SetDayOrder");
@@ -59,6 +69,11 @@ internal sealed class ClassScheduleEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetClassScheduleDaysQuery(branchId, week, sessionId, studentId), ct)))
             .WithName("Iep.GetClassScheduleDays");
 
+        g.MapGet("/places/{sessionId:guid}/group", async (Guid branchId, Guid sessionId,
+                IQueryHandler<GetGroupChoiceQuery, ClassScheduleGroupChoice> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetGroupChoiceQuery(branchId, sessionId), ct)))
+            .WithName("Iep.GetGroupChoice");
+
         g.MapGet("/months/{month}", async (Guid branchId, string month, IQueryHandler<GetClassScheduleMonthQuery, ClassScheduleMonth> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetClassScheduleMonthQuery(branchId, month), ct)))
             .WithName("Iep.GetClassScheduleMonth");
@@ -75,6 +90,8 @@ internal sealed class ClassScheduleEndpoints : IEndpoint
     internal sealed record PlaceRequest(Guid? SessionServiceId, DateOnly? Day, Guid? RoomId, string? Priority);
 
     internal sealed record ChangePlaceRequest(DateOnly? Day, Guid? RoomId, string? Priority);
+
+    internal sealed record JoinGroupRequest(Guid? WithSessionId);
 
     internal sealed record OrderRequest(Guid? TeacherId, DateOnly? Day, IReadOnlyList<Guid>? SessionIds);
 }

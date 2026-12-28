@@ -78,6 +78,18 @@ public sealed class RunningSessionTests
         Assert.Equal([BusyPart.Student, BusyPart.Teacher, BusyPart.Room], Parts(wanted, Use(other, rami, blue), Use(other, Mohamed, null), Use(salem, rami, null)));
     }
 
+    [Fact]
+    public void TheSessionsOfOneGroup_AreNotInTheWayOfEachOther_AndAllOthersAre()
+    {
+        (Guid salem, Guid other, Guid blue, Guid group) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+        SessionUse wanted = Use(salem, Mohamed, blue) with { GroupId = group };
+
+        Assert.Empty(wanted.BusyWith([Use(other, Mohamed, blue) with { GroupId = group }]));
+        Assert.Equal([BusyPart.Teacher, BusyPart.Room], Parts(wanted, Use(other, Mohamed, blue)));
+        Assert.Equal([BusyPart.Teacher, BusyPart.Room], Parts(wanted, Use(other, Mohamed, blue) with { GroupId = Guid.CreateVersion7() }));
+        Assert.Equal([BusyPart.Teacher, BusyPart.Room], Parts(wanted with { GroupId = null }, Use(other, Mohamed, blue)));
+    }
+
     private static BusyPart[] Parts(SessionUse wanted, params SessionUse[] running) => [.. wanted.BusyWith(running).Select(b => b.Part)];
 
     private static SessionUse Use(Guid student, Guid teacher, Guid? room) => new(Guid.CreateVersion7(), student, teacher, room);

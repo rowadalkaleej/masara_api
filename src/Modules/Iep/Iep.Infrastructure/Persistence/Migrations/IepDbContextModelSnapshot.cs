@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227200235_SessionsLeftOpen";
+    public override string LastMigrationId => "20261228043925_SessionGroups";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2188,6 +2188,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("DayOrder")
                     .HasColumnType("integer");
 
+                b.Property<Guid?>("GroupId")
+                    .HasColumnType("uuid");
+
                 b.Property<DateTimeOffset>("PlacedAt")
                     .HasColumnType("timestamp with time zone");
 
@@ -2209,6 +2212,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("xmin");
 
                 b.HasKey("SessionId");
+
+                b.HasIndex("GroupId")
+                    .HasFilter("\"GroupId\" IS NOT NULL");
 
                 b.HasIndex("RoomId");
 
@@ -2252,6 +2258,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<int?>("DayOrder")
                     .HasColumnType("integer");
+
+                b.Property<Guid?>("GroupId")
+                    .HasColumnType("uuid");
 
                 b.Property<DateOnly?>("HeldDate")
                     .HasColumnType("date");
@@ -2329,6 +2338,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
+                b.HasIndex("GroupId")
+                    .HasFilter("\"GroupId\" IS NOT NULL");
+
                 b.HasIndex("HeldDate")
                     .HasFilter("\"PlannedDate\" IS NULL AND \"HeldDate\" IS NOT NULL");
 
@@ -2355,6 +2367,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_iep_sessions_day", "\"PlannedDate\" IS NOT NULL OR (\"RoomId\" IS NULL AND \"DayOrder\" IS NULL)");
 
                         t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
+
+                        t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
 
                         t.HasCheckConstraint("ck_iep_sessions_not_held", "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
 

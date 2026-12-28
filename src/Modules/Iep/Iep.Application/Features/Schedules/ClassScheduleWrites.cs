@@ -17,10 +17,14 @@ namespace Iep.Application.Features.Schedules;
 /// <param name="BranchId">Where the student is now.</param>
 internal sealed record SessionToSchedule(Session Session, SessionService Service, Guid StudentId, Guid BranchId);
 
+/// <summary>A change of one session, for the log of its week.</summary>
+/// <param name="HeldBefore">Who held it before.</param>
+internal sealed record PlanChange(ClassScheduleChangeKind Kind, SessionToSchedule Of, SessionPlan Before, Guid HeldBefore);
+
 /// <summary>The one way of every change of the plan of a session, from the Class Schedule or from the IEP: its line in the history of the IEP, and what it means
 /// for the weeks that it leaves and enters. Whoever calls it took the lock of the branch and that of the student, and saves.</summary>
 internal sealed class ClassScheduleWrites(
-    IepDbContext db, BranchWeekReads weeks, PlannedWeekReads schedules, IepReads ieps, ICurrentUser user, TimeProvider clock)
+    IepDbContext db, BranchWeekReads weeks, PlannedWeekReads schedules, SessionGroupWrites groups, IepReads ieps, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -44,7 +48,7 @@ internal sealed class ClassScheduleWrites(
     /// <param name="order">Of the day; null without one.</param>
     public async Task PlanAsync(SessionToSchedule of, SessionPlan plan, int? order, CancellationToken ct)
     {
-        (Session session, SessionService service, Guid studentId, Guid branchId) = of;
+        (Session session, SessionService service, _, Guid branchId) = of;
         (SessionPlan before, Guid heldBy) = (session.Plan, session.HolderId);
         session.PlanFor(plan, order, service);
         if (plan.Day != before.Day)
@@ -53,29 +57,37 @@ internal sealed class ClassScheduleWrites(
         }
 
         await DropPlaceAsync(session.Id, ct);
+        IReadOnlyList<PlanChange> alone = await LeftAloneAsync(branchId, ct);
         (BranchWeek? left, BranchWeek? entered) = (await WeekOfAsync(branchId, before.Day, ct), await WeekOfAsync(branchId, plan.Day, ct));
         bool isOne = left?.First == entered?.First;
-        Dictionary<Guid, string> rooms = await NamesOfRoomsAsync([before.RoomId, plan.RoomId], ct);
         foreach (BranchWeek week in new[] { left, isOne ? null : entered }.OfType<BranchWeek>())
         {
-            if (await schedules.ScheduleOfAsync(week, ct) is not { } schedule)
-            {
-                continue;
-            }
+            PlanChange change = new(
+                isOne ? ClassScheduleChangeKind.Changed : week == left ? ClassScheduleChangeKind.Removed : ClassScheduleChangeKind.Placed, of, before, heldBy);
+            await LogAsync(week, week == left ? [change, .. alone] : [change], ct);
+        }
+    }
 
-            Touch(schedule);
-            if (schedule.IsApproved)
-            {
-                db.ClassScheduleChanges.Add(ClassScheduleChange.OfSession(
-                    schedule,
-                    isOne ? ClassScheduleChangeKind.Changed : week == left ? ClassScheduleChangeKind.Removed : ClassScheduleChangeKind.Placed,
-                    new ChangedSession(session.Id, studentId, service.ServiceNameAr, service.ServiceNameEn, session.Number), session.HolderId,
-                    LoggedOf(before), LoggedOf(plan), UserId, clock.GetUtcNow()));
-                TellChanged(schedule, [heldBy, session.HolderId]);
-            }
+    /// <summary>These are in the group from now on, on the day that they have and in its Room. All of them are in force.</summary>
+    /// <param name="roomId">Null for none.</param>
+    public async Task GroupAsync(IReadOnlyList<SessionToSchedule> joining, Guid groupId, Guid? roomId, CancellationToken ct)
+    {
+        List<PlanChange> changes = [];
+        foreach (SessionToSchedule of in joining)
+        {
+            changes.Add(new PlanChange(ClassScheduleChangeKind.Grouped, of, of.Session.Plan, of.Session.HolderId));
+            of.Session.PlanFor(of.Session.Plan with { RoomId = roomId }, of.Session.DayOrder, of.Service);
+            of.Session.JoinGroup(groupId);
         }
 
-        LoggedPlan LoggedOf(SessionPlan p) => new(p.Day, p.RoomId is { } room ? rooms[room] : null, p.Priority);
+        await LogGroupingAsync(changes, ct);
+    }
+
+    /// <summary>It is in its group no longer, and keeps its day and its Room. It is in force.</summary>
+    public async Task UngroupAsync(SessionToSchedule of, CancellationToken ct)
+    {
+        of.Session.LeaveGroup();
+        await LogGroupingAsync([new PlanChange(ClassScheduleChangeKind.Ungrouped, of, of.Session.Plan, of.Session.HolderId)], ct);
     }
 
     /// <summary>The order of a teacher's day changed in an approved week.</summary>
@@ -114,6 +126,56 @@ internal sealed class ClassScheduleWrites(
     /// <param name="provider">The name of who gives the service.</param>
     public static IepChange DayChangeOf(Session session, SessionService service, DateOnly? before, IepValue provider) =>
         new("plannedDate", IepValue.Of(before), IepValue.Of(session.PlannedDate), session.Named(service, provider));
+
+    private async Task LogGroupingAsync(List<PlanChange> changes, CancellationToken ct)
+    {
+        (Session session, _, _, Guid branchId) = changes[0].Of;
+        await LogAsync((await WeekOfAsync(branchId, session.PlannedDate, ct))!, [.. changes, .. await LeftAloneAsync(branchId, ct)], ct);
+    }
+
+    /// <summary>The last ones of a group that others left with this change. That they are in none any more is a change of them too, on the same day.</summary>
+    private async Task<IReadOnlyList<PlanChange>> LeftAloneAsync(Guid branchId, CancellationToken ct)
+    {
+        List<PlanChange> alone = [];
+        foreach (Session last in await groups.FollowAsync(ct))
+        {
+            SessionService service = await db.SessionServices.AsNoTracking().SingleAsync(s => s.Id == last.SessionServiceId, ct);
+            Guid studentId = await db.Ieps.Where(i => i.Id == service.IepId).Select(i => i.StudentId).SingleAsync(ct);
+            alone.Add(new PlanChange(
+                ClassScheduleChangeKind.Ungrouped, new SessionToSchedule(last, service, studentId, branchId), last.Plan, last.HolderId));
+        }
+
+        return alone;
+    }
+
+    /// <summary>The Class Schedule of the week has changed. An approved one logs each of these, and its teachers are told once.</summary>
+    /// <param name="changes">With the sessions as they are now.</param>
+    private async Task LogAsync(BranchWeek week, IReadOnlyList<PlanChange> changes, CancellationToken ct)
+    {
+        if (await schedules.ScheduleOfAsync(week, ct) is not { } schedule)
+        {
+            return;
+        }
+
+        Touch(schedule);
+        if (!schedule.IsApproved)
+        {
+            return;
+        }
+
+        Dictionary<Guid, string> rooms = await NamesOfRoomsAsync(changes.SelectMany(c => new[] { c.Before.RoomId, c.Of.Session.RoomId }), ct);
+        foreach (PlanChange change in changes)
+        {
+            (Session session, SessionService service, Guid studentId, _) = change.Of;
+            db.ClassScheduleChanges.Add(ClassScheduleChange.OfSession(
+                schedule, change.Kind, new ChangedSession(session.Id, studentId, service.ServiceNameAr, service.ServiceNameEn, session.Number), session.HolderId,
+                LoggedOf(change.Before), LoggedOf(session.Plan), UserId, clock.GetUtcNow()));
+        }
+
+        TellChanged(schedule, changes.SelectMany(c => new[] { c.HeldBefore, c.Of.Session.HolderId }));
+
+        LoggedPlan LoggedOf(SessionPlan p) => new(p.Day, p.RoomId is { } room ? rooms[room] : null, p.Priority);
+    }
 
     /// <summary>A session that is in force has no place in a draft.</summary>
     private async Task DropPlaceAsync(Guid sessionId, CancellationToken ct)

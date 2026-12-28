@@ -10,7 +10,7 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>The one rule for how many sessions there are: on an Active IEP a session service has as many as its total says. Every edit that can change
 /// the total, the provider or the length of a service calls it before it saves, under the lock of the student's IEPs. One that has ended gets no new
 /// sessions, and can lose some. Recorded ones are never removed or changed. A Draft has none.</summary>
-internal sealed class SessionWrites(IepDbContext db, BranchDateReads dates, IepReads ieps)
+internal sealed class SessionWrites(IepDbContext db, SessionGroupWrites groups, BranchDateReads dates, IepReads ieps)
 {
     /// <summary>For every session service of the IEP.</summary>
     public async Task<Result<IReadOnlyList<IepChange>>> FollowAllAsync(IepToChange edit, IReadOnlyList<DateOnly>? confirmedDays, CancellationToken ct) =>
@@ -64,6 +64,7 @@ internal sealed class SessionWrites(IepDbContext db, BranchDateReads dates, IepR
             db.Sessions.AddRange(set.Apply());
         }
 
+        await groups.FollowAsync(ct);
         return Result.Success<IReadOnlyList<IepChange>>(changes);
     }
 

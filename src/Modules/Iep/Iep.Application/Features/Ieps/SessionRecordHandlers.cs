@@ -128,7 +128,40 @@ internal sealed class GetSessionHandler(IepDbContext db, IepAccess access, Sessi
 
 // ---- the start
 
-internal sealed class StartSessionHandler(SessionEditWrites edits, RunningSessionChecks running, BranchDateReads dates, TimeProvider clock)
+/// <summary>Makes sessions run from now on, one or those of a group: all of them or none.</summary>
+internal sealed class SessionStartWrites(IepDbContext db, SessionEditWrites edits, RunningSessionChecks running, BranchDateReads dates, TimeProvider clock)
+{
+    /// <param name="found">Planned ones, each found by <see cref="SessionEditWrites.FindToRecordAsync"/>, with the locks of their students.</param>
+    /// <returns>Why none of them starts, with the session that is the reason when that is known; null when they were saved.</returns>
+    public async Task<(Error Refusal, Guid? SessionId)?> StartAsync(IReadOnlyList<SessionToChange> found, CancellationToken ct)
+    {
+        SessionUse[] wanted = [.. found.Select(f => SessionUse.Of(f.Session, f.Rights.Student!.Id))];
+        await running.LockAsync(wanted, ct);
+        DateTimeOffset now = clock.GetUtcNow();
+        if (await running.RefusalOfAsync(wanted, now, ct) is var (busy, sessionId))
+        {
+            return (busy, sessionId);
+        }
+
+        foreach (SessionToChange one in found)
+        {
+            one.Session.Start(await dates.TodayAsync(one.Rights.Student!, ct), edits.UserId, now);
+            await edits.LogStatusAsync(one, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return null;
+        }
+        catch (DbUpdateException ex) when (RunningSessionChecks.RefusalOf(ex) is { } late)
+        {
+            return (late, null);
+        }
+    }
+}
+
+internal sealed class StartSessionHandler(SessionEditWrites edits, SessionStartWrites starts, BranchDateReads dates)
     : ICommandHandler<StartSessionCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(StartSessionCommand command, CancellationToken ct = default)
@@ -139,39 +172,21 @@ internal sealed class StartSessionHandler(SessionEditWrites edits, RunningSessio
             return found.Error;
         }
 
+        if (!command.AlreadyHeld)
+        {
+            return await starts.StartAsync([found.Value!], ct) is var (refusal, _) ? refusal : await edits.SaveAsync(found.Value!, ct);
+        }
+
         (Session session, _, StudentIepRights rights, _) = found.Value!;
-        if (command.AlreadyHeld)
+        DateOnly today = await dates.TodayAsync(rights.Student!, ct);
+        if (session.EnterAsHeldRefusal(today) is { } early)
         {
-            DateOnly today = await dates.TodayAsync(rights.Student!, ct);
-            if (session.EnterAsHeldRefusal(today) is { } early)
-            {
-                return early;
-            }
-
-            session.EnterAsHeld(today, edits.UserId);
-        }
-        else
-        {
-            var wanted = SessionUse.Of(session, rights.Student!.Id);
-            await running.LockAsync(wanted, ct);
-            DateTimeOffset now = clock.GetUtcNow();
-            if (await running.RefusalOfAsync(wanted, now, ct) is { } busy)
-            {
-                return busy;
-            }
-
-            session.Start(await dates.TodayAsync(rights.Student, ct), edits.UserId, now);
+            return early;
         }
 
-        await edits.LogStatusAsync(found.Value!, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
-        try
-        {
-            return await edits.SaveAsync(found.Value, ct);
-        }
-        catch (DbUpdateException ex) when (RunningSessionChecks.RefusalOf(ex) is { } busy)
-        {
-            return busy;
-        }
+        session.EnterAsHeld(today, edits.UserId);
+        await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
+        return await edits.SaveAsync(found.Value, ct);
     }
 }
 

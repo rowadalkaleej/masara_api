@@ -55,6 +55,15 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetMyWeekQuery(week), ct)))
             .WithName("Iep.GetMyWeek");
 
+        g.MapGet("/sessions/groups/{groupId:guid}", async (Guid groupId, IQueryHandler<GetSessionGroupQuery, SessionGroup> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetSessionGroupQuery(groupId), ct)))
+            .WithName("Iep.GetSessionGroup");
+
+        g.MapPost("/sessions/groups/{groupId:guid}/start", async (Guid groupId, ICommandHandler<StartSessionGroupCommand, SessionGroup> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new StartSessionGroupCommand(groupId), ct)))
+            .WithName("Iep.StartSessionGroup");
+
         RouteGroupBuilder one = g.MapGroup("/sessions/{sessionId:guid}");
         MapRecord(one);
         MapAround(one);
