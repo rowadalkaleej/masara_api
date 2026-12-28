@@ -20,9 +20,12 @@ internal sealed record ProgressTerms(
     /// <summary>Only a quantity has one of its own. The others go up.</summary>
     public string Direction => LowerIsBetter ? Lower : Higher;
 
+    /// <param name="direction">As an objective has it: null for none of its own.</param>
+    public static bool IsLowerBetter(string? direction) => direction == Lower;
+
     public static ProgressTerms Of(IepObjective o) =>
         new(
-            o.Direction == Lower, o.Baseline, o.Target, o.MinimumAttempts, o.MasterySessions, o.MasteryConsecutive,
+            IsLowerBetter(o.Direction), o.Baseline, o.Target, o.MinimumAttempts, o.MasterySessions, o.MasteryConsecutive,
             o is { ReopenedAt: { } at, ReopenedOn: { } on } ? new Reopening(at, on) : null, o.CurrentMastery);
 
     public bool Reaches(decimal value) => LowerIsBetter ? value <= Target : value >= Target;

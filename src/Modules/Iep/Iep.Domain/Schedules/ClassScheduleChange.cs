@@ -16,6 +16,12 @@ internal enum ClassScheduleChangeKind
 
     /// <summary>The sessions of a teacher's day got another order.</summary>
     OrderChanged,
+
+    /// <summary>It came into a group, and has the Room of that from then on.</summary>
+    Grouped,
+
+    /// <summary>It is no longer in a group, on the same day and in the same Room.</summary>
+    Ungrouped,
 }
 
 /// <summary>The session that changed, as it was then. It can be gone later, when its service gets fewer sessions.</summary>

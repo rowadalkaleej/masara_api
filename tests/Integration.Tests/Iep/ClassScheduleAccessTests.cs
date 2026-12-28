@@ -128,15 +128,18 @@ public sealed class ClassScheduleAccessTests(ApiFactory factory) : ClassSchedule
         }
     }
 
-    /// <summary>Every route, with a request that a Supervisor can send in this order.</summary>
+    /// <summary>Every route, with a request that a Supervisor can send in this order. To come to a group takes a second session: <see cref="ClassScheduleGroupTests"/>
+    /// has it.</summary>
     private static (HttpMethod Method, string Part, object? Body)[] Requests(Planned p, JsonElement item) =>
     [
         (HttpMethod.Get, $"?week={Wednesday}", null),
         (HttpMethod.Get, $"/days?sessionId={SessionOf(item)}", null),
         (HttpMethod.Get, "/months/2030-01", null),
+        (HttpMethod.Get, $"/places/{SessionOf(item)}/group", null),
         (HttpMethod.Get, "/changes", null),
         (HttpMethod.Put, $"/places/{SessionOf(item)}", new { day = Thursday, priority = "High" }),
         (HttpMethod.Put, "/order", new { teacherId = p.MohamedId, day = Thursday, sessionIds = new[] { SessionOf(item) } }),
+        (HttpMethod.Delete, $"/places/{SessionOf(item)}/group", null),
         (HttpMethod.Delete, $"/places/{SessionOf(item)}", null),
         (HttpMethod.Post, "/places", new { sessionServiceId = p.Service, day = Wednesday }),
         (HttpMethod.Post, $"/approve?week={Wednesday}", null),

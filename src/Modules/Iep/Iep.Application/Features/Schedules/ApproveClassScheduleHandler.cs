@@ -105,6 +105,11 @@ internal sealed class ApproveClassScheduleHandler(
             {
                 Session session = sessions[place.Session.Id];
                 session.PlanFor(place.Plan, place.Entry.Order, place.Service);
+                if (place.GroupId is { } group)
+                {
+                    session.JoinGroup(group);
+                }
+
                 days.Add(ClassScheduleWrites.DayChangeOf(session, place.Service, null, names[place.Service.ProviderId]));
             }
 

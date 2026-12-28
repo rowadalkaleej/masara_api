@@ -111,7 +111,9 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
 
         g.MapPut("/objectives/{objectiveId:guid}", async (Guid id, Guid objectiveId, [FromBody] ObjectiveRequest body, HttpContext http,
                 ICommandHandler<ChangeIepObjectiveCommand, IepItem> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new ChangeIepObjectiveCommand(id, objectiveId, body.Objective, IfMatch.Read(http.Request)), ct), i => i.Version))
+                R.OkWithETag(
+                    http, await h.HandleAsync(new ChangeIepObjectiveCommand(id, objectiveId, body.Objective, body.Reason, IfMatch.Read(http.Request)), ct),
+                    i => i.Version))
             .WithName("Iep.ChangeIepObjective");
 
         g.MapPut("/objectives/{objectiveId:guid}/responsible", async (Guid id, Guid objectiveId, [FromBody] ResponsibleRequest body, HttpContext http,
@@ -187,7 +189,7 @@ internal sealed class IndividualPlanEndpoints : IEndpoint
 
     internal sealed record NewObjectiveRequest(Guid? ObjectiveId, IReadOnlyList<Guid>? PointIds);
 
-    internal sealed record ObjectiveRequest(IepObjectiveValues? Objective);
+    internal sealed record ObjectiveRequest(IepObjectiveValues? Objective, string? Reason);
 
     internal sealed record ResponsibleRequest(Guid? UserId);
 

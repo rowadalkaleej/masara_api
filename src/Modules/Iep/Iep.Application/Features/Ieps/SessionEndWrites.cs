@@ -9,13 +9,15 @@ namespace Iep.Application.Features.Ieps;
 
 /// <summary>What the end of an IEP does to its sessions, and what a reopening gives back. There can be thousands, so each step is one statement. The Drafts
 /// and the Incomplete ones stay as they are: that they are unfinished is read from the status of the IEP.</summary>
-internal sealed class SessionEndWrites(IepDbContext db, IepReads ieps)
+internal sealed class SessionEndWrites(IepDbContext db, SessionGroupWrites groups, IepReads ieps)
 {
     /// <summary>The Planned ones are Not held, no Draft runs any more, and a change that waits is rejected.</summary>
     /// <returns>How many are Not held by this.</returns>
     public async Task<int> EndAsync(IndividualPlan iep, DateTimeOffset now, CancellationToken ct)
     {
-        int notHeld = await db.Sessions.OfIep(db, iep.Id).Where(s => s.Status == SessionStatus.Planned).ExecuteUpdateAsync(
+        IQueryable<Session> planned = db.Sessions.OfIep(db, iep.Id).Where(s => s.Status == SessionStatus.Planned);
+        await groups.LeaveAllAsync(planned, ct);
+        int notHeld = await planned.ExecuteUpdateAsync(
             u => u.SetProperty(s => s.Status, SessionStatus.NotHeld).SetProperty(s => s.NotHeldReason, (NotHeldReason?)NotHeldReason.IepEnded)
                 .SetProperty(s => s.NotHeldAt, (DateTimeOffset?)now), ct);
         IQueryable<Session> open = db.Sessions.OfIep(db, iep.Id).Where(s => s.RunningSince != null);

@@ -20,9 +20,14 @@ namespace Iep.Application.Features.Ieps;
 /// <param name="Ieps">The Active one of each, by student.</param>
 internal sealed record MyStudents(IReadOnlyList<StudentIepRights> Students, IReadOnlyDictionary<Guid, IndividualPlan> Ieps);
 
+/// <summary>The group of a session, when another session is in it too.</summary>
+/// <param name="Planned">How many of its sessions are Planned, those that the caller does not see any more included.</param>
+internal sealed record MyGroup(Guid Id, int Planned);
+
 /// <summary>A session of the caller, with what it is shown with.</summary>
 /// <param name="Room">Null for none.</param>
-internal sealed record MySession(Session Session, ServiceView View, IepSession Item, ClassScheduleRoom? Room)
+/// <param name="Group">Null for none.</param>
+internal sealed record MySession(Session Session, ServiceView View, IepSession Item, ClassScheduleRoom? Room, MyGroup? Group)
 {
     public IepStudent Student => IepReads.StudentOf(View.Rights.Student!);
 
@@ -65,10 +70,16 @@ internal sealed class MyDayReads(
         IReadOnlyList<IepSession> items = await sessions.ItemsAsync(found, services, ct);
         Guid[] roomIds = [.. found.Select(s => s.RoomId).OfType<Guid>().Distinct()];
         Dictionary<Guid, Room> rooms = await db.Rooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
+        Guid[] groupIds = [.. found.Select(s => s.GroupId).OfType<Guid>().Distinct()];
+        Dictionary<Guid, MyGroup> groups = await db.Sessions.Where(s => s.GroupId != null && groupIds.Contains(s.GroupId.Value))
+            .GroupBy(s => s.GroupId!.Value).Where(g => g.Count() > 1)
+            .Select(g => new { g.Key, Planned = g.Count(s => s.Status == SessionStatus.Planned) })
+            .ToDictionaryAsync(g => g.Key, g => new MyGroup(g.Key, g.Planned), ct);
         return
         [
             .. found.Zip(items, (s, item) => new MySession(
-                s, services[s.SessionServiceId], item, s.RoomId is { } room ? new ClassScheduleRoom(room, rooms[room].Name, rooms[room].IsActive) : null)),
+                s, services[s.SessionServiceId], item, s.RoomId is { } room ? new ClassScheduleRoom(room, rooms[room].Name, rooms[room].IsActive) : null,
+                s.GroupId is { } group ? groups.GetValueOrDefault(group) : null)),
         ];
     }
 
@@ -87,7 +98,7 @@ internal sealed class GetMyTodayHandler(IepDbContext db, MyDayReads days, Runnin
     {
         if (await days.StudentsAsync(ct) is not { } students)
         {
-            return new MyToday(null, 0, [], null, [], []);
+            return new MyToday(null, 0, [], [], [], []);
         }
 
         // Which day it is depends on the branch of the student, so the query takes what can be of today anywhere.
@@ -101,19 +112,22 @@ internal sealed class GetMyTodayHandler(IepDbContext db, MyDayReads days, Runnin
                 || s.Status == SessionStatus.NotHeld && (s.PlannedDate >= first && s.PlannedDate <= last || s.NotHeldAt >= since)).Select(s => s.Id), ct);
         MySession[] planned = [.. mine.Where(m => m.Session.IsPlanned && m.Session.PlannedDate <= m.Today)];
         IReadOnlyList<SessionUse> runs = await running.RunningWithAsync([.. planned.Select(m => m.Use)], now, ct);
-        TodaySession[] left =
+        TodayRow[] left =
         [
             .. planned.GroupBy(m => (IsEarlier: m.Session.NeedsRecording(m.Today), m.Session.PlannedDate))
                 .OrderBy(g => g.Key.IsEarlier).ThenBy(g => g.Key.PlannedDate).SelectMany(MyDayReads.InOrder)
                 .Select(m => (Of: m, Busy: m.Use.BusyWith(runs).Select(b => b.Part).ToArray()))
 
+                // A group stands where its first session does.
+                .GroupBy(m => m.Of.Group?.Id ?? m.Of.Session.Id)
+
                 // When only the caller is busy it stays where it is: that is so for each of them.
-                .OrderBy(m => Array.Exists(m.Busy, p => p != BusyPart.Teacher)).Select(m => ItemOf(m.Of, m.Busy)),
+                .OrderBy(row => row.Any(m => Array.Exists(m.Busy, p => p != BusyPart.Teacher))).Select(row => RowOf([.. row])),
         ];
         MySession[] open = [.. mine.Where(m => m.Session.RunningSince is not null).OrderBy(m => m.Session.RunningSince)];
         return new MyToday(
             (await days.BranchAsync(students, ct)).Today, left.Length, left,
-            open.Where(m => m.Session.IsRunning(now)).Select(m => OpenOf(m, now)).FirstOrDefault(),
+            [.. open.Where(m => m.Session.IsRunning(now)).Select(m => OpenOf(m, now))],
             [.. open.Where(m => m.Session.IsLeftOpenTooLong(now)).Select(m => OpenOf(m, now))],
             [
                 .. mine.Where(IsDoneToday).GroupBy(m => m.Session.PlannedDate).OrderByDescending(g => g.Key ?? DateOnly.MinValue)
@@ -129,12 +143,27 @@ internal sealed class GetMyTodayHandler(IepDbContext db, MyDayReads days, Runnin
         _ => false,
     };
 
+    /// <param name="sessions">One, or those of a group.</param>
+    private static TodayRow RowOf((MySession Of, BusyPart[] Busy)[] sessions)
+    {
+        MySession first = sessions[0].Of;
+        TodaySession[] items = [.. sessions.Select(m => ItemOf(m.Of, m.Busy))];
+        bool areAllHere = first.Group is null || first.Group.Planned == sessions.Length;
+        return new TodayRow(
+            first.Group?.Id, first.Room, first.Session.DayOrder, areAllHere && Array.TrueForAll(items, i => i.Session.CanStart),
+            [
+                .. sessions.SelectMany(m => m.Busy).Distinct().Order().Select(p => IepErrors.SessionBusy(p).Code),
+                .. areAllHere ? Array.Empty<string>() : [IepErrors.SessionNotYours.Code],
+            ],
+            items);
+    }
+
     private static TodaySession ItemOf(MySession m, BusyPart[] busy) => new(
         m.Student, m.IepId, m.Item with { CanStart = m.Item.CanStart && busy.Length == 0 }, m.Room, m.Session.DayOrder,
         [.. busy.Select(p => IepErrors.SessionBusy(p).Code)]);
 
-    private static SessionNeedingAction OpenOf(MySession m, DateTimeOffset now) =>
-        new(m.Student, m.IepId, m.Item, m.Session.RunningSince, m.Session.IsLeftOpenTooLong(now), null);
+    private static TodayOpenSession OpenOf(MySession m, DateTimeOffset now) =>
+        new(m.Student, m.IepId, m.Item, m.Session.RunningSince, m.Session.IsLeftOpenTooLong(now), m.Group?.Id);
 }
 
 internal sealed class GetMyWeekValidator : AbstractValidator<GetMyWeekQuery>
@@ -162,7 +191,8 @@ internal sealed class GetMyWeekHandler(IepDbContext db, MyDayReads days, BranchW
             [
                 .. week.Days.Where(d => d.Date >= week.First || byDay.Contains(d.Date)).Select(d => new MyWeekDay(
                     d.Date, d.IsSchoolDay, d.DayOffName,
-                    [.. MyDayReads.InOrder(byDay[d.Date]).Select((m, at) => new MyWeekSession(m.Student, m.IepId, m.Item, m.Room, at + 1))])),
+                    [.. MyDayReads.InOrder(byDay[d.Date]).Select((m, at) => new MyWeekSession(
+                        m.Student, m.IepId, m.Item, m.Room, at + 1, m.Group?.Id))])),
             ]);
     }
 }

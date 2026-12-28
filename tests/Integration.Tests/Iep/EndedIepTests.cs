@@ -27,9 +27,10 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
     ];
 
     /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> and
-    /// <see cref="GuardianSessionTests"/> have, and reopening it, which <see cref="IepReopenTests"/> has.</summary>
+    /// <see cref="GuardianSessionTests"/> have, reopening it, which <see cref="IepReopenTests"/> has, and making a progress report of a Completed one, which is no
+    /// edit of the IEP and which <see cref="ProgressReportTests"/> has.</summary>
     private static readonly HashSet<string> AllowedAfterTheEnd =
-        ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep", "Iep.SetSessionGuardianView"];
+        ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep", "Iep.SetSessionGuardianView", "Iep.CreateProgressReport"];
 
     /// <summary>The one thing that only the care team does: a Supervisor who is not on it is refused, whatever the status.</summary>
     private const string ViewOfAReview = "Iep.WriteReviewView";

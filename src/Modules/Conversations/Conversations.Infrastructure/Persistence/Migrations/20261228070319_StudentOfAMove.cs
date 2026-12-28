@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Conversations.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261228065331_StudentOfAMove : Migration
+internal partial class _20261228070319_StudentOfAMove : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

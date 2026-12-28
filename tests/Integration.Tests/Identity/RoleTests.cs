@@ -120,6 +120,12 @@ public sealed class RoleTests(ApiFactory factory) : IAsyncLifetime
             Assert.Equal(Exceeds, await (await CreateAsync(client, "Eraser", "platform", [Decide])).CodeAsync());
         }
 
+        // The role editor reads it here, to not offer it.
+        JsonElement catalog = await (await ahmed.GetAsync(TestApi.Url("/api/v1/identity/permissions"))).ReadAsync<JsonElement>();
+        Assert.Equal([Decide], catalog.GetProperty("modules").EnumerateArray()
+            .SelectMany(m => m.GetProperty("groups").EnumerateArray()).SelectMany(g => g.GetProperty("permissions").EnumerateArray())
+            .Where(p => p.GetProperty("isOrganizationAdministratorOnly").GetBoolean()).Select(p => p.GetProperty("code").GetString()));
+
         Assert.Equal(Exceeds, await (await AssignAsync(ApiFactory.AdminEmail)).CodeAsync());
         Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ApiFactory.Mohamed)).StatusCode);
 

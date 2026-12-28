@@ -19,8 +19,9 @@ public sealed record StudentIdChanged(Guid EventId, DateTimeOffset OccurredAtUtc
 
 /// <param name="Status">The student's status by name; <see cref="Applicant"/> and <see cref="Active"/> are the students
 /// the school is working with.</param>
+/// <param name="Gender"><c>Male</c> or <c>Female</c>.</param>
 public sealed record StudentSummary(
-    Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId, string Status, DateOnly DateOfBirth)
+    Guid Id, string StudentNumber, string FullNameAr, string? FullNameEn, Guid BranchId, string Status, DateOnly DateOfBirth, string Gender)
 {
     public const string Applicant = "Applicant";
     public const string Active = "Active";

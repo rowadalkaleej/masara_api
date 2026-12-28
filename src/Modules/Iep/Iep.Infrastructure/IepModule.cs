@@ -25,6 +25,7 @@ internal sealed class IepModule : IModule
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, IepPermissions.All));
         services.AddScoped<IBranchResources, BranchResources>();
         services.AddScoped<IFamilyActivities, FamilyActivities>();
+        services.AddScoped<IProgressReports, ProgressReports>();
         services.AddScoped<IDefinitionUsageProvider, IepUsageProvider>();
 
         var application = Assembly.Load("Iep.Application");

@@ -255,18 +255,21 @@ internal sealed class GuardianIepReads(IepDbContext db, IUserDirectory users, Gu
             ])
         : null;
 
+    /// <summary>What the family practises at home.</summary>
     /// <param name="objectives">Those that the guardians may know of. One that was stopped is not practised any more.</param>
+    public static IReadOnlyList<GuardianPractice> PracticesOf(IndividualPlan iep, IReadOnlyCollection<IepObjective> objectives) =>
+    [
+        .. iep.FamilyPractices.OrderBy(p => p.AddedAt).ThenBy(p => p.Id)
+            .Select(p => (Practice: p, Objective: objectives.SingleOrDefault(o => o.Id == p.ObjectiveId && o.Status != IepObjectiveStatus.Stopped)))
+            .Where(p => p.Objective is not null)
+            .Select(p => new GuardianPractice(PerformanceOf(p.Objective!), new IepText(p.Practice.InstructionAr, p.Practice.InstructionEn))),
+    ];
+
     private static GuardianFamilyRole? FamilyRoleOf(IndividualPlan iep, IepObjective[] objectives)
     {
-        GuardianPractice[] practices =
-        [
-            .. iep.FamilyPractices.OrderBy(p => p.AddedAt).ThenBy(p => p.Id)
-                .Select(p => (Practice: p, Objective: objectives.SingleOrDefault(o => o.Id == p.ObjectiveId && o.Status != IepObjectiveStatus.Stopped)))
-                .Where(p => p.Objective is not null)
-                .Select(p => new GuardianPractice(PerformanceOf(p.Objective!), new IepText(p.Practice.InstructionAr, p.Practice.InstructionEn))),
-        ];
+        IReadOnlyList<GuardianPractice> practices = PracticesOf(iep, objectives);
         FamilyContact contact = iep.FamilyContact;
-        return practices.Length == 0 && contact == new FamilyContact(null, null, null)
+        return practices.Count == 0 && contact == new FamilyContact(null, null, null)
             ? null : new GuardianFamilyRole(practices, contact.ContactHow, contact.ContactHowOften, contact.Guidance);
     }
 

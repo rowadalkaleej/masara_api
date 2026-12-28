@@ -118,6 +118,22 @@ internal sealed class IepMessageWrites(
         }
     }
 
+    /// <summary>The page of a guardian for one progress report.</summary>
+    public static string ReportLinkTo(Guid studentId, Guid reportId) => $"/my-children/{studentId}/iep/reports/{reportId}";
+
+    /// <summary>The same guardians about a published report, also who published it. In the app and on the main channel each time: the limit of one a day is
+    /// for news of the IEP itself.</summary>
+    /// <param name="opened">Those who read it already.</param>
+    public async Task OfReportAsync(Guid studentId, Guid reportId, IReadOnlyCollection<Guid> opened, CancellationToken ct)
+    {
+        if (await FindAsync(studentId, ct) is { } student)
+        {
+            await sender.SendAsync(
+                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Except(opened)], NotificationTemplateKeys.IepReportPublished, DataOf(student),
+                student.Id, ReportLinkTo(studentId, reportId), reportId, ct);
+        }
+    }
+
     private async Task<StudentSummary?> FindAsync(Guid studentId, CancellationToken ct) => (await students.GetAsync([studentId], ct)).SingleOrDefault();
 
     private Task SendAsync(

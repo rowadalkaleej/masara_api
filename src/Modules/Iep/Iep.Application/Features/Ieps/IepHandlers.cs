@@ -37,13 +37,15 @@ internal sealed class GetIepHistoryHandler(IepDbContext db, IepAccess access, Ie
 {
     public async Task<Result<PageResponse<IepHistoryItem>>> HandleAsync(GetIepHistoryQuery query, CancellationToken ct = default)
     {
-        if ((await access.ToIepAsync(query.Id, ct)).Right == IepRight.None)
+        StudentIepRights rights = await access.ToIepAsync(query.Id, ct);
+        if (rights.Right == IepRight.None)
         {
             return IepErrors.IepNotFound;
         }
 
         (int page, int size) = PageResponse<IepHistoryItem>.Normalize(query.Page, query.PageSize);
-        IQueryable<IepHistoryEntry> history = db.History.AsNoTracking().Where(h => h.IepId == query.Id);
+        IQueryable<IepHistoryEntry> history = db.History.AsNoTracking()
+            .Where(h => h.IepId == query.Id && (rights.MayReadDraftReports || !IepHistoryEntry.OfDraftReports.Contains(h.Kind)));
         int total = await history.CountAsync(ct);
         if (!PageWindow.TrySkip(page, size, out int skip))
         {
@@ -55,7 +57,7 @@ internal sealed class GetIepHistoryHandler(IepDbContext db, IepAccess access, Ie
         return new PageResponse<IepHistoryItem>(
         [
             .. entries.Select(h => new IepHistoryItem(
-                h.Id, h.Kind.ToString(), h.DoneBy is { } by ? people[by] : null, h.DoneAt,
+                h.Id, h.Kind.ToString(), h.DoneBy is { } by ? people.GetValueOrDefault(by) : null, h.DoneAt,
                 [.. h.ReadChanges().Select(c => new IepHistoryChange(c.Field, ValueOf(c.Before), ValueOf(c.After), ValueOf(c.Of)))])),
         ], page, size, total);
     }

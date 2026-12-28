@@ -105,7 +105,7 @@ internal sealed record StudentLastChangeSql(string Sql, IReadOnlyList<string> Ta
         List<string> withoutTime = [];
         foreach ((IEntityType entity, Way[] ways) in followed.OrderBy(f => NameOf(f.Key), StringComparer.Ordinal))
         {
-            string[] times = [.. entity.GetProperties().Where(p => p.ClrType == typeof(DateTimeOffset) || p.ClrType == typeof(DateTimeOffset?)).Select(p => p.Name)];
+            string[] times = [.. entity.GetProperties().Where(p => p.ClrType == typeof(DateTimeOffset) || p.ClrType == typeof(DateTimeOffset?)).Select(ColumnOf)];
             string[]? auditedBy = AuditedKeyOf(entity);
             // A column that says when is null as long as it has not happened, so without the log it is enough only when one of them is always there.
             bool saysWhen = auditedBy is not null || entity.GetProperties().Any(p => p.ClrType == typeof(DateTimeOffset)) || Named(options.WithAnother, entity);
@@ -176,7 +176,7 @@ internal sealed record StudentLastChangeSql(string Sql, IReadOnlyList<string> Ta
         Way[] WaysOf(IEntityType e) =>
         [
             .. OwnWaysOf(e),
-            .. KeysOf(e).SelectMany(k => followed[k.PrincipalEntityType].Select(w => w.To(e, k.Properties[0].Name, w.Column(k.PrincipalKey.Properties[0].Name)))),
+            .. KeysOf(e).SelectMany(k => followed[k.PrincipalEntityType].Select(w => w.To(e, ColumnOf(k.Properties[0]), w.Column(ColumnOf(k.PrincipalKey.Properties[0]))))),
         ];
 
         // One that is always there is enough.
@@ -193,19 +193,22 @@ internal sealed record StudentLastChangeSql(string Sql, IReadOnlyList<string> Ta
     private static IEnumerable<IProperty> OwnOf(IEntityType entity) =>
         entity.GetProperties().Where(p => p.Name.EndsWith(StudentId, StringComparison.Ordinal) && p.Name != AnonymousStudentId);
 
-    private static Way[] OwnWaysOf(IEntityType entity) => [.. OwnOf(entity).Select(p => Way.Start.To(entity, p.Name, "s.id"))];
+    private static Way[] OwnWaysOf(IEntityType entity) => [.. OwnOf(entity).Select(p => Way.Start.To(entity, ColumnOf(p), "s.id"))];
 
     /// <summary>The columns of the key, in the order in which the audit log joins them, or null when the entity is not audited or its key cannot be told from the
     /// row.</summary>
     private static string[]? AuditedKeyOf(IEntityType entity)
     {
         IReadOnlyList<IProperty> key = entity.FindPrimaryKey()?.Properties ?? [];
-        return typeof(IAuditable).IsAssignableFrom(entity.ClrType) && key.Count > 0 && key.All(p => p.ClrType == typeof(Guid)) ? [.. key.Select(p => p.Name)] : null;
+        return typeof(IAuditable).IsAssignableFrom(entity.ClrType) && key.Count > 0 && key.All(p => p.ClrType == typeof(Guid)) ? [.. key.Select(ColumnOf)] : null;
     }
 
     private static bool Named(IReadOnlyList<string>? tables, IEntityType entity) => tables?.Contains(entity.GetTableName()!) == true;
 
     private static string NameOf(IEntityType entity) => $"{entity.GetSchema()}.{entity.GetTableName()}";
+
+    /// <summary>The key of an owned type has another name than its column in the table of its owner.</summary>
+    private static string ColumnOf(IProperty property) => property.GetColumnName();
 
     private static string TableOf(IEntityType entity) => $"\"{entity.GetSchema()}\".\"{entity.GetTableName()}\"";
 }

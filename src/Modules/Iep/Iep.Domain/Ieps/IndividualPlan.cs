@@ -445,10 +445,18 @@ internal sealed partial class IndividualPlan : IAuditable
 
     /// <param name="covered">Every point it covers from now on, the most important first; the others wait for an objective
     /// again.</param>
-    public IReadOnlyList<IepChange> ChangeObjective(IepObjective objective, ObjectiveEdit next, IReadOnlyList<IepPoint> covered, DateTimeOffset now)
+    /// <param name="targetReason">Why it gets another target. Kept only when <see cref="NeedsTargetReason"/>.</param>
+    public IReadOnlyList<IepChange> ChangeObjective(
+        IepObjective objective, ObjectiveEdit next, IReadOnlyList<IepPoint> covered, string? targetReason, DateTimeOffset now)
     {
         IReadOnlyList<IepPoint> before = PointsOf(objective);
+        bool keepsReason = NeedsTargetReason(objective, next);
         IReadOnlyList<IepChange> changes = Marked(objective, () => objective.Change(next, before, covered), now);
+        if (keepsReason)
+        {
+            changes = [.. changes, objective.ChangeOf("reason", null, IepValue.Of(targetReason))];
+        }
+
         foreach (IepPoint point in before.Except(covered))
         {
             point.CoverWith(null);
@@ -467,9 +475,14 @@ internal sealed partial class IndividualPlan : IAuditable
     public IReadOnlyList<IepChange> CorrectBaseline(IepObjective objective, decimal baseline, DateOnly on, string reason, DateTimeOffset now) =>
         Changed(Marked(objective, () => objective.CorrectBaseline(baseline, on, reason), now), now);
 
-    /// <summary>The chart begins with the activation, and a Pending objective has none yet.</summary>
+    /// <summary>Whether the edit is a change of the target that a progress report tells the guardians: then it has a reason.</summary>
+    public bool NeedsTargetReason(IepObjective objective, ObjectiveEdit next) => IsMarked(objective) && objective.ChangesTarget(next);
+
     private IReadOnlyList<IepChange> Marked(IepObjective objective, Func<IReadOnlyList<IepChange>> change, DateTimeOffset now) =>
-        Status == IepStatus.Active && !objective.IsPending ? objective.Marked(change, now) : change();
+        IsMarked(objective) ? objective.Marked(change, now) : change();
+
+    /// <summary>The chart begins with the activation, and a Pending objective has none yet.</summary>
+    private bool IsMarked(IepObjective objective) => Status == IepStatus.Active && !objective.IsPending;
 
     public IReadOnlyList<IepChange> StopObjective(IepObjective objective, string reason, Guid by, DateTimeOffset now) =>
         Changed(objective.Stop(reason, PointsOf(objective), by, now), now);

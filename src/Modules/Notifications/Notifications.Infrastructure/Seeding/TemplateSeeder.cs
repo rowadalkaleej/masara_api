@@ -202,6 +202,12 @@ internal static class TemplateSeeder
         {
             Outside = new(NotificationTemplateKeys.IepNewsToRead, "مسارة", "Masara", "{link}", "{link}"),
         },
+        new(NotificationTemplateKeys.IepReportPublished, "تقرير تقدّم جديد", "A new progress report",
+            "نشرت المدرسة تقريرًا عن تقدّم الطالب {student}. يمكنكم قراءته الآن.", "The school has published a report on the progress of {student}. You can read it now.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.IepReportPublished, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.IepNoticeStarted, "الخطة الفردية تقترب من نهايتها", "An IEP is near its end",
             "آخر يوم في الخطة التربوية الفردية للطالب {student} هو {date}. افتحوا الخطة للاطلاع على ما لم يكتمل بعد.",
             "The last day of the IEP of {student} is {date}. Open it to see what is not finished yet.") { InAppOnly = true },

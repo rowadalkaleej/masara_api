@@ -55,6 +55,9 @@ internal sealed class ConversationsModule : IModule
             .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo<IFamilyDoneMarks>(), publicOnly: false)
             .As<IFamilyDoneMarks>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<IReportDiscussions>(), publicOnly: false)
+            .As<IReportDiscussions>()
             .WithScopedLifetime());
         // What follows on telling people of a message.
         services.Scan(scan => scan.FromAssemblies(application)
@@ -65,7 +68,7 @@ internal sealed class ConversationsModule : IModule
         services.AddStudentErasers(application);
         // Each is written with its conversation or its message. What is changed later has a time there, or in the audit entries.
         services.AddStudentLastChange<ConversationsDbContext>(new StudentFileTables(
-            WithAnother: ["activity_requests", "requested_activities", "attachments", "participants", "inbox_entries"]));
+            WithAnother: ["activity_requests", "requested_activities", "attachments", "participants", "inbox_entries", "report_discussions"]));
 
         return services;
     }

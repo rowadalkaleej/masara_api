@@ -30,7 +30,7 @@ public sealed class AttendedUpgradeTests(ApiFactory factory) : AcceptanceBase(fa
             // 1: an applicant. 2: Active. 3: left. 4: an applicant who has an enrolment. 5: an applicant whom the log knows as Active, and who left then.
             await students.Database.ExecuteSqlRawAsync("""
                 insert into students.students ("Id", "StudentNumber", "BranchId", "FullNameAr", "Gender", "NationalityId", "IdType", "IdNumber", "DateOfBirth", "Status", "CreatedAt", "LeftAt")
-                select id::uuid, id, gen_random_uuid(), 'n', 1, (select "Id" from students.nationalities limit 1), 1, right(id, 12), '2015-01-01', status, now(), left_at
+                select id::uuid, right(id, 12), gen_random_uuid(), 'n', 1, (select "Id" from students.nationalities limit 1), 1, right(id, 12), '2015-01-01', status, now(), left_at
                 from (values
                     ('00000000-0000-0000-0000-000000000001', 1, null), ('00000000-0000-0000-0000-000000000002', 2, null),
                     ('00000000-0000-0000-0000-000000000003', 3, '2025-06-30 10:00:00Z'::timestamptz), ('00000000-0000-0000-0000-000000000004', 1, null),

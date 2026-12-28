@@ -25,9 +25,9 @@ internal static class PlaceHandlers
         rule.Must(p => p is null || Enum.GetNames<SessionPriority>().Contains(p)).WithErrorCode(ValidationErrorCodes.Invalid);
 }
 
-/// <summary>The steps before a change of one session: the lock of the branch, then that of the student, and then everything that is decided on.</summary>
+/// <summary>The steps before a change of one session: the lock of the branch, then those of the students, and then everything that is decided on.</summary>
 internal sealed class SchedulePlaceAccess(
-    IepDbContext db, IepAccess access, PlannedWeekReads weeks, SessionRecordReads records, ClassScheduleWrites schedules)
+    IepDbContext db, IepAccess access, PlannedWeekReads weeks, SessionRecordReads records, ClassScheduleWrites schedules, SessionGroupWrites groups)
 {
     /// <summary>Whether the caller may plan for the student of this IEP in the branch. While they waited for the locks the student can have moved.</summary>
     /// <param name="iepId">The empty id when there is none.</param>
@@ -38,30 +38,43 @@ internal sealed class SchedulePlaceAccess(
         return rights.Right == IepRight.Change && rights.Student!.BranchId == branchId;
     }
 
-    /// <summary>A session that stands in a week of the branch and may change there.</summary>
+    /// <summary>A session that stands in a week of the branch and may change there. The students of its group are locked with its own.</summary>
     /// <param name="alsoStarted">A place is taken out also when its session was started or marked meanwhile.</param>
+    /// <param name="joinedId">Another session whose group the change is about too; null for none.</param>
     public async Task<Result<(PlannedWeek Week, ScheduledSession Session)>> FindAsync(
-        Guid branchId, Guid sessionId, uint? expectedVersion, bool alsoStarted, CancellationToken ct)
+        Guid branchId, Guid sessionId, uint? expectedVersion, bool alsoStarted, CancellationToken ct, Guid? joinedId = null)
     {
+        await schedules.LockAsync(branchId, ct);
+        await schedules.LockStudentsAsync(await groups.WithOthersAsync([sessionId, joinedId ?? sessionId], ct), ct);
         if (!await LockAsync(branchId, await records.IepOfAsync(sessionId, ct), ct))
         {
             return IepErrors.ScheduleSessionNotFound;
         }
 
+        if (await ReadAsync(branchId, sessionId, ct) is not var (week, session))
+        {
+            return IepErrors.ScheduleSessionNotFound;
+        }
+
+        return week.IsOver ? IepErrors.ScheduleWeekOver
+            : session.Session.PlanRefusal is { } notNow && !(alsoStarted && session.IsDraft) ? notNow
+            : expectedVersion is { } expected && expected != session.Version ? ConcurrencyErrors.Conflict
+            : (week, session);
+    }
+
+    /// <summary>The session with the week of the branch in which it stands; null when it stands in none.</summary>
+    public async Task<(PlannedWeek Week, ScheduledSession Session)?> ReadAsync(Guid branchId, Guid sessionId, CancellationToken ct)
+    {
         DateOnly? day = await db.Sessions.Where(s => s.Id == sessionId).Select(s => s.PlannedDate).SingleOrDefaultAsync(ct)
             ?? await db.SchedulePlaces.Where(p => p.SessionId == sessionId && p.BranchId == branchId).Select(p => (DateOnly?)p.Day).SingleOrDefaultAsync(ct)
             ?? await db.Sessions.Where(s => s.Id == sessionId).Select(s => s.HeldDate).SingleOrDefaultAsync(ct);
         if (day is null)
         {
-            return IepErrors.ScheduleSessionNotFound;
+            return null;
         }
 
         PlannedWeek week = await weeks.OfAsync(branchId, day, ct);
-        return week.Find(sessionId) is not { } session ? IepErrors.ScheduleSessionNotFound
-            : week.IsOver ? IepErrors.ScheduleWeekOver
-            : session.Session.PlanRefusal is { } notNow && !(alsoStarted && session.IsDraft) ? notNow
-            : expectedVersion is { } expected && expected != session.Version ? ConcurrencyErrors.Conflict
-            : (week, session);
+        return week.Find(sessionId) is { } session ? (week, session) : null;
     }
 }
 
@@ -121,8 +134,8 @@ internal sealed class PlaceNextSessionHandler(
         }
         else
         {
-            schedules.DraftIn(week);
             await PutAsync(next.Id, command.BranchId, plan, order, ct);
+            await schedules.FollowDraftAsync(week, ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -155,7 +168,8 @@ internal sealed class ChangePlaceValidator : AbstractValidator<ChangePlaceComman
     }
 }
 
-/// <summary>What the draft placed stays a draft, and what is in force changes at once, whatever the state of the week.</summary>
+/// <summary>What the draft placed stays a draft, and what is in force changes at once, whatever the state of the week. On another day the session leaves its
+/// group. Another Room is that of the whole group.</summary>
 internal sealed class ChangePlaceHandler(IepDbContext db, SchedulePlaceAccess access, ClassScheduleWrites schedules, ClassScheduleReads shown)
     : ICommandHandler<ChangePlaceCommand, ClassScheduleEdit>
 {
@@ -182,26 +196,44 @@ internal sealed class ChangePlaceHandler(IepDbContext db, SchedulePlaceAccess ac
             return refused;
         }
 
+        IReadOnlyList<ScheduledSession> others = day == session.Day && plan.RoomId != session.Plan.RoomId ? week.TogetherWith(session) : [];
+        if (others.Select(o => o.Session.PlanRefusal).FirstOrDefault(r => r is not null) is { } notAll)
+        {
+            return notAll;
+        }
+
         if (plan != session.Plan)
         {
             // On another day it goes last. On the same one it keeps its number.
-            int? order = day == session.Day ? session.Entry.Order : week.NextOrder(wanted.TeacherId, day);
+            await PutAsync(session, plan, day == session.Day ? session.Entry.Order : week.NextOrder(wanted.TeacherId, day), command.BranchId, ct);
+            foreach (ScheduledSession other in others)
+            {
+                await PutAsync(other, other.Plan with { RoomId = plan.RoomId }, other.Entry.Order, command.BranchId, ct);
+            }
+
             if (session.IsDraft)
             {
-                (await db.SchedulePlaces.SingleAsync(p => p.SessionId == command.SessionId, ct)).Put(plan, order!.Value);
-                schedules.DraftIn(week);
-            }
-            else
-            {
-                await schedules.PlanAsync(
-                    new SessionToSchedule(await db.Sessions.SingleAsync(s => s.Id == command.SessionId, ct), session.Service, session.Iep.StudentId, command.BranchId),
-                    plan, order, ct);
+                await schedules.FollowDraftAsync(week, ct);
             }
 
             await db.SaveChangesAsync(ct);
         }
 
         return await shown.EditAsync(week, command.SessionId, StoodAt.Of(session), ct);
+    }
+
+    private async Task PutAsync(ScheduledSession of, SessionPlan plan, int? order, Guid branchId, CancellationToken ct)
+    {
+        Guid id = of.Session.Id;
+        if (of.IsDraft)
+        {
+            (await db.SchedulePlaces.SingleAsync(p => p.SessionId == id, ct)).Put(plan, order!.Value);
+        }
+        else
+        {
+            await schedules.PlanAsync(
+                new SessionToSchedule(await db.Sessions.SingleAsync(s => s.Id == id, ct), of.Service, of.Iep.StudentId, branchId), plan, order, ct);
+        }
     }
 }
 
@@ -223,7 +255,7 @@ internal sealed class RemovePlaceHandler(IepDbContext db, SchedulePlaceAccess ac
         if (session.IsDraft)
         {
             db.SchedulePlaces.Remove(await db.SchedulePlaces.SingleAsync(p => p.SessionId == command.SessionId, ct));
-            schedules.DraftIn(week);
+            await schedules.FollowDraftAsync(week, ct);
         }
         else
         {

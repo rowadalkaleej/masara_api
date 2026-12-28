@@ -17,6 +17,7 @@ public class StudentLastChangeTests
             modelBuilder.Entity<Record>().ToTable("records");
             modelBuilder.Entity<Attachment>().ToTable("attachments").HasOne<Record>().WithMany().HasForeignKey(a => a.RecordId);
             modelBuilder.Entity<Opening>().ToTable("openings").HasOne<Attachment>().WithMany().HasForeignKey(o => o.AttachmentId);
+            modelBuilder.Entity<Opening>().Property(o => o.AttachmentId).HasColumnName("FileId");
             modelBuilder.Entity<Mark>().ToTable("marks").HasOne<Record>().WithMany().HasForeignKey(m => m.RecordId);
             modelBuilder.Entity<Hidden>(b =>
             {
@@ -127,7 +128,7 @@ public class StudentLastChangeTests
         string sql = Of(new StudentFileTables(NotCounted: ["holds"])).Sql;
         Assert.Contains(
             "FROM unnest({0}) s(id) JOIN \"school\".\"records\" t1 ON t1.\"StudentId\" = s.id JOIN \"school\".\"attachments\" t2 ON t2.\"RecordId\" = t1.\"Id\""
-                + " JOIN \"school\".\"openings\" t3 ON t3.\"AttachmentId\" = t2.\"Id\"",
+                + " JOIN \"school\".\"openings\" t3 ON t3.\"FileId\" = t2.\"Id\"",
             sql, StringComparison.Ordinal);
         Assert.DoesNotContain("EXISTS", sql, StringComparison.Ordinal);
         Assert.DoesNotContain(" OR ", sql, StringComparison.Ordinal);
@@ -138,7 +139,7 @@ public class StudentLastChangeTests
     {
         string sql = Of(new StudentFileTables(NotCounted: ["holds"])).Sql;
         Assert.Contains("\"hidden\" t2 ON t2.\"RecordId\" = t1.\"Id\"", sql, StringComparison.Ordinal);
-        Assert.Contains("\"hidden\" t3 ON t3.\"AttachmentId\" = t2.\"Id\"", sql, StringComparison.Ordinal);
+        Assert.Contains("\"hidden\" t3 ON t3.\"FileId\" = t2.\"Id\"", sql, StringComparison.Ordinal);
         Assert.Contains("\"moves\" t1 ON t1.\"FromStudentId\" = s.id", sql, StringComparison.Ordinal);
         Assert.Contains("\"moves\" t2 ON t2.\"RecordId\" = t1.\"Id\"", sql, StringComparison.Ordinal);
     }

@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Conversations.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(ConversationsDbContext))]
-[Migration("20261228065331_StudentOfAMove")]
-partial class _20261228065331_StudentOfAMove
+[Migration("20261228070319_StudentOfAMove")]
+partial class _20261228070319_StudentOfAMove
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -285,6 +285,22 @@ partial class _20261228065331_StudentOfAMove
                 b.HasIndex("Status", "WaitingSince");
 
                 b.ToTable("inbox_entries", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportDiscussion", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("ConversationId");
+
+                b.HasIndex("ReportId")
+                    .IsUnique();
+
+                b.ToTable("report_discussions", "conversations");
             });
 
         modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
@@ -642,6 +658,15 @@ partial class _20261228065331_StudentOfAMove
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
                     .WithOne()
                     .HasForeignKey("Conversations.Domain.BranchInbox.InboxEntry", "ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportDiscussion", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithOne()
+                    .HasForeignKey("Conversations.Domain.BranchInbox.ReportDiscussion", "ConversationId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

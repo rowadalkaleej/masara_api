@@ -64,7 +64,7 @@ internal sealed class Session
     public const int LateAfterDays = 7;
 
     /// <summary>It runs for so many times its planned length at most. Then it was left open too long. It is no setting. The constraints
-    /// ex_iep_sessions_running_teacher and ex_iep_sessions_running_room have it too, in the migration SessionsLeftOpen.</summary>
+    /// ex_iep_sessions_running_teacher and ex_iep_sessions_running_room have it too, in the migration SessionGroups.</summary>
     private const int LongestRun = 2;
 
     /// <summary>What the guardians read, once a Supervisor shows them the sessions of the IEP: those that took place and those that did not. Not one that
@@ -119,6 +119,14 @@ internal sealed class Session
 
     /// <summary>Its number among those of who holds it on that day, by the rule of <see cref="DayList"/>. A suggestion only. Null without a day.</summary>
     public int? DayOrder { get; private set; }
+
+    /// <summary>The sessions of other students that who holds it runs together with it (glossary: Group session); null for none. They share the day, who holds
+    /// them and the Room. One that was started stays in it: that is how it was held.</summary>
+    public Guid? GroupId { get; private set; }
+
+    /// <summary>Since it was read something happened to it that ends any group it is in, here or in a draft Class Schedule. It does not say that there was one.
+    /// Not stored: who saves the change looks for the group and sees to the others.</summary>
+    public bool LeavesAnyGroup { get; private set; }
 
     /// <summary>Since when it is open: started, and not yet saved for later or signed. Only of a Draft. One that is open is running, or was left open too
     /// long.</summary>
@@ -282,6 +290,11 @@ internal sealed class Session
             GiveTo(service.ProviderId);
         }
 
+        if (!service.IsGroup)
+        {
+            LeaveGroup();
+        }
+
         (Number, Minutes) = (number, service.SessionMinutes);
     }
 
@@ -298,7 +311,8 @@ internal sealed class Session
     public Guid HolderOn(DateOnly? day, SessionService service) =>
         day == PlannedDate ? HolderId : SubstituteId is { } substitute && substitute != service.ProviderId ? substitute : service.ProviderId;
 
-    /// <summary>The one way to its day, Room and priority. Without a day it has no Room and no order, and keeps its priority.</summary>
+    /// <summary>The one way to its day, Room and priority. Without a day it has no Room and no order, and keeps its priority. With another day it leaves its
+    /// group.</summary>
     /// <param name="plan">Its day is today or later when it is another one.</param>
     /// <param name="order">Of the day; null without one.</param>
     public void PlanFor(SessionPlan plan, int? order, SessionService service)
@@ -307,6 +321,7 @@ internal sealed class Session
         if (plan.Day != PlannedDate)
         {
             GiveTo(service.ProviderId);
+            LeaveGroup();
         }
 
         (PlannedDate, Priority) = (plan.Day, plan.Priority);
@@ -319,18 +334,32 @@ internal sealed class Session
         DayOrder = order;
     }
 
+    /// <summary>It is run together with the others of the group from now on.</summary>
+    public void JoinGroup(Guid groupId)
+    {
+        Require(PlanRefusal);
+        if (GroupId != groupId)
+        {
+            LeaveGroup();
+            GroupId = groupId;
+        }
+    }
+
+    public void LeaveGroup() => (GroupId, LeavesAnyGroup) = (null, true);
+
     /// <param name="userId">Not the provider; null for nobody.</param>
     public void SetSubstitute(Guid? userId)
     {
         Require(SubstituteRefusal);
-        SubstituteId = userId;
+        SetHolder(ProviderId, userId);
     }
 
-    /// <summary>Its day, its provider and its substitute stay.</summary>
+    /// <summary>Its day, its provider and its substitute stay. Its group does not, also when it is set back.</summary>
     /// <param name="text">Of <see cref="Sessions.NotHeldReason.Other"/>, and of no other reason.</param>
     public void MarkNotHeld(NotHeldReason reason, string? text, Guid by, DateTimeOffset now)
     {
         Require(NotHeldRefusal);
+        LeaveGroup();
         (Status, NotHeldReason, NotHeldText, NotHeldBy, NotHeldAt) = (SessionStatus.NotHeld, reason, text, by, now);
     }
 
@@ -449,7 +478,18 @@ internal sealed class Session
     }
 
     /// <summary>Nobody stands in for themselves: a substitute who becomes the provider is no substitute any more.</summary>
-    private void GiveTo(Guid providerId) => (ProviderId, SubstituteId) = (providerId, SubstituteId == providerId ? null : SubstituteId);
+    private void GiveTo(Guid providerId) => SetHolder(providerId, SubstituteId == providerId ? null : SubstituteId);
+
+    /// <summary>A group has one person who holds it, so with another one the session leaves it.</summary>
+    private void SetHolder(Guid providerId, Guid? substituteId)
+    {
+        Guid before = HolderId;
+        (ProviderId, SubstituteId) = (providerId, substituteId);
+        if (HolderId != before)
+        {
+            LeaveGroup();
+        }
+    }
 
     /// <summary>A handler asks for the refusal first, and answers with it.</summary>
     private static void Require(Error? refusal)

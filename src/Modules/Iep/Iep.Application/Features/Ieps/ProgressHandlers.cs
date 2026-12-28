@@ -24,16 +24,18 @@ internal sealed class ProgressReads(IepDbContext db)
             return new Dictionary<Guid, ObjectiveProgress>();
         }
 
-        Guid[] ids = [.. objectives.Select(o => o.Id)];
-        var results = (await (
-            from r in db.SessionResults.AsNoTracking()
-            join s in db.Sessions on r.SessionId equals s.Id
-            where ids.Contains(r.ObjectiveId) && s.Status == SessionStatus.Complete
-            select new { Result = r, s.HeldDate, s.Number, CompletedAt = s.CompletedAt ?? s.SignedAt }).ToListAsync(ct)).ToLookup(r => r.Result.ObjectiveId);
-        return objectives.ToDictionary(o => o.Id, o => ObjectiveProgress.Of(
-            ProgressTerms.Of(o), results[o.Id].Select(r => new ObjectiveResult(
-                r.Result.SessionId, r.HeldDate!.Value, r.Number, r.Result.Value, r.CompletedAt!.Value, r.Result.CheckOfMastery))));
+        ILookup<Guid, ObjectiveResult> results = await ResultsAsync([.. objectives.Select(o => o.Id)], ct);
+        return objectives.ToDictionary(o => o.Id, o => ObjectiveProgress.Of(ProgressTerms.Of(o), results[o.Id]));
     }
+
+    /// <summary>What the Complete sessions say about each objective, the follow-up checks too.</summary>
+    public async Task<ILookup<Guid, ObjectiveResult>> ResultsAsync(Guid[] objectiveIds, CancellationToken ct) => (await (
+        from r in db.SessionResults.AsNoTracking()
+        join s in db.Sessions on r.SessionId equals s.Id
+        where objectiveIds.Contains(r.ObjectiveId) && s.Status == SessionStatus.Complete
+        select new { Result = r, s.HeldDate, s.Number, CompletedAt = s.CompletedAt ?? s.SignedAt }).ToListAsync(ct))
+        .ToLookup(r => r.Result.ObjectiveId, r => new ObjectiveResult(
+            r.Result.SessionId, r.HeldDate!.Value, r.Number, r.Result.Value, r.CompletedAt!.Value, r.Result.CheckOfMastery));
 
     /// <summary>Of a goal or of the IEP. A Pending objective is no part of either yet.</summary>
     /// <param name="progress">Of each of the objectives.</param>

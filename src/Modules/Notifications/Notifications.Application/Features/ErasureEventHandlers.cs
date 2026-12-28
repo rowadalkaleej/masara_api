@@ -119,5 +119,5 @@ internal sealed class ErasurePeriodsEndedNotification(IUserDirectory users, INot
 {
     public async Task HandleAsync(ErasurePeriodsEnded e, CancellationToken ct) =>
         await sender.SendInAppAsync(await users.GetOrganizationAdministratorsAsync(ct), K.ErasurePeriodsEnded,
-            new Dictionary<string, string> { ["count"] = e.Students.ToString(CultureInfo.InvariantCulture) }, studentId: null, "/students/erasure", ct: ct);
+            new Dictionary<string, string> { ["count"] = e.Students.ToString(CultureInfo.InvariantCulture) }, studentId: null, "/students/erasure?tab=ended", ct: ct);
 }
