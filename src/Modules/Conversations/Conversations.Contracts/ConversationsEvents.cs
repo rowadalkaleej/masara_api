@@ -24,3 +24,6 @@ public sealed record ConversationRead(Guid EventId, DateTimeOffset OccurredAtUtc
 /// <summary>A Supervisor sent an activity request. It stands for its first message as well, if there is one: the guardians are told
 /// once.</summary>
 public sealed record ActivityRequestOpened(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;
+
+/// <summary>A guardian asked for a progress report without a note. With one, <see cref="MessagePosted"/> tells of it.</summary>
+public sealed record ReportRequestOpened(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;

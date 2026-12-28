@@ -115,7 +115,7 @@ internal sealed class MoveConversationHandler(
             inbox.Answered(conversation);
         }
 
-        Guid first = await db.Messages.Where(m => m.ConversationId == conversation.Id).OrderBy(m => m.SentAt).ThenBy(m => m.Id).Select(m => m.Id).FirstAsync(ct);
+        Guid? first = await db.Messages.Where(m => m.ConversationId == conversation.Id).OrderBy(m => m.SentAt).ThenBy(m => m.Id).Select(m => (Guid?)m.Id).FirstOrDefaultAsync(ct);
         history.StopTypingAfterCommit(conversation);
         live.TellReachAfterCommit(conversation, before, new LiveEvent(LiveEventNames.ConversationOpened,
             new LiveConversationOpened(conversation.Id, first, entry.Status.ToString(), conversation.LastMessageAt)));
