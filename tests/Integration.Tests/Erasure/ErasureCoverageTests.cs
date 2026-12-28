@@ -1,0 +1,183 @@
+using System.Text.RegularExpressions;
+using BuildingBlocks;
+using Integration.Tests.Students;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.DependencyInjection;
+using Students.Contracts.Erasure;
+
+namespace Integration.Tests.Erasure;
+
+/// <summary>
+/// An erasure that forgets a table leaves data of a child behind, and nobody would see it. These tests read the tables from the models of all
+/// modules: a new one fails here until somebody says what an erasure does with it.
+/// </summary>
+[Trait("Category", "Lists")]
+public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(factory)
+{
+    /// <summary>The rows of the student go: by a DELETE, or with the row they belong to.</summary>
+    private static readonly HashSet<string> Erased =
+    [
+        "students.students", "students.enrolments", "students.student_guardians", "students.student_relatives", "students.student_previous_schools",
+        "students.subject_scores", "students.subject_term_levels", "students.year_results", "students.families",
+        "diagnosis.student_care_team_members", "diagnosis.consents_on_file", "diagnosis.consent_openings", "diagnosis.educational_diagnoses",
+        "diagnosis.re_diagnosis_due_dates", "diagnosis.re_diagnosis_reminders", "diagnosis.review_reminders", "diagnosis.hidden_parts", "diagnosis.parent_items",
+        "diagnosis.parent_items_requests", "diagnosis.guardian_uploads", "diagnosis.medical_diagnoses", "diagnosis.medical_files", "diagnosis.medical_file_openings",
+        "diagnosis.report_reminders", "diagnosis.student_facts", "diagnosis.referrals", "diagnosis.sections", "diagnosis.item_decisions", "diagnosis.item_proposals",
+        "diagnosis.outside_reports", "diagnosis.outside_report_openings", "diagnosis.section_checklists", "diagnosis.section_item_places", "diagnosis.section_items",
+        "diagnosis.section_tool_results",
+        "iep.ieps", "iep.accommodation_looks", "iep.activation_reminders", "iep.end_notices", "iep.review_reminders", "iep.class_schedule_changes", "iep.class_schedule_places",
+        "iep.iep_accommodation_subjects", "iep.iep_accommodations", "iep.iep_behaviour_strategies", "iep.iep_behaviours", "iep.iep_class_timetable_openings",
+        "iep.iep_class_timetables", "iep.iep_consultations", "iep.iep_deletions", "iep.iep_family_practices", "iep.iep_goals", "iep.iep_history", "iep.iep_medical_support",
+        "iep.iep_meeting_copies", "iep.iep_meeting_copy_openings", "iep.iep_objective_marks", "iep.iep_objective_sources", "iep.iep_objectives", "iep.iep_points",
+        "iep.iep_present_levels", "iep.iep_printings", "iep.iep_review_decisions", "iep.iep_review_file_openings", "iep.iep_review_files", "iep.iep_review_views",
+        "iep.iep_reviews", "iep.iep_session_changes", "iep.iep_session_forms", "iep.iep_session_results", "iep.iep_session_services", "iep.iep_sessions",
+        "iep.iep_suggestions", "iep.left_open_notices", "iep.iep_support_services", "iep.iep_team_meetings", "iep.iep_transition_actions", "iep.iep_transitions", "iep.kept_medical_support",
+        "conversations.conversations", "conversations.participants", "conversations.messages", "conversations.message_reads", "conversations.read_marks",
+        "conversations.attachments", "conversations.audit_entries", "conversations.activity_requests", "conversations.requested_activities", "conversations.done_marks",
+        "conversations.inbox_entries", "conversations.last_seen",
+        "notifications.notifications", "notifications.deliveries", "notifications.one_time_codes",
+        "catalog.own_text_objectives",
+        "identity.users", "identity.user_sign_ins", "identity.user_sessions", "identity.password_reset_tokens", "identity.user_role_assignments", "identity.user_claims",
+        "identity.user_logins", "identity.user_tokens",
+        "shared.outbox_messages",
+    ];
+
+    /// <summary>These stay after an erasure, with nothing in them that leads to the student.</summary>
+    private static readonly Dictionary<string, string> Kept = new()
+    {
+        ["students.anonymous_students"] = "what stays for analysis",
+        ["students.anonymous_enrolments"] = "what stays for analysis",
+        ["students.anonymous_marks"] = "what stays for analysis",
+        ["students.anonymous_year_results"] = "what stays for analysis",
+        ["iep.anonymous_ieps"] = "what stays for analysis",
+        ["iep.anonymous_goals"] = "what stays for analysis",
+        ["iep.anonymous_objectives"] = "what stays for analysis",
+        ["iep.anonymous_session_results"] = "what stays for analysis",
+        ["students.erasures"] = "the bare id, for a backup that is restored",
+        ["students.files_to_delete"] = "until the files are gone",
+        ["shared.audit_logs"] = "without the values and the link",
+        ["identity.security_events"] = "without e-mail, address, browser and details",
+        ["shared.inbox_messages"] = "the ids of events, whose messages are gone",
+    };
+
+    /// <summary>Nothing in them is about a student.</summary>
+    private static readonly HashSet<string> NoStudent =
+    [
+        "students.nationalities", "students.education_levels", "students.mastery_levels", "students.general_grades",
+        "iep.rooms", "iep.teacher_absences", "iep.class_schedules",
+        "conversations.response_time", "notifications.templates",
+        "identity.roles", "identity.role_permissions", "identity.system_role_default_grants",
+        "catalog.definitions", "catalog.definition_links", "catalog.definition_revisions", "catalog.definition_seed_markers", "catalog.age_range_default_templates",
+        "catalog.checklist_versions", "catalog.branch_services", "catalog.standard_set_entries",
+    ];
+
+    /// <summary>What these modules keep is about the school.</summary>
+    private static readonly HashSet<string> NoStudentSchemas = ["organization", "configuration", "education"];
+
+    /// <summary>The columns with the key of a stored file.</summary>
+    private static readonly HashSet<string> FileKeys =
+    [
+        "students.students.PhotoKey", "identity.users.ProfileImageKey",
+        "diagnosis.consents_on_file.StorageKey", "diagnosis.guardian_uploads.StorageKey", "diagnosis.medical_files.StorageKey", "diagnosis.outside_reports.StorageKey",
+        "iep.iep_class_timetables.StorageKey", "iep.iep_meeting_copies.StorageKey", "iep.iep_review_files.StorageKey",
+        "conversations.attachments.StorageKey", "conversations.done_marks.PhotoStorageKey",
+    ];
+
+    private static readonly HashSet<string> NoFileKeys =
+    [
+        "students.files_to_delete.StorageKey", "identity.roles.SystemKey", "identity.user_logins.ProviderKey", "notifications.notifications.TemplateKey", "notifications.templates.Key",
+    ];
+
+    [Fact]
+    public void EveryTable_IsNamed()
+    {
+        string[] tables = [.. Entities().Select(TableOf).Concat(["identity.user_sign_ins"]).Distinct().Where(t => !NoStudentSchemas.Contains(t.Split('.')[0]))];
+        string[] named = [.. Erased, .. Kept.Keys, .. NoStudent];
+        Assert.True(named.Distinct().Count() == named.Length, "A table is named twice.");
+
+        string[] unknown = [.. tables.Except(named).Order()];
+        Assert.True(unknown.Length == 0, $"""
+            Nothing says what an erasure does with these tables: {string.Join(", ", unknown)}.
+            If one holds data of a student, delete it in the module's IStudentEraser and add it to {nameof(Erased)}; if not, add it to {nameof(NoStudent)}.
+            See "Erasing a student" in masara_docs/api/data-and-persistence.md.
+            """);
+        Assert.Empty(named.Except(tables));
+
+        string[] withStudent = [.. Entities().Where(e => e.GetProperties().Any(p => p.Name.EndsWith("StudentId", StringComparison.Ordinal) && p.Name != "AnonymousStudentId")).Select(TableOf)];
+        Assert.Empty(withStudent.Except([.. Erased, "students.erasures"]));
+    }
+
+    [Fact]
+    public void EveryColumnWithTheKeyOfAFile_IsNamed()
+    {
+        string[] columns = [.. Entities().Where(e => !NoStudentSchemas.Contains(e.GetSchema()!)).SelectMany(e => e.GetProperties()
+            .Where(p => p.ClrType == typeof(string) && p.Name.EndsWith("Key", StringComparison.Ordinal)).Select(p => $"{TableOf(e)}.{p.Name}")).Distinct().Order()];
+        Assert.Equal([.. FileKeys.Concat(NoFileKeys).Order()], columns);
+    }
+
+    [Fact]
+    public async Task AnErasure_DeletesFromEachTable_AndReadsTheKeyOfEachFile()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid student = await LeaverAsync(ahmed, w, "1500000090");
+
+        using QueryCounter queries = new();
+        await EraseAsync(student, ErasureParts.All);
+
+        string[] sql = [.. queries.Commands.Select(c => c.Replace("\"", "", StringComparison.Ordinal))];
+        string[] deletes = [.. sql.SelectMany(c => Regex.Matches(c, @"DELETE FROM (\w+\.\w+)", RegexOptions.IgnoreCase)).Select(m => m.Groups[1].Value)];
+        (HashSet<string> deleted, string[] refused) = Work(deletes);
+
+        if (deleted.Contains("identity.users"))
+        {
+            deleted.Add("identity.user_sign_ins");
+        }
+
+        Assert.Equal([], Erased.Except(deleted).Order());
+        Assert.Equal([], deleted.Except(Erased).Except(["students.files_to_delete"]).Order());
+        // No student has a row in every table, so the order is worked out here: these fail as soon as one has.
+        Assert.True(refused.Length == 0, string.Join(Environment.NewLine, refused));
+        Assert.Equal([], FileKeys.Where(k => !sql.Any(c => Regex.IsMatch(c, $@"SELECT\b.*\b{k[(k.LastIndexOf('.') + 1)..]}\b.*FROM {Regex.Escape(k[..k.LastIndexOf('.')])}\b", RegexOptions.Singleline))));
+    }
+
+    /// <summary>The tables that these statements empty, each with those the database takes along, and the keys that would refuse one of them because
+    /// the rows that name it are still there.</summary>
+    private (HashSet<string> Deleted, string[] Refused) Work(string[] deletes)
+    {
+        (string Child, string Parent, string Column, DeleteBehavior DeleteBehavior)[] keys = [.. Entities().SelectMany(e => e.GetForeignKeys()).Select(k => (TableOf(k.DeclaringEntityType), TableOf(k.PrincipalEntityType),
+            k.Properties[0].Name, k.DeleteBehavior)).Distinct()];
+        HashSet<string> deleted = [];
+        HashSet<string> refused = [];
+        foreach (string table in deletes)
+        {
+            // How many cascades away from the statement each table is.
+            Dictionary<string, int> now = new() { [table] = 0 };
+            string[] round = [table];
+            for (int step = 1; round.Length > 0; step++)
+            {
+                round = [.. keys.Where(k => k.DeleteBehavior == DeleteBehavior.Cascade && round.Contains(k.Parent) && now.TryAdd(k.Child, step)).Select(k => k.Child)];
+            }
+
+            // PostgreSQL checks a NO ACTION key in the round after the row was deleted, and not at the end of the statement: what goes one cascade later
+            // than the row it names can still be there.
+            refused.UnionWith(keys
+                .Where(k => k.DeleteBehavior is DeleteBehavior.Restrict or DeleteBehavior.NoAction && k.Child != k.Parent && now.ContainsKey(k.Parent) && !deleted.Contains(k.Child))
+                .Where(k => k.DeleteBehavior == DeleteBehavior.Restrict || !now.TryGetValue(k.Child, out int step) || step > now[k.Parent])
+                .Select(k => $"{k.Child}.{k.Column} before {k.Parent}, by {table}"));
+            deleted.UnionWith(now.Keys);
+        }
+
+        return (deleted, [.. refused.Order()]);
+    }
+
+    private static string TableOf(IReadOnlyEntityType entity) => $"{entity.GetSchema()}.{entity.GetTableName()}";
+
+    private IEntityType[] Entities()
+    {
+        using IServiceScope scope = Factory.Services.CreateScope();
+        return [.. scope.ServiceProvider.GetServices<ModuleDbContextType>()
+            .SelectMany(m => ((DbContext)scope.ServiceProvider.GetRequiredService(m.ContextType)).Model.GetEntityTypes()).Where(e => e.GetTableName() is not null)];
+    }
+}

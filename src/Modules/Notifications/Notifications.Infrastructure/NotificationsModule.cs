@@ -1,5 +1,6 @@
 using System.Reflection;
 using BuildingBlocks;
+using BuildingBlocks.Erasure;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
 using Configuration.Contracts.Settings;
@@ -38,6 +39,7 @@ internal sealed class NotificationsModule : IModule
             .AsSelf()
             .WithScopedLifetime());
         services.AddModuleIntegrationEvents<NotificationsDbContext>(application);
+        services.AddStudentErasers(application);
 
         return services;
     }
