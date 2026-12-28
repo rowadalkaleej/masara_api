@@ -38,7 +38,7 @@ internal sealed class EraseStudentHandler(StudentsDbContext db, ErasingWrites er
             return StudentsErrors.StudentNotFound;
         }
 
-        if (status == StudentStatus.Active)
+        if (status.IsAtTheSchool())
         {
             return StudentsErrors.ErasureStudentActive;
         }

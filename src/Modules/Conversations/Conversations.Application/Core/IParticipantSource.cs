@@ -13,7 +13,7 @@ internal interface IParticipantSource
     /// <summary>What a message written as one of them says its author is.</summary>
     string AuthorRole { get; }
 
-    /// <summary>Whether they take part as guardians, so in the Guardian portal.</summary>
+    /// <summary>Whether they take part, and are told, as guardians of the student: in the Guardian portal, and not as staff.</summary>
     bool AreGuardians => false;
 
     /// <summary>Whether the signed-in user is one of them, in a conversation about this student.</summary>

@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228162443_ErasureLedgerMarks";
+    public override string LastMigrationId => "20261228182412_StudentSuspensions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1670,6 +1670,42 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("student_previous_schools", "students");
             });
 
+        modelBuilder.Entity("Students.Domain.Students.StudentSuspension", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("EndedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("EndedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("SuspendedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("SuspendedBy")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StudentId");
+
+                b.HasIndex(new[] { "StudentId" }, "ix_student_suspensions_one_open")
+                    .IsUnique()
+                    .HasFilter("\"EndedAt\" IS NULL");
+
+                b.ToTable("student_suspensions", "students");
+            });
+
         modelBuilder.Entity("Students.Domain.Enrolments.Enrolment", b =>
             {
                 b.HasOne("Students.Domain.Students.Student", null)
@@ -1833,6 +1869,15 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Students.Domain.Students.StudentPreviousSchool", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithMany()
+                    .HasForeignKey("StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Students.StudentSuspension", b =>
             {
                 b.HasOne("Students.Domain.Students.Student", null)
                     .WithMany()

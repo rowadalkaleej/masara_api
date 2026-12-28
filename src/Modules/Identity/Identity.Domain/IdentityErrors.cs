@@ -16,6 +16,10 @@ internal static class IdentityErrors
     public static readonly Error Inactive =
         Error.Unauthorized("auth.inactive", "The account is deactivated.");
 
+    /// <summary>For a guardian whose only children are suspended. It does not say of whom or why.</summary>
+    public static readonly Error GuardianAccessPaused =
+        Error.Unauthorized("auth.guardian_access_paused", "Your access is paused for now. Please contact the school.");
+
     /// <summary>Missing, unknown, revoked or expired refresh token.</summary>
     public static readonly Error SessionExpired =
         Error.Unauthorized("auth.session_expired", "The session has ended. Sign in again.");

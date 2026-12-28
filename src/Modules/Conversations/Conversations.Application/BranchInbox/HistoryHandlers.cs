@@ -93,9 +93,10 @@ internal sealed class MoveConversationHandler(
         }
 
         Conversation conversation = opened.Value!;
-        if (!(await history.StudentsToMoveToAsync(conversation, ct)).Contains(command.StudentId))
+        Result allowed = await history.MayMoveToAsync(conversation, command.StudentId, ct);
+        if (allowed.IsFailure)
         {
-            return ConversationsErrors.MoveStudentNotAllowed;
+            return allowed;
         }
 
         var before = TookPart.In(conversation);

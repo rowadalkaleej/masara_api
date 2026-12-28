@@ -64,7 +64,7 @@ internal sealed class ConversationsModule : IModule
             .AddClasses(classes => classes.AssignableTo<IAfterMessageTold>(), publicOnly: false)
             .As<IAfterMessageTold>()
             .WithScopedLifetime());
-        // What can end the writing in a conversation.
+        // What can end or stop the writing in a conversation.
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IWritingRule>(), publicOnly: false)
             .As<IWritingRule>()

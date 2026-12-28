@@ -44,11 +44,13 @@ internal sealed class ListMyNotificationsHandler(
     }
 }
 
-internal sealed class MarkNotificationReadHandler(NotificationsDbContext db, ICurrentUser currentUser, TimeProvider clock) : ICommandHandler<MarkNotificationReadCommand>
+internal sealed class MarkNotificationReadHandler(NotificationsDbContext db, IStudentDirectory students, ICurrentUser currentUser, TimeProvider clock)
+    : ICommandHandler<MarkNotificationReadCommand>
 {
     public async Task<Result> HandleAsync(MarkNotificationReadCommand command, CancellationToken ct = default)
     {
-        if (await db.Notifications.SingleOrDefaultAsync(n => n.Id == command.Id && n.UserId == currentUser.UserId, ct) is not { } notification)
+        IQueryable<Notification> mine = await ShownNotifications.OfAsync(db, students, currentUser.UserId ?? Guid.Empty, ct);
+        if (await mine.SingleOrDefaultAsync(n => n.Id == command.Id, ct) is not { } notification)
         {
             return NotificationsErrors.NotificationNotFound;
         }
@@ -163,7 +165,8 @@ internal sealed class ListDeliveriesHandler(NotificationsDbContext db, DeliveryR
     }
 }
 
-internal sealed class RetryDeliveryHandler(NotificationsDbContext db, NotificationSender sender, DeliveryReads reads) : ICommandHandler<RetryDeliveryCommand, DeliveryItem>
+internal sealed class RetryDeliveryHandler(NotificationsDbContext db, IStudentDirectory students, NotificationSender sender, DeliveryReads reads)
+    : ICommandHandler<RetryDeliveryCommand, DeliveryItem>
 {
     public async Task<Result<DeliveryItem>> HandleAsync(RetryDeliveryCommand command, CancellationToken ct = default)
     {
@@ -175,6 +178,12 @@ internal sealed class RetryDeliveryHandler(NotificationsDbContext db, Notificati
         // One that the closed Guardian portal stopped is not sent later either.
         if (delivery.Status is not (DeliveryStatus.Sent or DeliveryStatus.PortalClosed))
         {
+            Guid to = await db.Notifications.Where(n => n.Id == delivery.NotificationId).Select(n => n.UserId).SingleAsync(ct);
+            if (!await (await ShownNotifications.OfAsync(db, students, to, ct)).AnyAsync(n => n.Id == delivery.NotificationId, ct))
+            {
+                return NotificationsErrors.StudentSuspended;
+            }
+
             delivery.ResetAttempts();
             bool isForGuardian = await db.Notifications.Where(n => n.Id == delivery.NotificationId).Select(n => n.IsForGuardian).SingleAsync(ct);
             await sender.TrySendAsync(delivery, delivery.Channel, isForGuardian, ct);

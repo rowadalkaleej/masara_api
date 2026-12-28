@@ -170,7 +170,8 @@ public sealed record GetStudentQuery(Guid Id) : IQuery<StudentDetails>;
 public sealed record UpdateStudentCommand(Guid Id, StudentInput Student, uint? ExpectedVersion) : ICommand<StudentDetails>;
 
 /// <summary>Sets the status (<c>Applicant</c>, <c>Active</c>, <c>Withdrawn</c>, <c>Transferred</c>,
-/// <c>Graduated</c>).</summary>
+/// <c>Graduated</c>). Not <c>Suspended</c>, and a suspended student only leaves by it. The suspension stands until <see cref="LiftSuspensionCommand"/>: who left
+/// meanwhile and is set to <c>Active</c> is <c>Suspended</c> again.</summary>
 public sealed record SetStudentStatusCommand(Guid Id, string? Status) : ICommand<StudentDetails>;
 
 public sealed record SetStudentPhotoCommand(Guid Id, byte[] Content) : ICommand<StudentDetails>

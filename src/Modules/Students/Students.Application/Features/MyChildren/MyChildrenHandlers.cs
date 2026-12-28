@@ -20,7 +20,7 @@ namespace Students.Application.Features.MyChildren;
 
 /// <summary>
 /// The signed-in parent's children (students plan, <c>IParentScope</c>): students they are a guardian of with access,
-/// while the child is an applicant or active (R1).
+/// while the child is an applicant or active (R1). Not while the child is suspended.
 /// </summary>
 internal sealed class ParentAccess(StudentsDbContext db, ICurrentUser currentUser)
 {
@@ -32,8 +32,15 @@ internal sealed class ParentAccess(StudentsDbContext db, ICurrentUser currentUse
 
     /// <summary>The same rule for every guardian (<c>IStudentDirectory</c>).</summary>
     public static IQueryable<StudentGuardian> Links(StudentsDbContext db) =>
-        db.Guardians.Where(g => g.HasAccess
-            && db.Students.Any(s => s.Id == g.StudentId && Current.Contains(s.Status)));
+        LinksAlsoAfterLeaving(db).Where(g => db.Students.Any(s => s.Id == g.StudentId && Current.Contains(s.Status)));
+
+    /// <summary>The guardians with access, also to a student who left the school, but not while a suspension stands.</summary>
+    public static IQueryable<StudentGuardian> LinksAlsoAfterLeaving(StudentsDbContext db) =>
+        db.Guardians.Where(g => g.HasAccess && !db.Suspensions.Any(x => x.StudentId == g.StudentId && x.EndedAt == null));
+
+    /// <summary>Those that give nothing for now, whatever the status of the student is: a suspension stands.</summary>
+    public static IQueryable<StudentGuardian> SuspendedLinks(StudentsDbContext db) =>
+        db.Guardians.Where(g => g.HasAccess && db.Suspensions.Any(x => x.StudentId == g.StudentId && x.EndedAt == null));
 
     public async Task<Student?> FindAsync(Guid studentId, CancellationToken ct) =>
         await MyLinks().AnyAsync(g => g.StudentId == studentId, ct)

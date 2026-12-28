@@ -127,6 +127,6 @@ internal sealed class GetErasurePreviewHandler(StudentsDbContext db, ErasurePeri
         return new ErasurePreview(
             request.Id, student.Id, student.FullNameAr, student.FullNameEn, ErasureWrites.NamesOf(goes), ErasureWrites.NamesOf(ErasureParts.All & ~goes),
             medicalStays ? keeping.Until.Medical : null, medicalStays ? nameof(ErasureRefusal.LawSetsPeriod) : null, ErasureWrites.BackupExpiresOn(keeping.Today),
-            student.Status == StudentStatus.Active, await db.ErasureHolds.AnyAsync(h => h.StudentId == student.Id && h.LiftedAt == null, ct));
+            student.Status.IsAtTheSchool(), await db.ErasureHolds.AnyAsync(h => h.StudentId == student.Id && h.LiftedAt == null, ct));
     }
 }

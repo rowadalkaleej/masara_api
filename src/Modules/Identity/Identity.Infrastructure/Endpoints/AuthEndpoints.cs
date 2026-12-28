@@ -147,7 +147,7 @@ internal sealed class AuthEndpoints : IEndpoint
     internal sealed record RefreshRequest(int? IdleSeconds);
 
     /// <summary>Refusals of a refresh that leave the session as it is. The browser keeps the cookie: to go on later, and to sign out until then.</summary>
-    private static readonly Error[] KeepTheSession = [IdentityErrors.GuardianPortalClosed];
+    private static readonly Error[] KeepTheSession = [IdentityErrors.GuardianPortalClosed, IdentityErrors.GuardianAccessPaused];
 
     private static async Task<IResult> RefreshAsync(
         [FromBody] RefreshRequest? request,

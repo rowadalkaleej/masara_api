@@ -46,7 +46,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Students.ApproveYearResult", "Students.ChangeIdNumber", "Students.Enrol", "Students.Get", "Students.GetFamily",
         "Students.GetGroupResults", "Students.GetPhoto", "Students.GetResults", "Students.GetScoreSheet", "Students.List",
         "Students.ListAssigned", "Students.ListEnrolments", "Students.ListGuardians", "Students.ListPreviousSchools",
-        "Students.ListScoreSheetSubjects", "Students.MoveEnrolment", "Students.PublishScoreSheet", "Students.PublishYearResult",
+        "Students.ListScoreSheetSubjects", "Students.ListSuspensions", "Students.MoveEnrolment", "Students.PublishScoreSheet", "Students.PublishYearResult",
         "Students.Register", "Students.Relations", "Students.RemoveGuardian", "Students.RemovePhoto", "Students.RemovePreviousSchool",
         "Students.RemoveSibling", "Students.RequestIdChangeCode", "Students.SaveScoreSheet", "Students.SaveYearResult", "Students.SetPhoto",
         "Students.SetStatus", "Students.SubmitScoreSheet", "Students.Transfer", "Students.Update", "Students.UpdateFamily",

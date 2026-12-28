@@ -13,6 +13,10 @@ public static class StudentsPermissions
     public const string StudentsViewAssigned = "students.students.view_assigned";
 
     public const string StudentsManage = "students.students.manage";
+
+    /// <summary>Suspend a student and lift it.</summary>
+    public const string StudentsSuspend = "students.students.suspend";
+
     public const string ParentsManage = "students.parents.manage";
     public const string RelationsView = "students.relations.view";
     public const string RelationsManage = "students.relations.manage";
@@ -42,6 +46,7 @@ public static class StudentsPermissions
         new(StudentsView, PermissionLevel.Branch),
         new(StudentsViewAssigned, PermissionLevel.Branch),
         new(StudentsManage, PermissionLevel.Branch),
+        new(StudentsSuspend, PermissionLevel.Branch),
         new(ParentsManage, PermissionLevel.Branch),
         new(RelationsView, PermissionLevel.Branch),
         new(RelationsManage, PermissionLevel.Branch),

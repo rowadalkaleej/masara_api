@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Integration.Tests.Students;
 
 namespace Integration.Tests.Diagnosis;
 
@@ -488,6 +489,32 @@ public sealed class GuardianViewTests(ApiFactory factory) : GuardianViewTestBase
         {
             Assert.Empty(await ToldAsync(staff, PartShownKey));
         }
+    }
+
+    [Fact]
+    public async Task WhileTheStudentIsSuspended_TheGuardianSeesNothingOfIt_AndIsToldOfNothing_AndTheStaffGoOn()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        using HttpClient guardian = await GuardianAsync(SalemsPhone);
+        await Suspending.AddBrotherAsync(w.Ahmed, Riyadh, w.Student, "1800000019");
+        Guid record = Id(Records(await PageAsync(w.Huda, w.Student))[0]);
+        await HideAsync(w.Huda, OfRecord, record);
+        await Suspending.SuspendAsync(w.Ahmed, w.Student);
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        await HideAsync(w.Huda, OfRecord, record, isHidden: false);
+        await ApproveAsync(await SubmitAsync(w));
+        await DrainOutboxAsync();
+
+        Assert.Empty(Sent());
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentNotFound, guardian.GetAsync(TestApi.Url($"{MyChild(w.Student)}/diagnosis")));
+        await Suspending.LiftAsync(w.Ahmed, w.Student);
+        await DrainOutboxAsync();
+        Assert.Empty(await ToldAsync(guardian, PartShownKey));
+        Assert.Empty(await ToldAsync(guardian, ToReadKey));
+        await ViewAsync(guardian, w.Student);
+        await GetAsync(guardian, MyDiagnosis(w.Student, w.Diagnosis));
     }
 
     [Fact]

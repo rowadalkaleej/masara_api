@@ -97,6 +97,42 @@ public sealed class GuardianReportTests(ApiFactory factory) : ProgressReportTest
         Assert.False(Is(Assert.Single(await ListAsync(aunt, MyReports(r.World.Student))), "isOpened"));
     }
 
+    /// <summary>The staff go on, and what they publish waits until the guardians are let in again.</summary>
+    [Fact]
+    public async Task WhileTheStudentIsSuspended_NobodyIsTold_AndOnceItIsLiftedTheReportIsThere()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await FatherAsync();
+        await Suspending.AddBrotherAsync(r.World.Ahmed, Riyadh, r.World.Student, "1800000019");
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 6));
+        JsonElement first = await PublishAsync(r.Huda, r.Iep);
+        await DrainOutboxAsync();
+        Assert.True(IsNull(Assert.Single(await ToldAsync(father, PublishedKey)), "readAt"));
+        await Suspending.SuspendAsync(r.World.Ahmed, r.World.Student);
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+
+        JsonElement next = await ReadAsync(TryNewVersionAsync(r.Huda, first), HttpStatusCode.Created);
+        next = await ReadAsync(TryPublishAsync(r.Huda, next));
+        await DrainOutboxAsync();
+
+        Assert.Empty(SentOutside());
+        Assert.Empty(await ToldAsync(father, UpdatedKey));
+        Assert.Empty(await ListAsync(father, Unopened));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentIepsNotFound, TryGetAsync(father, MyReports(r.World.Student)));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, StudentIepsNotFound, TryGetAsync(father, MyReport(r.World.Student, next)));
+
+        await Suspending.LiftAsync(r.World.Ahmed, r.World.Student);
+        await DrainOutboxAsync();
+
+        Assert.Equal(Id(next), Assert.Single(await ListAsync(father, Unopened)).GetProperty("reportId").GetGuid());
+        await GetAsync(father, MyReport(r.World.Student, next));
+        // What he was told of the version that was replaced meanwhile waits for him no more.
+        Assert.False(IsNull(Assert.Single(await ToldAsync(father, PublishedKey)), "readAt"));
+        Assert.Empty(await ToldAsync(father, UpdatedKey));
+        Assert.Empty(SentOutside());
+    }
+
     /// <summary>What a report says can be long, and the list shows none of it.</summary>
     [Fact]
     public async Task TheListOfReports_DoesNotReadWhatTheySay()

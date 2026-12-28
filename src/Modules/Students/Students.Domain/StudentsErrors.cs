@@ -20,6 +20,10 @@ internal static class StudentsErrors
     public static readonly Error ErasureNoContact = Error.Conflict("students.erasure_requests.no_contact", "The request has no phone number or e-mail address to tell the person.");
     public static readonly Error ErasureHoldStands = Error.Conflict("students.erasure_holds.already_on_hold", "The student is on hold already.");
     public static readonly Error ErasureHoldNotFound = Error.NotFound("students.erasure_holds.not_found", "The student is not on hold.");
+    public static readonly Error SuspensionNotActive = Error.Conflict("students.suspension.not_active", "Only an active student can be suspended.");
+    public static readonly Error AlreadySuspended = Error.Conflict("students.suspension.already_suspended", "The student is suspended already.");
+    public static readonly Error NotSuspended = Error.Conflict("students.suspension.not_suspended", "The student is not suspended.");
+    public static readonly Error LiftSuspensionFirst = Error.Conflict("students.suspension.lift_first", "The student is suspended: the suspension has to be lifted.");
     public static readonly Error IdNumberTaken = Error.Conflict("students.students.id_number_taken", "Another student has this ID number.");
     public static readonly Error IdChangeNeedsCode = Error.Conflict("students.students.id_change_needs_code", "The ID number changes only through the ID change, with a code.");
     public static readonly Error NationalityInvalid = Error.BadRequest("students.students.nationality_invalid", "Choose an active nationality.");

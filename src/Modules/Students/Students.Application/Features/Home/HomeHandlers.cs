@@ -50,7 +50,7 @@ internal sealed class GetStudentsHomeHandler(
 
         List<HomeBranchStudents> branches = [.. branchIds.Order().Select(b => new HomeBranchStudents(
             b,
-            students.Where(s => s.BranchId == b && s.Status == StudentStatus.Active).Sum(s => s.Count),
+            students.Where(s => s.BranchId == b && s.Status.IsAtTheSchool()).Sum(s => s.Count),
             students.Where(s => s.BranchId == b && s.Status == StudentStatus.Applicant).Sum(s => s.Count),
             approving.Contains(b) ? sheets.GetValueOrDefault(b) : null,
             approving.Contains(b) ? years.GetValueOrDefault(b) : null))];

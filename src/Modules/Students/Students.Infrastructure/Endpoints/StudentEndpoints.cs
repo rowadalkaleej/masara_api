@@ -52,6 +52,22 @@ internal sealed class StudentEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new SetStudentStatusCommand(id, body.Status), ct), s => s.Version))
             .WithName("Students.SetStatus");
 
+        // They keep the guardians out and let them in again, so unlike the other routes of a student these two ask for their permission themselves.
+        g.MapPost("/{id:guid}/suspension", async (Guid id, [FromBody] SuspensionRequest body, HttpContext http, ICommandHandler<SuspendStudentCommand, StudentDetails> h,
+                CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new SuspendStudentCommand(id, body.Reason), ct), s => s.Version))
+            .RequirePermission(StudentsPermissions.StudentsSuspend)
+            .WithName("Students.Suspend");
+
+        g.MapPost("/{id:guid}/suspension/lift", async (Guid id, HttpContext http, ICommandHandler<LiftSuspensionCommand, StudentDetails> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new LiftSuspensionCommand(id), ct), s => s.Version))
+            .RequirePermission(StudentsPermissions.StudentsSuspend)
+            .WithName("Students.LiftSuspension");
+
+        g.MapGet("/{id:guid}/suspensions", async (Guid id, IQueryHandler<ListSuspensionsQuery, IReadOnlyList<SuspensionItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListSuspensionsQuery(id), ct)))
+            .WithName("Students.ListSuspensions");
+
         g.MapGet("/{id:guid}/photo", async (Guid id, HttpContext http, IQueryHandler<GetStudentPhotoQuery, StudentPhoto> h, CancellationToken ct) =>
             {
                 Result<StudentPhoto> result = await h.HandleAsync(new GetStudentPhotoQuery(id), ct);
@@ -107,6 +123,8 @@ internal sealed class StudentEndpoints : IEndpoint
     internal sealed record RegisterStudentRequest(Guid? BranchId, StudentInput? Student, string? Status, IReadOnlyList<Contracts.Families.NewGuardianInput>? Guardians);
 
     internal sealed record StatusRequest(string? Status);
+
+    internal sealed record SuspensionRequest(string? Reason);
 
     internal sealed record IdChangeRequest(string? IdType, string? IdNumber, string? Code);
 

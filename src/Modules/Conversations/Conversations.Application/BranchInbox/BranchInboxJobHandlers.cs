@@ -14,7 +14,7 @@ namespace Conversations.Application.BranchInbox;
 // What the job does to one conversation. Nobody asks for it over HTTP, so the commands are not in the Contracts.
 
 /// <summary>Closes the conversation if it still waits for a guardian and has waited long enough. An activity request stays open until the last
-/// date of its activities is over.</summary>
+/// date of its activities is over. While the student is suspended no guardian can answer, so the time counts from the end of that.</summary>
 internal sealed record CloseUnansweredCommand(Guid ConversationId) : ICommand;
 
 internal sealed class CloseUnansweredHandler(
@@ -24,7 +24,9 @@ internal sealed class CloseUnansweredHandler(
     public async Task<Result> HandleAsync(CloseUnansweredCommand command, CancellationToken ct = default)
     {
         Conversation conversation = await db.Conversations.Include(c => c.Participants).SingleAsync(c => c.Id == command.ConversationId, ct);
-        if (await HasDateToComeAsync(conversation, ct))
+        StudentSummary? student = (await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault();
+        if (student is { IsSuspended: true } || student?.SuspensionEndedAt > clock.GetUtcNow() - InboxEntry.ClosesAfter
+            || await HasDateToComeAsync(conversation, student, ct))
         {
             return Result.Success();
         }
@@ -35,9 +37,9 @@ internal sealed class CloseUnansweredHandler(
     }
 
     /// <summary>Whether an activity is for today or later, in the branch of the student.</summary>
-    private async Task<bool> HasDateToComeAsync(Conversation conversation, CancellationToken ct) =>
-        await db.ActivityRequests.Where(r => r.ConversationId == conversation.Id).SelectMany(r => r.Activities).MaxAsync(a => a.DueOn, ct) is { } last
-            && (await students.GetAsync([conversation.StudentId], ct)).SingleOrDefault() is { } student
+    private async Task<bool> HasDateToComeAsync(Conversation conversation, StudentSummary? student, CancellationToken ct) =>
+        student is not null
+            && await db.ActivityRequests.Where(r => r.ConversationId == conversation.Id).SelectMany(r => r.Activities).MaxAsync(a => a.DueOn, ct) is { } last
             && last >= await branchClock.TodayAsync(student.BranchId, ct);
 }
 

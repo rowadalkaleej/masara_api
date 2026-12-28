@@ -76,7 +76,8 @@ public sealed record AttachmentContent(Stream Content, string ContentType, strin
 /// they still read it when <see cref="IsHidden"/>, and nobody does anything in it then: every flag but
 /// <see cref="CanReadAudit"/> is false. <see cref="ActivityRequest"/> is there for that kind only, and such a conversation may have no
 /// message. <see cref="ReportDiscussion"/> is there for that kind only. <see cref="OpenedBy"/> is null for a guardian whose account was erased
-/// since.</summary>
+/// since. <see cref="IsStudentSuspended"/> is there, and true, while a suspension of the student stands: then the staff only read it, every flag
+/// but <see cref="CanReadAudit"/> is false, and no guardian gets it.</summary>
 public sealed record ConversationDetails(
     Guid Id,
     string Kind,
@@ -98,7 +99,8 @@ public sealed record ConversationDetails(
     bool CanActOnHistory,
     bool IsHidden,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ActivityRequestDetails? ActivityRequest,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReportDiscussionDetails? ReportDiscussion);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReportDiscussionDetails? ReportDiscussion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsStudentSuspended);
 
 /// <summary>A care team member who was added to a conversation. <see cref="Permission"/> is <c>Read</c> or
 /// <c>ReadAndWrite</c>. Without <see cref="HasAccess"/> they no longer work in the student's branch: they reach the conversation

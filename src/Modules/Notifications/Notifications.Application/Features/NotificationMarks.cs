@@ -19,7 +19,7 @@ internal sealed class NotificationMarks(NotificationsDbContext db, TimeProvider 
 
         DateTimeOffset now = clock.GetUtcNow();
         await AmbientTransactions.EnlistAsync(db, ct);
-        await Those(userIds, templateKeys, link, subjectIds, othersBefore).Where(n => n.HandledAt == null)
+        await Those(templateKeys, link, subjectIds, othersBefore).Where(n => userIds.Contains(n.UserId) && n.HandledAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.HandledAt, now), ct);
     }
 
@@ -40,17 +40,23 @@ internal sealed class NotificationMarks(NotificationsDbContext db, TimeProvider 
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.HandledAt, n => n.HandledAt ?? now).SetProperty(n => n.Link, (string?)null), ct);
     }
 
-    public async Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
-        DateTimeOffset othersBefore, CancellationToken ct = default)
+    public Task MarkReadAsync(Guid userId, IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
+        DateTimeOffset othersBefore, CancellationToken ct = default) =>
+        ReadAsync(Those(templateKeys, link, subjectIds, othersBefore).Where(n => n.UserId == userId), ct);
+
+    public Task MarkReadByAllAsync(IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds, DateTimeOffset othersBefore,
+        CancellationToken ct = default) =>
+        ReadAsync(Those(templateKeys, link, subjectIds, othersBefore), ct);
+
+    private async Task ReadAsync(IQueryable<Notification> seen, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         await AmbientTransactions.EnlistAsync(db, ct);
-        await Those([userId], templateKeys, link, subjectIds, othersBefore).Where(n => n.ReadAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
+        await seen.Where(n => n.ReadAt == null).ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, now), ct);
     }
 
-    private IQueryable<Notification> Those(IReadOnlyCollection<Guid> userIds, IReadOnlyCollection<string> templateKeys, string link,
-        IReadOnlyCollection<Guid> subjectIds, DateTimeOffset othersBefore) =>
-        db.Notifications.Where(n => n.Link == link && userIds.Contains(n.UserId) && templateKeys.Contains(n.TemplateKey)
+    private IQueryable<Notification> Those(IReadOnlyCollection<string> templateKeys, string link, IReadOnlyCollection<Guid> subjectIds,
+        DateTimeOffset othersBefore) =>
+        db.Notifications.Where(n => n.Link == link && templateKeys.Contains(n.TemplateKey)
             && (n.SubjectId == null ? n.CreatedAt < othersBefore : subjectIds.Contains(n.SubjectId.Value)));
 }
