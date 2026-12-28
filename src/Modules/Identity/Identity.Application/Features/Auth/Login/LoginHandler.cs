@@ -1,9 +1,11 @@
 using BuildingBlocks.Messaging;
+using Configuration.Contracts.Settings;
 using Identity.Contracts.Auth;
 using Identity.Domain;
 using Identity.Domain.SecurityEvents;
 using Identity.Domain.Sessions;
 using Identity.Domain.Users;
+using Identity.Infrastructure.Access;
 using Identity.Infrastructure.Auth;
 using Identity.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -13,7 +15,8 @@ using SharedKernel;
 namespace Identity.Application.Features.Auth.Login;
 
 /// <summary>
-/// Email and password sign-in (BR-IAM-002, AC-003). Every attempt writes a security event. Unknown email
+/// Email and password sign-in (BR-IAM-002, AC-003). Every attempt writes a security event, but one that only the closed Guardian
+/// portal refuses: it is no attack, and guardians try again. Unknown email
 /// and wrong password give the same error and take about the same time (a hash is always verified).
 /// The password is checked before the account's state, so "deactivated" is only revealed to someone who
 /// knows the password. Reaching the failed-attempt limit locks the account for the configured duration.
@@ -25,6 +28,8 @@ internal sealed class LoginHandler(
     Identity.Infrastructure.Auth.OrganizationSettings settings,
     AccessTokenIssuer tokens,
     BuildingBlocks.OneTimeCodes.IOneTimeCodeService codes,
+    IGuardianPortal guardianPortal,
+    ClosedGuardianPortal closedPortal,
     TimeProvider clock) : ICommandHandler<LoginCommand, IssuedSession>, ICommandHandler<LoginWithPhoneCommand, IssuedSession>,
     ICommandHandler<LoginWithPhoneCodeCommand, IssuedSession>, ICommandHandler<RequestSignInCodeCommand>
 {
@@ -36,23 +41,29 @@ internal sealed class LoginHandler(
     {
         string normalizedEmail = ApplicationUser.NormalizeEmail(command.Email);
         ApplicationUser? user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
-        return await SignInAsync(user, normalizedEmail, command.Password, null, command.Client, ct);
+        return await SignInAsync(user, normalizedEmail, command.Password, null, withPhone: false, command.Client, ct);
     }
 
     public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCommand command, CancellationToken ct = default)
     {
         (ApplicationUser? user, string identifier) = await ParentByPhoneAsync(command.Phone, ct);
-        return await SignInAsync(user, identifier, command.Password, null, command.Client, ct);
+        return await SignInAsync(user, identifier, command.Password, null, withPhone: true, command.Client, ct);
     }
 
     public async Task<Result<IssuedSession>> HandleAsync(LoginWithPhoneCodeCommand command, CancellationToken ct = default)
     {
         (ApplicationUser? user, string identifier) = await ParentByPhoneAsync(command.Phone, ct);
-        return await SignInAsync(user, identifier, null, command.Code, command.Client, ct);
+        return await SignInAsync(user, identifier, null, command.Code, withPhone: true, command.Client, ct);
     }
 
     public async Task<Result> HandleAsync(RequestSignInCodeCommand command, CancellationToken ct = default)
     {
+        // Before the number is looked up: the answer never says who is registered.
+        if (await guardianPortal.IsClosedAsync(ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
+        }
+
         (ApplicationUser? user, _) = await ParentByPhoneAsync(command.Phone, ct);
         if (user is { IsActive: true, NormalizedPhone: { } phone })
         {
@@ -90,7 +101,7 @@ internal sealed class LoginHandler(
 
     /// <summary>The shared sign-in with a password, or (<paramref name="code"/>) a one-time SMS code;
     /// <paramref name="identifier"/> is recorded for an unknown user. <paramref name="found"/> is the user as read without a lock.</summary>
-    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? found, string identifier, string? password, string? code, ClientInfo client, CancellationToken ct)
+    private async Task<Result<IssuedSession>> SignInAsync(ApplicationUser? found, string identifier, string? password, string? code, bool withPhone, ClientInfo client, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         System.Net.IPAddress? ip = SessionIssuer.ParseIp(client.IpAddress);
@@ -149,6 +160,11 @@ internal sealed class LoginHandler(
         if (!user.IsActive)
         {
             return await FailAsync(user, null, LoginFailureReasons.Inactive, IdentityErrors.Inactive);
+        }
+
+        if (await closedPortal.RefusesAsync(user.Id, withPhone, ct))
+        {
+            return IdentityErrors.GuardianPortalClosed;
         }
 
         if (verification == PasswordVerificationResult.SuccessRehashNeeded && password is not null)

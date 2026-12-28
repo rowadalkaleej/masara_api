@@ -75,6 +75,7 @@ internal sealed partial class OpenLiveConnectionHandler(
         try
         {
             await using AsyncServiceScope scope = scopes.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<PortalReads>().Know(change.IsPortalClosed);
             return await scope.ServiceProvider.GetRequiredService<SignInWrites>().EndWithSignInAsync(connection, ct)
                 ? null
                 : await scope.ServiceProvider.GetRequiredService<LiveReads>().EventAsync(change, ct);

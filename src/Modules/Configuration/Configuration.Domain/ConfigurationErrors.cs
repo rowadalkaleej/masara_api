@@ -14,6 +14,9 @@ internal static class ConfigurationErrors
     public static readonly Error Restricted =
         Error.Forbidden("configuration.settings.restricted", "This setting can only be changed at a higher level.");
 
+    public static readonly Error GuardianPortalNotClosed =
+        Error.Conflict("configuration.guardian_portal.not_closed", "The Guardian portal is open, so there is no note to change.");
+
     public static readonly Error OrganizationWideOnly =
         Error.Forbidden("configuration.settings.organization_wide_only", "Global settings need organization-wide access.");
 

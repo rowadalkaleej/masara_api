@@ -47,6 +47,7 @@ internal sealed partial class LiveSweeper(
                 await signIns.EndWithSignInAsync(connection, ct);
             }
         }, ct);
+        await TryAsync(services => services.GetRequiredService<SignInWrites>().EndWithPortalAsync(ct), ct);
         await TryAsync(services => services.GetRequiredService<PresenceWrites>().WriteOpenAsync(ct), ct);
         foreach (Guid userId in connections.Unannounced)
         {

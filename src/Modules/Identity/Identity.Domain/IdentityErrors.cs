@@ -30,6 +30,10 @@ internal static class IdentityErrors
     public static readonly Error BranchNotAccessible =
         Error.Forbidden("identity.scope.branch_not_accessible", "You cannot work in this branch.");
 
+    /// <summary>Every request to the Guardian portal, and every sign-in as a guardian, while it is closed for everybody.</summary>
+    public static readonly Error GuardianPortalClosed =
+        Error.Forbidden("identity.guardian_portal.closed", "The Guardian portal is closed for now.");
+
     public static readonly Error PasswordChangeRequired =
         Error.Forbidden("identity.auth.password_change_required", "Change your password to continue.");
 

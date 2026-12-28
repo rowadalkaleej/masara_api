@@ -33,6 +33,6 @@ internal sealed class ActivityRequestOpenedHandler(
         };
         await sender.SendAsync(
             [.. guardians.Where(g => g != conversation.OpenedBy)], NotificationTemplateKeys.ConversationActivityRequest, data, student.Id,
-            $"/conversations/{conversation.Id}", ct: ct);
+            $"/conversations/{conversation.Id}", asGuardians: true, ct: ct);
     }
 }

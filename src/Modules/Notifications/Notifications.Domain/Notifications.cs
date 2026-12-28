@@ -16,6 +16,9 @@ internal enum DeliveryStatus : short
     Pending = 1,
     Sent = 2,
     Failed = 3,
+
+    /// <summary>Not sent, and never will be: it was for a guardian while the Guardian portal was closed.</summary>
+    PortalClosed = 4,
 }
 
 internal enum CodePurpose : short
@@ -51,6 +54,9 @@ internal sealed class Notification
     /// <summary>The one thing it is about, by its id in the module that sent it. Null when it names none.</summary>
     public Guid? SubjectId { get; private set; }
 
+    /// <summary>Whether the user was told as a guardian of the student. Somebody on the staff can be one too, and is told as either.</summary>
+    public bool IsForGuardian { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
 
@@ -59,7 +65,7 @@ internal sealed class Notification
     public DateTimeOffset? HandledAt { get; private set; }
 
     public static Notification Create(Guid userId, string templateKey, string titleAr, string titleEn, string bodyAr, string bodyEn, string? link,
-        Guid? studentId, Guid? subjectId, DateTimeOffset now) => new()
+        Guid? studentId, Guid? subjectId, bool isForGuardian, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),
         UserId = userId,
@@ -71,6 +77,7 @@ internal sealed class Notification
         Link = link,
         StudentId = studentId,
         SubjectId = subjectId,
+        IsForGuardian = isForGuardian,
         CreatedAt = now,
     };
 
@@ -127,6 +134,13 @@ internal sealed class Delivery
 
     /// <summary>A manual retry from the delivery log starts a new round of attempts.</summary>
     public void ResetAttempts() => Attempts = 0;
+
+    /// <summary>It is no failure: nobody has to try it again.</summary>
+    public void SkippedForClosedPortal()
+    {
+        Status = DeliveryStatus.PortalClosed;
+        LastError = null;
+    }
 
     public void Failed(string error)
     {

@@ -114,6 +114,7 @@ internal static class SystemRoles
         [
             .. SupervisorDefaults, "catalog.development.manage", "catalog.measurement.manage",
             "catalog.services.manage", "catalog.special_education.manage", "catalog.definitions.review", IdentityPermissions.SupervisorsAppoint,
+            ConfigurationPermissions.GuardianPortalManage,
         ]),
         new(SystemRoleKeys.SpecialEducationSupervisor, "مشرف التربية الخاصة", "Special Education Supervisor", ScopeType.Branch,
             SupervisorDefaults),

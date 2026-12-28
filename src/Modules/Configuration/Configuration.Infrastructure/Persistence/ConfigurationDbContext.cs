@@ -18,6 +18,7 @@ internal sealed class ConfigurationDbContext(DbContextOptions<ConfigurationDbCon
     public DbSet<SettingDefinition> Definitions => Set<SettingDefinition>();
     public DbSet<SettingValue> Values => Set<SettingValue>();
     public DbSet<SettingChange> Changes => Set<SettingChange>();
+    public DbSet<GuardianPortalChange> GuardianPortalChanges => Set<GuardianPortalChange>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

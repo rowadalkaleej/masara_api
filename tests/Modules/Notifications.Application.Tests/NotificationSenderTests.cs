@@ -1,3 +1,4 @@
+using Configuration.Contracts.Settings;
 using Microsoft.Extensions.Logging.Abstractions;
 using Notifications.Application.Features;
 using Notifications.Domain;
@@ -18,8 +19,8 @@ public sealed class NotificationSenderTests
         (Delivery slow, Delivery next) = (To(Slow), To(Next));
         NotificationSender sender = SenderOf(provider);
 
-        await sender.TrySendAsync(slow, Channel.Sms, CancellationToken.None);
-        await sender.TrySendAsync(next, Channel.Sms, CancellationToken.None);
+        await sender.TrySendAsync(slow, Channel.Sms, isForGuardian: false, CancellationToken.None);
+        await sender.TrySendAsync(next, Channel.Sms, isForGuardian: false, CancellationToken.None);
 
         Assert.Equal((DeliveryStatus.Failed, Delivery.MaxAttempts, "The provider took too long."), (slow.Status, slow.Attempts, slow.LastError));
         Assert.Equal((DeliveryStatus.Sent, 1), (next.Status, next.Attempts));
@@ -29,7 +30,7 @@ public sealed class NotificationSenderTests
     public async Task ASecondTry_IsEnough()
     {
         Delivery delivery = To(Slow);
-        await SenderOf(new Provider((_, call) => call == 1 ? throw new TaskCanceledException() : "id")).TrySendAsync(delivery, Channel.Sms, CancellationToken.None);
+        await SenderOf(new Provider((_, call) => call == 1 ? throw new TaskCanceledException() : "id")).TrySendAsync(delivery, Channel.Sms, isForGuardian: false, CancellationToken.None);
         Assert.Equal((DeliveryStatus.Sent, 2, null), (delivery.Status, delivery.Attempts, delivery.LastError));
     }
 
@@ -44,16 +45,35 @@ public sealed class NotificationSenderTests
             throw new OperationCanceledException(stopping.Token);
         });
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SenderOf(provider).TrySendAsync(delivery, Channel.Sms, stopping.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SenderOf(provider).TrySendAsync(delivery, Channel.Sms, isForGuardian: false, stopping.Token));
 
         Assert.Equal((DeliveryStatus.Pending, 0, 1), (delivery.Status, delivery.Attempts, provider.Calls));
+    }
+
+    [Theory]
+    [InlineData(true, true, 0)]
+    [InlineData(true, false, 1)]
+    [InlineData(false, true, 1)]
+    public async Task WhileTheGuardianPortalIsClosed_OnlyWhatIsForAGuardianIsNotSent(bool isForGuardian, bool isClosed, int sent)
+    {
+        Provider provider = new((_, _) => "id");
+        Delivery delivery = To(Next);
+
+        await SenderOf(provider, isClosed).TrySendAsync(delivery, Channel.Sms, isForGuardian, CancellationToken.None);
+
+        Assert.Equal((sent == 1 ? DeliveryStatus.Sent : DeliveryStatus.PortalClosed, sent, sent, null), (delivery.Status, delivery.Attempts, provider.Calls, delivery.LastError));
     }
 
     private static Delivery To(string phone) => Delivery.Create(Guid.NewGuid(), Channel.Sms, phone, "s", "b", DateTimeOffset.UnixEpoch);
 
     /// <summary>One delivery needs neither the database nor the accounts and settings.</summary>
-    private static NotificationSender SenderOf(IChannelSender provider) =>
-        new(null!, null!, null!, [provider], TimeProvider.System, null!, NullLogger<NotificationSender>.Instance);
+    private static NotificationSender SenderOf(IChannelSender provider, bool isPortalClosed = false) =>
+        new(null!, null!, null!, new Portal(isPortalClosed), [provider], TimeProvider.System, null!, NullLogger<NotificationSender>.Instance);
+
+    private sealed class Portal(bool isClosed) : IGuardianPortal
+    {
+        public Task<bool> IsClosedAsync(CancellationToken ct = default) => Task.FromResult(isClosed);
+    }
 
     private sealed class Provider(Func<string, int, string?> answer) : IChannelSender
     {

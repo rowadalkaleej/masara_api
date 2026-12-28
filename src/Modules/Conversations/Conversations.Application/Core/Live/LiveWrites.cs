@@ -9,7 +9,7 @@ namespace Conversations.Application.Core.Live;
 /// <summary>Tells the live connections about changes. Everyone a source counts among its people is handed the change;
 /// each connection then asks the exact question for its own user before it sends (see <see cref="LiveReads"/>).</summary>
 internal sealed partial class LiveWrites(
-    ILiveConnections connections, IStudentDirectory students, IEnumerable<IParticipantSource> sources, AfterCommit afterCommit, ILogger<LiveWrites> logger)
+    ILiveConnections connections, IStudentDirectory students, IEnumerable<IParticipantSource> sources, PortalReads portal, AfterCommit afterCommit, ILogger<LiveWrites> logger)
 {
     // For the changes of one command, which are told together.
     private readonly Dictionary<(Guid StudentId, string Source), IReadOnlyCollection<Guid>> asked = [];
@@ -39,7 +39,7 @@ internal sealed partial class LiveWrites(
             ? had
             : await PeopleAsync(conversation.StudentId, conversation.TakingPart().Select(p => p.People()), CancellationToken.None);
         LiveEvent gone = new(LiveEventNames.ConversationGone, new LiveConversationGone(conversation.Id));
-        connections.Send(told.Union(had), new ReachChange(conversation.Id, had, gone, gained));
+        connections.Send(told.Union(had), new ReachChange(conversation.Id, had, gone, gained) { IsPortalClosed = await portal.IsClosedAsync(CancellationToken.None) });
     });
 
     /// <summary>Tells the others who write in the conversation: not the people of <paramref name="self"/>, nor of a participant
@@ -65,7 +65,7 @@ internal sealed partial class LiveWrites(
             people.Add(left.UserId);
         }
 
-        connections.Send(people, change);
+        connections.Send(people, change with { IsPortalClosed = await portal.IsClosedAsync(ct) });
     }
 
     private void AfterCommitOrClose(Func<Task> tell) => afterCommit.Add(async () =>

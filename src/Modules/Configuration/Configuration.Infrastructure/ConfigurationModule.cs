@@ -31,6 +31,8 @@ internal sealed class ConfigurationModule : IModule
         services.AddSingleton<SettingCatalog>();
         services.AddSingleton<SettingsCache>();
         services.AddScoped<ISettingsReader, StoredSettingsReader>();
+        services.AddScoped<GuardianPortal>();
+        services.AddScoped<IGuardianPortal>(sp => sp.GetRequiredService<GuardianPortal>());
         services.AddScoped<DefinitionSync>();
 
         services.AddModuleCqrs<ConfigurationDbContext>(Assembly.Load("Configuration.Application"));

@@ -38,7 +38,7 @@ public sealed class ConfigurationHardeningTests(ApiFactory factory) : IAsyncLife
 
     [Fact]
     [Trait("Category", "Lists")]
-    public void EveryConfigurationRoute_NeedsAPermission_ExceptTheTwoForTheShell()
+    public void EveryConfigurationRoute_NeedsAPermission_ExceptTheTwoForTheShellAndTheNoticeOfTheClosedPortal()
     {
         IEnumerable<RouteEndpoint> routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
             .OfType<RouteEndpoint>()
@@ -53,15 +53,21 @@ public sealed class ConfigurationHardeningTests(ApiFactory factory) : IAsyncLife
                     .SelectMany(d => d.GetRequirements()).OfType<BuildingBlocks.Web.Authorization.HasPermissionAttribute>()
                     .Select(p => p.Permission).SingleOrDefault()
                 ?? (route.Metadata.GetMetadata<IAuthorizeData>() is not null ? "signed-in" : "none");
-            rules[$"{method} {route.RoutePattern.RawText}"] = rule;
+            rules[$"{method} {route.RoutePattern.RawText!.TrimEnd('/')}"] = rule;
         }
 
-        Assert.Equal(9, rules.Count);
+        Assert.Equal(14, rules.Count);
         Assert.Equal("anonymous", rules["GET /api/v1/configuration/settings/public"]);
         Assert.Equal("signed-in", rules["GET /api/v1/configuration/settings/effective"]);
         Assert.Equal("configuration.settings.update_global", rules["PUT /api/v1/configuration/settings/{key}/global"]);
         Assert.Equal("configuration.settings.manage_branch_overrides", rules["PUT /api/v1/configuration/settings/{key}/branches/{branchId:guid}"]);
         Assert.Equal("configuration.history.view", rules["GET /api/v1/configuration/history"]);
+        Assert.Equal("configuration.guardian_portal.manage", rules["GET /api/v1/configuration/guardian-portal"]);
+        Assert.Equal("configuration.guardian_portal.manage", rules["POST /api/v1/configuration/guardian-portal/close"]);
+        Assert.Equal("configuration.guardian_portal.manage", rules["POST /api/v1/configuration/guardian-portal/open"]);
+        Assert.Equal("configuration.guardian_portal.manage", rules["PUT /api/v1/configuration/guardian-portal/note"]);
+        Assert.Equal("anonymous", rules["GET /api/v1/configuration/guardian-portal/notice"]);
+        Assert.Equal(3, rules.Values.Count(r => r is "anonymous" or "signed-in"));
         Assert.DoesNotContain("none", rules.Values);
     }
 
