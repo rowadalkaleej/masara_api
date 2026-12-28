@@ -82,6 +82,13 @@ internal sealed class SpecialistEndpoints : IEndpoint
                 ICommandHandler<SetSpecialistSpecializationsCommand, SpecialistItem> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new SetSpecialistSpecializationsCommand(branchId, userId, body.SpecializationIds), ct)))
             .RequireBranchPermission(EducationPermissions.TeachersManage).WithName("Education.SetSpecialistSpecializations");
+
+        // Of both lists, so that it holds exactly the people the home page counts.
+        app.MapGet("/api/v1/education/branches/{branchId:guid}/staff-without-specialization", async (Guid branchId,
+                IQueryHandler<ListStaffWithoutSpecializationQuery, IReadOnlyList<StaffWithoutSpecialization>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListStaffWithoutSpecializationQuery(branchId), ct)))
+            .WithTags("Education: specialists")
+            .RequireBranchPermission(EducationPermissions.TeachersView).WithName("Education.ListStaffWithoutSpecialization");
     }
 
     internal sealed record SetSpecializationsRequest(IReadOnlyList<Guid>? SpecializationIds);
