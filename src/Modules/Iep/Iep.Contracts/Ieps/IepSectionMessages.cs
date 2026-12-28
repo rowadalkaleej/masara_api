@@ -52,9 +52,10 @@ public sealed record IepFamilyRole(
 
 /// <summary>An activity that a guardian did at home and marked done.</summary>
 /// <param name="Objective">In the words that were sent to the guardians, like <paramref name="Instruction"/>.</param>
+/// <param name="By">Null for a guardian whose account was erased since.</param>
 /// <param name="PhotoName">Null without a photo.</param>
 public sealed record IepDoneMark(
-    Guid Id, Guid ObjectiveId, IepText Objective, IepText Instruction, IepPerson By, DateTimeOffset At, string? Note, string? PhotoName);
+    Guid Id, Guid ObjectiveId, IepText Objective, IepText Instruction, IepPerson? By, DateTimeOffset At, string? Note, string? PhotoName);
 
 /// <summary>Opens the photo of a done mark, for whoever is given <see cref="IepFamilyRole.DoneMarks"/>; 404 for everyone else.</summary>
 public sealed record OpenDoneMarkPhotoQuery(Guid Id, Guid DoneMarkId) : IQuery<IepFileContent>;

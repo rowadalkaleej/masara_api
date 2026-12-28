@@ -10,7 +10,8 @@ public sealed record MedicalFileItem(
     Guid Id, string Kind, string FileName, string ContentType, long SizeBytes, DiagnosisActor AttachedBy, DateTimeOffset AttachedAt,
     AcceptedGuardianUpload? GuardianUpload, bool IsHiddenFromGuardian);
 
-public sealed record MedicalFileOpeningItem(DiagnosisActor OpenedBy, DateTimeOffset OpenedAt);
+/// <param name="OpenedBy">Null for a guardian whose account was erased since.</param>
+public sealed record MedicalFileOpeningItem(DiagnosisActor? OpenedBy, DateTimeOffset OpenedAt);
 
 /// <summary>A medical file opened for reading; the endpoint disposes the stream.</summary>
 public sealed record MedicalFileContent(Stream Content, string ContentType, string FileName);

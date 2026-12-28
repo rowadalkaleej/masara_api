@@ -113,5 +113,8 @@ internal sealed class ConversationAuditEntryConfiguration : IEntityTypeConfigura
         b.HasOne<Conversation>().WithMany().HasForeignKey(e => e.ConversationId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Message>().WithMany().HasForeignKey(e => e.MessageId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(e => new { e.ConversationId, e.At });
+        // How long an applicant's data is kept asks for these.
+        b.HasIndex(e => e.FromStudentId);
+        b.HasIndex(e => e.ToStudentId);
     }
 }

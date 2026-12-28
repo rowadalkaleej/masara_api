@@ -159,7 +159,7 @@ internal sealed partial class NotificationSender(
         {
             try
             {
-                delivery.Sent(await sender.SendAsync(channel, delivery.Destination, delivery.Subject, delivery.Body, ct), clock.GetUtcNow());
+                delivery.Sent(await sender.SendAsync(channel, delivery.Destination, delivery.Subject, delivery.Body, isPrivate: false, ct), clock.GetUtcNow());
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -209,7 +209,7 @@ internal sealed class OneTimeCodeService(
         string body = template is null ? code : TemplateText.Render(template.BodyAr, data, true) + " / " + TemplateText.Render(template.BodyEn, data, false);
         if (senders.FirstOrDefault(s => s.Handles(Channel.Sms)) is { } sender)
         {
-            await sender.SendAsync(Channel.Sms, e164, template?.TitleEn ?? "Code", body, ct);
+            await sender.SendAsync(Channel.Sms, e164, template?.TitleEn ?? "Code", body, isPrivate: false, ct);
         }
 
         return Result.Success();

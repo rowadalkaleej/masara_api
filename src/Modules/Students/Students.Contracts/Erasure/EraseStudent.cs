@@ -22,8 +22,8 @@ public enum ErasureReason
     Request,
 }
 
-/// <summary>Erases a student in every module, for good. It has no endpoint and asks for no permission: whoever sends it has decided that the student
-/// may be erased, which is more than that they are not Active.</summary>
+/// <summary>Erases a student in every module, for good. It has no endpoint of its own and asks for no permission: whoever sends it has decided that the
+/// student may be erased. It refuses only one who is Active or on hold.</summary>
 /// <param name="By">Who decided it; null for a job.</param>
 public sealed record EraseStudentCommand(Guid StudentId, ErasureParts Parts, ErasureReason Reason, Guid? By) : ICommand<StudentErased>;
 

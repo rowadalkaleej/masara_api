@@ -97,7 +97,7 @@ internal sealed class GetPermissionCatalogHandler(PermissionCatalog catalog)
                 [.. module.GroupBy(p => p.Group).Select(group => new PermissionGroup(
                     group.Key,
                     $"permissions.groups.{module.Key}.{group.Key}",
-                    [.. group.Select(p => new PermissionItem(p.Code, PermissionCatalog.ToAccessLevel(p.MinimumLevel), p.LabelKey))]))]))];
+                    [.. group.Select(p => new PermissionItem(p.Code, PermissionCatalog.ToAccessLevel(p.MinimumLevel), p.LabelKey, p.IsOrganizationAdministratorOnly))]))]))];
         return Task.FromResult<Result<PermissionCatalogResponse>>(new PermissionCatalogResponse(modules));
     }
 }

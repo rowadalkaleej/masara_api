@@ -99,6 +99,6 @@ internal sealed class ListMedicalFileOpeningsHandler(DiagnosisDbContext db, Diag
             .OrderByDescending(o => o.OpenedAt).ThenByDescending(o => o.Id)
             .Select(o => new { o.OpenedBy, o.OpenedAt }).ToListAsync(ct);
         IReadOnlyDictionary<Guid, DiagnosisActor> actors = await people.ActorsAsync(openings.Select(o => (Guid?)o.OpenedBy), ct);
-        return openings.ConvertAll(o => new MedicalFileOpeningItem(actors[o.OpenedBy], o.OpenedAt));
+        return openings.ConvertAll(o => new MedicalFileOpeningItem(actors.GetValueOrDefault(o.OpenedBy), o.OpenedAt));
     }
 }

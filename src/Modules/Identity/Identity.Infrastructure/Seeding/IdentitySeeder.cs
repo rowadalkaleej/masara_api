@@ -67,7 +67,7 @@ internal sealed partial class IdentitySeeder(
             IEnumerable<string> kept = role.PermissionCodes.Where(catalog.Contains);
             if (definition.Defaults is null)
             {
-                role.ReplacePermissions(kept.Where(c => !catalog.IsWithheldFromAdministrators(c)).Union(catalog.AdministratorCodesAt(definition.Level)));
+                role.ReplacePermissions(kept.Where(c => !catalog.IsWithheldFrom(role, c)).Union(catalog.CodesOf(role)));
                 continue;
             }
 

@@ -38,6 +38,7 @@ internal static class SystemRoles
     private const string ScoresEnterAssigned = "students.scores.enter_assigned";
     private const string ResultsApprove = "students.results.approve";
     private const string IdNumberChange = "students.id_number.change";
+    private const string ErasureRequest = "students.erasure.request";
     private const string MyChildrenView = "students.my_children.view";
 
     // Diagnosis (masara_docs issue 70). The Branch Manager sends them too; administrators do not (issue 112).
@@ -82,7 +83,7 @@ internal static class SystemRoles
             GroupsView, GroupsManage, CatalogView, BranchServicesView, BranchServicesManage,
             TeachersView, TeachersManage, AssignmentsView, AssignmentsManage, AssignmentsViewAssigned,
             StudentsView, StudentsViewAssigned, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage,
-            ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange, ReferralsSend,
+            ScoresView, ScoresEnter, ScoresEnterAssigned, ResultsApprove, IdNumberChange, ErasureRequest, ReferralsSend,
         ]),
         new(SystemRoleKeys.Teacher, "معلم", "Teacher", ScopeType.Branch,
             [OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. ProfessionalReads, TeachingAssignable, AssignmentsViewAssigned,
@@ -92,7 +93,7 @@ internal static class SystemRoles
                 ReferralsSend]),
         new(SystemRoleKeys.AdministrativeStaff, "موظف إداري", "Administrative Staff", ScopeType.Branch,
             [IdentityPermissions.UsersView, OrganizationPermissions.BranchesView, ConfigurationPermissions.SettingsView, .. EducationStaffReads, TeachersView,
-                StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage]),
+                StudentsView, StudentsManage, ParentsManage, RelationsView, RelationsManage, EnrolmentsManage, ErasureRequest]),
 
         // Teachers plan D8: plans teaching (specializations, assignments) but administers no accounts.
         new(SystemRoleKeys.AcademicCoordinator, "منسق أكاديمي", "Academic Coordinator", ScopeType.Branch,

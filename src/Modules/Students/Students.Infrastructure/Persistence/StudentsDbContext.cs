@@ -37,6 +37,11 @@ internal sealed class StudentsDbContext(DbContextOptions<StudentsDbContext> opti
     public DbSet<AnonymousMark> AnonymousMarks => Set<AnonymousMark>();
     public DbSet<AnonymousYearResult> AnonymousYearResults => Set<AnonymousYearResult>();
     public DbSet<StudentErasureRecord> Erasures => Set<StudentErasureRecord>();
+    public DbSet<ErasureRequest> ErasureRequests => Set<ErasureRequest>();
+    public DbSet<ErasureMessage> ErasureMessages => Set<ErasureMessage>();
+    public DbSet<ErasureHold> ErasureHolds => Set<ErasureHold>();
+    public DbSet<StudentFileChange> FileChanges => Set<StudentFileChange>();
+    public DbSet<ErasureYearNotice> ErasureYearNotices => Set<ErasureYearNotice>();
     public DbSet<FileToDelete> FilesToDelete => Set<FileToDelete>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -47,7 +47,7 @@ internal sealed class MedicalDiagnosisReads(DiagnosisDbContext db, PeopleReads p
                 ? [.. files[r.Id].Select(f => new MedicalFileItem(
                     f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes, actors[f.AttachedBy], f.AttachedAt,
                     uploads.TryGetValue(f.Id, out GuardianUpload? u)
-                        ? new AcceptedGuardianUpload(actors[u.UploadedBy], u.UploadedAt, actors[u.AcceptedBy!.Value], u.AcceptedAt!.Value) : null,
+                        ? new AcceptedGuardianUpload(actors.GetValueOrDefault(u.UploadedBy), u.UploadedAt, actors[u.AcceptedBy!.Value], u.AcceptedAt!.Value) : null,
                     hidden.Contains(f.Id)))]
                 : null,
             hidden.Contains(r.Id), r.Version))];

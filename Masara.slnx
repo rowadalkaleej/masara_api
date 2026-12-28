@@ -88,5 +88,6 @@
     <Project Path="tests/Modules/Iep.UnitTests/Iep.UnitTests.csproj" />
     <Project Path="tests/Modules/Conversations.UnitTests/Conversations.UnitTests.csproj" />
     <Project Path="tests/Modules/Conversations.Application.Tests/Conversations.Application.Tests.csproj" />
+    <Project Path="tests/Modules/Notifications.Application.Tests/Notifications.Application.Tests.csproj" />
   </Folder>
 </Solution>

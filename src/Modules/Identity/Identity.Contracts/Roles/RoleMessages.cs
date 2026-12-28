@@ -62,4 +62,5 @@ public sealed record PermissionModule(string Module, string LabelKey, IReadOnlyL
 
 public sealed record PermissionGroup(string Group, string LabelKey, IReadOnlyList<PermissionItem> Permissions);
 
-public sealed record PermissionItem(string Code, AccessLevel MinimumLevel, string LabelKey);
+/// <param name="IsOrganizationAdministratorOnly">No role can be given it: only the Organization Administrator has it.</param>
+public sealed record PermissionItem(string Code, AccessLevel MinimumLevel, string LabelKey, bool IsOrganizationAdministratorOnly);

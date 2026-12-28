@@ -42,6 +42,9 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
     private static readonly string[] NotForAdministrators =
         [.. SupervisorsOnly, "catalog.special_education.manage", "diagnosis.referrals.send", "diagnosis.items.edit"];
 
+    /// <summary>The Platform Administrator goes without these too.</summary>
+    private static readonly string[] OrganizationAdministratorOnly = ["students.erasure.decide"];
+
     private static readonly string[] SupervisorDefaults =
     [
         .. SupervisorsOnly,
@@ -61,7 +64,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         "identity.access.assign", "identity.roles.view", "identity.security_events.view", "identity.sessions.manage",
         "identity.users.activate", "identity.users.create", "identity.users.reset_password", "identity.users.update", "identity.users.view",
         "organization.branches.update", "organization.branches.view",
-        "students.enrolments.manage", "students.id_number.change", "students.parents.manage", "students.relations.manage",
+        "students.enrolments.manage", "students.erasure.request", "students.id_number.change", "students.parents.manage", "students.relations.manage",
         "students.relations.view", "students.results.approve", "students.scores.enter", "students.scores.enter_assigned",
         "students.scores.view", "students.students.manage", "students.students.view", "students.students.view_assigned",
     ];
@@ -311,7 +314,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
             .SelectMany(g => g.GetProperty("permissions").EnumerateArray())
             .Select(p => p.GetProperty("code").GetString()!)
             .Except(NotForAdministrators));
-        Assert.Equal(every, Codes(await RoleAsync(ahmed, "platform_admin")));
+        Assert.Equal(every.Except(OrganizationAdministratorOnly), Codes(await RoleAsync(ahmed, "platform_admin")));
         Assert.Equal(every, Codes(await RoleAsync(ahmed, "company_admin")));
     }
 

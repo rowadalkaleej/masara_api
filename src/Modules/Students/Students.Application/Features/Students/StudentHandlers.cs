@@ -415,6 +415,7 @@ internal sealed class RemovePreviousSchoolHandler(StudentsDbContext db, StudentA
         }
 
         db.PreviousSchools.Remove(row);
+        await db.KeepFileChangeAsync(command.StudentId, clock.GetUtcNow(), ct);
         db.Outbox().Enqueue(new StudentFileChanged(Guid.CreateVersion7(), clock.GetUtcNow(), command.StudentId, "previous_schools"));
         await db.SaveChangesAsync(ct);
         return Result.Success();

@@ -27,6 +27,13 @@ public static class StudentsPermissions
     public const string ResultsApprove = "students.results.approve";
     public const string IdNumberChange = "students.id_number.change";
 
+    /// <summary>Record a request for the erasure of a student of the branch.</summary>
+    public const string ErasureRequest = "students.erasure.request";
+
+    /// <summary>Decide such a request, set and lift a hold, and erase at the end of a period; Platform level, for the Organization
+    /// Administrator alone.</summary>
+    public const string ErasureDecide = "students.erasure.decide";
+
     /// <summary>The Parent role: own children only; Platform level.</summary>
     public const string MyChildrenView = "students.my_children.view";
 
@@ -45,6 +52,8 @@ public static class StudentsPermissions
         new(ScoresEnterAssigned, PermissionLevel.Branch),
         new(ResultsApprove, PermissionLevel.Branch),
         new(IdNumberChange, PermissionLevel.Branch),
+        new(ErasureRequest, PermissionLevel.Branch),
+        new(ErasureDecide, PermissionLevel.Platform, IsOrganizationAdministratorOnly: true),
         new(MyChildrenView, PermissionLevel.Platform),
     ];
 }

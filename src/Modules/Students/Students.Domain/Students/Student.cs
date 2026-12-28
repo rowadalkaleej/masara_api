@@ -170,6 +170,12 @@ internal sealed class Student : IAuditable
     /// for one who left before this was kept. How long the student's data is kept counts from here (masara_docs, ADR 1).</summary>
     public DateTimeOffset? LeftAt { get; private set; }
 
+    /// <summary>The last day of leaving, also after the student came back or applied again. Only told: no period counts from it.</summary>
+    public DateTimeOffset? LastLeftAt { get; private set; }
+
+    /// <summary>Was Active or left once, and stays so. An applicant who did is no applicant who never enrolled: their medical records are kept longer.</summary>
+    public bool HasAttended { get; private set; }
+
     public string? Notes { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -245,13 +251,15 @@ internal sealed class Student : IAuditable
         else if (!HasLeft(Status))
         {
             LeftAt = now;
+            LastLeftAt = now;
         }
 
+        HasAttended |= status != StudentStatus.Applicant;
         Status = status;
     }
 
     /// <summary>Leaves only what says whose the medical records are (masara_docs, ADR 1): the names, the ID and student number, the date of birth, the
-    /// gender, the nationality, the branch, the status and when the student left.</summary>
+    /// gender, the nationality, the branch, the status, when the student left, and whether they were ever at the school.</summary>
     public void EraseRest()
     {
         Update(new StudentPersonal(NameAr, NameEn, Gender, NationalityId, IdType, IdNumber, null, null, PassportInfo.Empty, DateOfBirth, null, null, null, null, null,

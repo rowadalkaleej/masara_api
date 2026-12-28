@@ -17,7 +17,7 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261227193506_ErasedStudents";
+    public override string LastMigrationId => "20261228064005_AttendedStudents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -433,6 +433,200 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("anonymous_year_results", "students");
             });
 
+        modelBuilder.Entity("Students.Domain.Erasure.ErasureHold", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("LiftedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("LiftedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Note")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<DateTimeOffset>("PlacedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("PlacedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("Reason")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StudentId");
+
+                b.HasIndex(new[] { "StudentId" }, "ix_erasure_holds_one_open")
+                    .IsUnique()
+                    .HasFilter("\"LiftedAt\" IS NULL");
+
+                b.ToTable("erasure_holds", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.ErasureMessage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Contact")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateOnly?>("DueOn")
+                    .HasColumnType("date");
+
+                b.Property<string>("ExtensionReason")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<bool>("MedicalKept")
+                    .HasColumnType("boolean");
+
+                b.Property<DateOnly?>("MedicalKeptUntil")
+                    .HasColumnType("date");
+
+                b.Property<short?>("RefusalReason")
+                    .HasColumnType("smallint");
+
+                b.Property<Guid>("RequestId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("RequestedOn")
+                    .HasColumnType("date");
+
+                b.Property<short>("Type")
+                    .HasColumnType("smallint");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RequestId");
+
+                b.ToTable("erasure_messages", "students");
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.ErasureRequest", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<short>("AskedBy")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("Contact")
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<short?>("Decision")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("DecisionNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<short?>("DecisionTelling")
+                    .HasColumnType("smallint");
+
+                b.Property<DateOnly>("DueOn")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset?>("ExtendedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ExtendedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<int?>("ExtensionDays")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ExtensionReason")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<short?>("ExtensionTelling")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("GuardianshipProof")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTimeOffset>("RecordedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RecordedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("RecordedOn")
+                    .HasColumnType("date");
+
+                b.Property<short?>("RefusalReason")
+                    .HasColumnType("smallint");
+
+                b.Property<string>("Relation")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DueOn");
+
+                b.HasIndex("StudentId");
+
+                b.HasIndex(new[] { "StudentId" }, "ix_erasure_requests_one_open")
+                    .IsUnique()
+                    .HasFilter("\"Decision\" IS NULL");
+
+                b.ToTable("erasure_requests", "students", t =>
+                    {
+                        t.HasCheckConstraint("ck_erasure_requests_contact", "\"Decision\" IS NULL OR \"Contact\" IS NULL");
+
+                        t.HasCheckConstraint("ck_erasure_requests_refusal", "(\"RefusalReason\" IS NOT NULL) = (\"Decision\" IS NOT DISTINCT FROM 2)");
+                    });
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.ErasureYearNotice", b =>
+            {
+                b.Property<int>("Year")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("LookedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Year");
+
+                b.ToTable("erasure_year_notices", "students");
+            });
+
         modelBuilder.Entity("Students.Domain.Erasure.FileToDelete", b =>
             {
                 b.Property<string>("StorageKey")
@@ -480,6 +674,19 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("ck_erasures_parts", "\"Rest\" OR \"Medical\"");
                     });
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.StudentFileChange", b =>
+            {
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("StudentId");
+
+                b.ToTable("file_changes", "students");
             });
 
         modelBuilder.Entity("Students.Domain.Families.Family", b =>
@@ -1078,6 +1285,9 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                 b.Property<short>("Gender")
                     .HasColumnType("smallint");
 
+                b.Property<bool>("HasAttended")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("HomePhone")
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)");
@@ -1095,6 +1305,9 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<short>("IdType")
                     .HasColumnType("smallint");
+
+                b.Property<DateTimeOffset?>("LastLeftAt")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<DateTimeOffset?>("LeftAt")
                     .HasColumnType("timestamp with time zone");
@@ -1482,6 +1695,24 @@ partial class StudentsDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("GeneralGradeId")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.ErasureMessage", b =>
+            {
+                b.HasOne("Students.Domain.Erasure.ErasureRequest", null)
+                    .WithMany()
+                    .HasForeignKey("RequestId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Students.Domain.Erasure.StudentFileChange", b =>
+            {
+                b.HasOne("Students.Domain.Students.Student", null)
+                    .WithOne()
+                    .HasForeignKey("Students.Domain.Erasure.StudentFileChange", "StudentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Students.Domain.Families.StudentGuardian", b =>

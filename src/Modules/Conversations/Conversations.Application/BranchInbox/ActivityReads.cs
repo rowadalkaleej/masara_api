@@ -38,19 +38,19 @@ internal sealed class ActivityReads(ConversationsDbContext db, PeopleReads peopl
 
     private static ActivityItem ItemOf(RequestedActivity a, Dictionary<Guid, ConversationPerson> named) => new(
         a.Id, a.ObjectiveId, ObjectiveOf(a), new ConversationText(a.InstructionAr, a.InstructionEn), a.DueOn,
-        a.Done is { } done ? new ActivityDoneMark(done.Id, named[done.MarkedBy], done.MarkedAt, done.Note, PhotoOf(done)) : null);
+        a.Done is { } done ? new ActivityDoneMark(done.Id, named.GetValueOrDefault(done.MarkedBy), done.MarkedAt, done.Note, PhotoOf(done)) : null);
 
     private static IEnumerable<ConversationLine> LinesOf(RequestedActivity a, DoneMark m, Dictionary<Guid, ConversationPerson> named)
     {
         yield return new ConversationLine(
-            $"{m.Id}-done", "ActivityDone", null, named[m.MarkedBy], m.MarkedAt,
+            $"{m.Id}-done", "ActivityDone", null, named.GetValueOrDefault(m.MarkedBy), m.MarkedAt,
             m.RemovedAt is null
                 ? new ConversationLineActivity(a.Id, ObjectiveOf(a), m.Note, PhotoOf(m))
                 : new ConversationLineActivity(a.Id, ObjectiveOf(a), null, null));
         if (m.RemovedAt is { } at)
         {
             yield return new ConversationLine(
-                $"{m.Id}-undone", "ActivityUndone", null, named[m.RemovedBy!.Value], at, new ConversationLineActivity(a.Id, ObjectiveOf(a), null, null));
+                $"{m.Id}-undone", "ActivityUndone", null, named.GetValueOrDefault(m.RemovedBy!.Value), at, new ConversationLineActivity(a.Id, ObjectiveOf(a), null, null));
         }
     }
 

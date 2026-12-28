@@ -14,12 +14,12 @@ public sealed record SendGuardianUploadCommand(Guid StudentId, string? FileName,
 public sealed record ListMyGuardianUploadsQuery(Guid StudentId) : IQuery<IReadOnlyList<GuardianUploadItem>>;
 
 /// <summary>An upload that waits, as a Supervisor of the student sees it. <see cref="Version"/> is the <c>If-Match</c> token of the
-/// acceptance.</summary>
+/// acceptance. <see cref="UploadedBy"/> is null for a guardian whose account was erased since.</summary>
 public sealed record WaitingUploadItem(
-    Guid Id, string FileName, string ContentType, long SizeBytes, DiagnosisActor UploadedBy, DateTimeOffset UploadedAt, uint Version);
+    Guid Id, string FileName, string ContentType, long SizeBytes, DiagnosisActor? UploadedBy, DateTimeOffset UploadedAt, uint Version);
 
-/// <summary>Where a medical file came from when a guardian sent it.</summary>
-public sealed record AcceptedGuardianUpload(DiagnosisActor UploadedBy, DateTimeOffset UploadedAt, DiagnosisActor AcceptedBy, DateTimeOffset AcceptedAt);
+/// <summary>Where a medical file came from when a guardian sent it. <see cref="UploadedBy"/> is null when their account was erased since.</summary>
+public sealed record AcceptedGuardianUpload(DiagnosisActor? UploadedBy, DateTimeOffset UploadedAt, DiagnosisActor AcceptedBy, DateTimeOffset AcceptedAt);
 
 /// <summary>Those of the student that still wait, the oldest first.</summary>
 public sealed record ListWaitingUploadsQuery(Guid StudentId) : IQuery<IReadOnlyList<WaitingUploadItem>>;

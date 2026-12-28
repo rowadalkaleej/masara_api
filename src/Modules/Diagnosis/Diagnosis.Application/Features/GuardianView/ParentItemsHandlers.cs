@@ -81,7 +81,7 @@ internal sealed class ParentItemsReads(DiagnosisDbContext db, PeopleReads people
                     i.Item.Id, i.Section.Id, SectionReads.DisciplineOf(i.Section), i.Item.NameAr, i.Item.NameEn, i.Item.Type.ToString(),
                     SectionReads.UnitOf(i.Item), i.IsChosen,
                     i.Kept is { AnsweredBy: { } answeredBy } a
-                        ? new ParentAnswer(a.Rating, a.Value, a.YesNo?.ToString(), a.Note, actors[answeredBy], a.AnsweredAt!.Value) : null)),
+                        ? new ParentAnswer(a.Rating, a.Value, a.YesNo?.ToString(), a.Note, actors.GetValueOrDefault(answeredBy), a.AnsweredAt!.Value) : null)),
             ],
             items.Version);
     }

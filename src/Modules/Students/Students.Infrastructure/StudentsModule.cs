@@ -5,10 +5,12 @@ using BuildingBlocks.Erasure;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
+using Configuration.Contracts.Settings;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Students.Contracts;
+using Students.Contracts.Erasure;
 using Students.Infrastructure.Persistence;
 using Students.Infrastructure.Seeding;
 
@@ -24,6 +26,7 @@ internal sealed class StudentsModule : IModule
     {
         services.AddModuleDbContext<StudentsDbContext>(cfg);
         services.AddSingleton<IModulePermissions>(new ModulePermissionsSet(Name, StudentsPermissions.All));
+        services.AddSingleton<ISettingDefinitionProvider, StudentsSettings>();
 
         var application = Assembly.Load("Students.Application");
         services.AddModuleCqrs<StudentsDbContext>(application);
@@ -52,7 +55,14 @@ internal sealed class StudentsModule : IModule
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<IErasureMessages>(), publicOnly: false)
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
         services.AddStudentErasers(application);
+        // What is about the erasure itself is no change of the file.
+        services.AddStudentLastChange<StudentsDbContext>(new StudentFileTables(
+            NotCounted: ["erasures", "erasure_requests", "erasure_holds"], StudentTable: "students", NamedByStudent: new Dictionary<string, string> { ["families"] = "FamilyId" }));
         services.AddModuleIntegrationEvents<StudentsDbContext>(application);
 
         return services;

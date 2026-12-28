@@ -38,8 +38,11 @@ public enum PermissionLevel
 /// roles' permissions.</para>
 /// <para><see cref="IsNotForAdministrators"/>: work of the school's staff that the administrator roles do not do. They do not
 /// hold it, yet whoever may assign or edit a role may give it, so an administrator still appoints teachers.</para>
+/// <para><see cref="IsOrganizationAdministratorOnly"/>: only the Organization Administrator role holds it. No other role can be given it, by whomever. The
+/// Platform Administrator does not hold it, and may appoint an Organization Administrator but not themselves.</para>
 public sealed record PermissionDefinition(
-    string Code, PermissionLevel MinimumLevel, bool IsMarker = false, bool IsSupervisorOnly = false, bool IsNotForAdministrators = false)
+    string Code, PermissionLevel MinimumLevel, bool IsMarker = false, bool IsSupervisorOnly = false, bool IsNotForAdministrators = false,
+    bool IsOrganizationAdministratorOnly = false)
 {
     public string Module => Code.Split('.')[0];
 
