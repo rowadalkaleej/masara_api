@@ -1,0 +1,214 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Integration.Tests.Iep;
+using Integration.Tests.Students;
+
+namespace Integration.Tests.Conversations;
+
+/// <summary>masara_docs issue 109: a Supervisor answers a report request with a progress report, with the people of the tests of the reports.</summary>
+public sealed class ReportRequestAnswerTests(ApiFactory factory) : ProgressReportTestBase(factory)
+{
+    private const string Conversations = "/api/v1/conversations";
+    private const string Codes = "conversations.report_requests";
+    private const string MessagePosted = "conversations.message_posted";
+
+    [Fact]
+    public async Task ASupervisorLinksAPublishedReport_AndTheGuardianIsToldAndOpensIt()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        using HttpClient aunt = await AuntAsync(r.World.Ahmed, r.World.Student);
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        await DrainOutboxAsync();
+        Factory.Console.Clear();
+        await using LiveClient live = await LiveClient.ConnectAsync(father);
+
+        JsonElement line = await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+
+        Assert.Equal(("ReportLinked", true, false), (Text(line, "kind"), IsNull(line, "person"), IsNull(line, "by")));
+        AssertLinks(line, report, isWithdrawn: false);
+        Assert.Equal(Id(request), (await live.SkipToAsync("reportsChanged")).Guid("conversationId"));
+        JsonElement read = await ReadRequestAsync(father, request);
+        Assert.Equal("WaitingForGuardian", Text(read, "status"));
+        Assert.Empty(read.GetProperty("messages").EnumerateArray());
+        JsonElement shown = LinkIn(read);
+        Assert.Equal(Text(line, "id"), Text(shown, "id"));
+        AssertLinks(shown, report, isWithdrawn: false);
+        Guid leadsTo = shown.GetProperty("report").GetProperty("reportId").GetGuid();
+        Assert.Equal(Id(report), Id(await GetAsync(father, $"{MyReports(r.World.Student)}/{leadsTo}")));
+
+        await DrainOutboxAsync();
+        foreach (HttpClient guardian in new[] { father, aunt })
+        {
+            Assert.Equal($"/conversations/{Id(request)}", Text(Assert.Single(await ToldAsync(guardian, MessagePosted)), "link"));
+        }
+
+        // Out of the app there is only a link, and the Supervisors are told of no answer of their own.
+        string[] outside = SentOutside();
+        Assert.Equal(2, outside.Length);
+        Assert.All(outside, sent => Assert.Contains($"/conversations/{Id(request)}", sent, StringComparison.Ordinal));
+        Assert.All(await ToldAsync(r.Huda, MessagePosted), told => Assert.False(IsNull(told, "handledAt")));
+
+        // Who opens the conversation has read what they were told of it.
+        await SendAsync(father, HttpMethod.Post, $"{Conversations}/{Id(request)}/read", new { }, HttpStatusCode.NoContent);
+        await DrainOutboxAsync();
+        Assert.False(IsNull(Assert.Single(await ToldAsync(father, MessagePosted)), "readAt"));
+        Assert.True(IsNull(Assert.Single(await ToldAsync(aunt, MessagePosted)), "readAt"));
+    }
+
+    [Fact]
+    public async Task OnlyASupervisorOfTheStudent_Links_AndOnlyAPublishedReportOfThatStudent_Once()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        using HttpClient sara = await SaraAsync();
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        JsonElement draft = await CreateAsync(r.Huda, r.Iep);
+        JsonElement withdrawn = await PublishAsync(r.Huda, r.Iep);
+        await ReadAsync(TryWithdrawAsync(r.Huda, withdrawn));
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+
+        foreach (HttpClient reader in new[] { father, sara, r.World.Ahmed })
+        {
+            await AssertRefusedAsync(HttpStatusCode.Forbidden, $"{Codes}.answering_not_allowed", TryLinkAsync(reader, request, report));
+        }
+
+        foreach (HttpClient outsider in new[] { r.Mohamed, r.World.Omar })
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, "conversations.conversations.not_found", TryLinkAsync(outsider, request, report));
+        }
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, $"{Codes}.not_published", TryLinkAsync(r.Huda, request, draft));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, $"{Codes}.report_withdrawn", TryLinkAsync(r.Huda, request, withdrawn));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.report_not_found", TryLinkAsync(r.Huda, request, request));
+
+        JsonElement discussion = await ReadAsync(
+            father.PostAsJsonAsync(TestApi.Url($"{Conversations}/report-discussions"), new { reportId = Id(report), message = "سؤال" }), HttpStatusCode.Created);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, $"{Codes}.not_a_request", TryLinkAsync(r.Huda, discussion, report));
+        Assert.Equal("WaitingForSupervisor", Text(await ReadRequestAsync(father, request), "status"));
+
+        // The Head Supervisor does, in any branch. Of two at once, one is refused.
+        HttpResponseMessage[] answers = await Task.WhenAll(TryLinkAsync(r.World.Layla, request, report), TryLinkAsync(r.Huda, request, report));
+        Assert.Equal([HttpStatusCode.Created, HttpStatusCode.Conflict], answers.Select(a => a.StatusCode).Order());
+        await AssertRefusedAsync(HttpStatusCode.Conflict, $"{Codes}.already_linked", TryLinkAsync(r.Huda, request, report));
+
+        // A request can have several reports, and a report several requests.
+        await ReadAsync(TryLinkAsync(r.Huda, request, await PublishAsync(r.Huda, r.Iep)), HttpStatusCode.Created);
+        Assert.Equal(2, LinksIn(await ReadRequestAsync(father, request)).Length);
+        await ReadAsync(TryLinkAsync(r.Huda, await RequestAsync(father, r.World.Student), report), HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task AReportOfAnotherStudent_IsNotLinked_AndARequestWithALink_IsNotMoved()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        Guid sister = await RegisterAsync(r.World.Ahmed, Riyadh, "1800000019");
+        JsonElement his = await RequestAsync(father, r.World.Student);
+        Guid fatherId = his.GetProperty("openedBy").GetProperty("userId").GetGuid();
+        await FamilyTests.AddGuardianAsync(
+            r.World.Ahmed, sister, new { userId = fatherId, link = new { relation = "Father", hasAccess = true } });
+        JsonElement hers = await RequestAsync(father, sister);
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, $"{Codes}.report_not_found", TryLinkAsync(r.Huda, hers, report));
+
+        Assert.Single(await ListAsync(r.World.Layla, $"{Conversations}/{Id(his)}/move/candidates"));
+        await ReadAsync(TryLinkAsync(r.Huda, his, report), HttpStatusCode.Created);
+        Assert.Empty(await ListAsync(r.World.Layla, $"{Conversations}/{Id(his)}/move/candidates"));
+    }
+
+    [Fact]
+    public async Task TheLine_LeadsToTheNewestVersion_AndSaysThatTheReportWasWithdrawn()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement request = await RequestAsync(father, r.World.Student, "ملاحظة");
+        JsonElement first = await PublishAsync(r.Huda, r.Iep);
+        await ReadAsync(TryLinkAsync(r.Huda, request, first), HttpStatusCode.Created);
+
+        JsonElement next = await ReadAsync(TryPublishAsync(r.Huda, await ReadAsync(TryNewVersionAsync(r.Huda, first), HttpStatusCode.Created)));
+        AssertLinks(LinkIn(await ReadRequestAsync(father, request)), next, isWithdrawn: false);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, $"{Codes}.already_linked", TryLinkAsync(r.Huda, request, next));
+
+        await ReadAsync(TryWithdrawAsync(r.Huda, next));
+        await DrainOutboxAsync();
+
+        // The request goes on as it was: only the report cannot be opened.
+        JsonElement read = await ReadRequestAsync(father, request);
+        AssertLinks(LinkIn(read), next, isWithdrawn: true);
+        Assert.Equal(("WaitingForGuardian", true), (Text(read, "status"), Is(read, "canWrite")));
+        Assert.Equal(HttpStatusCode.NotFound, (await TryGetAsync(father, MyReport(r.World.Student, next))).StatusCode);
+        await ReadAsync(father.PostAsJsonAsync(TestApi.Url($"{Conversations}/{Id(request)}/messages"), new { text = "ومتى التالي؟" }), HttpStatusCode.Created);
+        Assert.Equal("WaitingForSupervisor", Text(await ReadRequestAsync(father, request), "status"));
+    }
+
+    [Fact]
+    public async Task InAClosedRequest_TheLinkIsAdded_AndItStaysClosed_AndAHiddenOneTakesNone()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student);
+        await SendAsync(r.Huda, HttpMethod.Post, $"{Conversations}/{Id(request)}/close", null, HttpStatusCode.NoContent);
+
+        await ReadAsync(TryLinkAsync(r.Huda, request, report), HttpStatusCode.Created);
+
+        JsonElement read = await ReadRequestAsync(father, request);
+        Assert.Equal("Closed", Text(read, "status"));
+        LinkIn(read);
+
+        await SendAsync(r.World.Layla, HttpMethod.Post, $"{Conversations}/{Id(request)}/hide", new { reason = "سبب" }, HttpStatusCode.NoContent);
+        await AssertRefusedAsync(HttpStatusCode.NotFound, "conversations.conversations.not_found", TryLinkAsync(r.Huda, request, report));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "conversations.history.already_hidden", TryLinkAsync(r.World.Layla, request, report));
+    }
+
+    /// <summary>The Head Supervisor is told of what comes in a conversation once they answered in it, also when the answer was a report.</summary>
+    [Fact]
+    public async Task TheHeadSupervisorWhoLinkedAReport_IsToldOfTheNextMessage()
+    {
+        using Recording r = await PublishableAsync();
+        using HttpClient father = await FatherAsync();
+        JsonElement report = await PublishAsync(r.Huda, r.Iep);
+        JsonElement request = await RequestAsync(father, r.World.Student, "ملاحظة");
+        await DrainOutboxAsync();
+        Assert.Empty(await ToldAsync(r.World.Layla, MessagePosted));
+
+        await ReadAsync(TryLinkAsync(r.World.Layla, request, report), HttpStatusCode.Created);
+        await ReadAsync(father.PostAsJsonAsync(TestApi.Url($"{Conversations}/{Id(request)}/messages"), new { text = "شكرًا" }), HttpStatusCode.Created);
+        await DrainOutboxAsync();
+
+        Assert.Single(await ToldAsync(r.World.Layla, MessagePosted));
+    }
+
+    /// <summary>With one Complete session today.</summary>
+    private async Task<Recording> PublishableAsync()
+    {
+        Recording r = await RecordingAsync();
+        await HoldEachAsync(r.Mohamed, r.Sessions, Score(Own(r.Iep, Looks), 6));
+        return r;
+    }
+
+    private static Task<JsonElement> RequestAsync(HttpClient guardian, Guid student, string? note = null) => ReadAsync(
+        guardian.PostAsJsonAsync(TestApi.Url($"{Conversations}/report-requests"), new { studentId = student, note }), HttpStatusCode.Created);
+
+    private static Task<HttpResponseMessage> TryLinkAsync(HttpClient client, JsonElement request, JsonElement report) =>
+        client.PostAsJsonAsync(TestApi.Url($"{Conversations}/{Id(request)}/reports"), new { reportId = Id(report) });
+
+    private static Task<JsonElement> ReadRequestAsync(HttpClient client, JsonElement request) => GetAsync(client, $"{Conversations}/{Id(request)}");
+
+    private static JsonElement[] LinksIn(JsonElement conversation) =>
+        [.. conversation.GetProperty("lines").EnumerateArray().Where(l => Text(l, "kind") == "ReportLinked")];
+
+    private static JsonElement LinkIn(JsonElement conversation) => Assert.Single(LinksIn(conversation));
+
+    private static void AssertLinks(JsonElement line, JsonElement report, bool isWithdrawn)
+    {
+        JsonElement about = line.GetProperty("report");
+        Assert.Equal(
+            (Id(report), Today, Today, isWithdrawn),
+            (about.GetProperty("reportId").GetGuid(), Text(about, "firstDay"), Text(about, "lastDay"), Is(about, "isWithdrawn")));
+    }
+}

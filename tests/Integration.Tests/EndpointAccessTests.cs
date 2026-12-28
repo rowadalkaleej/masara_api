@@ -114,7 +114,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Conversations.WriteMessageWithFiles", "Conversations.Added", "Conversations.AddMember", "Conversations.ListMemberCandidates",
         "Conversations.RemoveMember", "Conversations.SetMemberPermission", "Conversations.Hide", "Conversations.ListMoveCandidates", "Conversations.Move",
         "Conversations.GetActivityOffer", "Conversations.MarkActivityDone", "Conversations.MarkActivityDoneWithPhoto", "Conversations.OpenActivityRequest",
-        "Conversations.RemoveDoneMark", "Conversations.OpenReportDiscussion",
+        "Conversations.RemoveDoneMark", "Conversations.OpenReportDiscussion", "Conversations.LinkReport",
     ];
 
     [Fact]

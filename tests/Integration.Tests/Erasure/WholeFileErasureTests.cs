@@ -14,9 +14,10 @@ namespace Integration.Tests.Erasure;
 /// <summary>A student with data in every module: after the erasure nothing in the database or among the files says who it was.</summary>
 public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTestBase(factory)
 {
-    /// <summary>Where a progress report and its discussion stand.</summary>
+    /// <summary>Where a progress report, its discussion and the request that it answers stand.</summary>
     private static readonly string[] ReportTables =
-        ["iep.progress_reports", "iep.report_comments", "iep.report_notes", "iep.report_openings", "conversations.report_discussions"];
+        ["iep.progress_reports", "iep.report_comments", "iep.report_notes", "iep.report_openings", "conversations.report_discussions",
+            "conversations.report_request_links"];
 
     private const string Centre = "مركز النطق التجريبي";
     private const string OtherCentre = "مركز التأهيل التجريبي";
@@ -251,6 +252,9 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTe
         await GetAsync(father, MyReport(r.World.Student, report));
         await SendAsync(
             father, HttpMethod.Post, "/api/v1/conversations/report-discussions", new { reportId = Id(report), message = "SECRET-REPLY" }, HttpStatusCode.Created);
+        JsonElement request = await SendAsync(
+            father, HttpMethod.Post, "/api/v1/conversations/report-requests", new { studentId = r.World.Student, note = "SECRET-NOTE" }, HttpStatusCode.Created);
+        await SendAsync(r.Huda, HttpMethod.Post, $"/api/v1/conversations/{Id(request)}/reports", new { reportId = Id(report) }, HttpStatusCode.Created);
     }
 
     private async Task EnrolAsync(SectionWorld w)

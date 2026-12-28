@@ -16,7 +16,7 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228070319_StudentOfAMove";
+    public override string LastMigrationId => "20261228211255_ReportRequestLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -303,6 +303,40 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("report_discussions", "conversations");
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportRequestLink", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("LinkedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("LinkedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("RemovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RemovedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ReportId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ConversationId");
+
+                b.HasIndex(new[] { "ConversationId", "ReportId" }, "IX_report_request_links_standing")
+                    .IsUnique()
+                    .HasFilter("\"RemovedAt\" IS NULL");
+
+                b.ToTable("report_request_links", "conversations");
             });
 
         modelBuilder.Entity("Conversations.Domain.BranchInbox.RequestedActivity", b =>
@@ -669,6 +703,15 @@ partial class ConversationsDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Conversations.Domain.Core.Conversation", null)
                     .WithOne()
                     .HasForeignKey("Conversations.Domain.BranchInbox.ReportDiscussion", "ConversationId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Conversations.Domain.BranchInbox.ReportRequestLink", b =>
+            {
+                b.HasOne("Conversations.Domain.Core.Conversation", null)
+                    .WithMany()
+                    .HasForeignKey("ConversationId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

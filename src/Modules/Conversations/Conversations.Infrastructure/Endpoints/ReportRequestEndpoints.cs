@@ -21,7 +21,14 @@ internal sealed class ReportRequestEndpoints : IEndpoint
                 R.Created(await h.HandleAsync(new OpenReportRequestCommand(body.StudentId ?? Guid.Empty, body.Note ?? string.Empty), ct),
                     c => $"/api/v1/conversations/{c.Id}"))
             .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.OpenReportRequest");
+
+        // No route permission: who answers follows from who takes part.
+        g.MapPost("/{id:guid}/reports", async (Guid id, [FromBody] LinkRequest body, ICommandHandler<LinkReportCommand, ConversationLine> h, CancellationToken ct) =>
+                R.Created(await h.HandleAsync(new LinkReportCommand(id, body.ReportId ?? Guid.Empty), ct), _ => $"/api/v1/conversations/{id}"))
+            .WithName("Conversations.LinkReport");
     }
 
     internal sealed record OpenRequest(Guid? StudentId, string? Note);
+
+    internal sealed record LinkRequest(Guid? ReportId);
 }

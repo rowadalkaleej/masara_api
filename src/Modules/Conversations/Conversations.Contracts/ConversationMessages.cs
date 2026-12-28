@@ -107,7 +107,8 @@ public sealed record ConversationMember(ConversationPerson User, string Permissi
 
 /// <summary>A line in the conversation that is not a message. <see cref="Kind"/> is <c>MemberAdded</c> or
 /// <c>MemberRemoved</c>: a care team member, <see cref="Person"/>, was added or removed by a Supervisor. Or it is <c>ActivityDone</c> or
-/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. <see cref="By"/> is null for
+/// <c>ActivityUndone</c>: a guardian marked <see cref="Activity"/> done or took the mark off, and there is no person. Or it is <c>ReportLinked</c>: a Supervisor answered a report
+/// request with <see cref="Report"/>, and there is no person. <see cref="By"/> is null for
 /// a guardian whose account was erased since. The id is a text, not that of anything else.</summary>
 public sealed record ConversationLine(
     string Id,
@@ -115,7 +116,8 @@ public sealed record ConversationLine(
     ConversationPerson? Person,
     ConversationPerson? By,
     DateTimeOffset At,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineActivity? Activity = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineActivity? Activity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConversationLineReport? Report = null);
 
 /// <summary>A conversation in a list. <see cref="IsOverdue"/> is there for the Supervisors and the Organization
 /// Administrator, in the branch inbox: whether it has waited for a Supervisor longer than the response time, at any hour. It

@@ -27,3 +27,6 @@ public sealed record ActivityRequestOpened(Guid EventId, DateTimeOffset Occurred
 
 /// <summary>A guardian asked for a progress report without a note. With one, <see cref="MessagePosted"/> tells of it.</summary>
 public sealed record ReportRequestOpened(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;
+
+/// <summary>A Supervisor answered a report request with a progress report. <paramref name="LinkId"/> is this time it was linked.</summary>
+public sealed record ReportLinkedToRequest(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid LinkId) : IIntegrationEvent;

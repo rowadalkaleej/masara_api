@@ -1,4 +1,5 @@
 using Conversations.Domain.Core;
+using Conversations.Infrastructure;
 using Conversations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Notifications.Contracts;
@@ -15,7 +16,8 @@ internal sealed record Told(Guid ParticipantId, Guid AuthorId, DateTimeOffset At
 /// another is told as the other. Those who are told of replies only (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it.
 /// The author is never told, and nobody is in a conversation hidden by then.</summary>
 internal sealed class ToldWrites(
-    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender)
+    ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, INotificationSender sender,
+    IEnumerable<ICountsAsMessage> counting)
 {
     /// <returns>False when there was nobody to ask about: the conversation is hidden, or its student is gone.</returns>
     public async Task<bool> TellAsync(Conversation conversation, Told message, CancellationToken ct)
@@ -35,11 +37,16 @@ internal sealed class ToldWrites(
         string link = $"/conversations/{conversation.Id}";
 
         // Whoever opened it follows it too: a kind can be opened without a message.
-        Guid[] wroteBefore =
+        List<Guid> wroteBefore =
         [
             conversation.OpenedBy,
             .. await db.Messages.Where(m => m.ConversationId == conversation.Id && m.SentAt < message.At).Select(m => m.AuthorId).Distinct().ToArrayAsync(ct),
         ];
+        foreach (ICountsAsMessage other in counting)
+        {
+            wroteBefore.AddRange(await other.GetAuthorsAsync(conversation.Id, message.At, ct));
+        }
+
         HashSet<Guid> told = [message.AuthorId];
 
         // Left out before people are placed, so that it does not keep anyone from being told as another participant.

@@ -99,6 +99,9 @@ internal sealed class Conversation
         return entry;
     }
 
+    /// <summary>Something that is no message but counts as one came into it.</summary>
+    public void CountAsMessage(DateTimeOffset now) => LastMessageAt = now;
+
     /// <summary>A message by <paramref name="authorId"/>, who takes part as <paramref name="author"/>.</summary>
     public Result<Message> Write(Participant author, Guid authorId, string text, IEnumerable<AttachmentFile> files, DateTimeOffset now)
     {
