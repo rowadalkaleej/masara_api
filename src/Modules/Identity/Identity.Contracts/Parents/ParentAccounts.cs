@@ -67,8 +67,12 @@ public interface IParentAccounts
     /// a user left with no role at all is deactivated (students plan R1).</summary>
     Task<Result> SetAccessAsync(Guid userId, bool hasAccess, CancellationToken ct = default);
 
+    /// <summary>Who among <paramref name="userIds"/> holds a role other than Parent, or ever held one. Their work for other students names them, so the
+    /// account outlives the data of their own child (masara_docs, ADR 1).</summary>
+    Task<IReadOnlySet<Guid>> HaveBeenStaffAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
+
     /// <summary>Deletes the account with all that is its own (masara_docs, ADR 1). The security events stay, without e-mail, address, browser and details.
-    /// The caller knows that no other child is left; never for a user who holds a staff role.</summary>
+    /// The caller knows that no other child is left; never for one of <see cref="HaveBeenStaffAsync"/>.</summary>
     /// <returns>The key of the profile image, for the caller to delete.</returns>
     Task<string?> EraseAsync(Guid userId, CancellationToken ct = default);
 }

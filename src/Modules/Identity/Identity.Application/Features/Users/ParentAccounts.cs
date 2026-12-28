@@ -220,11 +220,25 @@ internal sealed class ParentAccounts(
         return Result.Success();
     }
 
+    public async Task<IReadOnlySet<Guid>> HaveBeenStaffAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. userIds.Distinct()];
+        HashSet<Guid> staff = (await HoldersAsync(ids, ct)).Staff;
+        // An assignment is deleted with the role that is taken away. The audit log is what remembers it.
+        staff.UnionWith(await db.Database.SqlQuery<Guid>($"""
+            SELECT DISTINCT (v.assignment ->> 'UserId')::uuid AS "Value"
+            FROM shared.audit_logs a CROSS JOIN LATERAL (VALUES (a.old_values), (a.new_values)) v(assignment)
+            WHERE a.entity_name = 'UserRoleAssignment' AND (v.assignment ->> 'UserId')::uuid = ANY ({ids})
+                AND NOT EXISTS (SELECT 1 FROM identity.roles r WHERE r."Id" = (v.assignment ->> 'RoleId')::uuid AND r."SystemKey" = {ParentRole.SystemKey})
+            """).ToListAsync(ct));
+        return staff;
+    }
+
     public async Task<string?> EraseAsync(Guid userId, CancellationToken ct = default)
     {
-        if ((await HoldersAsync([userId], ct)).Staff.Contains(userId))
+        if ((await HaveBeenStaffAsync([userId], ct)).Contains(userId))
         {
-            throw new InvalidOperationException("The account of a member of the staff is not erased with a student.");
+            throw new InvalidOperationException("The account of a present or former member of the staff is not erased with a student.");
         }
 
         await AmbientTransactions.EnlistAsync(db, ct);

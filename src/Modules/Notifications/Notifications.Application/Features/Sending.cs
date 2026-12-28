@@ -161,7 +161,8 @@ internal sealed partial class NotificationSender(
             {
                 delivery.Sent(await sender.SendAsync(channel, delivery.Destination, delivery.Subject, delivery.Body, isPrivate: false, ct), clock.GetUtcNow());
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            // A provider that does not answer in time failed, and only a host that stops ends the tries.
+            catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
             {
                 LogFailed(logger, ex, channel, delivery.Id);
                 delivery.Failed(ex.Message);

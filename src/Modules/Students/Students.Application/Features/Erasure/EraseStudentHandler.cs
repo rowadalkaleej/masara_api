@@ -106,13 +106,14 @@ internal sealed class EraseStudentHandler(
             GROUP BY 1
             """).ToListAsync(ct);
 
-    /// <summary>The guardians without another child here, whether that one left or not. An account of the staff stays.</summary>
+    /// <summary>The guardians without another child here, whether that one left or not. The account of who is or was on the staff stays.</summary>
     private async Task<IReadOnlyList<ErasedGuardian>> GuardiansWhoGoAsync(Guid studentId, IReadOnlyList<FormerGuardian> former, CancellationToken ct)
     {
         Guid[] all = [.. await db.Guardians.Where(g => g.StudentId == studentId).Select(g => g.UserId).ToListAsync(ct), .. former.Select(g => g.UserId)];
         Guid[] others = await db.Guardians.Where(g => all.Contains(g.UserId) && g.StudentId != studentId).Select(g => g.UserId).ToArrayAsync(ct);
         Guid[] only = [.. all.Except(others)];
-        return [.. (await parents.GetManyAsync(only, ct)).Where(p => !p.IsStaff).Select(p => new ErasedGuardian(p.Id, p.Email, p.Phone))];
+        IReadOnlySet<Guid> staff = await parents.HaveBeenStaffAsync(only, ct);
+        return [.. (await parents.GetManyAsync(only.Except(staff), ct)).Select(p => new ErasedGuardian(p.Id, p.Email, p.Phone))];
     }
 
     private async Task<IReadOnlyList<DataRecipient>> NamesAsync(StudentErasure erasure, CancellationToken ct)
