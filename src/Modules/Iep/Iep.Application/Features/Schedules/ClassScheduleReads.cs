@@ -44,7 +44,6 @@ internal sealed class ClassScheduleReads(
         IReadOnlyDictionary<Guid, GroupSummary> classes = await ClassesAsync(studentIds, ct);
         ClassScheduleItem[] items = ItemsOf(week, rooms);
         ILookup<Guid, ServiceToPlan> servicesOf = services.ToLookup(s => s.Iep.StudentId);
-        ILookup<Guid, ScheduledSession> sessionsOf = week.Sessions.ToLookup(s => s.Session.SessionServiceId);
         ClassScheduleStudent[] shown =
         [
             .. (await students.GetAsync(studentIds, ct)).OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id).Select(s =>
@@ -55,7 +54,7 @@ internal sealed class ClassScheduleReads(
                     group?.ProgramId,
                     [
                         .. servicesOf[s.Id].OrderBy(v => v.Service.ServiceNameEn, StringComparer.Ordinal).ThenBy(v => v.Service.Id)
-                            .Select(v => ServiceOf(week, v, sessionsOf[v.Service.Id].Count(), people)),
+                            .Select(v => ServiceOf(week, v, people)),
                     ]);
             }),
         ];
@@ -98,7 +97,7 @@ internal sealed class ClassScheduleReads(
 
     private static ClassScheduleHeader HeaderOf(PlannedWeek week, IReadOnlyDictionary<Guid, IepPerson> people) => new(
         week.Week.First, week.Week.Last, week.Today, week.IsOver, StateOf(week.Schedule), week.Schedule?.Version,
-        week.Schedule?.ApprovedBy is { } by ? people[by] : null, week.Schedule?.ApprovedAt, week.Week.Days[0].SchoolDayMinutes);
+        week.Schedule?.ApprovedBy is { } by ? people[by] : null, week.Schedule?.ApprovedAt, week.Week.Days[0].SchoolDayMinutes, week.NextStep?.ToString());
 
     private static ClassScheduleItem[] ItemsOf(PlannedWeek week, Dictionary<Guid, Room> rooms)
     {
@@ -119,17 +118,12 @@ internal sealed class ClassScheduleReads(
             CanRemove: !week.IsOver && (s.IsDraft || s.Session.IsPlanned), week.ProblemOf(s), s.Service.IsGroup, s.GroupId, s.Version);
     }
 
-    /// <param name="inWeek">How many of the service stand in the week, whatever became of them.</param>
-    private static ClassScheduleService ServiceOf(PlannedWeek week, ServiceToPlan of, int inWeek, IReadOnlyDictionary<Guid, IepPerson> people)
+    private static ClassScheduleService ServiceOf(PlannedWeek week, ServiceToPlan of, IReadOnlyDictionary<Guid, IepPerson> people)
     {
         SessionService service = of.Service;
-
-        // None is left for a week in which the service does not run.
-        bool runs = !service.HasEnded(week.Today) && !(service.EndDate < week.Week.First) && !(service.StartDate > week.Week.Last)
-            && !(of.Iep.LastSessionDay < week.Week.First);
         return new ClassScheduleService(
             service.Id, IepReads.Entry(service.Entry), people[service.ProviderId], of.Next?.SubstituteId is { } substitute ? people[substitute] : null,
-            service.SessionMinutes, service.SessionsPerWeek, runs ? Math.Clamp(service.SessionsPerWeek - inWeek, 0, of.Open) : 0, of.Next is not null);
+            service.SessionMinutes, service.SessionsPerWeek, week.LeftOf(of), of.Next is not null);
     }
 
     private static ClassScheduleTeacherDay[] TeacherDaysOf(PlannedWeek week, Guid teacherId)

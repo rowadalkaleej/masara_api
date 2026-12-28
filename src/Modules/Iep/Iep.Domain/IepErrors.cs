@@ -256,6 +256,14 @@ internal static class IepErrors
     public static readonly Error ScheduleNothingLeft = Error.Conflict(
         "iep.class_schedule.nothing_left", "Each Planned session of the service has a day or a place already.");
 
+    /// <summary>For copying and filling, which plan a whole week at once.</summary>
+    public static readonly Error ScheduleNotEmpty = Error.Conflict(
+        "iep.class_schedule.not_empty", "Sessions stand in this week already, or it is approved. Place the others one at a time.");
+    public static readonly Error ScheduleNothingToCopy = Error.Conflict(
+        "iep.class_schedule.nothing_to_copy", "The week before has no session of a service that still has one to place in this week.");
+    public static readonly Error ScheduleCanCopy = Error.Conflict(
+        "iep.class_schedule.can_copy", "The week before can be copied, so this one is not filled with suggested days.");
+
     /// <summary>Somebody placed, moved or removed one meanwhile.</summary>
     public static readonly Error ScheduleOrderOutdated = Error.Conflict(
         "iep.class_schedule.order_outdated", "The day has other sessions by now. Read it again.");

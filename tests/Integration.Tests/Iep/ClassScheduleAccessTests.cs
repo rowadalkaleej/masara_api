@@ -85,6 +85,7 @@ public sealed class ClassScheduleAccessTests(ApiFactory factory) : ClassSchedule
         await ReadAsync(TryChangeAsync(p.Huda, second, Thursday, blue, "Low"));
         await PlaceAsync(p.Huda, p.Service, NextMonday);
         await ReadAsync(TryTakeOutAsync(p.Huda, ItemWith(await ScheduleAsync(p.Huda, NextMonday), 3)));
+        await ReadAsync(TryCopyAsync(p.Huda, NextMonday));
         await DrainOutboxAsync();
         Assert.Equal($"1@{Wednesday}* 2@{Thursday}* 4@{Thursday}", LineOf(await ScheduleAsync(p.Huda)));
 
@@ -143,5 +144,8 @@ public sealed class ClassScheduleAccessTests(ApiFactory factory) : ClassSchedule
         (HttpMethod.Delete, $"/places/{SessionOf(item)}", null),
         (HttpMethod.Post, "/places", new { sessionServiceId = p.Service, day = Wednesday }),
         (HttpMethod.Post, $"/approve?week={Wednesday}", null),
+        (HttpMethod.Post, "/fill?week=2030-01-27", null),
+        (HttpMethod.Get, $"/to-place?week={NextSunday}", null),
+        (HttpMethod.Post, $"/copy?week={NextSunday}", null),
     ];
 }

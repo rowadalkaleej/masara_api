@@ -51,6 +51,9 @@ internal sealed class SessionService : IAuditable
     /// <param name="today">In the branch of the student.</param>
     public bool HasEnded(DateOnly today) => EndDate <= today;
 
+    /// <summary>The day is not outside the dates of its own. An empty one is that of the IEP, which the checks of a day know.</summary>
+    public bool RunsOn(DateOnly day) => !(day < StartDate) && !(day > EndDate);
+
     /// <summary>What a Supervisor set, else sessions per week times weeks, from the first day to the last, and the extra ones. A part of a week
     /// counts as a whole one. An empty date is that of the IEP, and only the days within the IEP count. Null until both days are known.</summary>
     /// <param name="iepStart">Null on a Draft, like <paramref name="iepEnd"/>.</param>

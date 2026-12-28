@@ -52,6 +52,14 @@ internal sealed class ClassScheduleEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new SetDayOrderCommand(branchId, b.TeacherId, b.Day, b.SessionIds), ct)))
             .WithName("Iep.SetDayOrder");
 
+        g.MapPost("/copy", async (Guid branchId, [FromQuery] DateOnly? week, ICommandHandler<CopyPreviousWeekCommand, ClassSchedulePlanned> h,
+                CancellationToken ct) => R.Ok(await h.HandleAsync(new CopyPreviousWeekCommand(branchId, week), ct)))
+            .WithName("Iep.CopyPreviousWeek");
+
+        g.MapPost("/fill", async (Guid branchId, [FromQuery] DateOnly? week, ICommandHandler<FillClassScheduleCommand, ClassSchedulePlanned> h,
+                CancellationToken ct) => R.Ok(await h.HandleAsync(new FillClassScheduleCommand(branchId, week), ct)))
+            .WithName("Iep.FillClassSchedule");
+
         g.MapPost("/approve", async (Guid branchId, [FromQuery] DateOnly? week, HttpContext http,
                 ICommandHandler<ApproveClassScheduleCommand, ClassScheduleWeek> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ApproveClassScheduleCommand(branchId, week, IfMatch.Read(http.Request)), ct)))
@@ -68,6 +76,11 @@ internal sealed class ClassScheduleEndpoints : IEndpoint
                 IQueryHandler<GetClassScheduleDaysQuery, IReadOnlyList<ClassScheduleChoice>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new GetClassScheduleDaysQuery(branchId, week, sessionId, studentId), ct)))
             .WithName("Iep.GetClassScheduleDays");
+
+        g.MapGet("/to-place", async (Guid branchId, [FromQuery] DateOnly? week,
+                IQueryHandler<GetSessionsToPlaceQuery, IReadOnlyList<ClassScheduleToPlace>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetSessionsToPlaceQuery(branchId, week), ct)))
+            .WithName("Iep.GetSessionsToPlace");
 
         g.MapGet("/places/{sessionId:guid}/group", async (Guid branchId, Guid sessionId,
                 IQueryHandler<GetGroupChoiceQuery, ClassScheduleGroupChoice> h, CancellationToken ct) =>

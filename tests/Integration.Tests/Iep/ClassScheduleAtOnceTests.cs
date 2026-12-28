@@ -117,6 +117,39 @@ public sealed class ClassScheduleAtOnceTests(ApiFactory factory) : ClassSchedule
     }
 
     [Fact]
+    public async Task OfTwoCopiesOfAWeek_TheSecondIsRefused_AndSoIsOneAfterAPlace()
+    {
+        using Planned p = await PlannedAsync();
+        await PlaceAsync(p.Huda, p.Service, Wednesday);
+
+        HttpResponseMessage[] answers = await InTurnInTheBranchAsync(() => TryCopyAsync(p.Huda, NextSunday), () => TryCopyAsync(p.Layla, NextSunday));
+        await ReadAsync(Task.FromResult(answers[0]));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NotEmpty, Task.FromResult(answers[1]));
+        Assert.Equal("2@2030-01-23*", LineOf(await ScheduleAsync(p.Huda, NextSunday)));
+
+        const string last = "2030-01-28";
+        answers = await InTurnInTheBranchAsync(() => TryPlaceAsync(p.Huda, p.Service, last), () => TryCopyAsync(p.Layla, last));
+        await ReadAsync(Task.FromResult(answers[0]));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NotEmpty, Task.FromResult(answers[1]));
+        Assert.Equal($"3@{last}*", LineOf(await ScheduleAsync(p.Huda, last)));
+        Assert.Equal(3, await Factory.ScalarAsync<long>("select count(*) from iep.class_schedules"));
+    }
+
+    /// <summary>To end an IEP takes no lock of the branch.</summary>
+    [Fact]
+    public async Task ACopyThatWaitsForTheEndOfAnIep_TakesNothingOfIt()
+    {
+        using Planned p = await PlannedAsync();
+        await PlaceAsync(p.Huda, p.Service, Wednesday);
+
+        HttpResponseMessage[] answers = await InTurnAsync(p.World, () => TryCancelIepAsync(p.Huda, p.Iep), () => TryCopyAsync(p.Layla, NextSunday));
+
+        await ReadAsync(Task.FromResult(answers[0]));
+        await AssertRefusedAsync(HttpStatusCode.Conflict, NothingToCopy, Task.FromResult(answers[1]));
+        Assert.Equal(string.Empty, LineOf(await ScheduleAsync(p.Layla, NextSunday)));
+    }
+
+    [Fact]
     public async Task ASessionThatIsStartedWhileItIsMoved_StaysWhereItWasStarted()
     {
         using Planned p = await PlannedAsync();

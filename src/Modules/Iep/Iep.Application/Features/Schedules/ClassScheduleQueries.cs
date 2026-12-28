@@ -72,12 +72,12 @@ internal sealed class GetClassScheduleDaysHandler(PlannedWeekReads weeks) : IQue
             [
                 .. week.Services.Values.Where(s => s.Iep.StudentId == studentId && s.Next is not null)
                     .OrderBy(s => s.Service.ServiceNameEn, StringComparer.Ordinal).ThenBy(s => s.Service.Id)
-                    .Select(s => ChoiceOf(week, s.Next!, PlaceHandlers.ToPlace(s), null)),
+                    .Select(s => ChoiceOf(week, s.Next!, _ => s.ToPlan(s.Next!), null)),
             ]);
     }
 
     /// <param name="standing">Null for one that has no day yet. One that has keeps its own, and its Room there, whatever these would say.</param>
-    private static ClassScheduleChoice ChoiceOf(PlannedWeek week, Session session, Func<DateOnly, SessionToPlan> toPlan, ScheduledSession? standing)
+    public static ClassScheduleChoice ChoiceOf(PlannedWeek week, Session session, Func<DateOnly, SessionToPlan> toPlan, ScheduledSession? standing)
     {
         Error? never = week.IsOver ? IepErrors.ScheduleWeekOver : session.PlanRefusal;
         return new ClassScheduleChoice(
@@ -96,6 +96,46 @@ internal sealed class GetClassScheduleDaysHandler(PlannedWeekReads weeks) : IQue
     }
 
     private static readonly string DayOff = IepErrors.SessionDayOff(string.Empty).Code;
+}
+
+internal sealed class GetSessionsToPlaceValidator : AbstractValidator<GetSessionsToPlaceQuery>
+{
+    public GetSessionsToPlaceValidator() => RuleFor(q => q.Week).IsInTheCalendar();
+}
+
+internal sealed class GetSessionsToPlaceHandler(PlannedWeekReads weeks, ClassScheduleReads schedules)
+    : IQueryHandler<GetSessionsToPlaceQuery, IReadOnlyList<ClassScheduleToPlace>>
+{
+    public async Task<Result<IReadOnlyList<ClassScheduleToPlace>>> HandleAsync(GetSessionsToPlaceQuery query, CancellationToken ct = default)
+    {
+        PlannedWeek week = await weeks.OfAsync(query.BranchId, query.Week, ct);
+        ClassScheduleWeek shown = await schedules.WeekAsync(week, ct);
+        var grades = shown.Grades.Select((g, at) => (g.Id, At: at)).ToDictionary(g => g.Id, g => g.At);
+
+        // The students are by name already, and those without a class come last.
+        return Result.Success<IReadOnlyList<ClassScheduleToPlace>>(
+        [
+            .. shown.Students.OrderBy(s => s.GradeId is { } grade ? grades[grade] : int.MaxValue)
+                .SelectMany(s => s.Services).SelectMany(s => ToPlace(week, s.Id, s.Left)),
+        ]);
+    }
+
+    private static IEnumerable<ClassScheduleToPlace> ToPlace(PlannedWeek week, Guid serviceId, int left)
+    {
+        for (int i = 0; i < left; i++)
+        {
+            // Placing always takes the next session. So while that one has no suggestion, the entries after it are about it too.
+            ServiceToPlan service = week.Services[serviceId];
+            Session next = service.Next!;
+            DateOnly? suggested = week.SuggestedDay(service, next);
+            yield return new ClassScheduleToPlace(
+                serviceId, suggested, GetClassScheduleDaysHandler.ChoiceOf(week, next, _ => service.ToPlan(next), null).Days);
+            if (suggested is { } day)
+            {
+                week = week.With(week.Placed(service, next, new SessionPlan(day, null, SessionPriority.Normal), week.NextOrder(next.HolderId, day)));
+            }
+        }
+    }
 }
 
 internal sealed class GetClassScheduleMonthValidator : AbstractValidator<GetClassScheduleMonthQuery>
