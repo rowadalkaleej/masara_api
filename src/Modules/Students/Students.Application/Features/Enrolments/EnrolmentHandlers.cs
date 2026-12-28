@@ -220,8 +220,8 @@ internal sealed class WithdrawEnrolmentHandler(
 /// <summary>Moves a student to another branch (Platform permission): the running enrolment ends at the term before
 /// (or is removed when it started in that term) and a new one starts in the new branch's group.</summary>
 internal sealed class TransferStudentHandler(
-    StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, SuspensionReads suspensions, ICurrentUser currentUser,
-    TimeProvider clock)
+    StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, GuardianWrites guardians, SuspensionReads suspensions,
+    ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<TransferStudentCommand, EnrolmentItem>
 {
     public async Task<Result<EnrolmentItem>> HandleAsync(TransferStudentCommand command, CancellationToken ct = default)
@@ -269,6 +269,12 @@ internal sealed class TransferStudentHandler(
             return program.Error;
         }
 
+        bool comesToTheSchool = !student.Status.IsAtTheSchool();
+        if (comesToTheSchool && !await guardians.HasRequiredGuardiansAsync(student.Id, ct))
+        {
+            return StudentsErrors.GuardianRequired;
+        }
+
         var seq = terms.ToDictionary(t => t.Id, t => t.Sequence);
         Guid fromBranch = student.BranchId;
         // The year is open: a completed enrolment in it is one that runs again as soon as the reopening of the year is handled.
@@ -288,13 +294,19 @@ internal sealed class TransferStudentHandler(
         student.MoveToBranch(command.ToBranchId);
         var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id, null, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        if (!student.Status.IsAtTheSchool())
+        if (comesToTheSchool)
         {
             student.SetStatus(await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct), now);
         }
 
         db.Outbox().Enqueue(new StudentMoved(Guid.CreateVersion7(), now, student.Id, enrolment.Id, fromBranch, command.ToBranchId));
         await db.SaveChangesAsync(ct);
+        if (comesToTheSchool)
+        {
+            // The guardians of a student who had left get their sign-in back.
+            await guardians.SyncStudentGuardiansAsync(student.Id, ct);
+        }
+
         return await reads.ItemAsync(enrolment, ct);
     }
 }
