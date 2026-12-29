@@ -212,7 +212,7 @@ internal sealed class UndoSessionStartHandler(IepDbContext db, SessionBackWrites
             return found.Error;
         }
 
-        if (await db.SessionFiles.AnyAsync(f => f.SessionId == command.SessionId, ct))
+        if (await db.SessionFiles.Where(SessionFile.IsThere).AnyAsync(f => f.SessionId == command.SessionId, ct))
         {
             return IepErrors.SessionHasRecord;
         }

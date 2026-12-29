@@ -157,13 +157,13 @@ public static class NotificationTemplateKeys
     /// decision.</summary>
     public const string IepFileRemovalProposed = "iep.file_removal_proposed";
 
-    /// <summary>To who proposed it, in the app only: a Supervisor accepted it, and the file is gone.</summary>
+    /// <summary>To who proposed it, in the app only: a Supervisor accepted it, and the file is hidden from the session.</summary>
     public const string IepFileRemovalAccepted = "iep.file_removal_accepted";
 
     /// <summary>To who proposed it, in the app only: it was rejected, and the file stays. With the reason.</summary>
     public const string IepFileRemovalRejected = "iep.file_removal_rejected";
 
-    /// <summary>To the guardians, in the app only: a Supervisor shows them a file of a session. One until it is read.</summary>
+    /// <summary>To the guardians: a Supervisor shows them a file of a session. One a day while it is unread; outside the app it carries the link only.</summary>
     public const string IepSessionFileToSee = "iep.session_file_to_see";
 
     /// <summary>To the Supervisors of the student's branch and who is responsible for the objective, in the app only: its mastery rule is met, and it waits for
@@ -290,14 +290,17 @@ public static class NotificationTemplateKeys
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
         IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
         IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, IepFileRemovalProposed,
-        IepFileRemovalAccepted, IepFileRemovalRejected, IepSessionFileToSee, ErasurePeriodsEnded, IepDayOffSessions,
+        IepFileRemovalAccepted, IepFileRemovalRejected, ErasurePeriodsEnded, IepDayOffSessions,
         IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it
     /// happened. Together they come with at most one link for each student and day on the main channel.</summary>
     public static IReadOnlyList<string> NewlyShown { get; } =
-        [EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool, IepToRead, IepNewsToRead];
+    [
+        EducationalDiagnosisStarted, ReportUploadAccepted, EducationalDiagnosisToRead, DiagnosisPartShown, QuestionsFromSchool, IepToRead, IepNewsToRead,
+        IepSessionFileToSee,
+    ];
 
     /// <summary>Those that link to a conversation.</summary>
     public static IReadOnlyList<string> OfConversations { get; } =
@@ -394,12 +397,12 @@ public sealed record MarkAllNotificationsReadCommand : ICommand;
 
 // ---------------------------------------------------------------- templates and deliveries (organization screens)
 
-public sealed record TemplateItem(Guid Id, string Key, string Channel, string TitleAr, string TitleEn, string BodyAr, string BodyEn, bool IsActive, uint Version);
+public sealed record TemplateItem(Guid Id, string Key, string Channel, string TitleAr, string TitleEn, string BodyAr, string BodyEn, uint Version);
 
 [BuildingBlocks.Scope.RequiresPermission(NotificationsPermissions.TemplatesManage)]
 public sealed record ListTemplatesQuery : IQuery<IReadOnlyList<TemplateItem>>;
 
-public sealed record TemplateInput(string TitleAr, string TitleEn, string BodyAr, string BodyEn, bool IsActive);
+public sealed record TemplateInput(string TitleAr, string TitleEn, string BodyAr, string BodyEn);
 
 [BuildingBlocks.Scope.RequiresPermission(NotificationsPermissions.TemplatesManage)]
 public sealed record UpdateTemplateCommand(Guid Id, TemplateInput Input, uint? ExpectedVersion) : ICommand<TemplateItem>;

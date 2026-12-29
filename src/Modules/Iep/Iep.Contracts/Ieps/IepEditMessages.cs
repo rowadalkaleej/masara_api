@@ -26,9 +26,11 @@ public sealed record IepSettingsValues(
 public sealed record OfferedAgeRange(Guid Id, string Code, string NameAr, string NameEn, int StartMonths, int EndMonths, bool HoldsAge);
 
 /// <param name="WhenToUse">Null when the catalog has no note.</param>
+/// <param name="AgeRanges">From the youngest. None: it is for every age.</param>
 /// <param name="FitsAgeRange">It is for the Age range of the IEP, or for every age.</param>
 public sealed record OfferedIepTemplate(
-    Guid Id, string Code, string NameAr, string NameEn, bool IsStandard, IepText? WhenToUse, bool FitsAgeRange, IepSettingsValues Settings);
+    Guid Id, string Code, string NameAr, string NameEn, bool IsStandard, IepText? WhenToUse, IReadOnlyList<IepEntry> AgeRanges, bool FitsAgeRange,
+    IepSettingsValues Settings);
 
 /// <summary>What a Supervisor chooses from when they set up an IEP.</summary>
 /// <param name="AgeRanges">The active ones, from the youngest.</param>

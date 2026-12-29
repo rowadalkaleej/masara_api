@@ -81,7 +81,7 @@ internal sealed class ListTemplatesHandler(NotificationsDbContext db) : IQueryHa
 
 internal static class TemplateMapping
 {
-    public static TemplateItem Item(Template t) => new(t.Id, t.Key, t.Channel.ToString(), t.TitleAr, t.TitleEn, t.BodyAr, t.BodyEn, t.IsActive, t.Version);
+    public static TemplateItem Item(Template t) => new(t.Id, t.Key, t.Channel.ToString(), t.TitleAr, t.TitleEn, t.BodyAr, t.BodyEn, t.Version);
 }
 
 internal sealed class UpdateTemplateHandler(NotificationsDbContext db) : ICommandHandler<UpdateTemplateCommand, TemplateItem>
@@ -121,7 +121,7 @@ internal sealed class UpdateTemplateHandler(NotificationsDbContext db) : IComman
             return new ValidationError(errors);
         }
 
-        template.Update(i.TitleAr, i.TitleEn, i.BodyAr, i.BodyEn, i.IsActive);
+        template.Update(i.TitleAr, i.TitleEn, i.BodyAr, i.BodyEn);
         await db.SaveChangesAsync(ct);
         return TemplateMapping.Item(template);
     }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Iep.Domain.Ieps;
 
 namespace Iep.Domain.Sessions;
@@ -11,10 +12,13 @@ internal enum SessionFileKind
     ReportFile,
 }
 
-/// <summary>A file of one session (glossary: Session file). Once it is removed its row goes, and its content with it. Not audited, for the reasons of
-/// <see cref="Session"/>.</summary>
+/// <summary>A file of one session (glossary: Session file). Removed before the signature, its row goes, and its content with it. Removed after it, both stay
+/// (glossary: Removed file). Not audited, for the reasons of <see cref="Session"/>.</summary>
 internal sealed class SessionFile
 {
+    /// <summary>Whatever lists, counts, shows or sends the files of a session asks this first.</summary>
+    public static readonly Expression<Func<SessionFile, bool>> IsThere = f => f.RemovedAt == null;
+
     private SessionFile()
     {
     }
@@ -38,6 +42,12 @@ internal sealed class SessionFile
     /// <summary>They were told that it is there to see, since it is shown. That waits until they read the session.</summary>
     public bool AreGuardiansTold { get; private set; }
 
+    /// <summary>Since then it is hidden from the session, and only whoever may change the IEP opens it.</summary>
+    public DateTimeOffset? RemovedAt { get; private set; }
+
+    /// <summary>The Supervisor who removed it, or accepted that it goes.</summary>
+    public Guid? RemovedBy { get; private set; }
+
     public static SessionFile Of(
         Session session, SessionFileKind kind, string fileName, string contentType, long sizeBytes, string storageKey, Guid by, DateTimeOffset now) => new()
     {
@@ -56,6 +66,8 @@ internal sealed class SessionFile
     public void ShowToGuardians(bool isShown) => (IsShownToGuardians, AreGuardiansTold) = (isShown, false);
 
     public void TellGuardians() => AreGuardiansTold = true;
+
+    public void Remove(Guid by, DateTimeOffset now) => (RemovedBy, RemovedAt) = (by, now);
 }
 
 /// <summary>Somebody opened a file of a session, a guardian too. A log that stays when the file is removed, and also when the session is: it names both only by their
@@ -91,7 +103,7 @@ internal sealed class RequiredFile
         new() { Id = Guid.CreateVersion7(), SessionId = sessionId, Kind = kind, RequiredBy = by, RequiredAt = now };
 }
 
-/// <summary>That a file is to go from a signed session (glossary: Proposed removal), whatever became of it. It stays when the file is gone. Not audited,
+/// <summary>That a file is to go from a signed session (glossary: Proposed removal), whatever became of it. It is the record of a removed file. Not audited,
 /// like the file.</summary>
 internal sealed class SessionFileRemoval
 {
@@ -102,7 +114,7 @@ internal sealed class SessionFileRemoval
     public Guid Id { get; private set; }
     public Guid SessionId { get; private set; }
 
-    /// <summary>It stays when the file is gone: the log of who opened that has it too.</summary>
+    /// <summary>The log of who opened the file has it too. Of one that was removed before the content was kept there is no row.</summary>
     public Guid FileId { get; private set; }
     public SessionFileKind Kind { get; private set; }
 

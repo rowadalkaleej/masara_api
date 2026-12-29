@@ -4,7 +4,8 @@ using Integration.Tests.Diagnosis;
 
 namespace Integration.Tests.Iep;
 
-/// <summary>masara_docs issue 90: removing a file of a signed session, which a Supervisor decides on as on a proposed change.</summary>
+/// <summary>masara_docs issue 90: removing a file of a signed session, which a Supervisor decides on as on a proposed change. The file is then hidden, and stays for whoever
+/// may change the IEP.</summary>
 public sealed class SessionFileRemovalTests(ApiFactory factory) : SessionFileTestBase(factory)
 {
     private const string NotWaiting = "iep.session_files.removal_not_waiting";
@@ -43,13 +44,13 @@ public sealed class SessionFileRemovalTests(ApiFactory factory) : SessionFileTes
 
         JsonElement accepted = await ReadAsync(TryAcceptRemovalAsync(r.Huda, session, removal));
 
-        // The file and its content are gone, and what is told of it is its kind.
+        // It is hidden from the session, with its content kept.
         Assert.Equal("Complete", Text(accepted, "status"));
         Assert.Empty(FilesIn(accepted));
         removal = Assert.Single(RemovalsIn(accepted));
         Assert.Equal(("Accepted", Id(file), "Photo", "huda"),
             (Text(removal, "status"), removal.GetProperty("fileId").GetGuid(), Text(removal, "kind"), NameOf(removal.GetProperty("decidedBy"))));
-        await AssertGoneAsync(r.Huda, session, file);
+        Assert.Single(Stored().Except(before));
 
         // Who opened it stays known, without its name.
         string log = SessionUrl(session, $"/files/{Id(file)}/openings");
@@ -57,7 +58,6 @@ public sealed class SessionFileRemovalTests(ApiFactory factory) : SessionFileTes
         await AssertRefusedAsync(HttpStatusCode.NotFound, FileNotFound, r.Rami.GetAsync(TestApi.Url(log)));
         Assert.Equal($"{r.World.Student} {Id(session)} Photo", await Factory.ScalarAsync<string>(
             """select concat("StudentId", ' ', "SessionId", ' ', "Kind") from iep.iep_session_file_openings"""));
-        Assert.Equal(before, Stored());
         JsonElement[] lines = await HistoryAsync(r.Huda, r.Iep);
         Assert.Equal(["SessionFileRemoved", "SessionFileRemovalProposed"], KindsOf(lines, 2));
         Assert.Equal([("fileKind", "Photo", null), ("reason", null, "ليست لهذا الطالب.")], ChangesOf(lines[0]));
@@ -127,8 +127,91 @@ public sealed class SessionFileRemovalTests(ApiFactory factory) : SessionFileTes
 
         Assert.Empty(FilesIn(read));
         Assert.Equal(("Applied", "huda", "Photo"), (Text(RemovalsIn(read)[0], "status"), NameOf(RemovalsIn(read)[0].GetProperty("by")), Text(RemovalsIn(read)[0], "kind")));
-        await AssertGoneAsync(r.Huda, session, file);
+        Assert.Equal(Text(file, "fileName"), Text(RemovalsIn(read)[0], "fileName"));
         Assert.Equal("SessionFileRemoved", Text((await HistoryAsync(r.Huda, r.Iep))[0], "kind"));
+    }
+
+    [Fact]
+    public async Task ARemovedFile_IsOpenedByWhoeverMayChangeTheIep_WhichIsLogged_AndByNobodyElse()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await GuardianAsync(SalemsPhone);
+        JsonElement session = await CompleteWithFileAsync(r);
+        JsonElement file = FilesIn(session)[0];
+        byte[] content = await (await TryOpenFileAsync(r.Mohamed, session, file)).Content.ReadAsByteArrayAsync();
+        JsonElement removal = RemovalsIn(await ReadAsync(TryRemoveFileAsync(r.Mohamed, session, file, "سبب")))[0];
+        Assert.True(IsNull(RemovalsIn(await ReadSessionAsync(r.Huda, session))[0], "fileName"));
+        await ReadAsync(TryAcceptRemovalAsync(r.Huda, session, removal));
+
+        foreach (HttpClient supervisor in new[] { r.Huda, r.World.Layla })
+        {
+            Assert.Equal(Text(file, "fileName"), Text(Assert.Single(RemovalsIn(await ReadSessionAsync(supervisor, session))), "fileName"));
+            using HttpResponseMessage opened = await TryOpenFileAsync(supervisor, session, file);
+            Assert.Equal(HttpStatusCode.OK, opened.StatusCode);
+            Assert.Equal(content, await opened.Content.ReadAsByteArrayAsync());
+        }
+
+        JsonElement[] openings = await ListAsync(r.Huda, SessionUrl(session, $"/files/{Id(file)}/openings"));
+        Assert.Equal(["layla", "huda", "Mohamed Al-Otaibi"], openings.Select(o => NameOf(o.GetProperty("openedBy"))));
+
+        // The care team, also who added it, and the reading roles have the record as it was, without its name. Sara manages the branch.
+        using HttpClient sara = await SaraAsync();
+        foreach (HttpClient reader in new[] { r.Mohamed, r.Rami, r.World.Ahmed, sara })
+        {
+            Assert.True(IsNull(Assert.Single(RemovalsIn(await ReadSessionAsync(reader, session))), "fileName"));
+            await AssertGoneAsync(reader, session, file);
+        }
+
+        foreach (HttpClient stranger in new[] { r.World.Omar, father })
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, SessionNotFound, TryOpenFileAsync(stranger, session, file));
+        }
+
+        Assert.Equal(3, (await ListAsync(r.Huda, SessionUrl(session, $"/files/{Id(file)}/openings"))).Length);
+    }
+
+    [Fact]
+    public async Task ARemovedFile_IsNotShownRemovedOrBroughtBackAgain()
+    {
+        using Recording r = await RecordingAsync();
+        JsonElement session = await CompleteWithFileAsync(r);
+        JsonElement file = FilesIn(session)[0];
+        await ReadAsync(TryRemoveFileAsync(r.Huda, session, file, "سبب"));
+
+        await AssertRefusedAsync(HttpStatusCode.NotFound, FileNotFound, TryShowFileAsync(r.Huda, session, file));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, FileNotFound, TryRemoveFileAsync(r.Huda, session, file, "سبب"));
+        Assert.Single(RemovalsIn(await ReadSessionAsync(r.Huda, session)));
+    }
+
+    [Fact]
+    public async Task ARemovedFile_IsNoLongerTheRequiredFileOfItsKind()
+    {
+        using Recording r = await RecordingAsync();
+        await ReadAsync(TryRequireFileAsync(r.Huda, r.Sessions[0], "Photo"));
+        await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        JsonElement session = await AddFileAsync(r.Mohamed, r.Sessions[0], "Photo");
+        session = await ReadAsync(TrySignSessionAsync(r.Mohamed, session, Record(), finishLater: true));
+        Assert.Equal(["Photo"], RequiredIn(session));
+
+        session = await ReadAsync(TryRemoveFileAsync(r.Huda, session, FilesIn(session)[0], "سبب"));
+
+        Assert.Equal(["Photo!"], RequiredIn(session));
+        JsonElement refused = await ReadAsync(TryCompleteSessionAsync(r.Mohamed, session, Record(Score(Own(r.Iep, Looks), 5))), HttpStatusCode.Conflict);
+        Assert.Equal(["Photo"], refused.GetProperty("files").EnumerateArray().Select(f => f.GetString()));
+    }
+
+    /// <summary>As the ones that were removed before the content was kept: there is a record, and nothing to open.</summary>
+    [Fact]
+    public async Task ARemovalWhoseFileIsGone_HasNoNameAndOpensNothing()
+    {
+        using Recording r = await RecordingAsync();
+        JsonElement session = await CompleteWithFileAsync(r);
+        JsonElement file = FilesIn(session)[0];
+        await ReadAsync(TryRemoveFileAsync(r.Huda, session, file, "سبب"));
+        await Factory.ExecuteAsync("delete from iep.iep_session_files");
+
+        Assert.True(IsNull(Assert.Single(RemovalsIn(await ReadSessionAsync(r.Huda, session))), "fileName"));
+        await AssertGoneAsync(r.Huda, session, file);
     }
 
     [Theory]

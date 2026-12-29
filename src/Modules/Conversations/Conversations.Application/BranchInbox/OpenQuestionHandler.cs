@@ -27,8 +27,8 @@ internal sealed class OpenQuestionHandler(ConversationAccess access, OpeningWrit
     {
         Conversation question = opening.New(command.StudentId, command.Title);
 
-        // Only a guardian opens a Question: not someone who would take part in it as a Supervisor, nor one who only reads since
-        // the student left.
+        // Only a guardian opens one here: not someone who would take part in it as a Supervisor, who has a route of their own, nor one
+        // who only reads since the student left.
         return await access.CallerInAsync(question, ct) is { Source: ParticipantSources.Guardians, CanWrite: true } guardian
             ? await opening.OpenAsync(question, ConversationKind.Question, guardian, guardian, command.Message, command.Files, ct)
             : ConversationsErrors.StudentNotFound;

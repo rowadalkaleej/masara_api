@@ -36,6 +36,28 @@ public sealed class IepSetUpTests(ApiFactory factory) : IepTestBase(factory)
     }
 
     [Fact]
+    public async Task EachTemplate_SaysWhichAgeRangesItIsFor_FromTheYoungest_AndNoneMeansEveryAge()
+    {
+        using SectionWorld w = await SectionWorldAsync();
+        (Guid child, Guid teen) = (await AgeRangeAsync(w, "CHILD", 0, 200), await AgeRangeAsync(w, "TEEN", 200, 1200));
+        await TemplateAsync(w, "ANYONE");
+        await TemplateAsync(w, "SCHOOL", teen, child);
+        await TemplateAsync(w, "TEENS", teen);
+        JsonElement iep = await DraftAsync(w);
+
+        JsonElement options = await GetAsync(w.Huda, $"{IepUrl(Id(iep))}/set-up");
+
+        JsonElement[] templates = [.. options.GetProperty("templates").EnumerateArray()];
+        Assert.Equal(["STANDARD", "ANYONE", "SCHOOL", "TEENS"], templates.Select(t => Text(t, "code")));
+        Assert.Equal([], AgesOf(templates[0]));
+        Assert.Equal([], AgesOf(templates[1]));
+        Assert.Equal(["Entry CHILD", "Entry TEEN"], AgesOf(templates[2]));
+        Assert.Equal(["Entry TEEN"], AgesOf(templates[3]));
+
+        static string[] AgesOf(JsonElement template) => [.. template.GetProperty("ageRanges").EnumerateArray().Select(r => Text(r, "nameEn")!)];
+    }
+
+    [Fact]
     public async Task AnotherAgeRange_IsTheChoiceOfTheSupervisor_AndNeverSwitchesTheTemplate()
     {
         using SectionWorld w = await SectionWorldAsync();

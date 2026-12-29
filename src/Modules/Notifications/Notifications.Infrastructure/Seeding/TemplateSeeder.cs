@@ -178,14 +178,18 @@ internal static class TemplateSeeder
             "اقتُرح حذف ملف من جلسة موقّعة في الخطة التربوية الفردية للطالب {student}. يبقى الملف إلى أن تقبلوا الحذف أو ترفضوه.",
             "It was proposed to remove a file of a signed session in the IEP of {student}. The file stays until you accept or reject it.") { InAppOnly = true },
         new(NotificationTemplateKeys.IepFileRemovalAccepted, "قبول حذف ملف من جلسة", "The file of a session was removed",
-            "قُبل حذف الملف الذي اقترحتم حذفه من جلسة في الخطة التربوية الفردية للطالب {student}، وحُذف الملف.",
-            "Your proposal to remove a file of a session in the IEP of {student} was accepted. The file is gone.") { InAppOnly = true },
+            "قُبل حذف الملف الذي اقترحتم حذفه من جلسة في الخطة التربوية الفردية للطالب {student}. أُخفي الملف من الجلسة، ويبقى محفوظًا في سجلها.",
+            "Your proposal to remove a file of a session in the IEP of {student} was accepted. The file is hidden from the session and kept in its history.") { InAppOnly = true },
         new(NotificationTemplateKeys.IepFileRemovalRejected, "رفض حذف ملف من جلسة", "The file of a session stays",
             "رُفض حذف الملف الذي اقترحتم حذفه من جلسة في الخطة التربوية الفردية للطالب {student}، وبقي الملف. السبب: {reason}",
             "Your proposal to remove a file of a session in the IEP of {student} was rejected. The file stays. Reason: {reason}") { InAppOnly = true },
         new(NotificationTemplateKeys.IepSessionFileToSee, "ملف جديد من جلسات طفلكم", "A new file from a session of your child",
             "أتاحت لكم المدرسة ملفًا من جلسات الطالب {student}. يمكنكم الاطلاع عليه الآن.",
-            "The school shows you a file from a session of {student}. You can see it now.") { InAppOnly = true },
+            "The school shows you a file from a session of {student}. You can see it now.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.IepSessionFileToSee, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.IepRuleMet, "هدف حقّق قاعدة الإتقان", "The mastery rule of an objective is met",
             "تحقّقت قاعدة الإتقان لأحد أهداف الخطة التربوية الفردية للطالب {student}. يبقى الهدف بانتظار تأكيد المشرف.",
             "The mastery rule of an objective in the IEP of {student} is met. The objective waits for a Supervisor to confirm it.") { InAppOnly = true },

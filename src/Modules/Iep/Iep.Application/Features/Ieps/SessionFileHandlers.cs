@@ -87,7 +87,7 @@ internal sealed class AddSessionFileHandler(IepDbContext db, SessionEditWrites e
 /// <summary>What removing a file at once and deciding on a proposal share.</summary>
 internal sealed class SessionFileWrites(IepDbContext db, SessionEditWrites edits, IFileStorage storage, AfterCommit afterCommit)
 {
-    /// <summary>Its row goes with what is saved next, and its content once that is committed. Who opened it stays known.</summary>
+    /// <summary>For one of a session that is not signed: its row goes with what is saved next, and its content once that is committed. Who opened it stays known.</summary>
     public void Delete(SessionFile file)
     {
         db.SessionFiles.Remove(file);
@@ -109,7 +109,7 @@ internal sealed class SessionFileWrites(IepDbContext db, SessionEditWrites edits
     public async Task<IepSessionRecord> AcceptAsync(SessionToChange found, SessionFileRemoval removal, SessionFile file, DateTimeOffset now, CancellationToken ct)
     {
         removal.Accept(edits.UserId, now);
-        Delete(file);
+        file.Remove(edits.UserId, now);
         TellDecided(found, removal, now);
         await LogAsync(found, IepHistoryKind.SessionFileRemoved, removal.Kind, null, removal.Reason, ct);
         return await edits.SaveAsync(found, ct);
@@ -134,7 +134,7 @@ internal sealed class RemoveSessionFileValidator : AbstractValidator<RemoveSessi
     public RemoveSessionFileValidator() => RuleFor(c => c.Reason).MaximumLength(Written.NoteMaxLength);
 }
 
-/// <summary>Before the signature nobody else has read the session, so a file goes without a trace. After it, it goes as a change of a Complete session does.</summary>
+/// <summary>Before the signature nobody else has read the session, so a file goes without a trace. After it, it is hidden, as a change of a Complete session is made.</summary>
 internal sealed class RemoveSessionFileHandler(IepDbContext db, SessionEditWrites edits, SessionFileWrites files, TimeProvider clock)
     : ICommandHandler<RemoveSessionFileCommand, IepSessionRecord>
 {
@@ -147,7 +147,7 @@ internal sealed class RemoveSessionFileHandler(IepDbContext db, SessionEditWrite
         }
 
         (Session session, ServiceOnIep on, StudentIepRights rights, _) = found.Value!;
-        if (await db.SessionFiles.SingleOrDefaultAsync(f => f.Id == command.FileId && f.SessionId == session.Id, ct) is not { } file)
+        if (await db.SessionFiles.Where(SessionFile.IsThere).SingleOrDefaultAsync(f => f.Id == command.FileId && f.SessionId == session.Id, ct) is not { } file)
         {
             return IepErrors.SessionFileNotFound;
         }
@@ -179,7 +179,7 @@ internal sealed class RemoveSessionFileHandler(IepDbContext db, SessionEditWrite
         db.SessionFileRemovals.Add(removal);
         if (atOnce)
         {
-            files.Delete(file);
+            file.Remove(edits.UserId, now);
         }
         else
         {
@@ -204,7 +204,7 @@ internal sealed class AcceptSessionFileRemovalHandler(IepDbContext db, SessionFi
         }
 
         (SessionToChange found, SessionFileRemoval removal) = waiting.Value;
-        SessionFile file = await db.SessionFiles.SingleAsync(f => f.Id == removal.FileId, ct);
+        SessionFile file = await db.SessionFiles.Where(SessionFile.IsThere).SingleAsync(f => f.Id == removal.FileId, ct);
         return await files.AcceptAsync(found, removal, file, clock.GetUtcNow(), ct);
     }
 }
@@ -300,7 +300,7 @@ internal sealed class SetSessionFileGuardianViewHandler(IepDbContext db, Session
         }
 
         (Session session, IndividualPlan iep, bool isShown) = (found.Value!.Session, found.Value.On.Iep, command.IsShown!.Value);
-        if (await db.SessionFiles.SingleOrDefaultAsync(f => f.Id == command.FileId && f.SessionId == session.Id, ct) is not { } file)
+        if (await db.SessionFiles.Where(SessionFile.IsThere).SingleOrDefaultAsync(f => f.Id == command.FileId && f.SessionId == session.Id, ct) is not { } file)
         {
             return IepErrors.SessionFileNotFound;
         }

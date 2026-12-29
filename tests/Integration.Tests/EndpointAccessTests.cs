@@ -119,6 +119,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Conversations.RemoveMember", "Conversations.SetMemberPermission", "Conversations.Hide", "Conversations.ListMoveCandidates", "Conversations.Move",
         "Conversations.GetActivityOffer", "Conversations.MarkActivityDone", "Conversations.MarkActivityDoneWithPhoto", "Conversations.OpenActivityRequest",
         "Conversations.RemoveDoneMark", "Conversations.OpenReportDiscussion", "Conversations.LinkReport", "Conversations.RemoveReportLink",
+        "Conversations.GetStudentToWriteAbout", "Conversations.StartConversation", "Conversations.StartConversationWithFiles",
     ];
 
     /// <summary>Of those that need only a sign-in: the pages of a guardian about their own child. The handler answers 404 to anyone who is not the

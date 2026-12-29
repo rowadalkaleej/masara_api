@@ -29,6 +29,8 @@ internal sealed class SessionFileReads(
         (AskedOfSession asked, IReadOnlyList<SessionFile> files) = await forms.OfAsync(session, iep.Id, ct);
         List<SessionFileRemoval> removals = await db.SessionFileRemovals.AsNoTracking().Where(r => r.SessionId == session.Id)
             .OrderByDescending(r => r.MadeAt).ThenByDescending(r => r.Id).ToListAsync(ct);
+        Dictionary<Guid, string> kept = rights.Right != IepRight.Change ? []
+            : await db.SessionFiles.Where(f => f.SessionId == session.Id && f.RemovedAt != null).ToDictionaryAsync(f => f.Id, f => f.FileName, ct);
         IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(
             files.Select(f => (Guid?)f.AddedBy).Concat(removals.SelectMany(r => new[] { r.MadeBy, r.DecidedBy })).OfType<Guid>(), ct);
         bool isActive = iep.Status == IepStatus.Active;
@@ -40,7 +42,7 @@ internal sealed class SessionFileReads(
             [.. files.Select(ItemOf)],
             [
                 .. removals.Select(r => new IepSessionFileRemoval(
-                    r.Id, r.FileId, r.Kind.ToString(), r.Status.ToString(), people[r.MadeBy], r.MadeAt, r.Reason, r.DecidedBy is { } by ? people[by] : null, r.DecidedAt,
+                    r.Id, r.FileId, r.Status == SessionChangeStatus.Rejected ? null : kept.GetValueOrDefault(r.FileId), r.Kind.ToString(), r.Status.ToString(), people[r.MadeBy], r.MadeAt, r.Reason, r.DecidedBy is { } by ? people[by] : null, r.DecidedAt,
                     r.RejectReason, r.RejectCode?.ToString(), CanDecide: supervises && r.Status == SessionChangeStatus.Waiting)),
             ],
             [.. session.MissingWith(asked).Select(m => m.ToString())]);
@@ -72,7 +74,7 @@ internal sealed class SessionFileReads(
 
     /// <summary>What the guardians may see of the files, while they read the sessions of the IEP: those that a Supervisor shows, of a session that they read
     /// and that was not held in a group. The one place for it.</summary>
-    public IQueryable<SessionFile> SeenByGuardians(Guid iepId) => db.SessionFiles.Where(f => f.IsShownToGuardians
+    public IQueryable<SessionFile> SeenByGuardians(Guid iepId) => db.SessionFiles.Where(SessionFile.IsThere).Where(f => f.IsShownToGuardians
         && db.Sessions.OfIep(db, iepId).Where(Session.ReadByGuardians).Any(s => s.Id == f.SessionId && !s.WasHeldInGroup));
 }
 
@@ -87,15 +89,16 @@ internal sealed class OpenSessionFileHandler(IepDbContext db, IepAccess access, 
             return IepErrors.SessionNotFound;
         }
 
-        // Of a Draft that the caller does not read, not even that it has a file.
+        // Of a Draft that the caller does not read, not even that it has a file. One that was removed is there for who may change the IEP.
         return !SessionReads.IsHidden(session, rights)
-            && await db.SessionFiles.AsNoTracking().SingleOrDefaultAsync(f => f.Id == command.FileId && f.SessionId == session.Id, ct) is { } file
+            && await db.SessionFiles.AsNoTracking().SingleOrDefaultAsync(f => f.Id == command.FileId && f.SessionId == session.Id
+                && (f.RemovedAt == null || rights.Right == IepRight.Change), ct) is { } file
                 ? await files.OpenAsync(file, rights.Student!.Id, ct)
                 : IepErrors.SessionFileNotFound;
     }
 }
 
-/// <summary>Also of a file that is gone.</summary>
+/// <summary>Also of a file that was removed.</summary>
 internal sealed class ListSessionFileOpeningsHandler(IepDbContext db, IepAccess access, SessionRecordReads records, IepReads ieps)
     : IQueryHandler<ListSessionFileOpeningsQuery, IReadOnlyList<IepFileOpeningItem>>
 {

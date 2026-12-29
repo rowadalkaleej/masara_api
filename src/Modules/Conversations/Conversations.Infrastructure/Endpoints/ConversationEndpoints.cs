@@ -41,6 +41,27 @@ internal sealed class ConversationEndpoints : IEndpoint
             .AcceptsFiles()
             .RequirePermission(StudentsPermissions.MyChildrenView).WithName("Conversations.OpenQuestionWithFiles");
 
+        // No route permission: who is a Supervisor of the student's branch follows from who they are.
+        g.MapGet("/questions/to-guardians", async ([FromQuery] Guid studentId, IQueryHandler<GetStudentToWriteAboutQuery, ConversationStudent> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new GetStudentToWriteAboutQuery(studentId), ct)))
+            .WithName("Conversations.GetStudentToWriteAbout");
+
+        g.MapPost("/questions/to-guardians", async ([FromBody] OpenQuestionRequest body, ICommandHandler<StartConversationCommand, ConversationDetails> h,
+                CancellationToken ct) =>
+                R.Created(await h.HandleAsync(
+                    new StartConversationCommand(body.StudentId ?? Guid.Empty, body.Title ?? string.Empty, body.Message ?? string.Empty, []), ct),
+                    c => $"/api/v1/conversations/{c.Id}"))
+            .WithName("Conversations.StartConversation");
+
+        g.MapPost("/questions/to-guardians", async ([FromForm] Guid? studentId, [FromForm] string? title, [FromForm] string? message, IFormFileCollection files,
+                ICommandHandler<StartConversationCommand, ConversationDetails> h, CancellationToken ct) =>
+                R.Created(await h.HandleAsync(
+                    new StartConversationCommand(studentId ?? Guid.Empty, title ?? string.Empty, message ?? string.Empty, Uploads(files)), ct),
+                    c => $"/api/v1/conversations/{c.Id}"))
+            .AcceptsFiles()
+            .WithName("Conversations.StartConversationWithFiles");
+
         MapActivityRequests(g);
 
         // No route permission: both sides open it. 200 when the discussion was there already.

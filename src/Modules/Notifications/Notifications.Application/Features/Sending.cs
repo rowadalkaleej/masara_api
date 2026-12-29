@@ -107,7 +107,7 @@ internal sealed partial class NotificationSender(
         }
 
         Channel? primary = Enum.TryParse(await settings.GetEffectiveAsync<string>(NotificationsSettings.PrimaryChannel, SettingScope.Global, ct), out Channel c) ? c : null;
-        List<Template> templates = await db.Templates.AsNoTracking().Where(t => t.Key == templateKey && t.IsActive).ToListAsync(ct);
+        List<Template> templates = await db.Templates.AsNoTracking().Where(t => t.Key == templateKey).ToListAsync(ct);
         if (templates.SingleOrDefault(t => t.Channel == Channel.InApp) is not { } inApp)
         {
             return;

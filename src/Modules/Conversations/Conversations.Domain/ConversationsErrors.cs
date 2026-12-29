@@ -130,8 +130,20 @@ internal static class ConversationsErrors
     public static readonly Error ResponseTimeNotAllowed = Error.Forbidden("conversations.response_time.not_allowed",
         "Only a Supervisor may read or set the response time.");
 
-    /// <summary>Also the answer for a student who is not the caller's child.</summary>
+    /// <summary>Also the answer for a student who is not the caller's child, or not of a branch that they supervise.</summary>
     public static readonly Error StudentNotFound = Error.NotFound("conversations.questions.student_not_found", "The student was not found.");
+
+    /// <summary>For a question that a Supervisor starts, like the next three.</summary>
+    public static readonly Error StartingNotAllowed = Error.Forbidden("conversations.questions.starting_not_allowed",
+        "Only a Supervisor may start a conversation with the guardians.");
+
+    public static readonly Error StudentLeft = Error.Conflict("conversations.questions.student_left", "The student has left the school.");
+
+    public static readonly Error GuardianPortalClosed = Error.Conflict("conversations.questions.portal_closed",
+        "The Guardian portal is closed, so no guardian can read the conversation.");
+
+    public static readonly Error NoGuardian = Error.Conflict("conversations.questions.no_guardian",
+        "The student has no guardian who can sign in and read the conversation.");
 
     /// <summary>For a new question, a message in an existing conversation, and an edit or a delete. Only for a guardian
     /// with access to the student; everyone else gets <see cref="StudentNotFound"/> or <see cref="ConversationNotFound"/>.</summary>
