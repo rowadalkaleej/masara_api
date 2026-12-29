@@ -16,6 +16,9 @@ public sealed class NotificationTemplateTests(ApiFactory factory) : AcceptanceBa
 
     private static readonly string[] EveryChannel = [InApp, "Sms", "WhatsApp", "Email"];
 
+    /// <summary>The modules whose messages are not of special education. Those of every other one are, also of one that is new.</summary>
+    private static readonly string[] OtherModules = ["auth", "parents", "students"];
+
     [Fact]
     public async Task EveryKey_IsSeeded_OnItsChannels()
     {
@@ -26,6 +29,25 @@ public sealed class NotificationTemplateTests(ApiFactory factory) : AcceptanceBa
         string[] problems = ProblemsIn(seeded, NotificationTemplateKeys.All, NotificationTemplateKeys.InAppOnly);
 
         Assert.True(problems.Length == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public async Task WhatSpecialEducationSendsOutsideTheApp_IsTheLinkAlone()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        JsonElement templates = await (await ahmed.GetAsync(TestApi.Url("/api/v1/notifications/templates"))).ReadAsync<JsonElement>();
+        JsonElement[] outside =
+            [.. templates.EnumerateArray().Where(t => Text(t, "channel") != InApp && !OtherModules.Contains(Text(t, "key").Split('.')[0]))];
+
+        Assert.NotEmpty(outside);
+        string[] problems =
+        [
+            .. outside.Where(t => (Text(t, "titleAr"), Text(t, "titleEn"), Text(t, "bodyAr"), Text(t, "bodyEn")) != ("مسارة", "Masara", "{link}", "{link}"))
+                .Select(t => $"{Text(t, "key")} on {Text(t, "channel")} says \"{Text(t, "titleEn")}\" and \"{Text(t, "bodyEn")}\"."),
+        ];
+        Assert.True(problems.Length == 0, string.Join(Environment.NewLine, problems));
+
+        static string Text(JsonElement template, string property) => template.GetProperty(property).GetString()!;
     }
 
     [Fact]

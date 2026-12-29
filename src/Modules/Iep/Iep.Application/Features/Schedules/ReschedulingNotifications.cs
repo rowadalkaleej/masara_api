@@ -16,8 +16,8 @@ using Students.Contracts;
 
 namespace Iep.Application.Features.Schedules;
 
-/// <summary>Tells the Supervisors of a branch how many sessions need a decision because of new time off. They find these in the list of what needs rescheduling, so
-/// the message is only news.</summary>
+/// <summary>Tells the Supervisors of a branch how many sessions need a decision because of new time off. They find these in the list of what needs rescheduling.
+/// Once none of them needs one any more, it is handled (<see cref="TimeOffHandledJob"/>).</summary>
 internal sealed class ReschedulingMessageWrites(IUserDirectory users, INotificationSender sender)
 {
     /// <summary>The Class Schedule with the first of the sessions that need rescheduling.</summary>

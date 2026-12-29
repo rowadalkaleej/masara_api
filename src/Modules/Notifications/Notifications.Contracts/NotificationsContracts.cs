@@ -341,7 +341,7 @@ public interface INotificationSender
 /// <summary>Says of notifications that were sent before that nothing waits any more: their users do not have to open them. Which ones
 /// is told by the keys and the link they were sent with, and by their subject: those about one of the <c>subjectIds</c>, and of those
 /// sent without a subject the ones from before <c>othersBefore</c>. Marking twice changes nothing, and the first time is kept. Like
-/// <see cref="INotificationSender"/>, for the handler of an integration event.</summary>
+/// <see cref="INotificationSender"/>, for the handler of an integration event, or for a command that a periodic job runs.</summary>
 public interface INotificationMarks
 {
     /// <summary>Somebody dealt with what these users were told: it leaves their unread count and stays in their list as handled,

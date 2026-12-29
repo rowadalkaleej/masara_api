@@ -47,9 +47,8 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
             "رسالة جديدة بخصوص الطالب {student} في محادثة: {title}.", "There is a new message about {student} in: {title}.")
         {
-            // Outside the app: only that there is a message, and where to read it.
-            Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
-                "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "مسارة", "Masara", "{link}", "{link}"),
         },
         new(NotificationTemplateKeys.ConversationMemberAdded, "إضافتكم إلى محادثة", "Added to a conversation",
             "أضافكم المشرف إلى محادثة بخصوص الطالب {student}: {title}.",
@@ -57,9 +56,8 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
             "يطلب منكم المشرف القيام بأنشطة في المنزل مع الطالب {student}: {title}.", "A Supervisor asks you to do activities at home with {student}: {title}.")
         {
-            // Outside the app: only that there is a request, and where to read it.
-            Outside = new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
-                "لديكم طلب جديد بخصوص الطالب {student}. لقراءته: {link}", "You have a new request about {student}. Read it here: {link}"),
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationActivityRequest, "مسارة", "Masara", "{link}", "{link}"),
         },
         new(NotificationTemplateKeys.ConversationRequestedReportReady, "التقرير المطلوب جاهز", "The requested report is ready",
             "تقرير التقدّم المطلوب عن الطالب {student} جاهز، ورابطه في المحادثة.",
@@ -72,9 +70,8 @@ internal static class TemplateSeeder
             "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مهلة الرد: {title}.",
             "A conversation about {student} has waited for your answer longer than the response time: {title}.")
         {
-            // Outside the app: only that a conversation waits, and where to answer it.
-            Outside = new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
-                "محادثة بخصوص الطالب {student} تنتظر ردكم. للرد عليها: {link}", "A conversation about {student} waits for your answer. Answer it here: {link}"),
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationOverdue, "مسارة", "Masara", "{link}", "{link}"),
         },
         new(NotificationTemplateKeys.ReferralSubmitted, "إحالة جديدة", "New referral",
             "أُرسلت إحالة للطالب {student} وهي بانتظار قراركم.", "A referral was sent for {student} and waits for your decision.") { InAppOnly = true },
