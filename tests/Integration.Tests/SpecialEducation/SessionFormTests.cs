@@ -15,7 +15,7 @@ public sealed class SessionFormTests(ApiFactory factory) : ObjectiveTestBase(fac
     private const string Diagnoses = $"{Catalog}/medical-diagnoses";
 
     [Fact]
-    public async Task AHeadSupervisor_AddsAndEditsASessionForm_UsableAtOnce_AndNobodyElseDoes()
+    public async Task AHeadSupervisor_AddsAndEditsASessionForm_AndNobodyElseDoes()
     {
         using HttpClient layla = await LaylaAsync();
         Guid discipline = await DisciplineAsync(layla, "SPEECH");
@@ -223,11 +223,11 @@ public sealed class SessionFormTests(ApiFactory factory) : ObjectiveTestBase(fac
         Guid other = await CreateAsync(layla, Categories, Named("OTHER"));
         Guid first = await CreateAsync(layla, Diagnoses, Named("FIRST", parentId: category));
         Guid second = await CreateAsync(layla, Diagnoses, Named("SECOND", parentId: category));
-        Guid general = await CreateAsync(layla, Forms, Form("SPEECH-ALL", new { discipline = speech }));
-        await CreateAsync(layla, Forms, Form("SPEECH-1", new { discipline = speech, diagnosis = first }));
-        await CreateAsync(layla, Forms, Form("SPEECH-CAT", new { discipline = speech, category }));
-        await CreateAsync(layla, Forms, Form("MOTOR-2", new { discipline = motor, diagnosis = second }));
-        await CreateAsync(layla, Forms, Form("SOCIAL-OTH", new { discipline = social, category = other }));
+        Guid general = await PublishedAsync(layla, "SPEECH-ALL", new { discipline = speech });
+        await PublishedAsync(layla, "SPEECH-1", new { discipline = speech, diagnosis = first });
+        await PublishedAsync(layla, "SPEECH-CAT", new { discipline = speech, category });
+        await PublishedAsync(layla, "MOTOR-2", new { discipline = motor, diagnosis = second });
+        await PublishedAsync(layla, "SOCIAL-OTH", new { discipline = social, category = other });
 
         // Asked by a care team member: what they are offered, they can read.
         using HttpClient mohamed = await MohamedAsync();
@@ -262,8 +262,8 @@ public sealed class SessionFormTests(ApiFactory factory) : ObjectiveTestBase(fac
         Guid diagnosis = await CreateAsync(layla, Diagnoses, Named("DX", parentId: category));
         object[] questions = [Question("Slept well?", "BeforeSession", required: true), Question("What helped?", "DuringOrAfterSession")];
         object[] requiredAttachments = [new { fileKind = "Video" }, new { fileKind = "Photo" }];
-        await CreateAsync(layla, Forms, Form("BY-DX", new { discipline, diagnosis, questions, requiredAttachments }));
-        await CreateAsync(layla, Forms, Form("BY-CAT", new { discipline, category }));
+        await PublishedAsync(layla, "BY-DX", new { discipline, diagnosis, questions, requiredAttachments });
+        await PublishedAsync(layla, "BY-CAT", new { discipline, category });
 
         using HttpClient mohamed = await MohamedAsync();
         JsonElement[] forms = [.. (await GetAsync(mohamed, $"{Forms}/fitting?disciplines={discipline}")).EnumerateArray()];
@@ -318,6 +318,13 @@ public sealed class SessionFormTests(ApiFactory factory) : ObjectiveTestBase(fac
     private static object Question(string en, string timing, bool required = false, Guid? id = null) => new { id, text = Text(en), timing, required };
 
     private static Task<Guid> DisciplineAsync(HttpClient layla, string code) => CreateAsync(layla, $"{Catalog}/disciplines", Named(code));
+
+    private static async Task<Guid> PublishedAsync(HttpClient layla, string code, object attributes)
+    {
+        Guid form = await CreateAsync(layla, Forms, Form(code, attributes));
+        await PublishAsync(layla, form);
+        return form;
+    }
 
     private static object Form(string code, object attributes, string name = "Form") => Named(code, name, attributes: attributes);
 }

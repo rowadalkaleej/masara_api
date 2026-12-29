@@ -46,7 +46,7 @@ internal static class CatalogGapReader
         entries.RemoveAll(e => !effective[e.Id]);
 
         // What each entry is linked to by an active entry, from whichever side the link is stored. A diagnosis also has the
-        // links of its category.
+        // links of its category. A session form that was never published counts as an inactive one: no IEP gets it.
         Guid[] ids = [.. entries.Select(e => e.Id).Concat(entries.Select(e => e.ParentId).OfType<Guid>())];
         var links = await db.DefinitionLinks
             .Where(l => ids.Contains(l.SourceId)
@@ -54,7 +54,8 @@ internal static class CatalogGapReader
             .Select(l => new { l.SourceId, l.SourceType, l.TargetId, l.TargetType }).ToListAsync(ct);
         Guid[] others = [.. links.SelectMany(l => new[] { l.SourceId, l.TargetId }).Distinct()];
         List<DefinitionState> states = await db.Definitions.Where(d => others.Contains(d.Id))
-            .Select(d => new DefinitionState(d.Id, d.ParentId, d.Status == DefinitionStatus.Active)).ToListAsync(ct);
+            .Select(d => new DefinitionState(d.Id, d.ParentId, d.Status == DefinitionStatus.Active
+                && (d.Type != CatalogDefinitions.SessionForm || db.SessionFormVersions.Any(v => v.SessionFormId == d.Id)))).ToListAsync(ct);
         HashSet<Guid> active = [.. (await EffectiveStatus.ComputeAsync(db.Definitions, states, ct)).Where(s => s.Value).Select(s => s.Key)];
         HashSet<(Guid Entry, string Type)> has =
         [
@@ -62,6 +63,7 @@ internal static class CatalogGapReader
             .. links.Where(l => active.Contains(l.SourceId)).Select(l => (l.TargetId, l.SourceType)),
         ];
         bool sharedDefault = await db.Definitions.AnyAsync(d => d.Type == CatalogDefinitions.SessionForm && d.Status == DefinitionStatus.Active
+            && db.SessionFormVersions.Any(v => v.SessionFormId == d.Id)
             && !db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == FormDiscipline), ct);
 
         return

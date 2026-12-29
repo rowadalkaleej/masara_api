@@ -4,13 +4,18 @@ namespace Catalog.Contracts.SessionForms;
 /// has it, and for the shared default form.</param>
 public sealed record FittingSessionForm(SessionForm Form, bool IsLinked);
 
-/// <summary>The session forms for the module that attaches them to an IEP.</summary>
+/// <summary>A session form as an IEP has it.</summary>
+/// <param name="VersionNumber">The version that the IEP holds. Null while it holds none and asks the latest.</param>
+public sealed record HeldSessionForm(Guid SessionFormId, int? VersionNumber);
+
+/// <summary>The session forms for the module that attaches them to an IEP. It never gives a Draft.</summary>
 public interface ISessionFormDirectory
 {
     /// <summary>What <see cref="ListFittingSessionFormsQuery"/> gives, in the same order.</summary>
     Task<IReadOnlyList<FittingSessionForm>> GetFittingAsync(
         IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, IReadOnlyCollection<Guid> disciplineIds, CancellationToken ct = default);
 
-    /// <summary>These forms as they are now, also those that are no longer active, by code. An id that is no session form is left out.</summary>
-    Task<IReadOnlyList<SessionForm>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+    /// <summary>What an IEP asks of each form that it has, also of one that is no longer active: the version that it holds, or the latest
+    /// one that reaches the running IEPs when that is higher. A form that does not exist or was never published is left out.</summary>
+    Task<IReadOnlyDictionary<HeldSessionForm, SessionForm>> GetManyAsync(IReadOnlyCollection<HeldSessionForm> held, CancellationToken ct = default);
 }

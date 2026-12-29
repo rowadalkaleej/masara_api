@@ -129,6 +129,7 @@ public sealed class SessionFormAnswerTests(ApiFactory factory) : SessionFileTest
             questions[0]!["text"]!["en"] = "Another wording?";
             questions.Add(new JsonObject { ["text"] = new JsonObject { ["ar"] = "جديد", ["en"] = "New" }, ["timing"] = "BeforeSession", ["required"] = true });
         });
+        await PublishFormAsync(r.World, form, reachesRunningIeps: true);
 
         JsonElement read = await ReadSessionAsync(r.Huda, complete);
         Assert.Equal(("Complete", 0), (Text(read, "status"), MissingIn(read).Length));

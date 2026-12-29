@@ -59,6 +59,7 @@ internal sealed class CatalogModule : IModule
     {
         await DefinitionSeeder.SeedAsync(services.GetRequiredService<CatalogDbContext>(), CatalogDefinitions.Registry,
             [.. SkillCatalogSeed.RatingMeanings, SessionFormSeed.SharedDefault, IepTemplateSeed.Standard], services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
+        await SessionFormSeed.PublishAsync(services.GetRequiredService<CatalogDbContext>(), services.GetRequiredService<TimeProvider>().GetUtcNow(), ct);
 
         if (!bool.TryParse(services.GetRequiredService<IConfiguration>()["Seed:CatalogStarter"], out bool enabled) || !enabled)
         {

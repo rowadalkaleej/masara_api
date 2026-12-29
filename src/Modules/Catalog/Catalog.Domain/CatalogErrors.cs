@@ -28,6 +28,11 @@ internal static class CatalogErrors
 
     public static readonly Error StandardTemplateNotDeleted = Error.Conflict("catalog.iep_templates.standard_not_deleted", "The standard template cannot be deleted: every IEP falls back on it.");
     public static readonly Error SharedDefaultFormNotDeleted = Error.Conflict("catalog.session_forms.shared_default_not_deleted", "The shared default form cannot be deleted. Deactivate it instead.");
+    public static readonly Error SessionFormUnchanged = Error.Conflict("catalog.session_forms.nothing_to_publish", "The form has no changes that are not published.");
+    public static readonly Error SessionFormNeverPublished = Error.Conflict("catalog.session_forms.never_published", "The form was never published, so there is nothing to go back to.");
+    public static readonly Error SessionFormVersionNotFound = Error.NotFound("catalog.session_forms.version_not_found", "The form has no version with this number.");
+    public static readonly Error SessionFormVersionNotLatest = Error.Conflict("catalog.session_forms.not_latest_version", "Only the latest version can be applied to the running IEPs.");
+    public static readonly Error SessionFormVersionApplied = Error.Conflict("catalog.session_forms.already_applied", "This version reaches the running IEPs already.");
 
     public static readonly Error ChecklistNotFound = Error.NotFound("catalog.checklists.not_found", "The checklist was not found.");
     public static readonly Error ChecklistVersionNotFound = Error.NotFound("catalog.checklists.version_not_found", "The checklist has no version with this number.");

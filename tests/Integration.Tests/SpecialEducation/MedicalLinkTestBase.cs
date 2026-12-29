@@ -23,15 +23,25 @@ public abstract class MedicalLinkTestBase(ApiFactory factory) : ObjectiveTestBas
     protected static Task<Guid> DiagnosisAsync(HttpClient layla, string code, Guid category) =>
         CreateAsync(layla, Diagnoses, Named(code, parentId: category));
 
-    /// <summary>A new active entry of any linked kind. The place holds the discipline and the skill area it may need.</summary>
-    protected static Task<Guid> EntryAsync(HttpClient layla, Place place, string kind, string code) => CreateAsync(layla, $"{Catalog}/{kind}", kind switch
+    /// <summary>A new active entry of any linked kind, a session form published. The place holds the discipline and the skill area it
+    /// may need.</summary>
+    protected static async Task<Guid> EntryAsync(HttpClient layla, Place place, string kind, string code)
     {
-        "skill-items" => Named(code, parentId: place.SkillArea, attributes: new { type = "Rating", discipline = place.Discipline }),
-        "tools" or "session-forms" => Named(code, attributes: new { discipline = place.Discipline }),
-        "services" => Named(code, attributes: new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 }),
-        "accommodations" => Named(code, attributes: new { type = "Tests" }),
-        _ => Named(code),
-    });
+        Guid entry = await CreateAsync(layla, $"{Catalog}/{kind}", kind switch
+        {
+            "skill-items" => Named(code, parentId: place.SkillArea, attributes: new { type = "Rating", discipline = place.Discipline }),
+            "tools" or "session-forms" => Named(code, attributes: new { discipline = place.Discipline }),
+            "services" => Named(code, attributes: new { mode = "Both", sessionMinutes = 45, sessionsPerWeek = 2 }),
+            "accommodations" => Named(code, attributes: new { type = "Tests" }),
+            _ => Named(code),
+        });
+        if (kind == "session-forms")
+        {
+            await PublishAsync(layla, entry);
+        }
+
+        return entry;
+    }
 
     protected static Task<JsonElement> LinkAsync(HttpClient client, string medical, Guid entry, HttpStatusCode expected = HttpStatusCode.OK) =>
         SendAsync(client, HttpMethod.Put, $"{medical}/links/{entry}", null, expected);

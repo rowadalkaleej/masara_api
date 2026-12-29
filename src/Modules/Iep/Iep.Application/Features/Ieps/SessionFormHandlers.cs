@@ -29,8 +29,8 @@ internal sealed class SessionFormOfferReads(
     }
 
     /// <summary>The form when it is offered now, for whatever age; null when it is not.</summary>
-    public async Task<PickedEntry?> PickAsync(IndividualPlan iep, Guid id, CancellationToken ct) =>
-        await offers.PickAsync(id, () => OfAsync(iep.StudentId, iep.EducationalDiagnosisId, ct), f => f.Form.Id, ct) is { } fitting ? EntryOf(fitting.Form) : null;
+    public async Task<SessionForm?> PickAsync(IndividualPlan iep, Guid id, CancellationToken ct) =>
+        (await offers.PickAsync(id, () => OfAsync(iep.StudentId, iep.EducationalDiagnosisId, ct), f => f.Form.Id, ct))?.Form;
 
     private async Task<IReadOnlyList<FittingSessionForm>> FittingAsync(Guid studentId, IReadOnlyCollection<Guid> disciplineIds, CancellationToken ct)
     {
@@ -38,7 +38,7 @@ internal sealed class SessionFormOfferReads(
         return await forms.GetFittingAsync(counts.DiagnosisIds, counts.CategoryId, disciplineIds, ct);
     }
 
-    private static PickedEntry EntryOf(SessionForm form) => new(form.Id, form.Code, form.NameAr, form.NameEn);
+    public static PickedEntry EntryOf(SessionForm form) => new(form.Id, form.Code, form.NameAr, form.NameEn);
 }
 
 internal sealed class GetIepSessionFormOfferHandler(CatalogOfferReads offers, SessionFormOfferReads forms)
@@ -83,7 +83,9 @@ internal sealed class AddIepSessionFormHandler(IepEditWrites edits, SessionFormO
         Guid id = command.SessionFormId!.Value;
         return iep.SessionForms.Any(f => f.SessionFormId == id) ? IepErrors.SessionFormAlreadyAdded
             : await forms.PickAsync(iep, id, ct) is { } form
-                ? await edits.SaveAsync(found.Value, IepHistoryKind.SessionFormAdded, (i, now) => i.AddSessionForm(form, edits.UserId, now), ct)
+                ? await edits.SaveAsync(
+                    found.Value, IepHistoryKind.SessionFormAdded,
+                    (i, now) => i.AddSessionForm(SessionFormOfferReads.EntryOf(form), form.VersionNumber, edits.UserId, now), ct)
                 : IepErrors.SessionFormNotOffered;
     }
 }

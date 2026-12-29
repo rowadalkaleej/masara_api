@@ -5,6 +5,7 @@ using Catalog.Domain.AgeRanges;
 using Catalog.Domain.Checklists;
 using Catalog.Domain.OwnText;
 using Catalog.Domain.Services;
+using Catalog.Domain.SessionForms;
 using Catalog.Domain.StandardSet;
 using Microsoft.EntityFrameworkCore;
 
@@ -27,6 +28,7 @@ internal sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> option
     public DbSet<OwnTextObjective> OwnTextObjectives => Set<OwnTextObjective>();
     public DbSet<DefaultTemplate> DefaultTemplates => Set<DefaultTemplate>();
     public DbSet<ChecklistVersion> ChecklistVersions => Set<ChecklistVersion>();
+    public DbSet<SessionFormVersion> SessionFormVersions => Set<SessionFormVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

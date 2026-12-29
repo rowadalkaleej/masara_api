@@ -18,7 +18,7 @@ internal sealed record AskedOfSession(
 
     /// <param name="session">With its answers. One that was not held asks nothing. A Complete one had all that it needed when it became that, so what is asked
     /// by now is not held against it: it only shows its answers.</param>
-    /// <param name="questions">Of the session forms, as they are now.</param>
+    /// <param name="questions">Of the session forms, in the versions that the IEP asks now.</param>
     /// <param name="byForms">The files that these forms ask for.</param>
     /// <param name="bySupervisor">Those of this session.</param>
     /// <param name="files">The kinds of the files that it has.</param>

@@ -16,7 +16,7 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228215037_GuardianPartOfFilesGoes";
+    public override string LastMigrationId => "20261229082207_SessionFormVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -550,6 +550,39 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("branch_services", "catalog");
             });
 
+        modelBuilder.Entity("Catalog.Domain.SessionForms.SessionFormVersion", b =>
+            {
+                b.Property<Guid>("SessionFormId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset?>("AppliedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("AppliedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasAnnotation("Masara:NotAudited", true);
+
+                b.Property<DateTimeOffset>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("PublishedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("ReachesRunningIeps")
+                    .HasColumnType("boolean");
+
+                b.HasKey("SessionFormId", "Number");
+
+                b.ToTable("session_form_versions", "catalog");
+            });
+
         modelBuilder.Entity("Catalog.Domain.StandardSet.StandardSetEntry", b =>
             {
                 b.Property<Guid>("DefinitionId")
@@ -617,6 +650,15 @@ partial class CatalogDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
                     .WithMany()
                     .HasForeignKey("SkillItemId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Catalog.Domain.SessionForms.SessionFormVersion", b =>
+            {
+                b.HasOne("BuildingBlocks.Definitions.ReferenceDefinition", null)
+                    .WithMany()
+                    .HasForeignKey("SessionFormId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
             });

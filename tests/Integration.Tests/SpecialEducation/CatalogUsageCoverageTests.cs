@@ -74,6 +74,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
     [
         // Deleted with the entry.
         "catalog.age_range_default_templates.AgeRangeId", "catalog.definition_revisions.DefinitionId", "catalog.definition_revisions.Content",
+        "catalog.session_form_versions.SessionFormId", "catalog.session_form_versions.Content",
         // Copies of link rows, for the history.
         "catalog.definitions.Links", "education.groups.Domains", "education.programs.Links",
         // What a version was at the time, for the history. Its items are counted.

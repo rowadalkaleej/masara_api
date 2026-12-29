@@ -99,7 +99,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         "conversations.response_time", "notifications.templates",
         "identity.roles", "identity.role_permissions", "identity.system_role_default_grants",
         "catalog.definitions", "catalog.definition_links", "catalog.definition_revisions", "catalog.definition_seed_markers", "catalog.age_range_default_templates",
-        "catalog.checklist_versions", "catalog.branch_services", "catalog.standard_set_entries",
+        "catalog.checklist_versions", "catalog.session_form_versions", "catalog.branch_services", "catalog.standard_set_entries",
     ];
 
     /// <summary>What these modules keep is about the school.</summary>

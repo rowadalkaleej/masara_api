@@ -11,6 +11,7 @@ using Catalog.Domain;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using static Catalog.Application.Features.Entries.EntryReads;
 using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Application.Features.MedicalLinks;
@@ -105,17 +106,6 @@ internal sealed class SetMedicalLinkHandler(CatalogDbContext db, DefinitionEngin
 
         return await engine.UpdateAsync(form.Type, form.Id, input, form.Version, ct);
     }
-
-    /// <summary>The entry as an edit form would send it back unchanged. Link sets left out stay as they are.</summary>
-    private static DefinitionInput InputOf(ReferenceDefinition entry) => new()
-    {
-        NameAr = entry.NameAr,
-        NameEn = entry.NameEn,
-        DescriptionAr = entry.DescriptionAr,
-        DescriptionEn = entry.DescriptionEn,
-        ParentId = entry.ParentId,
-        Attributes = DefinitionAttributes.Parse(entry.Attributes),
-    };
 }
 
 /// <summary>One link of a category or diagnosis. <paramref name="Name"/> is the set or the attribute that stores it.</summary>

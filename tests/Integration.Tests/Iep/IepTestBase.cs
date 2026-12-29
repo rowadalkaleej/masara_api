@@ -32,10 +32,22 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
 
     // ---- the catalog, by Layla
 
-    /// <summary>An entry with the names "مدخل CODE" and "Entry CODE".</summary>
-    internal static async Task<Guid> EntryAsync(SectionWorld w, string list, string code, Guid? parentId = null, object? attributes = null, object? links = null) =>
-        Id(await SendAsync(w.Layla, HttpMethod.Post, $"{Catalog}/{list}",
+    /// <summary>An entry with the names "مدخل CODE" and "Entry CODE". A session form is published.</summary>
+    internal static async Task<Guid> EntryAsync(SectionWorld w, string list, string code, Guid? parentId = null, object? attributes = null, object? links = null)
+    {
+        Guid entry = Id(await SendAsync(w.Layla, HttpMethod.Post, $"{Catalog}/{list}",
             new { code, nameAr = $"مدخل {code}", nameEn = $"Entry {code}", parentId, attributes, links }, HttpStatusCode.Created));
+        if (list == "session-forms")
+        {
+            await PublishFormAsync(w, entry, reachesRunningIeps: false);
+        }
+
+        return entry;
+    }
+
+    /// <summary>Publishes the Draft of the session form.</summary>
+    internal static Task PublishFormAsync(SectionWorld w, Guid form, bool reachesRunningIeps) =>
+        SendAsync(w.Layla, HttpMethod.Post, $"{Catalog}/session-forms/{form}/publish", new { reachesRunningIeps }, HttpStatusCode.OK);
 
     /// <summary>The domain COM, which EYE, WORDS and NAME belong to.</summary>
     internal static async Task<Guid> DomainAsync(SectionWorld w) =>

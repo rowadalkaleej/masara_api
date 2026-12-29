@@ -132,7 +132,7 @@ internal sealed class ActivateIepValidator : AbstractValidator<ActivateIepComman
 /// <summary>One step, without a chain of approvals. The student's lock is taken before anything is read that this decides on, so of two at
 /// once the second finds what the first did. The Active IEP that the command names is Completed at the same moment.</summary>
 internal sealed class ActivateIepHandler(
-    IepDbContext db, IepEditWrites edits, ActivationReads activation, IepEndWrites ends, SessionWrites sessions, TimeProvider clock)
+    IepDbContext db, IepEditWrites edits, ActivationReads activation, IepEndWrites ends, SessionWrites sessions, SessionFormReads forms, TimeProvider clock)
     : ICommandHandler<ActivateIepCommand, IepItem>
 {
     private static readonly ValidationError EndDateNeeded =
@@ -189,6 +189,7 @@ internal sealed class ActivateIepHandler(
         }
 
         IReadOnlyList<IepChange> changes = iep.Activate(standing.Today, end, guardianView.Value!, edits.UserId, now);
+        await forms.HoldLatestAsync(iep, ct);
         Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, ct);
         if (followed.IsFailure)
         {

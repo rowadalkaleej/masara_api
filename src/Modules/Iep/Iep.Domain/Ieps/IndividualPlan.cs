@@ -247,9 +247,10 @@ internal sealed partial class IndividualPlan : IAuditable
     /// <summary>The system attaches a form to a new Draft.</summary>
     public void AttachSessionForm(PickedEntry form) => sessionForms.Add(IepSessionForm.Of(Id, form, null, CreatedAt));
 
-    public IReadOnlyList<IepChange> AddSessionForm(PickedEntry form, Guid by, DateTimeOffset now)
+    /// <param name="latest">The latest version of the form, which an Active IEP holds from now on.</param>
+    public IReadOnlyList<IepChange> AddSessionForm(PickedEntry form, int latest, Guid by, DateTimeOffset now)
     {
-        sessionForms.Add(IepSessionForm.Of(Id, form, by, now));
+        sessionForms.Add(IepSessionForm.Of(Id, form, by, now, Status == IepStatus.Active ? latest : null));
         return Changed([new IepChange("sessionForm", null, IepValue.Of(form))], now);
     }
 
