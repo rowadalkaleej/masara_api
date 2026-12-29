@@ -106,6 +106,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "UserId", "ActorUserId", "TargetUserId", "ManagerUserId", "HeadUserId", "AuthorId", "TeacherId", "TeacherBeforeId", "AssigneeId", "ResponsibleId", "SessionId", "FamilyId",
         "GuardianId", // a user
         "ReportId", // a progress report
+        "AppointmentId", // of a Supervisor
         "ProviderId", // of a session service
         "SubstituteId", // of a session
         "DraftSessionId", // the session that a line of the history is about

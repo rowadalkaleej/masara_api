@@ -257,6 +257,7 @@ internal sealed class ParentAccounts(
         await db.Sessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
         await db.PasswordResetTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Assignments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.SupervisorAppointments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
         await db.SupervisorAppointmentDeclines.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
         // The log has the reason of a decline too, and a student's own entries do not lead to it.
         await db.Database.ExecuteSqlAsync($"""

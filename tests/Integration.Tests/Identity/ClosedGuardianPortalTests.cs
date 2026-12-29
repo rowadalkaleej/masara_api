@@ -71,7 +71,7 @@ public sealed class ClosedGuardianPortalTests(ApiFactory factory) : LiveTestBase
 
         JsonElement scope = await SchoolWorld.SendAsync(khaled, HttpMethod.Get, $"{Me}/special-education-scope", null, HttpStatusCode.OK);
         Assert.Empty(scope.GetProperty("supervisorBranches").EnumerateArray());
-        Assert.Equal(HttpStatusCode.Forbidden, (await khaled.GetAsync(TestApi.Url($"/api/v1/students/{w.Student}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await khaled.GetAsync(TestApi.Url($"/api/v1/students/{w.Student}"))).StatusCode);
 
         await GuardianPortal.CloseAsync(await w.LaylaAsync());
         await RefusedAsync(khaled, HttpMethod.Get, "/api/v1/students/my-children");

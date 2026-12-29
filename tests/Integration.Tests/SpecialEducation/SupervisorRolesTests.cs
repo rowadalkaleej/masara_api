@@ -517,11 +517,9 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Assert.Equal(Sorted([.. SupervisorDefaults, .. HeadOnly]), before);
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
         DbContext identity = IdentityContext(services.ServiceProvider);
-        // Now: today's sign-in does not work with the older database.
-        using HttpClient ahmed = await AhmedAsync();
         try
         {
-            // The database as the release before left it: one role, under its old name.
+            // The database as the release before left it: one role, under its old name. Today's API does not work with it.
             await identity.GetService<IMigrator>().MigrateAsync("20261223230142_RemoveDiagnosisPermissions");
             // Nobody held the role that did not exist yet, so Hessa's goes too.
             Guid added = await Factory.RoleIdAsync(Supervisor);
@@ -531,7 +529,9 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
             Assert.Equal("Special Education Supervisor", await NameAsync(oldRole));
             if (someoneHoldsIt)
             {
-                Assert.Equal(HttpStatusCode.Created, (await AppointAsync(ahmed, mohamedId, oldRole, null)).StatusCode);
+                await Factory.ExecuteAsync("""
+                    insert into identity.user_role_assignments ("Id", "UserId", "RoleId", "ScopeType", "AssignedAt") values (gen_random_uuid(), @u, @r, 'Platform', now())
+                    """, ("u", mohamedId), ("r", oldRole));
             }
 
             // An administrator may already have made a role with the new name.
