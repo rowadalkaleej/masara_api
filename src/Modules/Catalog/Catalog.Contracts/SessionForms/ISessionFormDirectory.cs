@@ -16,6 +16,6 @@ public interface ISessionFormDirectory
         IReadOnlyCollection<Guid> diagnosisIds, Guid? categoryId, IReadOnlyCollection<Guid> disciplineIds, CancellationToken ct = default);
 
     /// <summary>What an IEP asks of each form that it has, also of one that is no longer active: the version that it holds, or the latest
-    /// one that reaches the running IEPs when that is higher. A form that does not exist or was never published is left out.</summary>
+    /// one that reaches the Active IEPs when that is higher. A form that does not exist or was never published is left out.</summary>
     Task<IReadOnlyDictionary<HeldSessionForm, SessionForm>> GetManyAsync(IReadOnlyCollection<HeldSessionForm> held, CancellationToken ct = default);
 }

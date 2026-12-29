@@ -23,7 +23,7 @@ internal static class SessionFormSeed
         if (!await db.SessionFormVersions.AnyAsync(v => v.SessionFormId == form.Id, ct))
         {
             db.SessionFormVersions.Add(SessionFormVersion.Publish(
-                form.Id, 1, SessionFormVersions.ContentOf(form.Attributes).ToJsonString(), reachesRunningIeps: true, now, by: null));
+                form.Id, 1, SessionFormVersions.ContentOf(form.Attributes).ToJsonString(), reachesActiveIeps: true, now, by: null));
             await db.SaveChangesAsync(ct);
         }
     }

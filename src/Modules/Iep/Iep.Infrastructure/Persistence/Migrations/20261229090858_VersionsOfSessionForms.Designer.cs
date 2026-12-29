@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Iep.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IepDbContext))]
-[Migration("20261229082211_VersionsOfSessionForms")]
-partial class _20261229082211_VersionsOfSessionForms
+[Migration("20261229090858_VersionsOfSessionForms")]
+partial class _20261229090858_VersionsOfSessionForms
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)

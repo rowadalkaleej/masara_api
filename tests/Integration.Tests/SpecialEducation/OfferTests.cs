@@ -219,7 +219,7 @@ public sealed class OfferTests(ApiFactory factory) : MedicalLinkTestBase(factory
         await LinkAsync(layla, $"{Categories}/{m.Category}", await EntryAsync(layla, place, "session-forms", "BY-CAT"));
         await LinkAsync(layla, $"{Diagnoses}/{m.First}", await EntryAsync(layla, place, "session-forms", "BY-DX"));
         await StandardAsync(layla, await EntryAsync(layla, place, "session-forms", "STANDARD"));
-        await PublishAsync(layla, await CreateAsync(layla, SessionForms, Named("MOTOR-FORM", attributes: new { discipline = motor })));
+        await layla.PublishSessionFormAsync(await CreateAsync(layla, SessionForms, Named("MOTOR-FORM", attributes: new { discipline = motor })));
         using HttpClient mohamed = await MohamedAsync();
 
         // Asked by the diagnosis alone, the form of its category is there: the diagnosis inherits it.

@@ -65,9 +65,7 @@ internal sealed class OfferDirectory(CatalogDbContext db) : IOfferDirectory
     /// <summary>The session forms with what their latest version asks, without those that were never published.</summary>
     private async Task<IReadOnlyList<CatalogEntry>> AsPublishedAsync(IReadOnlyList<CatalogEntry> forms, CancellationToken ct)
     {
-        Guid[] ids = [.. forms.Select(f => f.Id)];
-        Dictionary<Guid, SessionFormVersion> latest = await db.LatestSessionFormVersions().AsNoTracking()
-            .Where(v => ids.Contains(v.SessionFormId)).ToDictionaryAsync(v => v.SessionFormId, ct);
+        Dictionary<Guid, SessionFormVersion> latest = await db.LatestSessionFormVersionsAsync([.. forms.Select(f => f.Id)], ct);
         return [.. forms.Where(f => latest.ContainsKey(f.Id)).Select(f => f with { Attributes = Published(f.Attributes, latest[f.Id]) })];
 
         static JsonElement Published(JsonElement attributes, SessionFormVersion version)

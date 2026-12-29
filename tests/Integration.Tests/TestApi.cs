@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -55,6 +56,25 @@ internal static class TestApi
         (await response.Content.ReadFromJsonAsync<T>(Json))!;
 
     public static Uri Url(string path) => new(path, UriKind.Relative);
+
+    /// <summary>Publishes, discards or applies a session form over the version that it has now.</summary>
+    /// <param name="action"><c>publish</c>, <c>discard-draft</c> or <c>versions/{number}/apply-to-active</c>.</param>
+    public static async Task<HttpResponseMessage> ChangeSessionFormAsync(this HttpClient client, Guid form, string action, object? body = null)
+    {
+        string url = $"/api/v1/catalog/session-forms/{form}";
+        HttpResponseMessage seen = await client.GetAsync(Url(url));
+        using HttpRequestMessage request = new(HttpMethod.Post, Url($"{url}/{action}")) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.IfMatch.Add(seen.Headers.ETag!);
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>Publishes the Draft of a session form. Until then no IEP is offered the form.</summary>
+    public static async Task<JsonElement> PublishSessionFormAsync(this HttpClient client, Guid form, bool reachesActiveIeps = false)
+    {
+        HttpResponseMessage published = await client.ChangeSessionFormAsync(form, "publish", new { reachesActiveIeps });
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        return await published.ReadAsync<JsonElement>();
+    }
 
     public static async Task<T> ScalarAsync<T>(this ApiFactory factory, string sql, params (string Name, object Value)[] parameters)
     {

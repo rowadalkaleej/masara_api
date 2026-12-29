@@ -62,10 +62,6 @@ public abstract class ObjectiveTestBase(ApiFactory factory) : AcceptanceBase(fac
     protected static async Task<Guid> CreateAsync(HttpClient client, string url, object body) =>
         Id(await SendAsync(client, HttpMethod.Post, url, body, HttpStatusCode.Created));
 
-    /// <summary>Publishes the Draft of a session form. Until then nobody is offered the form.</summary>
-    protected static Task<JsonElement> PublishAsync(HttpClient layla, Guid form, bool reachesRunningIeps = false) =>
-        SendAsync(layla, HttpMethod.Post, $"{Catalog}/session-forms/{form}/publish", new { reachesRunningIeps }, HttpStatusCode.OK);
-
     protected static async Task<JsonElement[]> ItemsAsync(HttpClient client, string url) =>
         [.. (await GetAsync(client, $"{url}{(url.Contains('?', StringComparison.Ordinal) ? '&' : '?')}pageSize=100")).GetProperty("items").EnumerateArray()];
 

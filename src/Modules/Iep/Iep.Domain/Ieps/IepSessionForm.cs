@@ -22,7 +22,7 @@ internal sealed class IepSessionForm : IAuditable
     public Guid? AddedBy { get; private set; }
 
     /// <summary>The published version that the IEP holds, by its number. Null on a Draft, which asks the latest one. The catalog says what is asked: a
-    /// higher version that reaches the running IEPs goes before it.</summary>
+    /// higher version that reaches the Active IEPs goes before it.</summary>
     public int? Version { get; private set; }
 
     public PickedEntry Entry => new(SessionFormId, SessionFormCode, SessionFormNameAr, SessionFormNameEn);

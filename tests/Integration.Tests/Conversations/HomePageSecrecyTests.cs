@@ -57,14 +57,20 @@ public sealed class HomePageSecrecyTests(ApiFactory factory) : ActivityRequestTe
                 "students/my-children", "diagnosis/my-children/parent-items-to-answer", "conversations/activity-requests/to-do", "iep/my-children/reports/unopened",
                 "conversations/mine/unopened", "iep/my-children/next-sessions",
             ]);
-        await ReadAllAsync(w.Layla, [.. everyone, .. overview, "iep/overview/reports-of-who-left", "catalog/own-text?page=1&pageSize=1"]);
-        await ReadAllAsync(rami, [.. everyone, .. careTeam, "iep/accommodations/mine", $"students/assigned?branchId={Riyadh}&page=1&pageSize=5"]);
-        await ReadAllAsync(sara, [.. everyone, .. overview, "diagnosis/care-team/uncovered"]);
-        await ReadAllAsync(coordinator, [.. everyone, .. overview]);
-        await ReadAllAsync(w.Ahmed, [.. everyone, .. overview, "organization/overview"]);
+        string heads = await ReadAllAsync(w.Layla, [.. everyone, .. overview, "iep/overview/reports-of-who-left", "catalog/own-text?page=1&pageSize=1"]);
+        string teachers = await ReadAllAsync(rami, [.. everyone, .. careTeam, "iep/accommodations/mine", $"students/assigned?branchId={Riyadh}&page=1&pageSize=5"]);
+        string managers = await ReadAllAsync(sara, [.. everyone, .. overview, "diagnosis/care-team/uncovered"]);
+        string coordinators = await ReadAllAsync(coordinator, [.. everyone, .. overview]);
+        string administrators = await ReadAllAsync(w.Ahmed, [.. everyone, .. overview, "organization/overview"]);
 
-        // The pages are about Salem and what was written.
-        Assert.All([supervisors, specialists], read => Assert.Contains(w.Student.ToString(), read, StringComparison.Ordinal));
+        // The pages are about Salem and what was written. Rami teaches no group, so of the pages of a teacher only those of the care team have him.
+        Assert.All(
+            [supervisors, specialists, heads, teachers, managers, coordinators, administrators],
+            read => Assert.Contains(w.Student.ToString(), read, StringComparison.Ordinal));
+
+        // Whoever opens the overview has his branch, with his IEP on his page there.
+        Assert.All([supervisors, heads, managers, coordinators, administrators], read => Assert.All(
+            [Riyadh, Id(iep)], id => Assert.Contains(id.ToString(), read, StringComparison.Ordinal)));
         Assert.Contains(Id(session).ToString(), specialists, StringComparison.Ordinal);
         Assert.All([question, request], id => Assert.Contains(id.ToString(), guardians, StringComparison.Ordinal));
     }

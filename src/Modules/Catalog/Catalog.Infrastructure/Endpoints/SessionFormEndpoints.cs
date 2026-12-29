@@ -17,8 +17,8 @@ namespace Catalog.Infrastructure.Endpoints;
 /// has the common definition routes.</summary>
 internal sealed class SessionFormEndpoints : IEndpoint
 {
-    /// <param name="ReachesRunningIeps">Has to be chosen: true for the running IEPs too, false for new IEPs only.</param>
-    internal sealed record PublishRequest(bool? ReachesRunningIeps);
+    /// <param name="ReachesActiveIeps">Has to be chosen: true for the Active IEPs too, false for new IEPs only.</param>
+    internal sealed record PublishRequest(bool? ReachesActiveIeps);
 
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
@@ -39,7 +39,7 @@ internal sealed class SessionFormEndpoints : IEndpoint
 
         g.MapPost("/{id:guid}/publish", async (Guid id, HttpContext http, [FromBody] PublishRequest body,
                 ICommandHandler<PublishSessionFormCommand, DefinitionDetails> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new PublishSessionFormCommand(id, body.ReachesRunningIeps, IfMatch.Read(http.Request)), ct)))
+                WithETag(http, await h.HandleAsync(new PublishSessionFormCommand(id, body.ReachesActiveIeps, IfMatch.Read(http.Request)), ct)))
             .RequirePermission(CatalogPermissions.SpecialEducationManage).WithName("Catalog.PublishSessionForm");
 
         g.MapPost("/{id:guid}/discard-draft", async (Guid id, HttpContext http,
@@ -47,10 +47,10 @@ internal sealed class SessionFormEndpoints : IEndpoint
                 WithETag(http, await h.HandleAsync(new DiscardSessionFormDraftCommand(id, IfMatch.Read(http.Request)), ct)))
             .RequirePermission(CatalogPermissions.SpecialEducationManage).WithName("Catalog.DiscardSessionFormDraft");
 
-        g.MapPost("/{id:guid}/versions/{number:int}/apply-to-running", async (Guid id, int number, HttpContext http,
-                ICommandHandler<ApplySessionFormToRunningCommand, DefinitionDetails> h, CancellationToken ct) =>
-                WithETag(http, await h.HandleAsync(new ApplySessionFormToRunningCommand(id, number, IfMatch.Read(http.Request)), ct)))
-            .RequirePermission(CatalogPermissions.SpecialEducationManage).WithName("Catalog.ApplySessionFormToRunning");
+        g.MapPost("/{id:guid}/versions/{number:int}/apply-to-active", async (Guid id, int number, HttpContext http,
+                ICommandHandler<ApplySessionFormToActiveCommand, DefinitionDetails> h, CancellationToken ct) =>
+                WithETag(http, await h.HandleAsync(new ApplySessionFormToActiveCommand(id, number, IfMatch.Read(http.Request)), ct)))
+            .RequirePermission(CatalogPermissions.SpecialEducationManage).WithName("Catalog.ApplySessionFormToActive");
     }
 
     private static IResult WithETag(HttpContext http, Result<DefinitionDetails> result)

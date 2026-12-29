@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using Catalog.Domain.SessionForms;
+using Microsoft.EntityFrameworkCore;
 using A = Catalog.Contracts.CatalogAttributes;
 
 namespace Catalog.Infrastructure.Persistence;
@@ -11,6 +12,10 @@ internal static class SessionFormVersions
     /// <summary>Of every form that was ever published.</summary>
     public static IQueryable<SessionFormVersion> LatestSessionFormVersions(this CatalogDbContext db) =>
         db.SessionFormVersions.Where(v => !db.SessionFormVersions.Any(n => n.SessionFormId == v.SessionFormId && n.Number > v.Number));
+
+    /// <summary>The latest version of each of these forms, by the id of the form. One that was never published is absent.</summary>
+    public static Task<Dictionary<Guid, SessionFormVersion>> LatestSessionFormVersionsAsync(this CatalogDbContext db, Guid[] formIds, CancellationToken ct) =>
+        db.LatestSessionFormVersions().AsNoTracking().Where(v => formIds.Contains(v.SessionFormId)).ToDictionaryAsync(v => v.SessionFormId, ct);
 
     /// <summary>The part of the entry that has a Draft: what a version keeps of it.</summary>
     /// <param name="attributes">Of the entry.</param>

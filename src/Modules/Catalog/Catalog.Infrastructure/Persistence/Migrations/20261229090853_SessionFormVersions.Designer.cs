@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Catalog.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(CatalogDbContext))]
-[Migration("20261229082207_SessionFormVersions")]
-partial class _20261229082207_SessionFormVersions
+[Migration("20261229090853_SessionFormVersions")]
+partial class _20261229090853_SessionFormVersions
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -573,7 +573,7 @@ partial class _20261229082207_SessionFormVersions
                 b.Property<Guid?>("PublishedBy")
                     .HasColumnType("uuid");
 
-                b.Property<bool>("ReachesRunningIeps")
+                b.Property<bool>("ReachesActiveIeps")
                     .HasColumnType("boolean");
 
                 b.HasKey("SessionFormId", "Number");

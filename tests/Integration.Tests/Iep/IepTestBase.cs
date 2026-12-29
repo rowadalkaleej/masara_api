@@ -39,15 +39,11 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
             new { code, nameAr = $"مدخل {code}", nameEn = $"Entry {code}", parentId, attributes, links }, HttpStatusCode.Created));
         if (list == "session-forms")
         {
-            await PublishFormAsync(w, entry, reachesRunningIeps: false);
+            await w.Layla.PublishSessionFormAsync(entry);
         }
 
         return entry;
     }
-
-    /// <summary>Publishes the Draft of the session form.</summary>
-    internal static Task PublishFormAsync(SectionWorld w, Guid form, bool reachesRunningIeps) =>
-        SendAsync(w.Layla, HttpMethod.Post, $"{Catalog}/session-forms/{form}/publish", new { reachesRunningIeps }, HttpStatusCode.OK);
 
     /// <summary>The domain COM, which EYE, WORDS and NAME belong to.</summary>
     internal static async Task<Guid> DomainAsync(SectionWorld w) =>

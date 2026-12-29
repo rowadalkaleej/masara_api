@@ -6,7 +6,7 @@ namespace Iep.Infrastructure.Persistence.Migrations;
 
 /// <summary>The version of a session form that an IEP holds. Every form has version 1 since the upgrade of the catalog, with what it asked before, so every IEP that
 /// was activated holds that one. A Draft holds none: it asks the latest.</summary>
-internal partial class _20261229082211_VersionsOfSessionForms : Migration
+internal partial class _20261229090858_VersionsOfSessionForms : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

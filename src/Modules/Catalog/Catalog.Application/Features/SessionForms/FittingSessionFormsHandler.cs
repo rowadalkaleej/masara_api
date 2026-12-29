@@ -39,8 +39,7 @@ internal sealed class SessionFormDirectory(CatalogDbContext db) : ISessionFormDi
                     || !db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink)))
             .OrderBy(d => d.Code).ToListAsync(ct);
         Guid[] ids = [.. forms.Select(f => f.Id)];
-        Dictionary<Guid, SessionFormVersion> latest = await db.LatestSessionFormVersions().AsNoTracking()
-            .Where(v => ids.Contains(v.SessionFormId)).ToDictionaryAsync(v => v.SessionFormId, ct);
+        Dictionary<Guid, SessionFormVersion> latest = await db.LatestSessionFormVersionsAsync(ids, ct);
         Func<ReferenceDefinition, SessionFormVersion, SessionForm> read = await ReaderAsync(ids, ct);
         return
         [
@@ -59,11 +58,11 @@ internal sealed class SessionFormDirectory(CatalogDbContext db) : ISessionFormDi
         }
 
         var published = (await db.SessionFormVersions.AsNoTracking().Where(v => ids.Contains(v.SessionFormId))
-            .Select(v => new { v.SessionFormId, v.Number, v.ReachesRunningIeps }).ToListAsync(ct)).ToLookup(v => v.SessionFormId);
+            .Select(v => new { v.SessionFormId, v.Number, v.ReachesActiveIeps }).ToListAsync(ct)).ToLookup(v => v.SessionFormId);
 
-        // What an IEP asks: the higher of the version that it holds and the latest one that reaches the running IEPs.
+        // What an IEP asks: the higher of the version that it holds and the latest one that reaches the Active IEPs.
         var asked = held.Distinct().Where(h => published[h.SessionFormId].Any()).ToDictionary(h => h, h => h.VersionNumber is { } own
-            ? published[h.SessionFormId].Where(v => v.ReachesRunningIeps).Select(v => v.Number).Append(own).Max()
+            ? published[h.SessionFormId].Where(v => v.ReachesActiveIeps).Select(v => v.Number).Append(own).Max()
             : published[h.SessionFormId].Max(v => v.Number));
         int[] numbers = [.. asked.Values.Distinct()];
         Dictionary<(Guid, int), SessionFormVersion> versions = await db.SessionFormVersions.AsNoTracking()

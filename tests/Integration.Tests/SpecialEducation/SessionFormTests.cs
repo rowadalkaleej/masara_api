@@ -322,7 +322,7 @@ public sealed class SessionFormTests(ApiFactory factory) : ObjectiveTestBase(fac
     private static async Task<Guid> PublishedAsync(HttpClient layla, string code, object attributes)
     {
         Guid form = await CreateAsync(layla, Forms, Form(code, attributes));
-        await PublishAsync(layla, form);
+        await layla.PublishSessionFormAsync(form);
         return form;
     }
 

@@ -37,7 +37,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
             .Single(k => k.GetProperty("segment").GetString() == "session-forms");
         Assert.Equal(["FORM"], Codes(marked.GetProperty("entries").EnumerateArray()));
 
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
 
         Assert.Empty(await DraftsAsync(mohamed));
         Assert.Equal(["DEFAULT", "FORM"], Codes((await FittingAsync(mohamed, w)).EnumerateArray()));
@@ -49,8 +49,8 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     {
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla, "Slept well?");
-        await PublishAsync(layla, w.Form, reachesRunningIeps: true);
-        await AssertRefusedAsync(layla, w.Form, "publish", new { reachesRunningIeps = true }, HttpStatusCode.Conflict, Unchanged);
+        await layla.PublishSessionFormAsync(w.Form, reachesActiveIeps: true);
+        await AssertRefusedAsync(layla, w.Form, "publish", new { reachesActiveIeps = true }, HttpStatusCode.Conflict, Unchanged);
 
         await SaveAsync(layla, w, ["Calm?", "What helped?"], "Photo");
 
@@ -65,7 +65,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         Assert.Equal([(w.Form, true)], await DraftsAsync(layla));
         JsonElement first = Assert.Single((await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray());
 
-        JsonElement published = await PublishAsync(layla, w.Form);
+        JsonElement published = await layla.PublishSessionFormAsync(w.Form);
 
         Assert.Equal(w.Form, Id(published));
         fitting = await FormAsync(layla, w);
@@ -74,7 +74,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         JsonElement page = await VersionsAsync(layla, w.Form);
         Assert.False(page.GetProperty("hasUnpublishedChanges").GetBoolean());
         JsonElement[] versions = [.. page.GetProperty("versions").EnumerateArray()];
-        Assert.Equal([(2, false), (1, true)], versions.Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("reachesRunningIeps").GetBoolean())));
+        Assert.Equal([(2, false), (1, true)], versions.Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("reachesActiveIeps").GetBoolean())));
         Assert.Equal("layla", versions[0].GetProperty("publishedByName").GetString());
         Assert.True(JsonElement.DeepEquals(first, versions[1]));
     }
@@ -85,7 +85,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla);
 
-        await AssertInvalidAsync(layla, $"{SessionForms}/{w.Form}/publish", new { }, "reachesRunningIeps");
+        await AssertInvalidAsync(layla, $"{SessionForms}/{w.Form}/publish", new { }, "reachesActiveIeps");
 
         Assert.Empty((await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray());
     }
@@ -96,7 +96,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla, "Slept well?");
         await AssertRefusedAsync(layla, w.Form, "discard-draft", null, HttpStatusCode.Conflict, NeverPublished);
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
         JsonElement before = (await GetAsync(layla, $"{SessionForms}/{w.Form}")).GetProperty("attributes");
         await SaveAsync(layla, w, ["Calm?"], "Photo", name: "Renamed");
 
@@ -118,7 +118,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     {
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla, "Slept well?");
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
         Guid motor = await CreateAsync(layla, Disciplines, Named("MOTOR"));
         Guid category = await CategoryAsync(layla, "CAT");
         Guid range = await CreateAsync(layla, $"{Catalog}/age-ranges", Named("YOUNG", attributes: new { startMonths = 0, endMonths = 36 }));
@@ -139,14 +139,14 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     {
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla);
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
         using HttpClient guardian = await GuardianAsync();
 
         foreach (HttpClient other in (HttpClient[])[.. await ReadersAsync(), guardian])
         {
-            await SendAsync(other, HttpMethod.Post, $"{SessionForms}/{w.Form}/publish", new { reachesRunningIeps = true }, HttpStatusCode.Forbidden);
+            await SendAsync(other, HttpMethod.Post, $"{SessionForms}/{w.Form}/publish", new { reachesActiveIeps = true }, HttpStatusCode.Forbidden);
             await SendAsync(other, HttpMethod.Post, $"{SessionForms}/{w.Form}/discard-draft", null, HttpStatusCode.Forbidden);
-            await SendAsync(other, HttpMethod.Post, $"{SessionForms}/{w.Form}/versions/1/apply-to-running", null, HttpStatusCode.Forbidden);
+            await SendAsync(other, HttpMethod.Post, $"{SessionForms}/{w.Form}/versions/1/apply-to-active", null, HttpStatusCode.Forbidden);
             HttpStatusCode read = other == guardian ? HttpStatusCode.Forbidden : HttpStatusCode.OK;
             await SendAsync(other, HttpMethod.Get, $"{SessionForms}/{w.Form}/versions", null, read);
             await SendAsync(other, HttpMethod.Get, $"{SessionForms}/drafts", null, read);
@@ -154,28 +154,50 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     }
 
     [Fact]
-    public async Task OnlyTheLatestVersion_IsAppliedToTheRunningIeps_AndOnlyOnce()
+    public async Task OnlyTheLatestVersion_IsAppliedToTheActiveIeps_AndOnlyOnce()
     {
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla, "Slept well?");
-        const string first = "versions/1/apply-to-running";
-        const string second = "versions/2/apply-to-running";
+        const string first = "versions/1/apply-to-active";
+        const string second = "versions/2/apply-to-active";
         await AssertRefusedAsync(layla, w.Form, first, null, HttpStatusCode.NotFound, NoVersion);
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
         await SaveAsync(layla, w, ["Calm?"]);
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
 
         await AssertRefusedAsync(layla, w.Form, first, null, HttpStatusCode.Conflict, NotLatest);
-        await AssertRefusedAsync(layla, w.Form, "versions/3/apply-to-running", null, HttpStatusCode.NotFound, NoVersion);
+        await AssertRefusedAsync(layla, w.Form, "versions/3/apply-to-active", null, HttpStatusCode.NotFound, NoVersion);
         await PostAsync(layla, w.Form, second, null);
         await AssertRefusedAsync(layla, w.Form, second, null, HttpStatusCode.Conflict, Applied);
 
         JsonElement[] versions = [.. (await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray()];
-        Assert.Equal([(true, "layla"), (false, null)], versions.Select(v => (v.GetProperty("reachesRunningIeps").GetBoolean(), v.GetProperty("appliedByName").GetString())));
+        Assert.Equal([(true, "layla"), (false, null)], versions.Select(v => (v.GetProperty("reachesActiveIeps").GetBoolean(), v.GetProperty("appliedByName").GetString())));
 
         // Another kind of entry is no session form.
         await SendAsync(layla, HttpMethod.Get, $"{SessionForms}/{w.Discipline}/versions", null, HttpStatusCode.NotFound);
-        await SendAsync(layla, HttpMethod.Post, $"{SessionForms}/{w.Discipline}/publish", new { reachesRunningIeps = true }, HttpStatusCode.NotFound);
+        await SendAsync(layla, HttpMethod.Post, $"{SessionForms}/{w.Discipline}/publish", new { reachesActiveIeps = true }, HttpStatusCode.NotFound);
+    }
+
+    /// <summary>Without it nobody can say that they saw what they publish.</summary>
+    [Theory]
+    [InlineData("publish")]
+    [InlineData("discard-draft")]
+    [InlineData("versions/1/apply-to-active")]
+    public async Task WithoutTheVersionThatWasSeen_NothingIsPublishedDiscardedOrApplied(string action)
+    {
+        using HttpClient layla = await LaylaAsync();
+        World w = await WorldAsync(layla, "Slept well?");
+        await layla.PublishSessionFormAsync(w.Form);
+        await SaveAsync(layla, w, ["Seen?"]);
+        string before = (await VersionsAsync(layla, w.Form)).GetRawText();
+        object? body = action == "publish" ? new { reachesActiveIeps = true } : null;
+
+        JsonElement refused = await SendAsync(layla, HttpMethod.Post, $"{SessionForms}/{w.Form}/{action}", body, HttpStatusCode.Conflict);
+
+        Assert.Equal(Conflict, refused.GetProperty("code").GetString());
+        Assert.Equal(before, (await VersionsAsync(layla, w.Form)).GetRawText());
+        Assert.Equal(["Seen?"], Asks((await GetAsync(layla, $"{SessionForms}/{w.Form}")).GetProperty("attributes")));
+        Assert.Equal(HttpStatusCode.OK, (await layla.ChangeSessionFormAsync(w.Form, action, body)).StatusCode);
     }
 
     /// <summary>Both saw the same Draft, and each waits for the one before it.</summary>
@@ -185,11 +207,16 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     [InlineData("publish", "publish")]
     [InlineData("save", "discard-draft")]
     [InlineData("discard-draft", "publish")]
+    [InlineData("apply", "save")]
+    [InlineData("save", "apply")]
+    [InlineData("apply", "publish")]
+    [InlineData("publish", "apply")]
+    [InlineData("apply", "apply")]
     public async Task OfTwoAtTheSameMoment_TheSecondGetsAConflict_AndNothingIsPublishedThatNobodySaw(string first, string second)
     {
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla, "Slept well?");
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
         await SaveAsync(layla, w, ["Seen?"]);
         uint seen = Version(await GetAsync(layla, $"{SessionForms}/{w.Form}"));
 
@@ -198,12 +225,14 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
 
         Assert.Equal(HttpStatusCode.OK, answers[0].StatusCode);
         Assert.Equal((HttpStatusCode.Conflict, Conflict), (answers[1].StatusCode, await answers[1].CodeAsync()));
-        string[][] asked = [.. (await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray().Select(Asks)];
+        JsonElement[] versions = [.. (await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray()];
+        string[][] asked = [.. versions.Select(Asks)];
         Assert.Equal(first == "publish" ? [["Seen?"], ["Slept well?"]] : [["Slept well?"]], asked);
+        Assert.Equal(first == "apply", versions.Any(v => v.GetProperty("reachesActiveIeps").GetBoolean()));
 
         Task<HttpResponseMessage> Send(string what) => what == "save"
             ? TrySendAsync(layla, HttpMethod.Put, $"{SessionForms}/{w.Form}", Body(w, ["Unseen?"]), seen)
-            : TrySendAsync(layla, HttpMethod.Post, $"{SessionForms}/{w.Form}/{what}", what == "publish" ? new { reachesRunningIeps = false } : null, seen);
+            : TrySendAsync(layla, HttpMethod.Post, $"{SessionForms}/{w.Form}/{(what == "apply" ? "versions/1/apply-to-active" : what)}", what == "publish" ? new { reachesActiveIeps = false } : null, seen);
     }
 
     [Fact]
@@ -216,7 +245,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         Assert.Equal(["DISC"], await WithoutAFormAsync());
         Assert.Equal(["NoSessionForm"], Texts((await GetAsync(layla, $"{Disciplines}/{w.Discipline}")).GetProperty("warnings")));
 
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
 
         Assert.Empty(await WithoutAFormAsync());
 
@@ -230,14 +259,14 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         using HttpClient layla = await LaylaAsync();
         DateTimeOffset start = Factory.Clock.GetUtcNow();
         World w = await WorldAsync(layla);
-        await PublishAsync(layla, w.Form);
-        await PostAsync(layla, w.Form, "versions/1/apply-to-running", null);
+        await layla.PublishSessionFormAsync(w.Form);
+        await PostAsync(layla, w.Form, "versions/1/apply-to-active", null);
 
         JsonElement[] lines = [.. (await ItemsAsync(layla, $"/api/v1/audit?module=catalog&entityId={w.Form}"))
             .Where(l => l.GetProperty("entityName").GetString() == "SessionFormVersion")];
 
         Assert.Equal([$"Update {w.Form},1", $"Create {w.Form},1"], lines.Select(l => $"{l.GetProperty("action").GetString()} {l.GetProperty("entityId").GetString()}"));
-        Assert.Equal(["AppliedAt", "AppliedBy", "ReachesRunningIeps"], Texts(lines[0].GetProperty("changedColumns")).Order(StringComparer.Ordinal));
+        Assert.Equal(["AppliedAt", "AppliedBy", "ReachesActiveIeps"], Texts(lines[0].GetProperty("changedColumns")).Order(StringComparer.Ordinal));
         Assert.All(lines, l => Assert.Equal("layla@masara.test", l.GetProperty("userEmail").GetString()));
         JsonElement version = Assert.Single((await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray());
         Assert.True(version.GetProperty("publishedAt").GetDateTimeOffset() >= start && version.GetProperty("appliedAt").GetDateTimeOffset() >= start);
@@ -254,7 +283,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         JsonElement page = await VersionsAsync(layla, shared);
         Assert.False(page.GetProperty("hasUnpublishedChanges").GetBoolean());
         JsonElement version = Assert.Single(page.GetProperty("versions").EnumerateArray());
-        Assert.Equal((1, true), (version.GetProperty("number").GetInt32(), version.GetProperty("reachesRunningIeps").GetBoolean()));
+        Assert.Equal((1, true), (version.GetProperty("number").GetInt32(), version.GetProperty("reachesActiveIeps").GetBoolean()));
         Assert.Equal(JsonValueKind.Null, version.GetProperty("publishedBy").ValueKind);
     }
 
@@ -263,7 +292,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     {
         using HttpClient layla = await LaylaAsync();
         World w = await WorldAsync(layla);
-        await PublishAsync(layla, w.Form);
+        await layla.PublishSessionFormAsync(w.Form);
 
         await SendAsync(layla, HttpMethod.Delete, $"{SessionForms}/{w.Form}", null, HttpStatusCode.NoContent);
 
@@ -291,11 +320,18 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
     private static Task<JsonElement> SaveAsync(HttpClient layla, World w, string[] questions, string? fileKind = null, string name = "Entry") =>
         SendAsync(layla, HttpMethod.Put, $"{SessionForms}/{w.Form}", Body(w, questions, fileKind, name), HttpStatusCode.OK);
 
-    private static Task<JsonElement> PostAsync(HttpClient client, Guid form, string action, object? body) =>
-        SendAsync(client, HttpMethod.Post, $"{SessionForms}/{form}/{action}", body, HttpStatusCode.OK);
+    private static async Task<JsonElement> PostAsync(HttpClient client, Guid form, string action, object? body)
+    {
+        HttpResponseMessage answer = await client.ChangeSessionFormAsync(form, action, body);
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        return await answer.ReadAsync<JsonElement>();
+    }
 
-    private static async Task AssertRefusedAsync(HttpClient client, Guid form, string action, object? body, HttpStatusCode status, string code) =>
-        Assert.Equal(code, (await SendAsync(client, HttpMethod.Post, $"{SessionForms}/{form}/{action}", body, status)).GetProperty("code").GetString());
+    private static async Task AssertRefusedAsync(HttpClient client, Guid form, string action, object? body, HttpStatusCode status, string code)
+    {
+        HttpResponseMessage answer = await client.ChangeSessionFormAsync(form, action, body);
+        Assert.Equal((status, code), (answer.StatusCode, await answer.CodeAsync()));
+    }
 
     private static async Task<HttpResponseMessage> TrySendAsync(HttpClient client, HttpMethod method, string url, object? body, uint version)
     {

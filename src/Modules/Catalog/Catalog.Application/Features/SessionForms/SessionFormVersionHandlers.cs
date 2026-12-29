@@ -27,7 +27,7 @@ internal sealed record SessionFormContent(IReadOnlyList<SessionFormQuestion> Que
 
 internal sealed class PublishSessionFormValidator : AbstractValidator<PublishSessionFormCommand>
 {
-    public PublishSessionFormValidator() => RuleFor(c => c.ReachesRunningIeps).NotNull();
+    public PublishSessionFormValidator() => RuleFor(c => c.ReachesActiveIeps).NotNull();
 }
 
 internal sealed class PublishSessionFormHandler(
@@ -50,7 +50,7 @@ internal sealed class PublishSessionFormHandler(
         }
 
         db.SessionFormVersions.Add(SessionFormVersion.Publish(
-            command.Id, (latest?.Number ?? 0) + 1, SessionFormVersions.ContentOf(draft).ToJsonString(), command.ReachesRunningIeps!.Value,
+            command.Id, (latest?.Number ?? 0) + 1, SessionFormVersions.ContentOf(draft).ToJsonString(), command.ReachesActiveIeps!.Value,
             clock.GetUtcNow(), user.UserId));
         return await SessionFormChanges.SaveAsync(db, engine, command.Id, ct);
     }
@@ -79,11 +79,11 @@ internal sealed class DiscardSessionFormDraftHandler(CatalogDbContext db, Defini
     }
 }
 
-internal sealed class ApplySessionFormToRunningHandler(
+internal sealed class ApplySessionFormToActiveHandler(
     CatalogDbContext db, DefinitionEngine<CatalogDefinitions, CatalogDbContext> engine, ICurrentUser user, TimeProvider clock)
-    : ICommandHandler<ApplySessionFormToRunningCommand, DefinitionDetails>
+    : ICommandHandler<ApplySessionFormToActiveCommand, DefinitionDetails>
 {
-    public async Task<Result<DefinitionDetails>> HandleAsync(ApplySessionFormToRunningCommand command, CancellationToken ct = default)
+    public async Task<Result<DefinitionDetails>> HandleAsync(ApplySessionFormToActiveCommand command, CancellationToken ct = default)
     {
         Result<ReferenceDefinition> form = await SessionFormChanges.LockAsync(db, command.Id, command.ExpectedVersion, ct);
         if (form.IsFailure)
@@ -102,12 +102,12 @@ internal sealed class ApplySessionFormToRunningHandler(
             return CatalogErrors.SessionFormVersionNotLatest;
         }
 
-        if (latest.ReachesRunningIeps)
+        if (latest.ReachesActiveIeps)
         {
             return CatalogErrors.SessionFormVersionApplied;
         }
 
-        latest.ApplyToRunning(clock.GetUtcNow(), user.UserId);
+        latest.ApplyToActive(clock.GetUtcNow(), user.UserId);
         return await SessionFormChanges.SaveAsync(db, engine, command.Id, ct);
     }
 }
@@ -126,20 +126,20 @@ internal sealed class GetSessionFormVersionsHandler(CatalogDbContext db, IEnumer
             .Where(v => v.SessionFormId == query.Id).OrderByDescending(v => v.Number).ToListAsync(ct);
         IReadOnlyDictionary<Guid, string> names = await userNames.GetNamesAsync(
             versions.SelectMany(v => new[] { v.PublishedBy, v.AppliedBy }).OfType<Guid>().Distinct(), ct);
-        int running = 0;
+        int active = 0;
         foreach (ISessionFormUsage source in usage)
         {
-            running += await source.CountRunningIepsAsync(query.Id, ct);
+            active += await source.CountActiveIepsAsync(query.Id, ct);
         }
 
         return new SessionFormVersionsPage(
-            versions.Count == 0 || !SessionFormVersions.IsPublishedAs(form.Attributes, versions[0]), running, [.. versions.Select(ItemOf)]);
+            versions.Count == 0 || !SessionFormVersions.IsPublishedAs(form.Attributes, versions[0]), active, [.. versions.Select(ItemOf)]);
 
         SessionFormVersionItem ItemOf(SessionFormVersion v)
         {
             var content = SessionFormContent.Of(v);
             return new SessionFormVersionItem(
-                v.Number, v.PublishedAt, v.PublishedBy, NameOf(v.PublishedBy), v.ReachesRunningIeps, v.AppliedAt, v.AppliedBy, NameOf(v.AppliedBy),
+                v.Number, v.PublishedAt, v.PublishedBy, NameOf(v.PublishedBy), v.ReachesActiveIeps, v.AppliedAt, v.AppliedBy, NameOf(v.AppliedBy),
                 content.Questions, content.RequiredAttachments);
         }
 
@@ -164,13 +164,14 @@ internal sealed class ListSessionFormDraftsHandler(CatalogDbContext db) : IQuery
 
 internal static class SessionFormChanges
 {
-    /// <summary>One change of a form at a time, over what the caller has seen: it is read after the lock.</summary>
+    /// <summary>One change of a form at a time, over what the caller has seen: it is read after the lock. Without the version that they saw nothing is
+    /// changed.</summary>
     public static async Task<Result<ReferenceDefinition>> LockAsync(CatalogDbContext db, Guid id, uint? expectedVersion, CancellationToken ct)
     {
         await db.LockDefinitionAsync(id, ct);
         return await MedicalLinkReader.FindAsync(db, CatalogDefinitions.SessionForm, id, ct) is not { } form
             ? MedicalLinkReader.NotFound(CatalogDefinitions.SessionForm)
-            : expectedVersion is { } expected && expected != form.Version ? ConcurrencyErrors.Conflict : form;
+            : expectedVersion != form.Version ? ConcurrencyErrors.Conflict : form;
     }
 
     /// <summary>Saves a change of the versions, which gives the entry another version too: a save over what was read before is then refused.

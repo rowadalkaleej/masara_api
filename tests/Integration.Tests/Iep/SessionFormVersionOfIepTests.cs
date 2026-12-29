@@ -17,7 +17,7 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
     private const string Added = "Is it loud?";
 
     [Fact]
-    public async Task ForNewIepsOnly_ARunningIepKeepsWhatItAsks_UntilTheVersionIsApplied()
+    public async Task ForNewIepsOnly_AnActiveIepKeepsWhatItAsks_UntilTheVersionIsApplied()
     {
         using Recording r = await AskedAsync();
         Guid form = FormIn(await OnlyIepAsync(r.Huda, r.World.Student));
@@ -35,11 +35,11 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
             Ask(a, Added);
         });
         await AssertAsksAsync(before, "Audio!");
-        await PublishFormAsync(r.World, form, reachesRunningIeps: false);
+        await r.World.Layla.PublishSessionFormAsync(form);
         await AssertAsksAsync(before, "Audio!");
         Assert.Equal(Slept, Text(QuestionsIn(await ReadSessionAsync(r.Mohamed, r.Sessions[2]))[0].GetProperty("text"), "en"));
 
-        await SendAsync(r.World.Layla, HttpMethod.Post, $"{FormUrl(form)}/versions/2/apply-to-running", null, HttpStatusCode.OK);
+        await ReadAsync(r.World.Layla.ChangeSessionFormAsync(form, "versions/2/apply-to-active"));
 
         // The answer keeps the wording of its question, and the Complete session is as it was.
         await AssertAsksAsync([.. before, $"{Added}=!"], "Audio!", "Photo!");
@@ -64,14 +64,14 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
     }
 
     [Fact]
-    public async Task AlsoForTheRunningIeps_TheVersionReachesOneThatHadStayedOnAnOlderOne()
+    public async Task AlsoForTheActiveIeps_TheVersionReachesOneThatHadStayedOnAnOlderOne()
     {
         using Recording r = await AskedAsync();
         Guid form = FormIn(await OnlyIepAsync(r.Huda, r.World.Student));
         await PublishWithAsync(r.World, form, "Second?");
         Assert.Equal([Slept, Mood, Liked, Tired], await AskedInAsync(r.Mohamed, r.Sessions[0]));
 
-        await PublishWithAsync(r.World, form, "Third?", reachesRunningIeps: true);
+        await PublishWithAsync(r.World, form, "Third?", reachesActiveIeps: true);
 
         Assert.Equal([Slept, Mood, Liked, Tired, "Second?", "Third?"], await AskedInAsync(r.Mohamed, r.Sessions[0]));
     }
@@ -93,7 +93,7 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
     }
 
     [Fact]
-    public async Task AFormThatIsAddedToARunningIep_AndTheFormsOfTheNextIep_ComeWithTheLatestVersion()
+    public async Task AFormThatIsAddedToAnActiveIep_AndTheFormsOfTheNextIep_ComeWithTheLatestVersion()
     {
         using Recording r = await AskedAsync();
         JsonElement iep = await OnlyIepAsync(r.Huda, r.World.Student);
@@ -128,20 +128,33 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
     }
 
     [Fact]
-    public async Task TheVersionsOfAForm_SayHowManyRunningIepsHaveIt()
+    public async Task AReopenedIep_AsksAVersionThatWasPublishedForTheActiveIepsTooWhileItWasEnded()
+    {
+        using Recording r = await AskedAsync();
+        Guid form = FormIn(await OnlyIepAsync(r.Huda, r.World.Student));
+        await ReadAsync(TryCompleteAsync(r.Huda, r.Iep));
+        await PublishWithAsync(r.World, form, "Second?", reachesActiveIeps: true);
+
+        await ReadAsync(TryReopenAsync(r.Huda, r.Iep, End));
+
+        Assert.Equal([Slept, Mood, Liked, Tired, "Second?"], await AskedInAsync(r.Mohamed, r.Sessions[0]));
+    }
+
+    [Fact]
+    public async Task TheVersionsOfAForm_SayHowManyActiveIepsHaveIt()
     {
         using SectionWorld w = await TuesdayAsync();
         Guid form = await FormAsync(w, "SPEECH-FORM", []);
         JsonElement draft = await DraftAsync(w);
-        Assert.Equal(0, await RunningAsync());
+        Assert.Equal(0, await CountAsync());
 
         JsonElement iep = await ActivateSpeechAsync(w, draft);
-        Assert.Equal(1, await RunningAsync());
+        Assert.Equal(1, await CountAsync());
 
         await ReadAsync(TryCompleteAsync(w.Huda, iep));
-        Assert.Equal(0, await RunningAsync());
+        Assert.Equal(0, await CountAsync());
 
-        async Task<int> RunningAsync() => (await GetAsync(w.Layla, $"{FormUrl(form)}/versions")).GetProperty("runningIeps").GetInt32();
+        async Task<int> CountAsync() => (await GetAsync(w.Layla, $"{FormUrl(form)}/versions")).GetProperty("activeIeps").GetInt32();
     }
 
     [Fact]
@@ -194,10 +207,10 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
             JsonElement page = await GetAsync(r.World.Layla, $"{FormUrl(each)}/versions");
             JsonElement version = Assert.Single(page.GetProperty("versions").EnumerateArray());
             Assert.False(Is(page, "hasUnpublishedChanges"));
-            Assert.Equal((1, true), (Number(version, "number"), Is(version, "reachesRunningIeps")));
+            Assert.Equal((1, true), (Number(version, "number"), Is(version, "reachesActiveIeps")));
         }
 
-        // The running IEP holds that version, and the Draft none.
+        // The Active IEP holds that version, and the Draft none.
         Assert.Equal(before, (await ReadSessionAsync(r.Mohamed, r.Sessions[0])).GetProperty("questions").GetRawText());
         await PublishWithAsync(r.World, form, "Second?");
         Assert.Equal(before, (await ReadSessionAsync(r.Mohamed, r.Sessions[0])).GetProperty("questions").GetRawText());
@@ -214,10 +227,10 @@ public sealed class SessionFormVersionOfIepTests(ApiFactory factory) : SessionFi
     private static Guid FormIn(JsonElement iep) => Id(Assert.Single(iep.GetProperty("sessionForms").EnumerateArray().ToArray()).GetProperty("sessionForm"));
 
     /// <summary>Publishes the form with one more required question.</summary>
-    private static async Task PublishWithAsync(SectionWorld w, Guid form, string question, bool reachesRunningIeps = false)
+    private static async Task PublishWithAsync(SectionWorld w, Guid form, string question, bool reachesActiveIeps = false)
     {
         await EditEntryAsync(w, FormUrl(form), a => Ask(a, question));
-        await PublishFormAsync(w, form, reachesRunningIeps);
+        await w.Layla.PublishSessionFormAsync(form, reachesActiveIeps);
     }
 
     private static void Ask(JsonObject attributes, string question) => attributes["questions"]!.AsArray().Add(

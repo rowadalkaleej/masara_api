@@ -41,15 +41,18 @@ public sealed record RequiredAttachment(Guid Id, string FileKind);
 
 /// <summary>Makes the Draft of a session form its next version. The Draft is the entry itself: its questions and its required
 /// attachments.</summary>
-/// <param name="ReachesRunningIeps">Whether the running IEPs ask it too, or only those that get the form from now on. There is no
+/// <param name="ReachesActiveIeps">Whether the Active IEPs ask it too, or only those that get the form from now on. There is no
 /// default.</param>
-public sealed record PublishSessionFormCommand(Guid Id, bool? ReachesRunningIeps, uint? ExpectedVersion) : ICommand<DefinitionDetails>;
+/// <param name="ExpectedVersion">Of the entry that the caller saw. Without it nothing is published.</param>
+public sealed record PublishSessionFormCommand(Guid Id, bool? ReachesActiveIeps, uint? ExpectedVersion) : ICommand<DefinitionDetails>;
 
 /// <summary>Gives the Draft the questions and the required attachments of the latest version again.</summary>
+/// <param name="ExpectedVersion">Without it nothing is discarded.</param>
 public sealed record DiscardSessionFormDraftCommand(Guid Id, uint? ExpectedVersion) : ICommand<DefinitionDetails>;
 
-/// <summary>Lets the running IEPs ask the latest version, which was published for new IEPs only. There is no way back.</summary>
-public sealed record ApplySessionFormToRunningCommand(Guid Id, int Number, uint? ExpectedVersion) : ICommand<DefinitionDetails>;
+/// <summary>Lets the Active IEPs ask the latest version, which was published for new IEPs only. There is no way back.</summary>
+/// <param name="ExpectedVersion">Without it nothing is applied.</param>
+public sealed record ApplySessionFormToActiveCommand(Guid Id, int Number, uint? ExpectedVersion) : ICommand<DefinitionDetails>;
 
 /// <summary>How the Draft of a session form stands, and its versions.</summary>
 public sealed record GetSessionFormVersionsQuery(Guid Id) : IQuery<SessionFormVersionsPage>;
@@ -62,18 +65,18 @@ public sealed record ListSessionFormDraftsQuery : IQuery<IReadOnlyList<SessionFo
 public sealed record SessionFormDraft(Guid Id, bool IsPublished);
 
 /// <param name="HasUnpublishedChanges">The Draft is not what the latest version has, or there is no version.</param>
-/// <param name="RunningIeps">How many Active IEPs have the form, whichever version they ask.</param>
+/// <param name="ActiveIeps">How many Active IEPs have the form, whichever version they ask.</param>
 /// <param name="Versions">The newest first. None: the form was never published.</param>
-public sealed record SessionFormVersionsPage(bool HasUnpublishedChanges, int RunningIeps, IReadOnlyList<SessionFormVersionItem> Versions);
+public sealed record SessionFormVersionsPage(bool HasUnpublishedChanges, int ActiveIeps, IReadOnlyList<SessionFormVersionItem> Versions);
 
 /// <param name="PublishedBy">Null, like the name, when the system published it.</param>
-/// <param name="ReachesRunningIeps">Since it was published, or since <paramref name="AppliedAt"/> when that is set.</param>
+/// <param name="ReachesActiveIeps">Since it was published, or since <paramref name="AppliedAt"/> when that is set.</param>
 public sealed record SessionFormVersionItem(
     int Number,
     DateTimeOffset PublishedAt,
     Guid? PublishedBy,
     string? PublishedByName,
-    bool ReachesRunningIeps,
+    bool ReachesActiveIeps,
     DateTimeOffset? AppliedAt,
     Guid? AppliedBy,
     string? AppliedByName,

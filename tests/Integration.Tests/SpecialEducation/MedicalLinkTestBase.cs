@@ -37,7 +37,7 @@ public abstract class MedicalLinkTestBase(ApiFactory factory) : ObjectiveTestBas
         });
         if (kind == "session-forms")
         {
-            await PublishAsync(layla, entry);
+            await layla.PublishSessionFormAsync(entry);
         }
 
         return entry;
