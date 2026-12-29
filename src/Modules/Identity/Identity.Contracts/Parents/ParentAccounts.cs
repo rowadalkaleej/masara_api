@@ -15,8 +15,9 @@ public sealed record ParentAccountInput(
     string? Occupation,
     PersonFields? Person);
 
-/// <summary>A parent account as the Students module sees it. <see cref="IsStaff"/>: the user also holds a staff role;
-/// then the ID number, occupation, gender and personal fields are left out and the account cannot be changed here
+/// <summary>A parent account as the Students module sees it. <see cref="IsStaff"/>: the user also holds a staff role,
+/// or their appointment as Supervisor waits. It says who changes the account, and not what the user may do. Then the ID number,
+/// occupation, gender and personal fields are left out and the account cannot be changed here
 /// (review fix C1).</summary>
 public sealed record ParentAccount(
     Guid Id,
@@ -59,20 +60,21 @@ public interface IParentAccounts
     /// sent at once (F3).</summary>
     Task<Result<ParentAccount>> CreateAsync(ParentAccountInput input, bool grantAccess, CancellationToken ct = default);
 
-    /// <summary>Changes a parent account's fields. Refused (<c>identity.parents.staff_account</c>) for a user who holds
-    /// any role other than Parent (review fix C1).</summary>
+    /// <summary>Changes a parent account's fields. Refused (<c>identity.parents.staff_account</c>) for an account that
+    /// <see cref="ParentAccount.IsStaff"/> (review fix C1).</summary>
     Task<Result<ParentAccount>> UpdateAsync(Guid userId, ParentAccountInput input, uint? expectedVersion, CancellationToken ct = default);
 
     /// <summary>Gives the Parent role (and sends the invitation if the parent never set a password), or removes it;
-    /// a user left with no role at all is deactivated (students plan R1).</summary>
+    /// a user left with no role at all, and no appointment that waits, is deactivated (students plan R1).</summary>
     Task<Result> SetAccessAsync(Guid userId, bool hasAccess, CancellationToken ct = default);
 
-    /// <summary>Who among <paramref name="userIds"/> holds a role other than Parent, or ever held one. Their work for other students names them, so the
-    /// account outlives the data of their own child (masara_docs, ADR 1).</summary>
-    Task<IReadOnlySet<Guid>> HaveBeenStaffAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
+    /// <summary>Who among <paramref name="userIds"/> keeps their account when the data of their own child is erased (masara_docs, ADR 1): who holds a role
+    /// other than Parent or ever held one, because their work for other students names them, and whose appointment as Supervisor waits.</summary>
+    Task<IReadOnlySet<Guid>> WhoKeepTheirAccountAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
 
-    /// <summary>Deletes the account with all that is its own (masara_docs, ADR 1). The security events stay, without e-mail, address, browser and details.
-    /// The caller knows that no other child is left; never for one of <see cref="HaveBeenStaffAsync"/>.</summary>
+    /// <summary>Deletes the account with all that is its own (masara_docs, ADR 1). The security events stay, without e-mail, address, browser and details,
+    /// and so do the entries of the audit log about their appointments, without values and link.
+    /// The caller knows that no other child is left; never for one of <see cref="WhoKeepTheirAccountAsync"/>.</summary>
     /// <returns>The key of the profile image, for the caller to delete.</returns>
     Task<string?> EraseAsync(Guid userId, CancellationToken ct = default);
 }

@@ -28,8 +28,8 @@ namespace Identity.Application.Features.Users;
 /// <summary>
 /// Creates a user (BR-IAM-001, BR-IAM-006) with optional initial roles, each checked like a single assignment
 /// (BR-014). A caller who cannot create users organization-wide must give at least one role in their own scope, or
-/// the new user would be invisible to them. Invitation link by email, or a temporary password returned once
-/// (decision D3).
+/// the new user would be invisible to them. The Supervisor role waits for a Branch Manager of the branch. Invitation
+/// link by email, or a temporary password returned once (decision D3).
 /// </summary>
 internal sealed class CreateUserHandler(
     IdentityModuleDbContext db,
@@ -74,16 +74,16 @@ internal sealed class CreateUserHandler(
             user.ApplyProfile(command.Profile);
         }
 
-        List<UserRoleAssignment> assignments = [];
+        List<(Role Role, Guid? BranchId)> roles = [];
         foreach (InitialAssignment initial in command.Assignments.DistinctBy(a => (a.RoleId, a.BranchId)))
         {
-            Result<UserRoleAssignment> assignment = await BuildAssignmentAsync(user.Id, initial, now, ct);
-            if (assignment.IsFailure)
+            Result<(Role Role, Guid? BranchId)> role = await CheckAsync(initial, ct);
+            if (role.IsFailure)
             {
-                return assignment.Error;
+                return role.Error;
             }
 
-            assignments.Add(assignment.Value!);
+            roles.Add(role.Value);
         }
 
         string? temporaryPassword = null;
@@ -94,11 +94,10 @@ internal sealed class CreateUserHandler(
         }
 
         db.Users.Add(user);
-        db.Assignments.AddRange(assignments);
         events.Record(SecurityEventType.UserCreated, user.Id, details: new { invited = command.SendInvitation });
-        foreach (UserRoleAssignment assignment in assignments)
+        foreach ((Role role, Guid? branchId) in roles)
         {
-            events.Record(SecurityEventType.RoleAssigned, user.Id, assignment.ScopeType, assignment.ScopeId, new { roleId = assignment.RoleId });
+            RoleGiving.Give(db, events, user.Id, role, branchId, currentUser.UserId, now);
         }
 
         await db.SaveChangesAsync(ct);
@@ -111,7 +110,8 @@ internal sealed class CreateUserHandler(
         return new CreatedUser(user.ToDetails(now), temporaryPassword);
     }
 
-    private async Task<Result<UserRoleAssignment>> BuildAssignmentAsync(Guid userId, InitialAssignment initial, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The role, when the caller may give it, with its branch or null for one of the whole organization.</summary>
+    private async Task<Result<(Role Role, Guid? BranchId)>> CheckAsync(InitialAssignment initial, CancellationToken ct)
     {
         Role? role = await RoleRules.Visible(db).Include(r => r.Permissions)
             .SingleOrDefaultAsync(r => r.Id == initial.RoleId, ct);
@@ -155,7 +155,7 @@ internal sealed class CreateUserHandler(
             return IdentityErrors.DelegationExceedsScope;
         }
 
-        return UserRoleAssignment.Create(userId, role.Id, scopeType, scopeId, currentUser.UserId, now);
+        return (role, scopeId);
     }
 }
 

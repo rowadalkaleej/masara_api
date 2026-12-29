@@ -257,7 +257,7 @@ internal sealed class CreateTeacherHandler(
     IUserDirectory users,
     IDefinitionDirectory definitions,
     ICommandHandler<CreateUserCommand, CreatedUser> createUser,
-    ICommandHandler<AssignRoleCommand, AssignmentItem> assignRole,
+    ICommandHandler<AssignRoleCommand, GivenRole> assignRole,
     ICurrentUser currentUser,
     TimeProvider clock) : ICommandHandler<CreateTeacherCommand, TeacherDetails>
 {
@@ -290,7 +290,7 @@ internal sealed class CreateTeacherHandler(
             IReadOnlySet<Guid> already = await users.GetBranchesHoldingAsync(existing.Id, EducationPermissions.TeachingAssignable, ct);
             foreach (Guid branch in branches.Where(b => !already.Contains(b)))
             {
-                Result<AssignmentItem> assigned = await assignRole.HandleAsync(new AssignRoleCommand(existing.Id, role, branch), ct);
+                Result<GivenRole> assigned = await assignRole.HandleAsync(new AssignRoleCommand(existing.Id, role, branch), ct);
                 if (assigned.IsFailure && assigned.Error.Code != "identity.access.already_assigned")
                 {
                     return assigned.Error;

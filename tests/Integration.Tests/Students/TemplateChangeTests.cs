@@ -19,6 +19,7 @@ public sealed class TemplateChangeTests(ApiFactory factory) : ConversationTestBa
     private const string Templates = "/api/v1/notifications/templates";
     private const string BeforeEveryTemplateSends = "20261228183508_NotificationsForGuardians";
     private const string BeforeTheFileIsHidden = "20261229053947_EveryTemplateSends";
+    private const string BeforeTheLinkAlone = "20261229062116_AcceptedRemovalHidesTheFile";
 
     [Fact]
     public async Task ATemplate_TakesNewTexts_AndIsSentWhateverElseTheRequestSays()
@@ -66,6 +67,28 @@ public sealed class TemplateChangeTests(ApiFactory factory) : ConversationTestBa
 
         Assert.EndsWith("The file is hidden from the session and kept in its history.", (string)(await runAsync(english))!, StringComparison.Ordinal);
         Assert.Equal("نصنا", await runAsync("select \"BodyAr\" from notifications.templates where \"Key\" = 'iep.file_removal_accepted'"));
+    });
+
+    /// <summary>The migration <c>ConversationsSendTheLinkAlone</c>. One text of the school's own keeps the other three of that template.</summary>
+    [Fact]
+    public Task WhatConversationsSendOutsideTheApp_IsTheLinkAlone_ButForASchoolsOwnWords() => UpgradeAsync(BeforeTheLinkAlone, async (_, notifications, runAsync) =>
+    {
+        const string outside = "\"Channel\" <> 1";
+        const string own = "\"TitleEn\" = 'Our title'";
+        Assert.All(await TextsAsync(outside), text => Assert.Contains("{student}", text, StringComparison.Ordinal));
+        string[] inApp = await TextsAsync("\"Channel\" = 1");
+        await runAsync("update notifications.templates set \"TitleEn\" = 'Our title' where \"Key\" = 'conversations.overdue' and \"Channel\" = 3");
+        string[] kept = await TextsAsync(own);
+
+        await notifications.Database.MigrateAsync();
+
+        Assert.Equal(kept, await TextsAsync(own));
+        Assert.Equal(Enumerable.Repeat("مسارة|Masara|{link}|{link}", 8), await TextsAsync($"{outside} and not {own}"));
+        Assert.Equal(inApp, await TextsAsync("\"Channel\" = 1"));
+
+        async Task<string[]> TextsAsync(string where) => (string[])(await runAsync(
+            "select array_agg(concat_ws('|', \"TitleAr\", \"TitleEn\", \"BodyAr\", \"BodyEn\") order by \"Key\", \"Channel\") from notifications.templates "
+            + $"where \"Key\" in ('conversations.message_posted', 'conversations.activity_request', 'conversations.overdue') and {where}"))!;
     });
 
     /// <summary>On a database of the test's own, taken back to this migration.</summary>

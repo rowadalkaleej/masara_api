@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
@@ -11,6 +12,7 @@ using Catalog.Contracts.Entries;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
 using Catalog.Domain;
+using Catalog.Domain.SessionForms;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -46,13 +48,32 @@ internal sealed class OfferDirectory(CatalogDbContext db) : IOfferDirectory
             wanted = wanted.Where(d => EF.Functions.JsonContains(d.Attributes, ofDiscipline) || !EF.Functions.JsonExists(d.Attributes, CatalogAttributes.Discipline));
         }
 
-        CatalogEntry[] entries = [.. (await CatalogEntries.ReadAsync(db, wanted, ct))[type]];
+        IReadOnlyList<CatalogEntry> entries = [.. (await CatalogEntries.ReadAsync(db, wanted, ct))[type]];
+        if (type == CatalogDefinitions.SessionForm)
+        {
+            entries = await AsPublishedAsync(entries, ct);
+        }
+
         ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, entries.Select(e => e.Id), ct);
         return
         [
             .. entries.Where(e => e.IsEffectivelyActive).OrderByDescending(e => linked.Contains(e.Id))
                 .Select(e => new OfferedEntry(e.Id, e.Code, e.NameAr, e.NameEn, e.ParentId, e.IsReviewed, e.Attributes, linked.Contains(e.Id), [.. ageRanges[e.Id]])),
         ];
+    }
+
+    /// <summary>The session forms with what their latest version asks, without those that were never published.</summary>
+    private async Task<IReadOnlyList<CatalogEntry>> AsPublishedAsync(IReadOnlyList<CatalogEntry> forms, CancellationToken ct)
+    {
+        Dictionary<Guid, SessionFormVersion> latest = await db.LatestSessionFormVersionsAsync([.. forms.Select(f => f.Id)], ct);
+        return [.. forms.Where(f => latest.ContainsKey(f.Id)).Select(f => f with { Attributes = Published(f.Attributes, latest[f.Id]) })];
+
+        static JsonElement Published(JsonElement attributes, SessionFormVersion version)
+        {
+            JsonObject published = DefinitionAttributes.Parse(attributes.GetRawText());
+            SessionFormVersions.Restore(published, version);
+            return JsonSerializer.SerializeToElement(published);
+        }
     }
 
     public async Task<IReadOnlyList<OfferedObjective>> GetObjectivesAsync(

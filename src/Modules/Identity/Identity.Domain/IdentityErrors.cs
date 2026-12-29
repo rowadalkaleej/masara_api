@@ -71,6 +71,16 @@ internal static class IdentityErrors
     public static readonly Error AlreadyAssigned =
         Error.Conflict("identity.access.already_assigned", "The user already holds this role in this scope.");
 
+    public static readonly Error AlreadyWaiting =
+        Error.Conflict("identity.access.already_waiting", "The appointment of this user in this branch already waits for the Branch Manager.");
+
+    /// <summary>Also for one that was decided or withdrawn meanwhile, and for whoever may not decide it.</summary>
+    public static readonly Error AppointmentNotFound =
+        Error.NotFound("identity.supervisor_appointments.not_found", "The waiting appointment was not found.");
+
+    public static readonly Error AppointmentUserInactive =
+        Error.Conflict("identity.supervisor_appointments.user_inactive", "The account of the appointed user is deactivated. It has to be activated first.");
+
     public static readonly Error RoleInactive =
         Error.Conflict("identity.access.role_inactive", "A deactivated role cannot be assigned.");
 

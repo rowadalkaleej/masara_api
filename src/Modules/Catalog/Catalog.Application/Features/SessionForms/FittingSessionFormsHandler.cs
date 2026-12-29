@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using BuildingBlocks.Messaging;
@@ -8,6 +7,7 @@ using Catalog.Contracts;
 using Catalog.Contracts.AgeRanges;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.SessionForms;
+using Catalog.Domain.SessionForms;
 using Catalog.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -38,40 +38,60 @@ internal sealed class SessionFormDirectory(CatalogDbContext db) : ISessionFormDi
                     || db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink && disciplines.Contains(l.TargetId))
                     || !db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink)))
             .OrderBy(d => d.Code).ToListAsync(ct);
+        Guid[] ids = [.. forms.Select(f => f.Id)];
+        Dictionary<Guid, SessionFormVersion> latest = await db.LatestSessionFormVersionsAsync(ids, ct);
+        Func<ReferenceDefinition, SessionFormVersion, SessionForm> read = await ReaderAsync(ids, ct);
         return
         [
-            .. (await ReadAsync(forms, ct)).OrderByDescending(f => f.IsSharedDefault)
+            .. forms.Where(f => latest.ContainsKey(f.Id)).Select(f => read(f, latest[f.Id])).OrderByDescending(f => f.IsSharedDefault)
                 .Select(f => new FittingSessionForm(f, offered.Contains(f.Id) || f.Discipline is { } discipline && disciplines.Contains(discipline.Id))),
         ];
     }
 
-    public async Task<IReadOnlyList<SessionForm>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<HeldSessionForm, SessionForm>> GetManyAsync(
+        IReadOnlyCollection<HeldSessionForm> held, CancellationToken ct = default)
     {
-        Guid[] wanted = [.. ids.Distinct()];
-        return wanted.Length == 0 ? [] : await ReadAsync(
-            await db.Definitions.AsNoTracking().Where(d => d.Type == CatalogDefinitions.SessionForm && wanted.Contains(d.Id)).OrderBy(d => d.Code).ToListAsync(ct), ct);
+        Guid[] ids = [.. held.Select(h => h.SessionFormId).Distinct()];
+        if (ids.Length == 0)
+        {
+            return new Dictionary<HeldSessionForm, SessionForm>();
+        }
+
+        var published = (await db.SessionFormVersions.AsNoTracking().Where(v => ids.Contains(v.SessionFormId))
+            .Select(v => new { v.SessionFormId, v.Number, v.ReachesActiveIeps }).ToListAsync(ct)).ToLookup(v => v.SessionFormId);
+
+        // What an IEP asks: the higher of the version that it holds and the latest one that reaches the Active IEPs.
+        var asked = held.Distinct().Where(h => published[h.SessionFormId].Any()).ToDictionary(h => h, h => h.VersionNumber is { } own
+            ? published[h.SessionFormId].Where(v => v.ReachesActiveIeps).Select(v => v.Number).Append(own).Max()
+            : published[h.SessionFormId].Max(v => v.Number));
+        int[] numbers = [.. asked.Values.Distinct()];
+        Dictionary<(Guid, int), SessionFormVersion> versions = await db.SessionFormVersions.AsNoTracking()
+            .Where(v => ids.Contains(v.SessionFormId) && numbers.Contains(v.Number)).ToDictionaryAsync(v => (v.SessionFormId, v.Number), ct);
+        Dictionary<Guid, ReferenceDefinition> forms = await db.Definitions.AsNoTracking().Where(d => ids.Contains(d.Id)).ToDictionaryAsync(d => d.Id, ct);
+        Func<ReferenceDefinition, SessionFormVersion, SessionForm> read = await ReaderAsync(ids, ct);
+        return asked.ToDictionary(a => a.Key, a => read(forms[a.Key.SessionFormId], versions[(a.Key.SessionFormId, a.Value)]));
     }
 
-    private async Task<IReadOnlyList<SessionForm>> ReadAsync(List<ReferenceDefinition> forms, CancellationToken ct)
+    /// <summary>Reads each of these forms with a version of it.</summary>
+    private async Task<Func<ReferenceDefinition, SessionFormVersion, SessionForm>> ReaderAsync(Guid[] ids, CancellationToken ct)
     {
-        Guid[] ids = [.. forms.Select(f => f.Id)];
         Dictionary<Guid, EntryName> linked = await db.Definitions.AsNoTracking()
             .Where(d => db.DefinitionLinks.Any(l => l.TargetId == d.Id && ids.Contains(l.SourceId)))
             .ToDictionaryAsync(d => d.Id, d => new EntryName(d.Id, d.Code, d.NameAr, d.NameEn), ct);
         ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, ids, ct);
-        return [.. forms.Select(f => Read(f, linked, [.. ageRanges[f.Id]]))];
+        return (form, version) => Read(form, version, linked, [.. ageRanges[form.Id]]);
     }
 
-    private static SessionForm Read(ReferenceDefinition form, Dictionary<Guid, EntryName> linked, IReadOnlyList<LinkedAgeRange> ageRanges)
+    private static SessionForm Read(
+        ReferenceDefinition form, SessionFormVersion version, Dictionary<Guid, EntryName> linked, IReadOnlyList<LinkedAgeRange> ageRanges)
     {
         JsonObject attributes = DefinitionAttributes.Parse(form.Attributes);
+        var content = SessionFormContent.Of(version);
         EntryName? discipline = Linked(A.Discipline);
         return new SessionForm(
             form.Id, form.Code, form.NameAr, form.NameEn, discipline is null, discipline, Linked(A.Category), Linked(A.Diagnosis),
-            List<SessionFormQuestion>(A.Questions), List<RequiredAttachment>(A.RequiredAttachments), form.ReviewedAt is not null, ageRanges);
+            content.Questions, content.RequiredAttachments, form.ReviewedAt is not null, ageRanges, version.Number);
 
         EntryName? Linked(string name) => attributes[name]?.GetValue<string>() is { } id ? linked[Guid.Parse(id)] : null;
-
-        IReadOnlyList<T> List<T>(string name) => attributes[name].Deserialize<IReadOnlyList<T>>(JsonSerializerOptions.Web) ?? [];
     }
 }

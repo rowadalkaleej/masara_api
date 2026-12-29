@@ -119,6 +119,8 @@ internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, I
 
         Guid[] active = [.. branches.Where(b => b.IsActive).Select(b => b.Id)];
         IReadOnlySet<Guid> supervised = await users.GetBranchesWithSupervisorAsync(active, ct);
-        return new OverviewSupervision((await users.GetHeadSupervisorsAsync(ct)).Count > 0, [.. active.Where(b => !supervised.Contains(b))]);
+        IReadOnlySet<Guid> waiting = await users.GetBranchesWithWaitingAppointmentAsync(active, ct);
+        return new OverviewSupervision(
+            (await users.GetHeadSupervisorsAsync(ct)).Count > 0, [.. active.Where(b => !supervised.Contains(b))], [.. active.Where(waiting.Contains)]);
     }
 }

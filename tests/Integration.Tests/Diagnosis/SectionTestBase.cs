@@ -209,7 +209,7 @@ public abstract class SectionTestBase(ApiFactory factory) : DiagnosisTestBase(fa
         Assert.InRange(element.GetProperty(property).GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(5));
 
     /// <summary>A custom role of the branch with the permission to edit the items, given to the user by an administrator.</summary>
-    protected static async Task GrantItemsEditAsync(HttpClient ahmed, Guid user, Guid branch)
+    protected async Task GrantItemsEditAsync(HttpClient ahmed, Guid user, Guid branch)
     {
         Guid role = Id(await SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
             new { nameAr = "محرر البنود", nameEn = $"Item editor {user:N}"[..30], level = "branch", permissions = ItemsEdit }, HttpStatusCode.Created));

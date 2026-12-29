@@ -4,6 +4,8 @@ using System.Text.Json.Nodes;
 using BuildingBlocks.Definitions;
 using Catalog.Contracts;
 using Catalog.Domain;
+using Catalog.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using A = Catalog.Contracts.CatalogAttributes;
 
@@ -15,9 +17,9 @@ namespace Catalog.Application.Features.Definitions;
 /// deleted.
 /// Its questions are <c>{ id?, text: { ar, en }, timing, required? }</c> in the order given, its required attachments
 /// <c>{ id?, fileKind }</c>. One sent without an id is new and gets one, so a later step can tell an edited question from
-/// another. A form with neither is complete.
+/// another. A form with neither is complete. These two are the Draft of the form: an IEP asks a published version.
 /// </summary>
-internal sealed class SessionFormRule : IDefinitionRule
+internal sealed class SessionFormRule(CatalogDbContext db) : IDefinitionRule
 {
     private const int MaxQuestions = 100;
     private const int MaxAttachments = 20;
@@ -36,6 +38,10 @@ internal sealed class SessionFormRule : IDefinitionRule
     }
 
     public Error? CheckDelete(ReferenceDefinition definition) => IsSharedDefault(definition) ? CatalogErrors.SharedDefaultFormNotDeleted : null;
+
+    /// <summary>Its versions go with it: no IEP has the form, or it would be in use.</summary>
+    public async Task ApplyDeleteAsync(ReferenceDefinition definition, CancellationToken ct = default) =>
+        db.SessionFormVersions.RemoveRange(await db.SessionFormVersions.Where(v => v.SessionFormId == definition.Id).ToListAsync(ct));
 
     private static bool IsSharedDefault(ReferenceDefinition form) => DefinitionAttributes.Parse(form.Attributes)[A.Discipline] is null;
 

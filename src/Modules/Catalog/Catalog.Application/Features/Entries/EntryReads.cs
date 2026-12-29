@@ -18,6 +18,17 @@ internal static class EntryReads
 
     public static EntryName Name(ReferenceDefinition d) => new(d.Id, d.Code, d.NameAr, d.NameEn);
 
+    /// <summary>The entry as an edit form would send it back unchanged. Link sets left out stay as they are.</summary>
+    public static DefinitionInput InputOf(ReferenceDefinition entry) => new()
+    {
+        NameAr = entry.NameAr,
+        NameEn = entry.NameEn,
+        DescriptionAr = entry.DescriptionAr,
+        DescriptionEn = entry.DescriptionEn,
+        ParentId = entry.ParentId,
+        Attributes = DefinitionAttributes.Parse(entry.Attributes),
+    };
+
     /// <summary>The entry a field refers to.</summary>
     public static Guid? IdOf(JsonObject attributes, string name) => attributes[name]?.GetValue<string>() is { } id ? Guid.Parse(id) : null;
 

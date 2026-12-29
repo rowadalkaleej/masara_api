@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -55,6 +56,25 @@ internal static class TestApi
         (await response.Content.ReadFromJsonAsync<T>(Json))!;
 
     public static Uri Url(string path) => new(path, UriKind.Relative);
+
+    /// <summary>Publishes, discards or applies a session form over the version that it has now.</summary>
+    /// <param name="action"><c>publish</c>, <c>discard-draft</c> or <c>versions/{number}/apply-to-active</c>.</param>
+    public static async Task<HttpResponseMessage> ChangeSessionFormAsync(this HttpClient client, Guid form, string action, object? body = null)
+    {
+        string url = $"/api/v1/catalog/session-forms/{form}";
+        HttpResponseMessage seen = await client.GetAsync(Url(url));
+        using HttpRequestMessage request = new(HttpMethod.Post, Url($"{url}/{action}")) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.IfMatch.Add(seen.Headers.ETag!);
+        return await client.SendAsync(request);
+    }
+
+    /// <summary>Publishes the Draft of a session form. Until then no IEP is offered the form.</summary>
+    public static async Task<JsonElement> PublishSessionFormAsync(this HttpClient client, Guid form, bool reachesActiveIeps = false)
+    {
+        HttpResponseMessage published = await client.ChangeSessionFormAsync(form, "publish", new { reachesActiveIeps });
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        return await published.ReadAsync<JsonElement>();
+    }
 
     public static async Task<T> ScalarAsync<T>(this ApiFactory factory, string sql, params (string Name, object Value)[] parameters)
     {
@@ -179,6 +199,18 @@ internal static class TestApi
         form.Add(file, "file", fileName);
         return client.PostAsync(Url(url), form);
     }
+
+    /// <summary>What an approval leaves behind, in one statement and without a Branch Manager, because most tests only need a
+    /// Supervisor who works. The assignment keeps the id that the request answered.</summary>
+    public static Task ApproveWaitingAsync(this ApiFactory factory, Guid userId) => factory.ExecuteAsync("""
+        with approved as (delete from identity.supervisor_appointments where "UserId" = @u returning *),
+        given as (
+            insert into identity.user_role_assignments ("Id", "UserId", "RoleId", "ScopeType", "ScopeId", "AssignedAt", "AssignedBy")
+            select a."Id", a."UserId", r."Id", 'Branch', a."BranchId", a."AppointedAt", a."AppointedBy"
+            from approved a join identity.roles r on r."SystemKey" = 'branch_special_education_supervisor'
+            returning "UserId")
+        update identity.users set "AccessStamp" = gen_random_uuid() where "Id" in (select "UserId" from given)
+        """, ("u", userId));
 
     /// <summary>Delivers pending outbox messages now (background loops are off in tests).</summary>
     public static Task ProcessOutboxAsync(this ApiFactory factory) =>

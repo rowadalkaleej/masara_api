@@ -5,6 +5,7 @@ using BuildingBlocks.Erasure;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
+using Catalog.Contracts.SessionForms;
 using Diagnosis.Contracts.Sections;
 using Iep.Contracts;
 using Iep.Infrastructure.Persistence;
@@ -28,6 +29,7 @@ internal sealed class IepModule : IModule
         services.AddScoped<IFamilyActivities, FamilyActivities>();
         services.AddScoped<IProgressReports, ProgressReports>();
         services.AddScoped<IDefinitionUsageProvider, IepUsageProvider>();
+        services.AddScoped<ISessionFormUsage, SessionFormUsage>();
 
         var application = Assembly.Load("Iep.Application");
         services.AddModuleCqrs<IepDbContext>(application);

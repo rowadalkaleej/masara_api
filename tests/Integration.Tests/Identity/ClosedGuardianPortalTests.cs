@@ -49,6 +49,34 @@ public sealed class ClosedGuardianPortalTests(ApiFactory factory) : LiveTestBase
         }
     }
 
+    /// <summary>A waiting appointment gives nothing and takes nothing: the guardian is still only a guardian.</summary>
+    [Fact]
+    public async Task AGuardianWhoWaitsToBeSupervisor_DoesWhatAGuardianMay_SeesNothingOfASupervisor_AndIsKeptOutLikeTheOthers()
+    {
+        using ConversationWorld w = await WorldAsync();
+        HttpResponseMessage appointed = await AppointAsync(
+            await w.AhmedAsync(), w.KhaledId, await Factory.RoleIdAsync(ConversationWorld.Supervisor), w.Riyadh);
+        Assert.Equal(HttpStatusCode.Created, appointed.StatusCode);
+        HttpClient khaled = await w.KhaledAsync();
+
+        Guid question = Id(await OpenQuestionAsync(khaled, w.Student));
+        foreach (string page in new[]
+        {
+            Me, $"{Me}/branches", Notifications, "/api/v1/students/my-children", $"/api/v1/students/my-children/{w.Student}",
+            $"/api/v1/diagnosis/my-children/{w.Student}/diagnosis", $"/api/v1/iep/my-children/{w.Student}/ieps", $"{Conversations}/{question}",
+        })
+        {
+            await SchoolWorld.SendAsync(khaled, HttpMethod.Get, page, null, HttpStatusCode.OK);
+        }
+
+        JsonElement scope = await SchoolWorld.SendAsync(khaled, HttpMethod.Get, $"{Me}/special-education-scope", null, HttpStatusCode.OK);
+        Assert.Empty(scope.GetProperty("supervisorBranches").EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await khaled.GetAsync(TestApi.Url($"/api/v1/students/{w.Student}"))).StatusCode);
+
+        await GuardianPortal.CloseAsync(await w.LaylaAsync());
+        await RefusedAsync(khaled, HttpMethod.Get, "/api/v1/students/my-children");
+    }
+
     [Fact]
     public async Task ASignInAsAGuardian_IsRefusedWithTheSameCode_ByEmailAndByPhone()
     {

@@ -27,7 +27,8 @@ public static class CatalogGaps
     /// <summary>A skill item no objective is linked to: its weak points show "needs an objective".</summary>
     public const string NoObjective = "NoObjective";
 
-    /// <summary>A discipline with no session form, while the shared default form is not active either.</summary>
+    /// <summary>A discipline with no session form, while the shared default form is not active either. One that was never published
+    /// is none.</summary>
     public const string NoSessionForm = "NoSessionForm";
 
     /// <summary>In the order of the list.</summary>

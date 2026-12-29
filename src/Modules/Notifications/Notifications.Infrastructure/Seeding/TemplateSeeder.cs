@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {count}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {count}, {user}, {by}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -47,9 +47,8 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
             "رسالة جديدة بخصوص الطالب {student} في محادثة: {title}.", "There is a new message about {student} in: {title}.")
         {
-            // Outside the app: only that there is a message, and where to read it.
-            Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "رسالة جديدة", "New message",
-                "لديكم رسالة جديدة بخصوص الطالب {student}. لقراءتها: {link}", "You have a new message about {student}. Read it here: {link}"),
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationMessagePosted, "مسارة", "Masara", "{link}", "{link}"),
         },
         new(NotificationTemplateKeys.ConversationMemberAdded, "إضافتكم إلى محادثة", "Added to a conversation",
             "أضافكم المشرف إلى محادثة بخصوص الطالب {student}: {title}.",
@@ -57,9 +56,8 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
             "يطلب منكم المشرف القيام بأنشطة في المنزل مع الطالب {student}: {title}.", "A Supervisor asks you to do activities at home with {student}: {title}.")
         {
-            // Outside the app: only that there is a request, and where to read it.
-            Outside = new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
-                "لديكم طلب جديد بخصوص الطالب {student}. لقراءته: {link}", "You have a new request about {student}. Read it here: {link}"),
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationActivityRequest, "مسارة", "Masara", "{link}", "{link}"),
         },
         new(NotificationTemplateKeys.ConversationRequestedReportReady, "التقرير المطلوب جاهز", "The requested report is ready",
             "تقرير التقدّم المطلوب عن الطالب {student} جاهز، ورابطه في المحادثة.",
@@ -72,9 +70,8 @@ internal static class TemplateSeeder
             "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مهلة الرد: {title}.",
             "A conversation about {student} has waited for your answer longer than the response time: {title}.")
         {
-            // Outside the app: only that a conversation waits, and where to answer it.
-            Outside = new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
-                "محادثة بخصوص الطالب {student} تنتظر ردكم. للرد عليها: {link}", "A conversation about {student} waits for your answer. Answer it here: {link}"),
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationOverdue, "مسارة", "Masara", "{link}", "{link}"),
         },
         new(NotificationTemplateKeys.ReferralSubmitted, "إحالة جديدة", "New referral",
             "أُرسلت إحالة للطالب {student} وهي بانتظار قراركم.", "A referral was sent for {student} and waits for your decision.") { InAppOnly = true },
@@ -278,6 +275,15 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepClassAccommodations, "تسهيلات طالب في صفكم", "Accommodations of a student in your group",
             "أُضيفت تسهيلات للطالب {student} أو تغيّرت. اطّلعوا على ما ينطبق منها الآن في الصف.",
             "The accommodations of {student} are new or were changed. See which ones apply in class now.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SupervisorAppointmentMade, "تعيين مشرف بانتظار موافقتكم", "A Supervisor waits for your approval",
+            "عُيّن {user} مشرفًا للتربية الخاصة في {branch} من قِبل {by}. التعيين بانتظار موافقتكم.",
+            "{by} appointed {user} as Supervisor in {branch}. The appointment waits for your approval.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SupervisorAppointmentApproved, "الموافقة على تعيين مشرف", "Appointment approved",
+            "وافق {by} على تعيين {user} مشرفًا للتربية الخاصة في {branch}.",
+            "{by} approved the appointment of {user} as Supervisor in {branch}.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SupervisorAppointmentDeclined, "رفض تعيين مشرف", "Appointment declined",
+            "رفض {by} تعيين {user} مشرفًا للتربية الخاصة في {branch}. السبب: {reason}",
+            "{by} declined the appointment of {user} as Supervisor in {branch}. Reason: {reason}") { InAppOnly = true },
 
         // To somebody without an account, and about data that is gone: no name of the student, no diagnosis and no grade.
         new(NotificationTemplateKeys.ErasureExtended, "طلب حذف البيانات", "Your request to erase data",

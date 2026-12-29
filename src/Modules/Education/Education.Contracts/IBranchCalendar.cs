@@ -17,6 +17,9 @@ public interface IBranchCalendar
 /// <param name="SchoolDayMinutes">The length of the branch's school day, or null while it is not set.</param>
 public sealed record BranchCalendarDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, int? SchoolDayMinutes)
 {
+    /// <summary>The Day off; null when the date is not one.</summary>
+    public Guid? DayOffId { get; init; }
+
     /// <summary>When the Day off was added; null when the date is not one.</summary>
     public DateTimeOffset? DayOffAddedAt { get; init; }
 }

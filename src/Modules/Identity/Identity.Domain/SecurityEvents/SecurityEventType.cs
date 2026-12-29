@@ -23,6 +23,10 @@ internal enum SecurityEventType
     AccessRevokedByAdmin,
     RoleActivated,
     RoleUpdated,
+    SupervisorAppointmentMade,
+    SupervisorAppointmentApproved,
+    SupervisorAppointmentDeclined,
+    SupervisorAppointmentWithdrawn,
 }
 
 /// <summary>The <c>reason</c> recorded on <see cref="SecurityEventType.LoginFailed"/>.</summary>

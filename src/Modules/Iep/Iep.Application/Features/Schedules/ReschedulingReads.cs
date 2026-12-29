@@ -12,8 +12,9 @@ namespace Iep.Application.Features.Schedules;
 
 /// <summary>Why the day of a session can no longer hold.</summary>
 /// <param name="Since">When it came to be so; null when nothing says it.</param>
+/// <param name="TimeOffId">The Day off or the absence; null for every other reason.</param>
 /// <param name="DayOffName">Only of a Day off.</param>
-internal sealed record ReschedulingCause(ReschedulingReason Reason, DateTimeOffset? Since, string? DayOffName = null);
+internal sealed record ReschedulingCause(ReschedulingReason Reason, DateTimeOffset? Since, Guid? TimeOffId = null, string? DayOffName = null);
 
 /// <summary>A session that needs rescheduling (glossary: Needs rescheduling).</summary>
 /// <param name="Causes">At least one.</param>
@@ -97,14 +98,15 @@ internal sealed class ReschedulingReads(
             DateOnly day = session.PlannedDate!.Value;
             if (days[day] is { DayOffName: { } name } off)
             {
-                yield return new ReschedulingCause(ReschedulingReason.DayOff, off.DayOffAddedAt, name);
+                yield return new ReschedulingCause(ReschedulingReason.DayOff, off.DayOffAddedAt, off.DayOffId, name);
             }
 
             if (absences[session.HolderId].FirstOrDefault(a => a.StartDate <= day && a.EndDate >= day) is { } absence)
             {
                 // It can have come to them when they were marked already.
                 yield return new ReschedulingCause(
-                    ReschedulingReason.StaffAbsent, session.HolderInDoubtSince > absence.CreatedAt ? session.HolderInDoubtSince : absence.CreatedAt);
+                    ReschedulingReason.StaffAbsent, session.HolderInDoubtSince > absence.CreatedAt ? session.HolderInDoubtSince : absence.CreatedAt,
+                    absence.Id);
             }
 
             if (day > iep.LastSessionDay)

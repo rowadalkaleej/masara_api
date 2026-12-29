@@ -56,6 +56,58 @@ public sealed class FormerStaffTests(ApiFactory factory) : ProgressReportTestBas
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from identity.users where \"Id\" = @id", ("id", father)));
     }
 
+    [Fact]
+    public async Task AGuardianWhoseAppointmentAsSupervisorWaits_KeepsTheirAccountWhole()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        (Guid child, Guid father, _) = await AppointedGuardianAsync(ahmed, "1700000403");
+        await LeaveAsync(ahmed, child);
+        string account = await AccountAsync(father);
+
+        await Factory.Services.EraseAsync(child, ErasureParts.All);
+
+        Assert.Equal(account, await AccountAsync(father));
+        Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from identity.supervisor_appointments where \"UserId\" = @id", ("id", father)));
+    }
+
+    [Theory]
+    [InlineData("decline")]
+    [InlineData("withdraw")]
+    public async Task AfterADeclineOrAWithdrawal_TheAccountGoes_WithAllThatWasSaidOfTheAppointment(string how)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        (Guid child, Guid father, Guid appointment) = await AppointedGuardianAsync(ahmed, "1700000404");
+        await (how == "decline"
+            ? SendAsync(sara, HttpMethod.Post, $"/api/v1/identity/supervisor-appointments/{appointment}/decline", new { reason = "لدينا مشرف" }, HttpStatusCode.NoContent)
+            : SendAsync(ahmed, HttpMethod.Delete, $"/api/v1/identity/users/{father}/supervisor-appointments/{appointment}", null, HttpStatusCode.NoContent));
+        Assert.Equal(how == "decline" ? 1 : 0, await DeclinesAsync());
+        await LeaveAsync(ahmed, child);
+
+        await Factory.Services.EraseAsync(child, ErasureParts.All);
+
+        Assert.Equal("gone", await AccountAsync(father));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from identity.supervisor_appointments"));
+        Assert.Equal(0, await DeclinesAsync());
+        Assert.Equal(0, await Factory.ScalarAsync<long>(
+            "select count(*) from identity.security_events where \"TargetUserId\" = @id and \"Details\" is not null", ("id", father)));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("""
+            select count(*) from shared.audit_logs
+            where entity_name like 'SupervisorAppointment%' and num_nonnulls(entity_id, old_values, new_values, request_path) > 0
+            """));
+
+        Task<long> DeclinesAsync() => Factory.ScalarAsync<long>("select count(*) from identity.supervisor_appointment_declines");
+    }
+
+    private async Task<(Guid Child, Guid Father, Guid Appointment)> AppointedGuardianAsync(HttpClient ahmed, string idNumber)
+    {
+        Guid child = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), idNumber, "سالم")).GetProperty("id").GetGuid();
+        Guid father = await Factory.ScalarAsync<Guid>("select \"UserId\" from students.student_guardians where \"StudentId\" = @id", ("id", child));
+        HttpResponseMessage response = await AppointAsync(ahmed, father, await Factory.RoleIdAsync("branch_special_education_supervisor"), Riyadh);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (child, father, (await response.ReadAsync<JsonElement>()).GetProperty("id").GetGuid());
+    }
+
     private async Task<Guid> ChildOfAsync(HttpClient ahmed, Guid guardian, string idNumber)
     {
         Guid child = (await StudentFileTests.RegisterAsync(

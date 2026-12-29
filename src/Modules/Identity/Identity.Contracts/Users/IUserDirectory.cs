@@ -81,6 +81,18 @@ public interface IUserDirectory
     /// <summary>The active users who hold the active Branch Manager or Academic Coordinator role in that branch.</summary>
     Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
 
+    /// <summary>The active users who hold the active Branch Manager role in that branch.</summary>
+    Task<IReadOnlyList<Guid>> GetManagersOfBranchAsync(Guid branchId, CancellationToken ct = default);
+
+    /// <summary>The subset of <paramref name="branchIds"/> that has a Branch Manager, by the rule of <see cref="GetManagersOfBranchAsync"/>.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesWithManagerAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
+
+    /// <summary>The ids of the appointments of Supervisors that wait for a Branch Manager, in every branch.</summary>
+    Task<IReadOnlyList<Guid>> GetWaitingAppointmentsAsync(CancellationToken ct = default);
+
+    /// <summary>The subset of <paramref name="branchIds"/> where the appointment of a Supervisor waits for a Branch Manager.</summary>
+    Task<IReadOnlySet<Guid>> GetBranchesWithWaitingAppointmentAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);
+
     /// <summary>The branches where the active user holds the active Branch Manager role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesManagedByAsync(Guid userId, CancellationToken ct = default);
 

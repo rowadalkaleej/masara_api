@@ -83,6 +83,46 @@ public sealed class IepTemplateAndAgeTests(ApiFactory factory) : IepTestBase(fac
         Assert.Equal((3, true), MasteryOf(settings));
     }
 
+    /// <summary>Only an Age range can give a template of its own, and here there is none.</summary>
+    [Fact]
+    public async Task AChildUnderSix_GetsTheSameIepAsAnOlderOne()
+    {
+        using SectionWorld older = await SectionWorldAsync();
+        await ObjectiveAsync(older, "LOOKS", await GoalAsync(older), [older.Entries.Eye]);
+        Guid child = await RegisterAsync(older.Ahmed, Riyadh, "1800000002");
+        await SetAgeAsync(older.Student, 8);
+        await SetAgeAsync(child, 5);
+        await AddAsync(older.Huda, child, new { diagnosisId = older.World.Catalog.Autism });
+        SectionWorld younger = older with { World = older.World with { Student = child }, Diagnosis = await StartAsync(older.Huda, child) };
+
+        (int Age, string[] Iep) ofEight = await StepsAsync(older);
+        (int Age, string[] Iep) ofFive = await StepsAsync(younger);
+
+        Assert.Equal((8, 5), (ofEight.Age, ofFive.Age));
+        Assert.Equal(ofEight.Iep, ofFive.Iep);
+
+        Task SetAgeAsync(Guid student, int years) => Factory.ExecuteAsync(
+            "update students.students set \"DateOfBirth\" = @born where \"Id\" = @id",
+            ("born", DateOnly.FromDateTime(InRiyadh.Date).AddYears(-years).AddMonths(-3)), ("id", student));
+
+        // The Draft that comes of the diagnosis, and the same IEP once it is activated.
+        async Task<(int Age, string[] Iep)> StepsAsync(SectionWorld w)
+        {
+            JsonElement draft = await DraftAsync(w);
+            JsonElement active = await ActivateAsync(w, draft);
+            return (draft.GetProperty("ageInMonths").GetInt32() / 12, [.. PartsOf(draft), .. PartsOf(active)]);
+        }
+
+        static string[] PartsOf(JsonElement iep) =>
+        [
+            Text(iep, "status")!, Text(iep.GetProperty("template"), "code")!, iep.GetProperty("settings").GetRawText(),
+            .. iep.EnumerateObject().Select(p => $"{p.Name}: {(p.Value.ValueKind == JsonValueKind.Array ? p.Value.GetArrayLength() : p.Value.ValueKind)}"),
+            .. iep.GetProperty("sections").EnumerateObject().Select(s => $"{s.Name}: {s.Value.GetProperty("section").GetRawText()}"),
+            .. ObjectivesOf(iep).Select(o => $"{Text(o.GetProperty("performance"), "en")}: {string.Join(", ", Points(o))}"),
+            .. Uncovered(iep),
+        ];
+    }
+
     [Fact]
     public async Task ALaterChangeInTheCatalog_ChangesNothingOnTheIep()
     {
