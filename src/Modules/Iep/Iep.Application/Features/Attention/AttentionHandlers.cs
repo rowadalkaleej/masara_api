@@ -63,9 +63,13 @@ internal sealed class AttentionReads(
     ];
 
     /// <summary>Everything that waits for the Supervisors of these branches.</summary>
-    public async Task<AttentionList> OfBranchesAsync(IReadOnlyCollection<Guid> branchIds, CancellationToken ct)
+    public async Task<AttentionList> OfBranchesAsync(IReadOnlyCollection<Guid> branchIds, CancellationToken ct) =>
+        await OfStudentsAsync(await students.GetApplicantsAndEnrolledAsync(branchIds, ct), ct);
+
+    /// <summary>The same about these students alone.</summary>
+    /// <param name="about">Applicants and enrolled students.</param>
+    public async Task<AttentionList> OfStudentsAsync(IReadOnlyList<StudentSummary> about, CancellationToken ct)
     {
-        IReadOnlyList<StudentSummary> about = await students.GetApplicantsAndEnrolledAsync(branchIds, ct);
         Guid[] ids = [.. about.Select(s => s.Id)];
         IReadOnlyDictionary<Guid, BranchClock> clocks = await dates.ClocksOfAsync(about, clock.GetUtcNow(), ct);
         List<IndividualPlan> ieps = await db.Ieps.AsNoTracking().Include(i => i.Objectives)

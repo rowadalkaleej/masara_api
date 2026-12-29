@@ -13,7 +13,7 @@ namespace Iep.Application.Features.Reports;
 /// <summary>A progress report as the staff read it.</summary>
 internal sealed class ProgressReportReads(
     IepDbContext db, ReportContentReads contents, IepReads ieps, IReportDiscussions discussions, IReportRequests requests, ReportChangeReads changes,
-    BranchDateReads dates)
+    StaffViewReads staffView, BranchDateReads dates)
 {
     /// <param name="access">The caller's, to the student of the IEP. They may read the report.</param>
     public async Task<ProgressReportItem> ItemAsync(Guid id, StudentIepRights access, CancellationToken ct)
@@ -38,12 +38,16 @@ internal sealed class ProgressReportReads(
         bool isDraft = report.Status == ReportStatus.Draft;
         bool mayChange = access.Right == IepRight.Change;
         ReportContent content = published?.Content ?? now!.Content;
+        IReadOnlyList<ReportObjective> objectives = published?.Objectives ?? now!.Objectives;
+
+        // On one that is out of use nobody decides anything.
+        StaffView? view = isDraft || report.Status == ReportStatus.Published ? await staffView.OfAsync(report, objectives, access, zone, ct) : null;
 
         // A care team member who was not added to the conversation does not learn that there is one.
         bool maySeeDiscussion = mayChange || access.MemberId is null;
         return new ProgressReportItem(
             report.Id, report.IepId, IepReads.StudentOf(access.Student!), report.Kind.ToString(), TermOf(report), report.Status.ToString(),
-            GuardianReportReads.ContentOf(content), [.. (published?.Objectives ?? now!.Objectives).Select(ObjectiveOf)],
+            GuardianReportReads.ContentOf(content), [.. objectives.Select(ObjectiveOf)],
             isDraft ? content.Fingerprint() : null, now?.IsShown ?? true, CreatedOf(report, people),
             report.PublishedBy is { } publishedBy ? new ReportDecision(people[publishedBy], report.PublishedAt!.Value) : null,
             report.DiscardedAt is { } discardedAt
@@ -62,8 +66,9 @@ internal sealed class ProgressReportReads(
                     .Select(v => new ReportVersionItem(v.Id, v.VersionNumber, v.Status.ToString(), v.PublishedAt, BranchDateReads.DateIn(zone, v.IepReopenedAt))),
             ],
             report.FollowsId, CanEdit: isDraft && mayChange,
-            CanMakeNewVersion: mayChange && report.NextVersionRefusal(draftAfter, iep) is null,
-            CanWithdraw: mayChange && report.Status == ReportStatus.Published, report.Version);
+            AllowsNewVersion: report.NextVersionRefusal(null, iep) is null, CanMakeNewVersion: mayChange && report.NextVersionRefusal(draftAfter, iep) is null,
+            CanWithdraw: mayChange && report.Status == ReportStatus.Published,
+            CanDecide: mayChange && view is not null, view?.Decisions, view?.Information, report.Version);
 
         ReportObjectiveItem ObjectiveOf(ReportObjective o)
         {

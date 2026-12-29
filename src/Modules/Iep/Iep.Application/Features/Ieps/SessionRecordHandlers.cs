@@ -65,7 +65,7 @@ internal sealed class SessionRecordReads(
             [.. onBoard.Select(o => ObjectiveOf(o, session.ResultOf(o.Id), RefusalOf(o), takesResults, PersonOf(o.ResponsibleId)))],
             [
                 .. changes.Select(c => new IepSessionChange(
-                    c.Id, c.Status.ToString(), people[c.MadeBy], c.MadeAt, c.Reason, RecordOf(c.ReadBefore()), RecordOf(c.ReadAfter()), PersonOf(c.DecidedBy),
+                    c.Id, c.Status.ToString(), people[c.MadeBy], c.MadeAt, c.Reason, RecordOf(c.ReadBefore(), iep), RecordOf(c.ReadAfter(), iep), PersonOf(c.DecidedBy),
                     c.DecidedAt, c.RejectReason, c.RejectCode?.ToString())),
             ],
             form.Questions, form.RequiredFiles, form.Files, form.Removals,
@@ -84,16 +84,18 @@ internal sealed class SessionRecordReads(
         ResultRefusal? RefusalOf(IepObjective o) => rights.RefusalOfResult(session, o, session.ResultOf(o.Id)?.CheckOfMastery, checks, session.HeldDate);
 
         IepPerson? PersonOf(Guid? id) => id is { } known ? people[known] : null;
-
-        IepKeptRecord RecordOf(KeptRecord record) => new(
-            record.Details.HeldDate, record.Details.ActualMinutes, record.Details.SessionNote, record.Details.InternalNote,
-            [
-                .. from o in IepReads.InOrder(iep.Objectives)
-                   join r in record.Results on o.Id equals r.ObjectiveId
-                   select new IepKeptResult(
-                       o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), r.MeasurementType.ToString(), IepReads.TextOf(r.UnitAr, r.UnitEn), ResultOf(r.Value)),
-            ]);
     }
+
+    /// <summary>One side of a change.</summary>
+    /// <param name="iep">With the objectives.</param>
+    public static IepKeptRecord RecordOf(KeptRecord record, IndividualPlan iep) => new(
+        record.Details.HeldDate, record.Details.ActualMinutes, record.Details.SessionNote, record.Details.InternalNote,
+        [
+            .. from o in IepReads.InOrder(iep.Objectives)
+               join r in record.Results on o.Id equals r.ObjectiveId
+               select new IepKeptResult(
+                   o.Id, new IepText(o.PerformanceAr, o.PerformanceEn), r.MeasurementType.ToString(), IepReads.TextOf(r.UnitAr, r.UnitEn), ResultOf(r.Value)),
+        ]);
 
     /// <summary>Whether the numbers of a session go by the measure of the objective, so that it has to stay: a result, also in a session that is not signed,
     /// or one in a change that waits.</summary>

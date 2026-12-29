@@ -37,7 +37,7 @@ internal enum SectionRight
 /// (409).</summary>
 internal sealed class SectionReads(
     DiagnosisDbContext db, DiagnosisAccess access, PeopleReads people, StudentAgeReads ages, TodayReads today,
-    IRatingScaleDirectory ratingScale)
+    IRatingScaleDirectory ratingScale, ISessionResultsOfItems sessionResults)
 {
     /// <summary>For a reader of the student's diagnosis: 404 for everyone else.</summary>
     public async Task<Result<FoundSection>> FindAsync(Guid id, CancellationToken ct, bool withRemovedItems = false)
@@ -179,6 +179,10 @@ internal sealed class SectionReads(
         var itemIds = s.CurrentItems.ToDictionary(i => i.SkillItemId, i => i.Id);
         (IReadOnlyList<SectionChecklistResult> checklists, IReadOnlyList<SkillAreaResult> skillAreas) = PercentagesOf(s, results, actors);
         (IReadOnlyDictionary<Guid, EarlierResult> earlier, IReadOnlyList<SignedRatingMeaning>? earlierMeanings) = await EarlierAsync(found, student.BranchId, ct);
+
+        // For whoever rates an item again, so not once the diagnosis is closed.
+        IReadOnlyDictionary<Guid, LinkedSessionResults> linked = found.Diagnosis is { IsOpen: true, PreviousDiagnosisId: not null }
+            ? await sessionResults.GetAsync(student.Id, itemIds.Keys, ct) : new Dictionary<Guid, LinkedSessionResults>();
         IReadOnlyList<SignedRatingMeaning> meaningsNow = await ratingScale.NowAsync(ct);
         return new SectionDetails(
             s.Id, found.Diagnosis.Id, found.Diagnosis.State.ToString(), student, DisciplineOf(s), s.State.ToString(), Actor(actors, s.AssigneeId), s.AssignedAt,
@@ -190,7 +194,10 @@ internal sealed class SectionReads(
                 actors[report.AddedBy], report.AddedAt),
             s.Observations, s.Strengths, s.Needs, s.Note, s.IsNoteInternal,
             [.. s.CurrentTools.Select(t => new ToolResultItem(NameOf(t.Tool), t.AppliedOn, [.. t.Scores.Select(x => new ToolScoreItem(x.Name, x.Value))]))],
-            [.. s.CurrentItems.Select(i => ToItem(i, age, weakPoints.Contains(i.SkillItemId), earlier.GetValueOrDefault(i.SkillItemId), actors))],
+            [
+                .. s.CurrentItems.Select(i => ToItem(
+                    i, age, weakPoints.Contains(i.SkillItemId), earlier.GetValueOrDefault(i.SkillItemId), linked.GetValueOrDefault(i.SkillItemId), actors)),
+            ],
             (s.RatingMeanings ?? meaningsNow).ToItems(),
             itemIds.Keys.Any(earlier.ContainsKey) ? (earlierMeanings ?? meaningsNow).ToItems() : null,
             checklists, skillAreas, found.Diagnosis.WeakPointLine,
@@ -244,11 +251,13 @@ internal sealed class SectionReads(
 
     private static ChecklistName SectionNameOf(SectionItemPlace place) => new(place.SectionAr, place.SectionEn);
 
-    private static SectionItem ToItem(SectionSkillItem i, int age, bool isWeakPoint, EarlierResult? earlier, IReadOnlyDictionary<Guid, DiagnosisActor> actors) => new(
+    private static SectionItem ToItem(
+        SectionSkillItem i, int age, bool isWeakPoint, EarlierResult? earlier, LinkedSessionResults? linked, IReadOnlyDictionary<Guid, DiagnosisActor> actors) => new(
         i.Id, i.SkillItemId, i.NameAr, i.NameEn, i.Type.ToString(), SkillAreaOf(i),
         UnitOf(i), i.Target, i.Direction?.ToString(), i.Rating, i.Value,
         i.YesNo?.ToString(), i.Note, i.IsNoteInternal, i.AgeFromMonths, i.AgeToMonths, i.ToSkillItem().IsAbove(age),
-        i.Place?.ChecklistId, i.Place is { } place ? SectionNameOf(place) : null, isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors), earlier);
+        i.Place?.ChecklistId, i.Place is { } place ? SectionNameOf(place) : null, isWeakPoint, ProposalOf(i, actors), DecisionOf(i, actors), earlier,
+        linked);
 
     /// <summary>What the items of a re-diagnosis came to in the same section of the diagnosis it started from. That one is
     /// approved, so it is read and not copied: an item that is added later has its earlier result too. With the wording of the

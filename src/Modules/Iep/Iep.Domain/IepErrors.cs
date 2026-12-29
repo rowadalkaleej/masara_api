@@ -10,6 +10,8 @@ internal static class IepErrors
     public static readonly Error IepSupervisorOnly = Error.Forbidden("iep.ieps.supervisor_only", "Only a Supervisor changes an IEP.");
     public static readonly Error AttentionSupervisorOnly = Error.Forbidden(
         "iep.attention_list.supervisor_only", "Only a Supervisor has the attention list of a branch.");
+    public static readonly Error OverviewNotForRole = Error.Forbidden(
+        "iep.overview.not_for_role", "The branch overview is for the Supervisors, and for those who manage or coordinate the branch.");
     public static readonly Error IepNotOpen = Error.Conflict("iep.ieps.not_open", "The IEP is no longer open, so nothing in it changes.");
     public static readonly Error StartOnDraftOnly = Error.Conflict("iep.ieps.not_draft", "Only a Draft IEP is set up.");
 

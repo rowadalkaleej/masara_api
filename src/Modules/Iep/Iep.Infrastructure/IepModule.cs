@@ -5,6 +5,7 @@ using BuildingBlocks.Erasure;
 using BuildingBlocks.Jobs;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Web;
+using Diagnosis.Contracts.Sections;
 using Iep.Contracts;
 using Iep.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Routing;
@@ -37,6 +38,9 @@ internal sealed class IepModule : IModule
         services.Scan(scan => scan.FromAssemblies(application)
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
+            .WithScopedLifetime()
+            .AddClasses(classes => classes.AssignableTo<ISessionResultsOfItems>(), publicOnly: false)
+            .As<ISessionResultsOfItems>()
             .WithScopedLifetime()
             .AddClasses(classes => classes.Where(t => t.Name.EndsWith("Access", StringComparison.Ordinal)
                 || t.Name.EndsWith("Checks", StringComparison.Ordinal)
