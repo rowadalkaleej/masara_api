@@ -29,7 +29,7 @@ internal sealed class ReopenIepValidator : AbstractValidator<ReopenIepCommand>
 /// again.</summary>
 internal sealed class ReopenIepHandler(
     IepDbContext db, IepEditWrites edits, IepStepReads steps, SessionEndWrites endedSessions, OpenSessionWrites openSessions, SessionWrites sessions,
-    ProgressWrites progress, SystemReportWrites reports, BranchDateReads dates, TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
+    ProgressWrites progress, SystemReportWrites reports, SessionFileNewsWrites fileNews, BranchDateReads dates, TimeProvider clock) : ICommandHandler<ReopenIepCommand, IepItem>
 {
     private static readonly ValidationError EndsInThePast =
         new([new FieldError("endDate", ValidationErrorCodes.Range, "The end date is not before today.")]);
@@ -78,6 +78,7 @@ internal sealed class ReopenIepHandler(
         Guid[] running = await db.SessionServices.Where(s => s.IepId == iep.Id && (s.EndDate == null || s.EndDate > today)).Select(s => s.Id).ToArrayAsync(ct);
         edits.Tell(new IepReopened(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, endedHow, endedOn, start, end, running, edits.UserId));
         TellGuardians(iep, wasVisible, end != endBefore, now);
+        await fileNews.OfIepAsync(iep, edits.UserId, ct);
 
         // The view of the teachers was empty since the end.
         if (await db.Accommodations.AnyAsync(a => a.IepId == iep.Id && a.AddedAt != null, ct))

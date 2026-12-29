@@ -118,7 +118,7 @@ internal static class IepErrors
         "iep.sessions.day_to_come", "The planned day of the session is still to come, so it was not held on it. Start it, or give it another day.");
     public static readonly Error SessionNotDraft = Error.Conflict("iep.sessions.not_draft", "Only the start of a Draft session is undone.");
     public static readonly Error SessionHasRecord = Error.Conflict(
-        "iep.sessions.has_record", "The session has a result or a note. Clear these before its start is undone.");
+        "iep.sessions.has_record", "The session has a result, an answer, a file or a note. Clear these before its start is undone.");
     public static readonly Error SessionNotStarted = Error.Conflict("iep.sessions.not_started", "A session is started before it is recorded.");
     public static readonly Error SessionAlreadySigned = Error.Conflict("iep.sessions.already_signed", "The session is signed already. Save and complete it.");
     public static readonly Error SessionNotSigned = Error.Conflict("iep.sessions.not_signed", "Only a session that is signed is completed. Sign it.");
@@ -140,6 +140,31 @@ internal static class IepErrors
     /// <summary>Also for the second of two Supervisors who decide at once.</summary>
     public static readonly Error SessionChangeNotWaiting = Error.Conflict("iep.session_changes.not_waiting", "The change does not wait for a decision.");
     public static readonly Error SessionChangeIsNone = Error.BadRequest("iep.session_changes.nothing_changed", "The record would stay as it is.");
+    public static readonly Error SessionQuestionNotFound = Error.NotFound("iep.session_answers.question_not_found", "The session does not ask this question.");
+    public static readonly Error SessionAnswersFixed = Error.Conflict(
+        "iep.session_answers.complete", "The session is Complete, so the answers to its session forms stay as they are.");
+    public static readonly Error SessionFileNotFound = Error.NotFound("iep.session_files.not_found", "The session has no such file.");
+    public static readonly Error SessionFileNotYours = Error.Forbidden(
+        "iep.session_files.not_yours", "Only who added the file or a Supervisor removes it.");
+    public static readonly Error SessionFileType = Error.BadRequest(
+        "iep.session_files.file_type", "The file is not of the chosen kind, or its format is not accepted.");
+    public static readonly Error SessionFileTooLarge = Error.BadRequest("iep.session_files.file_too_large", "The file is too large for its kind.");
+
+    /// <summary>What was filmed in it can show the other students.</summary>
+    public static readonly Error SessionFileOfGroup = Error.Conflict(
+        "iep.session_files.held_in_group", "The session was held in a group, so its files are never shown to a guardian.");
+    public static readonly Error SessionFileReasonNeeded = Error.BadRequest(
+        "iep.session_files.reason_needed", "The session is signed, so removing a file of it needs a reason.");
+    public static readonly Error SessionFileRemovalWaits = Error.Conflict(
+        "iep.session_files.removal_waiting", "It was proposed to remove this file, and a Supervisor decides on that first.");
+    public static readonly Error SessionFileRemovalNotFound = Error.NotFound(
+        "iep.session_files.removal_not_found", "The session has no such proposal to remove a file.");
+
+    /// <summary>Also for the second of two Supervisors who decide at once.</summary>
+    public static readonly Error SessionFileRemovalNotWaiting = Error.Conflict(
+        "iep.session_files.removal_not_waiting", "The proposal to remove the file does not wait for a decision.");
+    public static readonly Error RequiredFileNotFound = Error.NotFound(
+        "iep.session_files.required_not_found", "No Supervisor requires such a file in this session.");
     public static readonly Error SessionHeldInFuture = Error.BadRequest("iep.sessions.held_in_future", "The held date is not after today.");
     public static readonly Error ResponsibleNotStaff =
         Error.BadRequest("iep.services.responsible_not_staff", "The responsible person is not on the staff of the student's branch.");
@@ -338,7 +363,7 @@ internal static class IepErrors
 
     /// <param name="recorded">How many sessions of the service are no longer Planned.</param>
     public static Error TotalBelowRecorded(int recorded) =>
-        Error.Conflict("iep.sessions.total_below_recorded", $"{recorded} sessions of the service are recorded, and these stay.").WithExtension("recorded", recorded);
+        Error.Conflict("iep.sessions.total_below_recorded", $"{recorded} sessions of the service are recorded, or their day has come and they were in a group. These stay.").WithExtension("recorded", recorded);
 
     /// <param name="lastDay">The last one that a session of the IEP can have.</param>
     public static Error SessionDayAfterEnd(DateOnly lastDay) =>
@@ -359,9 +384,12 @@ internal static class IepErrors
         Error.BadRequest("iep.sessions.held_before_start", "The IEP was not Active yet on the held date.").WithExtension("startDate", startDate);
 
     /// <summary>Names everything that is missing, and not only the first thing.</summary>
-    public static Error SessionMissing(IReadOnlyList<SessionGap> missing) =>
+    /// <param name="form">With the questions and the files that are among them; null when only the record is asked.</param>
+    public static Error SessionMissing(IReadOnlyList<SessionGap> missing, AskedOfSession? form = null) =>
         Error.Conflict("iep.sessions.missing", $"The session is not Complete yet. Missing: {string.Join(", ", missing)}.")
-            .WithExtension("missing", missing.Select(m => m.ToString()).ToArray());
+            .WithExtension("missing", missing.Select(m => m.ToString()).ToArray())
+            .WithExtension("questions", (form ?? AskedOfSession.Empty).MissingQuestions.Select(q => new { q.Id, Text = new { Ar = q.TextAr, En = q.TextEn } }).ToArray())
+            .WithExtension("files", (form ?? AskedOfSession.Empty).MissingFiles.Select(f => f.ToString()).ToArray());
 
     /// <summary>Why a session does not start while another one runs.</summary>
     public static Error SessionBusy(BusyPart part) => part switch

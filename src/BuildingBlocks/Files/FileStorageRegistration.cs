@@ -12,6 +12,7 @@ public static class FileStorageRegistration
         services.TryAddSingleton(TimeProvider.System);
         string root = RootOf(cfg);
         services.TryAddSingleton<IFileStorage>(sp => new LocalDiskFileStorage(root, sp.GetRequiredService<TimeProvider>()));
+        services.TryAddScoped<UncommittedFiles>();
         return services;
     }
 

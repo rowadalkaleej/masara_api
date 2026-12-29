@@ -87,6 +87,9 @@ public sealed class IepGuardianViewTests(ApiFactory factory) : IepServiceTestBas
         await ReadAsync(TryActivateAsync(w.Huda, iep, InDays(100)));
         await AssertNamedAsync(TryShowAsync(w.Huda, iep, part, "Services"));
         await AssertInvalidAsync(TryShowAsync(w.Huda, iep, "Everything"), "guardianSees");
+
+        // It was a part once. The files are shown one by one.
+        await AssertInvalidAsync(TryShowAsync(w.Huda, iep, "PhotosVideosAndFiles"), "guardianSees");
         AssertView(await OnlyIepAsync(w.Huda, w.Student), "huda", canChange: true, GoalsAndServices);
 
         async Task AssertNamedAsync(Task<HttpResponseMessage> request)

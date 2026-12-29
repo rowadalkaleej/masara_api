@@ -327,7 +327,8 @@ internal sealed class GetGuardianIepHandler(IepAccess access, GuardianIepReads i
 
 /// <summary>The two edits of what the guardians see. An IEP that ended allows them too: what was shown by mistake can be hidden, and a
 /// Cancelled one can be shown.</summary>
-internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLevelReads levels, GuardianSessionReads sessions)
+internal sealed class GuardianViewWrites(
+    IepDbContext db, IepEditWrites edits, GuardianPresentLevelReads levels, GuardianSessionReads sessions, SessionFileNewsWrites fileNews)
 {
     /// <param name="refusalOf">Why this IEP does not allow the edit; null when it does.</param>
     public async Task<Result<IepItem>> ChangeAsync(
@@ -348,7 +349,10 @@ internal sealed class GuardianViewWrites(IepEditWrites edits, GuardianPresentLev
         IReadOnlyList<string> before = [.. found.Value.Iep.PartsSeenByGuardians];
         ShownPresentLevel level = await levels.OfAsync(found.Value.Iep, ct);
         bool hasSession = await sessions.AnyAsync(id, ct);
-        return await edits.SaveAsync(found.Value, IepHistoryKind.GuardianViewChanged, Change, ct);
+        IepItem saved = await edits.SaveAsync(found.Value, IepHistoryKind.GuardianViewChanged, Change, ct);
+        await fileNews.OfIepAsync(found.Value.Iep, edits.UserId, ct);
+        await db.SaveChangesAsync(ct);
+        return saved;
 
         IReadOnlyList<IepChange> Change(IndividualPlan iep, DateTimeOffset now)
         {
@@ -473,8 +477,7 @@ internal static class GuardianPart
         ];
     }
 
-    /// <summary>Whether showing the part gives the guardians something to read. The files are not there yet, and the progress says nothing before an objective
-    /// has begun.</summary>
+    /// <summary>Whether showing the part gives the guardians something to read. The progress says nothing before an objective has begun.</summary>
     /// <param name="hasSession">The IEP has a session that they read with the part.</param>
     public static bool HasSomethingToShow(IndividualPlan iep, string part, ShownPresentLevel level, bool hasSession) => part switch
     {

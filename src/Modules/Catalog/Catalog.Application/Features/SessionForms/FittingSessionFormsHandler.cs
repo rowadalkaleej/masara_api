@@ -38,17 +38,28 @@ internal sealed class SessionFormDirectory(CatalogDbContext db) : ISessionFormDi
                     || db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink && disciplines.Contains(l.TargetId))
                     || !db.DefinitionLinks.Any(l => l.SourceId == d.Id && l.Name == DisciplineLink)))
             .OrderBy(d => d.Code).ToListAsync(ct);
+        return
+        [
+            .. (await ReadAsync(forms, ct)).OrderByDescending(f => f.IsSharedDefault)
+                .Select(f => new FittingSessionForm(f, offered.Contains(f.Id) || f.Discipline is { } discipline && disciplines.Contains(discipline.Id))),
+        ];
+    }
 
+    public async Task<IReadOnlyList<SessionForm>> GetManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        Guid[] wanted = [.. ids.Distinct()];
+        return wanted.Length == 0 ? [] : await ReadAsync(
+            await db.Definitions.AsNoTracking().Where(d => d.Type == CatalogDefinitions.SessionForm && wanted.Contains(d.Id)).OrderBy(d => d.Code).ToListAsync(ct), ct);
+    }
+
+    private async Task<IReadOnlyList<SessionForm>> ReadAsync(List<ReferenceDefinition> forms, CancellationToken ct)
+    {
         Guid[] ids = [.. forms.Select(f => f.Id)];
         Dictionary<Guid, EntryName> linked = await db.Definitions.AsNoTracking()
             .Where(d => db.DefinitionLinks.Any(l => l.TargetId == d.Id && ids.Contains(l.SourceId)))
             .ToDictionaryAsync(d => d.Id, d => new EntryName(d.Id, d.Code, d.NameAr, d.NameEn), ct);
         ILookup<Guid, LinkedAgeRange> ageRanges = await AgeRangeReader.OfAsync(db, ids, ct);
-        return
-        [
-            .. forms.Select(f => Read(f, linked, [.. ageRanges[f.Id]])).OrderByDescending(f => f.IsSharedDefault)
-                .Select(f => new FittingSessionForm(f, offered.Contains(f.Id) || f.Discipline is { } discipline && disciplines.Contains(discipline.Id))),
-        ];
+        return [.. forms.Select(f => Read(f, linked, [.. ageRanges[f.Id]]))];
     }
 
     private static SessionForm Read(ReferenceDefinition form, Dictionary<Guid, EntryName> linked, IReadOnlyList<LinkedAgeRange> ageRanges)

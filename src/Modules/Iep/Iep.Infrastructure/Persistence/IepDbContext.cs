@@ -37,6 +37,11 @@ internal sealed class IepDbContext(DbContextOptions<IepDbContext> options) : DbC
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<SessionResult> SessionResults => Set<SessionResult>();
     public DbSet<SessionChange> SessionChanges => Set<SessionChange>();
+    public DbSet<SessionAnswer> SessionAnswers => Set<SessionAnswer>();
+    public DbSet<RequiredFile> RequiredFiles => Set<RequiredFile>();
+    public DbSet<SessionFile> SessionFiles => Set<SessionFile>();
+    public DbSet<SessionFileOpening> SessionFileOpenings => Set<SessionFileOpening>();
+    public DbSet<SessionFileRemoval> SessionFileRemovals => Set<SessionFileRemoval>();
     public DbSet<SupportService> SupportServices => Set<SupportService>();
     public DbSet<IepSuggestion> Suggestions => Set<IepSuggestion>();
     public DbSet<MedicalSupport> MedicalSupport => Set<MedicalSupport>();

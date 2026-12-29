@@ -41,7 +41,7 @@ internal sealed class ApproveClassScheduleHandler(
             return refused;
         }
 
-        await PutInForceAsync([.. week.Sessions.Where(s => s.IsDraft)], ct);
+        await PutInForceAsync([.. week.Sessions.Where(s => s.IsDraft)], week.Today, ct);
 
         // Also those that count nowhere any more: of an IEP that ended, or of a student who left the branch.
         db.SchedulePlaces.RemoveRange(await placed.ToListAsync(ct));
@@ -93,7 +93,7 @@ internal sealed class ApproveClassScheduleHandler(
     }
 
     /// <summary>The places become the plans of their sessions, with one line in the history of each IEP.</summary>
-    private async Task PutInForceAsync(ScheduledSession[] places, CancellationToken ct)
+    private async Task PutInForceAsync(ScheduledSession[] places, DateOnly today, CancellationToken ct)
     {
         Guid[] ids = [.. places.Select(p => p.Session.Id)];
         Dictionary<Guid, Session> sessions = await db.Sessions.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
@@ -104,10 +104,10 @@ internal sealed class ApproveClassScheduleHandler(
             foreach (ScheduledSession place in ofIep.OrderBy(p => p.Day).ThenBy(p => p.Service.ServiceNameEn, StringComparer.Ordinal).ThenBy(p => p.Session.Number))
             {
                 Session session = sessions[place.Session.Id];
-                session.PlanFor(place.Plan, place.Entry.Order, place.Service);
+                session.PlanFor(place.Plan, place.Entry.Order, place.Service, today);
                 if (place.GroupId is { } group)
                 {
-                    session.JoinGroup(group);
+                    session.JoinGroup(group, today);
                 }
 
                 days.Add(ClassScheduleWrites.DayChangeOf(session, place.Service, null, names[place.Service.ProviderId]));

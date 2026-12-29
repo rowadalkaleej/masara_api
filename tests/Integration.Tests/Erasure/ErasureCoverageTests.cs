@@ -35,6 +35,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         "iep.iep_reviews", "iep.iep_session_changes", "iep.iep_session_forms", "iep.iep_session_results", "iep.iep_session_services", "iep.iep_sessions",
         "iep.iep_suggestions", "iep.left_open_notices", "iep.iep_support_services", "iep.iep_team_meetings", "iep.iep_transition_actions", "iep.iep_transitions", "iep.kept_medical_support",
         "iep.progress_reports", "iep.report_comments", "iep.report_notes", "iep.report_openings",
+        "iep.iep_session_answers", "iep.iep_session_required_files", "iep.iep_session_files", "iep.iep_session_file_openings", "iep.iep_session_file_removals",
         "conversations.conversations", "conversations.participants", "conversations.messages", "conversations.message_reads", "conversations.read_marks",
         "conversations.attachments", "conversations.audit_entries", "conversations.activity_requests", "conversations.requested_activities", "conversations.done_marks",
         "conversations.inbox_entries", "conversations.last_seen", "conversations.report_discussions", "conversations.report_request_links",
@@ -109,7 +110,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
     [
         "students.students.PhotoKey", "identity.users.ProfileImageKey",
         "diagnosis.consents_on_file.StorageKey", "diagnosis.guardian_uploads.StorageKey", "diagnosis.medical_files.StorageKey", "diagnosis.outside_reports.StorageKey",
-        "iep.iep_class_timetables.StorageKey", "iep.iep_meeting_copies.StorageKey", "iep.iep_review_files.StorageKey",
+        "iep.iep_class_timetables.StorageKey", "iep.iep_meeting_copies.StorageKey", "iep.iep_review_files.StorageKey", "iep.iep_session_files.StorageKey",
         "conversations.attachments.StorageKey", "conversations.done_marks.PhotoStorageKey",
     ];
 

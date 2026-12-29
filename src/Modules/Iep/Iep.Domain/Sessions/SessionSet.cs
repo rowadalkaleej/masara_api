@@ -21,7 +21,7 @@ internal sealed class SessionSet
         missing = !service.HasEnded(today) ? Math.Max(total - sessions.Count, 0) : 0;
         Removed =
         [
-            .. sessions.Where(s => s.IsPlanned && !(keepsDays && s.PlannedDate is not null)).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate)
+            .. sessions.Where(s => !IsFixed(s) && !(keepsDays && s.PlannedDate is not null)).OrderBy(s => s.PlannedDate is not null).ThenByDescending(s => s.PlannedDate)
                 .ThenBy(s => placed.Contains(s.Id)).ThenByDescending(s => s.Number)
                 .Take(Math.Max(sessions.Count - total, 0)),
         ];
@@ -29,7 +29,7 @@ internal sealed class SessionSet
 
     public SessionService Service { get; }
 
-    /// <summary>Only Planned ones: first those without a day, from the last number down and those with a place last, then those with a
+    /// <summary>Only Planned ones that need not stay: first those without a day, from the last number down and those with a place last, then those with a
     /// day, from the latest one down.</summary>
     public IReadOnlyList<Session> Removed { get; }
 
@@ -37,11 +37,14 @@ internal sealed class SessionSet
 
     public int CountAfter => sessions.Count - Removed.Count + missing;
 
-    /// <summary>Those that are no longer Planned, the ones that were Not held included. They are never removed or changed.</summary>
-    public int Recorded => sessions.Count(s => !s.IsPlanned);
+    /// <summary>Those that are never removed: the ones that are no longer Planned, also when they were Not held, and those that
+    /// <see cref="Session.StaysForItsGroup"/>.</summary>
+    public int Fixed => sessions.Count(IsFixed);
 
     /// <summary>The Planned ones that stay and go to another provider.</summary>
     public int Moved => Staying.Count(s => s.GoesTo(Service, today));
+
+    private bool IsFixed(Session session) => !session.IsPlanned || session.StaysForItsGroup(today);
 
     private IEnumerable<Session> Staying => sessions.Except(Removed).Where(s => s.IsPlanned).OrderBy(s => s.Number);
 

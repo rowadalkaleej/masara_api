@@ -142,7 +142,7 @@ internal sealed class SaveConsentValidator : AbstractValidator<SaveConsentComman
 /// <summary>The type is read from the content, never from the file name, and the file is kept through
 /// <see cref="IFileStorage"/> like every other upload. The consent there is stays as history.</summary>
 internal sealed class SaveConsentHandler(
-    DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, IFileStorage files, TimeProvider clock)
+    DiagnosisDbContext db, EducationalDiagnosisReads reads, DiagnosisAccess access, UncommittedFiles files, TimeProvider clock)
     : ICommandHandler<SaveConsentCommand, EducationalDiagnosisItem>
 {
     public async Task<Result<EducationalDiagnosisItem>> HandleAsync(SaveConsentCommand command, CancellationToken ct = default)

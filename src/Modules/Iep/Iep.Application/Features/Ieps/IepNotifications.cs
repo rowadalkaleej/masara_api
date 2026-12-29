@@ -173,6 +173,19 @@ internal sealed class IepMessageWrites(
         }
     }
 
+    /// <summary>The same guardians in the app only, that they are shown a file of a session: none to who has not read the last such message. The link leads to
+    /// the sessions on their page of the IEP, and not to that page alone, for the reason of <see cref="OfWithdrawnReportAsync"/>.</summary>
+    /// <param name="except">Who acted. They may be one of them.</param>
+    public async Task OfSessionFileAsync(Guid studentId, Guid except, CancellationToken ct)
+    {
+        if (await FindAsync(studentId, ct) is { } student)
+        {
+            await sender.SendInAppUnlessUnreadAsync(
+                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != except)], NotificationTemplateKeys.IepSessionFileToSee, DataOf(student),
+                $"{GuardianLinkTo(studentId)}#sessions", student.Id, asGuardians: true, ct);
+        }
+    }
+
     private async Task<StudentSummary?> FindAsync(Guid studentId, CancellationToken ct) => (await students.GetAsync([studentId], ct)).SingleOrDefault();
 
     private Task SendAsync(

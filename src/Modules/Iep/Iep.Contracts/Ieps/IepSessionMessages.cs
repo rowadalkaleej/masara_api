@@ -55,11 +55,14 @@ public sealed record IepSessionDay(DateOnly Date, bool IsSchoolDay, string? DayO
 public sealed record IepServiceSessions(
     Guid Id, IepEntry Service, IepPerson Provider, int? Total, int Sessions, int WithDay, int WithoutDay, int Held, bool HasEnded, bool CanAddSession);
 
-/// <summary>A proposed change of a Complete session that waits for a Supervisor.</summary>
+/// <summary>A proposed change of a Complete session that waits for a Supervisor, or a proposal to remove a file of a signed one.</summary>
+/// <param name="ChangeId">Of the removal when it is about a file.</param>
 /// <param name="Service">That of the session, like the number and the held date.</param>
-/// <param name="HeldDate">As it counts now, also when the change is about it.</param>
+/// <param name="HeldDate">As it counts now, also when the change is about it. Null when an Incomplete session has none.</param>
 /// <param name="By">Who proposed it.</param>
-public sealed record IepWaitingChange(Guid SessionId, Guid ChangeId, IepEntry Service, int Number, DateOnly HeldDate, IepPerson By, DateTimeOffset At);
+/// <param name="IsOfFile">It is about a file.</param>
+public sealed record IepWaitingChange(
+    Guid SessionId, Guid ChangeId, IepEntry Service, int Number, DateOnly? HeldDate, IepPerson By, DateTimeOffset At, bool IsOfFile);
 
 /// <summary>One school week of the sessions of an IEP. An IEP that was never activated has no week, no days and no services.</summary>
 /// <param name="StartDate">The first school day of the week in the branch. <paramref name="EndDate"/> is the last one.</param>

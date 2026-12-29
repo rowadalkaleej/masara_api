@@ -20,7 +20,7 @@ internal sealed class SaveOutsideReportValidator : AbstractValidator<SaveOutside
 /// <summary>Files the report of an outside licensed centre on a section. A new file replaces the one there is, which stays as
 /// history; without a file only the centre is corrected.</summary>
 internal sealed class SaveOutsideReportHandler(
-    DiagnosisDbContext db, SectionReads sections, DiagnosisAccess access, IFileStorage files, TimeProvider clock)
+    DiagnosisDbContext db, SectionReads sections, DiagnosisAccess access, UncommittedFiles files, TimeProvider clock)
     : ICommandHandler<SaveOutsideReportCommand, SectionDetails>
 {
     public async Task<Result<SectionDetails>> HandleAsync(SaveOutsideReportCommand command, CancellationToken ct = default)

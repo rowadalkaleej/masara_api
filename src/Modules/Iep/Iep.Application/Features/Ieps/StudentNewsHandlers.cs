@@ -32,7 +32,7 @@ internal sealed class StudentNewsWrites(
         (StudentSummary student, IReadOnlyList<OpenIep> ieps) = await ReadAsync(studentId, ct);
 
         // Also those of an IEP that ended: it can be reopened, and a start on it undone.
-        await groups.LeaveBranchAsync(studentId, ct);
+        await groups.LeaveBranchAsync(studentId, fromBranchId, ct);
         await openSessions.LeaveBranchAsync(student, ct);
         foreach (OpenIep iep in ieps)
         {

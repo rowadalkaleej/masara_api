@@ -47,7 +47,8 @@ internal sealed class IepEndReads(IepDbContext db, CareTeamReads careTeams, Wait
                 .Select(o => new IepUnfinished("PendingObjective", o.Id, NameOf(o), null)),
             .. suggested.Select(id => new IepUnfinished(names[id].Kind, id, names[id].Name, null)),
             .. (await waitingChanges.OfAsync(iep.Id, ct))
-                .Select(c => new IepUnfinished("SessionChange", c.Id, new IepText(c.Service.NameAr, c.Service.NameEn), null, c.SessionId, c.Number)),
+                .Select(c => new IepUnfinished(
+                    c.IsOfFile ? "SessionFileRemoval" : "SessionChange", c.Id, new IepText(c.Service.NameAr, c.Service.NameEn), null, c.SessionId, c.Number)),
         ];
     }
 
@@ -104,7 +105,7 @@ internal sealed class IepEndWrites(
         }
 
         // One number for all of them: there can be thousands.
-        int notHeld = await sessions.EndAsync(iep, now, ct);
+        int notHeld = await sessions.EndAsync(iep, student.BranchId, now, ct);
         IReadOnlyList<IepChange> changes =
         [
             .. iep.End(how, reason, by, now),

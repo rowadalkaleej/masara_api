@@ -23,7 +23,7 @@ internal sealed record IepFilePlace<TFile>(Expression<Func<TFile, bool>> Has, Fu
 
 /// <summary>Attaches a file to an IEP. The type is read from the content, never from the file name. The file there is stays as
 /// history.</summary>
-internal sealed class IepFileWrites(IepDbContext db, IepEditWrites edits, IFileStorage files, TimeProvider clock)
+internal sealed class IepFileWrites(IepDbContext db, IepEditWrites edits, UncommittedFiles files, TimeProvider clock)
 {
     /// <param name="place">Null for a file of the IEP as a whole.</param>
     public async Task<Result<IepItem>> AttachAsync<TFile>(

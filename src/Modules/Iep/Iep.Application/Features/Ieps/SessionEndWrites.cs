@@ -11,12 +11,13 @@ namespace Iep.Application.Features.Ieps;
 /// and the Incomplete ones stay as they are: that they are unfinished is read from the status of the IEP.</summary>
 internal sealed class SessionEndWrites(IepDbContext db, SessionGroupWrites groups, IepReads ieps)
 {
-    /// <summary>The Planned ones are Not held, no Draft runs any more, and a change that waits is rejected.</summary>
+    /// <summary>The Planned ones are Not held, no Draft runs any more, and a change or the removal of a file that waits is rejected.</summary>
+    /// <param name="branchId">Of the student.</param>
     /// <returns>How many are Not held by this.</returns>
-    public async Task<int> EndAsync(IndividualPlan iep, DateTimeOffset now, CancellationToken ct)
+    public async Task<int> EndAsync(IndividualPlan iep, Guid branchId, DateTimeOffset now, CancellationToken ct)
     {
         IQueryable<Session> planned = db.Sessions.OfIep(db, iep.Id).Where(s => s.Status == SessionStatus.Planned);
-        await groups.LeaveAllAsync(planned, ct);
+        await groups.LeaveAllAsync(planned, branchId, ct);
         int notHeld = await planned.ExecuteUpdateAsync(
             u => u.SetProperty(s => s.Status, SessionStatus.NotHeld).SetProperty(s => s.NotHeldReason, (NotHeldReason?)NotHeldReason.IepEnded)
                 .SetProperty(s => s.NotHeldAt, (DateTimeOffset?)now), ct);
@@ -41,24 +42,38 @@ internal sealed class SessionEndWrites(IepDbContext db, SessionGroupWrites group
     {
         List<SessionChange> waiting = await db.SessionChanges.OfIep(db, iep.Id).Where(c => c.Status == SessionChangeStatus.Waiting)
             .OrderBy(c => c.MadeAt).ThenBy(c => c.Id).ToListAsync(ct);
-        if (waiting.Count == 0)
+        IQueryable<Session> ofIep = db.Sessions.OfIep(db, iep.Id);
+        List<SessionFileRemoval> removals = await db.SessionFileRemovals
+            .Where(r => r.Status == SessionChangeStatus.Waiting && ofIep.Any(s => s.Id == r.SessionId)).OrderBy(r => r.MadeAt).ThenBy(r => r.Id).ToListAsync(ct);
+        if (waiting.Count == 0 && removals.Count == 0)
         {
             return;
         }
 
-        Guid[] ids = [.. waiting.Select(c => c.SessionId)];
+        Guid[] ids = [.. waiting.Select(c => c.SessionId), .. removals.Select(r => r.SessionId)];
         Dictionary<Guid, Session> sessions = await db.Sessions.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
         Dictionary<Guid, SessionService> services = await db.SessionServices.AsNoTracking().Where(s => s.IepId == iep.Id).ToDictionaryAsync(s => s.Id, ct);
         IReadOnlyDictionary<Guid, IepValue> names = await ieps.NamesAsync(services.Values.Select(s => s.ProviderId), ct);
         foreach (SessionChange change in waiting)
         {
             change.RejectAsEnded(now);
-            Session session = sessions[change.SessionId];
+            db.History.Add(LineOf(IepHistoryKind.SessionChangeRejected, change.SessionId, change.RejectCode));
+            db.Outbox().Enqueue(new SessionChangeDecided(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, change.SessionId, change.Id, null));
+        }
+
+        foreach (SessionFileRemoval removal in removals)
+        {
+            removal.RejectAsEnded(now);
+            db.History.Add(LineOf(IepHistoryKind.SessionFileRemovalRejected, removal.SessionId, removal.RejectCode));
+            db.Outbox().Enqueue(new SessionFileRemovalDecided(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, removal.SessionId, removal.Id, null));
+        }
+
+        IepHistoryEntry LineOf(IepHistoryKind kind, Guid sessionId, SystemRejection? code)
+        {
+            Session session = sessions[sessionId];
             SessionService service = services[session.SessionServiceId];
-            db.History.Add(IepHistoryEntry.Of(
-                iep.Id, IepHistoryKind.SessionChangeRejected,
-                [new IepChange("reasonCode", null, IepValue.Of(change.RejectCode.ToString()), session.Named(service, names[service.ProviderId]))], null, now));
-            db.Outbox().Enqueue(new SessionChangeDecided(Guid.CreateVersion7(), now, iep.Id, iep.StudentId, session.Id, change.Id, null));
+            return IepHistoryEntry.Of(
+                iep.Id, kind, [new IepChange("reasonCode", null, IepValue.Of(code.ToString()), session.Named(service, names[service.ProviderId]))], null, now);
         }
     }
 }

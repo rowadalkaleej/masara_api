@@ -14,7 +14,7 @@ namespace Iep.Application.Features.Ieps;
 
 /// <summary>One session with its record, as the API shows it.</summary>
 internal sealed class SessionRecordReads(
-    IepDbContext db, IepReads ieps, SessionReads sessions, FollowUpCheckReads followUps, TimeProvider clock)
+    IepDbContext db, IepReads ieps, SessionReads sessions, FollowUpCheckReads followUps, SessionFileReads files, TimeProvider clock)
 {
     /// <summary>The empty id when there is no such session.</summary>
     public Task<Guid> IepOfAsync(Guid sessionId, CancellationToken ct) =>
@@ -27,7 +27,7 @@ internal sealed class SessionRecordReads(
         return new ServiceOnIep(service, await db.Ieps.AsNoTracking().Include(i => i.Objectives).SingleAsync(i => i.Id == service.IepId, ct));
     }
 
-    /// <param name="session">With its results.</param>
+    /// <param name="session">With its results and answers.</param>
     /// <param name="on">With the objectives.</param>
     /// <param name="rights">The caller's.</param>
     public async Task<IepSessionRecord> ItemAsync(Session session, ServiceOnIep on, StudentIepRights rights, CancellationToken ct)
@@ -42,6 +42,8 @@ internal sealed class SessionRecordReads(
             .. IepReads.InOrder(iep.Objectives.Where(o => session.ResultOf(o.Id) is not null
                 || (item.CanStart || takesResults) && !o.IsPending && RefusalOf(o) is not ResultRefusal.NotYours)),
         ];
+        FormAndFiles form = isHidden ? FormAndFiles.Hidden : await files.OfAsync(session, iep, rights, ct);
+        bool isActive = iep.Status == IepStatus.Active;
         List<SessionChange> changes = await db.SessionChanges.AsNoTracking().Where(c => c.SessionId == session.Id)
             .OrderByDescending(c => c.MadeAt).ThenByDescending(c => c.Id).ToListAsync(ct);
         IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(
@@ -59,16 +61,20 @@ internal sealed class SessionRecordReads(
             isHidden ? null : session.InternalNote,
             isHidden ? null : PersonOf(session.RecordedBy),
             PersonOf(session.SignedBy), session.SignedAt, PersonOf(session.CompletedBy), session.CompletedAt,
-            isHidden || session.RecordedBy is null ? null : MissingOf(session),
+            isHidden || session.RecordedBy is null ? null : form.Missing,
             [.. onBoard.Select(o => ObjectiveOf(o, session.ResultOf(o.Id), RefusalOf(o), takesResults, PersonOf(o.ResponsibleId)))],
             [
                 .. changes.Select(c => new IepSessionChange(
                     c.Id, c.Status.ToString(), people[c.MadeBy], c.MadeAt, c.Reason, RecordOf(c.ReadBefore()), RecordOf(c.ReadAfter()), PersonOf(c.DecidedBy),
                     c.DecidedAt, c.RejectReason, c.RejectCode?.ToString())),
             ],
+            form.Questions, form.RequiredFiles, form.Files, form.Removals,
+            AreFilesOfGroup: rights.Right == IepRight.Change && session.WasHeldInGroup,
+            CanAddFile: isActive && rights.MayRecord(session) && session.FileRefusal is null,
+            CanRequireFile: isActive && rights.Right == IepRight.Change && session.RequireFileRefusal is null,
             item.CanStart,
             item.CanEnterAsHeld,
-            CanUndoStart: item.CanRecord && session.UndoStartRefusal is null,
+            CanUndoStart: item.CanRecord && session.UndoStartRefusal is null && form.Files.Count == 0,
             item.CanRecord,
             CanSign: item.CanRecord && session.SignRefusal is null,
             CanComplete: item.CanRecord && session.CompleteRefusal is null,
@@ -96,8 +102,6 @@ internal sealed class SessionRecordReads(
             || (await db.SessionChanges.AsNoTracking().OfIep(db, objective.IepId).Where(c => c.Status == SessionChangeStatus.Waiting).ToListAsync(ct))
                 .Exists(c => c.ReadAfter().Results.Any(r => r.ObjectiveId == objective.Id));
 
-    public static IReadOnlyList<string> MissingOf(Session session) => [.. session.Missing.Select(m => m.ToString())];
-
     public static ResultValue ValueOf(SessionResultValues v) =>
         new(v.Score, v.Quantity, v.Correct, v.Attempts, v.HelpGiven is { } help ? Enum.Parse<HelpGiven>(help) : null, Written.OrNull(v.Note));
 
@@ -117,7 +121,8 @@ internal sealed class GetSessionHandler(IepDbContext db, IepAccess access, Sessi
     {
         StudentIepRights rights = await access.ToIepAsync(await records.IepOfAsync(query.SessionId, ct), ct);
         if (rights.Right == IepRight.None
-            || await db.Sessions.AsNoTracking().Include(s => s.Results).SingleOrDefaultAsync(s => s.Id == query.SessionId, ct) is not { } session)
+            || await db.Sessions.AsNoTracking().Include(s => s.Results).Include(s => s.Answers).AsSplitQuery()
+                .SingleOrDefaultAsync(s => s.Id == query.SessionId, ct) is not { } session)
         {
             return IepErrors.SessionNotFound;
         }
@@ -129,7 +134,8 @@ internal sealed class GetSessionHandler(IepDbContext db, IepAccess access, Sessi
 // ---- the start
 
 /// <summary>Makes sessions run from now on, one or those of a group: all of them or none.</summary>
-internal sealed class SessionStartWrites(IepDbContext db, SessionEditWrites edits, RunningSessionChecks running, BranchDateReads dates, TimeProvider clock)
+internal sealed class SessionStartWrites(
+    IepDbContext db, SessionEditWrites edits, SessionGroupWrites groups, RunningSessionChecks running, BranchDateReads dates, TimeProvider clock)
 {
     /// <param name="found">Planned ones, each found by <see cref="SessionEditWrites.FindToRecordAsync"/>, with the locks of their students.</param>
     /// <returns>Why none of them starts, with the session that is the reason when that is known; null when they were saved.</returns>
@@ -146,6 +152,7 @@ internal sealed class SessionStartWrites(IepDbContext db, SessionEditWrites edit
         foreach (SessionToChange one in found)
         {
             one.Session.Start(await dates.TodayAsync(one.Rights.Student!, ct), edits.UserId, now);
+            await groups.FollowHeldAsync(one.Session, ct);
             await edits.LogStatusAsync(one, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
         }
 
@@ -161,7 +168,7 @@ internal sealed class SessionStartWrites(IepDbContext db, SessionEditWrites edit
     }
 }
 
-internal sealed class StartSessionHandler(SessionEditWrites edits, SessionStartWrites starts, BranchDateReads dates)
+internal sealed class StartSessionHandler(SessionEditWrites edits, SessionStartWrites starts, SessionGroupWrites groups, BranchDateReads dates)
     : ICommandHandler<StartSessionCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(StartSessionCommand command, CancellationToken ct = default)
@@ -185,13 +192,15 @@ internal sealed class StartSessionHandler(SessionEditWrites edits, SessionStartW
         }
 
         session.EnterAsHeld(today, edits.UserId);
+        await groups.FollowHeldAsync(session, ct);
         await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionStarted, SessionStatus.Planned, ct);
         return await edits.SaveAsync(found.Value, ct);
     }
 }
 
 /// <summary>It does not bring the service to its total, which can be lower by now: the next edit of the service does.</summary>
-internal sealed class UndoSessionStartHandler(SessionBackWrites back, SessionEditWrites edits) : ICommandHandler<UndoSessionStartCommand, IepSessionRecord>
+internal sealed class UndoSessionStartHandler(IepDbContext db, SessionBackWrites back, SessionEditWrites edits)
+    : ICommandHandler<UndoSessionStartCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(UndoSessionStartCommand command, CancellationToken ct = default)
     {
@@ -199,6 +208,11 @@ internal sealed class UndoSessionStartHandler(SessionBackWrites back, SessionEdi
         if (found.IsFailure)
         {
             return found.Error;
+        }
+
+        if (await db.SessionFiles.AnyAsync(f => f.SessionId == command.SessionId, ct))
+        {
+            return IepErrors.SessionHasRecord;
         }
 
         await back.PlanAgainAsync(found.Value!, (session, service, today) => session.UndoStart(service, today), ct);
@@ -233,6 +247,18 @@ internal sealed class SessionRecordValuesValidator : AbstractValidator<SessionRe
         RuleFor(r => r.Results).Must(r => r is null || r.All(v => v is not null) && r.DistinctBy(v => v.ObjectiveId).Count() == r.Count)
             .WithErrorCode(ValidationErrorCodes.Invalid);
         RuleForEach(r => r.Results).SetValidator(new SessionResultValuesValidator());
+        RuleFor(r => r.Answers).Must(a => a is null || a.All(v => v is not null) && a.DistinctBy(v => v.QuestionId).Count() == a.Count)
+            .WithErrorCode(ValidationErrorCodes.Invalid);
+        RuleForEach(r => r.Answers).SetValidator(new SessionAnswerValuesValidator());
+    }
+}
+
+internal sealed class SessionAnswerValuesValidator : AbstractValidator<SessionAnswerValues>
+{
+    public SessionAnswerValuesValidator()
+    {
+        RuleFor(v => v.QuestionId).NotNull();
+        RuleFor(v => v.Answer).MaximumLength(Written.NoteMaxLength);
     }
 }
 
@@ -281,7 +307,7 @@ internal sealed class SignSessionValidator : SessionRecordValidator<SignSessionC
 internal sealed class SignSessionHandler(SessionEditWrites edits) : ICommandHandler<SignSessionCommand, IepSessionRecord>
 {
     public Task<Result<IepSessionRecord>> HandleAsync(SignSessionCommand command, CancellationToken ct = default) =>
-        edits.FinishAsync(command, s => s.SignRefusal, mayMiss: command.FinishLater, IepHistoryKind.SessionSigned, (s, by, now) => s.Sign(by, now), ct);
+        edits.FinishAsync(command, s => s.SignRefusal, mayMiss: command.FinishLater, IepHistoryKind.SessionSigned, (s, form, by, now) => s.Sign(form, by, now), ct);
 }
 
 internal sealed class CompleteSessionValidator : SessionRecordValidator<CompleteSessionCommand>;
@@ -289,5 +315,6 @@ internal sealed class CompleteSessionValidator : SessionRecordValidator<Complete
 internal sealed class CompleteSessionHandler(SessionEditWrites edits) : ICommandHandler<CompleteSessionCommand, IepSessionRecord>
 {
     public Task<Result<IepSessionRecord>> HandleAsync(CompleteSessionCommand command, CancellationToken ct = default) =>
-        edits.FinishAsync(command, s => s.CompleteRefusal, mayMiss: false, IepHistoryKind.SessionCompleted, (s, by, now) => s.Complete(by, now), ct);
+        edits.FinishAsync(
+            command, s => s.CompleteRefusal, mayMiss: false, IepHistoryKind.SessionCompleted, (s, form, by, now) => s.Complete(form, by, now), ct);
 }

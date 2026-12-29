@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -12,6 +14,28 @@ public static class Uploads
     {
         string name = Path.GetFileName(fileName ?? string.Empty).Trim();
         return name.Length == 0 ? unnamed : name[..Math.Min(name.Length, maxLength)];
+    }
+
+    /// <summary>The sender's name for the file, without a path or characters nobody sees, and ending in an extension of
+    /// what the file is: a PDF called <c>report.html</c> is saved by its readers as <c>report.html.pdf</c>.</summary>
+    public static string NameFor(string fileName, string contentType, int maxLength)
+    {
+        string name = string.Concat(fileName[(fileName.LastIndexOfAny(['/', '\\']) + 1)..].EnumerateRunes().Where(IsSeen));
+        string extension = Path.GetExtension(name);
+        string expected = "." + ImageContentSniffer.ExtensionFor(contentType);
+        bool fits = extension.Equals(expected, StringComparison.OrdinalIgnoreCase)
+            || contentType == ImageContentSniffer.Jpeg && extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
+        string stem = (fits ? name[..^extension.Length] : name).Trim();
+        extension = fits ? extension : expected;
+
+        int longest = maxLength - extension.Length;
+        if (stem.Length > longest)
+        {
+            // Never half of a character that takes two.
+            stem = stem[..(char.IsHighSurrogate(stem[longest - 1]) ? longest - 1 : longest)];
+        }
+
+        return (stem.Length == 0 ? "file" : stem) + extension;
     }
 
     /// <summary>The type of an uploaded document, read from its content.</summary>
@@ -33,28 +57,13 @@ public static class Uploads
 
     /// <summary>Stores the content, lets <paramref name="keep"/> put its key on a row and saves.</summary>
     public static Task SaveWithFileAsync(
-        this DbContext db, IFileStorage files, byte[] content, string contentType, Action<string> keep, CancellationToken ct) =>
+        this DbContext db, UncommittedFiles files, byte[] content, string contentType, Action<string> keep, CancellationToken ct) =>
         files.SaveWithAsync(content, contentType, key =>
         {
             keep(key);
             return db.SaveChangesAsync(ct);
         }, ct);
 
-    /// <summary>Stores the content and lets <paramref name="save"/> save its key on a row. The file is deleted again when that fails,
-    /// because then nothing knows its key.</summary>
-    public static async Task<T> SaveWithAsync<T>(
-        this IFileStorage files, byte[] content, string contentType, Func<string, Task<T>> save, CancellationToken ct)
-    {
-        using MemoryStream stream = new(content, writable: false);
-        string key = await files.SaveAsync(stream, contentType, ct);
-        try
-        {
-            return await save(key);
-        }
-        catch
-        {
-            await files.DeleteAsync(key, CancellationToken.None);
-            throw;
-        }
-    }
+    /// <summary>Not a control character, nor a format character: those can make a name read as another one.</summary>
+    private static bool IsSeen(Rune c) => Rune.GetUnicodeCategory(c) is not (UnicodeCategory.Control or UnicodeCategory.Format);
 }

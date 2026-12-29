@@ -71,7 +71,7 @@ public sealed class SessionChangeTests(ApiFactory factory) : SessionRecordTestBa
         }
 
         JsonElement waiting = WaitingIn(await WeekAsync(r.Huda, r.Iep))[0];
-        Assert.Equal(["sessionId", "changeId", "service", "number", "heldDate", "by", "at"], waiting.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["sessionId", "changeId", "service", "number", "heldDate", "by", "at", "isOfFile"], waiting.EnumerateObject().Select(p => p.Name));
         Assert.Equal(("Entry SPEECH", Today, r.World.MohamedId),
             (Text(waiting.GetProperty("service"), "nameEn"), Text(waiting, "heldDate"), Id(waiting.GetProperty("by"))));
         Assert.Equal(ChangesIn(await ReadSessionAsync(r.Huda, second))[0].GetProperty("at").GetRawText(), waiting.GetProperty("at").GetRawText());

@@ -76,7 +76,13 @@ internal sealed class InboxDedupeDecorator<TContext, TEvent>(
                 return;
             }
 
-            await transaction.CommitAsync(ct);
+            await afterCommit.CommitAsync(transaction);
+        }
+        catch when (transaction is not null)
+        {
+            // The next handler in this scope must not run what this one left.
+            afterCommit.Discard();
+            throw;
         }
         finally
         {

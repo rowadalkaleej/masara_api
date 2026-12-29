@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Routing;
 namespace Iep.Infrastructure.Endpoints;
 
 /// <summary>What a guardian reads of the IEPs of their child, apart from the routes of the IEP, which answer them 404. A sign-in only on the
-/// route: the handler answers 404 to anyone who is not the child's guardian. Nothing here is written.</summary>
+/// route: the handler answers 404 to anyone who is not the child's guardian. Nothing here is written but who opened a file.</summary>
 internal sealed class GuardianIepEndpoints : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
@@ -25,5 +25,10 @@ internal sealed class GuardianIepEndpoints : IEndpoint
                 IQueryHandler<ListGuardianSessionsQuery, PageResponse<GuardianSession>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListGuardianSessionsQuery(studentId, iepId, termId, page ?? 1, pageSize ?? 20), ct)))
             .WithName("Iep.ListGuardianSessions");
+
+        g.MapGet("/{iepId:guid}/session-files/{fileId:guid}", async (Guid studentId, Guid iepId, Guid fileId, HttpContext http,
+                ICommandHandler<OpenGuardianSessionFileCommand, IepFileContent> h, CancellationToken ct) =>
+                IepFileHttp.Serve(http, await h.HandleAsync(new OpenGuardianSessionFileCommand(studentId, iepId, fileId), ct)))
+            .WithName("Iep.OpenGuardianSessionFile");
     }
 }

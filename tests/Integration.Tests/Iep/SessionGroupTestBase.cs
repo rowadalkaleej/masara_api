@@ -76,6 +76,14 @@ public abstract class SessionGroupTestBase(ApiFactory factory) : ClassScheduleTe
         await Factory.ScalarAsync<long>("select count(*) from iep.class_schedule_places where \"GroupId\" is not null"));
 
     protected static JsonElement[] ListIn(JsonElement of, string list) => [.. of.GetProperty(list).EnumerateArray()];
+
+    /// <summary>The newest lines of the log by the kind, the session and its Room before and after, in the order of the students.</summary>
+    internal async Task<string[]> LogAsync(GroupWorld g, int newest) =>
+    [
+        .. (await ChangesOfWeekAsync(g.Huda)).Take(newest).OrderBy(c => Id(c.GetProperty("student")) != g.Salem).Select(c =>
+            $"{Text(c, "kind")} {NumberIn(c)}{(Id(c.GetProperty("student")) == g.Salem ? "" : "*")} "
+            + $"{Text(c.GetProperty("before"), "room")}>{Text(c.GetProperty("after"), "room")}"),
+    ];
 }
 
 /// <summary>A student of Mohamed's with a copy of Salem's IEP.</summary>

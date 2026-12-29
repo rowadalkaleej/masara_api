@@ -76,6 +76,11 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
 
             // A group is on a day, and one that was not held is in none.
             t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
+            t.HasCheckConstraint("ck_iep_sessions_held_in_group", "NOT \"WasHeldInGroup\" OR \"Status\" NOT IN ('Planned', 'NotHeld')");
+            t.HasCheckConstraint(
+                "ck_iep_sessions_former_group",
+                "(\"FormerGroupId\" IS NULL) = (\"FormerGroupDay\" IS NULL) "
+                + "AND (NOT \"ReturnsToGroup\" OR (\"FormerGroupId\" IS NOT NULL AND \"GroupId\" IS NULL))");
 
             // It is about who holds it on a day.
             t.HasCheckConstraint("ck_iep_sessions_holder_in_doubt", "\"HolderInDoubtSince\" IS NULL OR \"PlannedDate\" IS NOT NULL");
@@ -102,6 +107,11 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.Ignore(s => s.RecordRefusal);
         b.Ignore(s => s.SignRefusal);
         b.Ignore(s => s.CompleteRefusal);
+        b.Ignore(s => s.FileRefusal);
+        b.Ignore(s => s.RequireFileRefusal);
+
+        // An answer that is cleared goes as a result does.
+        b.HasMany(s => s.Answers).WithOne().HasForeignKey(a => a.SessionId).OnDelete(DeleteBehavior.ClientCascade);
 
         // A result that is cleared is deleted, and the database deletes no session that has one.
         b.HasMany(s => s.Results).WithOne().HasForeignKey(r => r.SessionId).OnDelete(DeleteBehavior.ClientCascade);
@@ -113,6 +123,7 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
         b.HasIndex(s => s.ProviderId);
         b.HasIndex(s => s.SubstituteId);
         b.HasIndex(s => s.GroupId).HasFilter("\"GroupId\" IS NOT NULL");
+        b.HasIndex(s => s.FormerGroupId).HasFilter("\"FormerGroupId\" IS NOT NULL");
 
         // For the days of a branch: by the planned date, and by the held date of those that never had one.
         b.HasIndex(s => s.PlannedDate).HasFilter("\"PlannedDate\" IS NOT NULL");

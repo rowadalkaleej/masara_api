@@ -275,10 +275,7 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
                     await ReadAsync(TryTotalAsync(g.Huda, g.P.Iep, g.P.Speech, 1, Wednesday));
                     break;
                 case "Not held":
-                    session = await ReadAsync(TryNotHeldAsync(g.Mohamed, session));
-
-                    // It does not come back by itself.
-                    await ReadAsync(TrySetBackAsync(g.Mohamed, session));
+                    await ReadAsync(TryNotHeldAsync(g.Mohamed, session));
                     break;
                 case "the end of the IEP":
                     await ReadAsync(TryCancelIepAsync(g.Huda, g.P.Iep));
@@ -487,12 +484,4 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
         Assert.Equal((isTooLate ? 0 : 2, 0), await StoredAsync());
         Assert.Equal(isTooLate ? "" : "1*+1*", await GroupsAsync(g));
     }
-
-    /// <summary>The newest lines of the log by the kind, the session and its Room before and after, in the order of the students.</summary>
-    private async Task<string[]> LogAsync(GroupWorld g, int newest) =>
-    [
-        .. (await ChangesOfWeekAsync(g.Huda)).Take(newest).OrderBy(c => Id(c.GetProperty("student")) != g.Salem).Select(c =>
-            $"{Text(c, "kind")} {NumberIn(c)}{(Id(c.GetProperty("student")) == g.Salem ? "" : "*")} "
-            + $"{Text(c.GetProperty("before"), "room")}>{Text(c.GetProperty("after"), "room")}"),
-    ];
 }

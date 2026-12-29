@@ -217,6 +217,22 @@ internal enum IepHistoryKind
     /// <summary>With the code of the reason.</summary>
     ReportDiscardedBySystem,
 
+    /// <summary>A Supervisor requires a file in one session. Each of these six has the kind of the file, and none its name.</summary>
+    SessionFileRequired,
+    SessionFileNoLongerRequired,
+
+    /// <summary>From a signed session, with the reason. What goes before the signature has no line: a Draft is for few.</summary>
+    SessionFileRemovalProposed,
+
+    /// <summary>By the Supervisor who removed it, or who accepted that. With the reason.</summary>
+    SessionFileRemoved,
+
+    /// <summary>With the reason, or with its code when the system did it.</summary>
+    SessionFileRemovalRejected,
+
+    /// <summary>A Supervisor shows a file to the guardians, or hides it again.</summary>
+    SessionFileGuardianViewChanged,
+
     /// <summary>Somebody wrote what will be tried for an objective that needs review. An answer by another target or mastery rule is an
     /// <see cref="ObjectiveChanged"/> that names the flag.</summary>
     ReviewFlagAnswered,
@@ -281,8 +297,14 @@ internal sealed class IepHistoryEntry
     /// <summary>JSON array of <see cref="IepChange"/>.</summary>
     public string Changes { get; private set; } = "[]";
 
-    public static IepHistoryEntry Of(Guid iepId, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? by, DateTimeOffset now) => new()
+    /// <summary>The session that was a Draft when this was done in it, when the line says something of what is in it. Until that is signed the line is only for who
+    /// reads the Draft.</summary>
+    public Guid? DraftSessionId { get; private set; }
+
+    public static IepHistoryEntry Of(
+        Guid iepId, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? by, DateTimeOffset now, Guid? draftSessionId = null) => new()
     {
+        DraftSessionId = draftSessionId,
         Id = Guid.CreateVersion7(),
         IepId = iepId,
         Kind = kind,

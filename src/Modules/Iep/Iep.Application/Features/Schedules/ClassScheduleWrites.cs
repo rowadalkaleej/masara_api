@@ -76,10 +76,11 @@ internal sealed class ClassScheduleWrites(
     {
         (Session session, SessionService service, _, Guid branchId) = of;
         (SessionPlan before, Guid heldBy) = (session.Plan, session.HolderId);
-        session.PlanFor(plan, order, service);
+        DateOnly today = await dates.TodayInAsync(branchId, ct);
+        session.PlanFor(plan, order, service, today);
         if (holderId is { } holder)
         {
-            session.SetSubstitute(holder == session.ProviderId ? null : holder);
+            session.SetSubstitute(holder == session.ProviderId ? null : holder, today);
         }
 
         if (plan.Day != before.Day)
@@ -104,13 +105,9 @@ internal sealed class ClassScheduleWrites(
             }
         }
 
-        if (ChangesWhatIsRead(before, heldBy, session))
+        if (ChangesWhatIsRead(before, heldBy, session) && (IsClose(shownBefore, today) || IsClose(shown, today)))
         {
-            DateOnly today = await dates.TodayInAsync(branchId, ct);
-            if (IsClose(shownBefore, today) || IsClose(shown, today))
-            {
-                TellGuardians([of], shown is null ? shownBefore!.Value : entered!.First, isGone: shown is null);
-            }
+            TellGuardians([of], shown is null ? shownBefore!.Value : entered!.First, isGone: shown is null);
         }
     }
 
@@ -119,11 +116,12 @@ internal sealed class ClassScheduleWrites(
     public async Task GroupAsync(IReadOnlyList<SessionToSchedule> joining, Guid groupId, Guid? roomId, CancellationToken ct)
     {
         List<PlanChange> changes = [];
+        DateOnly today = await dates.TodayInAsync(joining[0].BranchId, ct);
         foreach (SessionToSchedule of in joining)
         {
             changes.Add(new PlanChange(ClassScheduleChangeKind.Grouped, of, of.Session.Plan, of.Session.HolderId));
-            of.Session.PlanFor(of.Session.Plan with { RoomId = roomId }, of.Session.DayOrder, of.Service);
-            of.Session.JoinGroup(groupId);
+            of.Session.PlanFor(of.Session.Plan with { RoomId = roomId }, of.Session.DayOrder, of.Service, today);
+            of.Session.JoinGroup(groupId, today);
         }
 
         await LogGroupingAsync(changes, ct);
@@ -132,8 +130,30 @@ internal sealed class ClassScheduleWrites(
     /// <summary>It is in its group no longer, and keeps its day and its Room. It is in force.</summary>
     public async Task UngroupAsync(SessionToSchedule of, CancellationToken ct)
     {
-        of.Session.LeaveGroup();
+        of.Session.LeaveGroup(await dates.TodayInAsync(of.BranchId, ct));
         await LogGroupingAsync([new PlanChange(ClassScheduleChangeKind.Ungrouped, of, of.Session.Plan, of.Session.HolderId)], ct);
+    }
+
+    /// <summary>One that was marked as Not held and set back is in its group again, with those that were left alone by it. As it was marked, that has no line. Another
+    /// Room has one.</summary>
+    public async Task ReturnToGroupAsync(SessionToSchedule of, CancellationToken ct)
+    {
+        PlanChange[] moved =
+        [
+            .. (await groups.ReturnAsync(of, ct)).Where(b => b.Before.RoomId != b.Of.Session.RoomId)
+                .Select(b => new PlanChange(ClassScheduleChangeKind.Grouped, b.Of, b.Before, b.Of.Session.HolderId)),
+        ];
+        if (moved.Length == 0)
+        {
+            return;
+        }
+
+        // Whoever sets it back tells the guardians of the session itself.
+        BranchWeek week = (await WeekOfAsync(of.BranchId, of.Session.PlannedDate, ct))!;
+        if (await LogAsync(week, moved, ct) && IsClose(of.Session.PlannedDate, await dates.TodayInAsync(of.BranchId, ct)))
+        {
+            TellGuardians(moved.Select(m => m.Of).Where(o => o.Session != of.Session), week.First, isGone: false);
+        }
     }
 
     /// <summary>Somebody else holds these, on the day that they have. Each approved week logs its own, and the teachers of it are told once: who held them and who
@@ -178,7 +198,7 @@ internal sealed class ClassScheduleWrites(
     /// place needs, its own or a new one.</summary>
     public async Task FollowDraftAsync(PlannedWeek week, CancellationToken ct)
     {
-        await groups.FollowAsync(ct);
+        await groups.FollowAsync(week.Week.BranchId, ct);
         if (week.Schedule is { } schedule)
         {
             Touch(schedule);
@@ -220,7 +240,7 @@ internal sealed class ClassScheduleWrites(
     private async Task<IReadOnlyList<PlanChange>> LeftAloneAsync(Guid branchId, CancellationToken ct)
     {
         List<PlanChange> alone = [];
-        foreach (Session last in await groups.FollowAsync(ct))
+        foreach (Session last in await groups.FollowAsync(branchId, ct))
         {
             SessionService service = await db.SessionServices.AsNoTracking().SingleAsync(s => s.Id == last.SessionServiceId, ct);
             Guid studentId = await db.Ieps.Where(i => i.Id == service.IepId).Select(i => i.StudentId).SingleAsync(ct);

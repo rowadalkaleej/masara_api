@@ -143,15 +143,20 @@ public sealed record GetGuardianIepQuery(Guid StudentId, Guid? TermId) : IQuery<
 public sealed record GuardianSessionResult(
     IepText Objective, string MeasurementType, IepText? Unit, int? Score, decimal? Quantity, int? Correct, int? Attempts, decimal? Percentage, string? HelpGiven);
 
+/// <summary>A file of a session that a Supervisor shows the guardians. Who added it and when is not here.</summary>
+/// <param name="Kind">As on <see cref="IepSessionFile"/>.</param>
+public sealed record GuardianSessionFile(Guid Id, string Kind, string FileName, string ContentType, long SizeBytes);
+
 /// <summary>A session of the child that a Supervisor lets the guardians read. Nothing of it says that there are others, or that it was changed.</summary>
 /// <param name="Status"><c>Complete</c> or <c>NotHeld</c>.</param>
-/// <param name="HeldDate">Only of a Complete one, like the next four.</param>
+/// <param name="HeldDate">Only of a Complete one, like the next four and the files.</param>
 /// <param name="HeldBy">Who held it, which can be a substitute.</param>
 /// <param name="PlannedDate">Only of one that was Not held; null when it had no day.</param>
 /// <param name="NotHeldReason">Only of one that was Not held: <c>StudentAbsent</c>, <c>StaffAbsent</c>, <c>SchoolClosed</c> or <c>Other</c>.</param>
+/// <param name="Files">Those that they are shown, the oldest first. Nothing says that there are others.</param>
 public sealed record GuardianSession(
     IepText Service, string Status, DateOnly? HeldDate, GuardianProvider? HeldBy, int? ActualMinutes, IReadOnlyList<GuardianSessionResult>? Results,
-    string? SessionNote, DateOnly? PlannedDate, string? NotHeldReason);
+    string? SessionNote, DateOnly? PlannedDate, string? NotHeldReason, IReadOnlyList<GuardianSessionFile>? Files);
 
 /// <summary>The sessions of one IEP on the page of <see cref="GetGuardianIepQuery"/>, for the same people, the newest first. It is empty in the same way when
 /// there is none and when a Supervisor does not show them.</summary>

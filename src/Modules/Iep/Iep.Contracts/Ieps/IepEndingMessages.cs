@@ -6,7 +6,7 @@ namespace Iep.Contracts.Ieps;
 
 /// <summary>Something on an Active IEP that nobody has finished.</summary>
 /// <param name="Kind">Waiting for a Supervisor: <c>PendingObjective</c>, <c>SupportServiceSuggestion</c>,
-/// <c>AccommodationSuggestion</c> or <c>SessionChange</c>. Else <c>ObjectiveWithoutResponsible</c>, when nobody who has access is responsible for it,
+/// <c>AccommodationSuggestion</c>, <c>SessionChange</c> or <c>SessionFileRemoval</c>. Else <c>ObjectiveWithoutResponsible</c>, when nobody who has access is responsible for it,
 /// <c>EmptySection</c>, an optional section that the settings require and that has no entry, or <c>DraftSession</c> or <c>IncompleteSession</c>.</param>
 /// <param name="Id">Of the objective, the suggestion, the change or the session; null for a section.</param>
 /// <param name="Name">The performance of the objective, the name of what was suggested, or that of the service of a session; null for a section.</param>

@@ -33,7 +33,6 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         ["TransitionPlan"] = ("transitionPlan", "actions description dueDate expectedDate isDone type"),
         ["FamilyRole"] = ("familyRole", "ar contactHow contactHowOften en guidance instruction objective practices"),
         ["SessionDetailsAndNotes"] = null, // on a route of its own, in pages: see the sessions below
-        ["PhotosVideosAndFiles"] = null,
         ["BehaviourPlan"] = ("behaviourPlan", "ar behaviour en likelyReason replacementBehaviour strategies whatToDo"),
         ["MedicalInformation"] = ("medicalInformation", "medications needToKnow"),
         ["PresentLevel"] = ("presentLevel", "ar domain en needs strengths"),
@@ -272,7 +271,7 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
         Assert.Equal(
             [
                 "Iep.GetGuardianIep", "Iep.GetGuardianWeek", "Iep.ListGuardianNextSessions", "Iep.ListGuardianReports", "Iep.ListGuardianSessions",
-                "Iep.ListUnopenedReports", "Iep.OpenGuardianReport",
+                "Iep.ListUnopenedReports", "Iep.OpenGuardianReport", "Iep.OpenGuardianSessionFile",
             ],
             routes[true].Select(r => r.Metadata.GetRequiredMetadata<IEndpointNameMetadata>().EndpointName).Order(StringComparer.Ordinal));
         Assert.All(routes[true].SelectMany(r => r.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods), m => Assert.Equal("GET", m));
@@ -353,9 +352,9 @@ public sealed class GuardianIepTests(ApiFactory factory) : IepSectionTestBase(fa
 
         JsonElement[] items = [.. page.GetProperty("items").EnumerateArray()];
         Assert.Equal(2, items.Length);
-        Assert.All(items, i => Assert.Equal("actualMinutes heldBy heldDate notHeldReason plannedDate results service sessionNote status", Fields(i)));
+        Assert.All(items, i => Assert.Equal("actualMinutes files heldBy heldDate notHeldReason plannedDate results service sessionNote status", Fields(i)));
         Assert.Equal(
-            "actualMinutes ar attempts correct en fullName fullNameEn heldBy heldDate helpGiven measurementType notHeldReason objective percentage plannedDate quantity results score "
+            "actualMinutes ar attempts correct en files fullName fullNameEn heldBy heldDate helpGiven measurementType notHeldReason objective percentage plannedDate quantity results score "
             + "service sessionNote status unit",
             string.Join(' ', items.SelectMany(Names).Distinct().Order(StringComparer.Ordinal)));
         Assert.All(["STAFF-", w.MohamedId.ToString(), Id(sessions[0]).ToString(), "Applied"], hidden => Assert.DoesNotContain(hidden, page.GetRawText(), StringComparison.Ordinal));
