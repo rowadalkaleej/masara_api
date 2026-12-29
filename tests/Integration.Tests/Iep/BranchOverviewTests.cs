@@ -153,6 +153,37 @@ public sealed class BranchOverviewTests(ApiFactory factory) : ProgressReportTest
         Assert.Empty((await OpenedAsync(huda, r.World.Student)).GetProperty("decisions").EnumerateArray());
     }
 
+    /// <summary>The IEP of Salem is worth a look since Tuesday, a rule of theirs is met since Wednesday, and their report waits since Thursday.</summary>
+    [Fact]
+    public async Task TheStudentWhoWaitsLongestComesFirst_AndTheirRowShowsTheDecisionThatWaitedLongest()
+    {
+        using Recording r = await RecordingAsync();
+        await MeasureAsync(r, Looks, rule: (1, true));
+        Guid referredFirst = await RegisterAsync(r.World.Ahmed, Riyadh, "1800000003");
+        Guid referredLast = await RegisterAsync(r.World.Ahmed, Riyadh, "1800000002");
+        await ReferAsync(r.World, referredFirst);
+
+        MoveToDate(Wednesday, 10);
+        using HttpClient mohamed = await MohamedAsync();
+        await ReadAsync(TryStartAsync(mohamed, r.Sessions[0]));
+        await ReadAsync(TrySignSessionAsync(mohamed, r.Sessions[0], RecordOf(Wednesday, 45, null, null, Score(Own(r.Iep, Looks), 10))));
+
+        MoveToDate(Thursday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+        await CreateAsync(huda, r.Iep, Today, Wednesday);
+        await SendAsync(
+            huda, HttpMethod.Post, $"{Diagnosis}/referrals", new { studentId = referredLast, report = "لا يتابع الدرس." }, HttpStatusCode.Created);
+
+        JsonElement overview = await OverviewAsync(huda);
+
+        Assert.Equal(
+            [(referredFirst, "Referral", 2), (r.World.Student, "RuleMet", 1), (referredLast, "Referral", 0)],
+            Rows(overview, "decisions").Select(row =>
+                (Id(row.GetProperty("student")), Text(row.GetProperty("reason"), "kind"), Count(row.GetProperty("reason"), "waitingDays"))));
+        Assert.Empty(Rows(overview, "looks"));
+        Assert.Contains("IepEnding", (await OpenedAsync(huda, r.World.Student)).GetProperty("looks").EnumerateArray().Select(l => Text(l, "kind")));
+    }
+
     [Fact]
     public async Task AKind_NarrowsTheRows_AndLeavesTheNumbers_AndAnUnknownOneIsRefused()
     {
