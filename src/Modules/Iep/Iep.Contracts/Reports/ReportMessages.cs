@@ -53,12 +53,16 @@ public sealed record ReportOpeningItem(IepPerson? Guardian, DateTimeOffset Opene
 /// <param name="Versions">Those that the caller reads, the newest first, this one too. Not the Discarded ones.</param>
 /// <param name="FollowsId">The version before it; null for the first.</param>
 /// <param name="CanEdit">The caller writes the comments, publishes and discards.</param>
+/// <param name="AllowsNewVersion">Nothing about the report or its IEP keeps a Supervisor from making a next version, or from publishing the Draft of one. The same for every
+/// reader, and it does not say that there is such a Draft. Whether the caller makes one now is <paramref name="CanMakeNewVersion"/>.</param>
+/// <param name="CanDecide">The caller decides on the <paramref name="Decisions"/>. The other readers only see them.</param>
+/// <param name="Decisions">Null, like <paramref name="Information"/>, of a report that is neither a <c>Draft</c> nor <c>Published</c>.</param>
 public sealed record ProgressReportItem(
     Guid Id, Guid IepId, IepStudent Student, string Kind, ReportTerm? Term, string Status, GuardianReportContent Content,
     IReadOnlyList<ReportObjectiveItem> Objectives, string? Fingerprint, bool IsShownToGuardians, ReportCreated Created, ReportDecision? Published,
     ReportDiscard? Discarded, ReportWithdrawal? Withdrawn, IReadOnlyList<ReportOpeningItem> Openings, Guid? DiscussionId, Guid? ReportRequestId, DateOnly? IepReopenedOn,
     bool NewFinalReportComes, string? IepReopeningReason, bool DataChanged, int VersionNumber, IReadOnlyList<ReportVersionItem> Versions, Guid? FollowsId, bool CanEdit,
-    bool CanMakeNewVersion, bool CanWithdraw, uint Version);
+    bool AllowsNewVersion, bool CanMakeNewVersion, bool CanWithdraw, bool CanDecide, ReportDecisions? Decisions, ReportInformation? Information, uint Version);
 
 /// <summary>One version. The fields are those of <see cref="ProgressReportItem"/>.</summary>
 public sealed record ProgressReportSummary(

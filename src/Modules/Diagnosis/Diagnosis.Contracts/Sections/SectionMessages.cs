@@ -46,7 +46,7 @@ public sealed record UnitName(string? Ar, string? En);
 /// saved answer and the line in force, never stored. <see cref="Proposal"/>: of the last signature, also while the section is
 /// returned; null on a weak point that came only with a later change of the line. <see cref="Decision"/>: once the diagnosis is
 /// approved, beside the proposal, which stays as it was. <see cref="Earlier"/>, in a re-diagnosis only: null when the item had no
-/// answer in the diagnosis before it.</summary>
+/// answer in the diagnosis before it. <see cref="SessionResults"/>, in an open re-diagnosis only: null when there is none.</summary>
 public sealed record SectionItem(
     Guid Id,
     Guid SkillItemId,
@@ -70,7 +70,8 @@ public sealed record SectionItem(
     bool IsWeakPoint,
     Proposal? Proposal,
     ConfirmedDecision? Decision,
-    EarlierResult? Earlier);
+    EarlierResult? Earlier,
+    LinkedSessionResults? SessionResults);
 
 /// <summary>What an item came to in the approved diagnosis that a re-diagnosis started from. Read only, and it counts for nothing
 /// in the new one. <see cref="Type"/>, <see cref="Unit"/>, <see cref="Target"/> and <see cref="Direction"/> are what it asked

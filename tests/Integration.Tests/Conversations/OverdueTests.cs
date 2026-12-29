@@ -184,6 +184,25 @@ public sealed class OverdueTests(ApiFactory factory) : LiveTestBase(factory)
         ];
     }
 
+    [Fact]
+    public async Task InTheNumbersOfABranch_EachOverdueConversationCounts_AlsoTwoAboutOneStudent()
+    {
+        using ConversationWorld w = await WorldAsync();
+        w.MoveTo(DayOfWeek.Sunday, 10);
+        Guid first = Id(await OpenQuestionAsync(await w.KhaledAsync(), w.Student));
+        await OpenQuestionAsync(await w.KhaledAsync(), w.Student);
+        Assert.Equal(0, await CountAsync());
+
+        w.MoveTo(DayOfWeek.Tuesday, 11);
+        Assert.Equal(2, await CountAsync());
+        await WriteAsync(await w.HudaAsync(), first, "رد");
+        Assert.Equal(1, await CountAsync());
+
+        async Task<int> CountAsync() =>
+            (await (await (await w.HudaAsync()).GetAsync(TestApi.Url("/api/v1/iep/overview/branches"))).ReadAsync<JsonElement>()).EnumerateArray()
+                .Single(b => b.GetProperty("branchId").GetGuid() == Riyadh).GetProperty("overdueConversations").GetInt32();
+    }
+
     /// <summary>A stored id may be unknown on the host that reads it, which has a list of time zones of its own.</summary>
     [Fact]
     public async Task ATimeZoneTheHostDoesNotKnow_CountsAsTheOneInRiyadh()

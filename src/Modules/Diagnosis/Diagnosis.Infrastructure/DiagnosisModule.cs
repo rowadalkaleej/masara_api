@@ -44,7 +44,7 @@ internal sealed class DiagnosisModule : IModule
             .AddClasses(classes => classes.AssignableTo<IPeriodicJob>(), publicOnly: false)
             .As<IPeriodicJob>()
             .WithScopedLifetime()
-            .AddClasses(classes => classes.AssignableToAny(typeof(IApprovedDiagnosisDirectory), typeof(ISupervisorWork), typeof(IStudentDiagnoses)), publicOnly: false)
+            .AddClasses(classes => classes.AssignableToAny(typeof(IApprovedDiagnosisDirectory), typeof(ISupervisorWork), typeof(ISpecialEducationStudents), typeof(IStudentDiagnoses)), publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime()
             .AddClasses(classes => classes.AssignableTo<ICatalogBasisDirectory>(), publicOnly: false)
