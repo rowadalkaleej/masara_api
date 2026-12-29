@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Outbox;
 using BuildingBlocks.Persistence;
 using Education.Contracts;
 using Education.Contracts.Calendar;
@@ -105,8 +106,10 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
             return EducationErrors.DayOffOverlap;
         }
 
-        var dayOff = DayOff.Create(command.BranchId, command.Name!, start, end, clock.GetUtcNow(), user.UserId);
+        DateTimeOffset now = clock.GetUtcNow();
+        var dayOff = DayOff.Create(command.BranchId, command.Name!, start, end, now, user.UserId);
         db.DaysOff.Add(dayOff);
+        db.Outbox().Enqueue(new DayOffAdded(Guid.CreateVersion7(), now, command.BranchId, dayOff.Id, start, end, user.UserId));
         try
         {
             await db.SaveChangesAsync(ct);

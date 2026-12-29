@@ -1,10 +1,13 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
 using FluentValidation;
+using Iep.Application.Features.Schedules;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
 using Iep.Domain.Sessions;
 using SharedKernel;
+using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
@@ -23,7 +26,7 @@ internal sealed class MarkSessionNotHeldValidator : AbstractValidator<MarkSessio
     }
 }
 
-internal sealed class MarkSessionNotHeldHandler(SessionEditWrites edits, TimeProvider clock) : ICommandHandler<MarkSessionNotHeldCommand, IepSessionRecord>
+internal sealed class MarkSessionNotHeldHandler(SessionEditWrites edits, ClassScheduleWrites schedules, TimeProvider clock) : ICommandHandler<MarkSessionNotHeldCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(MarkSessionNotHeldCommand command, CancellationToken ct = default)
     {
@@ -44,23 +47,58 @@ internal sealed class MarkSessionNotHeldHandler(SessionEditWrites edits, TimePro
         }
 
         await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionNotHeld, SessionStatus.Planned, ct, why);
+        await schedules.TellOfOutcomeAsync(SessionToSchedule.Of(found.Value), ct);
         return await edits.SaveAsync(found.Value, ct);
     }
 }
 
 /// <summary>It does not bring the service to its total, as little as undoing a start.</summary>
-internal sealed class SetSessionBackHandler(SessionEditWrites edits, BranchDateReads dates) : ICommandHandler<SetSessionBackCommand, IepSessionRecord>
+internal sealed class SetSessionBackHandler(SessionBackWrites back, SessionEditWrites edits, ClassScheduleWrites schedules)
+    : ICommandHandler<SetSessionBackCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(SetSessionBackCommand command, CancellationToken ct = default)
     {
-        Result<SessionToChange> found = await edits.FindToRecordAsync(command.SessionId, command.ExpectedVersion, s => s.SetBackRefusal, ct);
+        Result<SessionToChange> found = await back.FindAsync(command.SessionId, command.ExpectedVersion, s => s.SetBackRefusal, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        found.Value!.Session.SetBack(found.Value.On.Service, await dates.TodayAsync(found.Value.Rights.Student!, ct));
-        await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionSetBack, SessionStatus.NotHeld, ct);
-        return await edits.SaveAsync(found.Value, ct);
+        if (!await back.PlanAgainAsync(found.Value!, (session, service, today) => session.SetBack(service, today), ct))
+        {
+            await schedules.TellOfOutcomeAsync(SessionToSchedule.Of(found.Value!), ct);
+        }
+
+        await edits.LogStatusAsync(found.Value!, IepHistoryKind.SessionSetBack, SessionStatus.NotHeld, ct);
+        return await edits.SaveAsync(found.Value!, ct);
+    }
+}
+
+/// <summary>A session that is Planned again, set back or with its start undone. When its service got another provider meanwhile it goes to them now, by the same
+/// rules as the other sessions did then.</summary>
+internal sealed class SessionBackWrites(
+    SessionEditWrites edits, SessionRecordReads records, ClassScheduleWrites schedules, HolderChangeWrites holders, OpenSessionWrites openSessions,
+    BranchDateReads dates)
+{
+    /// <summary>For who may record it. The lock of the branch comes before that of the student, who can move until both are taken.</summary>
+    public async Task<Result<SessionToChange>> FindAsync(Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, CancellationToken ct)
+    {
+        Guid? branchId = await schedules.LockBranchOfAsync(await records.IepOfAsync(sessionId, ct), ct);
+        Result<SessionToChange> found = await edits.FindToRecordAsync(sessionId, expectedVersion, statusRefusal, ct);
+        return found.IsSuccess && found.Value!.Rights.Student!.BranchId != branchId ? ConcurrencyErrors.Conflict : found;
+    }
+
+    /// <param name="step">Makes it Planned. Takes its service and the day it is in the branch.</param>
+    /// <returns>Whether somebody else holds it now.</returns>
+    public async Task<bool> PlanAgainAsync(SessionToChange found, Action<Session, SessionService, DateOnly> step, CancellationToken ct)
+    {
+        (Session session, SessionService service, StudentSummary student) = (found.Session, found.On.Service, found.Rights.Student!);
+        Guid heldBefore = session.HolderId;
+        step(session, service, await dates.TodayAsync(student, ct));
+
+        // Before the week logs it: the student can have come from another branch meanwhile.
+        await openSessions.LeaveRoomElsewhereAsync(session, student.BranchId, ct);
+        await holders.FollowAsync(student, service, [(session, heldBefore)], ct);
+        return session.HolderId != heldBefore;
     }
 }

@@ -5,6 +5,7 @@ using Diagnosis.Contracts.SupervisorWork;
 using Education.Contracts;
 using Identity.Contracts.Users;
 using Iep.Application.Features.Ieps;
+using Iep.Application.Features.Schedules;
 using Iep.Contracts;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
@@ -30,6 +31,7 @@ internal enum AttentionKind
     Suggestion,
     ToReassign,
     SessionChange,
+    NeedsRescheduling,
     RuleMet,
     ReportToPublish,
     OverdueConversation,
@@ -48,10 +50,10 @@ internal enum AttentionKind
 internal sealed record WaitingItem(AttentionKind Kind, Guid StudentId, Guid SubjectId, Guid? IepId, DateTimeOffset? At, DateOnly? On = null);
 
 /// <summary>The attention lists (glossary: Attention list). Each thing is read where it is kept, as it is now: nothing of the list itself is stored. However many
-/// students, the number of queries is the same.</summary>
+/// students, the number of queries is the same. It grows only with the branches.</summary>
 internal sealed class AttentionReads(
-    IepDbContext db, ProgressReads progress, ReassignmentReads reassignments, IStudentDirectory students, ISupervisorWork diagnosis,
-    IOverdueForSupervisors conversations, IBranchCalendar calendar, BranchDateReads dates, TimeProvider clock)
+    IepDbContext db, ProgressReads progress, ReassignmentReads reassignments, ReschedulingReads rescheduling, IStudentDirectory students,
+    ISupervisorWork diagnosis, IOverdueForSupervisors conversations, IBranchCalendar calendar, BranchDateReads dates, TimeProvider clock)
 {
     /// <summary>Nobody has to decide about these. All others wait for a decision.</summary>
     private static readonly HashSet<AttentionKind> WorthALook =
@@ -73,6 +75,7 @@ internal sealed class AttentionReads(
                 .. (await diagnosis.GetSinceAsync(ids, ct)).Select(w => new WaitingItem(KindOf(w.Kind), w.StudentId, w.SubjectId, null, w.Since)),
                 .. await OfConversationsAsync(about, clocks, ct), .. await ReportsAsync(ids, ct), .. OfIeps(ieps, clocks), .. await OfSuggestionsAsync(ieps, ct),
                 .. await OfSessionsAsync(ieps, ct), .. await OfObjectivesAsync(ieps, _ => true, clocks, ct), .. await ToReassignAsync(ieps, about, clocks, ct),
+                .. await ToRescheduleAsync(ieps, about, clocks, ct),
             ], ieps, about, clocks);
     }
 
@@ -233,6 +236,22 @@ internal sealed class AttentionReads(
             .. ieps.Where(i => waiting.Contains(i.Id)).Select(i => new WaitingItem(
                 AttentionKind.ToReassign, i.StudentId, i.Id, i.Id, since.TryGetValue(i.Id, out DateTimeOffset at) ? at : clock.GetUtcNow())),
         ];
+    }
+
+    /// <summary>One of which nothing says since when waits since today. The rule is asked once for each branch, and not for one without an Active IEP. It also finds
+    /// the sessions of students who left, because their IEP stays Active until somebody ends it. These are not among the students of the list.</summary>
+    private async Task<IReadOnlyList<WaitingItem>> ToRescheduleAsync(
+        IReadOnlyCollection<IndividualPlan> ieps, IReadOnlyCollection<StudentSummary> about, IReadOnlyDictionary<Guid, BranchClock> clocks, CancellationToken ct)
+    {
+        var withActive = ieps.Where(i => i.Status == IepStatus.Active).Select(i => i.StudentId).ToHashSet();
+        List<WaitingItem> found = [];
+        foreach (Guid branch in about.Where(s => withActive.Contains(s.Id)).Select(s => s.BranchId).Distinct())
+        {
+            found.AddRange((await rescheduling.InAsync(branch, ct)).Where(w => withActive.Contains(w.Student.Id)).Select(w => new WaitingItem(
+                AttentionKind.NeedsRescheduling, w.Student.Id, w.Session.Id, w.Iep.Id, null, w.WaitingSince ?? clocks[w.Student.Id].Today)));
+        }
+
+        return found;
     }
 }
 

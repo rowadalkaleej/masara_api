@@ -58,6 +58,23 @@ public sealed class PlanningDaysTests
     public void TheDayOfTheTeacher_FitsExactly_AndNotOneMinuteMore(int planned, string? code) =>
         Assert.Equal(code, Code(Days(planned: [Planned(Wednesday, planned, teacher: Teacher)]).RefusalOf(session, Wednesday, null)));
 
+    /// <summary>Of a session that keeps its day while somebody else comes to hold it: a Day off is no reason there, and a session that stands on the day already
+    /// counts once.</summary>
+    [Theory]
+    [InlineData(55, false)]
+    [InlineData(56, true)]
+    public void OnTheDayThatItHas_OnlyWhoHoldsItAndItsRoomAreAsked(int planned, bool isTooLong)
+    {
+        PlanningDays ofTeacher = Days(dayOff: Wednesday, planned: [Planned(Wednesday, planned, teacher: Teacher)])
+            .With([new DayMinutes(session.SessionId, Wednesday, Teacher, Student, Blue, 45)]);
+        PlanningDays ofRoom = Days(planned: [Planned(Wednesday, planned, room: Blue)]);
+
+        Assert.Equal(isTooLong ? "iep.sessions.teacher_full" : null, Code(ofTeacher.RefusalOfHolder(session, Wednesday)));
+        Assert.Equal(isTooLong, ofTeacher.IsTooLong(session, Wednesday, null));
+        Assert.Equal(isTooLong, ofRoom.IsTooLong(session, Wednesday, Blue));
+        Assert.False(ofRoom.IsTooLong(session, Wednesday, null));
+    }
+
     [Theory]
     [InlineData(55, null)]
     [InlineData(56, "iep.sessions.student_full")]

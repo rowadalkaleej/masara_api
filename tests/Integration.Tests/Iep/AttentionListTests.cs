@@ -152,6 +152,85 @@ public sealed class AttentionListTests(ApiFactory factory) : ProgressReportTestB
     }
 
     [Fact]
+    public async Task ASessionThatNeedsRescheduling_WaitsForTheSupervisorsAlone_UntilItsReasonIsOverOrItIsMoved()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday), (2, Thursday));
+        Assert.Empty(await WaitingAsync(r.Huda, Decision));
+
+        await SchoolWorld.AddDayOffAsync(r.Huda, Riyadh, "إجازة", Wednesday);
+        Guid second = await SchoolWorld.AddDayOffAsync(r.Huda, Riyadh, "إجازة أخرى", Thursday);
+
+        foreach (HttpClient supervisor in new[] { r.Huda, r.World.Layla })
+        {
+            JsonElement[] items = [.. (await GetAsync(supervisor, List)).GetProperty(Decision).EnumerateArray()];
+            Assert.All(items, i => Assert.Equal(("NeedsRescheduling", Today, r.World.Student, Id(r.Iep)),
+                (Text(i, "kind"), Text(i, "since"), Id(i.GetProperty("student")), i.GetProperty("iepId").GetGuid())));
+            Assert.Equal(new[] { Id(r.Sessions[0]), Id(r.Sessions[1]) }.Order(), items.Select(i => i.GetProperty("subjectId").GetGuid()).Order());
+        }
+
+        // Mohamed holds both, and does not decide.
+        Assert.Empty(await WaitingAsync(r.Mohamed, Decision, Mine));
+        Assert.Empty(await WaitingAsync(r.Mohamed, Look, Mine));
+        Assert.Empty(await WaitingAsync(r.World.Omar, Decision));
+
+        await SendAsync(r.Huda, HttpMethod.Delete, $"{SchoolWorld.DaysOff(Riyadh)}/{second}", null, HttpStatusCode.NoContent);
+        Assert.Equal(Id(r.Sessions[0]), (await ItemAsync(r.Huda, Decision, "NeedsRescheduling")).GetProperty("subjectId").GetGuid());
+        await ReadAsync(TryPlanAsync(r.Huda, r.Sessions[0], Thursday));
+        Assert.Empty(await WaitingAsync(r.Huda, Decision));
+    }
+
+    [Fact]
+    public async Task ASessionWithTwoReasons_IsOneItem_SinceTheFirstThatStillHolds_UntilItsDayHasPassed()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday));
+        Guid absence = await SchoolWorld.MarkAbsentAsync(r.Huda, Riyadh, r.World.MohamedId, Wednesday);
+        MoveToDate(Wednesday, 7);
+        using HttpClient huda = await LaterAsync("huda");
+        await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة", Wednesday);
+        Assert.Equal([$"NeedsRescheduling since {Today}"], await WaitingAsync(huda, Decision));
+
+        await SendAsync(huda, HttpMethod.Delete, $"{SchoolWorld.Absences(Riyadh)}/{absence}", null, HttpStatusCode.NoContent);
+        Assert.Equal([$"NeedsRescheduling since {Wednesday}"], await WaitingAsync(huda, Decision));
+
+        MoveToDate(Thursday, 7);
+        using HttpClient thursday = await LaterAsync("huda");
+        Assert.Empty(await WaitingAsync(thursday, Decision));
+    }
+
+    /// <summary>The message that the member left is not delivered yet, so nothing says since when their session waits.</summary>
+    [Fact]
+    public async Task WhenNothingSaysSinceWhenASessionNeedsRescheduling_ItWaitsSinceToday()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Thursday));
+        await RemoveMemberAsync(r.World.Layla, r.World.Student, r.World.MohamedId);
+        MoveToDate(Wednesday, 10);
+        using HttpClient huda = await LaterAsync("huda");
+
+        Assert.Equal([$"NeedsRescheduling since {Wednesday}", $"ToReassign since {Wednesday}"], Sorted(await WaitingAsync(huda, Decision)));
+    }
+
+    /// <summary>The IEP of a student who left stays Active until somebody ends it.</summary>
+    [Fact]
+    public async Task ASessionThatNeedsRescheduling_StaysWhileTheStudentIsSuspended_AndGoesWhenTheyLeave()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday));
+        await CopyForAnotherStudentAsync(r.World, r.Iep, "1800000003");
+        await SchoolWorld.AddDayOffAsync(r.Huda, Riyadh, "إجازة", Wednesday);
+        string one = $"NeedsRescheduling since {Today}";
+
+        await Suspending.SuspendAsync(r.World.Ahmed, r.World.Student);
+        Assert.Equal([one, one], await WaitingAsync(r.Huda, Decision));
+
+        await WithdrawAsync(r.World.Ahmed, r.World.Student);
+        await DrainOutboxAsync();
+        Assert.NotEqual(r.World.Student, Id((await ItemAsync(r.Huda, Decision, "NeedsRescheduling")).GetProperty("student")));
+    }
+
+    [Fact]
     public async Task TheFlagsAndTheDueChecks_AreWorthALook_AndAMemberHasThoseOfTheirOwnObjectives()
     {
         using Recording r = await LongRecordingAsync();
@@ -290,6 +369,30 @@ public sealed class AttentionListTests(ApiFactory factory) : ProgressReportTestB
         await WaitingAsync(r.Huda, Look);
         queries.Reset();
         Assert.Equal(6, (await WaitingAsync(r.Huda, Look)).Length);
+
+        Assert.Equal(forTwo, queries.Count);
+    }
+
+    [Fact]
+    public async Task TheSessionsThatNeedRescheduling_TakeTheSameQueries_ForTwoStudentsAndForMany()
+    {
+        using Recording r = await RecordingAsync();
+        await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday));
+        await CopyForAnotherStudentAsync(r.World, r.Iep, "1800000003");
+        await SchoolWorld.MarkAbsentAsync(r.Huda, Riyadh, r.World.MohamedId, Wednesday);
+
+        await WaitingAsync(r.Huda, Decision);
+        using QueryCounter queries = new();
+        Assert.Equal(2, (await WaitingAsync(r.Huda, Decision)).Length);
+        int forTwo = queries.Count;
+        foreach (string idNumber in new[] { "1800000004", "1800000005", "1800000006", "1800000007" })
+        {
+            await CopyForAnotherStudentAsync(r.World, r.Iep, idNumber);
+        }
+
+        await WaitingAsync(r.Huda, Decision);
+        queries.Reset();
+        Assert.Equal(6, (await WaitingAsync(r.Huda, Decision)).Length);
 
         Assert.Equal(forTwo, queries.Count);
     }

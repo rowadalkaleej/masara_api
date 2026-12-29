@@ -131,6 +131,11 @@ internal sealed class Session
     /// Not stored: who saves the change looks for the group and sees to the others.</summary>
     public bool LeavesAnyGroup { get; private set; }
 
+    /// <summary>Since when it is doubtful that who holds it can hold it on its day: it came to them with the service and they had no room for it or were absent,
+    /// or they lost their access to the student. Whether that is still so is asked anew each time. Null when nothing of it happened. With another day or another
+    /// person it is over.</summary>
+    public DateTimeOffset? HolderInDoubtSince { get; private set; }
+
     /// <summary>Since when it is open: started, and not yet saved for later or signed. Only of a Draft. One that is open is running, or was left open too
     /// long.</summary>
     public DateTimeOffset? RunningSince { get; private set; }
@@ -328,6 +333,7 @@ internal sealed class Session
         {
             GiveTo(service.ProviderId);
             LeaveGroup();
+            HolderInDoubtSince = null;
         }
 
         (PlannedDate, Priority) = (plan.Day, plan.Priority);
@@ -352,6 +358,13 @@ internal sealed class Session
     }
 
     public void LeaveGroup() => (GroupId, LeavesAnyGroup) = (null, true);
+
+    /// <summary>It keeps its day, and a Supervisor may have to decide on it.</summary>
+    public void DoubtHolder(DateTimeOffset now) => HolderInDoubtSince = now;
+
+    /// <summary>It keeps its day. The Room is of a branch in which its student is no longer. A move takes it off by itself. One that moved before that was so has it
+    /// still: whoever reads the session leaves it out, and it goes from the row with the next change of the session.</summary>
+    public void LeaveRoom() => RoomId = null;
 
     /// <param name="userId">Not the provider; null for nobody.</param>
     public void SetSubstitute(Guid? userId)
@@ -494,6 +507,7 @@ internal sealed class Session
         if (HolderId != before)
         {
             LeaveGroup();
+            HolderInDoubtSince = null;
         }
     }
 

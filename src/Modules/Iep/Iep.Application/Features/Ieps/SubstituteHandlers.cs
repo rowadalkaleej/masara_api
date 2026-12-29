@@ -1,18 +1,25 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using Iep.Application.Features.Schedules;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
 using Iep.Domain.Sessions;
 using SharedKernel;
+using Students.Contracts;
 
 namespace Iep.Application.Features.Ieps;
 
-/// <summary>Who is responsible for the objectives does not move by it. The substitute is told nothing.</summary>
-internal sealed class SetSubstituteHandler(SessionEditWrites edits, CareTeamReads careTeams, IepReads ieps)
+/// <summary>Who is responsible for the objectives does not move by it. The session keeps its day, so the substitute needs time on it. In an approved week it is a
+/// change of that, and both are told; else nobody is.</summary>
+internal sealed class SetSubstituteHandler(
+    SessionEditWrites edits, SessionRecordReads records, ClassScheduleWrites schedules, HolderChangeWrites holders, CareTeamReads careTeams)
     : ICommandHandler<SetSubstituteCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(SetSubstituteCommand command, CancellationToken ct = default)
     {
+        // The lock of the branch comes before that of the student, who can move until both are taken.
+        Guid? branchId = await schedules.LockBranchOfAsync(await records.IepOfAsync(command.SessionId, ct), ct);
         Result<SessionToChange> found = await edits.FindToChangeAsync(
             command.SessionId, command.ExpectedVersion, s => s.SubstituteRefusal, alsoEnded: false, ct);
         if (found.IsFailure)
@@ -21,24 +28,34 @@ internal sealed class SetSubstituteHandler(SessionEditWrites edits, CareTeamRead
         }
 
         Session session = found.Value!.Session;
+        StudentSummary student = found.Value.Rights.Student!;
+        if (student.BranchId != branchId)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
         (Guid? before, Guid? next) = (session.SubstituteId, command.UserId);
         if (next == session.ProviderId)
         {
             return IepErrors.SubstituteIsProvider;
         }
 
-        if (next is { } user && !(await careTeams.WithAccessAsync(found.Value.Rights.Student!, ct)).Contains(user))
+        if (next is { } user && !(await careTeams.WithAccessAsync(student, ct)).Contains(user))
         {
             return IepErrors.SubstituteNotOnCareTeam;
         }
 
         if (next != before)
         {
-            session.SetSubstitute(next);
-            IReadOnlyDictionary<Guid, IepValue> names = await ieps.NamesAsync(new[] { before, next }.OfType<Guid>(), ct);
-            await edits.LogAsync(found.Value, IepHistoryKind.SubstituteChanged, "substitute", NameOf(before), NameOf(next), ct);
+            if (next is { } comes && await holders.RefusalAsync(student, session, comes, ct) is { } refused)
+            {
+                return refused;
+            }
 
-            IepValue? NameOf(Guid? id) => id is { } known ? names[known] : null;
+            Guid heldBefore = session.HolderId;
+            session.SetSubstitute(next);
+            await holders.FollowAsync(student, found.Value.On.Service, [(session, heldBefore)], ct);
+            await edits.LogSubstituteAsync(found.Value, before, ct);
         }
 
         return await edits.SaveAsync(found.Value, ct);

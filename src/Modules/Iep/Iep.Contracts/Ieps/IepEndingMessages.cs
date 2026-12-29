@@ -21,9 +21,9 @@ public sealed record IepUnfinished(string Kind, Guid? Id, IepText? Name, string?
 /// <param name="CompletesOn">The day on which it is Completed by itself, right after the grace period.</param>
 public sealed record IepEnding(string Period, int? EndsInDays, DateOnly CompletesOn, IReadOnlyList<IepUnfinished> Unfinished);
 
-/// <summary>Moves the end date of an Active IEP to a later day.</summary>
-/// <param name="ConfirmedDays">As in <see cref="ChangeServiceProviderCommand"/>.</param>
-public sealed record ChangeIepEndDateCommand(Guid Id, DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays, uint? ExpectedVersion) : ICommand<IepItem>;
+/// <summary>Moves the end date of an Active IEP, to a later day or an earlier one.</summary>
+/// <param name="ConfirmedSessions">Asked for an earlier day only: how many sessions the Supervisor was told have a day that no longer holds then.</param>
+public sealed record ChangeIepEndDateCommand(Guid Id, DateOnly? EndDate, int? ConfirmedSessions, uint? ExpectedVersion) : ICommand<IepItem>;
 
 // ---- the end
 

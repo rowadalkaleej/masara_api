@@ -39,5 +39,5 @@ internal sealed class ClassScheduleChangedNotification(INotificationSender sende
 {
     public Task HandleAsync(ClassScheduleChanged e, CancellationToken ct) => sender.SendInAppUnlessUnreadAsync(
         [.. e.TeacherIds.Where(t => t != e.By)], NotificationTemplateKeys.ClassScheduleChanged,
-        new Dictionary<string, string> { ["from"] = ClassScheduleLinks.TextOf(e.FirstDay) }, ClassScheduleLinks.To(e.FirstDay), ct);
+        new Dictionary<string, string> { ["from"] = ClassScheduleLinks.TextOf(e.FirstDay) }, ClassScheduleLinks.To(e.FirstDay), ct: ct);
 }

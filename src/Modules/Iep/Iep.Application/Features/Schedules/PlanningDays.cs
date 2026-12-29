@@ -78,17 +78,29 @@ internal sealed class PlanningDays
             : day > session.LastDay ? IepErrors.SessionDayAfterEnd(session.LastDay.Value)
             : !at.IsSchoolDay ? IepErrors.SessionDayNoSchool
             : at.DayOffName is { } name ? IepErrors.SessionDayOff(name)
-            : IsAbsent(session.TeacherId, day) ? IepErrors.SessionTeacherAbsent
-            : IsOver(session, day, teachers[(session.TeacherId, day)]) ? IepErrors.SessionTeacherFull
+            : RefusalOfHolder(session, day) is { } notThem ? notThem
             : IsOver(session with { Together = [] }, day, students[(session.StudentId, day)]) ? IepErrors.SessionStudentFull
             : null;
     }
 
+    /// <summary>Why this person does not hold the session on this day; null when they can. Nothing is asked about the day itself.</summary>
+    public Error? RefusalOfHolder(SessionToPlan session, DateOnly day) =>
+        IsAbsent(session.TeacherId, day) ? IepErrors.SessionTeacherAbsent
+        : IsOver(session, day, teachers[(session.TeacherId, day)]) ? IepErrors.SessionTeacherFull
+        : null;
+
+    /// <summary>With the session, the day of who holds it or of its Room is longer than the school day.</summary>
+    /// <param name="roomId">Null for none.</param>
+    public bool IsTooLong(SessionToPlan session, DateOnly day, Guid? roomId) =>
+        IsOver(session, day, teachers[(session.TeacherId, day)]) || roomId is { } room && IsRoomOver(session, day, room);
+
     /// <summary>The lightest day on which the session can stand; null when there is none.</summary>
     /// <param name="service">Its own. Outside its dates a Supervisor can place a session, but no day is suggested.</param>
     /// <param name="withService">The days on which the student has the service already.</param>
-    public DateOnly? SuggestedDay(SessionToPlan session, SessionService service, IReadOnlyCollection<DateOnly> withService) => DaySuggestion.Of(calendar.Keys.Select(day =>
-        new DayToSuggest(day, service.RunsOn(day) && RefusalOfDay(session, day) is null, DayMinutes.Of(teachers[(session.TeacherId, day)]), withService.Contains(day))));
+    /// <param name="roomId">The Room that it takes along; null for none.</param>
+    public DateOnly? SuggestedDay(SessionToPlan session, SessionService service, IReadOnlyCollection<DateOnly> withService, Guid? roomId = null) =>
+        DaySuggestion.Of(calendar.Keys.Select(day => new DayToSuggest(
+            day, service.RunsOn(day) && RefusalOf(session, day, roomId) is null, DayMinutes.Of(teachers[(session.TeacherId, day)]), withService.Contains(day))));
 
     /// <summary>Why a session that stands somewhere cannot change so. What it keeps is not asked about again, however full or impossible it is by now. On a
     /// day before today it keeps everything, unless it goes to a later one.</summary>

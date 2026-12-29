@@ -189,7 +189,7 @@ internal sealed class ActivateIepHandler(
         }
 
         IReadOnlyList<IepChange> changes = iep.Activate(standing.Today, end, guardianView.Value!, edits.UserId, now);
-        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, null, ct);
+        Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAllAsync(found.Value, ct);
         if (followed.IsFailure)
         {
             return followed.Error;

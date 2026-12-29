@@ -76,6 +76,9 @@ internal sealed class SessionConfiguration : IEntityTypeConfiguration<Session>
 
             // A group is on a day, and one that was not held is in none.
             t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
+
+            // It is about who holds it on a day.
+            t.HasCheckConstraint("ck_iep_sessions_holder_in_doubt", "\"HolderInDoubtSince\" IS NULL OR \"PlannedDate\" IS NOT NULL");
             t.HasCheckConstraint("ck_iep_sessions_substitute", "\"SubstituteId\" IS NULL OR \"SubstituteId\" <> \"ProviderId\"");
         });
         b.HasKey(s => s.Id);

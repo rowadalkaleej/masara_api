@@ -1,9 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using BuildingBlocks.Events;
 using BuildingBlocks.Persistence;
-using Microsoft.Extensions.DependencyInjection;
-using Students.Contracts.Enrolments;
 
 namespace Integration.Tests.Iep;
 
@@ -498,15 +495,4 @@ public sealed class ClassScheduleGroupTests(ApiFactory factory) : SessionGroupTe
             $"{Text(c, "kind")} {NumberIn(c)}{(Id(c.GetProperty("student")) == g.Salem ? "" : "*")} "
             + $"{Text(c.GetProperty("before"), "room")}>{Text(c.GetProperty("after"), "room")}"),
     ];
-
-    /// <summary>What Students says of a move, once: the test moves the student in the database.</summary>
-    private async Task DeliverMoveAsync(Guid student)
-    {
-        StudentMoved moved = new(Guid.CreateVersion7(), Factory.Clock.GetUtcNow(), student, Guid.CreateVersion7(), Riyadh, Jeddah);
-        await using AsyncServiceScope scope = Factory.Services.CreateAsyncScope();
-        foreach (IIntegrationEventHandler<StudentMoved> handler in scope.ServiceProvider.GetServices<IIntegrationEventHandler<StudentMoved>>())
-        {
-            await handler.HandleAsync(moved, CancellationToken.None);
-        }
-    }
 }

@@ -191,19 +191,19 @@ internal sealed class StartSessionHandler(SessionEditWrites edits, SessionStartW
 }
 
 /// <summary>It does not bring the service to its total, which can be lower by now: the next edit of the service does.</summary>
-internal sealed class UndoSessionStartHandler(SessionEditWrites edits, BranchDateReads dates) : ICommandHandler<UndoSessionStartCommand, IepSessionRecord>
+internal sealed class UndoSessionStartHandler(SessionBackWrites back, SessionEditWrites edits) : ICommandHandler<UndoSessionStartCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(UndoSessionStartCommand command, CancellationToken ct = default)
     {
-        Result<SessionToChange> found = await edits.FindToRecordAsync(command.SessionId, command.ExpectedVersion, s => s.UndoStartRefusal, ct);
+        Result<SessionToChange> found = await back.FindAsync(command.SessionId, command.ExpectedVersion, s => s.UndoStartRefusal, ct);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
-        found.Value!.Session.UndoStart(found.Value.On.Service, await dates.TodayAsync(found.Value.Rights.Student!, ct));
-        await edits.LogStatusAsync(found.Value, IepHistoryKind.SessionStartUndone, SessionStatus.Draft, ct);
-        return await edits.SaveAsync(found.Value, ct);
+        await back.PlanAgainAsync(found.Value!, (session, service, today) => session.UndoStart(service, today), ct);
+        await edits.LogStatusAsync(found.Value!, IepHistoryKind.SessionStartUndone, SessionStatus.Draft, ct);
+        return await edits.SaveAsync(found.Value!, ct);
     }
 }
 

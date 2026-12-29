@@ -730,7 +730,9 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة", "2027-01-14", "2027-01-16");
 
         Assert.Equal(new BranchCalendarDay(sunday, false, null, 330), await DayAsync(Riyadh, sunday));
-        Assert.Equal(new BranchCalendarDay(friday, true, "إجازة", 330), await DayAsync(Riyadh, friday));
+        BranchCalendarDay dayOff = await DayAsync(Riyadh, friday);
+        Assert.NotNull(dayOff.DayOffAddedAt);
+        Assert.Equal(new BranchCalendarDay(friday, true, "إجازة", 330) { DayOffAddedAt = dayOff.DayOffAddedAt }, dayOff);
         foreach ((int day, bool off) in new[] { (13, false), (14, true), (16, true), (17, false) })
         {
             Assert.Equal(off ? "إجازة" : null, (await DayAsync(Riyadh, new(2027, 1, day))).DayOffName);

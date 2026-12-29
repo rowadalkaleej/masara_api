@@ -54,7 +54,8 @@ internal sealed class ClassScheduleChangeConfiguration : IEntityTypeConfiguratio
             "(\"Kind\" = 'OrderChanged') = (\"OrderedDay\" IS NOT NULL) "
             + "AND num_nonnulls(\"SessionId\", \"StudentId\", \"ServiceNameAr\", \"ServiceNameEn\", \"SessionNumber\", \"PriorityBefore\", \"PriorityAfter\") "
             + "= CASE WHEN \"Kind\" = 'OrderChanged' THEN 0 ELSE 7 END "
-            + "AND (\"DayBefore\" IS NOT NULL OR \"RoomBefore\" IS NULL) AND (\"DayAfter\" IS NOT NULL OR \"RoomAfter\" IS NULL)"));
+            + "AND (\"DayBefore\" IS NOT NULL OR \"RoomBefore\" IS NULL) AND (\"DayAfter\" IS NOT NULL OR \"RoomAfter\" IS NULL) "
+            + "AND (\"Kind\" <> 'TeacherChanged' OR \"TeacherBeforeId\" IS NOT NULL) AND (\"Kind\" <> 'OrderChanged' OR \"TeacherBeforeId\" IS NULL)"));
         b.HasKey(c => c.Id);
         b.Property(c => c.Id).ValueGeneratedNever();
         b.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);

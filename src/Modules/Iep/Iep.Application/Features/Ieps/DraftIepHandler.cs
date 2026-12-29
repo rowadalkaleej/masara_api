@@ -37,8 +37,8 @@ internal static class IepLocks
     /// <summary>Every change of the IEPs of a student takes it, before it reads what it decides on.</summary>
     public const string Student = "iep.student_ieps";
 
-    /// <summary>Everything that puts a session on a day of a branch, takes it off or orders it takes the one of the branch, and always before that of a student.
-    /// Nothing that has that of a student takes this one.</summary>
+    /// <summary>Everything that puts a session on a day of a branch, takes it off, orders it or gives it to somebody else takes the one of the branch, and always
+    /// before that of a student. Nothing that has that of a student takes this one.</summary>
     public const string ClassSchedule = "iep.class_schedule";
 
     /// <summary>Whatever takes a session out of a group takes the one of the group, after those of the students and before it looks who is left

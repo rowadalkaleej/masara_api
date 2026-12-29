@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228230418_ReportRequestOfAReport";
+    public override string LastMigrationId => "20261228234644_SessionsToReschedule";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2621,6 +2621,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("StudentId")
                     .HasColumnType("uuid");
 
+                b.Property<Guid?>("TeacherBeforeId")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("TeacherId")
                     .HasColumnType("uuid");
 
@@ -2632,7 +2635,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("class_schedule_changes", "iep", t =>
                     {
-                        t.HasCheckConstraint("ck_class_schedule_changes_kind", "(\"Kind\" = 'OrderChanged') = (\"OrderedDay\" IS NOT NULL) AND num_nonnulls(\"SessionId\", \"StudentId\", \"ServiceNameAr\", \"ServiceNameEn\", \"SessionNumber\", \"PriorityBefore\", \"PriorityAfter\") = CASE WHEN \"Kind\" = 'OrderChanged' THEN 0 ELSE 7 END AND (\"DayBefore\" IS NOT NULL OR \"RoomBefore\" IS NULL) AND (\"DayAfter\" IS NOT NULL OR \"RoomAfter\" IS NULL)");
+                        t.HasCheckConstraint("ck_class_schedule_changes_kind", "(\"Kind\" = 'OrderChanged') = (\"OrderedDay\" IS NOT NULL) AND num_nonnulls(\"SessionId\", \"StudentId\", \"ServiceNameAr\", \"ServiceNameEn\", \"SessionNumber\", \"PriorityBefore\", \"PriorityAfter\") = CASE WHEN \"Kind\" = 'OrderChanged' THEN 0 ELSE 7 END AND (\"DayBefore\" IS NOT NULL OR \"RoomBefore\" IS NULL) AND (\"DayAfter\" IS NOT NULL OR \"RoomAfter\" IS NULL) AND (\"Kind\" <> 'TeacherChanged' OR \"TeacherBeforeId\" IS NOT NULL) AND (\"Kind\" <> 'OrderChanged' OR \"TeacherBeforeId\" IS NULL)");
                     });
             });
 
@@ -2726,6 +2729,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateOnly?>("HeldDate")
                     .HasColumnType("date");
+
+                b.Property<DateTimeOffset?>("HolderInDoubtSince")
+                    .HasColumnType("timestamp with time zone");
 
                 b.Property<string>("InternalNote")
                     .HasColumnType("text");
@@ -2831,6 +2837,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
 
                         t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
+
+                        t.HasCheckConstraint("ck_iep_sessions_holder_in_doubt", "\"HolderInDoubtSince\" IS NULL OR \"PlannedDate\" IS NOT NULL");
 
                         t.HasCheckConstraint("ck_iep_sessions_not_held", "(\"Status\" = 'NotHeld') = (\"NotHeldReason\" IS NOT NULL) AND (\"NotHeldReason\" IS NULL) = (\"NotHeldAt\" IS NULL) AND COALESCE(\"NotHeldReason\" = 'Other', FALSE) = (\"NotHeldText\" IS NOT NULL) AND COALESCE(\"NotHeldReason\" <> 'IepEnded', FALSE) = (\"NotHeldBy\" IS NOT NULL)");
 

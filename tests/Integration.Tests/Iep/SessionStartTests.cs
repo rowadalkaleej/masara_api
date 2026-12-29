@@ -280,7 +280,7 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
     }
 
     [Fact]
-    public async Task AfterAnUndoneStart_ThereCanBeMoreThanTheTotal_UntilTheNextEdit_WhichAsksForItsDay()
+    public async Task AfterAnUndoneStart_ThereCanBeMoreThanTheTotal_UntilAnEditMakesFewer_WhichAsksForTheirDays()
     {
         using Recording r = await RecordingAsync();
         await PlanAsync(r.Huda, r.Iep, r.Service, (1, Wednesday), (2, Wednesday), (3, Thursday), (4, NextSunday));
@@ -297,38 +297,18 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
         Assert.Equal(line, await LineOfAsync(r.Huda, r.Iep, r.Service));
         Assert.Equal(2, Number(await ReadSessionAsync(r.Huda, r.Sessions[3]), "total"));
 
-        // Another provider takes nothing away by itself, and is an edit all the same.
-        JsonElement refused = await ReadAsync(
-            TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service, "/provider"), new { providerId = r.RamiId }), HttpStatusCode.Conflict);
-        Assert.Equal(RemovesDays, Text(refused, "code"));
-        Assert.Equal([Thursday, NextSunday], DaysOf(refused));
-
-        // So is a later end date: with a third week the total is three.
-        refused = await ReadAsync(TryPutAsync(r.Huda, r.Iep, "end-date", new { endDate = "2030-01-29" }), HttpStatusCode.Conflict);
-        Assert.Equal([NextSunday], DaysOf(refused));
-        Assert.Equal(line, await LineOfAsync(r.Huda, r.Iep, r.Service));
-        await ReadAsync(TryPutAsync(r.Huda, r.Iep, "end-date", new { endDate = "2030-01-29", confirmedDays = DaysOf(refused) }));
-        Assert.Equal($"1@{Wednesday}:Draft 2@{Wednesday}:Draft 3@{Thursday}", await LineOfAsync(r.Huda, r.Iep, r.Service));
+        // A date that moves takes no session with a day away, and neither does another provider: they make no fewer.
+        await ReadAsync(TryMoveEndAsync(r.Huda, r.Iep, "2030-01-29"));
         await ReadAsync(TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service, "/provider"), new { providerId = r.RamiId }));
-    }
+        Assert.Equal(line, await LineOfAsync(r.Huda, r.Iep, r.Service));
 
-    [Fact]
-    public async Task AnotherProvider_IsSavedWithTheDaysThatWereConfirmed()
-    {
-        using Recording r = await RecordingAsync();
-        await PlanAsync(r.Huda, r.Iep, r.Service, (3, Thursday));
-        foreach (JsonElement session in r.Sessions[..3])
-        {
-            await StartAndLeaveAsync(r.Mohamed, session);
-        }
-
-        await ReadAsync(TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service), Weekly(r)));
-        await ReadAsync(TryUndoAsync(r.Mohamed, r.Sessions[2]));
-
-        await ReadAsync(TryPutAsync(r.Huda, r.Iep, UrlOf(r.Service, "/provider"), new { providerId = r.RamiId, confirmedDays = new[] { Thursday } }));
-
-        Assert.Equal("1:Draft 2:Draft", await LineOfAsync(r.Huda, r.Iep, r.Service));
-        Assert.Contains(("sessions", "3", "2"), ChangesOf((await HistoryAsync(r.Huda, r.Iep))[0]));
+        // The third week made the total three, and a total by hand is kept to.
+        JsonElement refused = await ReadAsync(TryTotalAsync(r.Huda, r.Iep, r.Service, 3), HttpStatusCode.Conflict);
+        Assert.Equal(RemovesDays, Text(refused, "code"));
+        Assert.Equal([NextSunday], DaysOf(refused));
+        await ReadAsync(TryTotalAsync(r.Huda, r.Iep, r.Service, 3, DaysOf(refused)));
+        Assert.Equal($"1@{Wednesday}:Draft 2@{Wednesday}:Draft 3@{Thursday}", await LineOfAsync(r.Huda, r.Iep, r.Service));
+        Assert.Contains(("sessions", "4", "3"), ChangesOf((await HistoryAsync(r.Huda, r.Iep))[0]));
     }
 
     [Fact]
@@ -345,7 +325,8 @@ public sealed class SessionStartTests(ApiFactory factory) : SessionRecordTestBas
 
         JsonElement read = await ReadAsync(TryAddExtraAsync(r.Huda, r.Iep, r.Service));
 
-        Assert.Equal((4, 2), (Number(SessionServices(read)[0], "totalSessions"), Number(SessionServices(read)[0], "extraSessions")));
+        // The two weeks are two, and one is extra. That there was one more than that is not counted into it.
+        Assert.Equal((3, 1), (Number(SessionServices(read)[0], "totalSessions"), Number(SessionServices(read)[0], "extraSessions")));
         Assert.Equal("1:Draft 2 3:Draft 4", await LineOfAsync(r.Huda, r.Iep, r.Service));
     }
 

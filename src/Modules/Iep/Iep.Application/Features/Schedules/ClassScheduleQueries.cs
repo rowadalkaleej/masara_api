@@ -89,11 +89,15 @@ internal sealed class GetClassScheduleDaysHandler(PlannedWeekReads weeks) : IQue
                     SessionToPlan wanted = toPlan(d.Date);
                     Error? refusal = never ?? (isOwn ? null : week.Planning.RefusalOfDay(wanted, d.Date));
                     return new ClassScheduleDayChoice(
-                        d.Date, refusal is null ? null : new ClassScheduleRefusal(refusal.Code, refusal.Code == DayOff ? d.DayOffName : null),
+                        d.Date, ShownOf(refusal, d),
                         [.. week.Planning.FullRooms(wanted, d.Date).Where(r => !isOwn || r != standing!.Plan.RoomId)]);
                 }),
             ]);
     }
+
+    /// <param name="refusal">Null when the session can stand there.</param>
+    public static ClassScheduleRefusal? ShownOf(Error? refusal, BranchCalendarDay day) =>
+        refusal is null ? null : new ClassScheduleRefusal(refusal.Code, refusal.Code == DayOff ? day.DayOffName : null);
 
     private static readonly string DayOff = IepErrors.SessionDayOff(string.Empty).Code;
 }
@@ -211,14 +215,16 @@ internal sealed class ListClassScheduleChangesHandler(
         }
 
         List<ClassScheduleChange> found = await changes.OrderByDescending(c => c.ChangedAt).ThenByDescending(c => c.Id).Skip(skip).Take(size).ToListAsync(ct);
-        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(found.SelectMany(c => new[] { c.ChangedBy, c.TeacherId }), ct);
+        IReadOnlyDictionary<Guid, IepPerson> people = await ieps.PeopleAsync(
+            found.SelectMany(c => new[] { c.ChangedBy, c.TeacherId, c.TeacherBeforeId }).OfType<Guid>(), ct);
         var names = (await students.GetAsync(found.Select(c => c.StudentId).OfType<Guid>().Distinct(), ct)).ToDictionary(s => s.Id, IepReads.StudentOf);
         return new PageResponse<ClassScheduleChangeItem>(
         [
             .. found.Select(c => new ClassScheduleChangeItem(
                 c.Id, c.Kind.ToString(), people[c.ChangedBy], c.ChangedAt, people[c.TeacherId], c.OrderedDay, c.SessionId,
                 c.StudentId is { } student ? names.GetValueOrDefault(student) : null, IepReads.TextOf(c.ServiceNameAr, c.ServiceNameEn), c.SessionNumber,
-                PlanOf(c.DayBefore, c.RoomBefore, c.PriorityBefore), PlanOf(c.DayAfter, c.RoomAfter, c.PriorityAfter))),
+                PlanOf(c.DayBefore, c.RoomBefore, c.PriorityBefore), PlanOf(c.DayAfter, c.RoomAfter, c.PriorityAfter),
+                c.TeacherBeforeId is { } before ? people[before] : null)),
         ], page, size, total);
     }
 

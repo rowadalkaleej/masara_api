@@ -1,10 +1,13 @@
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Validation;
 using Catalog.Contracts;
 using FluentValidation;
+using Iep.Application.Features.Schedules;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using SharedKernel;
 
@@ -146,7 +149,8 @@ internal sealed class SetTotalSessionsHandler(IepEditWrites edits, IepServiceWri
         IReadOnlyList<IepChange> changes = service.SetTotal(command.TotalSessions, await ieps.NameAsync(service.ProviderId, ct));
         return await services.SaveAsync(
             found.Value, IepHistoryKind.SessionServiceChanged, changes, command.ConfirmedDays,
-            now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct);
+            now => new IepServiceChanged(Guid.CreateVersion7(), now, edit.Iep.Id, edit.Iep.StudentId, service.Id, IsSessionService: true, edits.UserId), ct,
+            SessionNumber.Set);
     }
 }
 
@@ -211,11 +215,14 @@ internal sealed class ChangeServiceProviderValidator : AbstractValidator<ChangeS
 }
 
 internal sealed class ChangeServiceProviderHandler(
-    IepEditWrites edits, IepServiceWrites services, SessionWrites sessions, BranchDateReads dates, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
+    IepEditWrites edits, IepServiceWrites services, SessionWrites sessions, OpenSessionWrites openSessions, ClassScheduleWrites schedules,
+    HolderChangeWrites holders, BranchDateReads dates, IepReads ieps, CareTeamReads careTeams, TimeProvider clock)
     : ICommandHandler<ChangeServiceProviderCommand, ServiceProviderChange>
 {
     public async Task<Result<ServiceProviderChange>> HandleAsync(ChangeServiceProviderCommand command, CancellationToken ct = default)
     {
+        // Its sessions come to the days of somebody else, so the lock of the branch comes first, as for every plan of a day.
+        Guid? branchId = await schedules.LockBranchOfAsync(command.Id, ct);
         Result<PartToChange<SessionService>> found = await services.FindSessionServiceAsync(command.Id, command.SessionServiceId, command.ExpectedVersion, ct);
         if (found.IsFailure)
         {
@@ -223,6 +230,11 @@ internal sealed class ChangeServiceProviderHandler(
         }
 
         (IepToChange edit, SessionService service) = found.Value!;
+        if (edit.Rights.Student!.BranchId != branchId)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
         (Guid previous, Guid next) = (service.ProviderId, command.ProviderId!.Value);
         IReadOnlyList<ObjectiveTakenOver> takenOver = command.TakenOver ?? [];
         if (await RefusalAsync(edit, service, next, takenOver, ct) is { } refused)
@@ -242,12 +254,15 @@ internal sealed class ChangeServiceProviderHandler(
 
         if (next != previous)
         {
-            Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(edit, [service], command.ConfirmedDays, ct);
+            await openSessions.LeaveRoomsElsewhereAsync(edit.Rights.Student, ct);
+            IReadOnlyList<(Session Session, Guid HolderId)> held = await holders.HoldersAsync(edit.Rights.Student, service.Id, ct);
+            Result<IReadOnlyList<IepChange>> followed = await sessions.FollowAsync(edit, [service], null, ct);
             if (followed.IsFailure)
             {
                 return followed.Error;
             }
 
+            await holders.FollowAsync(edit.Rights.Student, service, held, ct);
             changes.AddRange(followed.Value!);
         }
 

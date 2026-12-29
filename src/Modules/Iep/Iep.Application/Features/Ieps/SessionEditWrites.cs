@@ -29,7 +29,7 @@ internal sealed record SessionToChange(Session Session, ServiceOnIep On, Student
 /// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
     IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, FollowUpCheckReads followUps, ProgressWrites progress,
-    ReviewFlagWrites flags, SessionGroupWrites groups, ICurrentUser user, TimeProvider clock)
+    ReviewFlagWrites flags, SessionGroupWrites groups, OpenSessionWrites openSessions, ICurrentUser user, TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -57,6 +57,8 @@ internal sealed class SessionEditWrites(
             return refused;
         }
 
+        // Before anything goes by it, so that no step takes a Room of another branch along.
+        await openSessions.LeaveRoomElsewhereAsync(session, rights.Student!.BranchId, ct);
         ServiceOnIep on = await records.ServiceOfAsync(session, ct);
         return !alsoEnded && on.Iep.Status != IepStatus.Active ? on.Iep.IsOpen ? IepErrors.SessionsOnActiveOnly : IepErrors.IepNotOpen
             : statusRefusal(session) is { } notNow ? notNow
@@ -175,6 +177,17 @@ internal sealed class SessionEditWrites(
     /// <summary>A line of the history about one of its values.</summary>
     public Task LogAsync(SessionToChange found, IepHistoryKind kind, string field, IepValue? before, IepValue? after, CancellationToken ct) =>
         LogAsync(found, kind, [new IepChange(field, before, after)], ct);
+
+    /// <summary>A line about its substitute, after the change.</summary>
+    /// <param name="before">Null for nobody.</param>
+    public async Task LogSubstituteAsync(SessionToChange found, Guid? before, CancellationToken ct)
+    {
+        Guid? now = found.Session.SubstituteId;
+        IReadOnlyDictionary<Guid, IepValue> names = await ieps.NamesAsync(new[] { before, now }.OfType<Guid>(), ct);
+        await LogAsync(found, IepHistoryKind.SubstituteChanged, "substitute", NameOf(before), NameOf(now), ct);
+
+        IepValue? NameOf(Guid? id) => id is { } known ? names[known] : null;
+    }
 
     /// <summary>A line about its status.</summary>
     /// <param name="before">The status that it had.</param>

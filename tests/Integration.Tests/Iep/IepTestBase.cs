@@ -208,8 +208,10 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     protected static Task<HttpResponseMessage> TryCancelIepAsync(HttpClient client, JsonElement iep, string? reason = "أُنشئت بالخطأ.", uint? version = null) =>
         SendVersionedAsync(client, HttpMethod.Post, $"{IepUrl(Id(iep))}/cancel", new { reason }, version);
 
-    protected static Task<HttpResponseMessage> TryMoveEndAsync(HttpClient client, JsonElement iep, string? endDate, uint? version = null) =>
-        TryPutAsync(client, iep, "end-date", new { endDate }, version);
+    /// <param name="confirmed">For an earlier day: how many sessions the Supervisor was told of.</param>
+    protected static Task<HttpResponseMessage> TryMoveEndAsync(
+        HttpClient client, JsonElement iep, string? endDate, uint? version = null, int? confirmed = null) =>
+        TryPutAsync(client, iep, "end-date", new { endDate, confirmedSessions = confirmed }, version);
 
     // ---- after it, and beside it
 

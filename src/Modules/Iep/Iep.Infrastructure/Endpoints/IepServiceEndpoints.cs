@@ -56,7 +56,7 @@ internal sealed class IepServiceEndpoints : IEndpoint
         g.MapPut("/{serviceId:guid}/provider", async (Guid id, Guid serviceId, [FromBody] ProviderRequest b, HttpContext http,
                 ICommandHandler<ChangeServiceProviderCommand, ServiceProviderChange> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(
-                    new ChangeServiceProviderCommand(id, serviceId, b.ProviderId, b.TakenOver, b.ConfirmedDays, IfMatch.Read(http.Request)), ct),
+                    new ChangeServiceProviderCommand(id, serviceId, b.ProviderId, b.TakenOver, IfMatch.Read(http.Request)), ct),
                     c => c.Iep.Version))
             .WithName("Iep.ChangeServiceProvider");
 
@@ -142,7 +142,7 @@ internal sealed class IepServiceEndpoints : IEndpoint
 
     internal sealed record EndSessionServiceRequest(DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays);
 
-    internal sealed record ProviderRequest(Guid? ProviderId, IReadOnlyList<ObjectiveTakenOver>? TakenOver, IReadOnlyList<DateOnly>? ConfirmedDays);
+    internal sealed record ProviderRequest(Guid? ProviderId, IReadOnlyList<ObjectiveTakenOver>? TakenOver);
 
     internal sealed record EndRequest(DateOnly? EndDate);
 

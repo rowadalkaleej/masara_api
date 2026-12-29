@@ -39,7 +39,7 @@ internal sealed class IepSessionEndpoints : IEndpoint
 
         g.MapPut("/sessions/{sessionId:guid}/planned-date", async (Guid sessionId, [FromBody] PlannedDateRequest b, HttpContext http,
                 ICommandHandler<SetPlannedDateCommand, IepSession> h, CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new SetPlannedDateCommand(sessionId, b.PlannedDate, IfMatch.Read(http.Request)), ct), s => s.Version))
+                R.OkWithETag(http, await h.HandleAsync(new SetPlannedDateCommand(sessionId, b.PlannedDate, b.HolderId, IfMatch.Read(http.Request)), ct), s => s.Version))
             .WithName("Iep.SetPlannedDate");
 
         g.MapGet("/sessions/mine/needing-action", async ([FromQuery] int? page, [FromQuery] int? pageSize,
@@ -161,7 +161,7 @@ internal sealed class IepSessionEndpoints : IEndpoint
 
     internal sealed record SessionGuardianViewRequest(bool? IsHidden);
 
-    internal sealed record PlannedDateRequest(DateOnly? PlannedDate);
+    internal sealed record PlannedDateRequest(DateOnly? PlannedDate, Guid? HolderId);
 
     internal sealed record RecordRequest(SessionRecordValues? Record, bool KeepRunning);
 

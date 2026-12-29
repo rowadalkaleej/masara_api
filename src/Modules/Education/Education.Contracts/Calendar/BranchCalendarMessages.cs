@@ -1,3 +1,4 @@
+using BuildingBlocks.Events;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
 
@@ -34,3 +35,8 @@ public sealed record AddDayOffCommand(Guid BranchId, string? Name, DateOnly? Sta
 
 [RequiresPermission(EducationPermissions.BranchCalendarManage)]
 public sealed record RemoveDayOffCommand(Guid BranchId, Guid Id) : ICommand, IRequiresActiveBranch;
+
+/// <summary><see cref="By"/> added a Day off to a branch, from <see cref="StartDate"/> to <see cref="EndDate"/>, both included. A handler asks
+/// <see cref="IBranchCalendar"/> what the days are now: it can have been removed since.</summary>
+public sealed record DayOffAdded(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid BranchId, Guid DayOffId, DateOnly StartDate, DateOnly EndDate, Guid? By) : IIntegrationEvent;

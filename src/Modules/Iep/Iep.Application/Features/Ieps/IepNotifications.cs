@@ -3,6 +3,7 @@ using BuildingBlocks.Events;
 using Diagnosis.Contracts;
 using Diagnosis.Contracts.CareTeam;
 using Identity.Contracts.Users;
+using Iep.Application.Features.Schedules;
 using Iep.Contracts.Ieps;
 using Iep.Domain.Ieps;
 using Iep.Infrastructure.Persistence;
@@ -115,6 +116,31 @@ internal sealed class IepMessageWrites(
             await sender.SendNewlyShownAsync(
                 [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != except)], key, DataOf(student), student.Id, student.BranchId,
                 GuardianLinkTo(studentId), unlessUnread, ct);
+        }
+    }
+
+    /// <summary>The page on which the guardians read the week of their child.</summary>
+    /// <param name="day">Any day of the week.</param>
+    public static string WeekLinkTo(Guid studentId, DateOnly day) => $"/my-children/{studentId}/week?week={ClassScheduleLinks.TextOf(day)}";
+
+    /// <summary>The same guardians in the app only, that something changed in a week. Not who did not read yet that something did.</summary>
+    /// <param name="firstDay">Of the week.</param>
+    /// <param name="except">Who acted. They may be one of them.</param>
+    public Task OfWeekAsync(Guid studentId, DateOnly firstDay, Guid except, CancellationToken ct) =>
+        OfWeekAsync(studentId, NotificationTemplateKeys.IepWeekChanged, firstDay, except, ct);
+
+    /// <summary>The same guardians in the app only, that a session is no longer on this day.</summary>
+    public Task OfDayWithoutSessionAsync(Guid studentId, DateOnly day, Guid except, CancellationToken ct) =>
+        OfWeekAsync(studentId, NotificationTemplateKeys.IepSessionOffDay, day, except, ct);
+
+    private async Task OfWeekAsync(Guid studentId, string key, DateOnly day, Guid except, CancellationToken ct)
+    {
+        if (await FindAsync(studentId, ct) is { } student)
+        {
+            await sender.SendInAppUnlessUnreadAsync(
+                [.. (await students.GetGuardiansSeeingAsync(studentId, ct)).Where(g => g != except)], key,
+                new Dictionary<string, string>(DataOf(student)) { ["date"] = ClassScheduleLinks.TextOf(day) }, WeekLinkTo(studentId, day),
+                studentId, asGuardians: true, ct);
         }
     }
 

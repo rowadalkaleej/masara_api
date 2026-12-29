@@ -19,7 +19,7 @@ internal sealed class IepEndingEndpoints : IEndpoint
 
         g.MapPut("/end-date", async (Guid id, [FromBody] EndDateRequest b, HttpContext http, ICommandHandler<ChangeIepEndDateCommand, IepItem> h,
                 CancellationToken ct) =>
-                R.OkWithETag(http, await h.HandleAsync(new ChangeIepEndDateCommand(id, b.EndDate, b.ConfirmedDays, IfMatch.Read(http.Request)), ct), i => i.Version))
+                R.OkWithETag(http, await h.HandleAsync(new ChangeIepEndDateCommand(id, b.EndDate, b.ConfirmedSessions, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.ChangeIepEndDate");
 
         g.MapPost("/complete", async (Guid id, [FromBody] CompleteRequest? b, HttpContext http, ICommandHandler<CompleteIepCommand, IepCompletion> h,
@@ -47,7 +47,7 @@ internal sealed class IepEndingEndpoints : IEndpoint
             .WithTags("Iep: Ending").RequireAuthorization().WithName("Iep.MakeDraftIep");
     }
 
-    internal sealed record EndDateRequest(DateOnly? EndDate, IReadOnlyList<DateOnly>? ConfirmedDays);
+    internal sealed record EndDateRequest(DateOnly? EndDate, int? ConfirmedSessions);
 
     /// <summary>The body can be left out.</summary>
     internal sealed record CompleteRequest(bool EndAnyway);

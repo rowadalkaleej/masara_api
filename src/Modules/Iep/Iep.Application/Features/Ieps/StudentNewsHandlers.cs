@@ -13,7 +13,7 @@ namespace Iep.Application.Features.Ieps;
 /// follows the student by itself, and what becomes of the IEP is for the Supervisors to decide. Each message goes by what is true now, and
 /// one that is told anew takes the place of the one before it.</summary>
 internal sealed class StudentNewsWrites(
-    IepDbContext db, IStudentDirectory students, SessionGroupWrites groups, IepWorkWrites work, IepMessageWrites messages)
+    IepDbContext db, IStudentDirectory students, SessionGroupWrites groups, OpenSessionWrites openSessions, IepWorkWrites work, IepMessageWrites messages)
 {
     private static readonly Dictionary<string, (string Ar, string En)> Outcomes = new()
     {
@@ -33,6 +33,7 @@ internal sealed class StudentNewsWrites(
 
         // Also those of an IEP that ended: it can be reopened, and a start on it undone.
         await groups.LeaveBranchAsync(studentId, ct);
+        await openSessions.LeaveBranchAsync(student, ct);
         foreach (OpenIep iep in ieps)
         {
             await work.MarkForWhoLostAccessAsync(student, fromBranchId, iep.Id, ct);

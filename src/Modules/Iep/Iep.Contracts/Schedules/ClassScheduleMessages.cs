@@ -143,14 +143,15 @@ public sealed record ClassScheduleMonth(DateOnly Today, IReadOnlyList<ClassSched
 public sealed record ClassScheduleLoggedPlan(DateOnly? Day, string? Room, string Priority);
 
 /// <summary>A change of an approved week.</summary>
-/// <param name="Kind"><c>Placed</c>, <c>Changed</c>, <c>Removed</c>, <c>OrderChanged</c>, <c>Grouped</c> (it came into a group) or <c>Ungrouped</c> (it is in
-/// none any more, on the same day).</param>
+/// <param name="Kind"><c>Placed</c>, <c>Changed</c>, <c>Removed</c>, <c>OrderChanged</c>, <c>Grouped</c> (it came into a group), <c>Ungrouped</c> (it is in
+/// none any more, on the same day) or <c>TeacherChanged</c> (somebody else holds it, on the same day).</param>
 /// <param name="Teacher">Who held the session after it, or whose day got another order.</param>
 /// <param name="OrderedDay">Only of another order. Then the rest is null.</param>
 /// <param name="Service">With the name it had.</param>
+/// <param name="TeacherBefore">Who held it before; null when it is the same person.</param>
 public sealed record ClassScheduleChangeItem(
     Guid Id, string Kind, IepPerson By, DateTimeOffset At, IepPerson Teacher, DateOnly? OrderedDay, Guid? SessionId, IepStudent? Student, IepText? Service,
-    int? Number, ClassScheduleLoggedPlan? Before, ClassScheduleLoggedPlan? After);
+    int? Number, ClassScheduleLoggedPlan? Before, ClassScheduleLoggedPlan? After, IepPerson? TeacherBefore);
 
 // ---- the requests. A week is given by any day of it, and is that of today without one.
 

@@ -225,10 +225,6 @@ internal static class IepErrors
     public static readonly Error EndDateOnActiveOnly = Error.Conflict(
         "iep.end_date.active_only", "The activation sets the end date. After that it is changed on the Active IEP.");
 
-    /// <summary>To end an IEP sooner it is completed or cancelled, which looks at what still waits.</summary>
-    public static readonly Error EndDateNotLater = Error.BadRequest(
-        "iep.end_date.not_later", "The end date only moves to a later day, and not to one that is past.");
-
     /// <summary>The IEP would be Completed at once, whatever waits.</summary>
     public static readonly Error GracePeriodOver = Error.BadRequest(
         "iep.grace_period.over", "With so few days the grace period would be over already. Complete the IEP instead.");
@@ -325,6 +321,15 @@ internal static class IepErrors
     public static Error CompletionUnfinished(IReadOnlyList<object> sessions) =>
         Error.Conflict("iep.completion.unfinished_sessions", $"{sessions.Count} sessions are not Complete. Confirm that they stay unfinished.")
             .WithExtension("unfinished", sessions);
+
+    /// <param name="earliest">Today. When the date moves to an earlier day, a later day on which a session is recorded.</param>
+    public static Error EndDateTooEarly(DateOnly earliest) =>
+        Error.BadRequest("iep.end_date.too_early", $"The end date moves to {earliest:yyyy-MM-dd} at the earliest.").WithExtension("earliest", earliest);
+
+    /// <param name="sessions">How many have a day that no longer holds then. None is removed.</param>
+    public static Error EndDateMovesEarlier(int sessions) =>
+        Error.Conflict("iep.end_date.moves_earlier", $"The IEP would end earlier, and {sessions} more sessions would need rescheduling. Confirm this number first.")
+            .WithExtension("count", sessions);
 
     /// <param name="days">Of the sessions that would go, in order: one for each session, so a day can be there twice.</param>
     public static Error SessionsWithDayToRemove(IReadOnlyList<DateOnly> days) =>
