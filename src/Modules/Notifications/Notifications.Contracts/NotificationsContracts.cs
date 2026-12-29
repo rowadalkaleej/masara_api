@@ -73,6 +73,9 @@ public static class NotificationTemplateKeys
     /// <summary>A message in a conversation, for the people in it other than its author.</summary>
     public const string ConversationMessagePosted = "conversations.message_posted";
 
+    /// <summary>A progress report answers a report request: for whoever is told of a message of a Supervisor in it. Outside the app it carries the link only.</summary>
+    public const string ConversationRequestedReportReady = "conversations.requested_report_ready";
+
     /// <summary>To a care team member, in the app only: a Supervisor added them to a conversation.</summary>
     public const string ConversationMemberAdded = "conversations.member_added";
 
@@ -263,7 +266,8 @@ public static class NotificationTemplateKeys
     [
         ParentLinked, StudentRegistered, StudentEnrolled, StudentMoved, StudentWithdrawn, StudentFileChanged, StudentIdChanged,
         TermResultPublished, YearResultPublished, OneTimeCode, ParentInvited, ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded,
-        ConversationActivityRequest, ReferralSubmitted, ReferralAccepted, ReferralDeclined, ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
+        ConversationActivityRequest, ConversationRequestedReportReady, ReferralSubmitted, ReferralAccepted, ReferralDeclined,
+        ReportExpected, EducationalDiagnosisStarted, OwnTextWaiting,
         SectionAssigned, SectionReturned, SectionSignedAgain, EducationalDiagnosisSubmitted, SectionsToReassign,
         ReportUploaded, ReportUploadAccepted, EducationalDiagnosisApproved, ReviewDateReached, EducationalDiagnosisToRead,
         ReDiagnosisDue, MedicalDiagnosisAdded, DiagnosisPartShown, QuestionsFromSchool, IepDraftCreated,
@@ -297,7 +301,7 @@ public static class NotificationTemplateKeys
 
     /// <summary>Those that link to a conversation.</summary>
     public static IReadOnlyList<string> OfConversations { get; } =
-        [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded, ConversationActivityRequest];
+        [ConversationMessagePosted, ConversationOverdue, ConversationMemberAdded, ConversationActivityRequest, ConversationRequestedReportReady];
 }
 
 /// <summary>Sends a notification to users: always in-app, plus the organization's primary channel (H3) unless the

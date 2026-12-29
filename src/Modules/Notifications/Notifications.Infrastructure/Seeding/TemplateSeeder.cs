@@ -61,6 +61,13 @@ internal static class TemplateSeeder
             Outside = new(NotificationTemplateKeys.ConversationActivityRequest, "أنشطة للمنزل", "Activities for home",
                 "لديكم طلب جديد بخصوص الطالب {student}. لقراءته: {link}", "You have a new request about {student}. Read it here: {link}"),
         },
+        new(NotificationTemplateKeys.ConversationRequestedReportReady, "التقرير المطلوب جاهز", "The requested report is ready",
+            "تقرير التقدّم المطلوب عن الطالب {student} جاهز، ورابطه في المحادثة.",
+            "The progress report that was requested about {student} is ready. The conversation has a link to it.")
+        {
+            // Nothing about the child leaves the app: the link only.
+            Outside = new(NotificationTemplateKeys.ConversationRequestedReportReady, "مسارة", "Masara", "{link}", "{link}"),
+        },
         new(NotificationTemplateKeys.ConversationOverdue, "محادثة متأخرة", "Overdue conversation",
             "محادثة بخصوص الطالب {student} تنتظر ردكم منذ أكثر من مهلة الرد: {title}.",
             "A conversation about {student} has waited for your answer longer than the response time: {title}.")

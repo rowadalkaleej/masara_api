@@ -27,7 +27,8 @@ public sealed class UnopenedConversationTests(ApiFactory factory) : Conversation
 
         // Where it is and which child it is about, and never what it says.
         JsonElement item = Assert.Single(await UnopenedAsync(khaled));
-        Assert.Equal(["conversationId", "studentId"], item.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["conversationId", "studentId", "hasNewMessage"], item.EnumerateObject().Select(p => p.Name));
+        Assert.True(item.GetProperty("hasNewMessage").GetBoolean());
         Assert.Equal((id, w.Student), (item.GetProperty("conversationId").GetGuid(), item.GetProperty("studentId").GetGuid()));
 
         await LiveTestBase.ReadUpToAsync(khaled, id, answer);

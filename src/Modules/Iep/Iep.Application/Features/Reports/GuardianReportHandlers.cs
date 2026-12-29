@@ -76,11 +76,22 @@ internal sealed class ListUnopenedReportsHandler(IepDbContext db, IStudentDirect
     }
 }
 
-/// <summary>What the guardians were told about a report is read once there is nothing more to open under it.</summary>
-internal sealed class ReportToldWrites(INotificationMarks marks)
+/// <summary>What the guardians are told about a report. It is read once there is nothing more to open under it.</summary>
+internal sealed class ReportToldWrites(IepDbContext db, IepMessageWrites messages, INotificationMarks marks)
 {
     /// <summary>Those that lead to one version of a report.</summary>
     private static readonly string[] AboutAVersion = [NotificationTemplateKeys.IepReportPublished, NotificationTemplateKeys.IepReportUpdated];
+
+    /// <summary>Tells every guardian who sees the student, also outside the app. Not who opened it by now, and nobody when it was replaced or withdrawn by now.
+    /// The caller holds the lock of the student's IEPs.</summary>
+    public async Task TellAsync(Guid studentId, Guid reportId, string key, CancellationToken ct)
+    {
+        if (await db.ProgressReports.AnyAsync(r => r.Id == reportId && r.Status == ReportStatus.Published, ct))
+        {
+            Guid[] opened = await db.ReportOpenings.Where(o => o.ReportId == reportId).Select(o => o.GuardianId).ToArrayAsync(ct);
+            await messages.OfReportAsync(studentId, reportId, key, opened, ct);
+        }
+    }
 
     public Task MarkReadAsync(Guid guardianId, Guid studentId, Guid reportId, DateTimeOffset at, CancellationToken ct) =>
         marks.MarkReadAsync(guardianId, AboutAVersion, IepMessageWrites.ReportLinkTo(studentId, reportId), [reportId], at, ct);
@@ -95,10 +106,9 @@ internal sealed class ReportToldWrites(INotificationMarks marks)
     }
 }
 
-/// <summary>Tells every guardian who sees the student, also outside the app, each time that a report is published. Not who opened it by now, and nobody when
-/// it was replaced or withdrawn by now.</summary>
-internal sealed class ReportPublishedNotification(IepDbContext db, IepWorkWrites work, IepMessageWrites messages, ReportToldWrites told)
-    : IIntegrationEventHandler<ProgressReportPublished>
+/// <summary>Tells the guardians each time that a report is published. Not of one that was made for a report request: they are told of it there, or by
+/// <see cref="RequestedReportNotToldNotification"/>.</summary>
+internal sealed class ReportPublishedNotification(IepWorkWrites work, ReportToldWrites told) : IIntegrationEventHandler<ProgressReportPublished>
 {
     public async Task HandleAsync(ProgressReportPublished e, CancellationToken ct)
     {
@@ -108,11 +118,26 @@ internal sealed class ReportPublishedNotification(IepDbContext db, IepWorkWrites
             await told.MarkReadByAllAsync(e.StudentId, [replaced], e.OccurredAtUtc, ct);
         }
 
-        if (await db.ProgressReports.AnyAsync(r => r.Id == e.ReportId && r.Status == ReportStatus.Published, ct))
+        if (e.ReportRequestId is null)
         {
-            Guid[] opened = await db.ReportOpenings.Where(o => o.ReportId == e.ReportId).Select(o => o.GuardianId).ToArrayAsync(ct);
-            await messages.OfReportAsync(
-                e.StudentId, e.ReportId, e.ReplacedId is null ? NotificationTemplateKeys.IepReportPublished : NotificationTemplateKeys.IepReportUpdated, opened, ct);
+            await told.TellAsync(
+                e.StudentId, e.ReportId, e.ReplacedId is null ? NotificationTemplateKeys.IepReportPublished : NotificationTemplateKeys.IepReportUpdated, ct);
+        }
+    }
+}
+
+/// <summary>Tells the guardians of a report that was made for a report request, when they are not told of it there. It can have been erased
+/// with the student by now.</summary>
+internal sealed class RequestedReportNotToldNotification(IepDbContext db, IepWorkWrites work, ReportToldWrites told)
+    : IIntegrationEventHandler<RequestedReportNotTold>
+{
+    public async Task HandleAsync(RequestedReportNotTold e, CancellationToken ct)
+    {
+        if (await db.ProgressReports.Where(r => r.Id == e.ReportId).Join(db.Ieps, r => r.IepId, i => i.Id, (r, i) => (Guid?)i.StudentId).SingleOrDefaultAsync(ct)
+            is { } studentId)
+        {
+            await work.LockAsync(studentId, ct);
+            await told.TellAsync(studentId, e.ReportId, NotificationTemplateKeys.IepReportPublished, ct);
         }
     }
 }
