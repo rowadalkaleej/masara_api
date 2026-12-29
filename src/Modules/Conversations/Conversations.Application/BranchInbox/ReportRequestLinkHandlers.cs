@@ -74,13 +74,14 @@ internal sealed class ReportRequestWrites(
 
     /// <summary>Puts the report in the request, which is locked. It is an answer like a message of a Supervisor.</summary>
     /// <param name="rootId">Of the first version of the report.</param>
-    public async Task<ReportRequestLink> LinkAsync(Conversation request, Guid rootId, Guid by, CancellationToken ct)
+    /// <param name="publishedId">The report whose publishing links it; null by hand.</param>
+    public async Task<ReportRequestLink> LinkAsync(Conversation request, Guid rootId, Guid by, Guid? publishedId, CancellationToken ct)
     {
         DateTimeOffset now = clock.GetUtcNow();
         var link = ReportRequestLink.Of(request, rootId, by, now);
         db.ReportRequestLinks.Add(link);
         request.CountAsMessage(now);
-        db.Outbox().Enqueue(new ReportLinkedToRequest(Guid.CreateVersion7(), now, request.Id, link.Id));
+        db.Outbox().Enqueue(new ReportLinkedToRequest(Guid.CreateVersion7(), now, request.Id, link.Id, publishedId));
         TellAfterCommit(request);
         await inbox.ChangeLockedAsync(request, entry => entry.MessageWritten(SupervisorsOf(request), now), ct);
         return link;
@@ -120,7 +121,7 @@ internal sealed class LinkReportHandler(
             return ConversationsErrors.ReportAlreadyLinked;
         }
 
-        ReportRequestLink link = await requests.LinkAsync(request, report.RootId, currentUser.UserId ?? Guid.Empty, ct);
+        ReportRequestLink link = await requests.LinkAsync(request, report.RootId, currentUser.UserId ?? Guid.Empty, publishedId: null, ct);
         await db.SaveChangesAsync(ct);
         return await reads.LineAsync(link, ct);
     }
@@ -148,23 +149,83 @@ internal sealed class RemoveReportLinkHandler(
         (Guid by, DateTimeOffset now) = (currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
         link.Remove(by, now);
         db.AuditEntries.Add(ConversationAuditEntry.CreateForReport(request, report.NewestId, report.FirstDay, report.LastDay, by, now));
+        db.Outbox().Enqueue(new ReportLinkRemoved(Guid.CreateVersion7(), now, request.Id, link.Id));
         requests.TellAfterCommit(request);
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
 }
 
-/// <summary>Tells of a linked report as of a message of the Supervisor who linked it, unless it was removed by then.</summary>
-internal sealed class ReportLinkedHandler(ConversationsDbContext db, ToldWrites told) : IIntegrationEventHandler<ReportLinkedToRequest>
+/// <summary>Tells of a linked report whoever is told of a message of the Supervisor who linked it, unless the link was removed or the report withdrawn by then.
+/// When the publishing linked it, the guardians learn only from this that the report is published: so not who opened it by now, but also who published it. When it
+/// cannot be told here, the IEP module tells them.</summary>
+internal sealed class ReportLinkedHandler(ConversationsDbContext db, ToldWrites told, IProgressReports reports, TimeProvider clock)
+    : IIntegrationEventHandler<ReportLinkedToRequest>
 {
     public async Task HandleAsync(ReportLinkedToRequest e, CancellationToken ct)
     {
-        if (await db.ReportRequestLinks.AsNoTracking().SingleOrDefaultAsync(l => l.Id == e.LinkId && l.RemovedAt == null, ct) is { } link)
+        if (!await TellAsync(e, ct) && e.PublishedReportId is { } published)
         {
-            Conversation request = await db.Conversations.AsNoTracking().Include(c => c.Participants).SingleAsync(c => c.Id == e.ConversationId, ct);
-            await told.TellAsync(request, new Told(ReportRequestWrites.SupervisorsOf(request).Id, link.LinkedBy, link.LinkedAt, link.Id), ct);
+            db.Outbox().Enqueue(new RequestedReportNotTold(Guid.CreateVersion7(), clock.GetUtcNow(), published));
         }
     }
+
+    /// <returns>False when there is nothing to tell of in the request any more.</returns>
+    private async Task<bool> TellAsync(ReportLinkedToRequest e, CancellationToken ct)
+    {
+        if (await db.ReportRequestLinks.AsNoTracking().SingleOrDefaultAsync(l => l.Id == e.LinkId && l.RemovedAt == null, ct) is not { } link
+            || (await reports.GetAsync([link.ReportId], ct)).SingleOrDefault() is not { IsPublished: true })
+        {
+            return false;
+        }
+
+        Conversation request = await db.Conversations.AsNoTracking().Include(c => c.Participants).SingleAsync(c => c.Id == e.ConversationId, ct);
+        return await told.TellAsync(
+            request,
+            new Told(
+                ReportRequestWrites.SupervisorsOf(request).Id, link.LinkedBy, link.LinkedAt, link.Id, NotificationTemplateKeys.ConversationRequestedReportReady,
+                EveryGuardianBut: e.PublishedReportId is null ? null : [.. (await reports.GetOpenedByAsync([link.ReportId], ct))[link.ReportId]]),
+            ct);
+    }
+}
+
+/// <summary>Who opened the report does not have to open what they were told of it in a request as well.</summary>
+internal sealed class LinkedReportOpenedHandler(ConversationsDbContext db, IProgressReports reports, INotificationMarks marks)
+    : IIntegrationEventHandler<ProgressReportOpened>
+{
+    public async Task HandleAsync(ProgressReportOpened e, CancellationToken ct)
+    {
+        if ((await reports.GetAsync([e.ReportId], ct)).SingleOrDefault() is not { } report)
+        {
+            return;
+        }
+
+        foreach (ReportRequestLink link in await db.ReportRequestLinks.AsNoTracking().Where(l => l.ReportId == report.RootId).ToArrayAsync(ct))
+        {
+            await marks.MarkReadAsync(
+                e.GuardianId, [NotificationTemplateKeys.ConversationRequestedReportReady], $"/conversations/{link.ConversationId}", [link.Id], e.OccurredAtUtc, ct);
+        }
+    }
+}
+
+/// <summary>What anybody was told of a report in a request is read once the report is withdrawn: there is nothing more to open.</summary>
+internal sealed class LinkedReportWithdrawnHandler(ConversationsDbContext db, INotificationMarks marks) : IIntegrationEventHandler<ProgressReportWithdrawn>
+{
+    public async Task HandleAsync(ProgressReportWithdrawn e, CancellationToken ct)
+    {
+        foreach (ReportRequestLink link in await db.ReportRequestLinks.AsNoTracking().Where(l => l.ReportId == e.RootId).ToArrayAsync(ct))
+        {
+            await marks.MarkReadByAllAsync(
+                [NotificationTemplateKeys.ConversationRequestedReportReady], $"/conversations/{link.ConversationId}", [link.Id], e.OccurredAtUtc, ct);
+        }
+    }
+}
+
+/// <summary>The same once the report is out of the request.</summary>
+internal sealed class ReportLinkRemovedHandler(INotificationMarks marks) : IIntegrationEventHandler<ReportLinkRemoved>
+{
+    public Task HandleAsync(ReportLinkRemoved e, CancellationToken ct) => marks.MarkReadByAllAsync(
+        [NotificationTemplateKeys.ConversationRequestedReportReady], $"/conversations/{e.ConversationId}", [e.LinkId], e.OccurredAtUtc, ct);
 }
 
 /// <summary>Whoever was shown the request has seen the reports in it, and does not have to open what they were told of them.</summary>
@@ -225,9 +286,10 @@ internal sealed class ReportRequests(ConversationsDbContext db) : IReportRequest
 
 /// <summary>Links a report that was made for a request there, once it is published. Not when the request was hidden or moved to another student since, nor when
 /// the report was linked by hand meanwhile, removed after that or not, or was withdrawn, nor while the student is suspended: it is an answer, and nobody writes
-/// one then. A Supervisor links it by hand afterwards.</summary>
+/// one then. A Supervisor links it by hand afterwards. Only this handler knows whether it was linked, so it says when it was not.</summary>
 internal sealed class RequestedReportPublishedHandler(
-    ConversationsDbContext db, ConversationAccess access, ReportRequestWrites requests, IProgressReports reports) : IIntegrationEventHandler<ProgressReportPublished>
+    ConversationsDbContext db, ConversationAccess access, ReportRequestWrites requests, IProgressReports reports, TimeProvider clock)
+    : IIntegrationEventHandler<ProgressReportPublished>
 {
     public async Task HandleAsync(ProgressReportPublished e, CancellationToken ct)
     {
@@ -243,7 +305,11 @@ internal sealed class RequestedReportPublishedHandler(
             && (await reports.GetAsync([e.ReportId], ct)).SingleOrDefault() is { IsPublished: true } report
             && !await db.ReportRequestLinks.AnyAsync(l => l.ConversationId == id && l.ReportId == report.RootId, ct))
         {
-            await requests.LinkAsync(request, report.RootId, e.By, ct);
+            await requests.LinkAsync(request, report.RootId, e.By, e.ReportId, ct);
+        }
+        else
+        {
+            db.Outbox().Enqueue(new RequestedReportNotTold(Guid.CreateVersion7(), clock.GetUtcNow(), e.ReportId));
         }
     }
 }

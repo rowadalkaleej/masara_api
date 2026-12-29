@@ -26,4 +26,10 @@ internal sealed class ProgressReports(IepDbContext db) : IProgressReports
                 last?.FirstDay ?? r.FirstDay, last?.LastDay ?? r.LastDay);
         });
     }
+
+    public async Task<ILookup<Guid, Guid>> GetOpenedByAsync(IReadOnlyCollection<Guid> reportIds, CancellationToken ct = default) =>
+        (await db.ProgressReports.Where(asked => reportIds.Contains(asked.Id))
+            .Join(db.ProgressReports, asked => asked.RootId, r => r.RootId, (asked, r) => new { asked.Id, VersionId = r.Id })
+            .Join(db.ReportOpenings, r => r.VersionId, o => o.ReportId, (r, o) => new { r.Id, o.GuardianId })
+            .Distinct().ToListAsync(ct)).ToLookup(o => o.Id, o => o.GuardianId);
 }

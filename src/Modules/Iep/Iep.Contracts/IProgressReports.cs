@@ -5,6 +5,9 @@ public interface IProgressReports
 {
     /// <summary>Those of the reports that there are, in whatever state. Any version of a report can be asked for, and each answer is about all of them.</summary>
     Task<IReadOnlyList<ProgressReportReference>> GetAsync(IReadOnlyCollection<Guid> reportIds, CancellationToken ct = default);
+
+    /// <summary>By the id that was asked for, the guardians who opened the report in any of its versions.</summary>
+    Task<ILookup<Guid, Guid>> GetOpenedByAsync(IReadOnlyCollection<Guid> reportIds, CancellationToken ct = default);
 }
 
 /// <param name="Id">The version that was asked for.</param>

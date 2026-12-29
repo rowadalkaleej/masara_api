@@ -29,4 +29,9 @@ public sealed record ActivityRequestOpened(Guid EventId, DateTimeOffset Occurred
 public sealed record ReportRequestOpened(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId) : IIntegrationEvent;
 
 /// <summary>A Supervisor answered a report request with a progress report. <paramref name="LinkId"/> is this time it was linked.</summary>
-public sealed record ReportLinkedToRequest(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid LinkId) : IIntegrationEvent;
+/// <param name="PublishedReportId">The report whose publishing linked it; null when a Supervisor linked it by hand.</param>
+public sealed record ReportLinkedToRequest(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid LinkId, Guid? PublishedReportId = null) : IIntegrationEvent;
+
+/// <summary>A Supervisor took a progress report out of a report request again. <paramref name="LinkId"/> is the time it was linked.</summary>
+public sealed record ReportLinkRemoved(Guid EventId, DateTimeOffset OccurredAtUtc, Guid ConversationId, Guid LinkId) : IIntegrationEvent;

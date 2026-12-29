@@ -10,11 +10,16 @@ namespace Conversations.Application.Core;
 /// <summary>A message, or what counts as one, that the others are told of.</summary>
 /// <param name="ParticipantId">Whom the author wrote as.</param>
 /// <param name="SubjectId">What the notifications are about (see <see cref="INotificationMarks"/>); null for the whole conversation.</param>
-internal sealed record Told(Guid ParticipantId, Guid AuthorId, DateTimeOffset At, Guid? SubjectId);
+/// <param name="TemplateKey">One of <see cref="NotificationTemplateKeys.OfConversations"/>.</param>
+/// <param name="EveryGuardianBut">For what every guardian is to be told, the author too when they are one: those who know of it already, who are not told. Null for
+/// a message.</param>
+internal sealed record Told(
+    Guid ParticipantId, Guid AuthorId, DateTimeOffset At, Guid? SubjectId, string TemplateKey = NotificationTemplateKeys.ConversationMessagePosted,
+    IReadOnlyCollection<Guid>? EveryGuardianBut = null);
 
 /// <summary>Tells the other participants, each the way its row says. The participant the author wrote as is not told; someone in it who is also found in
 /// another is told as the other. While the Guardian portal is closed, a guardian who takes part as staff too is told as staff. Those who are told of replies only (see <see cref="IParticipantSource.GetUsersToTellOfRepliesAsync"/>) are told whoever wrote it.
-/// The author is never told, and nobody is in a conversation hidden by then.</summary>
+/// The author is not told, but as a guardian by <see cref="Told.EveryGuardianBut"/>, and nobody is in a conversation hidden by then.</summary>
 internal sealed class ToldWrites(
     ConversationsDbContext db, ConversationAccess access, IStudentDirectory students, IEnumerable<IParticipantSource> sources, PortalReads portal,
     INotificationSender sender, IEnumerable<ICountsAsMessage> counting)
@@ -47,7 +52,7 @@ internal sealed class ToldWrites(
             wroteBefore.AddRange(await other.GetAuthorsAsync(conversation.Id, message.At, ct));
         }
 
-        HashSet<Guid> told = [message.AuthorId];
+        HashSet<Guid> told = [.. message.EveryGuardianBut ?? []];
 
         // Left out before people are placed, so that it does not keep anyone from being told as another participant.
         // So is who was added only after the message.
@@ -78,11 +83,11 @@ internal sealed class ToldWrites(
 
         async Task SendAsync(Participant participant, IEnumerable<Guid> found)
         {
-            Guid[] users = [.. found.Where(told.Add)];
             bool asGuardians = AreGuardians(participant);
+            Guid[] users = [.. found.Where(u => (u != message.AuthorId || asGuardians && message.EveryGuardianBut is not null) && told.Add(u))];
             await (participant.Notification == ParticipantNotification.InAppAndMainChannel
-                ? sender.SendAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.SubjectId, asGuardians, ct)
-                : sender.SendInAppAsync(users, NotificationTemplateKeys.ConversationMessagePosted, data, student.Id, link, message.SubjectId, asGuardians, ct));
+                ? sender.SendAsync(users, message.TemplateKey, data, student.Id, link, message.SubjectId, asGuardians, ct)
+                : sender.SendInAppAsync(users, message.TemplateKey, data, student.Id, link, message.SubjectId, asGuardians, ct));
         }
     }
 }
