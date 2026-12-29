@@ -17,3 +17,16 @@ internal sealed class SupervisorAppointmentConfiguration : IEntityTypeConfigurat
         builder.HasIndex(a => a.BranchId);
     }
 }
+
+/// <summary>The appointment is gone, so nothing refers to it.</summary>
+internal sealed class SupervisorAppointmentDeclineConfiguration : IEntityTypeConfiguration<SupervisorAppointmentDecline>
+{
+    public void Configure(EntityTypeBuilder<SupervisorAppointmentDecline> builder)
+    {
+        builder.ToTable("supervisor_appointment_declines");
+        builder.HasKey(d => d.AppointmentId);
+        builder.Property(d => d.AppointmentId).ValueGeneratedNever();
+        builder.Property(d => d.Reason).HasMaxLength(SupervisorAppointmentDecline.ReasonMaxLength);
+        builder.HasOne<ApplicationUser>().WithMany().HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

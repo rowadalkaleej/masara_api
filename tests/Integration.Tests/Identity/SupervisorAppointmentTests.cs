@@ -20,7 +20,8 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
     private const string Users = "/api/v1/identity/users";
     private const string Appointments = "/api/v1/identity/supervisor-appointments";
     private const string NotFound = "identity.supervisor_appointments.not_found";
-    private const string Asked = "identity.supervisor_appointment_asked";
+    private const string UserInactive = "identity.supervisor_appointments.user_inactive";
+    private const string Made = "identity.supervisor_appointment_made";
     private const string Approved = "identity.supervisor_appointment_approved";
     private const string Declined = "identity.supervisor_appointment_declined";
     private const string Reason = "لدينا مشرف في الفرع";
@@ -28,7 +29,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
     [Theory]
     [InlineData("Organization Administrator")]
     [InlineData("Head Supervisor")]
-    public async Task AnAppointment_IsSavedAsWaiting_WithWhoAskedAndWhen_AndGivesNothingUntilThen(string who)
+    public async Task AnAppointment_IsSavedAsWaiting_WithWhoAppointedAndWhen_AndGivesNothingUntilThen(string who)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient layla = await StaffAsync(ahmed, "layla", HeadSupervisor);
@@ -50,9 +51,9 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         Assert.Equal(Id(answer), Id(waiting));
         Assert.Equal(mohamedId, Id(waiting.GetProperty("user")));
         Assert.Equal("JED", waiting.GetProperty("branch").GetProperty("code").GetString());
-        Assert.Equal(byId, Id(waiting.GetProperty("askedBy")));
-        Assert.Equal(by == layla ? "layla" : "Ahmed Al-Harbi", waiting.GetProperty("askedBy").GetProperty("fullName").GetString());
-        Assert.InRange(waiting.GetProperty("askedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(5));
+        Assert.Equal(byId, Id(waiting.GetProperty("appointedBy")));
+        Assert.Equal(by == layla ? "layla" : "Ahmed Al-Harbi", waiting.GetProperty("appointedBy").GetProperty("fullName").GetString());
+        Assert.InRange(waiting.GetProperty("appointedAt").GetDateTimeOffset(), DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddMinutes(5));
         Assert.False(waiting.GetProperty("branchHasManager").GetBoolean());
         Assert.DoesNotContain(access.GetProperty("branches").EnumerateArray(), b => b.GetProperty("branchId").GetGuid() == Jeddah);
 
@@ -77,7 +78,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         foreach (Guid user in new[] { reem, huda })
         {
             JsonElement waiting = Assert.Single((await AccessAsync(ahmed, user)).GetProperty("waitingAppointments").EnumerateArray());
-            Assert.Equal(await Factory.UserIdAsync(ApiFactory.Ahmed), Id(waiting.GetProperty("askedBy")));
+            Assert.Equal(await Factory.UserIdAsync(ApiFactory.Ahmed), Id(waiting.GetProperty("appointedBy")));
             Assert.True(waiting.GetProperty("branchHasManager").GetBoolean());
         }
 
@@ -110,14 +111,14 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient ahmed = await AhmedAsync();
         Guid role = await Factory.RoleIdAsync(Supervisor);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
-        await AskAsync(ahmed, mohamedId, Riyadh);
+        await WaitingAsync(ahmed, mohamedId, Riyadh);
 
         await AssertRefusedAsync(HttpStatusCode.Conflict, "identity.access.already_waiting", AppointAsync(ahmed, mohamedId, role, Riyadh));
         // Hessa was Supervisor of Riyadh before there was anything to approve.
         await AssertRefusedAsync(
             HttpStatusCode.Conflict, "identity.access.already_assigned", AppointAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Hessa), role, Riyadh));
 
-        await AskAsync(ahmed, mohamedId, Jeddah);
+        await WaitingAsync(ahmed, mohamedId, Jeddah);
     }
 
     [Fact]
@@ -145,9 +146,9 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient sara = await SaraAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
 
-        foreach ((HttpClient asks, HttpClient withdraws) in new[] { (ahmed, layla), (layla, ahmed) })
+        foreach ((HttpClient appoints, HttpClient withdraws) in new[] { (ahmed, layla), (layla, ahmed) })
         {
-            Guid id = await AskAsync(asks, mohamedId, Riyadh);
+            Guid id = await WaitingAsync(appoints, mohamedId, Riyadh);
             Assert.Equal(HttpStatusCode.Forbidden, (await WithdrawAsync(sara, mohamedId, id)).StatusCode);
             await AssertRefusedAsync(HttpStatusCode.NotFound, NotFound, WithdrawAsync(withdraws, await Factory.UserIdAsync(ApiFactory.Hessa), id));
 
@@ -164,7 +165,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
-        Guid id = await AskAsync(ahmed, mohamedId, Dammam);
+        Guid id = await WaitingAsync(ahmed, mohamedId, Dammam);
         await Factory.ProcessOutboxAsync();
 
         using HttpClient manal = await StaffAsync(ahmed, "manal", BranchManager, Dammam);
@@ -184,13 +185,14 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         Guid nouraId = await Factory.UserIdAsync("noura@masara.test");
         Guid student = await StudentAsync(ahmed, Riyadh);
         Assert.Empty(await SupervisorBranchesAsync(noura));
-        Guid id = await AskAsync(ahmed, nouraId, Riyadh);
+        Guid id = await WaitingAsync(ahmed, nouraId, Riyadh);
 
-        JsonElement asked = Assert.Single(await ToDecideAsync(sara));
-        Assert.Equal(id, Id(asked));
-        Assert.Equal("noura", asked.GetProperty("user").GetProperty("fullName").GetString());
-        Assert.Equal("RUH", asked.GetProperty("branch").GetProperty("code").GetString());
-        Assert.Equal("Ahmed Al-Harbi", asked.GetProperty("askedBy").GetProperty("fullName").GetString());
+        JsonElement waiting = Assert.Single(await ToDecideAsync(sara));
+        Assert.Equal(id, Id(waiting));
+        Assert.Equal("noura", waiting.GetProperty("user").GetProperty("fullName").GetString());
+        Assert.Equal("RUH", waiting.GetProperty("branch").GetProperty("code").GetString());
+        Assert.True(waiting.GetProperty("branchHasManager").GetBoolean());
+        Assert.Equal("Ahmed Al-Harbi", waiting.GetProperty("appointedBy").GetProperty("fullName").GetString());
         Assert.Equal(HttpStatusCode.NoContent, (await ApproveAsync(sara, id)).StatusCode);
 
         Assert.Equal(["RUH"], await SupervisorBranchesAsync(noura));
@@ -208,7 +210,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient sara = await SaraAsync();
         using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
-        Guid id = await AskAsync(ahmed, mohamedId, Riyadh);
+        Guid id = await WaitingAsync(ahmed, mohamedId, Riyadh);
 
         foreach (string? reason in new[] { null, "  ", new string('a', 1001) })
         {
@@ -233,13 +235,22 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient nora = await StaffAsync(ahmed, "nora", "academic_coordinator", Riyadh);
         using HttpClient hessa = await Factory.SignInAsync(ApiFactory.Hessa, ApiFactory.DemoPassword, Riyadh);
         using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword, Riyadh);
-        Guid id = await AskAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Mohamed), Riyadh);
+        using HttpClient tariq = await StaffAsync(ahmed, "tariq", "teacher", Riyadh);
+        using HttpClient amal = await StaffAsync(ahmed, "amal", "administrative_staff", Riyadh);
+        await GuardianBranchesTests.ChildOfNewGuardianAsync(ahmed, Riyadh);
+        using HttpClient guardian = await GuardianBranchesTests.SignInGuardianAsync(Factory);
+        Guid id = await WaitingAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Mohamed), Riyadh);
 
-        foreach (HttpClient other in new[] { ahmed, admin, layla, omar, nora, hessa, mohamed })
+        foreach ((string who, HttpClient other) in new[]
         {
-            Assert.Empty(await ToDecideAsync(other));
-            await AssertRefusedAsync(HttpStatusCode.NotFound, NotFound, ApproveAsync(other, id));
-            await AssertRefusedAsync(HttpStatusCode.NotFound, NotFound, DeclineAsync(other, id, Reason));
+            ("the Organization Administrator", ahmed), ("the Platform Administrator", admin), ("the Head Supervisor", layla),
+            ("the Branch Manager of another branch", omar), ("the Academic Coordinator", nora), ("a Supervisor", hessa),
+            ("the specialist who is appointed", mohamed), ("a teacher", tariq), ("Administrative Staff", amal), ("a guardian", guardian),
+        })
+        {
+            Assert.Equal((who, 0), (who, (await ToDecideAsync(other)).Length));
+            Assert.Equal((who, NotFound), (who, await (await ApproveAsync(other, id)).CodeAsync()));
+            Assert.Equal((who, NotFound), (who, await (await DeclineAsync(other, id, Reason)).CodeAsync()));
         }
 
         using HttpClient sara = await SaraAsync();
@@ -258,7 +269,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient manal = await StaffAsync(ahmed, "manal", BranchManager, Riyadh);
         using HttpClient mohamed = await Factory.SignInAsync(ApiFactory.Mohamed, ApiFactory.DemoPassword);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
-        Guid id = await AskAsync(ahmed, mohamedId, Riyadh);
+        Guid id = await WaitingAsync(ahmed, mohamedId, Riyadh);
 
         // Both wait for the row, so neither has seen what the other does.
         HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
@@ -285,7 +296,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient sara = await SaraAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
         Guid role = await Factory.RoleIdAsync(Supervisor);
-        Guid? id = waitsAlready ? await AskAsync(ahmed, mohamedId, Riyadh) : null;
+        Guid? id = waitsAlready ? await WaitingAsync(ahmed, mohamedId, Riyadh) : null;
 
         HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
             "select 1 from identity.users where \"Id\" = @id for no key update", [("id", mohamedId)],
@@ -301,7 +312,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
-        Guid id = await AskAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Mohamed), Riyadh);
+        Guid id = await WaitingAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Mohamed), Riyadh);
         await SchoolWorld.SendAsync(
             ahmed, HttpMethod.Post, $"/api/v1/identity/roles/{await Factory.RoleIdAsync(Supervisor)}/deactivate", null, HttpStatusCode.NoContent);
 
@@ -314,7 +325,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
     [InlineData("approve")]
     [InlineData("decline")]
     [InlineData("withdraw")]
-    public async Task EveryBranchManager_IsTold_UntilItIsDecidedOrWithdrawn_AndWhoAskedIsToldTheOutcome(string outcome)
+    public async Task EveryBranchManager_IsTold_UntilItIsDecidedOrWithdrawn_AndWhoAppointedIsToldTheOutcome(string outcome)
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient layla = await StaffAsync(ahmed, "layla", HeadSupervisor);
@@ -322,12 +333,12 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient manal = await StaffAsync(ahmed, "manal", BranchManager, Riyadh);
         using HttpClient omar = await StaffAsync(ahmed, "omar", BranchManager, Jeddah);
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
-        Guid id = await AskAsync(layla, mohamedId, Riyadh);
+        Guid id = await WaitingAsync(layla, mohamedId, Riyadh);
         await Factory.ProcessOutboxAsync();
 
         foreach (HttpClient manager in new[] { sara, manal })
         {
-            JsonElement told = Assert.Single(await ToldAsync(manager, Asked));
+            JsonElement told = Assert.Single(await ToldAsync(manager, Made));
             Assert.Equal("/home", told.GetProperty("link").GetString());
             Assert.Equal(JsonValueKind.Null, told.GetProperty("handledAt").ValueKind);
             string body = told.GetProperty("bodyEn").GetString()!;
@@ -335,8 +346,8 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
             Assert.DoesNotContain("{", body + told.GetProperty("bodyAr").GetString(), StringComparison.Ordinal);
         }
 
-        Assert.Empty(await ToldAsync(omar, Asked));
-        Assert.Empty(await ToldAsync(layla, Asked));
+        Assert.Empty(await ToldAsync(omar, Made));
+        Assert.Empty(await ToldAsync(layla, Made));
 
         HttpResponseMessage done = outcome switch
         {
@@ -349,7 +360,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
 
         foreach (HttpClient manager in new[] { sara, manal })
         {
-            Assert.Equal(JsonValueKind.String, Assert.Single(await ToldAsync(manager, Asked)).GetProperty("handledAt").ValueKind);
+            Assert.Equal(JsonValueKind.String, Assert.Single(await ToldAsync(manager, Made)).GetProperty("handledAt").ValueKind);
         }
 
         Assert.Equal(outcome == "approve" ? 1 : 0, (await ToldAsync(layla, Approved)).Length);
@@ -374,9 +385,9 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
         Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
-        await WithdrawAsync(ahmed, mohamedId, await AskAsync(ahmed, mohamedId, Riyadh));
-        await DeclineAsync(sara, await AskAsync(ahmed, mohamedId, Riyadh), Reason);
-        await ApproveAsync(sara, await AskAsync(ahmed, mohamedId, Riyadh));
+        await WithdrawAsync(ahmed, mohamedId, await WaitingAsync(ahmed, mohamedId, Riyadh));
+        await DeclineAsync(sara, await WaitingAsync(ahmed, mohamedId, Riyadh), Reason);
+        await ApproveAsync(sara, await WaitingAsync(ahmed, mohamedId, Riyadh));
 
         JsonElement page = await SchoolWorld.SendAsync(
             ahmed, HttpMethod.Get, $"/api/v1/identity/security-events?userId={mohamedId}&branchId={Riyadh}&pageSize=100", null, HttpStatusCode.OK);
@@ -386,8 +397,8 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
             [
                 "roleAssigned Sara Al-Qahtani",
                 "supervisorAppointmentApproved Sara Al-Qahtani",
-                "supervisorAppointmentAsked Ahmed Al-Harbi", "supervisorAppointmentAsked Ahmed Al-Harbi", "supervisorAppointmentAsked Ahmed Al-Harbi",
                 "supervisorAppointmentDeclined Sara Al-Qahtani",
+                "supervisorAppointmentMade Ahmed Al-Harbi", "supervisorAppointmentMade Ahmed Al-Harbi", "supervisorAppointmentMade Ahmed Al-Harbi",
                 "supervisorAppointmentWithdrawn Ahmed Al-Harbi",
             ],
             events.Select(e => $"{e.GetProperty("type").GetString()} {e.GetProperty("actorName").GetString()}").Order(StringComparer.Ordinal));
@@ -396,9 +407,126 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
             .GetProperty("details").GetProperty("reason").GetString());
     }
 
+    [Theory]
+    [InlineData("approve")]
+    [InlineData("decline")]
+    [InlineData("withdraw")]
+    public async Task TheAuditLog_HasWhoMadeItAndWhoEndedIt_AndTheReasonOfADecline(string outcome)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Guid id = await WaitingAsync(ahmed, mohamedId, Riyadh);
+        HttpResponseMessage done = outcome switch
+        {
+            "approve" => await ApproveAsync(sara, id),
+            "decline" => await DeclineAsync(sara, id, Reason),
+            _ => await WithdrawAsync(ahmed, mohamedId, id),
+        };
+        Assert.Equal(HttpStatusCode.NoContent, done.StatusCode);
+
+        // The reason has a row of its own, with the id of the appointment as its key. So the log shows the two together.
+        JsonElement[] rows = [.. (await SchoolWorld.SendAsync(ahmed, HttpMethod.Get, $"/api/v1/audit?module=identity&entityId={id}", null, HttpStatusCode.OK))
+            .GetProperty("items").EnumerateArray()];
+        string by = outcome == "withdraw" ? ApiFactory.Ahmed : ApiFactory.Sara;
+        string[] expected = [$"Create SupervisorAppointment {ApiFactory.Ahmed}", $"Delete SupervisorAppointment {by}"];
+        Assert.Equal(outcome == "decline" ? [.. expected, $"Create SupervisorAppointmentDecline {by}"] : expected,
+            rows.Select(r => $"{r.GetProperty("action").GetString()} {r.GetProperty("entityName").GetString()} {r.GetProperty("userEmail").GetString()}")
+                .OrderBy(r => r.Contains("Decline", StringComparison.Ordinal)).ThenBy(r => r, StringComparer.Ordinal));
+        if (outcome == "decline")
+        {
+            JsonElement why = rows.Single(r => r.GetProperty("entityName").GetString() == "SupervisorAppointmentDecline").GetProperty("newValues");
+            Assert.Equal((Reason, mohamedId, Riyadh), (why.GetProperty("Reason").GetString(), why.GetProperty("UserId").GetGuid(), why.GetProperty("BranchId").GetGuid()));
+        }
+    }
+
+    [Fact]
+    public async Task WhileTheAccountIsDeactivated_NothingIsApproved_AndItIsDeclinedOrWithdrawn()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Guid id = await WaitingAsync(ahmed, mohamedId, Riyadh);
+        Guid other = await WaitingAsync(ahmed, mohamedId, Dammam);
+        Assert.True(Assert.Single(await ToDecideAsync(sara)).GetProperty("userIsActive").GetBoolean());
+        await DeactivateAsync(ahmed, mohamedId);
+
+        await AssertRefusedAsync(HttpStatusCode.Conflict, UserInactive, ApproveAsync(sara, id));
+
+        Assert.False(Assert.Single(await ToDecideAsync(sara)).GetProperty("userIsActive").GetBoolean());
+        Assert.All((await AccessAsync(ahmed, mohamedId)).GetProperty("waitingAppointments").EnumerateArray(), w => Assert.False(w.GetProperty("userIsActive").GetBoolean()));
+        Assert.Equal(HttpStatusCode.NoContent, (await DeclineAsync(sara, id, Reason)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await WithdrawAsync(ahmed, mohamedId, other)).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnApproval_ThatMeetsTheDeactivationOfTheAccount_IsRefused()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Guid id = await WaitingAsync(ahmed, mohamedId, Riyadh);
+
+        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from identity.users where \"Id\" = @id for no key update", [("id", mohamedId)],
+            () => ahmed.PostAsync(TestApi.Url($"{Users}/{mohamedId}/deactivate"), null), () => ApproveAsync(sara, id));
+
+        Assert.Equal(HttpStatusCode.NoContent, answers[0].StatusCode);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, UserInactive, Task.FromResult(answers[1]));
+        Assert.Single(await ToDecideAsync(sara));
+    }
+
+    /// <summary>Of the same role, given twice at once, the second finds what the first one saved.</summary>
+    [Fact]
+    public async Task ARole_ThatMeetsItself_IsGivenOnce()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Guid role = await Factory.RoleIdAsync("teacher");
+
+        HttpResponseMessage[] answers = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from identity.users where \"Id\" = @id for no key update", [("id", mohamedId)],
+            () => AppointAsync(ahmed, mohamedId, role, Jeddah), () => AppointAsync(ahmed, mohamedId, role, Jeddah));
+
+        Assert.Equal(HttpStatusCode.Created, answers[0].StatusCode);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "identity.access.already_assigned", Task.FromResult(answers[1]));
+    }
+
+    /// <summary>A Branch Manager counts who could decide it: active, with an active role. A deactivated branch is another reason, and is told apart.</summary>
+    [Fact]
+    public async Task WhetherTheBranchHasAManager_AgreesWithWhoMayDecide()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid mohamedId = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        await WaitingAsync(ahmed, mohamedId, Dammam);
+        Assert.Equal((false, true), await ManagerAndBranchAsync());
+
+        using HttpClient manal = await StaffAsync(ahmed, "manal", BranchManager, Dammam);
+        manal.WorkIn(null);
+        Assert.Single(await ToDecideAsync(manal));
+        Assert.Equal((true, true), await ManagerAndBranchAsync());
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Dammam}/deactivate", null, HttpStatusCode.OK);
+        Assert.Empty(await ToDecideAsync(manal));
+        Assert.Equal((true, false), await ManagerAndBranchAsync());
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Dammam}/activate", null, HttpStatusCode.OK);
+        await DeactivateAsync(ahmed, await Factory.UserIdAsync("manal@masara.test"));
+        Assert.Equal((false, true), await ManagerAndBranchAsync());
+
+        async Task<(bool HasManager, bool IsActive)> ManagerAndBranchAsync()
+        {
+            JsonElement waiting = Assert.Single((await AccessAsync(ahmed, mohamedId)).GetProperty("waitingAppointments").EnumerateArray());
+            return (waiting.GetProperty("branchHasManager").GetBoolean(), waiting.GetProperty("branch").GetProperty("isActive").GetBoolean());
+        }
+    }
+
+    private static Task DeactivateAsync(HttpClient client, Guid userId) =>
+        SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Users}/{userId}/deactivate", null, HttpStatusCode.NoContent);
+
     private static Guid Id(JsonElement item) => item.GetProperty("id").GetGuid();
 
-    private async Task<Guid> AskAsync(HttpClient client, Guid userId, Guid branch)
+    private async Task<Guid> WaitingAsync(HttpClient client, Guid userId, Guid branch)
     {
         HttpResponseMessage response = await AppointAsync(client, userId, await Factory.RoleIdAsync(Supervisor), branch);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());

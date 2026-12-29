@@ -23,7 +23,7 @@ internal enum SecurityEventType
     AccessRevokedByAdmin,
     RoleActivated,
     RoleUpdated,
-    SupervisorAppointmentAsked,
+    SupervisorAppointmentMade,
     SupervisorAppointmentApproved,
     SupervisorAppointmentDeclined,
     SupervisorAppointmentWithdrawn,

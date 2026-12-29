@@ -15,31 +15,31 @@ internal sealed class SupervisorAppointmentMessages(
     /// <summary>The home page of a Branch Manager leads to what waits for them.</summary>
     private const string ToDecide = "/home";
 
-    public async Task AskAsync(SupervisorAppointmentAsked e, CancellationToken ct)
+    public async Task TellManagersAsync(SupervisorAppointmentMade e, CancellationToken ct)
     {
         if ((await users.GetWaitingAppointmentsAsync(ct)).Contains(e.AppointmentId))
         {
-            await sender.SendInAppAsync([.. (await users.GetManagersOfBranchAsync(e.BranchId, ct)).Where(m => m != e.AskedBy)],
-                K.SupervisorAppointmentAsked, await DataAsync(e.UserId, e.BranchId, e.AskedBy, ct), studentId: null, ToDecide, e.AppointmentId, ct: ct);
+            await sender.SendInAppAsync([.. (await users.GetManagersOfBranchAsync(e.BranchId, ct)).Where(m => m != e.AppointedBy)],
+                K.SupervisorAppointmentMade, await DataAsync(e.UserId, e.BranchId, e.AppointedBy, ct), studentId: null, ToDecide, e.AppointmentId, ct: ct);
         }
     }
 
     public async Task TellOutcomeAsync(SupervisorAppointmentDecided e, CancellationToken ct)
     {
-        if (e.AskedBy == e.DecidedBy)
+        if (e.AppointedBy == e.DecidedBy)
         {
             return;
         }
 
         Dictionary<string, string> data = await DataAsync(e.UserId, e.BranchId, e.DecidedBy, ct);
         data["reason"] = e.Reason ?? string.Empty;
-        await sender.SendInAppAsync([e.AskedBy], e.IsApproved ? K.SupervisorAppointmentApproved : K.SupervisorAppointmentDeclined, data,
+        await sender.SendInAppAsync([e.AppointedBy], e.IsApproved ? K.SupervisorAppointmentApproved : K.SupervisorAppointmentDeclined, data,
             studentId: null, $"/identity/users/{e.UserId}", e.AppointmentId, ct: ct);
     }
 
     /// <summary>For everyone who was told, also who is not Branch Manager there any more.</summary>
     public async Task MarkHandledAsync(CancellationToken ct) =>
-        await marks.MarkHandledExceptAsync(K.SupervisorAppointmentAsked, ToDecide, await users.GetWaitingAppointmentsAsync(ct), ct);
+        await marks.MarkHandledExceptAsync(K.SupervisorAppointmentMade, ToDecide, await users.GetWaitingAppointmentsAsync(ct), ct);
 
     private async Task<Dictionary<string, string>> DataAsync(Guid userId, Guid branchId, Guid by, CancellationToken ct)
     {
@@ -59,9 +59,9 @@ internal sealed class SupervisorAppointmentMessages(
     }
 }
 
-internal sealed class SupervisorAppointmentAskedNotification(SupervisorAppointmentMessages messages) : IIntegrationEventHandler<SupervisorAppointmentAsked>
+internal sealed class SupervisorAppointmentMadeNotification(SupervisorAppointmentMessages messages) : IIntegrationEventHandler<SupervisorAppointmentMade>
 {
-    public Task HandleAsync(SupervisorAppointmentAsked e, CancellationToken ct) => messages.AskAsync(e, ct);
+    public Task HandleAsync(SupervisorAppointmentMade e, CancellationToken ct) => messages.TellManagersAsync(e, ct);
 }
 
 internal sealed class SupervisorAppointmentDecidedNotification(SupervisorAppointmentMessages messages) : IIntegrationEventHandler<SupervisorAppointmentDecided>

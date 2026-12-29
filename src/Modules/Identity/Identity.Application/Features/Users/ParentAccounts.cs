@@ -56,7 +56,7 @@ internal sealed class ParentAccounts(
     {
         Guid[] ids = [.. userIds.Distinct()];
         List<ApplicationUser> users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToListAsync(ct);
-        (HashSet<Guid> parents, HashSet<Guid> staff) = await HoldersAsync(ids, ct);
+        (HashSet<Guid> parents, HashSet<Guid> staff) = await AccountsAsync(ids, ct);
         return [.. users.Select(u => Map(u, parents.Contains(u.Id), staff.Contains(u.Id)))];
     }
 
@@ -69,7 +69,7 @@ internal sealed class ParentAccounts(
         IQueryable<ApplicationUser> query = Matching([.. userIds.Distinct()], search);
         int total = await query.CountAsync(ct);
         List<ApplicationUser> page = total <= skip ? [] : await query.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(take).ToListAsync(ct);
-        (HashSet<Guid> parents, HashSet<Guid> staff) = await HoldersAsync([.. page.Select(u => u.Id)], ct);
+        (HashSet<Guid> parents, HashSet<Guid> staff) = await AccountsAsync([.. page.Select(u => u.Id)], ct);
         return ([.. page.Select(u => Map(u, parents.Contains(u.Id), staff.Contains(u.Id)))], total);
     }
 
@@ -138,9 +138,9 @@ internal sealed class ParentAccounts(
             return ConcurrencyErrors.Conflict;
         }
 
-        // Review fix C1: a staff member's email, phone and ID are changed only on the Users page, where the staff
-        // scope rules apply; otherwise a branch user could take over any account through a guardian link.
-        if ((await HoldersAsync([user.Id], ct)).Staff.Contains(user.Id))
+        // Review fix C1: the email, phone and ID of a staff account are changed only on the Users page, where the staff
+        // scope rules apply.
+        if ((await AccountsAsync([user.Id], ct)).OfStaff.Contains(user.Id))
         {
             return IdentityErrors.ParentIsStaff;
         }
@@ -210,7 +210,8 @@ internal sealed class ParentAccounts(
         db.Assignments.Remove(assignment);
         events.Record(SecurityEventType.RoleUnassigned, user.Id, ScopeType.Platform, null, new { roleId });
         user.BumpAccessStamp();
-        if (!await db.Assignments.AnyAsync(a => a.UserId == userId && a.Id != assignment.Id, ct))
+        if (!await db.Assignments.AnyAsync(a => a.UserId == userId && a.Id != assignment.Id, ct)
+            && !await db.SupervisorAppointments.AnyAsync(a => a.UserId == userId, ct))
         {
             user.Deactivate(ApplicationUser.SystemActor, now);
             events.Record(SecurityEventType.UserDeactivated, user.Id, details: new { reason = "no_children_with_access" });
@@ -220,10 +221,10 @@ internal sealed class ParentAccounts(
         return Result.Success();
     }
 
-    public async Task<IReadOnlySet<Guid>> HaveBeenStaffAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
+    public async Task<IReadOnlySet<Guid>> WhoKeepTheirAccountAsync(IEnumerable<Guid> userIds, CancellationToken ct = default)
     {
         Guid[] ids = [.. userIds.Distinct()];
-        HashSet<Guid> staff = (await HoldersAsync(ids, ct)).Staff;
+        HashSet<Guid> staff = (await AccountsAsync(ids, ct)).OfStaff;
         // An assignment is deleted with the role that is taken away. The audit log is what remembers it.
         staff.UnionWith(await db.Database.SqlQuery<Guid>($"""
             SELECT DISTINCT (v.assignment ->> 'UserId')::uuid AS "Value"
@@ -236,9 +237,9 @@ internal sealed class ParentAccounts(
 
     public async Task<string?> EraseAsync(Guid userId, CancellationToken ct = default)
     {
-        if ((await HaveBeenStaffAsync([userId], ct)).Contains(userId))
+        if ((await WhoKeepTheirAccountAsync([userId], ct)).Contains(userId))
         {
-            throw new InvalidOperationException("The account of a present or former member of the staff is not erased with a student.");
+            throw new InvalidOperationException("The account of present, former or appointed staff is not erased with a student.");
         }
 
         await AmbientTransactions.EnlistAsync(db, ct);
@@ -256,7 +257,12 @@ internal sealed class ParentAccounts(
         await db.Sessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
         await db.PasswordResetTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Assignments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
-        await db.SupervisorAppointments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.SupervisorAppointmentDeclines.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
+        // The log has the reason of a decline too, and a student's own entries do not lead to it.
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE shared.audit_logs SET old_values = NULL, new_values = NULL, changed_columns = NULL, entity_id = NULL, request_path = NULL
+            WHERE entity_name IN ('SupervisorAppointment', 'SupervisorAppointmentDecline') AND coalesce(new_values, old_values) ->> 'UserId' = {userId.ToString()}
+            """, ct);
         // SQL, because EF deletes no rows that are split over two tables. The database takes the claims, logins, tokens and sign-ins along.
         await db.Database.ExecuteSqlAsync($"""DELETE FROM identity.users WHERE "Id" = {userId}""", ct);
         return user.ProfileImageKey;
@@ -321,7 +327,16 @@ internal sealed class ParentAccounts(
         }
     }
 
-    /// <summary>Who among <paramref name="userIds"/> holds the Parent role, and who holds any other role (staff).</summary>
+    /// <summary>Who among <paramref name="userIds"/> holds the Parent role, and whose account is one of the staff: who works as staff, and whose
+    /// appointment as Supervisor waits. It says who changes, deactivates and erases the account, and never what somebody may do.</summary>
+    private async Task<(HashSet<Guid> Parents, HashSet<Guid> OfStaff)> AccountsAsync(Guid[] userIds, CancellationToken ct)
+    {
+        (HashSet<Guid> parents, HashSet<Guid> ofStaff) = await HoldersAsync(userIds, ct);
+        ofStaff.UnionWith(await db.SupervisorAppointments.Where(a => userIds.Contains(a.UserId)).Select(a => a.UserId).ToListAsync(ct));
+        return (parents, ofStaff);
+    }
+
+    /// <summary>Who among <paramref name="userIds"/> holds the Parent role, and who works as staff, by any other role.</summary>
     private async Task<(HashSet<Guid> Parents, HashSet<Guid> Staff)> HoldersAsync(Guid[] userIds, CancellationToken ct)
     {
         Guid? roleId = await db.Roles.Where(r => r.SystemKey == ParentRole.SystemKey).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
@@ -332,7 +347,7 @@ internal sealed class ParentAccounts(
 
     private async Task<ParentAccount> MapAsync(ApplicationUser user, CancellationToken ct)
     {
-        (HashSet<Guid> parents, HashSet<Guid> staff) = await HoldersAsync([user.Id], ct);
+        (HashSet<Guid> parents, HashSet<Guid> staff) = await AccountsAsync([user.Id], ct);
         return Map(user, parents.Contains(user.Id), staff.Contains(user.Id));
     }
 

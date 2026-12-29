@@ -206,7 +206,7 @@ internal static class TestApi
         with approved as (delete from identity.supervisor_appointments where "UserId" = @u returning *),
         given as (
             insert into identity.user_role_assignments ("Id", "UserId", "RoleId", "ScopeType", "ScopeId", "AssignedAt", "AssignedBy")
-            select a."Id", a."UserId", r."Id", 'Branch', a."BranchId", a."AskedAt", a."AskedBy"
+            select a."Id", a."UserId", r."Id", 'Branch', a."BranchId", a."AppointedAt", a."AppointedBy"
             from approved a join identity.roles r on r."SystemKey" = 'branch_special_education_supervisor'
             returning "UserId")
         update identity.users set "AccessStamp" = gen_random_uuid() where "Id" in (select "UserId" from given)

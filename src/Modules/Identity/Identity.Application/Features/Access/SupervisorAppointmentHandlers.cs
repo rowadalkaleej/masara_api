@@ -21,17 +21,6 @@ namespace Identity.Application.Features.Access;
 
 internal static class SupervisorAppointments
 {
-    /// <summary>The one place that makes a waiting appointment. The caller has checked it, and saves.</summary>
-    public static SupervisorAppointment Ask(
-        IdentityModuleDbContext db, SecurityEventWriter events, Guid userId, Guid branchId, Guid askedBy, DateTimeOffset now)
-    {
-        var appointment = SupervisorAppointment.Create(userId, branchId, askedBy, now);
-        db.SupervisorAppointments.Add(appointment);
-        events.Record(SecurityEventType.SupervisorAppointmentAsked, userId, ScopeType.Branch, branchId);
-        db.Outbox().Enqueue(new SupervisorAppointmentAsked(Guid.CreateVersion7(), now, appointment.Id, userId, branchId, askedBy));
-        return appointment;
-    }
-
     /// <summary>The appointment as last saved, locked until the command's transaction ends, or null: once one decision or
     /// withdrawal is saved, the next finds nothing.</summary>
     public static async Task<SupervisorAppointment?> LockAsync(IdentityModuleDbContext db, Guid id, CancellationToken ct)
@@ -56,28 +45,36 @@ internal static class SupervisorAppointments
         return branches;
     }
 
+    /// <summary>The appointment, locked as by <see cref="LockAsync"/>, or null when it is gone or the caller may not decide it.</summary>
+    public static async Task<SupervisorAppointment?> LockToDecideAsync(
+        IdentityModuleDbContext db, IUserDirectory users, ScopeContext scope, ICurrentUser currentUser, Guid id, CancellationToken ct) =>
+        await LockAsync(db, id, ct) is { } appointment
+            && (await BranchesToDecideInAsync(users, scope, currentUser, ct)).Contains(appointment.BranchId)
+            ? appointment
+            : null;
+
     public static async Task<IReadOnlyList<WaitingAppointment>> ReadAsync(
-        IdentityModuleDbContext db, IBranchDirectory directory, IQueryable<SupervisorAppointment> appointments, CancellationToken ct)
+        IdentityModuleDbContext db, IUserDirectory users, IBranchDirectory directory, IQueryable<SupervisorAppointment> appointments, CancellationToken ct)
     {
         var rows = await (
             from a in appointments.AsNoTracking()
             join u in db.Users.AsNoTracking() on a.UserId equals u.Id
-            join asker in db.Users.AsNoTracking() on a.AskedBy equals asker.Id
-            orderby a.AskedAt, a.Id
+            join appointer in db.Users.AsNoTracking() on a.AppointedBy equals appointer.Id
+            orderby a.AppointedAt, a.Id
             select new
             {
                 a.Id,
                 a.BranchId,
-                a.AskedAt,
+                a.AppointedAt,
                 User = new AppointmentPerson(u.Id, u.FullName, u.FullNameEn),
-                AskedBy = new AppointmentPerson(asker.Id, asker.FullName, asker.FullNameEn),
-                BranchHasManager = db.Assignments.Any(m => m.ScopeType == ScopeType.Branch && m.ScopeId == a.BranchId
-                    && db.Roles.Any(r => r.Id == m.RoleId && r.IsActive && r.SystemKey == SystemRoleKeys.BranchManager)
-                    && db.Users.Any(x => x.Id == m.UserId && x.IsActive)),
+                UserIsActive = u.IsActive,
+                AppointedBy = new AppointmentPerson(appointer.Id, appointer.FullName, appointer.FullNameEn),
             }).ToListAsync(ct);
         var branches = (await directory.GetManyAsync(rows.Select(r => r.BranchId), ct))
             .ToDictionary(b => b.Id, b => new SupervisorBranch(b.Id, b.Code, b.NameAr, b.NameEn, b.IsActive));
-        return [.. rows.Select(r => new WaitingAppointment(r.Id, r.User, branches[r.BranchId], r.AskedBy, r.AskedAt, r.BranchHasManager))];
+        IReadOnlySet<Guid> managed = await users.GetBranchesWithManagerAsync(rows.Select(r => r.BranchId), ct);
+        return [.. rows.Select(r => new WaitingAppointment(
+            r.Id, r.User, r.UserIsActive, branches[r.BranchId], managed.Contains(r.BranchId), r.AppointedBy, r.AppointedAt))];
     }
 }
 
@@ -89,7 +86,7 @@ internal sealed class ListAppointmentsToDecideHandler(
     {
         IReadOnlyList<Guid> mine = await SupervisorAppointments.BranchesToDecideInAsync(users, scope, currentUser, ct);
         return Result.Success(await SupervisorAppointments.ReadAsync(
-            db, branches, db.SupervisorAppointments.Where(a => mine.Contains(a.BranchId)), ct));
+            db, users, branches, db.SupervisorAppointments.Where(a => mine.Contains(a.BranchId)), ct));
     }
 }
 
@@ -104,8 +101,7 @@ internal sealed class ApproveAppointmentHandler(
 {
     public async Task<Result> HandleAsync(ApproveAppointmentCommand command, CancellationToken ct = default)
     {
-        SupervisorAppointment? appointment = await SupervisorAppointments.LockAsync(db, command.Id, ct);
-        if (appointment is null || !(await SupervisorAppointments.BranchesToDecideInAsync(users, scope, currentUser, ct)).Contains(appointment.BranchId))
+        if (await SupervisorAppointments.LockToDecideAsync(db, users, scope, currentUser, command.Id, ct) is not { } appointment)
         {
             return IdentityErrors.AppointmentNotFound;
         }
@@ -116,14 +112,20 @@ internal sealed class ApproveAppointmentHandler(
             return IdentityErrors.RoleInactive;
         }
 
+        // Locked, so that a deactivation on its way is over.
+        if (await UserLock.LockAsync(db, appointment.UserId, ct) is not { IsActive: true })
+        {
+            return IdentityErrors.AppointmentUserInactive;
+        }
+
         DateTimeOffset now = clock.GetUtcNow();
         db.Assignments.Add(UserRoleAssignment.Create(
-            appointment.UserId, role.Id, ScopeType.Branch, appointment.BranchId, appointment.AskedBy, now));
+            appointment.UserId, role.Id, ScopeType.Branch, appointment.BranchId, appointment.AppointedBy, now));
         db.SupervisorAppointments.Remove(appointment);
         events.Record(SecurityEventType.SupervisorAppointmentApproved, appointment.UserId, ScopeType.Branch, appointment.BranchId);
         events.Record(SecurityEventType.RoleAssigned, appointment.UserId, ScopeType.Branch, appointment.BranchId, new { roleId = role.Id });
         db.Outbox().Enqueue(new SupervisorAppointmentDecided(
-            Guid.CreateVersion7(), now, appointment.Id, appointment.UserId, appointment.BranchId, appointment.AskedBy,
+            Guid.CreateVersion7(), now, appointment.Id, appointment.UserId, appointment.BranchId, appointment.AppointedBy,
             currentUser.UserId ?? Guid.Empty, IsApproved: true, Reason: null));
         await db.SaveChangesAsync(ct);
         await stamps.BumpUserAsync(appointment.UserId, ct);
@@ -141,18 +143,19 @@ internal sealed class DeclineAppointmentHandler(
 {
     public async Task<Result> HandleAsync(DeclineAppointmentCommand command, CancellationToken ct = default)
     {
-        SupervisorAppointment? appointment = await SupervisorAppointments.LockAsync(db, command.Id, ct);
-        if (appointment is null || !(await SupervisorAppointments.BranchesToDecideInAsync(users, scope, currentUser, ct)).Contains(appointment.BranchId))
+        if (await SupervisorAppointments.LockToDecideAsync(db, users, scope, currentUser, command.Id, ct) is not { } appointment)
         {
             return IdentityErrors.AppointmentNotFound;
         }
 
         string reason = command.Reason!.Trim();
+        Guid by = currentUser.UserId ?? Guid.Empty;
+        DateTimeOffset now = clock.GetUtcNow();
         db.SupervisorAppointments.Remove(appointment);
+        db.SupervisorAppointmentDeclines.Add(SupervisorAppointmentDecline.Of(appointment, reason, by, now));
         events.Record(SecurityEventType.SupervisorAppointmentDeclined, appointment.UserId, ScopeType.Branch, appointment.BranchId, new { reason });
         db.Outbox().Enqueue(new SupervisorAppointmentDecided(
-            Guid.CreateVersion7(), clock.GetUtcNow(), appointment.Id, appointment.UserId, appointment.BranchId, appointment.AskedBy,
-            currentUser.UserId ?? Guid.Empty, IsApproved: false, reason));
+            Guid.CreateVersion7(), now, appointment.Id, appointment.UserId, appointment.BranchId, appointment.AppointedBy, by, IsApproved: false, reason));
         await db.SaveChangesAsync(ct);
         return Result.Success();
     }
@@ -160,7 +163,7 @@ internal sealed class DeclineAppointmentHandler(
 
 internal sealed class DeclineAppointmentValidator : AbstractValidator<DeclineAppointmentCommand>
 {
-    public DeclineAppointmentValidator() => RuleFor(c => c.Reason).NotEmpty().MaximumLength(SupervisorAppointment.ReasonMaxLength);
+    public DeclineAppointmentValidator() => RuleFor(c => c.Reason).NotEmpty().MaximumLength(SupervisorAppointmentDecline.ReasonMaxLength);
 }
 
 internal sealed class WithdrawAppointmentHandler(

@@ -78,6 +78,9 @@ internal static class IdentityErrors
     public static readonly Error AppointmentNotFound =
         Error.NotFound("identity.supervisor_appointments.not_found", "The waiting appointment was not found.");
 
+    public static readonly Error AppointmentUserInactive =
+        Error.Conflict("identity.supervisor_appointments.user_inactive", "The account of the appointed user is deactivated. It has to be activated first.");
+
     public static readonly Error RoleInactive =
         Error.Conflict("identity.access.role_inactive", "A deactivated role cannot be assigned.");
 

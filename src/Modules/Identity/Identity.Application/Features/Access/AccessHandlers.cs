@@ -94,7 +94,7 @@ internal sealed class GetMySpecialEducationScopeHandler(IUserDirectory users, IB
     }
 }
 
-internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeContext scope, IBranchDirectory branches)
+internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeContext scope, IUserDirectory users, IBranchDirectory branches)
     : IQueryHandler<GetUserAccessQuery, UserAccess>
 {
     public async Task<Result<UserAccess>> HandleAsync(GetUserAccessQuery query, CancellationToken ct = default)
@@ -117,7 +117,7 @@ internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeCont
                 .OrderBy(b => b.Code, StringComparer.Ordinal)
                 .Select(b => new BranchAccess(b.Id, b.Code, b.NameAr, b.NameEn, b.IsActive,
                     [.. items.Where(i => i.ScopeId == b.Id)]))],
-            await SupervisorAppointments.ReadAsync(db, branches, db.SupervisorAppointments.Where(a => a.UserId == query.UserId), ct));
+            await SupervisorAppointments.ReadAsync(db, users, branches, db.SupervisorAppointments.Where(a => a.UserId == query.UserId), ct));
     }
 }
 
@@ -159,7 +159,9 @@ internal sealed class AssignRoleHandler(
 {
     public async Task<Result<GivenRole>> HandleAsync(AssignRoleCommand command, CancellationToken ct = default)
     {
-        if (!await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
+        // First, because all that follows is decided on what the user has. An approval locks the user too.
+        if (await UserLock.LockAsync(db, command.UserId, ct) is null
+            || !await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
             return IdentityErrors.UserNotFound;
         }
@@ -210,38 +212,26 @@ internal sealed class AssignRoleHandler(
             return IdentityErrors.DelegationExceedsScope;
         }
 
-        if (role.IsSpecialEducationSupervisor)
-        {
-            // An approval saves the user too: from here on it is either over, or the appointment still waits.
-            await UserLock.LockAsync(db, command.UserId, ct);
-        }
-
         if (await db.Assignments.AnyAsync(
                 a => a.UserId == command.UserId && a.RoleId == role.Id && a.ScopeType == scopeType && a.ScopeId == scopeId, ct))
         {
             return IdentityErrors.AlreadyAssigned;
         }
 
-        if (role.IsSpecialEducationSupervisor)
+        if (role.IsSpecialEducationSupervisor
+            && await db.SupervisorAppointments.AnyAsync(a => a.UserId == command.UserId && a.BranchId == scopeId, ct))
         {
-            if (await db.SupervisorAppointments.AnyAsync(a => a.UserId == command.UserId && a.BranchId == scopeId, ct))
-            {
-                return IdentityErrors.AlreadyWaiting;
-            }
-
-            SupervisorAppointment appointment = SupervisorAppointments.Ask(
-                db, events, command.UserId, scopeId!.Value, currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
-            await db.SaveChangesAsync(ct);
-            return new GivenRole(appointment.Id, IsWaiting: true);
+            return IdentityErrors.AlreadyWaiting;
         }
 
-        var assignment = UserRoleAssignment.Create(command.UserId, role.Id, scopeType, scopeId, currentUser.UserId, clock.GetUtcNow());
-        db.Assignments.Add(assignment);
-        events.Record(SecurityEventType.RoleAssigned, command.UserId, scopeType, scopeId, new { roleId = role.Id });
+        GivenRole given = RoleGiving.Give(db, events, command.UserId, role, scopeId, currentUser.UserId, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        await stamps.BumpUserAsync(command.UserId, ct);
+        if (!given.IsWaiting)
+        {
+            await stamps.BumpUserAsync(command.UserId, ct);
+        }
 
-        return new GivenRole(assignment.Id, IsWaiting: false);
+        return given;
     }
 }
 

@@ -31,6 +31,7 @@ internal sealed class IdentityModuleDbContext(DbContextOptions<IdentityModuleDbC
     public DbSet<SystemRoleDefaultGrant> SystemRoleDefaultGrants => Set<SystemRoleDefaultGrant>();
     public DbSet<UserRoleAssignment> Assignments => Set<UserRoleAssignment>();
     public DbSet<SupervisorAppointment> SupervisorAppointments => Set<SupervisorAppointment>();
+    public DbSet<SupervisorAppointmentDecline> SupervisorAppointmentDeclines => Set<SupervisorAppointmentDecline>();
     public DbSet<BuildingBlocks.Auditing.AuditLog> AuditLogs => Set<BuildingBlocks.Auditing.AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

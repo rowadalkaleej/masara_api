@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Identity.Infrastructure.Persistence.Migrations;
 
 /// <inheritdoc />
-internal partial class _20261229090725_SupervisorAppointments : Migration
+internal partial class _20261229100337_SupervisorAppointments : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -17,6 +17,30 @@ internal partial class _20261229090725_SupervisorAppointments : Migration
             table: "security_events");
 
         migrationBuilder.CreateTable(
+            name: "supervisor_appointment_declines",
+            schema: "identity",
+            columns: table => new
+            {
+                AppointmentId = table.Column<Guid>(type: "uuid", nullable: false),
+                UserId = table.Column<Guid>(type: "uuid", nullable: false),
+                BranchId = table.Column<Guid>(type: "uuid", nullable: false),
+                Reason = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: false),
+                DeclinedBy = table.Column<Guid>(type: "uuid", nullable: false),
+                DeclinedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_supervisor_appointment_declines", x => x.AppointmentId);
+                table.ForeignKey(
+                    name: "FK_supervisor_appointment_declines_users_UserId",
+                    column: x => x.UserId,
+                    principalSchema: "identity",
+                    principalTable: "users",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
             name: "supervisor_appointments",
             schema: "identity",
             columns: table => new
@@ -24,8 +48,8 @@ internal partial class _20261229090725_SupervisorAppointments : Migration
                 Id = table.Column<Guid>(type: "uuid", nullable: false),
                 UserId = table.Column<Guid>(type: "uuid", nullable: false),
                 BranchId = table.Column<Guid>(type: "uuid", nullable: false),
-                AskedBy = table.Column<Guid>(type: "uuid", nullable: false),
-                AskedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                AppointedBy = table.Column<Guid>(type: "uuid", nullable: false),
+                AppointedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
             },
             constraints: table =>
             {
@@ -43,7 +67,13 @@ internal partial class _20261229090725_SupervisorAppointments : Migration
             name: "ck_security_events_type",
             schema: "identity",
             table: "security_events",
-            sql: "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentAsked', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
+            sql: "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentMade', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
+
+        migrationBuilder.CreateIndex(
+            name: "IX_supervisor_appointment_declines_UserId",
+            schema: "identity",
+            table: "supervisor_appointment_declines",
+            column: "UserId");
 
         migrationBuilder.CreateIndex(
             name: "IX_supervisor_appointments_BranchId",
@@ -62,6 +92,10 @@ internal partial class _20261229090725_SupervisorAppointments : Migration
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropTable(
+            name: "supervisor_appointment_declines",
+            schema: "identity");
+
         migrationBuilder.DropTable(
             name: "supervisor_appointments",
             schema: "identity");

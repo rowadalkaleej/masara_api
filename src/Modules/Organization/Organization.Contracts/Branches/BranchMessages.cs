@@ -116,8 +116,10 @@ public sealed record OrganizationOverview(
     OverviewSupervision? Supervision);
 
 /// <summary>Whether special education has the supervisors it needs: whether anybody is the Head Supervisor, and the active branches without a
-/// Supervisor. For the Organization Administrator and the Platform Administrator, who appoint them; null for everyone else.</summary>
-public sealed record OverviewSupervision(bool HasHeadSupervisor, IReadOnlyList<Guid> BranchIdsWithoutSupervisor);
+/// Supervisor and those where the appointment of one waits for the Branch Manager. A branch can be in both lists. For the Organization
+/// Administrator and the Platform Administrator, who appoint them; null for everyone else.</summary>
+public sealed record OverviewSupervision(
+    bool HasHeadSupervisor, IReadOnlyList<Guid> BranchIdsWithoutSupervisor, IReadOnlyList<Guid> BranchIdsWithWaitingAppointment);
 
 public sealed record OverviewBranch(
     Guid Id, string Code, string NameAr, string NameEn, string City, bool IsActive, string? ManagerName, int UserCount);

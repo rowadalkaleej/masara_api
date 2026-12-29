@@ -260,7 +260,7 @@ public static class NotificationTemplateKeys
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
     /// <summary>To the Branch Managers of a branch, in the app only: the appointment of a Supervisor waits for their approval.</summary>
-    public const string SupervisorAppointmentAsked = "identity.supervisor_appointment_asked";
+    public const string SupervisorAppointmentMade = "identity.supervisor_appointment_made";
 
     /// <summary>To whoever made the appointment, in the app only: a Branch Manager approved it.</summary>
     public const string SupervisorAppointmentApproved = "identity.supervisor_appointment_approved";
@@ -287,7 +287,7 @@ public static class NotificationTemplateKeys
         IepReportUpdated, IepReportWithdrawn, IepFileRemovalProposed, IepFileRemovalAccepted, IepFileRemovalRejected, IepSessionFileToSee,
         IepDayOffSessions, IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
         ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
-        SupervisorAppointmentAsked, SupervisorAppointmentApproved, SupervisorAppointmentDeclined,
+        SupervisorAppointmentMade, SupervisorAppointmentApproved, SupervisorAppointmentDeclined,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -302,7 +302,7 @@ public static class NotificationTemplateKeys
         IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, IepFileRemovalProposed,
         IepFileRemovalAccepted, IepFileRemovalRejected, ErasurePeriodsEnded, IepDayOffSessions,
         IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
-        SupervisorAppointmentAsked, SupervisorAppointmentApproved, SupervisorAppointmentDeclined,
+        SupervisorAppointmentMade, SupervisorAppointmentApproved, SupervisorAppointmentDeclined,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

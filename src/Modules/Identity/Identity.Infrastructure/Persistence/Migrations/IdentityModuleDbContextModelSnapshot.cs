@@ -18,7 +18,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229090725_SupervisorAppointments";
+    public override string LastMigrationId => "20261229100337_SupervisorAppointments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -205,10 +205,10 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<DateTimeOffset>("AskedAt")
+                b.Property<DateTimeOffset>("AppointedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid>("AskedBy")
+                b.Property<Guid>("AppointedBy")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("BranchId")
@@ -226,6 +226,35 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ux_supervisor_appointments_user_branch");
 
                 b.ToTable("supervisor_appointments", "identity");
+            });
+
+        modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointmentDecline", b =>
+            {
+                b.Property<Guid>("AppointmentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("DeclinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("DeclinedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("AppointmentId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("supervisor_appointment_declines", "identity");
             });
 
         modelBuilder.Entity("Identity.Domain.Access.UserRoleAssignment", b =>
@@ -443,7 +472,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("security_events", "identity", t =>
                     {
-                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentAsked', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
+                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentMade', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
                     });
             });
 
@@ -925,6 +954,15 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointment", b =>
+            {
+                b.HasOne("Identity.Domain.Users.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointmentDecline", b =>
             {
                 b.HasOne("Identity.Domain.Users.ApplicationUser", null)
                     .WithMany()

@@ -14,8 +14,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Identity.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(IdentityModuleDbContext))]
-[Migration("20261229090725_SupervisorAppointments")]
-partial class _20261229090725_SupervisorAppointments
+[Migration("20261229100337_SupervisorAppointments")]
+partial class _20261229100337_SupervisorAppointments
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -203,10 +203,10 @@ partial class _20261229090725_SupervisorAppointments
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
-                b.Property<DateTimeOffset>("AskedAt")
+                b.Property<DateTimeOffset>("AppointedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid>("AskedBy")
+                b.Property<Guid>("AppointedBy")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("BranchId")
@@ -224,6 +224,35 @@ partial class _20261229090725_SupervisorAppointments
                     .HasDatabaseName("ux_supervisor_appointments_user_branch");
 
                 b.ToTable("supervisor_appointments", "identity");
+            });
+
+        modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointmentDecline", b =>
+            {
+                b.Property<Guid>("AppointmentId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("DeclinedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("DeclinedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("AppointmentId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("supervisor_appointment_declines", "identity");
             });
 
         modelBuilder.Entity("Identity.Domain.Access.UserRoleAssignment", b =>
@@ -441,7 +470,7 @@ partial class _20261229090725_SupervisorAppointments
 
                 b.ToTable("security_events", "identity", t =>
                     {
-                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentAsked', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
+                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentMade', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
                     });
             });
 
@@ -923,6 +952,15 @@ partial class _20261229090725_SupervisorAppointments
             });
 
         modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointment", b =>
+            {
+                b.HasOne("Identity.Domain.Users.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointmentDecline", b =>
             {
                 b.HasOne("Identity.Domain.Users.ApplicationUser", null)
                     .WithMany()

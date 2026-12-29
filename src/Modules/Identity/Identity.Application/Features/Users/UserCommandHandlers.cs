@@ -97,14 +97,7 @@ internal sealed class CreateUserHandler(
         events.Record(SecurityEventType.UserCreated, user.Id, details: new { invited = command.SendInvitation });
         foreach ((Role role, Guid? branchId) in roles)
         {
-            if (role.IsSpecialEducationSupervisor)
-            {
-                SupervisorAppointments.Ask(db, events, user.Id, branchId!.Value, currentUser.UserId ?? Guid.Empty, now);
-                continue;
-            }
-
-            db.Assignments.Add(UserRoleAssignment.Create(user.Id, role.Id, role.Level, branchId, currentUser.UserId, now));
-            events.Record(SecurityEventType.RoleAssigned, user.Id, role.Level, branchId, new { roleId = role.Id });
+            RoleGiving.Give(db, events, user.Id, role, branchId, currentUser.UserId, now);
         }
 
         await db.SaveChangesAsync(ct);

@@ -16,8 +16,12 @@ public sealed class SupervisionOverviewTests(ApiFactory factory) : AcceptanceBas
     private static async Task<JsonElement> SupervisionAsync(HttpClient client) =>
         (await SchoolWorld.SendAsync(client, HttpMethod.Get, Overview, null, HttpStatusCode.OK)).GetProperty("supervision");
 
-    private static async Task<HashSet<Guid>> WithoutSupervisorAsync(HttpClient client) =>
-        [.. (await SupervisionAsync(client)).GetProperty("branchIdsWithoutSupervisor").EnumerateArray().Select(b => b.GetGuid())];
+    private static Task<HashSet<Guid>> WithoutSupervisorAsync(HttpClient client) => BranchesAsync(client, "branchIdsWithoutSupervisor");
+
+    private static Task<HashSet<Guid>> WithWaitingAppointmentAsync(HttpClient client) => BranchesAsync(client, "branchIdsWithWaitingAppointment");
+
+    private static async Task<HashSet<Guid>> BranchesAsync(HttpClient client, string list) =>
+        [.. (await SupervisionAsync(client)).GetProperty(list).EnumerateArray().Select(b => b.GetGuid())];
 
     private static async Task<bool> HasHeadAsync(HttpClient client) => (await SupervisionAsync(client)).GetProperty("hasHeadSupervisor").GetBoolean();
 
@@ -28,7 +32,7 @@ public sealed class SupervisionOverviewTests(ApiFactory factory) : AcceptanceBas
     public async Task AnActiveBranch_IsListed_UntilASupervisorIsAppointedToIt()
     {
         using HttpClient ahmed = await AhmedAsync();
-        Assert.Equal(["branchIdsWithoutSupervisor", "hasHeadSupervisor"], (await SupervisionAsync(ahmed)).EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["branchIdsWithoutSupervisor", "branchIdsWithWaitingAppointment", "hasHeadSupervisor"], (await SupervisionAsync(ahmed)).EnumerateObject().Select(p => p.Name).Order());
 
         // No branch has a special education student.
         Assert.Equal([Jeddah, Dammam], await WithoutSupervisorAsync(ahmed));
@@ -42,13 +46,31 @@ public sealed class SupervisionOverviewTests(ApiFactory factory) : AcceptanceBas
     }
 
     [Fact]
+    public async Task ABranchWhereAnAppointmentWaits_IsNamed_AndStillHasNoSupervisor()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid mohamed = await Factory.UserIdAsync(ApiFactory.Mohamed);
+        Assert.Empty(await WithWaitingAppointmentAsync(ahmed));
+
+        Assert.Equal(HttpStatusCode.Created, (await AppointAsync(ahmed, mohamed, await Factory.RoleIdAsync(Supervisor), Jeddah)).StatusCode);
+        Assert.Equal([Jeddah], await WithWaitingAppointmentAsync(ahmed));
+        Assert.Equal([Jeddah, Dammam], await WithoutSupervisorAsync(ahmed));
+
+        await Factory.ApproveWaitingAsync(mohamed);
+        Assert.Empty(await WithWaitingAppointmentAsync(ahmed));
+        Assert.Equal([Dammam], await WithoutSupervisorAsync(ahmed));
+    }
+
+    [Fact]
     public async Task ADeactivatedBranch_IsNotListed()
     {
         using HttpClient ahmed = await AhmedAsync();
+        await AppointAsync(ahmed, await Factory.UserIdAsync(ApiFactory.Mohamed), await Factory.RoleIdAsync(Supervisor), Dammam);
 
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Dammam}/deactivate", null, HttpStatusCode.OK);
 
         Assert.Equal([Jeddah], await WithoutSupervisorAsync(ahmed));
+        Assert.Empty(await WithWaitingAppointmentAsync(ahmed));
     }
 
     [Fact]
