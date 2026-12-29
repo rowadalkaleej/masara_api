@@ -26,7 +26,9 @@ internal sealed class MarkSessionNotHeldValidator : AbstractValidator<MarkSessio
     }
 }
 
-internal sealed class MarkSessionNotHeldHandler(SessionEditWrites edits, ClassScheduleWrites schedules, TimeProvider clock) : ICommandHandler<MarkSessionNotHeldCommand, IepSessionRecord>
+internal sealed class MarkSessionNotHeldHandler(
+    SessionEditWrites edits, SessionGroupWrites groups, ClassScheduleWrites schedules, BranchDateReads dates, TimeProvider clock)
+    : ICommandHandler<MarkSessionNotHeldCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(MarkSessionNotHeldCommand command, CancellationToken ct = default)
     {
@@ -37,7 +39,10 @@ internal sealed class MarkSessionNotHeldHandler(SessionEditWrites edits, ClassSc
         }
 
         string? text = Written.OrNull(command.Text);
-        found.Value!.Session.MarkNotHeld(Enum.Parse<NotHeldReason>(command.Reason!), text, edits.UserId, clock.GetUtcNow());
+        Session session = found.Value!.Session;
+        session.MarkNotHeld(
+            Enum.Parse<NotHeldReason>(command.Reason!), text, edits.UserId, clock.GetUtcNow(), await dates.TodayAsync(found.Value.Rights.Student!, ct));
+        await groups.FollowHeldAsync(session, ct);
 
         // Setting it back takes both off the session, so the history keeps them.
         List<IepChange> why = [new IepChange("notHeldReason", null, IepValue.Of(command.Reason))];
@@ -52,24 +57,29 @@ internal sealed class MarkSessionNotHeldHandler(SessionEditWrites edits, ClassSc
     }
 }
 
-/// <summary>It does not bring the service to its total, as little as undoing a start.</summary>
-internal sealed class SetSessionBackHandler(SessionBackWrites back, SessionEditWrites edits, ClassScheduleWrites schedules)
+/// <summary>It does not bring the service to its total, as little as undoing a start. Its group is as it was before.</summary>
+internal sealed class SetSessionBackHandler(SessionBackWrites back, SessionEditWrites edits, ClassScheduleWrites schedules, SessionGroupWrites groups)
     : ICommandHandler<SetSessionBackCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(SetSessionBackCommand command, CancellationToken ct = default)
     {
-        Result<SessionToChange> found = await back.FindAsync(command.SessionId, command.ExpectedVersion, s => s.SetBackRefusal, ct);
+        Result<SessionToChange> found = await back.FindAsync(command.SessionId, command.ExpectedVersion, s => s.SetBackRefusal, ct, returnsToGroup: true);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
+        var set = SessionToSchedule.Of(found.Value!);
         if (!await back.PlanAgainAsync(found.Value!, (session, service, today) => session.SetBack(service, today), ct))
         {
-            await schedules.TellOfOutcomeAsync(SessionToSchedule.Of(found.Value!), ct);
+            await schedules.TellOfOutcomeAsync(set, ct);
         }
 
         await edits.LogStatusAsync(found.Value!, IepHistoryKind.SessionSetBack, SessionStatus.NotHeld, ct);
+
+        // With who holds it now, and without a Room of another branch.
+        await schedules.ReturnToGroupAsync(set, ct);
+        await groups.FollowHeldAsync(set.Session, ct);
         return await edits.SaveAsync(found.Value!, ct);
     }
 }
@@ -77,13 +87,20 @@ internal sealed class SetSessionBackHandler(SessionBackWrites back, SessionEditW
 /// <summary>A session that is Planned again, set back or with its start undone. When its service got another provider meanwhile it goes to them now, by the same
 /// rules as the other sessions did then.</summary>
 internal sealed class SessionBackWrites(
-    SessionEditWrites edits, SessionRecordReads records, ClassScheduleWrites schedules, HolderChangeWrites holders, OpenSessionWrites openSessions,
-    BranchDateReads dates)
+    SessionEditWrites edits, SessionRecordReads records, ClassScheduleWrites schedules, SessionGroupWrites groups, HolderChangeWrites holders,
+    OpenSessionWrites openSessions, BranchDateReads dates)
 {
     /// <summary>For who may record it. The lock of the branch comes before that of the student, who can move until both are taken.</summary>
-    public async Task<Result<SessionToChange>> FindAsync(Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, CancellationToken ct)
+    /// <param name="returnsToGroup">It can come back into its group, so the students of that are locked too.</param>
+    public async Task<Result<SessionToChange>> FindAsync(
+        Guid sessionId, uint? expectedVersion, Func<Session, Error?> statusRefusal, CancellationToken ct, bool returnsToGroup = false)
     {
         Guid? branchId = await schedules.LockBranchOfAsync(await records.IepOfAsync(sessionId, ct), ct);
+        if (returnsToGroup)
+        {
+            await schedules.LockStudentsAsync(await groups.WithFormerOthersAsync(sessionId, ct), ct);
+        }
+
         Result<SessionToChange> found = await edits.FindToRecordAsync(sessionId, expectedVersion, statusRefusal, ct);
         return found.IsSuccess && found.Value!.Rights.Student!.BranchId != branchId ? ConcurrencyErrors.Conflict : found;
     }

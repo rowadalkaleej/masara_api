@@ -23,7 +23,7 @@ internal sealed class AttachMedicalFileValidator : AbstractValidator<AttachMedic
 
 /// <summary>Attaches one file, to a record in either state. What the file is, is read from its content.</summary>
 internal sealed class AttachMedicalFileHandler(
-    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, IFileStorage files, TimeProvider clock)
+    DiagnosisDbContext db, DiagnosisAccess access, MedicalDiagnosisReads reads, UncommittedFiles files, TimeProvider clock)
     : ICommandHandler<AttachMedicalFileCommand, MedicalDiagnosisItem>
 {
     public async Task<Result<MedicalDiagnosisItem>> HandleAsync(AttachMedicalFileCommand command, CancellationToken ct = default)

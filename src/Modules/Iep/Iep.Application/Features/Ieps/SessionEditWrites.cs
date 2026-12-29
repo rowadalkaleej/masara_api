@@ -13,7 +13,7 @@ using SharedKernel;
 namespace Iep.Application.Features.Ieps;
 
 /// <summary>A session that the caller may change, in a status in which it changes.</summary>
-/// <param name="Session">With its results.</param>
+/// <param name="Session">With its results and answers.</param>
 /// <param name="On">Its service and its IEP, with the objectives. Only to read.</param>
 /// <param name="IsRecordChanged">What the caller sent is another record than there was.</param>
 internal sealed record SessionToChange(Session Session, ServiceOnIep On, StudentIepRights Rights, bool IsRecordChanged = false)
@@ -29,7 +29,8 @@ internal sealed record SessionToChange(Session Session, ServiceOnIep On, Student
 /// it neither moves its version nor tells the care team.</summary>
 internal sealed class SessionEditWrites(
     IepDbContext db, IepAccess access, IepReads ieps, SessionRecordReads records, FollowUpCheckReads followUps, ProgressWrites progress,
-    ReviewFlagWrites flags, SessionGroupWrites groups, OpenSessionWrites openSessions, ICurrentUser user, TimeProvider clock)
+    ReviewFlagWrites flags, SessionGroupWrites groups, OpenSessionWrites openSessions, SessionFormReads forms, SessionFileNewsWrites fileNews, ICurrentUser user,
+    TimeProvider clock)
 {
     public Guid UserId => user.UserId ?? Guid.Empty;
 
@@ -47,7 +48,9 @@ internal sealed class SessionEditWrites(
         StudentIepRights rights = await access.LockIepAsync(await records.IepOfAsync(sessionId, ct), ct);
 
         // A lower total can have removed it while this waited for the lock.
-        if (rights.Right == IepRight.None || await db.Sessions.Include(s => s.Results).SingleOrDefaultAsync(s => s.Id == sessionId, ct) is not { } session)
+        if (rights.Right == IepRight.None
+            || await db.Sessions.Include(s => s.Results).Include(s => s.Answers).AsSplitQuery().SingleOrDefaultAsync(s => s.Id == sessionId, ct)
+                is not { } session)
         {
             return IepErrors.SessionNotFound;
         }
@@ -113,9 +116,40 @@ internal sealed class SessionEditWrites(
             }
         }
 
+        Result<IReadOnlyList<AnswerEdit>> answers = await ReadAnswersAsync(found, record.Answers ?? [], ct);
+        if (answers.IsFailure)
+        {
+            return answers.Error;
+        }
+
         RecordEdit edit = new(
-            new SessionDetails(record.HeldDate, record.ActualMinutes, Written.OrNull(record.SessionNote), Written.OrNull(record.InternalNote)), results);
+            new SessionDetails(record.HeldDate, record.ActualMinutes, Written.OrNull(record.SessionNote), Written.OrNull(record.InternalNote)), results,
+            answers.Value!);
         return await RefusalOfAsync(found, edit, ct) is { } refusal ? refusal : edit;
+    }
+
+    /// <summary>The answers that differ from those of the session. As with a result, one that was left out stays.</summary>
+    private async Task<Result<IReadOnlyList<AnswerEdit>>> ReadAnswersAsync(
+        SessionToChange found, IReadOnlyList<SessionAnswerValues> sent, CancellationToken ct)
+    {
+        (Guid Id, string? Text)[] changed =
+        [
+            .. sent.Select(v => (Id: v.QuestionId!.Value, Text: Written.OrNull(v.Answer))).Where(v => v.Text != found.Session.AnswerTo(v.Id)?.Text),
+        ];
+        if (changed.Length == 0)
+        {
+            return Result.Success<IReadOnlyList<AnswerEdit>>([]);
+        }
+
+        if (found.Session.Status == SessionStatus.Complete)
+        {
+            return IepErrors.SessionAnswersFixed;
+        }
+
+        IReadOnlyList<AskedQuestion> asked = (await forms.OfAsync(found.Session, found.On.Iep.Id, ct)).Form.Questions;
+        DateTimeOffset now = clock.GetUtcNow();
+        AnswerEdit[] edits = [.. changed.Join(asked, c => c.Id, q => q.Id, (c, q) => new AnswerEdit(q, c.Text, now))];
+        return edits.Length < changed.Length ? IepErrors.SessionQuestionNotFound : Result.Success<IReadOnlyList<AnswerEdit>>(edits);
     }
 
     /// <summary>Why the session does not take this from the caller; null when it does.</summary>
@@ -146,10 +180,10 @@ internal sealed class SessionEditWrites(
     /// <summary>Saves the record together with the step that ends the recording, or does neither. The line in the history names who took the step, so there is
     /// no other one for what they recorded with it.</summary>
     /// <param name="mayMiss">The step is taken while something is missing, too.</param>
-    /// <param name="step">Takes who does it and when.</param>
+    /// <param name="step">Takes what the session forms ask, who does it and when.</param>
     public async Task<Result<IepSessionRecord>> FinishAsync(
-        ISessionRecordCommand command, Func<Session, Error?> statusRefusal, bool mayMiss, IepHistoryKind kind, Action<Session, Guid, DateTimeOffset> step,
-        CancellationToken ct)
+        ISessionRecordCommand command, Func<Session, Error?> statusRefusal, bool mayMiss, IepHistoryKind kind,
+        Action<Session, AskedOfSession, Guid, DateTimeOffset> step, CancellationToken ct)
     {
         Result<SessionToChange> found = await FindWithRecordAsync(command, statusRefusal, ct);
         if (found.IsFailure)
@@ -158,9 +192,10 @@ internal sealed class SessionEditWrites(
         }
 
         Session session = found.Value!.Session;
-        if (!mayMiss && session.Missing is { Count: > 0 } missing)
+        AskedOfSession form = (await forms.OfAsync(session, found.Value.On.Iep.Id, ct)).Form;
+        if (!mayMiss && session.MissingWith(form) is { Count: > 0 } missing)
         {
-            return IepErrors.SessionMissing(missing);
+            return IepErrors.SessionMissing(missing, form);
         }
 
         if (found.Value.IsRecordChanged)
@@ -169,9 +204,16 @@ internal sealed class SessionEditWrites(
         }
 
         SessionStatus before = session.Status;
-        step(session, UserId, clock.GetUtcNow());
+        step(session, form, UserId, clock.GetUtcNow());
         await LogStatusAsync(found.Value, kind, before, ct);
-        return session.Status == SessionStatus.Complete ? await SaveCompleteAsync(found.Value, ct) : await SaveAsync(found.Value, ct);
+        if (session.Status != SessionStatus.Complete)
+        {
+            return await SaveAsync(found.Value, ct);
+        }
+
+        // From now on the guardians can read it, with the files that were shown to them before.
+        await fileNews.OfSessionAsync(session, found.Value.On.Iep, UserId, ct);
+        return await SaveCompleteAsync(found.Value, ct);
     }
 
     /// <summary>A line of the history about one of its values.</summary>
@@ -232,8 +274,15 @@ internal sealed class SessionEditWrites(
 
     private async Task FollowGroupAsync(SessionToChange found, CancellationToken ct)
     {
-        await groups.LeaveOthersElsewhereAsync(found.Session, found.Rights.Student!.BranchId, ct);
-        await groups.FollowAsync(ct);
+        if (db.Entry(found.Session).Property(s => s.HeldDate).IsModified)
+        {
+            // Held on the day of a group that it left, or not on that after all.
+            await groups.FollowHeldAsync(found.Session, ct);
+        }
+
+        Guid branchId = found.Rights.Student!.BranchId;
+        await groups.LeaveOthersElsewhereAsync(found.Session, branchId, ct);
+        await groups.FollowAsync(branchId, ct);
     }
 
     /// <summary>However it was closed, nobody has to do it any more.</summary>
@@ -259,15 +308,24 @@ internal sealed class SessionEditWrites(
             && !edit.Results.Any(r => r.Objective.Id == o.Id && r.Value == ResultValue.Blank)) is { } objective
         ? IepErrors.ResultRefused(ResultRefusal.BeforeCheck, objective.Id) : null;
 
-    private async Task LogAsync(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct)
+    /// <summary>A line about several of its values.</summary>
+    public Task LogAsync(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct) =>
+        LogAsync(found, kind, changes, null, ct);
+
+    /// <summary>A line that tells something of what is in the session. Of a Draft it is only for who reads that, until it is signed.</summary>
+    public Task LogOfContentAsync(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, CancellationToken ct) =>
+        LogAsync(found, kind, changes, found.Session.Status == SessionStatus.Draft ? found.Session.Id : null, ct);
+
+    private async Task LogAsync(
+        SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? draftSessionId, CancellationToken ct)
     {
         IepValue of = await NameAsync(found, ct);
-        Log(found, kind, [.. changes.Select(c => c with { Of = of })]);
+        Log(found, kind, [.. changes.Select(c => c with { Of = of })], draftSessionId);
     }
 
     private async Task<IepValue> NameAsync(SessionToChange found, CancellationToken ct) =>
         found.Session.Named(found.On.Service, await ieps.NameAsync(found.On.Service.ProviderId, ct));
 
-    private void Log(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes) =>
-        db.History.Add(IepHistoryEntry.Of(found.On.Iep.Id, kind, changes, UserId, clock.GetUtcNow()));
+    private void Log(SessionToChange found, IepHistoryKind kind, IReadOnlyList<IepChange> changes, Guid? draftSessionId = null) =>
+        db.History.Add(IepHistoryEntry.Of(found.On.Iep.Id, kind, changes, UserId, clock.GetUtcNow(), draftSessionId));
 }

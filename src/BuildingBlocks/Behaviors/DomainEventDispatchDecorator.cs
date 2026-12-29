@@ -65,7 +65,7 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
                 if (result.IsSuccess)
                 {
                     await dispatcher.DispatchAsync(ct);
-                    await transaction.CommitAsync(ct);
+                    await afterCommit.CommitAsync(transaction);
                     AmbientTransactions.Release(dbContext);
                     await afterCommit.RunAsync();
 
@@ -76,12 +76,10 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
                 }
                 else if (command is ICommitOnFailure)
                 {
-                    afterCommit.Discard();
-                    await transaction.CommitAsync(ct);
+                    await afterCommit.CommitAsync(transaction);
                 }
                 else
                 {
-                    afterCommit.Discard();
                     await transaction.RollbackAsync(ct);
                 }
 
@@ -89,6 +87,8 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
             }
             finally
             {
+                // What has not run by now never does: the command failed or threw, and the next one in this scope must not run it.
+                afterCommit.Discard();
                 AmbientTransactions.Release(dbContext);
                 await transaction.DisposeAsync();
             }
@@ -127,7 +127,7 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
                 if (result.IsSuccess)
                 {
                     await dispatcher.DispatchAsync(ct);
-                    await transaction.CommitAsync(ct);
+                    await afterCommit.CommitAsync(transaction);
                     AmbientTransactions.Release(dbContext);
                     await afterCommit.RunAsync();
 
@@ -138,12 +138,10 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
                 }
                 else if (command is ICommitOnFailure)
                 {
-                    afterCommit.Discard();
-                    await transaction.CommitAsync(ct);
+                    await afterCommit.CommitAsync(transaction);
                 }
                 else
                 {
-                    afterCommit.Discard();
                     await transaction.RollbackAsync(ct);
                 }
 
@@ -151,6 +149,8 @@ internal static class DomainEventDispatchDecorator<TContext> where TContext : Db
             }
             finally
             {
+                // What has not run by now never does: the command failed or threw, and the next one in this scope must not run it.
+                afterCommit.Discard();
                 AmbientTransactions.Release(dbContext);
                 await transaction.DisposeAsync();
             }

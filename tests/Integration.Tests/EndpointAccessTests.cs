@@ -104,6 +104,8 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Iep.CompleteSession", "Iep.GetSession", "Iep.ListMySessionsNeedingAction", "Iep.RecordSession", "Iep.SignSession", "Iep.StartSession",
         "Iep.UndoSessionStart", "Iep.AcceptSessionChange", "Iep.ChangeSession", "Iep.MarkSessionNotHeld",
         "Iep.RejectSessionChange", "Iep.SetSessionBack", "Iep.SetSessionGuardianView", "Iep.SetSubstitute",
+        "Iep.AddSessionFile", "Iep.OpenSessionFile", "Iep.ListSessionFileOpenings", "Iep.RemoveSessionFile", "Iep.SetSessionFileGuardianView",
+        "Iep.AcceptSessionFileRemoval", "Iep.RejectSessionFileRemoval", "Iep.RequireSessionFile", "Iep.StopRequiringSessionFile",
         "Iep.GetClassAccommodations", "Iep.ListMyClassAccommodations", "Iep.MarkClassAccommodationsSeen",
         "Iep.CreateProgressReport", "Iep.DiscardProgressReport", "Iep.GetProgressReport", "Iep.ListProgressReports", "Iep.ListReportsToPublish",
         "Iep.PublishProgressReport", "Iep.MakeReportVersion", "Iep.WithdrawProgressReport", "Iep.WriteReportComment", "Iep.WriteReportNote", "Iep.WriteReportObjectiveComment",
@@ -125,6 +127,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Diagnosis.AnswerParentItems", "Diagnosis.GetGuardianDiagnosis", "Diagnosis.GetGuardianDiagnosisPage", "Diagnosis.ListAskedParentItems",
         "Diagnosis.ListChildrenToAnswerFor", "Diagnosis.ListMyGuardianUploads", "Diagnosis.OpenGuardianMedicalFile", "Diagnosis.SendGuardianUpload",
         "Iep.GetGuardianIep", "Iep.ListGuardianReports", "Iep.ListGuardianSessions", "Iep.ListUnopenedReports", "Iep.OpenGuardianReport",
+        "Iep.OpenGuardianSessionFile",
         "Iep.GetGuardianWeek", "Iep.ListGuardianNextSessions",
     ];
 
@@ -138,7 +141,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Diagnosis.AcceptGuardianUpload", "Diagnosis.ChooseParentItems", "Diagnosis.ChooseTellGuardian", "Diagnosis.GetParentItems", "Diagnosis.OpenGuardianUpload",
         "Diagnosis.SetGuardianVisibilityOfEducationalDiagnosis", "Diagnosis.SetGuardianVisibilityOfMedicalDiagnosis",
         "Diagnosis.SetGuardianVisibilityOfMedicalFile", "Diagnosis.SetGuardianVisibilityOfSection",
-        "Iep.ChangeGuardianView", "Iep.SetSessionGuardianView",
+        "Iep.ChangeGuardianView", "Iep.SetSessionFileGuardianView", "Iep.SetSessionGuardianView",
         "Students.AddGuardian", "Students.FindParent", "Students.GetParent", "Students.ListGuardians", "Students.ListParents", "Students.RemoveGuardian",
         "Students.UpdateGuardian",
     ];

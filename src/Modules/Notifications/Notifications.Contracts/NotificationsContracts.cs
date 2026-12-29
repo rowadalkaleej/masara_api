@@ -150,6 +150,19 @@ public static class NotificationTemplateKeys
     /// <summary>To who proposed it, in the app only: the change was rejected. With the reason.</summary>
     public const string IepSessionChangeRejected = "iep.session_change_rejected";
 
+    /// <summary>To the Supervisors of the student's branch, in the app only: somebody proposed to remove a file of a signed session, which waits for a
+    /// decision.</summary>
+    public const string IepFileRemovalProposed = "iep.file_removal_proposed";
+
+    /// <summary>To who proposed it, in the app only: a Supervisor accepted it, and the file is gone.</summary>
+    public const string IepFileRemovalAccepted = "iep.file_removal_accepted";
+
+    /// <summary>To who proposed it, in the app only: it was rejected, and the file stays. With the reason.</summary>
+    public const string IepFileRemovalRejected = "iep.file_removal_rejected";
+
+    /// <summary>To the guardians, in the app only: a Supervisor shows them a file of a session. One until it is read.</summary>
+    public const string IepSessionFileToSee = "iep.session_file_to_see";
+
     /// <summary>To the Supervisors of the student's branch and who is responsible for the objective, in the app only: its mastery rule is met, and it waits for
     /// a Supervisor to confirm it.</summary>
     public const string IepRuleMet = "iep.rule_met";
@@ -258,7 +271,8 @@ public static class NotificationTemplateKeys
         IepToRead, IepNewsToRead, IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations,
         IepReviewReminder, IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleApproved, ClassScheduleChanged,
         IepRuleMet, IepSessionLeftOpen, IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportPublished,
-        IepReportUpdated, IepReportWithdrawn, IepDayOffSessions, IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
+        IepReportUpdated, IepReportWithdrawn, IepFileRemovalProposed, IepFileRemovalAccepted, IepFileRemovalRejected, IepSessionFileToSee,
+        IepDayOffSessions, IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
         ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
     ];
 
@@ -271,7 +285,8 @@ public static class NotificationTemplateKeys
         IepEdited, IepActivationNear, IepObjectivesToReassign, IepPendingObjectiveSent, IepPendingObjectiveRejected, IepSuggestionWaiting,
         IepNoticeStarted, IepProvidersToSet, IepStudentLeft, IepEligibilityChanged, IepClassAccommodations, IepReviewReminder,
         IepSessionChangeProposed, IepSessionChangeAccepted, IepSessionChangeRejected, ClassScheduleChanged, IepRuleMet, IepSessionLeftOpen,
-        IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, ErasurePeriodsEnded, IepDayOffSessions,
+        IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, IepFileRemovalProposed,
+        IepFileRemovalAccepted, IepFileRemovalRejected, IepSessionFileToSee, ErasurePeriodsEnded, IepDayOffSessions,
         IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
     ];
 

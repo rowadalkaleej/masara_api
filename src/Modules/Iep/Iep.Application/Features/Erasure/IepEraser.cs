@@ -18,7 +18,7 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         await db.Database.LockAsync(IepLocks.Student, erasure.StudentId, ct);
         await SayWhatGoesAsync(erasure, ct);
         await CopyAsync(erasure, ct);
-        await DeleteAsync(erasure.StudentId, ct);
+        await DeleteAsync(erasure.StudentId, erasure.At, ct);
         if (erasure.Medical)
         {
             await db.KeptMedicalSupport.Where(m => m.StudentId == erasure.StudentId).ExecuteDeleteAsync(ct);
@@ -55,6 +55,8 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         erasure.RemovedFiles(await db.ClassTimetables.Where(f => ieps.Contains(f.IepId)).Select(f => f.StorageKey).ToListAsync(ct));
         erasure.RemovedFiles(await db.MeetingCopies.Where(f => ieps.Contains(f.IepId)).Select(f => f.StorageKey).ToListAsync(ct));
         erasure.RemovedFiles(await db.ReviewFiles.Where(f => ieps.Contains(f.IepId)).Select(f => f.StorageKey).ToListAsync(ct));
+        IQueryable<Guid> sessions = SessionsOf(erasure.StudentId);
+        erasure.RemovedFiles(await db.SessionFiles.Where(f => sessions.Contains(f.SessionId)).Select(f => f.StorageKey).ToListAsync(ct));
     }
 
     private async Task CopyAsync(StudentErasure erasure, CancellationToken ct)
@@ -131,14 +133,33 @@ internal sealed class IepEraser(IepDbContext db) : IStudentEraser
         }));
     }
 
+    /// <summary>The others of a group that one of these can have been held with keep that somebody was there, and nothing of who. Without it their files could be shown
+    /// to a guardian.</summary>
+    private async Task LeaveDoubtAsync(IQueryable<Guid> sessions, DateTimeOffset at, CancellationToken ct)
+    {
+        DateOnly today = BranchDateReads.LatestDate(at);
+        IQueryable<Session> gone = db.Sessions.Where(g => sessions.Contains(g.Id) && (g.PlannedDate <= today || g.RecordedBy != null)
+            && !(g.Status == SessionStatus.NotHeld && g.NotHeldBy != null));
+        await db.Sessions.Where(s => !sessions.Contains(s.Id) && gone.Any(g =>
+                g.GroupId != null && (g.GroupId == s.GroupId || g.GroupId == s.FormerGroupId)
+                || g.FormerGroupId != null && (g.FormerGroupId == s.GroupId || g.FormerGroupId == s.FormerGroupId)))
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.HadErasedPartner, true), ct);
+    }
+
     /// <summary>What the database does not take along with an IEP goes before it.</summary>
-    private async Task DeleteAsync(Guid student, CancellationToken ct)
+    /// <param name="at">When the student is erased.</param>
+    private async Task DeleteAsync(Guid student, DateTimeOffset at, CancellationToken ct)
     {
         IQueryable<Guid> ieps = IepsOf(student);
         IQueryable<Guid> sessions = SessionsOf(student);
         await db.ClassScheduleChanges.Where(c => c.StudentId == student || sessions.Contains(c.SessionId!.Value)).ExecuteDeleteAsync(ct);
         await db.SessionResults.Where(r => sessions.Contains(r.SessionId)).ExecuteDeleteAsync(ct);
         await db.SessionChanges.Where(c => sessions.Contains(c.SessionId)).ExecuteDeleteAsync(ct);
+        await db.SessionAnswers.Where(a => sessions.Contains(a.SessionId)).ExecuteDeleteAsync(ct);
+        await db.SessionFileRemovals.Where(r => sessions.Contains(r.SessionId)).ExecuteDeleteAsync(ct);
+        await db.SessionFileOpenings.Where(o => o.StudentId == student).ExecuteDeleteAsync(ct);
+        await db.SessionFiles.Where(f => sessions.Contains(f.SessionId)).ExecuteDeleteAsync(ct);
+        await LeaveDoubtAsync(sessions, at, ct);
         await db.Sessions.Where(s => sessions.Contains(s.Id)).ExecuteDeleteAsync(ct);
         await db.SessionServices.Where(s => ieps.Contains(s.IepId)).ExecuteDeleteAsync(ct);
         await db.Set<ClassTimetableOpening>().Where(o => db.ClassTimetables.Any(f => f.Id == o.FileId && ieps.Contains(f.IepId))).ExecuteDeleteAsync(ct);

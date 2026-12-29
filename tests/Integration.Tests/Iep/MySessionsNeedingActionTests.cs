@@ -5,7 +5,7 @@ namespace Integration.Tests.Iep;
 
 /// <summary>masara_docs issues 89 and 91: the caller's sessions that need recording, are a Draft or are Incomplete, over all students, and what they can start
 /// next.</summary>
-public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRecordTestBase(factory)
+public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionFileTestBase(factory)
 {
     private const string Mine = "/api/v1/iep/sessions/mine";
 
@@ -169,30 +169,42 @@ public sealed class MySessionsNeedingActionTests(ApiFactory factory) : SessionRe
     [Fact]
     public async Task BothLists_AskTheSameQueries_HoweverManySessionsThereAre()
     {
-        using Recording r = await RecordingAsync();
+        using Recording r = await AskedAsync();
         await ReadAsync(TryTotalAsync(r.Huda, r.Iep, r.Service, 40));
         JsonElement[] sessions = await SessionsOfAsync(r.Huda, r.Iep, r.Service);
-        await StartAndLeaveAsync(r.Mohamed, sessions[0]);
+        await LeaveIncompleteAsync(sessions[0]);
+        await StartAndLeaveAsync(r.Mohamed, sessions[6]);
         await ItemsAsync(r.Mohamed, NeedingAction);
         await ItemsAsync(r.Mohamed, Mine);
         using QueryCounter queries = new();
-        Assert.Single(await ItemsAsync(r.Mohamed, NeedingAction));
+        Assert.Equal(2, (await ItemsAsync(r.Mohamed, NeedingAction)).Length);
         int needingAction = queries.Count;
         queries.Reset();
         await ItemsAsync(r.Mohamed, Mine);
         int mine = queries.Count;
         foreach (JsonElement session in sessions[1..6])
         {
-            await StartAndLeaveAsync(r.Mohamed, session);
+            await LeaveIncompleteAsync(session);
         }
 
         // Once before it counts: the check of his session is cached for a few seconds only.
         await ItemsAsync(r.Mohamed, NeedingAction);
         queries.Reset();
-        Assert.Equal(6, (await ItemsAsync(r.Mohamed, NeedingAction)).Length);
+        JsonElement[] items = await ItemsAsync(r.Mohamed, NeedingAction);
         Assert.Equal(needingAction, queries.Count);
+        Assert.Equal(7, items.Length);
+        Assert.All(items[1..], i => Assert.Equal(["Result", "Answer", "File"], MissingIn(i)));
         queries.Reset();
         await ItemsAsync(r.Mohamed, Mine);
         Assert.Equal(mine, queries.Count);
+
+        // With an answer and a file that it has, and one of each that it needs.
+        async Task LeaveIncompleteAsync(JsonElement session)
+        {
+            session = await ReadAsync(TryStartAsync(r.Mohamed, session));
+            await AddFileAsync(r.Mohamed, session, "Photo");
+            await ReadAsync(TryRequireFileAsync(r.Huda, session, "Video"));
+            await ReadAsync(TrySignSessionAsync(r.Mohamed, session, Answered(session, [(Slept, "نعم")]), finishLater: true));
+        }
     }
 }

@@ -108,7 +108,7 @@ public sealed class RunningSessionTests
             Guid.CreateVersion7(), new SessionServiceTerms(speech, ServiceMode.Individual, 2, 45, IsGroup: false, null, null), Mohamed,
             new IepValue(null, "محمد", "Mohamed"), Mohamed, Ten).Service;
         var session = Session.Of(service, 1);
-        session.PlanFor(new SessionPlan(day, null, SessionPriority.Normal), day is null ? null : 1, service);
+        session.PlanFor(new SessionPlan(day, null, SessionPriority.Normal), day is null ? null : 1, service, Tuesday);
         return session;
     }
 }

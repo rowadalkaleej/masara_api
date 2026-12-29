@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Conversations.Contracts;
+using BuildingBlocks.Files;
 using Integration.Tests.Diagnosis;
 using Integration.Tests.Erasure;
 using Integration.Tests.Students;
@@ -65,7 +65,7 @@ public sealed class DoneMarkTests(ApiFactory factory) : ActivityRequestTestBase(
         await DoneWithPhotoAsync(father, id, looks, "جيد", [TestFile.Image()], HttpStatusCode.BadRequest, ("score", "8"));
         Assert.Equal("conversations.attachments.image_required", Text(await DoneWithPhotoAsync(father, id, looks, null, [TestFile.Pdf()], HttpStatusCode.BadRequest), "code"));
         Assert.Equal("conversations.attachments.too_large",
-            Text(await DoneWithPhotoAsync(father, id, looks, null, [TestFile.Image((int)AttachmentLimits.ImageMaxBytes + 1)], HttpStatusCode.BadRequest), "code"));
+            Text(await DoneWithPhotoAsync(father, id, looks, null, [TestFile.Image((int)FileSizeLimits.ImageMaxBytes + 1)], HttpStatusCode.BadRequest), "code"));
         await DoneWithPhotoAsync(father, id, looks, null, [TestFile.Image(), TestFile.Image()], HttpStatusCode.BadRequest);
         await AssertInvalidAsync(TryDoneAsync(father, id, looks, new { note = new string('س', 4001) }), "note");
 

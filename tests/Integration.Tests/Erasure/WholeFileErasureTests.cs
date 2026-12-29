@@ -172,6 +172,24 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTe
         await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[2]));
         await ReadAsync(TrySignSessionAsync(r.Mohamed, r.Sessions[2], RecordOf(Today, null, null, null, Score(Own(iep, Looks), 3)), finishLater: true));
 
+        // An answer to its session form, a file that a Supervisor requires, and one that is there, was opened and is to go.
+        Guid sessionForm = await SessionFileTestBase.FormAsync(w, "FILE-FORM", [], ("Slept well?", "BeforeSession", true));
+        await ReadAsync(TryPostAsync(w.Huda, iep, "session-forms", new { sessionFormId = sessionForm }));
+        JsonElement session = await ReadSessionAsync(r.Mohamed, r.Sessions[2]);
+        await ReadAsync(TryRecordAsync(r.Mohamed, session, new
+        {
+            heldDate = Today, results = Array.Empty<object>(), answers = new[] { new { questionId = Id(session.GetProperty("questions")[0]), answer = "SECRET-ANSWER" } },
+        }));
+        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Post, SessionUrl(session, "/required-files"), new { fileKind = "Video" }, null));
+        session = await SessionFileTestBase.AddFileAsync(r.Mohamed, session, "Photo", TestFile.Of("SECRET-FILE.png", TestApi.Png));
+        string file = SessionUrl(session, $"/files/{Id(session.GetProperty("files")[0])}");
+        Assert.Equal(HttpStatusCode.OK, (await w.Huda.GetAsync(TestApi.Url(file))).StatusCode);
+        await ReadAsync(SendVersionedAsync(r.Mohamed, HttpMethod.Post, $"{file}/remove", new { reason = "SECRET-REASON" }, null));
+        foreach (string table in new[] { "answers", "required_files", "files", "file_openings", "file_removals" })
+        {
+            Assert.Equal(1, await Factory.ScalarAsync<long>($"select count(*) from iep.iep_session_{table}"));
+        }
+
         // The IEP.
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/staff-note", new { text = "SECRET-NOTE" }));
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/medications", new { text = Medication }));

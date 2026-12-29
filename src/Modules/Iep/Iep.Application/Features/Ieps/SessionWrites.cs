@@ -22,7 +22,8 @@ internal enum SessionNumber
 
 /// <summary>The one rule for how many sessions there are: on an Active IEP a session service has as many as its total says, and can have more until an edit makes
 /// the number lower. Every edit that can change the total, the provider or the length of a service calls it before it saves, under the lock of the student's IEPs.
-/// One that has ended gets no new sessions, and can lose some. Recorded ones are never removed or changed. A Draft has none.</summary>
+/// One that has ended gets no new sessions, and can lose some. Recorded ones are never removed or changed, and one whose day has come is not removed when it is
+/// or was in a group on it. A Draft has none.</summary>
 internal sealed class SessionWrites(IepDbContext db, SessionGroupWrites groups, BranchDateReads dates, IepReads ieps)
 {
     /// <summary>For every session service of the IEP, whose own dates changed. A session that has a day never goes by that. When its day can no longer hold, a Supervisor
@@ -57,9 +58,9 @@ internal sealed class SessionWrites(IepDbContext db, SessionGroupWrites groups, 
             .Select(p => p.SessionId).ToListAsync(ct)).ToHashSet();
         IReadOnlyDictionary<Guid, int?> before = await StoredTotalsAsync(edit.Iep.Id, ids, ct);
         SessionSet[] sets = [.. services.Select(s => new SessionSet(s, [.. sessions[s.Id]], NumberOf(s), placed, today, keepsDays))];
-        if (Array.Find(sets, s => s.Service.TotalByHand < s.Recorded) is { } below)
+        if (Array.Find(sets, s => s.Service.TotalByHand < s.Fixed) is { } below)
         {
-            return IepErrors.TotalBelowRecorded(below.Recorded);
+            return IepErrors.TotalBelowRecorded(below.Fixed);
         }
 
         DateOnly[] days = [.. sets.SelectMany(s => s.Removed).Select(s => s.PlannedDate).OfType<DateOnly>().Order()];
@@ -83,7 +84,7 @@ internal sealed class SessionWrites(IepDbContext db, SessionGroupWrites groups, 
             db.Sessions.AddRange(set.Apply());
         }
 
-        await groups.FollowAsync(ct);
+        await groups.FollowAsync(edit.Rights.Student!.BranchId, ct);
         return Result.Success<IReadOnlyList<IepChange>>(changes);
 
         int NumberOf(SessionService service)

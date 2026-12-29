@@ -14,7 +14,7 @@ namespace Iep.Application.Features.Ieps;
 
 /// <summary>What the guardians read of the sessions of an IEP that shows them. Built like <see cref="GuardianIepReads"/>, never from the answer for the
 /// staff: no internal note, no note beside a result, nothing of a change, and no other status.</summary>
-internal sealed class GuardianSessionReads(IepDbContext db, IUserDirectory users)
+internal sealed class GuardianSessionReads(IepDbContext db, SessionFileReads files, IUserDirectory users)
 {
     /// <summary>Whether there is a session for them to read.</summary>
     public Task<bool> AnyAsync(Guid iepId, CancellationToken ct) => Of(iepId).AnyAsync(ct);
@@ -53,16 +53,22 @@ internal sealed class GuardianSessionReads(IepDbContext db, IUserDirectory users
         Dictionary<Guid, SessionService> services = await db.SessionServices.AsNoTracking().Where(s => s.IepId == iep.Id).ToDictionaryAsync(s => s.Id, ct);
         var holders = (await users.GetManyAsync(sessions.Values.Select(s => s.HolderId).Distinct(), ct))
             .ToDictionary(u => u.Id, u => new GuardianProvider(u.FullName, u.FullNameEn));
+        ILookup<Guid, SessionFile> seen = (await files.SeenByGuardians(iep.Id).Where(f => ids.Contains(f.SessionId))
+            .OrderBy(f => f.AddedAt).ThenBy(f => f.Id).ToListAsync(ct)).ToLookup(f => f.SessionId);
         return new PageResponse<GuardianSession>(
-            [.. ids.Select(id => sessions[id]).Select(s => ItemOf(s, services[s.SessionServiceId], holders[s.HolderId], iep.Objectives))], page, size, total);
+            [.. ids.Select(id => sessions[id]).Select(s => ItemOf(s, services[s.SessionServiceId], holders[s.HolderId], iep.Objectives, seen[s.Id]))],
+            page, size, total);
     }
 
-    private static GuardianSession ItemOf(Session s, SessionService service, GuardianProvider holder, IReadOnlyList<IepObjective> objectives)
+    private static GuardianSession ItemOf(
+        Session s, SessionService service, GuardianProvider holder, IReadOnlyList<IepObjective> objectives, IEnumerable<SessionFile> files)
     {
         IepText name = new(service.ServiceNameAr, service.ServiceNameEn);
         return s.Status == SessionStatus.Complete
-            ? new GuardianSession(name, s.Status.ToString(), s.HeldDate, holder, s.ActualMinutes, ResultsOf(s, objectives), s.SessionNote, null, null)
-            : new GuardianSession(name, s.Status.ToString(), null, null, null, null, null, s.PlannedDate, s.NotHeldReason.ToString());
+            ? new GuardianSession(
+                name, s.Status.ToString(), s.HeldDate, holder, s.ActualMinutes, ResultsOf(s, objectives), s.SessionNote, null, null,
+                [.. files.Select(f => new GuardianSessionFile(f.Id, f.Kind.ToString(), f.FileName, f.ContentType, f.SizeBytes))])
+            : new GuardianSession(name, s.Status.ToString(), null, null, null, null, null, s.PlannedDate, s.NotHeldReason.ToString(), null);
     }
 
     private static IReadOnlyList<GuardianSessionResult> ResultsOf(Session session, IReadOnlyList<IepObjective> objectives) =>
@@ -117,7 +123,7 @@ internal sealed class SetSessionGuardianViewValidator : AbstractValidator<SetSes
 }
 
 /// <summary>An IEP that ended allows it too, as it allows <see cref="GuardianViewWrites"/>. Being hidden is no news.</summary>
-internal sealed class SetSessionGuardianViewHandler(SessionEditWrites edits, TimeProvider clock)
+internal sealed class SetSessionGuardianViewHandler(SessionEditWrites edits, SessionFileNewsWrites fileNews, TimeProvider clock)
     : ICommandHandler<SetSessionGuardianViewCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(SetSessionGuardianViewCommand command, CancellationToken ct = default)
@@ -137,6 +143,7 @@ internal sealed class SetSessionGuardianViewHandler(SessionEditWrites edits, Tim
             {
                 edits.Tell(new IepVisiblePartsChanged(
                     Guid.CreateVersion7(), clock.GetUtcNow(), iep.Id, iep.StudentId, [GuardianPart.SessionDetailsAndNotes], edits.UserId, session.Id));
+                await fileNews.OfSessionAsync(session, iep, edits.UserId, ct);
             }
         }
 

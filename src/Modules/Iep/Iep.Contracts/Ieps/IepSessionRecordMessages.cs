@@ -42,10 +42,19 @@ public sealed record IepOfSession(Guid Id, string Status, DateOnly? StartDate, D
 /// <param name="RecordedBy">Who changed the record last.</param>
 /// <param name="SignedBy">Null before it is signed.</param>
 /// <param name="CompletedBy">Who completed it after it was signed as Incomplete; null when the signature itself made it Complete.</param>
-/// <param name="Missing">What it needs to be Complete: <c>Result</c> (no objective has one), <c>HeldDate</c>, <c>ActualMinutes</c>. Null when nothing is
-/// recorded yet, and when it is hidden.</param>
+/// <param name="Missing">What it needs to be Complete: <c>Result</c> (no objective has one), <c>HeldDate</c>, <c>ActualMinutes</c>, <c>Answer</c> (one that
+/// is missing among the <paramref name="Questions"/>), <c>File</c> (the same of the <paramref name="RequiredFiles"/>). Null when nothing is recorded yet, and
+/// when it is hidden.</param>
 /// <param name="Board">Every objective that the caller may record in this session, or name in a change of it now, and each one that has a result in it.</param>
-/// <param name="CanUndoStart">It is a Draft without a result or a note.</param>
+/// <param name="Questions">Of the session forms, in the order in which they are asked. Of a Complete one those that were answered. Empty when it is hidden, like
+/// the next three.</param>
+/// <param name="RequiredFiles">Until it is Complete.</param>
+/// <param name="Files">The oldest first.</param>
+/// <param name="FileRemovals">Since it was signed, the newest first.</param>
+/// <param name="AreFilesOfGroup">It was held in a group, so no guardian is ever shown a file of it. Said only to who could show one.</param>
+/// <param name="CanAddFile">The caller adds a file now.</param>
+/// <param name="CanRequireFile">The caller requires a file in it now.</param>
+/// <param name="CanUndoStart">It is a Draft without a result, an answer, a file or a note.</param>
 /// <param name="CanRecord">The caller saves the record.</param>
 /// <param name="CanSign">The caller signs it: it is a Draft. Something can still be missing.</param>
 /// <param name="CanComplete">The caller saves and completes it: it is Incomplete. Something can still be missing.</param>
@@ -88,6 +97,13 @@ public sealed record IepSessionRecord(
     IReadOnlyList<string>? Missing,
     IReadOnlyList<IepSessionObjective> Board,
     IReadOnlyList<IepSessionChange> Changes,
+    IReadOnlyList<IepSessionQuestion> Questions,
+    IReadOnlyList<IepRequiredFile> RequiredFiles,
+    IReadOnlyList<IepSessionFile> Files,
+    IReadOnlyList<IepSessionFileRemoval> FileRemovals,
+    bool AreFilesOfGroup,
+    bool CanAddFile,
+    bool CanRequireFile,
     bool CanStart,
     bool CanEnterAsHeld,
     bool CanUndoStart,
@@ -111,11 +127,16 @@ public sealed record GetSessionQuery(Guid SessionId) : IQuery<IepSessionRecord>;
 public sealed record SessionResultValues(
     Guid? ObjectiveId, int? Score, decimal? Quantity, int? Correct, int? Attempts, string? HelpGiven, string? Note);
 
+/// <summary>The answer to one question of a session form. A blank one clears it.</summary>
+public sealed record SessionAnswerValues(Guid? QuestionId, string? Answer);
+
 /// <summary>The record of a session. The held date, the minutes and the notes are always sent, also when they stay as they are.</summary>
 /// <param name="HeldDate">Null for none yet, like the minutes and the notes.</param>
 /// <param name="Results">At most one for each objective. One that is left out stays as it is, and a blank one is cleared.</param>
+/// <param name="Answers">The same for each question; null leaves out all. On a Complete session they stay as they are.</param>
 public sealed record SessionRecordValues(
-    DateOnly? HeldDate, int? ActualMinutes, string? SessionNote, string? InternalNote, IReadOnlyList<SessionResultValues>? Results);
+    DateOnly? HeldDate, int? ActualMinutes, string? SessionNote, string? InternalNote, IReadOnlyList<SessionResultValues>? Results,
+    IReadOnlyList<SessionAnswerValues>? Answers = null);
 
 /// <summary>Makes a Planned session of an Active IEP a Draft that is running and is held today. Refused while the student, who holds it or its Room is in another
 /// running session.</summary>

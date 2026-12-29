@@ -91,6 +91,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "conversations.requested_activities.ObjectiveId", // an objective of the IEP
         "iep.iep_deletions.PrintedBy", // users
         "iep.iep_session_changes.Before", "iep.iep_session_changes.After", // the record of a session, with the objectives of the IEP
+        "iep.iep_session_answers.QuestionId", // a question within a session form, kept with its wording: it can go from the form
         "iep.progress_reports.RootId", // the first version of the same report
         "iep.progress_reports.ReportRequestId", // a conversation
         "iep.progress_reports.Snapshot", // what the guardians read: names as they were, and the objectives of the IEP
@@ -106,6 +107,9 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "ReportId", // a progress report
         "ProviderId", // of a session service
         "SubstituteId", // of a session
+        "DraftSessionId", // the session that a line of the history is about
+        "FormerGroupId", // the group that a session was in
+        "FileId", "SessionFileId", // a file of a session, also one that is gone
         "AccessStamp",
         "StudentId", "FromStudentId", "ToStudentId", "NationalityId", "EducationLevelId",
         "AcademicYearId", "TermId", "StartTermId", "EndTermId", "GradeId", "ProgramId", "GroupId", "GradeSubjectId", "ComponentId",

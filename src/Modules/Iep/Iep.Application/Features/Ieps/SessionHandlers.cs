@@ -142,7 +142,7 @@ internal sealed class GetIepSessionsHandler(
                         s.HasEnded(today), canChange && !s.HasEnded(today));
                 }),
             ],
-            [.. waiting.Select(c => new IepWaitingChange(c.SessionId, c.Id, IepReads.Entry(c.Service), c.Number, c.HeldDate, people[c.By], c.At))],
+            [.. waiting.Select(c => new IepWaitingChange(c.SessionId, c.Id, IepReads.Entry(c.Service), c.Number, c.HeldDate, people[c.By], c.At, c.IsOfFile))],
             canChange);
     }
 }
@@ -209,8 +209,8 @@ internal sealed class SessionStudentReads(IepDbContext db, IepAccess access)
 }
 
 internal sealed class ListMySessionsNeedingActionHandler(
-    IepDbContext db, SessionStudentReads whose, SessionReads sessions, BranchDateReads dates, ICurrentUser user, TimeProvider clock)
-    : IQueryHandler<ListMySessionsNeedingActionQuery, PageResponse<SessionNeedingAction>>
+    IepDbContext db, SessionStudentReads whose, SessionReads sessions, SessionFormReads forms, BranchDateReads dates, ICurrentUser user, TimeProvider clock)
+    : IQueryHandler<ListMySessionsNeedingActionQuery,PageResponse<SessionNeedingAction>>
 {
     public async Task<Result<PageResponse<SessionNeedingAction>>> HandleAsync(ListMySessionsNeedingActionQuery query, CancellationToken ct = default)
     {
@@ -245,10 +245,12 @@ internal sealed class ListMySessionsNeedingActionHandler(
             return PageResponse<SessionNeedingAction>.Empty(page, size, total);
         }
 
-        List<Session> found = await needing.Include(s => s.Results)
+        List<Session> found = await needing.Include(s => s.Results).Include(s => s.Answers).AsSplitQuery()
             .OrderBy(s => s.Status == SessionStatus.Planned ? 0 : s.Status == SessionStatus.Draft ? 1 : 2)
             .ThenBy(s => s.Status == SessionStatus.Planned ? s.PlannedDate : s.HeldDate).ThenBy(s => s.Id).Skip(skip).Take(size).ToListAsync(ct);
         IReadOnlyList<IepSession> items = await sessions.ItemsAsync(found, services, ct);
+        IReadOnlyDictionary<Guid, FormOfSession> asked = await forms.OfAsync(
+            [.. found.Where(s => s.Status == SessionStatus.Incomplete).Select(s => (s, services[s.SessionServiceId].On.Iep.Id))], ct);
         return new PageResponse<SessionNeedingAction>(
         [
             .. found.Zip(items, (session, item) =>
@@ -256,7 +258,7 @@ internal sealed class ListMySessionsNeedingActionHandler(
                 ServiceView view = services[session.SessionServiceId];
                 return new SessionNeedingAction(
                     IepReads.StudentOf(view.Rights.Student!), view.On.Iep.Id, item, session.RunningSince, session.IsLeftOpenTooLong(now),
-                    session.Status == SessionStatus.Incomplete ? SessionRecordReads.MissingOf(session) : null);
+                    asked.TryGetValue(session.Id, out FormOfSession? form) ? [.. session.MissingWith(form.Form).Select(m => m.ToString())] : null);
             }),
         ], page, size, total);
     }

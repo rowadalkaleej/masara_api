@@ -13,7 +13,8 @@ namespace Iep.Application.Features.Ieps;
 /// <summary>Who is responsible for the objectives does not move by it. The session keeps its day, so the substitute needs time on it. In an approved week it is a
 /// change of that, and both are told; else nobody is.</summary>
 internal sealed class SetSubstituteHandler(
-    SessionEditWrites edits, SessionRecordReads records, ClassScheduleWrites schedules, HolderChangeWrites holders, CareTeamReads careTeams)
+    SessionEditWrites edits, SessionRecordReads records, ClassScheduleWrites schedules, HolderChangeWrites holders, CareTeamReads careTeams,
+    BranchDateReads dates)
     : ICommandHandler<SetSubstituteCommand, IepSessionRecord>
 {
     public async Task<Result<IepSessionRecord>> HandleAsync(SetSubstituteCommand command, CancellationToken ct = default)
@@ -53,7 +54,7 @@ internal sealed class SetSubstituteHandler(
             }
 
             Guid heldBefore = session.HolderId;
-            session.SetSubstitute(next);
+            session.SetSubstitute(next, await dates.TodayAsync(student, ct));
             await holders.FollowAsync(student, found.Value.On.Service, [(session, heldBefore)], ct);
             await edits.LogSubstituteAsync(found.Value, before, ct);
         }

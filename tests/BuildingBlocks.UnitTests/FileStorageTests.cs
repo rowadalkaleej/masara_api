@@ -75,8 +75,42 @@ public sealed class FileStorageTests : IDisposable
         Assert.False(WorkbookContentSniffer.IsWorkbook([]));
     }
 
-    /// <summary>A package whose one part is <c>xl/workbook.xml</c>.</summary>
-    private static byte[] Package(string types, string relationship, string main = "xl/workbook.xml")
+    [Fact]
+    public void OfficeSniffer_KnowsAWordDocumentAndAWorkbook_AndRefusesMacrosAndTheOldFormats()
+    {
+        const string word = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        const string excel = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+        Assert.Equal(word, Detect(OfType($"{word}.main+xml")));
+        Assert.Equal(excel, Detect(OfType($"{excel}.main+xml")));
+
+        // A .docm and an .xlsm, whatever they are called, and a document that only hides its macros.
+        Assert.Null(Detect(OfType("application/vnd.ms-word.document.macroEnabled.main+xml")));
+        Assert.Null(Detect(OfType("application/vnd.ms-excel.sheet.macroEnabled.main+xml")));
+        Assert.Null(Detect(OfType($"{word}.main+xml", "word/vbaProject.bin")));
+
+        // A .doc or an .xls.
+        Assert.Null(Detect([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]));
+        Assert.Null(Detect("PK\x03\x04 and nothing of a zip file"u8.ToArray()));
+        Assert.Null(Detect([]));
+
+        static string? Detect(byte[] file) => OfficeContentSniffer.Detect(new MemoryStream(file));
+        static byte[] OfType(string type, params string[] also) => Package(
+            $"""<Override PartName="/xl/workbook.xml" ContentType="{type}"/>""",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument", also: also);
+    }
+
+    [Theory]
+    [InlineData(@"C:\files\report.html", 60, "report.html.pdf")]
+    [InlineData("report.PDF", 60, "report.PDF")]
+    [InlineData("a\u202Efdp.exe", 60, "afdp.exe.pdf")]
+    [InlineData("  ", 60, "file.pdf")]
+    [InlineData("a-very-long-name.pdf", 10, "a-very.pdf")]
+    public void TheNameOfAFile_EndsInWhatTheFileIs(string sent, int maxLength, string expected) =>
+        Assert.Equal(expected, Uploads.NameFor(sent, DocumentContentSniffer.Pdf, maxLength));
+
+    /// <summary>A package whose one part is <c>xl/workbook.xml</c>, beside <paramref name="also"/>.</summary>
+    private static byte[] Package(string types, string relationship, string main = "xl/workbook.xml", params string[] also)
     {
         using MemoryStream file = new();
         using (ZipArchive zip = new(file, ZipArchiveMode.Create, leaveOpen: true))
@@ -86,7 +120,7 @@ public sealed class FileStorageTests : IDisposable
                 ("[Content_Types].xml", $"""<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">{types}</Types>"""),
                 ("_rels/.rels", $"""<Relationships><Relationship Id="rId1" Type="{relationship}" Target="{main}"/></Relationships>"""),
                 ("xl/workbook.xml", "<workbook/>"),
-            })
+            }.Concat(also.Select(name => (name, "part"))))
             {
                 using Stream part = zip.CreateEntry(name).Open();
                 part.Write(Encoding.UTF8.GetBytes(text));
@@ -105,7 +139,8 @@ public sealed class FileStorageTests : IDisposable
     [InlineData(MediaContentSniffer.Mp4)]
     [InlineData(MediaContentSniffer.QuickTime)]
     [InlineData(MediaContentSniffer.WebM)]
-    [InlineData(WorkbookContentSniffer.Xlsx)]
+    [InlineData(OfficeContentSniffer.Docx)]
+    [InlineData(OfficeContentSniffer.Xlsx)]
     public async Task SavedMedia_IsReadBackWithItsContentType(string contentType)
     {
         LocalDiskFileStorage storage = new(root, TimeProvider.System);

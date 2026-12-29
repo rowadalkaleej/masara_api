@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Integration.Tests.Diagnosis;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
@@ -8,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Integration.Tests.Iep;
 
 /// <summary>masara_docs issue 89: who reads what a Draft session says. The others see that it is one, and nothing of what is in it.</summary>
-public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecordTestBase(factory)
+public sealed partial class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecordTestBase(factory)
 {
     private const string Secret = "SECRET-NOTE";
 
@@ -157,20 +158,23 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
             .. Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
                 .Where(e => e.RoutePattern.RawText!.StartsWith("/api/v1/iep/sessions/{sessionId:guid}", StringComparison.Ordinal)),
         ];
-        Assert.Equal(14, routes.Length);
+        Assert.Equal(23, routes.Length);
 
         foreach (RouteEndpoint route in routes)
         {
-            string action = route.RoutePattern.RawText!["/api/v1/iep/sessions/{sessionId:guid}".Length..].TrimEnd('/')
-                .Replace("{changeId:guid}", Guid.CreateVersion7().ToString(), StringComparison.Ordinal);
+            string action = AnyId().Replace(
+                route.RoutePattern.RawText!["/api/v1/iep/sessions/{sessionId:guid}".Length..].TrimEnd('/'), Guid.CreateVersion7().ToString());
             HttpMethod method = new(Assert.Single(route.Metadata.GetRequiredMetadata<IHttpMethodMetadata>().HttpMethods));
             foreach (JsonElement session in sessions[..3])
             {
                 foreach (HttpClient stranger in new[] { c.Noura, guardian })
                 {
-                    await AssertRefusedAsync(HttpStatusCode.NotFound, SessionNotFound, SendVersionedAsync(
-                        stranger, method, SessionUrl(session, action),
-                        method == HttpMethod.Get ? null : new { plannedDate = InDays(1), record = Record(), reason = "StudentAbsent", isHidden = true }, null));
+                    await AssertRefusedAsync(HttpStatusCode.NotFound, SessionNotFound, action == "/files"
+                        ? SessionFileTestBase.TryAddFileAsync(stranger, session, "Photo")
+                        : SendVersionedAsync(
+                            stranger, method, SessionUrl(session, action),
+                            method == HttpMethod.Get ? null
+                                : new { plannedDate = InDays(1), record = Record(), reason = "StudentAbsent", isHidden = true, isShown = true, fileKind = "Photo" }, null));
                 }
             }
         }
@@ -178,6 +182,34 @@ public sealed class SessionDraftSecrecyTests(ApiFactory factory) : SessionRecord
         Assert.Empty(await ItemsAsync(c.Noura, NeedingAction));
         Assert.Empty(await ItemsAsync(guardian, NeedingAction));
     }
+
+    /// <summary>That a file is shown or required says that there is one, or what the session is about. Rami reads the IEP, and not the Draft.</summary>
+    [Fact]
+    public async Task TheHistory_SaysNothingOfTheFilesOfADraft_UntilItIsSigned()
+    {
+        using Recording r = await RecordingAsync();
+        JsonElement session = await ReadAsync(TryStartAsync(r.Mohamed, r.Sessions[0]));
+        JsonElement[] before = await HistoryAsync(r.Rami, r.Iep);
+        session = await SessionFileTestBase.AddFileAsync(r.Mohamed, session, "Video");
+        string file = SessionUrl(session, $"/files/{Id(session.GetProperty("files")[0])}");
+
+        await ReadAsync(SendVersionedAsync(r.Huda, HttpMethod.Put, $"{file}/guardian-view", new { isShown = true }, null));
+        await ReadAsync(SendVersionedAsync(r.Huda, HttpMethod.Post, SessionUrl(session, "/required-files"), new { fileKind = "Video" }, null));
+
+        string[] lines = ["SessionFileRequired", "SessionFileGuardianViewChanged"];
+        Assert.Equal(lines, KindsOf(await HistoryAsync(r.Huda, r.Iep), 2));
+        Assert.Equal(lines, KindsOf(await HistoryAsync(r.Mohamed, r.Iep), 2));
+        Assert.Equal(before.Select(l => l.GetRawText()), (await HistoryAsync(r.Rami, r.Iep)).Select(l => l.GetRawText()));
+        Assert.Equal(before.Length, Number(await GetAsync(r.Rami, $"{IepUrl(Id(r.Iep))}/history?pageSize=1"), "totalCount"));
+
+        // From the signature on everybody reads what is in the session, and the lines with it.
+        await ReadAsync(TrySignSessionAsync(r.Mohamed, session, Record(), finishLater: true));
+        string[] known = KindsOf(await HistoryAsync(r.Rami, r.Iep), 3);
+        Assert.Equal(["SessionSigned", .. lines], known);
+    }
+
+    [GeneratedRegex(@"\{\w+:guid\}")]
+    private static partial Regex AnyId();
 
     /// <summary>Mohamed starts it and saves a record that is full of secrets.</summary>
     private static async Task RecordSecretsAsync(Recording r, int index, bool keepRunning = true)

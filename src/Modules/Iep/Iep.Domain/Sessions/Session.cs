@@ -51,6 +51,12 @@ internal enum SessionGap
     Result,
     HeldDate,
     ActualMinutes,
+
+    /// <summary>A required question of a session form has no answer.</summary>
+    Answer,
+
+    /// <summary>A file is not there that a session form or a Supervisor requires.</summary>
+    File,
 }
 
 /// <summary>A Session of a session service (glossary: Session). It names the service, and the service names the IEP. It has a day at most, and never a
@@ -88,6 +94,7 @@ internal sealed class Session
     private static readonly Func<Session, bool> AreInWork = InWork.Compile();
 
     private readonly List<SessionResult> results = [];
+    private readonly List<SessionAnswer> answers = [];
 
     private Session()
     {
@@ -126,6 +133,23 @@ internal sealed class Session
     /// <summary>The sessions of other students that who holds it runs together with it (glossary: Group session); null for none. They share the day, who holds
     /// them and the Room. One that was started stays in it: that is how it was held.</summary>
     public Guid? GroupId { get; private set; }
+
+    /// <summary>The last group that it left, with <see cref="FormerGroupDay"/>. It counts only while the session is of that day: <see cref="GroupsOfItsDay"/>. So it can
+    /// stand beside <see cref="GroupId"/>, which is of another day then.</summary>
+    public Guid? FormerGroupId { get; private set; }
+
+    /// <summary>The day of that group; null without one.</summary>
+    public DateOnly? FormerGroupDay { get; private set; }
+
+    /// <summary>It left that group because it was marked as Not held, or because no other one was left. So it comes back once the other ones do.</summary>
+    public bool ReturnsToGroup { get; private set; }
+
+    /// <summary>The session of a student who was erased was in its group, and nobody had said that they were not there. Nobody can any more.</summary>
+    public bool HadErasedPartner { get; private set; }
+
+    /// <summary>It was held together with others, or nothing says that it was not: <see cref="CountsAsHeldWith"/>. What was filmed in it can show them. Only of one
+    /// that was started.</summary>
+    public bool WasHeldInGroup { get; private set; }
 
     /// <summary>Since it was read something happened to it that ends any group it is in, here or in a draft Class Schedule. It does not say that there was one.
     /// Not stored: who saves the change looks for the group and sees to the others.</summary>
@@ -175,12 +199,20 @@ internal sealed class Session
     /// <summary>PostgreSQL <c>xmin</c>, of the session alone: the version of the IEP does not move with it.</summary>
     public uint Version { get; private set; }
 
-    /// <summary>One for each objective that was worked on. They are loaded before a move, and before <see cref="Missing"/> is asked.</summary>
+    /// <summary>One for each objective that was worked on. They are loaded before a move, and before <see cref="MissingWith"/> is asked.</summary>
     public IReadOnlyList<SessionResult> Results => results;
+
+    /// <summary>One for each question that was answered. They are loaded together with the results.</summary>
+    public IReadOnlyList<SessionAnswer> Answers => answers;
 
     public bool IsPlanned => Status == SessionStatus.Planned;
 
     public bool IsInWork => AreInWork(this);
+
+    public bool IsSigned => SignedAt is not null;
+
+    /// <summary>The questions and files of its session forms are asked: not once it is Complete, nor when it was not held.</summary>
+    public bool AsksItsForm => IsPlanned || IsInWork;
 
     public bool IsReadByGuardians => AreReadByGuardians(this);
 
@@ -188,7 +220,7 @@ internal sealed class Session
 
     public SessionDetails Details => new(HeldDate, ActualMinutes, SessionNote, InternalNote);
 
-    /// <summary>What it still needs to be Complete.</summary>
+    /// <summary>What its record still needs to be that of a Complete session. <see cref="MissingWith"/> has the rest.</summary>
     public IReadOnlyList<SessionGap> Missing => MissingIn(results.Count, HeldDate, ActualMinutes);
 
     /// <summary>Why it is not started now; null when it can be. So for each of these refusals.</summary>
@@ -199,7 +231,7 @@ internal sealed class Session
     public Error? EnterAsHeldRefusal(DateOnly today) => StartRefusal ?? (PlannedDate > today ? IepErrors.SessionDayToCome : null);
 
     public Error? UndoStartRefusal => Status != SessionStatus.Draft ? IepErrors.SessionNotDraft
-        : results.Count > 0 || SessionNote is not null || InternalNote is not null ? IepErrors.SessionHasRecord
+        : results.Count > 0 || answers.Count > 0 || SessionNote is not null || InternalNote is not null ? IepErrors.SessionHasRecord
         : null;
 
     public Error? RecordRefusal => Status switch
@@ -226,6 +258,25 @@ internal sealed class Session
 
     /// <summary>Before it is Complete it is recorded freely.</summary>
     public Error? ChangeRefusal => Status == SessionStatus.Complete ? null : IepErrors.SessionChangeOnCompleteOnly;
+
+    /// <summary>Why it takes no file: from the start on it does, also once it is Complete.</summary>
+    public Error? FileRefusal => Status == SessionStatus.Complete ? null : RecordRefusal;
+
+    /// <summary>Why no Supervisor asks for a file in it, nor takes that back: a Complete one would no longer be Complete.</summary>
+    public Error? RequireFileRefusal => Status switch
+    {
+        SessionStatus.Complete => IepErrors.SessionIsComplete,
+        SessionStatus.NotHeld => IepErrors.SessionNotPlanned,
+        _ => null,
+    };
+
+    /// <summary>All that it still needs to be Complete.</summary>
+    public IReadOnlyList<SessionGap> MissingWith(AskedOfSession form) =>
+    [
+        .. Missing,
+        .. form.MissingQuestions.Count > 0 ? new[] { SessionGap.Answer } : [],
+        .. form.MissingFiles.Count > 0 ? new[] { SessionGap.File } : [],
+    ];
 
     /// <summary>What a record needs to be that of a Complete session. This is the one place for it.</summary>
     /// <param name="results">How many objectives have one.</param>
@@ -296,14 +347,10 @@ internal sealed class Session
     /// <param name="today">In the branch.</param>
     public void Follow(SessionService service, int number, DateOnly today)
     {
-        if (GoesTo(service, today))
+        bool hasAnotherHolder = GoesTo(service, today) && GiveTo(service.ProviderId);
+        if (hasAnotherHolder || !service.IsGroup)
         {
-            GiveTo(service.ProviderId);
-        }
-
-        if (!service.IsGroup)
-        {
-            LeaveGroup();
+            LeaveGroup(today);
         }
 
         (Number, Minutes) = (number, service.SessionMinutes);
@@ -326,13 +373,14 @@ internal sealed class Session
     /// group.</summary>
     /// <param name="plan">Its day is today or later when it is another one.</param>
     /// <param name="order">Of the day; null without one.</param>
-    public void PlanFor(SessionPlan plan, int? order, SessionService service)
+    /// <param name="today">In the branch.</param>
+    public void PlanFor(SessionPlan plan, int? order, SessionService service, DateOnly today)
     {
         Require(PlanRefusal);
         if (plan.Day != PlannedDate)
         {
             GiveTo(service.ProviderId);
-            LeaveGroup();
+            LeaveGroup(today);
             HolderInDoubtSince = null;
         }
 
@@ -346,18 +394,22 @@ internal sealed class Session
         DayOrder = order;
     }
 
-    /// <summary>It is run together with the others of the group from now on.</summary>
-    public void JoinGroup(Guid groupId)
+    /// <summary>It is run together with the others of the group from now on. A person who puts it there says that it is in no other one on that day.</summary>
+    /// <param name="today">In the branch.</param>
+    public void JoinGroup(Guid groupId, DateOnly today)
     {
         Require(PlanRefusal);
         if (GroupId != groupId)
         {
-            LeaveGroup();
-            GroupId = groupId;
+            LeaveGroup(today);
+            if (FormerGroupDay == PlannedDate)
+            {
+                ForgetGroup();
+            }
+
+            (GroupId, ReturnsToGroup) = (groupId, false);
         }
     }
-
-    public void LeaveGroup() => (GroupId, LeavesAnyGroup) = (null, true);
 
     /// <summary>It keeps its day, and a Supervisor may have to decide on it.</summary>
     public void DoubtHolder(DateTimeOffset now) => HolderInDoubtSince = now;
@@ -366,23 +418,85 @@ internal sealed class Session
     /// still: whoever reads the session leaves it out, and it goes from the row with the next change of the session.</summary>
     public void LeaveRoom() => RoomId = null;
 
-    /// <param name="userId">Not the provider; null for nobody.</param>
-    public void SetSubstitute(Guid? userId)
+    /// <summary>It is in the group no longer. From its day on it keeps which group it was, because it can have been held in it. So does one that was started, whatever
+    /// its day, and one that comes back with the others. When a person takes it out before its day, it has nothing to do with the others any more.</summary>
+    /// <param name="today">In the branch.</param>
+    /// <param name="returns">It comes back with the others.</param>
+    public void LeaveGroup(DateOnly today, bool returns = false)
     {
-        Require(SubstituteRefusal);
-        SetHolder(ProviderId, userId);
+        if (!returns && RecordedBy is null && !(PlannedDate <= today))
+        {
+            if (FormerGroupDay == PlannedDate)
+            {
+                ForgetGroup();
+            }
+        }
+        else if (GroupId is not null)
+        {
+            (FormerGroupId, FormerGroupDay, ReturnsToGroup) = (GroupId, PlannedDate, returns);
+        }
+
+        (GroupId, LeavesAnyGroup) = (null, true);
     }
 
-    /// <summary>Its day, its provider and its substitute stay. Its group does not, also when it is set back.</summary>
+    /// <summary>It is in the group again that it left.</summary>
+    /// <param name="roomId">Of the group; null for none. One that was started keeps its own.</param>
+    public void ReturnToGroup(Guid groupId, Guid? roomId)
+    {
+        (GroupId, FormerGroupId, FormerGroupDay, ReturnsToGroup) = (groupId, null, null, false);
+        if (IsPlanned)
+        {
+            RoomId = roomId;
+        }
+    }
+
+    private void ForgetGroup() => (FormerGroupId, FormerGroupDay, ReturnsToGroup, HadErasedPartner) = (null, null, false, false);
+
+    /// <summary>The group that it is in, and the one that it left when it is planned for the day of that or was held on it. No group is of two days.</summary>
+    public IReadOnlyList<Guid> GroupsOfItsDay() =>
+        [.. new[] { GroupId, FormerGroupDay is { } day && (day == PlannedDate || day == HeldDate) ? FormerGroupId : null }.OfType<Guid>()];
+
+    /// <summary>Its day has come, and it is or was in a group on that. So it is not removed when there are fewer sessions: it can have been held, and the others of the
+    /// group could not know it any more.</summary>
+    /// <param name="today">In the branch.</param>
+    public bool StaysForItsGroup(DateOnly today) => PlannedDate <= today && GroupsOfItsDay().Count > 0;
+
+    /// <summary>It was in one group with it.</summary>
+    public bool WasTogetherWith(Session other) => GroupsOfItsDay().Intersect(other.GroupsOfItsDay()).Any();
+
+    /// <summary>Whether it counts as held in a group, once it was started. It was alone only when a person marked every other one of its group as Not held. One that is
+    /// Planned proves nothing, and neither does one that the end of its IEP took. This is the one place for it.</summary>
+    /// <param name="others">Not itself. Those that were in no group with it do not count.</param>
+    public bool CountsAsHeldWith(IEnumerable<Session> others) =>
+        HadErasedPartner && GroupsOfItsDay().Count > 0
+            || others.Any(o => WasTogetherWith(o) && o is not { Status: SessionStatus.NotHeld, NotHeldBy: not null });
+
+    /// <summary>Of one that was started.</summary>
+    public void SetHeldInGroup(bool wasHeldInGroup) => WasHeldInGroup = wasHeldInGroup;
+
+    /// <param name="userId">Not the provider; null for nobody.</param>
+    /// <param name="today">In the branch.</param>
+    public void SetSubstitute(Guid? userId, DateOnly today)
+    {
+        Require(SubstituteRefusal);
+        if (SetHolder(ProviderId, userId))
+        {
+            LeaveGroup(today);
+        }
+    }
+
+    /// <summary>Its day, its provider and its substitute stay. It leaves its group.</summary>
     /// <param name="text">Of <see cref="Sessions.NotHeldReason.Other"/>, and of no other reason.</param>
-    public void MarkNotHeld(NotHeldReason reason, string? text, Guid by, DateTimeOffset now)
+    /// <param name="today">In the branch.</param>
+    public void MarkNotHeld(NotHeldReason reason, string? text, Guid by, DateTimeOffset now, DateOnly today)
     {
         Require(NotHeldRefusal);
-        LeaveGroup();
+        LeaveGroup(today, returns: true);
         (Status, NotHeldReason, NotHeldText, NotHeldBy, NotHeldAt) = (SessionStatus.NotHeld, reason, text, by, now);
     }
 
-    /// <summary>It is Planned as before, and takes what the service says by now, as after a start that was undone.</summary>
+    /// <summary>It is Planned as before, and takes what the service says by now, as after a start that was undone. Whether it is in its group
+    /// again is for who knows the others.</summary>
     /// <param name="today">In the branch.</param>
     public void SetBack(SessionService service, DateOnly today)
     {
@@ -400,6 +514,7 @@ internal sealed class Session
     {
         Require(StartRefusal);
         (Status, RunningSince, RecordedBy, HeldDate, ActualMinutes) = (SessionStatus.Draft, now, by, today, Minutes);
+        SetHeldInGroup(GroupsOfItsDay().Count > 0);
     }
 
     /// <summary>It is a Draft of a session that took place before: on its planned date, or today without one. It does not run.</summary>
@@ -408,6 +523,7 @@ internal sealed class Session
     {
         Require(EnterAsHeldRefusal(today));
         (Status, RecordedBy, HeldDate, ActualMinutes) = (SessionStatus.Draft, by, PlannedDate ?? today, Minutes);
+        SetHeldInGroup(GroupsOfItsDay().Count > 0);
     }
 
     /// <summary>It is Planned as before, and takes what the service says by now.</summary>
@@ -416,6 +532,7 @@ internal sealed class Session
     {
         Require(UndoStartRefusal);
         (Status, RunningSince, RecordedBy, HeldDate, ActualMinutes) = (SessionStatus.Planned, null, null, null, null);
+        WasHeldInGroup = false;
         Follow(service, Number, today);
     }
 
@@ -448,6 +565,9 @@ internal sealed class Session
     /// <summary>What it says about the objective: blank when that was not worked on.</summary>
     public ResultValue ValueOf(Guid objectiveId) => ResultOf(objectiveId)?.Value ?? ResultValue.Blank;
 
+    /// <summary>Null when the question was not answered.</summary>
+    public SessionAnswer? AnswerTo(Guid questionId) => answers.Find(a => a.QuestionId == questionId);
+
     /// <param name="userId">Who recorded last.</param>
     /// <returns>Whether it was somebody else before.</returns>
     public bool SetRecorder(Guid userId)
@@ -458,17 +578,19 @@ internal sealed class Session
     }
 
     /// <summary>It is Complete, or Incomplete while something is missing.</summary>
-    public void Sign(Guid by, DateTimeOffset now)
+    /// <param name="form">With what is missing of it.</param>
+    public void Sign(AskedOfSession form, Guid by, DateTimeOffset now)
     {
         Require(SignRefusal);
         StopRunning();
-        (Status, SignedBy, SignedAt) = (Missing.Count == 0 ? SessionStatus.Complete : SessionStatus.Incomplete, by, now);
+        (Status, SignedBy, SignedAt) = (MissingWith(form).Count == 0 ? SessionStatus.Complete : SessionStatus.Incomplete, by, now);
     }
 
     /// <summary>The signature stays as it is.</summary>
-    public void Complete(Guid by, DateTimeOffset now)
+    /// <param name="form">With what is missing of it.</param>
+    public void Complete(AskedOfSession form, Guid by, DateTimeOffset now)
     {
-        Require(CompleteRefusal ?? (Missing.Count == 0 ? null : IepErrors.SessionMissing(Missing)));
+        Require(CompleteRefusal ?? (MissingWith(form) is { Count: > 0 } missing ? IepErrors.SessionMissing(missing) : null));
         (Status, CompletedBy, CompletedAt) = (SessionStatus.Complete, by, now);
     }
 
@@ -493,22 +615,41 @@ internal sealed class Session
             }
         }
 
-        return edit.Results.Count > 0 || edit.Details != before;
+        foreach (AnswerEdit next in edit.Answers)
+        {
+            if (next.Text is null)
+            {
+                answers.RemoveAll(a => a.QuestionId == next.Question.Id);
+            }
+            else if (AnswerTo(next.Question.Id) is { } answer)
+            {
+                answer.Take(next);
+            }
+            else
+            {
+                answers.Add(SessionAnswer.Of(Id, next));
+            }
+        }
+
+        return edit.Results.Count > 0 || edit.Answers.Count > 0 || edit.Details != before;
     }
 
     /// <summary>Nobody stands in for themselves: a substitute who becomes the provider is no substitute any more.</summary>
-    private void GiveTo(Guid providerId) => SetHolder(providerId, SubstituteId == providerId ? null : SubstituteId);
+    /// <returns>Whether somebody else holds it by that.</returns>
+    private bool GiveTo(Guid providerId) => SetHolder(providerId, SubstituteId == providerId ? null : SubstituteId);
 
-    /// <summary>A group has one person who holds it, so with another one the session leaves it.</summary>
-    private void SetHolder(Guid providerId, Guid? substituteId)
+    /// <returns>Whether somebody else holds it by that. A group has one person who holds it, so then the session leaves it.</returns>
+    private bool SetHolder(Guid providerId, Guid? substituteId)
     {
         Guid before = HolderId;
         (ProviderId, SubstituteId) = (providerId, substituteId);
-        if (HolderId != before)
+        bool isAnother = HolderId != before;
+        if (isAnother)
         {
-            LeaveGroup();
             HolderInDoubtSince = null;
         }
+
+        return isAnother;
     }
 
     /// <summary>A handler asks for the refusal first, and answers with it.</summary>

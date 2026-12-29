@@ -3,6 +3,7 @@ using BuildingBlocks.Pagination;
 using Iep.Contracts.Ieps;
 using Iep.Domain;
 using Iep.Domain.Ieps;
+using Iep.Domain.Sessions;
 using Iep.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -46,6 +47,14 @@ internal sealed class GetIepHistoryHandler(IepDbContext db, IepAccess access, Ie
         (int page, int size) = PageResponse<IepHistoryItem>.Normalize(query.Page, query.PageSize);
         IQueryable<IepHistoryEntry> history = db.History.AsNoTracking()
             .Where(h => h.IepId == query.Id && (rights.MayReadDraftReports || !IepHistoryEntry.OfDraftReports.Contains(h.Kind)));
+        if (rights.Right != IepRight.Change)
+        {
+            // Who reads a Draft session is the rule of StudentIepRights.MayRecord.
+            IQueryable<Session> held = db.Sessions.Where(Session.HeldBy(rights.MemberId ?? Guid.Empty));
+            history = history.Where(h => h.DraftSessionId == null || db.Sessions.Any(s => s.Id == h.DraftSessionId && s.SignedAt != null)
+                || held.Any(s => s.Id == h.DraftSessionId));
+        }
+
         int total = await history.CountAsync(ct);
         if (!PageWindow.TrySkip(page, size, out int skip))
         {

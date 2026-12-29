@@ -146,7 +146,8 @@ internal sealed class IepWorkWrites(
         foreach (WaitingChange change in await waitingChanges.OfAsync(iepId, ct))
         {
             await marks.MarkHandledAsync(
-                lost, [NotificationTemplateKeys.IepSessionChangeProposed], IepMessageWrites.SessionLinkTo(change.SessionId), [change.Id], now, ct);
+                lost, [change.IsOfFile ? NotificationTemplateKeys.IepFileRemovalProposed : NotificationTemplateKeys.IepSessionChangeProposed],
+                IepMessageWrites.SessionLinkTo(change.SessionId), [change.Id], now, ct);
         }
 
         foreach (Guid session in await ToldLeftOpen().OfIep(db, iepId).Select(s => s.Id).ToListAsync(ct))
@@ -182,6 +183,13 @@ internal sealed class IepWorkWrites(
     {
         Guid[] waiting = await db.SessionChanges.Where(c => c.SessionId == sessionId && c.Status == SessionChangeStatus.Waiting).Select(c => c.Id).ToArrayAsync(ct);
         await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepSessionChangeProposed, IepMessageWrites.SessionLinkTo(sessionId), waiting, ct);
+    }
+
+    /// <summary>The same for the proposals to remove a file of the session, with <see cref="SessionFileRemovalDecided"/>.</summary>
+    public async Task MarkFileRemovalsAsync(Guid sessionId, CancellationToken ct)
+    {
+        Guid[] waiting = await db.SessionFileRemovals.Where(r => r.SessionId == sessionId && r.Status == SessionChangeStatus.Waiting).Select(r => r.Id).ToArrayAsync(ct);
+        await marks.MarkHandledExceptAsync(NotificationTemplateKeys.IepFileRemovalProposed, IepMessageWrites.SessionLinkTo(sessionId), waiting, ct);
     }
 
     /// <summary>That a session was left open too long waits until it is saved for later, signed or undone, or its IEP ended. Each of these raises

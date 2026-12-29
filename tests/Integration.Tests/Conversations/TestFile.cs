@@ -1,4 +1,4 @@
-using Conversations.Contracts;
+using BuildingBlocks.Files;
 
 namespace Integration.Tests.Conversations;
 
@@ -25,10 +25,10 @@ internal sealed record TestFile(string Name, byte[] Content)
     /// <summary>One file of each kind, one byte over the limit of its kind.</summary>
     public static TestFile[] OneByteTooLarge() =>
     [
-        Image((int)AttachmentLimits.ImageMaxBytes + 1),
-        Pdf((int)AttachmentLimits.PdfMaxBytes + 1),
-        Audio((int)AttachmentLimits.AudioMaxBytes + 1),
-        Video((int)AttachmentLimits.VideoMaxBytes + 1),
+        Image((int)FileSizeLimits.ImageMaxBytes + 1),
+        Pdf((int)FileSizeLimits.DocumentMaxBytes + 1),
+        Audio((int)FileSizeLimits.AudioMaxBytes + 1),
+        Video((int)FileSizeLimits.VideoMaxBytes + 1),
     ];
 
     public static TestFile Of(string name, ReadOnlySpan<byte> start, int size = 64)

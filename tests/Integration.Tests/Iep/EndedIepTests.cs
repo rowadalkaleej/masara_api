@@ -24,14 +24,17 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
         "Iep.AnswerReviewFlag", "Iep.DismissReviewFlag",
         "Iep.SuggestSupportService", "Iep.SuggestIepAccommodation", "Iep.AddConsultation", "Iep.CorrectConsultation", ViewOfAReview,
         "Iep.StartSession", "Iep.UndoSessionStart", "Iep.RecordSession", "Iep.SignSession", "Iep.CompleteSession", "Iep.MarkSessionNotHeld", "Iep.SetSessionBack",
-        "Iep.ChangeSession",
+        "Iep.ChangeSession", "Iep.AddSessionFile", "Iep.RemoveSessionFile",
     ];
 
     /// <summary>What a Supervisor does with an ended IEP too: changing what the guardians see of it, which <see cref="GuardianIepTests"/> and
-    /// <see cref="GuardianSessionTests"/> have, reopening it, which <see cref="IepReopenTests"/> has, and making a progress report of a Completed one, which is no
-    /// edit of the IEP and which <see cref="ProgressReportTests"/> has.</summary>
+    /// <see cref="GuardianSessionTests"/> have, and of a file, which <see cref="GuardianSessionFileTests"/> has, reopening it, which <see cref="IepReopenTests"/>
+    /// has, and making a progress report of a Completed one, which is no edit of the IEP and which <see cref="ProgressReportTests"/> has.</summary>
     private static readonly HashSet<string> AllowedAfterTheEnd =
-        ["Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep", "Iep.SetSessionGuardianView", "Iep.CreateProgressReport"];
+    [
+        "Iep.ChangeGuardianView", "Iep.ShowCancelledIep", "Iep.ReopenIep", "Iep.SetSessionGuardianView", "Iep.SetSessionFileGuardianView",
+        "Iep.CreateProgressReport",
+    ];
 
     /// <summary>The one thing that only the care team does: a Supervisor who is not on it is refused, whatever the status.</summary>
     private const string ViewOfAReview = "Iep.WriteReviewView";
@@ -225,12 +228,21 @@ public sealed partial class EndedIepTests(ApiFactory factory) : IepSectionTestBa
             ["Iep.ChangeSession"] = new { record = new { results = Array.Empty<object>() }, reason = "سبب" },
             ["Iep.AcceptSessionChange"] = null,
             ["Iep.RejectSessionChange"] = reason,
+            ["Iep.RemoveSessionFile"] = reason,
+            ["Iep.AcceptSessionFileRemoval"] = null,
+            ["Iep.RejectSessionFileRemoval"] = reason,
+            ["Iep.RequireSessionFile"] = new { fileKind = "Photo" },
+            ["Iep.StopRequiringSessionFile"] = null,
         };
         var requests = bodies.ToDictionary(
             b => b.Key, b => (Func<HttpContent?>)(() => b.Value is null ? null : JsonContent.Create(b.Value)));
         requests["Iep.AttachClassTimetable"] = File;
         requests["Iep.AttachMeetingCopy"] = File;
         requests["Iep.AttachReviewFile"] = File;
+        requests["Iep.AddSessionFile"] = () => new MultipartFormDataContent
+        {
+            { new StringContent("ReportFile"), "kind" }, { new ByteArrayContent(Pdf), "file", "file.pdf" },
+        };
         return requests;
     }
 

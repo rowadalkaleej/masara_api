@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace BuildingBlocks.Behaviors;
 
@@ -11,6 +13,7 @@ namespace BuildingBlocks.Behaviors;
 public sealed partial class AfterCommit(ILogger<AfterCommit> logger)
 {
     private readonly List<Func<Task>> actions = [];
+    private readonly List<Action<bool>> watchers = [];
 
     public void Add(Action action)
     {
@@ -26,6 +29,31 @@ public sealed partial class AfterCommit(ILogger<AfterCommit> logger)
     {
         ArgumentNullException.ThrowIfNull(action);
         actions.Add(action);
+    }
+
+    /// <summary>For who has to know how the commit itself went. <paramref name="tell"/> gets true once the data is there, and false when nobody can tell whether it is:
+    /// the connection broke while the database committed. It hears nothing when the command certainly left nothing behind.</summary>
+    internal void Watch(Action<bool> tell) => watchers.Add(tell);
+
+    /// <summary>Commits the command. It is not cancelled with the request: whoever went away meanwhile would leave a commit that may or may not have happened.</summary>
+    internal async Task CommitAsync(IDbContextTransaction transaction)
+    {
+        try
+        {
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            // Only an error that the database answers with says that it rolled back. One that ends the session can come after the commit.
+            if (ex is not PostgresException { InvariantSeverity: "ERROR" })
+            {
+                Tell(false);
+            }
+
+            throw;
+        }
+
+        Tell(true);
     }
 
     internal async Task RunAsync()
@@ -45,7 +73,18 @@ public sealed partial class AfterCommit(ILogger<AfterCommit> logger)
         }
     }
 
-    internal void Discard() => actions.Clear();
+    internal void Discard()
+    {
+        actions.Clear();
+        watchers.Clear();
+    }
+
+    private void Tell(bool isCommitted)
+    {
+        Action<bool>[] told = [.. watchers];
+        watchers.Clear();
+        Array.ForEach(told, tell => tell(isCommitted));
+    }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "An after-commit action failed; the command's changes are already saved.")]
     private static partial void LogActionFailed(ILogger logger, Exception ex);

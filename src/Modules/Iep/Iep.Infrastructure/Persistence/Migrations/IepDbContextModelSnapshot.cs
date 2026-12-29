@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228234644_SessionsToReschedule";
+    public override string LastMigrationId => "20261229001116_SessionFormsAndFiles";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -876,6 +876,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone");
 
                 b.Property<Guid?>("DoneBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("DraftSessionId")
                     .HasColumnType("uuid");
 
                 b.Property<Guid>("IepId")
@@ -2707,6 +2710,32 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("left_open_notices", "iep");
             });
 
+        modelBuilder.Entity("Iep.Domain.Sessions.RequiredFile", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("RequiredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("RequiredBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SessionId");
+
+                b.ToTable("iep_session_required_files", "iep");
+            });
+
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
             {
                 b.Property<Guid>("Id")
@@ -2724,8 +2753,17 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<int?>("DayOrder")
                     .HasColumnType("integer");
 
+                b.Property<DateOnly?>("FormerGroupDay")
+                    .HasColumnType("date");
+
+                b.Property<Guid?>("FormerGroupId")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid?>("GroupId")
                     .HasColumnType("uuid");
+
+                b.Property<bool>("HadErasedPartner")
+                    .HasColumnType("boolean");
 
                 b.Property<DateOnly?>("HeldDate")
                     .HasColumnType("date");
@@ -2772,6 +2810,9 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("RecordedBy")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("ReturnsToGroup")
+                    .HasColumnType("boolean");
+
                 b.Property<Guid?>("RoomId")
                     .HasColumnType("uuid");
 
@@ -2804,7 +2845,13 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("xid")
                     .HasColumnName("xmin");
 
+                b.Property<bool>("WasHeldInGroup")
+                    .HasColumnType("boolean");
+
                 b.HasKey("Id");
+
+                b.HasIndex("FormerGroupId")
+                    .HasFilter("\"FormerGroupId\" IS NOT NULL");
 
                 b.HasIndex("GroupId")
                     .HasFilter("\"GroupId\" IS NOT NULL");
@@ -2836,7 +2883,11 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_iep_sessions_day_order", "\"DayOrder\" > 0");
 
+                        t.HasCheckConstraint("ck_iep_sessions_former_group", "(\"FormerGroupId\" IS NULL) = (\"FormerGroupDay\" IS NULL) AND (NOT \"ReturnsToGroup\" OR (\"FormerGroupId\" IS NOT NULL AND \"GroupId\" IS NULL))");
+
                         t.HasCheckConstraint("ck_iep_sessions_group", "\"GroupId\" IS NULL OR (\"PlannedDate\" IS NOT NULL AND \"Status\" <> 'NotHeld')");
+
+                        t.HasCheckConstraint("ck_iep_sessions_held_in_group", "NOT \"WasHeldInGroup\" OR \"Status\" NOT IN ('Planned', 'NotHeld')");
 
                         t.HasCheckConstraint("ck_iep_sessions_holder_in_doubt", "\"HolderInDoubtSince\" IS NULL OR \"PlannedDate\" IS NOT NULL");
 
@@ -2854,6 +2905,39 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                         t.HasCheckConstraint("ck_iep_sessions_substitute", "\"SubstituteId\" IS NULL OR \"SubstituteId\" <> \"ProviderId\"");
                     });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionAnswer", b =>
+            {
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("QuestionId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AnsweredAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("QuestionAr")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("QuestionEn")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Timing")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.HasKey("SessionId", "QuestionId");
+
+                b.ToTable("iep_session_answers", "iep");
             });
 
         modelBuilder.Entity("Iep.Domain.Sessions.SessionChange", b =>
@@ -2911,6 +2995,154 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("iep_session_changes", "iep", t =>
                     {
                         t.HasCheckConstraint("ck_iep_session_changes_decided", "(\"Status\" IN ('Accepted', 'Rejected')) = (\"DecidedAt\" IS NOT NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL OR \"RejectCode\" IS NOT NULL) AND (\"Status\" = 'Rejected') = (\"RejectReason\" IS NOT NULL OR \"RejectCode\" IS NOT NULL) AND (\"RejectReason\" IS NULL OR \"RejectCode\" IS NULL)");
+                    });
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionFile", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AddedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AddedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<bool>("AreGuardiansTold")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<bool>("IsAddedAfterSigning")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("IsShownToGuardians")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<long>("SizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("SessionId");
+
+                b.ToTable("iep_session_files", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionFileOpening", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FileId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("SessionFileId");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("OpenedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OpenedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StudentId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FileId");
+
+                b.HasIndex("StudentId");
+
+                b.ToTable("iep_session_file_openings", "iep");
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionFileRemoval", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("DecidedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("FileId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<DateTimeOffset>("MadeAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("MadeBy")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("RejectCode")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("RejectReason")
+                    .HasColumnType("text");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FileId");
+
+                b.HasIndex("SessionId");
+
+                b.HasIndex(new[] { "FileId" }, "ux_iep_session_file_removals_one_waiting")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Waiting'");
+
+                b.ToTable("iep_session_file_removals", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_session_file_removals_decided", "(\"Status\" IN ('Accepted', 'Rejected')) = (\"DecidedAt\" IS NOT NULL) AND (\"DecidedBy\" IS NULL) = (\"DecidedAt\" IS NULL OR \"RejectCode\" IS NOT NULL) AND (\"Status\" = 'Rejected') = (\"RejectReason\" IS NOT NULL OR \"RejectCode\" IS NOT NULL) AND (\"RejectReason\" IS NULL OR \"RejectCode\" IS NULL)");
                     });
             });
 
@@ -3488,6 +3720,15 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Sessions.RequiredFile", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
             {
                 b.HasOne("Iep.Domain.Rooms.Room", null)
@@ -3502,7 +3743,34 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionAnswer", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany("Answers")
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.ClientCascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Iep.Domain.Sessions.SessionChange", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionFile", b =>
+            {
+                b.HasOne("Iep.Domain.Sessions.Session", null)
+                    .WithMany()
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Iep.Domain.Sessions.SessionFileRemoval", b =>
             {
                 b.HasOne("Iep.Domain.Sessions.Session", null)
                     .WithMany()
@@ -3585,6 +3853,8 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Iep.Domain.Sessions.Session", b =>
             {
+                b.Navigation("Answers");
+
                 b.Navigation("Results");
             });
 #pragma warning restore 612, 618

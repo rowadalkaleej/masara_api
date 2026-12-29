@@ -20,5 +20,6 @@ internal sealed record ResultEdit(IepObjective Objective, ResultValue Value, int
 
 /// <summary>What somebody makes of the record of a session.</summary>
 /// <param name="Details">All of them, also those that stay.</param>
-/// <param name="Results">Only those that change.</param>
-internal sealed record RecordEdit(SessionDetails Details, IReadOnlyList<ResultEdit> Results);
+/// <param name="Results">Only those that change, like the answers.</param>
+/// <param name="Answers">None on a Complete session, whose answers stay.</param>
+internal sealed record RecordEdit(SessionDetails Details, IReadOnlyList<ResultEdit> Results, IReadOnlyList<AnswerEdit> Answers);

@@ -25,7 +25,7 @@ internal sealed class SendGuardianUploadValidator : AbstractValidator<SendGuardi
     public SendGuardianUploadValidator() => RuleFor(c => c.Content).IsUploadedFile();
 }
 
-internal sealed class SendGuardianUploadHandler(DiagnosisDbContext db, DiagnosisAccess access, IFileStorage files, TimeProvider clock)
+internal sealed class SendGuardianUploadHandler(DiagnosisDbContext db, DiagnosisAccess access, UncommittedFiles files, TimeProvider clock)
     : ICommandHandler<SendGuardianUploadCommand, GuardianUploadItem>
 {
     public async Task<Result<GuardianUploadItem>> HandleAsync(SendGuardianUploadCommand command, CancellationToken ct = default)

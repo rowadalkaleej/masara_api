@@ -44,7 +44,8 @@ internal sealed record KeptRecord(SessionDetails Details, IReadOnlyList<KeptResu
                let next = kept?.Value ?? ResultValue.Blank
                where next != session.ValueOf(o.Id)
                select kept is null ? ResultEdit.Of(session, o, next) : new ResultEdit(o, next, kept.CheckOfMastery),
-        ]);
+        ],
+        []);
 }
 
 /// <summary>Stored and sent by name.</summary>
