@@ -259,6 +259,15 @@ public static class NotificationTemplateKeys
     /// <summary>To the Head Supervisors, in the app only: an own text waits to join the catalog.</summary>
     public const string OwnTextWaiting = "catalog.own_text_waiting";
 
+    /// <summary>To the Branch Managers of a branch, in the app only: the appointment of a Supervisor waits for their approval.</summary>
+    public const string SupervisorAppointmentAsked = "identity.supervisor_appointment_asked";
+
+    /// <summary>To whoever made the appointment, in the app only: a Branch Manager approved it.</summary>
+    public const string SupervisorAppointmentApproved = "identity.supervisor_appointment_approved";
+
+    /// <summary>The same when it was declined. With the reason.</summary>
+    public const string SupervisorAppointmentDeclined = "identity.supervisor_appointment_declined";
+
     /// <summary>To the guardians when the Supervisor chose so; outside the app it carries the link only.</summary>
     public const string EducationalDiagnosisStarted = "diagnosis.educational_diagnosis_started";
 
@@ -278,6 +287,7 @@ public static class NotificationTemplateKeys
         IepReportUpdated, IepReportWithdrawn, IepFileRemovalProposed, IepFileRemovalAccepted, IepFileRemovalRejected, IepSessionFileToSee,
         IepDayOffSessions, IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
         ErasureExtended, ErasureRefused, ErasureApproved, ErasureApprovedMedicalKept, ErasurePeriodsEnded,
+        SupervisorAppointmentAsked, SupervisorAppointmentApproved, SupervisorAppointmentDeclined,
     ];
 
     /// <summary>Those with no template outside the app, so nothing is sent there. The others have one on every channel.</summary>
@@ -292,6 +302,7 @@ public static class NotificationTemplateKeys
         IepRuleNoLongerMet, IepCheckNotReached, IepNoImprovement, IepNoSession, IepReportWithdrawn, IepFileRemovalProposed,
         IepFileRemovalAccepted, IepFileRemovalRejected, ErasurePeriodsEnded, IepDayOffSessions,
         IepAbsenceSessions, IepSessionsToReassign, IepWeekChanged, IepSessionOffDay,
+        SupervisorAppointmentAsked, SupervisorAppointmentApproved, SupervisorAppointmentDeclined,
     ];
 
     /// <summary>Those that tell the guardians of something new in the diagnosis or the IEP of their child: to see, to answer, or only that it

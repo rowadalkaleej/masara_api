@@ -256,6 +256,7 @@ internal sealed class ParentAccounts(
         await db.Sessions.Where(s => s.UserId == userId).ExecuteDeleteAsync(ct);
         await db.PasswordResetTokens.Where(t => t.UserId == userId).ExecuteDeleteAsync(ct);
         await db.Assignments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
+        await db.SupervisorAppointments.Where(a => a.UserId == userId).ExecuteDeleteAsync(ct);
         // SQL, because EF deletes no rows that are split over two tables. The database takes the claims, logins, tokens and sign-ins along.
         await db.Database.ExecuteSqlAsync($"""DELETE FROM identity.users WHERE "Id" = {userId}""", ct);
         return user.ProfileImageKey;

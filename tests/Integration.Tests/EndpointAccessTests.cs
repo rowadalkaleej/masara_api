@@ -52,6 +52,9 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Students.SetStatus", "Students.SubmitScoreSheet", "Students.Transfer", "Students.Update", "Students.UpdateFamily",
         "Students.UpdateGuardian", "Students.UpdatePreviousSchool", "Students.WithdrawEnrolment",
 
+        // The handler goes by the branches where the caller is Branch Manager.
+        "Identity.ApproveAppointment", "Identity.DeclineAppointment", "Identity.ListAppointmentsToDecide",
+
         // The handler goes by who the caller is for the student: care team, Supervisor, manager or guardian.
         "Diagnosis.AcceptGuardianUpload", "Diagnosis.AcceptReferral", "Diagnosis.AddCareTeamMember", "Diagnosis.AddMedicalDiagnosis",
         "Diagnosis.AddSectionChecklist", "Diagnosis.AddSectionItems",

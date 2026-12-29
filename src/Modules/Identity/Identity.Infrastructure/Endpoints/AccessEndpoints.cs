@@ -39,11 +39,12 @@ internal sealed class AccessEndpoints : IEndpoint
 
         // Route check: the caller holds identity.access.assign somewhere in the active scope, or appoints supervisors;
         // the handler then checks the one the role asks for at the exact scope of the assignment.
-        users.MapPost("/{id:guid}/access", async (Guid id, [FromBody] AssignRequest body, ICommandHandler<AssignRoleCommand, AssignmentItem> h, CancellationToken ct) =>
+        users.MapPost("/{id:guid}/access", async (Guid id, [FromBody] AssignRequest body, ICommandHandler<AssignRoleCommand, GivenRole> h, CancellationToken ct) =>
             {
-                Result<AssignmentItem> result = await h.HandleAsync(new AssignRoleCommand(id, body.RoleId, body.BranchId), ct);
+                Result<GivenRole> result = await h.HandleAsync(new AssignRoleCommand(id, body.RoleId, body.BranchId), ct);
                 return result.IsSuccess
-                    ? TypedResults.Created($"/api/v1/identity/users/{id}/access/{result.Value!.Id}", result.Value)
+                    ? TypedResults.Created(
+                        $"/api/v1/identity/users/{id}/{(result.Value!.IsWaiting ? "supervisor-appointments" : "access")}/{result.Value.Id}", result.Value)
                     : EndpointResults.Ok(result);
             })
             .RequireAnyPermission(IdentityPermissions.AccessAssign, IdentityPermissions.SupervisorsAppoint).WithName("Identity.AssignRole");

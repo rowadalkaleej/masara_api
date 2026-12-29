@@ -180,6 +180,18 @@ internal static class TestApi
         return client.PostAsync(Url(url), form);
     }
 
+    /// <summary>What an approval leaves behind, in one statement and without a Branch Manager, because most tests only need a
+    /// Supervisor who works. The assignment keeps the id that the request answered.</summary>
+    public static Task ApproveWaitingAsync(this ApiFactory factory, Guid userId) => factory.ExecuteAsync("""
+        with approved as (delete from identity.supervisor_appointments where "UserId" = @u returning *),
+        given as (
+            insert into identity.user_role_assignments ("Id", "UserId", "RoleId", "ScopeType", "ScopeId", "AssignedAt", "AssignedBy")
+            select a."Id", a."UserId", r."Id", 'Branch', a."BranchId", a."AskedAt", a."AskedBy"
+            from approved a join identity.roles r on r."SystemKey" = 'branch_special_education_supervisor'
+            returning "UserId")
+        update identity.users set "AccessStamp" = gen_random_uuid() where "Id" in (select "UserId" from given)
+        """, ("u", userId));
+
     /// <summary>Delivers pending outbox messages now (background loops are off in tests).</summary>
     public static Task ProcessOutboxAsync(this ApiFactory factory) =>
         factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>()

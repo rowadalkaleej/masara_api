@@ -56,6 +56,22 @@ public sealed class FormerStaffTests(ApiFactory factory) : ProgressReportTestBas
         Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from identity.users where \"Id\" = @id", ("id", father)));
     }
 
+    [Fact]
+    public async Task AGuardianWhoseAppointmentAsSupervisorWaits_IsNoStaffYet_AndGoesWithIt()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid child = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1700000403", "سالم")).GetProperty("id").GetGuid();
+        Guid father = await Factory.ScalarAsync<Guid>("select \"UserId\" from students.student_guardians where \"StudentId\" = @id", ("id", child));
+        Guid supervisor = await Factory.RoleIdAsync("branch_special_education_supervisor");
+        Assert.Equal(HttpStatusCode.Created, (await AppointAsync(ahmed, father, supervisor, Riyadh)).StatusCode);
+        await LeaveAsync(ahmed, child);
+
+        await Factory.Services.EraseAsync(child, ErasureParts.All);
+
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from identity.users where \"Id\" = @id", ("id", father)));
+        Assert.Equal(0, await Factory.ScalarAsync<long>("select count(*) from identity.supervisor_appointments"));
+    }
+
     private async Task<Guid> ChildOfAsync(HttpClient ahmed, Guid guardian, string idNumber)
     {
         Guid child = (await StudentFileTests.RegisterAsync(

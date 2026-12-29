@@ -18,7 +18,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226123729_SplitUserSignIns";
+    public override string LastMigrationId => "20261229090725_SupervisorAppointments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -198,6 +198,34 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     {
                         t.ExcludeFromMigrations();
                     });
+            });
+
+        modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("AskedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AskedBy")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("BranchId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BranchId");
+
+                b.HasIndex("UserId", "BranchId")
+                    .IsUnique()
+                    .HasDatabaseName("ux_supervisor_appointments_user_branch");
+
+                b.ToTable("supervisor_appointments", "identity");
             });
 
         modelBuilder.Entity("Identity.Domain.Access.UserRoleAssignment", b =>
@@ -415,7 +443,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
 
                 b.ToTable("security_events", "identity", t =>
                     {
-                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated')");
+                        t.HasCheckConstraint("ck_security_events_type", "\"Type\" IN ('LoginSucceeded', 'LoginFailed', 'LoggedOut', 'SessionRevoked', 'AccountLockedOut', 'PasswordChanged', 'PasswordResetRequested', 'PasswordResetCompleted', 'PasswordResetByAdmin', 'UserCreated', 'UserActivated', 'UserDeactivated', 'RoleAssigned', 'RoleUnassigned', 'RolePermissionsChanged', 'RoleCreated', 'RoleDeactivated', 'AccessRevokedByAdmin', 'RoleActivated', 'RoleUpdated', 'SupervisorAppointmentAsked', 'SupervisorAppointmentApproved', 'SupervisorAppointmentDeclined', 'SupervisorAppointmentWithdrawn')");
                     });
             });
 
@@ -894,6 +922,15 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "LoginProvider", "Name");
 
                 b.ToTable("user_tokens", "identity");
+            });
+
+        modelBuilder.Entity("Identity.Domain.Access.SupervisorAppointment", b =>
+            {
+                b.HasOne("Identity.Domain.Users.ApplicationUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Identity.Domain.Access.UserRoleAssignment", b =>

@@ -193,6 +193,12 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
     public Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
         GetHoldersInBranchAsync(branchId, [SystemRoleKeys.BranchManager, SystemRoleKeys.AcademicCoordinator], ct);
 
+    public Task<IReadOnlyList<Guid>> GetManagersOfBranchAsync(Guid branchId, CancellationToken ct = default) =>
+        GetHoldersInBranchAsync(branchId, [SystemRoleKeys.BranchManager], ct);
+
+    public async Task<IReadOnlyList<Guid>> GetWaitingAppointmentsAsync(CancellationToken ct = default) =>
+        await db.SupervisorAppointments.AsNoTracking().Select(a => a.Id).ToListAsync(ct);
+
     private async Task<IReadOnlyList<Guid>> GetHoldersInBranchAsync(Guid branchId, string[] systemRoleKeys, CancellationToken ct) =>
         await db.Assignments.AsNoTracking()
             .Where(a => a.ScopeType == ScopeType.Branch && a.ScopeId == branchId

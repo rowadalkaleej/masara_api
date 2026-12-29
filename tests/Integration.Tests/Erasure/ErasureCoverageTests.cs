@@ -43,7 +43,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         "notifications.notifications", "notifications.deliveries", "notifications.one_time_codes",
         "catalog.own_text_objectives",
         "identity.users", "identity.user_sign_ins", "identity.user_sessions", "identity.password_reset_tokens", "identity.user_role_assignments", "identity.user_claims",
-        "identity.user_logins", "identity.user_tokens",
+        "identity.user_logins", "identity.user_tokens", "identity.supervisor_appointments",
         "shared.outbox_messages",
     ];
 
@@ -79,6 +79,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         ["identity.user_sessions"] = "the guardian's own",
         ["identity.password_reset_tokens"] = "the guardian's own",
         ["identity.user_role_assignments"] = "the guardian's own",
+        ["identity.supervisor_appointments"] = "the guardian's own",
         ["identity.user_claims"] = "the guardian's own",
         ["identity.user_logins"] = "the guardian's own",
         ["identity.user_tokens"] = "the guardian's own",

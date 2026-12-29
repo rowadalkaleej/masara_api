@@ -139,7 +139,7 @@ internal sealed class ConversationWorld : IDisposable
     public Task<HttpClient> PlatformAdministratorAsync() => OnceAsync("admin", factory.SignInAsAdminAsync);
 
     /// <summary>Creates a staff user with the role in each of the branches (none: organization-wide). The first branch
-    /// is the one they work in once signed in with <see cref="StaffAsync"/>.</summary>
+    /// is the one they work in once signed in with <see cref="StaffAsync"/>. A Supervisor works at once.</summary>
     public async Task<Guid> AddStaffAsync(string name, string roleKey, params Guid[] branches)
     {
         Guid roleId = await factory.RoleIdAsync(roleKey);
@@ -152,7 +152,9 @@ internal sealed class ConversationWorld : IDisposable
             sendInvitation = false,
         }, HttpStatusCode.Created);
         staff[name] = (created.GetProperty("temporaryPassword").GetString()!, scopes[0]);
-        return created.GetProperty("user").GetProperty("id").GetGuid();
+        Guid userId = created.GetProperty("user").GetProperty("id").GetGuid();
+        await factory.ApproveWaitingAsync(userId);
+        return userId;
     }
 
     /// <summary>Registers a student in Jeddah whom Khaled is a guardian of, with access.</summary>

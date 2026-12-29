@@ -116,16 +116,17 @@ internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeCont
                 .Select(g => branchById[g.Key])
                 .OrderBy(b => b.Code, StringComparer.Ordinal)
                 .Select(b => new BranchAccess(b.Id, b.Code, b.NameAr, b.NameEn, b.IsActive,
-                    [.. items.Where(i => i.ScopeId == b.Id)]))]);
+                    [.. items.Where(i => i.ScopeId == b.Id)]))],
+            await SupervisorAppointments.ReadAsync(db, branches, db.SupervisorAppointments.Where(a => a.UserId == query.UserId), ct));
     }
 }
 
 internal static class AccessQueries
 {
-    public static IQueryable<AssignmentItem> AssignmentsOf(IdentityModuleDbContext db, Guid userId, Guid? assignmentId = null) =>
+    public static IQueryable<AssignmentItem> AssignmentsOf(IdentityModuleDbContext db, Guid userId) =>
         from a in db.Assignments.AsNoTracking()
         join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
-        where a.UserId == userId && (assignmentId == null || a.Id == assignmentId)
+        where a.UserId == userId
         orderby a.AssignedAt
         select new AssignmentItem(
             a.Id, r.Id, r.NameAr, r.NameEn, r.SystemKey, r.IsActive,
@@ -154,9 +155,9 @@ internal sealed class AssignRoleHandler(
     ICurrentUser currentUser,
     AccessStamps stamps,
     SecurityEventWriter events,
-    TimeProvider clock) : ICommandHandler<AssignRoleCommand, AssignmentItem>
+    TimeProvider clock) : ICommandHandler<AssignRoleCommand, GivenRole>
 {
-    public async Task<Result<AssignmentItem>> HandleAsync(AssignRoleCommand command, CancellationToken ct = default)
+    public async Task<Result<GivenRole>> HandleAsync(AssignRoleCommand command, CancellationToken ct = default)
     {
         if (!await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
@@ -209,10 +210,29 @@ internal sealed class AssignRoleHandler(
             return IdentityErrors.DelegationExceedsScope;
         }
 
+        if (role.IsSpecialEducationSupervisor)
+        {
+            // An approval saves the user too: from here on it is either over, or the appointment still waits.
+            await UserLock.LockAsync(db, command.UserId, ct);
+        }
+
         if (await db.Assignments.AnyAsync(
                 a => a.UserId == command.UserId && a.RoleId == role.Id && a.ScopeType == scopeType && a.ScopeId == scopeId, ct))
         {
             return IdentityErrors.AlreadyAssigned;
+        }
+
+        if (role.IsSpecialEducationSupervisor)
+        {
+            if (await db.SupervisorAppointments.AnyAsync(a => a.UserId == command.UserId && a.BranchId == scopeId, ct))
+            {
+                return IdentityErrors.AlreadyWaiting;
+            }
+
+            SupervisorAppointment appointment = SupervisorAppointments.Ask(
+                db, events, command.UserId, scopeId!.Value, currentUser.UserId ?? Guid.Empty, clock.GetUtcNow());
+            await db.SaveChangesAsync(ct);
+            return new GivenRole(appointment.Id, IsWaiting: true);
         }
 
         var assignment = UserRoleAssignment.Create(command.UserId, role.Id, scopeType, scopeId, currentUser.UserId, clock.GetUtcNow());
@@ -221,7 +241,7 @@ internal sealed class AssignRoleHandler(
         await db.SaveChangesAsync(ct);
         await stamps.BumpUserAsync(command.UserId, ct);
 
-        return await AccessQueries.AssignmentsOf(db, command.UserId, assignment.Id).SingleAsync(ct);
+        return new GivenRole(assignment.Id, IsWaiting: false);
     }
 }
 

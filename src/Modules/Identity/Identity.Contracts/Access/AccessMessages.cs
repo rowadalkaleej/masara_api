@@ -34,13 +34,15 @@ public sealed record MySpecialEducationScope(bool IsHeadSupervisor, IReadOnlyLis
 
 public sealed record SupervisorBranch(Guid Id, string Code, string NameAr, string NameEn, bool IsActive);
 
-/// <summary>A user's assignments grouped Platform (whole organization) / each branch (User Access screen).</summary>
+/// <summary>A user's assignments grouped Platform (whole organization) / each branch (User Access screen), and apart from them
+/// the appointments as Supervisor that still wait.</summary>
 public sealed record GetUserAccessQuery(Guid UserId) : IQuery<UserAccess>;
 
 public sealed record UserAccess(
     Guid UserId,
     IReadOnlyList<AssignmentItem> Platform,
-    IReadOnlyList<BranchAccess> Branches);
+    IReadOnlyList<BranchAccess> Branches,
+    IReadOnlyList<WaitingAppointment> WaitingAppointments);
 
 public sealed record BranchAccess(Guid BranchId, string Code, string NameAr, string NameEn, bool IsActive, IReadOnlyList<AssignmentItem> Assignments);
 
@@ -58,7 +60,10 @@ public sealed record AssignmentItem(
 /// <summary>Give <see cref="UserId"/> a role at a scope (BR-IAM-005). <see cref="BranchId"/> is required for a
 /// branch-level role and ignored otherwise. The caller must hold <c>identity.access.assign</c> there and every
 /// permission of the role (BR-014); for the special education Supervisor role <c>identity.supervisors.appoint</c>
-/// replaces the first.</summary>
-public sealed record AssignRoleCommand(Guid UserId, Guid RoleId, Guid? BranchId) : ICommand<AssignmentItem>;
+/// replaces the first, and the appointment waits for a Branch Manager of the branch.</summary>
+public sealed record AssignRoleCommand(Guid UserId, Guid RoleId, Guid? BranchId) : ICommand<GivenRole>;
+
+/// <summary><see cref="Id"/> is that of the assignment, or with <see cref="IsWaiting"/> that of the waiting appointment.</summary>
+public sealed record GivenRole(Guid Id, bool IsWaiting);
 
 public sealed record UnassignRoleCommand(Guid UserId, Guid AssignmentId) : ICommand;

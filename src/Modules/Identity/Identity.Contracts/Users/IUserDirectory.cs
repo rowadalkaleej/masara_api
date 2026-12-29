@@ -81,6 +81,12 @@ public interface IUserDirectory
     /// <summary>The active users who hold the active Branch Manager or Academic Coordinator role in that branch.</summary>
     Task<IReadOnlyList<Guid>> GetManagersAndCoordinatorsOfBranchAsync(Guid branchId, CancellationToken ct = default);
 
+    /// <summary>The active users who hold the active Branch Manager role in that branch.</summary>
+    Task<IReadOnlyList<Guid>> GetManagersOfBranchAsync(Guid branchId, CancellationToken ct = default);
+
+    /// <summary>The ids of the appointments of Supervisors that wait for a Branch Manager, in every branch.</summary>
+    Task<IReadOnlyList<Guid>> GetWaitingAppointmentsAsync(CancellationToken ct = default);
+
     /// <summary>The branches where the active user holds the active Branch Manager role.</summary>
     Task<IReadOnlySet<Guid>> GetBranchesManagedByAsync(Guid userId, CancellationToken ct = default);
 

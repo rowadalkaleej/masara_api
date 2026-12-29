@@ -234,9 +234,20 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         Guid student = await RegisterAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1700000031");
         Assert.False(await CanActAsync(mohamedId, student));
 
-        HttpResponseMessage given = await AssignAsync(ahmed, mohamedId, await Factory.RoleIdAsync(roleKey), inBranch ? Riyadh : null);
+        HttpResponseMessage given = await AppointAsync(ahmed, mohamedId, await Factory.RoleIdAsync(roleKey), inBranch ? Riyadh : null);
         Assert.Equal(HttpStatusCode.Created, given.StatusCode);
         Guid assignment = (await given.ReadAsync<JsonElement>()).GetProperty("id").GetGuid();
+        if (inBranch)
+        {
+            // The Branch Manager approves it, and that makes the assignment.
+            using HttpClient sara = await SaraAsync();
+            await SchoolWorld.SendAsync(
+                sara, HttpMethod.Post, $"/api/v1/identity/supervisor-appointments/{assignment}/approve", null, HttpStatusCode.NoContent);
+            JsonElement access = await SchoolWorld.SendAsync(ahmed, HttpMethod.Get, $"/api/v1/identity/users/{mohamedId}/access", null, HttpStatusCode.OK);
+            assignment = access.GetProperty("branches").EnumerateArray().SelectMany(b => b.GetProperty("assignments").EnumerateArray())
+                .Single(a => a.GetProperty("roleSystemKey").GetString() == roleKey).GetProperty("id").GetGuid();
+        }
+
         Assert.True(await CanActAsync(mohamedId, student));
         JsonElement scope = await ScopeAsync(mohamed);
         Assert.Equal(!inBranch, scope.GetProperty("isHeadSupervisor").GetBoolean());
@@ -252,7 +263,10 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
         JsonElement audit = await (await ahmed.GetAsync(TestApi.Url($"/api/v1/audit?entity=UserRoleAssignment&entityId={assignment}"))).ReadAsync<JsonElement>();
         JsonElement[] rows = [.. audit.GetProperty("items").EnumerateArray()];
         Assert.Equal(["Create", "Delete"], rows.Select(r => r.GetProperty("action").GetString()!).Order());
-        Assert.All(rows, r => Assert.Equal(ApiFactory.Ahmed, r.GetProperty("userEmail").GetString()));
+        Assert.Equal(inBranch ? ApiFactory.Sara : ApiFactory.Ahmed, By("Create"));
+        Assert.Equal(ApiFactory.Ahmed, By("Delete"));
+
+        string? By(string action) => rows.Single(r => r.GetProperty("action").GetString() == action).GetProperty("userEmail").GetString();
     }
 
     [Fact]
@@ -517,7 +531,7 @@ public sealed class SupervisorRolesTests(ApiFactory factory) : AcceptanceBase(fa
             Assert.Equal("Special Education Supervisor", await NameAsync(oldRole));
             if (someoneHoldsIt)
             {
-                Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ahmed, mohamedId, oldRole, null)).StatusCode);
+                Assert.Equal(HttpStatusCode.Created, (await AppointAsync(ahmed, mohamedId, oldRole, null)).StatusCode);
             }
 
             // An administrator may already have made a role with the new name.

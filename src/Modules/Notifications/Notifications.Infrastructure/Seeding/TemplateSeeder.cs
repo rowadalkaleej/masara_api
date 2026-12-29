@@ -7,7 +7,7 @@ namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
 /// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {count}.</summary>
+/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {count}, {user}, {by}.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -275,6 +275,15 @@ internal static class TemplateSeeder
         new(NotificationTemplateKeys.IepClassAccommodations, "تسهيلات طالب في صفكم", "Accommodations of a student in your group",
             "أُضيفت تسهيلات للطالب {student} أو تغيّرت. اطّلعوا على ما ينطبق منها الآن في الصف.",
             "The accommodations of {student} are new or were changed. See which ones apply in class now.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SupervisorAppointmentAsked, "تعيين مشرف بانتظار موافقتكم", "A Supervisor waits for your approval",
+            "طلب {by} تعيين {user} مشرفًا للتربية الخاصة في {branch}. التعيين بانتظار موافقتكم.",
+            "{by} appointed {user} as Supervisor in {branch}. The appointment waits for your approval.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SupervisorAppointmentApproved, "الموافقة على تعيين مشرف", "Appointment approved",
+            "وافق {by} على تعيين {user} مشرفًا للتربية الخاصة في {branch}.",
+            "{by} approved the appointment of {user} as Supervisor in {branch}.") { InAppOnly = true },
+        new(NotificationTemplateKeys.SupervisorAppointmentDeclined, "رفض تعيين مشرف", "Appointment declined",
+            "رفض {by} تعيين {user} مشرفًا للتربية الخاصة في {branch}. السبب: {reason}",
+            "{by} declined the appointment of {user} as Supervisor in {branch}. Reason: {reason}") { InAppOnly = true },
 
         // To somebody without an account, and about data that is gone: no name of the student, no diagnosis and no grade.
         new(NotificationTemplateKeys.ErasureExtended, "طلب حذف البيانات", "Your request to erase data",

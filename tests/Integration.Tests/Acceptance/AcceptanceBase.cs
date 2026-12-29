@@ -64,10 +64,19 @@ public abstract class AcceptanceBase(ApiFactory factory) : IAsyncLifetime
         return effective.GetProperty(key).GetString();
     }
 
-    protected static Task<HttpResponseMessage> AssignAsync(HttpClient client, Guid userId, Guid roleId, Guid? branchId) =>
+    /// <summary>Gives the role. A Supervisor works at once, as if a Branch Manager had approved: see <see cref="AppointAsync"/>.</summary>
+    protected async Task<HttpResponseMessage> AssignAsync(HttpClient client, Guid userId, Guid roleId, Guid? branchId)
+    {
+        HttpResponseMessage response = await AppointAsync(client, userId, roleId, branchId);
+        await Factory.ApproveWaitingAsync(userId);
+        return response;
+    }
+
+    /// <summary>Gives the role and approves nothing: the appointment of a Supervisor waits.</summary>
+    protected static Task<HttpResponseMessage> AppointAsync(HttpClient client, Guid userId, Guid roleId, Guid? branchId) =>
         client.PostAsJsonAsync(TestApi.Url($"/api/v1/identity/users/{userId}/access"), new { roleId, branchId });
 
-    /// <summary>Creates the user with the role, in each of the branches (none: organization-wide).</summary>
+    /// <summary>Creates the user with the role, in each of the branches (none: organization-wide). A Supervisor works at once.</summary>
     protected async Task<Guid> CreateUserAsync(HttpClient client, string name, string roleKey, params Guid[] branches)
     {
         Guid roleId = await Factory.RoleIdAsync(roleKey);
@@ -80,7 +89,9 @@ public abstract class AcceptanceBase(ApiFactory factory) : IAsyncLifetime
             sendInvitation = false,
         }, HttpStatusCode.Created);
         temporaryPasswords[name] = created.GetProperty("temporaryPassword").GetString()!;
-        return created.GetProperty("user").GetProperty("id").GetGuid();
+        Guid userId = created.GetProperty("user").GetProperty("id").GetGuid();
+        await Factory.ApproveWaitingAsync(userId);
+        return userId;
     }
 
     private readonly Dictionary<string, string> temporaryPasswords = [];
