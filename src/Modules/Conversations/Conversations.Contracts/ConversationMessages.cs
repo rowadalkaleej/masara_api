@@ -191,3 +191,11 @@ public sealed record GetConversationQuery(Guid Id) : IQuery<ConversationDetails>
 /// <summary>A guardian with access opens a Question about their child, with its first message.</summary>
 [RequiresPermission(StudentsPermissions.MyChildrenView)]
 public sealed record OpenQuestionCommand(Guid StudentId, string Title, string Message, IReadOnlyList<AttachmentUpload> Files) : ICommand<ConversationDetails>;
+
+/// <summary>The student, when the caller can start a conversation with the guardians now: a Supervisor of the student's branch or the Head Supervisor. Else why
+/// not, as <see cref="StartConversationCommand"/> says it: 403 for the others who know the student, 404 for anyone else, and 409 for a student who left or is
+/// suspended, a closed Guardian portal, and a student without a guardian who can sign in.</summary>
+public sealed record GetStudentToWriteAboutQuery(Guid StudentId) : IQuery<ConversationStudent>;
+
+/// <summary>A Supervisor opens a Question to the guardians of a student, with its first message.</summary>
+public sealed record StartConversationCommand(Guid StudentId, string Title, string Message, IReadOnlyList<AttachmentUpload> Files) : ICommand<ConversationDetails>;

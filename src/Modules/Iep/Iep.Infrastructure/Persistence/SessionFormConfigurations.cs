@@ -36,7 +36,8 @@ internal sealed class SessionFileConfiguration : IEntityTypeConfiguration<Sessio
 {
     public void Configure(EntityTypeBuilder<SessionFile> b)
     {
-        b.ToTable("iep_session_files");
+        b.ToTable("iep_session_files", t =>
+            t.HasCheckConstraint("ck_iep_session_files_removed", "(\"RemovedAt\" IS NULL) = (\"RemovedBy\" IS NULL)"));
         b.HasKey(f => f.Id);
         b.Property(f => f.Id).ValueGeneratedNever();
         b.Property(f => f.Kind).HasConversion<string>().HasMaxLength(20);
@@ -52,7 +53,7 @@ internal sealed class SessionFileOpeningConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<SessionFileOpening> b)
     {
-        // The log outlives the file, so it has no foreign key.
+        // The log outlives a file that is removed before the signature, so it has no foreign key.
         b.ToTable("iep_session_file_openings");
         b.HasKey(o => o.Id);
         b.Property(o => o.Id).ValueGeneratedNever();
@@ -67,7 +68,7 @@ internal sealed class SessionFileRemovalConfiguration : IEntityTypeConfiguration
 {
     public void Configure(EntityTypeBuilder<SessionFileRemoval> b)
     {
-        // Decided as a change of a session is. It stays when the file is gone, so it has no foreign key to that.
+        // Decided as a change of a session is. Of a file that was removed before the content was kept there is no row, so it has no foreign key to that.
         b.ToTable("iep_session_file_removals", t =>
             t.HasCheckConstraint(
                 "ck_iep_session_file_removals_decided",

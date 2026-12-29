@@ -32,12 +32,13 @@ public sealed record IepSessionFile(
     bool IsShownToGuardian, bool CanRemove, string? RemovalNeeds, bool CanShow);
 
 /// <summary>That a file is to go from a signed session, whatever became of it.</summary>
-/// <param name="FileId">Also once the file is gone. Who opened it can still be read by it.</param>
-/// <param name="Kind">Of the file. Its name goes with it.</param>
-/// <param name="Status">As on <see cref="IepSessionChange"/>, like the rest. <c>Accepted</c> and <c>Applied</c>: the file is gone.</param>
+/// <param name="FileId">Also once the file was removed. Who opened it can still be read by it.</param>
+/// <param name="FileName">Of a removed file that the caller can open by its id: whoever may change the IEP, while its content is there. Else null.</param>
+/// <param name="Kind">Of the file.</param>
+/// <param name="Status">As on <see cref="IepSessionChange"/>, like the rest. <c>Accepted</c> and <c>Applied</c>: the file was removed.</param>
 /// <param name="CanDecide">The caller accepts or rejects it now.</param>
 public sealed record IepSessionFileRemoval(
-    Guid Id, Guid FileId, string Kind, string Status, IepPerson By, DateTimeOffset At, string Reason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt,
+    Guid Id, Guid FileId, string? FileName, string Kind, string Status, IepPerson By, DateTimeOffset At, string Reason, IepPerson? DecidedBy, DateTimeOffset? DecidedAt,
     string? RejectReason, string? RejectCode, bool CanDecide);
 
 /// <summary>Adds a file to a session that was started. For who may record it, also once it is signed.</summary>
@@ -45,12 +46,12 @@ public sealed record IepSessionFileRemoval(
 /// <param name="Content">Can be read again from the start. Null without a file.</param>
 public sealed record AddSessionFileCommand(Guid SessionId, string? Kind, string? FileName, long Size, Stream? Content) : ICommand<IepSessionRecord>;
 
-/// <summary>Removes a file. Before the signature it goes at once. After it, that of a Supervisor goes at once too, and anybody else's proposal waits for one. A
+/// <summary>Removes a file. Before the signature it goes at once and for good. After it, that of a Supervisor goes at once too, and anybody else's proposal waits for one. A
 /// Supervisor who removes one while a proposal waits accepts that.</summary>
 /// <param name="Reason">Needed after the signature, but not when a proposal waits: that has one.</param>
 public sealed record RemoveSessionFileCommand(Guid SessionId, Guid FileId, string? Reason) : ICommand<IepSessionRecord>;
 
-/// <summary>The file is gone. For who may change the IEP, like the next one.</summary>
+/// <summary>The file is hidden from the session, and kept. For who may change the IEP, like the next one.</summary>
 public sealed record AcceptSessionFileRemovalCommand(Guid SessionId, Guid RemovalId) : ICommand<IepSessionRecord>;
 
 /// <summary>The file stays.</summary>
@@ -65,10 +66,10 @@ public sealed record RequireSessionFileCommand(Guid SessionId, string? Kind) : I
 /// <summary>It is no longer required. The files of the session stay.</summary>
 public sealed record StopRequiringSessionFileCommand(Guid SessionId, Guid RequiredFileId) : ICommand<IepSessionRecord>;
 
-/// <summary>For whoever reads what is in the session. It is logged.</summary>
+/// <summary>For whoever reads what is in the session, and of a removed file for who may change the IEP. It is logged.</summary>
 public sealed record OpenSessionFileCommand(Guid SessionId, Guid FileId) : ICommand<IepFileContent>;
 
-/// <summary>Who opened a file, the newest first, also once it is gone. For who may change the IEP.</summary>
+/// <summary>Who opened a file, the newest first, also once it was removed. For who may change the IEP.</summary>
 public sealed record ListSessionFileOpeningsQuery(Guid SessionId, Guid FileId) : IQuery<IReadOnlyList<IepFileOpeningItem>>;
 
 /// <summary>For the guardians of the child, while a Supervisor shows them the sessions of the IEP, this session and this file. It is logged.</summary>

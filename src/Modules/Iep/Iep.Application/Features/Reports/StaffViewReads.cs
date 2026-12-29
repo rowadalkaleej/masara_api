@@ -49,7 +49,7 @@ internal sealed class StaffViewReads(IepDbContext db, IepReads ieps, ReviewFlagR
             var waiting = (await (
                 from r in db.SessionFileRemovals.AsNoTracking()
                 join s in db.Sessions.AsNoTracking().OfIep(db, iep.Id) on r.SessionId equals s.Id
-                join f in db.SessionFiles on r.FileId equals f.Id
+                join f in db.SessionFiles.Where(SessionFile.IsThere) on r.FileId equals f.Id
                 where r.Status == SessionChangeStatus.Waiting
                 orderby r.MadeAt, r.Id
                 select new { Removal = r, Session = s, f.FileName }).ToListAsync(ct))

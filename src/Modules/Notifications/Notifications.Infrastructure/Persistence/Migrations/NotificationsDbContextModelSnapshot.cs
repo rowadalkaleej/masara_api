@@ -16,7 +16,7 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228183508_NotificationsForGuardians";
+    public override string LastMigrationId => "20261229062116_AcceptedRemovalHidesTheFile";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -381,9 +381,6 @@ partial class NotificationsDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<short>("Channel")
                     .HasColumnType("smallint");
-
-                b.Property<bool>("IsActive")
-                    .HasColumnType("boolean");
 
                 b.Property<string>("Key")
                     .IsRequired()

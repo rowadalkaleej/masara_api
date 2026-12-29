@@ -8,6 +8,7 @@ namespace Integration.Tests.Iep;
 public sealed class GuardianSessionFileTests(ApiFactory factory) : SessionFileTestBase(factory)
 {
     private const string ToSeeKey = "iep.session_file_to_see";
+    private const string NewsKey = "iep.news_to_read";
 
     [Fact]
     public async Task AFile_IsSeen_OnlyWhileItIsShown_AndItsSessionIsReadByTheGuardian()
@@ -45,6 +46,52 @@ public sealed class GuardianSessionFileTests(ApiFactory factory) : SessionFileTe
             Assert.Equal(isSeen ? HttpStatusCode.OK : HttpStatusCode.NotFound, opened.StatusCode);
             Assert.Equal(isSeen ? 1 : 0, (await FilesOfAsync(father, r)).Length);
         }
+    }
+
+    [Fact]
+    public async Task AFileThatTheySaw_IsGoneForThem_OnceItIsRemoved()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await GuardianAsync(SalemsPhone);
+        await ShowSessionsAsync(r, true);
+        JsonElement session = await CompleteWithFileAsync(r);
+        JsonElement file = FilesIn(session)[0];
+        await ReadAsync(TryShowFileAsync(r.Huda, session, file));
+        (await TryOpenAsGuardianAsync(father, r, file)).EnsureSuccessStatusCode();
+        await DrainOutboxAsync();
+        await SendAsync(father, HttpMethod.Post, "/api/v1/notifications/me/read-all", null, HttpStatusCode.NoContent);
+
+        await ReadAsync(TryRemoveFileAsync(r.Huda, session, file, "سبب"));
+
+        Assert.Empty(await FilesOfAsync(father, r));
+        await AssertRefusedAsync(HttpStatusCode.NotFound, FileNotFound, TryOpenAsGuardianAsync(father, r, file));
+
+        // Nor are they told of it when the session is shown to them again.
+        await ReadAsync(TryHideSessionAsync(r.Huda, session, true));
+        await ReadAsync(TryHideSessionAsync(r.Huda, session, false));
+        await ShowSessionsAsync(r, false);
+        await ShowSessionsAsync(r, true);
+        await DrainOutboxAsync();
+        Assert.Single(await ToldAsync(father, ToSeeKey));
+    }
+
+    /// <summary>It was shown while they did not read the session, and removed before they did.</summary>
+    [Fact]
+    public async Task AFileThatIsRemovedBeforeTheyReadItsSession_IsNeverTold()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await GuardianAsync(SalemsPhone);
+        JsonElement session = await CompleteWithFileAsync(r);
+        JsonElement file = FilesIn(session)[0];
+        await ReadAsync(TryShowFileAsync(r.Huda, session, file));
+        await ReadAsync(TryRemoveFileAsync(r.Huda, session, file, "سبب"));
+
+        await ReadAsync(TryHideSessionAsync(r.Huda, session, true));
+        await ShowSessionsAsync(r, true);
+        await ReadAsync(TryHideSessionAsync(r.Huda, session, false));
+        await DrainOutboxAsync();
+
+        Assert.Empty(await ToldAsync(father, ToSeeKey));
     }
 
     [Fact]
@@ -101,7 +148,7 @@ public sealed class GuardianSessionFileTests(ApiFactory factory) : SessionFileTe
     }
 
     [Fact]
-    public async Task TheyAreToldOnce_WhileTheyHaveNotReadIt_AndNotWhenAFileIsHidden()
+    public async Task TheyAreToldOnceADay_WhileTheyHaveNotReadIt_AndNotWhenAFileIsHidden()
     {
         using Recording r = await RecordingAsync();
         using HttpClient father = await GuardianAsync(SalemsPhone);
@@ -119,39 +166,89 @@ public sealed class GuardianSessionFileTests(ApiFactory factory) : SessionFileTe
         JsonElement told = Assert.Single(await ToldNowAsync());
         Assert.Equal($"/my-children/{r.World.Student}/iep#sessions", Text(told, "link"));
 
-        // Still one on another day.
+        // The one of yesterday is still unread, and they are told all the same, with a link.
         await ReadAsync(TryShowFileAsync(r.Huda, session, files[2], false));
         MoveToDate(Wednesday, 10);
         using HttpClient huda = await LaterAsync("huda");
         using HttpClient later = await GuardianAsync(SalemsPhone);
+        Factory.Console.Clear();
         await ReadAsync(TryShowFileAsync(huda, session, files[2]));
         await DrainOutboxAsync();
-        Assert.Single(await ToldAsync(later, ToSeeKey));
+        Assert.Equal(2, (await ToldAsync(later, ToSeeKey)).Length);
+        Assert.Single(LinksSent());
 
-        await SendAsync(later, HttpMethod.Post, "/api/v1/notifications/me/read-all", null, HttpStatusCode.NoContent);
+        await ReadAllAsync(later);
         await ReadAsync(TryShowFileAsync(huda, session, files[2], false));
         await DrainOutboxAsync();
-        Assert.Single(await ToldAsync(later, ToSeeKey));
+        Assert.Equal(2, (await ToldAsync(later, ToSeeKey)).Length);
 
         // Shown, and hidden before the message goes out.
         await ReadAsync(TryShowFileAsync(huda, session, files[2]));
         await ReadAsync(TryShowFileAsync(huda, session, files[2], false));
         await DrainOutboxAsync();
-        Assert.Single(await ToldAsync(later, ToSeeKey));
+        Assert.Equal(2, (await ToldAsync(later, ToSeeKey)).Length);
         await ReadAsync(TryShowFileAsync(huda, session, files[2]));
         await DrainOutboxAsync();
-        Assert.Equal(2, (await ToldAsync(later, ToSeeKey)).Length);
+        Assert.Equal(3, (await ToldAsync(later, ToSeeKey)).Length);
+        Assert.Single(LinksSent());
 
-        // In the app only, and stored with the student, so that an erasure finds it.
-        Assert.Equal(0, await Factory.ScalarAsync<long>("""
-            select count(*) from notifications.deliveries d join notifications.notifications n on n."Id" = d."NotificationId"
-            where n."TemplateKey" = 'iep.session_file_to_see' and (d."Channel" <> 1 or n."StudentId" is null)
-            """));
+        // Stored with the student, so that an erasure finds it.
+        Assert.Equal(0, await Factory.ScalarAsync<long>(
+            "select count(*) from notifications.notifications where \"TemplateKey\" = 'iep.session_file_to_see' and \"StudentId\" is null"));
 
         async Task<JsonElement[]> ToldNowAsync()
         {
             await DrainOutboxAsync();
             return await ToldAsync(father, ToSeeKey);
+        }
+    }
+
+    [Fact]
+    public async Task OnTheMainChannel_TheyGetOneLinkADay_TogetherWithWhateverElseIsNew()
+    {
+        using Recording r = await RecordingAsync();
+        using HttpClient father = await GuardianAsync(SalemsPhone);
+        await ShowSessionsAsync(r, true);
+        JsonElement session = await CompleteWithFileAsync(r);
+        await AddFileAsync(r.Mohamed, session, "Audio");
+        JsonElement[] files = FilesIn(await AddFileAsync(r.Mohamed, session, "Video"));
+        await DrainOutboxAsync();
+        await ReadAllAsync(father);
+        await Factory.ExecuteAsync("delete from notifications.deliveries");
+        Factory.Console.Clear();
+        int news = (await ToldAsync(father, NewsKey)).Length;
+
+        await ReadAsync(TryShowFileAsync(r.Huda, session, files[0]));
+        await DrainOutboxAsync();
+        Assert.Single(await ToldAsync(father, ToSeeKey));
+        Assert.EndsWith(
+            $"| مسارة | http://localhost:4200/my-children/{r.World.Student}/iep#sessions", Assert.Single(LinksSent()).TrimEnd(), StringComparison.Ordinal);
+
+        // Unread, it does not hold back other news of the day, which come in the app alone.
+        await ShowSessionAgainAsync(r.Huda);
+        Assert.Equal(news + 1, (await ToldAsync(father, NewsKey)).Length);
+        await ReadAllAsync(father);
+        await ReadAsync(TryShowFileAsync(r.Huda, session, files[1]));
+        await DrainOutboxAsync();
+        Assert.Equal(2, (await ToldAsync(father, ToSeeKey)).Length);
+        Assert.Single(LinksSent());
+
+        // On the next day the other news come first. Unread, they do not hold back the message about the file in the app.
+        MoveToDate(Wednesday, 10);
+        Factory.Console.Clear();
+        using HttpClient huda = await LaterAsync("huda");
+        using HttpClient later = await GuardianAsync(SalemsPhone);
+        await ShowSessionAgainAsync(huda);
+        await ReadAsync(TryShowFileAsync(huda, session, files[2]));
+        await DrainOutboxAsync();
+        Assert.Equal(3, (await ToldAsync(later, ToSeeKey)).Length);
+        Assert.Single(LinksSent());
+
+        async Task ShowSessionAgainAsync(HttpClient supervisor)
+        {
+            await ReadAsync(TryHideSessionAsync(supervisor, session, true));
+            await ReadAsync(TryHideSessionAsync(supervisor, session, false));
+            await DrainOutboxAsync();
         }
     }
 
@@ -256,6 +353,12 @@ public sealed class GuardianSessionFileTests(ApiFactory factory) : SessionFileTe
         // Only of the first one, before the suspension.
         Assert.Single(await ToldAsync(father, ToSeeKey));
     }
+
+    /// <summary>What went out on the main channel about a child.</summary>
+    private string[] LinksSent() => [.. Factory.Console.Lines.Where(l => l.Contains("/my-children/", StringComparison.Ordinal))];
+
+    private static Task ReadAllAsync(HttpClient guardian) =>
+        SendAsync(guardian, HttpMethod.Post, "/api/v1/notifications/me/read-all", null, HttpStatusCode.NoContent);
 
     private static Task<HttpResponseMessage> TryOpenAsGuardianAsync(HttpClient client, Recording r, JsonElement file) =>
         client.GetAsync(TestApi.Url($"/api/v1/iep/my-children/{r.World.Student}/ieps/{Id(r.Iep)}/session-files/{Id(file)}"));

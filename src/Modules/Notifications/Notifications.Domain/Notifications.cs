@@ -164,7 +164,6 @@ internal sealed class Template : IAuditable
     public string TitleEn { get; private set; } = string.Empty;
     public string BodyAr { get; private set; } = string.Empty;
     public string BodyEn { get; private set; } = string.Empty;
-    public bool IsActive { get; private set; } = true;
     public uint Version { get; private set; }
 
     public static Template Create(string key, Channel channel, string titleAr, string titleEn, string bodyAr, string bodyEn) => new()
@@ -178,13 +177,12 @@ internal sealed class Template : IAuditable
         BodyEn = bodyEn,
     };
 
-    public void Update(string titleAr, string titleEn, string bodyAr, string bodyEn, bool isActive)
+    public void Update(string titleAr, string titleEn, string bodyAr, string bodyEn)
     {
         TitleAr = titleAr.Trim();
         TitleEn = titleEn.Trim();
         BodyAr = bodyAr.Trim();
         BodyEn = bodyEn.Trim();
-        IsActive = isActive;
     }
 }
 

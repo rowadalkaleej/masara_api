@@ -102,7 +102,6 @@ internal sealed partial class ErasureMessageNotification(
 
         Channel channel = ErasureMessageText.ChannelOf(message);
         string key = ErasureMessageText.KeyOf(message);
-        // Whoever decided chose that the person is told, so a template that was switched off does not stop it.
         Template? template = await db.Templates.AsNoTracking().SingleOrDefaultAsync(t => t.Key == key && t.Channel == channel, ct);
         // Not the exception itself: a provider can repeat the number in it.
         bool sent = template is not null && senders.FirstOrDefault(s => s.Handles(channel)) is { } sender

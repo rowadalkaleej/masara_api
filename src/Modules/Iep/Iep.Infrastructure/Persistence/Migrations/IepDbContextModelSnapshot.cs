@@ -16,7 +16,7 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229001116_SessionFormsAndFiles";
+    public override string LastMigrationId => "20261229053943_RemovedSessionFilesKept";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3033,6 +3033,12 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<DateTimeOffset?>("RemovedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RemovedBy")
+                    .HasColumnType("uuid");
+
                 b.Property<Guid>("SessionId")
                     .HasColumnType("uuid");
 
@@ -3048,7 +3054,10 @@ partial class IepDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("SessionId");
 
-                b.ToTable("iep_session_files", "iep");
+                b.ToTable("iep_session_files", "iep", t =>
+                    {
+                        t.HasCheckConstraint("ck_iep_session_files_removed", "(\"RemovedAt\" IS NULL) = (\"RemovedBy\" IS NULL)");
+                    });
             });
 
         modelBuilder.Entity("Iep.Domain.Sessions.SessionFileOpening", b =>

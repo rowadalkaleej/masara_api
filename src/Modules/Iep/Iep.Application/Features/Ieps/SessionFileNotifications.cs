@@ -58,7 +58,7 @@ internal sealed class SessionFileNewsWrites(IepDbContext db, SessionFileReads fi
         if (GuardianPart.ShowsSessions(iep) && session.IsReadByGuardians && !session.WasHeldInGroup)
         {
             // Not by the query for what they see: the change is not saved yet.
-            Tell(iep, (await db.SessionFiles.Where(f => f.SessionId == session.Id).ToListAsync(ct)).Where(f => f.IsShownToGuardians && !f.AreGuardiansTold), by);
+            Tell(iep, (await db.SessionFiles.Where(SessionFile.IsThere).Where(f => f.SessionId == session.Id).ToListAsync(ct)).Where(f => f.IsShownToGuardians && !f.AreGuardiansTold), by);
         }
     }
 
@@ -87,8 +87,8 @@ internal sealed class SessionFileNewsWrites(IepDbContext db, SessionFileReads fi
     }
 }
 
-/// <summary>Tells the guardians that there is a file to see. Not when they do not see it any more by now, and no second time while they have not read the last
-/// message: they find all of them where it leads.</summary>
+/// <summary>Tells the guardians that there is a file to see. Not when they do not see it any more by now, and no second time on a day while they have not read
+/// the message: they find all of them where it leads.</summary>
 internal sealed class SessionFilesShownNotification(IepDbContext db, IepWorkWrites work, SessionFileReads files, IepMessageWrites messages)
     : IIntegrationEventHandler<SessionFilesShown>
 {

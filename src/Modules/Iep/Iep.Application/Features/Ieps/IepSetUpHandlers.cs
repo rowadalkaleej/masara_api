@@ -34,7 +34,7 @@ internal sealed class GetIepSetUpOptionsHandler(IepDbContext db, IepAccess acces
             [
                 .. templates.Select(t => new OfferedIepTemplate(
                     t.Id, t.Code, t.NameAr, t.NameEn, t.IsStandard, t.Settings.WhenToUse is { } note ? new IepText(note.Ar, note.En) : null,
-                    t.AgeRanges.Count == 0 || t.AgeRanges.Any(r => r.Id == iep.AgeRangeId), ValuesOf(t.Settings))),
+                    CatalogOfferReads.ItemsOf(t.AgeRanges), CatalogOfferReads.FitsAgeRange(t.AgeRanges, iep.AgeRangeId), ValuesOf(t.Settings))),
             ],
             StartingTemplate.Of(templates, iep.AgeRangeId).Id);
     }

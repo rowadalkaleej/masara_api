@@ -190,6 +190,12 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTe
             Assert.Equal(1, await Factory.ScalarAsync<long>($"select count(*) from iep.iep_session_{table}"));
         }
 
+        // One that a Supervisor removed: it is hidden, and its content is still there.
+        session = await SessionFileTestBase.AddFileAsync(r.Mohamed, session, "Audio");
+        JsonElement hidden = session.GetProperty("files").EnumerateArray().Single(f => Text(f, "kind") == "Audio");
+        await ReadAsync(SendVersionedAsync(w.Huda, HttpMethod.Post, SessionUrl(session, $"/files/{Id(hidden)}/remove"), new { reason = "SECRET-HIDDEN" }, null));
+        Assert.Equal(1, await Factory.ScalarAsync<long>("select count(*) from iep.iep_session_files where \"RemovedAt\" is not null"));
+
         // The IEP.
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/staff-note", new { text = "SECRET-NOTE" }));
         await ReadAsync(TryPutAsync(w.Huda, iep, "medical-support/medications", new { text = Medication }));

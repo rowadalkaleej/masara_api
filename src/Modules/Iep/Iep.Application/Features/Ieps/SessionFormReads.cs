@@ -25,7 +25,7 @@ internal sealed class SessionFormReads(IepDbContext db, ISessionFormDirectory fo
         ILookup<Guid, SessionForm> asked = await OfIepsAsync([.. sessions.Where(s => s.Session.AsksItsForm).Select(s => s.IepId).Distinct()], ct);
         ILookup<Guid, RequiredFile> required = (await db.RequiredFiles.AsNoTracking().Where(f => ids.Contains(f.SessionId))
             .OrderBy(f => f.RequiredAt).ThenBy(f => f.Id).ToListAsync(ct)).ToLookup(f => f.SessionId);
-        ILookup<Guid, SessionFile> files = (await db.SessionFiles.AsNoTracking().Where(f => ids.Contains(f.SessionId))
+        ILookup<Guid, SessionFile> files = (await db.SessionFiles.AsNoTracking().Where(SessionFile.IsThere).Where(f => ids.Contains(f.SessionId))
             .OrderBy(f => f.AddedAt).ThenBy(f => f.Id).ToListAsync(ct)).ToLookup(f => f.SessionId);
         return sessions.ToDictionary(s => s.Session.Id, s =>
         {
