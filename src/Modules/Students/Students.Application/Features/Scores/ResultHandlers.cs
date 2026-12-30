@@ -213,8 +213,11 @@ internal sealed class GetGroupResultsHandler(StudentsDbContext db, IEducationDir
         List<Enrolment> enrolments = await db.Enrolments.AsNoTracking()
             .Where(e => inGroup.Contains(e.StudentId) && e.AcademicYearId == group.AcademicYearId).ToListAsync(ct);
         Dictionary<Guid, List<YearResults>> results = await reads.BuildManyAsync(enrolments, false, ct);
-        return Result.Success<IReadOnlyList<GroupResultRow>>([.. students.Select(s => new GroupResultRow(
-            s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), results.GetValueOrDefault(s.Id)?.FirstOrDefault()))]);
+        // The results say which enrolment is the last one of the year. Who moved on is in the list of the group where that one is.
+        HashSet<Guid> here = [.. enrolments.Where(e => e.GroupId == group.Id).Select(e => e.Id)];
+        return Result.Success<IReadOnlyList<GroupResultRow>>([.. students
+            .Select(s => new GroupResultRow(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), results.GetValueOrDefault(s.Id)?.FirstOrDefault()))
+            .Where(r => r.Year is { } year && here.Contains(year.EnrolmentId))]);
     }
 }
 
