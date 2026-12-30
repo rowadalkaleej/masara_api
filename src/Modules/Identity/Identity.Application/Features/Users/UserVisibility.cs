@@ -43,7 +43,9 @@ internal static class UserVisibility
             return visible;
         }
 
-        IQueryable<ApplicationUser> withoutRole = db.Users.Where(u => !db.Assignments.Any(a => a.UserId == u.Id));
+        IQueryable<ApplicationUser> withoutRole = db.Users.Where(u => !db.Assignments.Any(a => a.UserId == u.Id)
+            && (!u.MadeForGuardian || db.SupervisorAppointments.Any(a => a.UserId == u.Id)));
+        // An account that was made for the staff can be of a guardian as well.
         var others = await withoutRole.Where(u => !db.SupervisorAppointments.Any(a => a.UserId == u.Id))
             .Select(u => new { u.Id, BySystem = !u.IsActive && u.DeactivatedBy == ApplicationUser.SystemActor }).ToListAsync(ct);
         // The system deactivates only the account of a guardian who has no child with access any more.

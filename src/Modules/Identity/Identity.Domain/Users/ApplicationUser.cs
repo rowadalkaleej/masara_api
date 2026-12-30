@@ -82,7 +82,11 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? CreatedBy { get; private set; }
 
-    public static ApplicationUser Create(string email, string fullName, Guid? createdBy, DateTimeOffset now)
+    /// <summary>The account was made for a guardian of a student, and not on the Users page. It says how the account came to be and never changes, also
+    /// when no student is left to whom it leads, or when the guardian comes to work here.</summary>
+    public bool MadeForGuardian { get; private set; }
+
+    public static ApplicationUser Create(string email, string fullName, Guid? createdBy, DateTimeOffset now, bool madeForGuardian = false)
     {
         string trimmedEmail = email.Trim();
         return new ApplicationUser
@@ -101,6 +105,7 @@ internal sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
             AccessStamp = Guid.CreateVersion7(),
             CreatedAt = now,
             CreatedBy = createdBy,
+            MadeForGuardian = madeForGuardian,
         };
     }
 

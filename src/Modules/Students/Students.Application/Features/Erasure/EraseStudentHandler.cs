@@ -94,7 +94,7 @@ internal sealed class ErasingWrites(
         IReadOnlyList<DataRecipient> recipients = await NamesAsync(erasure, ct);
         foreach (ErasedGuardian guardian in erasure.Guardians)
         {
-            erasure.RemovedFiles([await parents.EraseAsync(guardian.UserId, ct)]);
+            erasure.RemovedFiles([await parents.EraseAsync(guardian.UserId, erasure.At, ct)]);
         }
 
         db.Erasures.AddRange(records);

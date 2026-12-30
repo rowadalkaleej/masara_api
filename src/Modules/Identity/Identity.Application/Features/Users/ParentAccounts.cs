@@ -106,7 +106,7 @@ internal sealed class ParentAccounts(
         DateTimeOffset now = clock.GetUtcNow();
         string fullName = ApplicationUser.JoinName(input.Person?.FirstNameAr, input.Person?.FatherNameAr, input.Person?.GrandfatherNameAr, input.Person?.FamilyNameAr)
             ?? input.Email!;
-        var user = ApplicationUser.Create(input.Email!, fullName, currentUser.UserId, now);
+        var user = ApplicationUser.Create(input.Email!, fullName, currentUser.UserId, now, madeForGuardian: true);
         Apply(user, input);
         db.Users.Add(user);
         events.Record(SecurityEventType.UserCreated, user.Id, details: new { parent = true, invited = grantAccess });
@@ -235,7 +235,7 @@ internal sealed class ParentAccounts(
         return staff;
     }
 
-    public async Task<string?> EraseAsync(Guid userId, CancellationToken ct = default)
+    public async Task<string?> EraseAsync(Guid userId, DateTimeOffset at, CancellationToken ct = default)
     {
         if ((await WhoKeepTheirAccountAsync([userId], ct)).Contains(userId))
         {
@@ -266,6 +266,8 @@ internal sealed class ParentAccounts(
             """, ct);
         // SQL, because EF deletes no rows that are split over two tables. The database takes the claims, logins, tokens and sign-ins along.
         await db.Database.ExecuteSqlAsync($"""DELETE FROM identity.users WHERE "Id" = {userId}""", ct);
+        db.ErasedAccounts.Add(new ErasedAccount { Id = userId, ErasedAt = at });
+        await db.SaveChangesAsync(ct);
         return user.ProfileImageKey;
     }
 
