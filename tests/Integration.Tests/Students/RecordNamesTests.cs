@@ -71,6 +71,30 @@ public sealed class RecordNamesTests(ApiFactory factory) : ErasureTestBase(facto
         Assert.Equal("الآخر", Assert.Single((await GetAsync(ahmed, TestApi.WithIds(Families, family))).EnumerateArray()).GetProperty("nameAr").GetString());
     }
 
+    /// <summary>A guardian of the family and staff who may not see the relations anywhere get no name, not even of this child.</summary>
+    [Fact]
+    public async Task AFamily_IsNamedOnlyForWhoeverSeesTheRelations()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        Guid child = await RegisterAsync(sara, "1700000705");
+        await FamilyTests.AddGuardianAsync(sara, child, new
+        {
+            parent = FamilyTests.Father("2900000705", GuardianBranchesTests.GuardianPhone, "f705@parents.test"),
+            link = new { relation = "Uncle", hasAccess = true },
+        });
+        string url = TestApi.WithIds(Families, await FamilyOfAsync(child));
+        Assert.Equal(1, (await GetAsync(sara, url)).GetArrayLength());
+
+        using HttpClient guardian = await GuardianBranchesTests.SignInGuardianAsync(Factory);
+        Assert.Equal(1, (await GetAsync(guardian, $"{Students}/my-children")).GetArrayLength());
+        Assert.Equal("[]", (await GetAsync(guardian, url)).GetRawText());
+
+        using HttpClient teacher = await StaffAsync(ahmed, "huda", "teacher", Riyadh);
+        Assert.DoesNotContain("students.relations.view", await PermissionsAsync(teacher));
+        Assert.Equal("[]", (await GetAsync(teacher, url)).GetRawText());
+    }
+
     [Theory]
     [InlineData(Lists)]
     [InlineData(Families)]
