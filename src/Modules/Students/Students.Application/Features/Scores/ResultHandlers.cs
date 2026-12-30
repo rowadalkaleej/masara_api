@@ -6,6 +6,7 @@ using Education.Contracts;
 using Education.Contracts.Operations;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Enrolments;
 using Students.Application.Features.MyChildren;
 using Students.Application.Features.Students;
 using Students.Contracts;
@@ -75,7 +76,7 @@ internal sealed class ResultReads(StudentsDbContext db, IEducationDirectory educ
             IReadOnlyList<TermSummary> terms = termsByYear[group.Key.YearId];
             var sequence = terms.ToDictionary(t => t.Id, t => t.Sequence);
             List<Enrolment> rows = [.. group];
-            Enrolment last = rows.OrderByDescending(e => sequence.GetValueOrDefault(e.StartTermId)).ThenByDescending(e => e.CreatedAt).First();
+            Enrolment last = rows.LastOfYear();
 
             // The grade's subjects in every term an enrolment covers, plus any subject that has marks.
             HashSet<Guid> subjectIds = [.. rows.SelectMany(e => marksByEnrolment[e.Id].Select(m => m.GradeSubjectId)),
@@ -216,8 +217,9 @@ internal sealed class GetGroupResultsHandler(StudentsDbContext db, IEducationDir
         // The results say which enrolment is the last one of the year. Who moved on is in the list of the group where that one is.
         HashSet<Guid> here = [.. enrolments.Where(e => e.GroupId == group.Id).Select(e => e.Id)];
         return Result.Success<IReadOnlyList<GroupResultRow>>([.. students
-            .Select(s => new GroupResultRow(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), results.GetValueOrDefault(s.Id)?.FirstOrDefault()))
-            .Where(r => r.Year is { } year && here.Contains(year.EnrolmentId))]);
+            .Where(s => results.ContainsKey(s.Id))
+            .Select(s => new GroupResultRow(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), results[s.Id].Single()))
+            .Where(r => here.Contains(r.Year.EnrolmentId))]);
     }
 }
 
