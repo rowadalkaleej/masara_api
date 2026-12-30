@@ -58,10 +58,8 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
         await ChangeByAJobAsync(entity, module, id);
         using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
         Assert.Equal(["Update", "Create"], Actions(await ReadAsync(layla, history(id))));
-        // Whether or not Layla is told who it was, a change by somebody never reads as one by the platform itself.
-        string[] made = await MadeByAsync(layla, history(id));
-        Assert.Equal("nobody", made[0]);
-        Assert.Contains(made[1], (string[])[ApiFactory.Ahmed, "hidden"]);
+        // Who appoints Supervisors finds all the staff among the users.
+        Assert.Equal(["nobody", ApiFactory.Ahmed], await MadeByAsync(layla, history(id)));
 
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
 
@@ -69,8 +67,8 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
         Assert.Equal(["Update", "Create"], Actions(await ReadAsync(ahmed, history(id))));
     }
 
-    /// <summary>Who made the change, as the reader gets it: the e-mail address, <c>nobody</c> for a job, or <c>hidden</c> for an account that the reader cannot
-    /// open. Then the row holds neither the address nor the id, which a new record has among its values too.</summary>
+    /// <summary>Who made the change, as the reader gets it: the e-mail address, <c>nobody</c> for a job, or <c>hidden</c> for somebody whom the reader may not
+    /// know. Then the row holds neither the address nor the id, which a new record has among its values too.</summary>
     protected async Task<string[]> MadeByAsync(HttpClient client, string history)
     {
         List<string> made = [];
@@ -93,6 +91,9 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
 
         return [.. made];
     }
+
+    /// <summary>Takes every role from the user.</summary>
+    protected Task TakeRolesAsync(Guid user) => Factory.ExecuteAsync("delete from identity.user_role_assignments where \"UserId\" = @user", ("user", user));
 
     /// <summary>What a job of the platform leaves in the log.</summary>
     protected Task ChangeByAJobAsync(string entity, string module, Guid id) => Factory.ExecuteAsync("""

@@ -99,8 +99,8 @@ public sealed record GroupName(Guid Id, string NameAr, string NameEn);
 public sealed record GetGroupQuery(Guid BranchId, Guid Id) : IQuery<GroupDetails>, IBranchScoped;
 
 /// <summary>Every audited change of the group, the newest first, for who holds <c>education.groups.view</c> and <c>audit.view</c>, both in the branch of the
-/// group. The message has only the id, so the handler looks which branch that is. It does not say who made
-/// a change when the caller cannot open that account.</summary>
+/// group. The message has only the id, so the handler looks which branch that is. Who made a change is told by the rule of
+/// <c>IVisibleUsers</c>.</summary>
 public sealed record ListGroupHistoryQuery(Guid GroupId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<AuditEntry>>;
 
 public sealed record GroupInput(

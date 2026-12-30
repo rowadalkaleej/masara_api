@@ -43,8 +43,8 @@ internal static class UserVisibility
             return visible;
         }
 
-        IQueryable<ApplicationUser> withoutRole = db.Users.Where(u => !db.Assignments.Any(a => a.UserId == u.Id)
-            && (!u.MadeForGuardian || db.SupervisorAppointments.Any(a => a.UserId == u.Id)));
+        IQueryable<ApplicationUser> withoutRole = StaffWithoutRole(db);
+        IQueryable<UserRoleAssignment> staffRoles = StaffRoles(db);
         // An account that was made for the staff can be of a guardian as well.
         var others = await withoutRole.Where(u => !db.SupervisorAppointments.Any(a => a.UserId == u.Id))
             .Select(u => new { u.Id, BySystem = !u.IsActive && u.DeactivatedBy == ApplicationUser.SystemActor }).ToListAsync(ct);
@@ -52,8 +52,40 @@ internal static class UserVisibility
         HashSet<Guid> parents = [.. await guardians.AmongAsync(others.Select(u => u.Id), ct), .. others.Where(u => u.BySystem).Select(u => u.Id)];
         return db.Users.Where(u => visible.Any(v => v.Id == u.Id)
             || withoutRole.Any(w => w.Id == u.Id) && !parents.Contains(u.Id)
-            || db.Assignments.Any(a => a.UserId == u.Id && !db.Roles.Any(r => r.Id == a.RoleId && r.SystemKey == SystemRoleKeys.Parent)));
+            || staffRoles.Any(a => a.UserId == u.Id));
     }
+
+    /// <summary>Whom the caller may be told of as the one who did something with a record of this branch: those of <see cref="ForAccessAsync"/>, and whoever
+    /// holds a role of the staff in the branch now. Other modules ask it, so it asks none itself. Hence a former member of the staff who has no role
+    /// left counts as staff also when they are a guardian without access, whom <see cref="ForAccessAsync"/> leaves out.</summary>
+    public static async Task<IQueryable<ApplicationUser>> ForRecordAsync(
+        IdentityModuleDbContext db, ScopeContext scope, Guid branchId, CancellationToken ct)
+    {
+        IQueryable<ApplicationUser> visible = await VisibleAsync(db, scope, IdentityPermissions.UsersView, ct);
+        if (await scope.HoldsOrganizationWideAsync(IdentityPermissions.UsersView, ct))
+        {
+            return visible;
+        }
+
+        IQueryable<UserRoleAssignment> staffRoles = StaffRoles(db);
+        if (!await scope.HoldsOrganizationWideAsync(IdentityPermissions.SupervisorsAppoint, ct))
+        {
+            return db.Users.Where(u => visible.Any(v => v.Id == u.Id)
+                || staffRoles.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId));
+        }
+
+        IQueryable<ApplicationUser> withoutRole = StaffWithoutRole(db).Where(u => u.IsActive || u.DeactivatedBy != ApplicationUser.SystemActor
+            || db.SupervisorAppointments.Any(a => a.UserId == u.Id));
+        return db.Users.Where(u => visible.Any(v => v.Id == u.Id) || withoutRole.Any(w => w.Id == u.Id) || staffRoles.Any(a => a.UserId == u.Id));
+    }
+
+    private static IQueryable<UserRoleAssignment> StaffRoles(IdentityModuleDbContext db) =>
+        db.Assignments.Where(a => !db.Roles.Any(r => r.Id == a.RoleId && r.SystemKey == SystemRoleKeys.Parent));
+
+    /// <summary>Accounts without a role that were made for the staff, or that wait to be a Supervisor.</summary>
+    private static IQueryable<ApplicationUser> StaffWithoutRole(IdentityModuleDbContext db) =>
+        db.Users.Where(u => !db.Assignments.Any(a => a.UserId == u.Id)
+            && (!u.MadeForGuardian || db.SupervisorAppointments.Any(a => a.UserId == u.Id)));
 
     public static async Task<bool> IsVisibleAsync(
         IdentityModuleDbContext db, ScopeContext scope, Guid userId, string permission, CancellationToken ct) =>

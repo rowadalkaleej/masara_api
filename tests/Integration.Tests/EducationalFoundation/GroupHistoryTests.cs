@@ -78,7 +78,7 @@ public sealed class GroupHistoryTests(ApiFactory factory) : RecordHistoryTestBas
 
     /// <summary>The same rule as for a student.</summary>
     [Fact]
-    public async Task WhoMadeAChange_IsToldOnlyOfAnAccountThatTheReaderCanOpen()
+    public async Task WhoMadeAChange_IsToldOfAnAccountThatTheReaderCanOpen_AndOfWhoWorksInTheBranchNow()
     {
         using HttpClient ahmed = await AhmedAsync();
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
@@ -88,6 +88,11 @@ public sealed class GroupHistoryTests(ApiFactory factory) : RecordHistoryTestBas
 
         Assert.Equal(["nobody", ApiFactory.Sara, "hidden"], await MadeByAsync(sara, History(w.GroupA)));
         Assert.Equal(["nobody", ApiFactory.Sara, ApiFactory.Ahmed], await MadeByAsync(ahmed, History(w.GroupA)));
+        // Who may not list users.
+        using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
+        Assert.Equal(["nobody", ApiFactory.Sara, "hidden"], await MadeByAsync(supervisor, History(w.GroupA)));
+        await TakeRolesAsync(await Factory.UserIdAsync(ApiFactory.Sara));
+        Assert.Equal(["nobody", "hidden", "hidden"], await MadeByAsync(supervisor, History(w.GroupA)));
     }
 
     private Task SetStatusAsync(HttpClient client, Guid group, string status) =>

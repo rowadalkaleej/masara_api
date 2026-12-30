@@ -101,23 +101,25 @@ internal sealed class LiftSuspensionHandler(
     }
 }
 
-internal sealed class ListSuspensionsHandler(StudentsDbContext db, StudentAccess access, IUserDirectory users)
+internal sealed class ListSuspensionsHandler(StudentsDbContext db, StudentAccess access, IUserDirectory users, IVisibleUsers visible)
     : IQueryHandler<ListSuspensionsQuery, IReadOnlyList<SuspensionItem>>
 {
     public async Task<Result<IReadOnlyList<SuspensionItem>>> HandleAsync(ListSuspensionsQuery query, CancellationToken ct = default)
     {
-        if (await access.FindViewableAsync(query.StudentId, ct) is null)
+        if (await access.FindViewableAsync(query.StudentId, ct) is not { } student)
         {
             return StudentsErrors.StudentNotFound;
         }
 
         List<StudentSuspension> rows = await db.Suspensions.AsNoTracking().Where(s => s.StudentId == query.StudentId)
             .OrderByDescending(s => s.SuspendedAt).ThenByDescending(s => s.Id).ToListAsync(ct);
-        var names = (await users.GetManyAsync(rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).OfType<Guid>().Distinct(), ct))
-            .ToDictionary(u => u.Id, u => u.FullName);
+        IReadOnlySet<Guid> known = await visible.AmongAsync(student.BranchId, [.. rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).OfType<Guid>()], ct);
+        var names = (await users.GetManyAsync(known, ct)).ToDictionary(u => u.Id, u => u.FullName);
         return Result.Success<IReadOnlyList<SuspensionItem>>(rows.ConvertAll(s => new SuspensionItem(
-            s.Id, s.Reason, s.SuspendedAt, NameOf(s.SuspendedBy), s.EndedAt, NameOf(s.EndedBy))));
+            s.Id, s.Reason, s.SuspendedAt, NameOf(s.SuspendedBy), s.EndedAt, NameOf(s.EndedBy),
+            IsHidden(s.SuspendedBy), IsHidden(s.EndedBy))));
 
         string? NameOf(Guid? user) => user is { } id ? names.GetValueOrDefault(id) : null;
+        bool IsHidden(Guid? user) => user is { } id && !names.ContainsKey(id);
     }
 }

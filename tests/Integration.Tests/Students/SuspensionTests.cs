@@ -41,10 +41,39 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
         Assert.Equal("Active", Text(await OkAsync(LiftAsync(ahmed, student)), "status"));
         Factory.Clock.Advance(TimeSpan.FromMinutes(1));
         await OkAsync(SuspendAsync(ahmed, student, "سبب آخر"));
-        JsonElement[] history = await HistoryAsync(sara, student);
+        JsonElement[] history = await HistoryAsync(ahmed, student);
         Assert.Equal(["سبب آخر", Reason], history.Select(h => Text(h, "reason")));
         Assert.Equal(await NameAsync(ApiFactory.Ahmed), Text(history[1], "endedByName"));
         Assert.NotEqual(JsonValueKind.Null, history[1].GetProperty("endedAt").ValueKind);
+    }
+
+    /// <summary>The same rule as in the history of the student.</summary>
+    [Fact]
+    public async Task WhoSuspendedAndLifted_IsToldOfWhoWorksInTheBranchNow_AndOfWhomTheReaderCanOpen()
+    {
+        using HttpClient sara = await SaraAsync();
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        (string byAhmed, string bySara) = (await NameAsync(ApiFactory.Ahmed), await NameAsync(ApiFactory.Sara));
+        Guid student = await ActiveAsync(ahmed, "1900000004");
+        await OkAsync(SuspendAsync(ahmed, student));
+        await OkAsync(LiftAsync(sara, student));
+        Factory.Clock.Advance(TimeSpan.FromMinutes(1));
+        await OkAsync(SuspendAsync(sara, student));
+
+        foreach (HttpClient colleague in new[] { supervisor, sara })
+        {
+            Assert.Equal([(bySara, "nobody"), ("hidden", bySara)], await WhoAsync(colleague, student));
+        }
+
+        await Factory.ExecuteAsync("delete from identity.user_role_assignments where \"UserId\" = @sara", ("sara", await Factory.UserIdAsync(ApiFactory.Sara)));
+
+        Assert.Equal([("hidden", "nobody"), ("hidden", "hidden")], await WhoAsync(supervisor, student));
+        foreach (HttpClient reader in new[] { layla, ahmed })
+        {
+            Assert.Equal([(bySara, "nobody"), (byAhmed, bySara)], await WhoAsync(reader, student));
+        }
     }
 
     [Fact]
@@ -721,5 +750,20 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
     {
         HttpResponseMessage response = await request;
         Assert.Equal((status, code), (response.StatusCode, await response.CodeAsync()));
+    }
+
+    /// <summary>Who set and who lifted each: a name, <c>nobody</c>, or <c>hidden</c> for somebody whom the reader may not know.</summary>
+    private static async Task<(string Set, string Lifted)[]> WhoAsync(HttpClient client, Guid student)
+    {
+        return [.. (await HistoryAsync(client, student)).Select(s => (Who(s, "suspendedByName", "isSuspendedByHidden"), Who(s, "endedByName", "isEndedByHidden")))];
+
+        static string Who(JsonElement suspension, string name, string flag)
+        {
+            string? named = suspension.GetProperty(name).GetString();
+            // Only what is hidden is said to be.
+            bool isHidden = suspension.TryGetProperty(flag, out JsonElement hidden);
+            Assert.True(!isHidden || hidden.GetBoolean() && named is null);
+            return isHidden ? "hidden" : named ?? "nobody";
+        }
     }
 }

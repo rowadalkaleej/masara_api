@@ -119,7 +119,8 @@ internal sealed class ListGroupHistoryHandler(EducationDbContext db, IScopeConte
         await db.Groups.Where(g => g.Id == query.GroupId).Select(g => (Guid?)g.BranchId).FirstOrDefaultAsync(ct) is { } branch
         && await scope.CanAccessBranchAsync(branch, EducationPermissions.GroupsView, ct)
         && await scope.CanAccessBranchAsync(branch, AuditPermissions.View, ct)
-            ? await db.AuditOf<Group>(query.GroupId).ToHistoryAsync(query.Page, query.PageSize, ct).HidingActorsAsync(users.AmongAsync, ct)
+            ? await db.AuditOf<Group>(query.GroupId).ToHistoryAsync(query.Page, query.PageSize, ct).HidingActorsAsync(
+                (ids, token) => users.AmongAsync(branch, ids, token), ct)
             : EducationErrors.GroupNotFound;
 }
 

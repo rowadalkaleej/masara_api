@@ -114,9 +114,9 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         Assert.Equal(hidden, await RefusalAsync(sara, History(student)));
     }
 
-    /// <summary>The reader learns who made a change only of an account that they find among the users.</summary>
+    /// <summary>The reader learns who made a change of an account that they find among the users, and of whoever works in the branch now.</summary>
     [Fact]
-    public async Task WhoMadeAChange_IsToldOnlyOfAnAccountThatTheReaderCanOpen()
+    public async Task WhoMadeAChange_IsToldOfAnAccountThatTheReaderCanOpen_AndOfWhoWorksInTheBranchNow()
     {
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
@@ -130,10 +130,53 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         Assert.Equal(["nobody", "huda@masara.test", ApiFactory.Sara, ApiFactory.Ahmed], await MadeByAsync(ahmed, History(student)));
         // Who may not list users, as a Supervisor, can open nobody's account but their own.
         using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
-        Assert.Equal(["nobody", "hidden", "hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+        Assert.Equal(["nobody", "huda@masara.test", ApiFactory.Sara, "hidden"], await MadeByAsync(supervisor, History(student)));
         using HttpClient editor = await HolderAsync(ahmed, "editor", (Riyadh, ["students.students.view", "students.students.manage", ViewLog]));
         await RenameAsync(editor, student, "1900000009", "سعد");
-        Assert.Equal(["editor@masara.test", "nobody", "hidden", "hidden", "hidden"], await MadeByAsync(editor, History(student)));
+        Assert.Equal(["editor@masara.test", "nobody", "huda@masara.test", ApiFactory.Sara, "hidden"], await MadeByAsync(editor, History(student)));
+    }
+
+    /// <summary>Not a colleague whose last role was removed, not the staff of the former branch, and no guardian.</summary>
+    [Fact]
+    public async Task ASupervisor_IsToldOfAChangeOnlyByWhoWorksInTheBranchOfTheStudentNow()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid student = await RegisterWithGuardianAsync(ahmed, "1900000011");
+        Guid hudaId = await CreateUserAsync(ahmed, "huda", "administrative_staff", Riyadh);
+        using HttpClient huda = await SignInNewUserAsync("huda", Riyadh);
+        await RenameAsync(huda, student, "1900000011", "ماجد");
+        await CreateUserAsync(ahmed, "reem", "administrative_staff", Riyadh, Jeddah);
+        using HttpClient reem = await SignInNewUserAsync("reem", Riyadh);
+        await RenameAsync(reem, student, "1900000011", "فهد");
+        await CreateUserAsync(ahmed, "omar", "administrative_staff", Riyadh);
+        using HttpClient omar = await SignInNewUserAsync("omar", Riyadh);
+        await RenameAsync(omar, student, "1900000011", "سعد");
+        string father = await ChangeByTheGuardianAsync(student);
+        using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        const string Huda = "huda@masara.test", Reem = "reem@masara.test", Omar = "omar@masara.test";
+        // Registering with a guardian leaves two rows.
+        Assert.Equal(["hidden", Omar, Reem, Huda, "hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+
+        await TakeRolesAsync(hudaId);
+
+        Assert.Equal(["hidden", Omar, Reem, "hidden", "hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+        Assert.Equal(["hidden", Omar, Reem, "hidden", "hidden", "hidden"], await MadeByAsync(sara, History(student)));
+        // Who appoints Supervisors finds the staff without a role too. Who sees every user sees everybody.
+        Assert.Equal(["hidden", Omar, Reem, Huda, ApiFactory.Ahmed, ApiFactory.Ahmed], await MadeByAsync(layla, History(student)));
+        Assert.Equal([father, Omar, Reem, Huda, ApiFactory.Ahmed, ApiFactory.Ahmed], await MadeByAsync(ahmed, History(student)));
+
+        // A deactivated colleague keeps the role, and the name.
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/identity/users/{await Factory.UserIdAsync(Omar)}/deactivate", null, HttpStatusCode.NoContent);
+        Assert.Equal(["hidden", Omar, Reem, "hidden", "hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/transfer",
+            new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ }, HttpStatusCode.OK);
+
+        using HttpClient inJeddah = await StaffAsync(ahmed, "supervisor-jeddah", "branch_special_education_supervisor", Jeddah);
+        Assert.Equal(["hidden", "hidden", Reem, "hidden", "hidden", "hidden"], (await MadeByAsync(inJeddah, History(student)))[^6..]);
     }
 
     /// <summary>What Diagnosis keeps once for a student has the id of the student too, and another module could have an entity of the same name.</summary>
@@ -209,6 +252,19 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
 
     private async Task<Guid> RegisterWithGuardianAsync(HttpClient client, string idNumber) =>
         (await StudentFileTests.RegisterWithGuardianAsync(client, Riyadh, await StudentFileTests.SaudiAsync(client), idNumber)).GetProperty("id").GetGuid();
+
+    /// <summary>As if the guardian had changed something. Gives their e-mail address.</summary>
+    private async Task<string> ChangeByTheGuardianAsync(Guid student)
+    {
+        await Factory.ExecuteAsync("""
+            insert into shared.audit_logs (id, action, entity_name, entity_id, module, user_id, user_email, timestamp)
+            select gen_random_uuid(), 2, 'Student', @text, 'students', u."Id"::text, u."Email", now()
+            from students.student_guardians g join identity.users u on u."Id" = g."UserId" where g."StudentId" = @id
+            """, ("text", student.ToString()), ("id", student));
+        return await Factory.ScalarAsync<string>("""
+            select u."Email" from students.student_guardians g join identity.users u on u."Id" = g."UserId" where g."StudentId" = @id
+            """, ("id", student));
+    }
 
     private static async Task RenameAsync(HttpClient client, Guid student, string idNumber, string first) =>
         await SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Students}/{student}",

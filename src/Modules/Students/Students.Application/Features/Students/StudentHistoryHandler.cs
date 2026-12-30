@@ -16,6 +16,7 @@ internal sealed class ListStudentHistoryHandler(StudentsDbContext db, StudentAcc
 {
     public async Task<Result<PageResponse<AuditEntry>>> HandleAsync(ListStudentHistoryQuery query, CancellationToken ct = default) =>
         await access.FindViewableAsync(query.StudentId, ct) is { } student && await access.CanAsync(student.BranchId, AuditPermissions.View, ct)
-            ? await db.AuditOf<Student>(student.Id).ToHistoryAsync(query.Page, query.PageSize, ct).HidingActorsAsync(users.AmongAsync, ct)
+            ? await db.AuditOf<Student>(student.Id).ToHistoryAsync(query.Page, query.PageSize, ct).HidingActorsAsync(
+                (ids, token) => users.AmongAsync(student.BranchId, ids, token), ct)
             : StudentsErrors.StudentNotFound;
 }

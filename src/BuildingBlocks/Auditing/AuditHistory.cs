@@ -9,7 +9,7 @@ using SharedKernel;
 namespace BuildingBlocks.Auditing;
 
 /// <summary>One row of the entity change audit (<c>shared.audit_logs</c>), as history tabs show it.</summary>
-/// <param name="IsActorHidden">Somebody made the change whose account the reader cannot open. Only the history of a record in a branch hides them, so an
+/// <param name="IsActorHidden">Somebody made the change whom the reader may not know. Only the history of a record in a branch hides them, so an
 /// answer says it only when it is true. Without it, a row that names nobody was made by the platform itself.</param>
 public sealed record AuditEntry(
     Guid Id,
