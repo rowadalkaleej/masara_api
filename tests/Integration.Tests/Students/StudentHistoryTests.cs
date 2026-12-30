@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Integration.Tests.Erasure;
+using Students.Contracts.Erasure;
 
 namespace Integration.Tests.Students;
 
@@ -45,6 +47,15 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         (Guid student, _) = await GuardianBranchesTests.ChildOfNewGuardianAsync(ahmed, Riyadh);
 
         await AssertItTakesBothPermissionsInItsBranchAsync(ahmed, "students.students.view", $"{Students}/{student}", History, student);
+    }
+
+    [Fact]
+    public async Task TheHeadSupervisor_ReadsIt_WhileTheBranchIsActive()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1900000003");
+
+        await AssertTheHeadSupervisorReadsItWhileTheBranchIsActiveAsync(ahmed, "Student", "students", History, student);
     }
 
     /// <summary>The same rule as for the file: who sees only the students they teach this term reads the history of those, and of no other.</summary>
@@ -146,6 +157,28 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         Assert.Equal(("Student", "students"), (created.GetProperty("entityName").GetString(), created.GetProperty("module").GetString()));
         Assert.Equal("***", created.GetProperty("newValues").GetProperty("IdNumber").GetString());
         Assert.DoesNotContain("1900000007", created.GetRawText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>While the medical records stay, so does the file, which can be opened. Its history went with the rest.</summary>
+    [Fact]
+    public async Task OfAStudentWhoWasErased_ItIsEmpty_WhileTheMedicalRecordsStay()
+    {
+        using HttpClient sara = await SaraAsync();
+        Guid student = await RegisterAsync(sara, "1900000010");
+        await RenameAsync(sara, student, "1900000010", "ماجد");
+        await SchoolWorld.SendAsync(sara, HttpMethod.Put, $"{Students}/{student}/status", new { status = "Withdrawn" }, HttpStatusCode.OK);
+        Assert.Equal(["Update", "Update", "Create"], Actions(await ReadAsync(sara, History(student))));
+
+        await Factory.Services.EraseAsync(student, ErasureParts.Rest);
+
+        await ReadAsync(sara, $"{Students}/{student}");
+        JsonElement history = await ReadAsync(sara, History(student));
+        Assert.Empty(Rows(history));
+        Assert.Equal((1, 20, 0), Paging(history));
+
+        await Factory.Services.EraseAsync(student, ErasureParts.Medical);
+
+        Assert.StartsWith("404 ", await RefusalAsync(sara, History(student)), StringComparison.Ordinal);
     }
 
     [Fact]

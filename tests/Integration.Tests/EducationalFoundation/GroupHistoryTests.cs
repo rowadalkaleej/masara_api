@@ -50,6 +50,15 @@ public sealed class GroupHistoryTests(ApiFactory factory) : RecordHistoryTestBas
     }
 
     [Fact]
+    public async Task TheHeadSupervisor_ReadsIt_WhileTheBranchIsActive()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+
+        await AssertTheHeadSupervisorReadsItWhileTheBranchIsActiveAsync(ahmed, "Group", "education", History, w.GroupA);
+    }
+
+    [Fact]
     public async Task ItComesInPages_WithTheRowsOfTheGroupAlone()
     {
         using HttpClient ahmed = await AhmedAsync();

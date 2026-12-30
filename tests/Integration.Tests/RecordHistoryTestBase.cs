@@ -26,12 +26,15 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
         using HttpClient onlyAudits = await HolderAsync(ahmed, "audits", (Riyadh, [ViewLog]));
         using HttpClient auditsElsewhere = await HolderAsync(ahmed, "audits-elsewhere", (Riyadh, [view]), (Jeddah, [ViewLog]));
         using HttpClient viewsElsewhere = await HolderAsync(ahmed, "views-elsewhere", (Riyadh, [ViewLog]), (Jeddah, [view]));
+        await CreateUserAsync(ahmed, "audits-everywhere", (await RoleOfLevelAsync(ahmed, "platform", ViewLog), null));
+        using HttpClient auditsEverywhere = await SignInNewUserAsync("audits-everywhere");
         using HttpClient guardian = await GuardianBranchesTests.SignInGuardianAsync(Factory);
         foreach ((string who, HttpClient client, Guid[] worksIn) in new[]
         {
             ("the Branch Manager of Jeddah", managerOfJeddah, new[] { Jeddah }), ("only views the record", onlyViews, [Riyadh]),
             ("only reads the log", onlyAudits, [Riyadh]), ("reads the log in Jeddah", auditsElsewhere, [Riyadh, Jeddah]),
-            ("views records in Jeddah", viewsElsewhere, [Riyadh, Jeddah]), ("a guardian", guardian, [Riyadh]),
+            ("views records in Jeddah", viewsElsewhere, [Riyadh, Jeddah]),
+            ("only reads the log, in every branch", auditsEverywhere, [Riyadh]), ("a guardian", guardian, [Riyadh]),
         })
         {
             foreach (Guid? branch in (Guid?[])[null, .. worksIn])
@@ -45,6 +48,25 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
         Assert.Equal(hidden, await RefusalAsync(ahmed, history(Guid.CreateVersion7())));
         using HttpClient nobody = Factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await nobody.GetAsync(TestApi.Url(history(id)))).StatusCode);
+    }
+
+    /// <summary>The Head Supervisor holds both permissions in every branch. The data of an inactive branch is only for who manages the branches, and so is
+    /// this history.</summary>
+    /// <param name="id">A record that Ahmed made.</param>
+    protected async Task AssertTheHeadSupervisorReadsItWhileTheBranchIsActiveAsync(HttpClient ahmed, string entity, string module, Func<Guid, string> history, Guid id)
+    {
+        await ChangeByAJobAsync(entity, module, id);
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        Assert.Equal(["Update", "Create"], Actions(await ReadAsync(layla, history(id))));
+        // Whether or not Layla is told who it was, a change by somebody never reads as one by the platform itself.
+        string[] made = await MadeByAsync(layla, history(id));
+        Assert.Equal("nobody", made[0]);
+        Assert.Contains(made[1], (string[])[ApiFactory.Ahmed, "hidden"]);
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/organization/branches/{Riyadh}/deactivate", null, HttpStatusCode.OK);
+
+        Assert.Equal(await RefusalAsync(layla, history(Guid.CreateVersion7())), await RefusalAsync(layla, history(id)));
+        Assert.Equal(["Update", "Create"], Actions(await ReadAsync(ahmed, history(id))));
     }
 
     /// <summary>Who made the change, as the reader gets it: the e-mail address, <c>nobody</c> for a job, or <c>hidden</c> for an account that the reader cannot
@@ -77,12 +99,14 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
         insert into shared.audit_logs (id, action, entity_name, entity_id, module, timestamp) values (gen_random_uuid(), 2, @entity, @id, @module, now())
         """, ("entity", entity), ("module", module), ("id", id.ToString()));
 
-    /// <summary>A role of its own with exactly these permissions.</summary>
-    protected static async Task<Guid> RoleAsync(HttpClient ahmed, params string[] permissions)
+    /// <summary>A role of its own with exactly these permissions, to give in a branch.</summary>
+    protected static Task<Guid> RoleAsync(HttpClient ahmed, params string[] permissions) => RoleOfLevelAsync(ahmed, "branch", permissions);
+
+    private static async Task<Guid> RoleOfLevelAsync(HttpClient ahmed, string level, params string[] permissions)
     {
         string name = $"Role {Guid.NewGuid():N}";
         return (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
-            new { nameAr = name, nameEn = name, level = "branch", permissions }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+            new { nameAr = name, nameEn = name, level, permissions }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
     }
 
     /// <summary>Signs in a new user who holds exactly these permissions in each of the branches.</summary>
