@@ -169,8 +169,7 @@ public sealed record RegisterStudentCommand(Guid BranchId, StudentInput Student,
 public sealed record GetStudentQuery(Guid Id) : IQuery<StudentDetails>;
 
 /// <summary>Every audited change of the student, the newest first, for who may view the file and holds <c>audit.view</c>, both in the branch that the
-/// student is in now. So after a move to another branch, that one reads what was changed before too, and the old one nothing. It does not say who made
-/// a change when the caller cannot open that account.</summary>
+/// student is in now. It does not say who made a change when the caller cannot open that account.</summary>
 public sealed record ListStudentHistoryQuery(Guid StudentId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<AuditEntry>>;
 
 public sealed record UpdateStudentCommand(Guid Id, StudentInput Student, uint? ExpectedVersion) : ICommand<StudentDetails>;
