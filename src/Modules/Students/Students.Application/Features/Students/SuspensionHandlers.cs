@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using FluentValidation;
+using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -101,7 +102,8 @@ internal sealed class LiftSuspensionHandler(
     }
 }
 
-internal sealed class ListSuspensionsHandler(StudentsDbContext db, StudentAccess access, IUserDirectory users, IVisibleUsers visible)
+internal sealed class ListSuspensionsHandler(
+    StudentsDbContext db, StudentAccess access, IUserDirectory users, IVisibleUsers visible, ILinkedGuardians guardians)
     : IQueryHandler<ListSuspensionsQuery, IReadOnlyList<SuspensionItem>>
 {
     public async Task<Result<IReadOnlyList<SuspensionItem>>> HandleAsync(ListSuspensionsQuery query, CancellationToken ct = default)
@@ -113,7 +115,8 @@ internal sealed class ListSuspensionsHandler(StudentsDbContext db, StudentAccess
 
         List<StudentSuspension> rows = await db.Suspensions.AsNoTracking().Where(s => s.StudentId == query.StudentId)
             .OrderByDescending(s => s.SuspendedAt).ThenByDescending(s => s.Id).ToListAsync(ct);
-        IReadOnlySet<Guid> known = await visible.AmongAsync(student.BranchId, [.. rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).OfType<Guid>()], ct);
+        Guid[] people = [.. rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).OfType<Guid>().Distinct()];
+        IReadOnlySet<Guid> known = await visible.AmongAsync(student.BranchId, people, await guardians.AmongAsync(people, ct), ct);
         var names = (await users.GetManyAsync(known, ct)).ToDictionary(u => u.Id, u => u.FullName);
         return Result.Success<IReadOnlyList<SuspensionItem>>(rows.ConvertAll(s => new SuspensionItem(
             s.Id, s.Reason, s.SuspendedAt, NameOf(s.SuspendedBy), s.EndedAt, NameOf(s.EndedBy),

@@ -179,6 +179,80 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         Assert.Equal(["hidden", "hidden", Reem, "hidden", "hidden", "hidden"], (await MadeByAsync(inJeddah, History(student)))[^6..]);
     }
 
+    /// <summary>A former colleague who is only a guardian now is no staff any more, with access or without, and also after they were taken off the student.</summary>
+    [Fact]
+    public async Task AHeadSupervisor_IsNotToldOfAFormerColleague_WhoIsOnlyAGuardianNow()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        Guid student = await RegisterWithGuardianAsync(ahmed, "1900000012");
+        Guid omar = await CreateUserAsync(ahmed, "omar", "administrative_staff", Riyadh);
+        using HttpClient byOmar = await SignInNewUserAsync("omar", Riyadh);
+        await RenameAsync(byOmar, student, "1900000012", "ماجد");
+        Guid reem = await CreateUserAsync(ahmed, "reem", "administrative_staff", Riyadh);
+        using HttpClient byReem = await SignInNewUserAsync("reem", Riyadh);
+        await RenameAsync(byReem, student, "1900000012", "فهد");
+        await TakeRolesAsync(omar);
+        await TakeRolesAsync(reem);
+        Assert.Equal(["reem@masara.test", "omar@masara.test"], (await MadeByAsync(layla, History(student)))[..2]);
+
+        await FamilyTests.AddGuardianAsync(ahmed, student, new { userId = omar, link = new { relation = "Mother", hasAccess = false } });
+        await FamilyTests.AddGuardianAsync(ahmed, student, new { userId = reem, link = new { relation = "Grandmother", hasAccess = true } });
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"{Students}/{student}/parents/{reem}", null, HttpStatusCode.NoContent);
+
+        Assert.Equal(["hidden", "hidden"], (await MadeByAsync(layla, History(student)))[..2]);
+        Assert.Equal(["reem@masara.test", "omar@masara.test"], (await MadeByAsync(ahmed, History(student)))[..2]);
+    }
+
+    /// <summary>Huda works in Jeddah alone now. Who manages both branches can open her account, and a Supervisor in Riyadh cannot.</summary>
+    [Fact]
+    public async Task WhoManagesTwoBranches_IsToldOfTheStaffOfBoth()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1900000013");
+        Guid huda = await CreateUserAsync(ahmed, "huda", "administrative_staff", Riyadh, Jeddah);
+        using HttpClient byHuda = await SignInNewUserAsync("huda", Riyadh);
+        await RenameAsync(byHuda, student, "1900000013", "ماجد");
+        await TakeRolesAsync(huda, Riyadh);
+        await CreateUserAsync(ahmed, "manager", "branch_manager", Riyadh, Jeddah);
+        using HttpClient manager = await SignInNewUserAsync("manager", Riyadh);
+        using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
+
+        Assert.Equal(["huda@masara.test", "hidden"], await MadeByAsync(manager, History(student)));
+        Assert.Equal(["hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+    }
+
+    /// <summary>The role is for the whole organization, so no branch names its holder as one of the staff.</summary>
+    [Fact]
+    public async Task EverybodyIsToldOfTheirOwnChanges()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1900000014");
+        Guid role = await RoleOfLevelAsync(ahmed, "platform", "students.students.view", "students.students.manage", ViewLog);
+        await CreateUserAsync(ahmed, "editor", (role, null));
+        using HttpClient editor = await SignInNewUserAsync("editor");
+        await RenameAsync(editor, student, "1900000014", "ماجد");
+
+        Assert.Equal(["editor@masara.test", "hidden"], await MadeByAsync(editor, History(student)));
+    }
+
+    /// <summary>The assignment stays, and grants nothing.</summary>
+    [Fact]
+    public async Task ARoleThatWasDeactivated_IsNoRoleInTheBranch()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1900000015");
+        using HttpClient omar = await StaffAsync(ahmed, "omar", "administrative_staff", Riyadh);
+        await RenameAsync(omar, student, "1900000015", "ماجد");
+        using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
+        Assert.Equal(["omar@masara.test", "hidden"], await MadeByAsync(supervisor, History(student)));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post,
+            $"/api/v1/identity/roles/{await Factory.RoleIdAsync("administrative_staff")}/deactivate", null, HttpStatusCode.NoContent);
+
+        Assert.Equal(["hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+    }
+
     /// <summary>What Diagnosis keeps once for a student has the id of the student too, and another module could have an entity of the same name.</summary>
     [Fact]
     public async Task ItHasTheRowsOfTheStudentAlone_WithoutWhatTheLogLeavesOut()

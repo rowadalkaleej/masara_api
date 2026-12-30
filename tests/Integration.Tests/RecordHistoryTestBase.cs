@@ -95,6 +95,10 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
     /// <summary>Takes every role from the user.</summary>
     protected Task TakeRolesAsync(Guid user) => Factory.ExecuteAsync("delete from identity.user_role_assignments where \"UserId\" = @user", ("user", user));
 
+    /// <summary>Takes the roles in this branch from the user.</summary>
+    protected Task TakeRolesAsync(Guid user, Guid branch) => Factory.ExecuteAsync(
+        "delete from identity.user_role_assignments where \"UserId\" = @user and \"ScopeId\" = @branch", ("user", user), ("branch", branch));
+
     /// <summary>What a job of the platform leaves in the log.</summary>
     protected Task ChangeByAJobAsync(string entity, string module, Guid id) => Factory.ExecuteAsync("""
         insert into shared.audit_logs (id, action, entity_name, entity_id, module, timestamp) values (gen_random_uuid(), 2, @entity, @id, @module, now())
@@ -103,7 +107,8 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
     /// <summary>A role of its own with exactly these permissions, to give in a branch.</summary>
     protected static Task<Guid> RoleAsync(HttpClient ahmed, params string[] permissions) => RoleOfLevelAsync(ahmed, "branch", permissions);
 
-    private static async Task<Guid> RoleOfLevelAsync(HttpClient ahmed, string level, params string[] permissions)
+    /// <param name="level"><c>platform</c> for a role in the whole organization, or <c>branch</c>.</param>
+    protected static async Task<Guid> RoleOfLevelAsync(HttpClient ahmed, string level, params string[] permissions)
     {
         string name = $"Role {Guid.NewGuid():N}";
         return (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",

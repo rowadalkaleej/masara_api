@@ -18,6 +18,7 @@ using Education.Domain.Structure;
 using Education.Infrastructure.Persistence;
 using FluentValidation;
 using Identity.Contracts;
+using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
@@ -112,7 +113,7 @@ internal sealed class GetGroupHandler(EducationDbContext db) : IQueryHandler<Get
             : EducationErrors.GroupNotFound;
 }
 
-internal sealed class ListGroupHistoryHandler(EducationDbContext db, IScopeContext scope, IVisibleUsers users)
+internal sealed class ListGroupHistoryHandler(EducationDbContext db, IScopeContext scope, IVisibleUsers users, ILinkedGuardians guardians)
     : IQueryHandler<ListGroupHistoryQuery, PageResponse<AuditEntry>>
 {
     public async Task<Result<PageResponse<AuditEntry>>> HandleAsync(ListGroupHistoryQuery query, CancellationToken ct = default) =>
@@ -120,7 +121,7 @@ internal sealed class ListGroupHistoryHandler(EducationDbContext db, IScopeConte
         && await scope.CanAccessBranchAsync(branch, EducationPermissions.GroupsView, ct)
         && await scope.CanAccessBranchAsync(branch, AuditPermissions.View, ct)
             ? await db.AuditOf<Group>(query.GroupId).ToHistoryAsync(query.Page, query.PageSize, ct).HidingActorsAsync(
-                (ids, token) => users.AmongAsync(branch, ids, token), ct)
+                async (ids, token) => await users.AmongAsync(branch, ids, await guardians.AmongAsync(ids, token), token), ct)
             : EducationErrors.GroupNotFound;
 }
 

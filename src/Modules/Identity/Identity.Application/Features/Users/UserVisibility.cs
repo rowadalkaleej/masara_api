@@ -56,10 +56,9 @@ internal static class UserVisibility
     }
 
     /// <summary>Whom the caller may be told of as the one who did something with a record of this branch: those of <see cref="ForAccessAsync"/>, and whoever
-    /// holds a role of the staff in the branch now. Other modules ask it, so it asks none itself. Hence a former member of the staff who has no role
-    /// left counts as staff also when they are a guardian without access, whom <see cref="ForAccessAsync"/> leaves out.</summary>
+    /// holds an active role of the staff in the branch now. Other modules ask it, so it asks none itself: they say who is a guardian.</summary>
     public static async Task<IQueryable<ApplicationUser>> ForRecordAsync(
-        IdentityModuleDbContext db, ScopeContext scope, Guid branchId, CancellationToken ct)
+        IdentityModuleDbContext db, ScopeContext scope, Guid branchId, IReadOnlySet<Guid> guardians, CancellationToken ct)
     {
         IQueryable<ApplicationUser> visible = await VisibleAsync(db, scope, IdentityPermissions.UsersView, ct);
         if (await scope.HoldsOrganizationWideAsync(IdentityPermissions.UsersView, ct))
@@ -71,10 +70,12 @@ internal static class UserVisibility
         if (!await scope.HoldsOrganizationWideAsync(IdentityPermissions.SupervisorsAppoint, ct))
         {
             return db.Users.Where(u => visible.Any(v => v.Id == u.Id)
-                || staffRoles.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId));
+                || staffRoles.Any(a => a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId
+                    && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive)));
         }
 
-        IQueryable<ApplicationUser> withoutRole = StaffWithoutRole(db).Where(u => u.IsActive || u.DeactivatedBy != ApplicationUser.SystemActor
+        IQueryable<ApplicationUser> withoutRole = StaffWithoutRole(db).Where(u =>
+            !guardians.Contains(u.Id) && (u.IsActive || u.DeactivatedBy != ApplicationUser.SystemActor)
             || db.SupervisorAppointments.Any(a => a.UserId == u.Id));
         return db.Users.Where(u => visible.Any(v => v.Id == u.Id) || withoutRole.Any(w => w.Id == u.Id) || staffRoles.Any(a => a.UserId == u.Id));
     }
