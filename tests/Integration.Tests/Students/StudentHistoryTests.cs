@@ -83,8 +83,9 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         using HttpClient sara = await SaraAsync();
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
         Guid student = await RegisterWithGuardianAsync(sara, "1900000006");
-        await RenameAsync(sara, student, "1900000006", "ماجد");
-        string[] before = [.. Rows(await ReadAsync(sara, History(student))).Select(r => r.GetRawText())];
+        using HttpClient huda = await StaffAsync(ahmed, "huda", "administrative_staff", Riyadh);
+        await RenameAsync(huda, student, "1900000006", "ماجد");
+        Guid[] before = [.. Rows(await ReadAsync(sara, History(student))).Select(r => r.GetProperty("id").GetGuid())];
         using HttpClient managerOfJeddah = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
         string hidden = await RefusalAsync(managerOfJeddah, History(student));
 
@@ -95,8 +96,33 @@ public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestB
         JsonElement moved = after.Single(r => r.GetProperty("changedColumns").EnumerateArray().Any(c => c.GetString() == "BranchId"));
         Assert.Equal((Riyadh, Jeddah),
             (moved.GetProperty("oldValues").GetProperty("BranchId").GetGuid(), moved.GetProperty("newValues").GetProperty("BranchId").GetGuid()));
-        Assert.Equal(before, after[^before.Length..].Select(r => r.GetRawText()));
+        Assert.Equal(before, after[^before.Length..].Select(r => r.GetProperty("id").GetGuid()));
+        // Sara works in Jeddah too, as a teacher. Huda is staff of the former branch alone.
+        Assert.Equal(["hidden", ApiFactory.Sara, ApiFactory.Sara], (await MadeByAsync(managerOfJeddah, History(student)))[^3..]);
+        Assert.Equal(["huda@masara.test", ApiFactory.Sara, ApiFactory.Sara], (await MadeByAsync(ahmed, History(student)))[^3..]);
         Assert.Equal(hidden, await RefusalAsync(sara, History(student)));
+    }
+
+    /// <summary>The reader learns who made a change only of an account that they find among the users.</summary>
+    [Fact]
+    public async Task WhoMadeAChange_IsToldOnlyOfAnAccountThatTheReaderCanOpen()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        Guid student = await RegisterAsync(ahmed, "1900000009");
+        using HttpClient huda = await StaffAsync(ahmed, "huda", "administrative_staff", Riyadh);
+        await RenameAsync(sara, student, "1900000009", "ماجد");
+        await RenameAsync(huda, student, "1900000009", "فهد");
+        await ChangeByAJobAsync("Student", "students", student);
+
+        Assert.Equal(["nobody", "huda@masara.test", ApiFactory.Sara, "hidden"], await MadeByAsync(sara, History(student)));
+        Assert.Equal(["nobody", "huda@masara.test", ApiFactory.Sara, ApiFactory.Ahmed], await MadeByAsync(ahmed, History(student)));
+        // Who may not list users, as a Supervisor, can open nobody's account but their own.
+        using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
+        Assert.Equal(["nobody", "hidden", "hidden", "hidden"], await MadeByAsync(supervisor, History(student)));
+        using HttpClient editor = await HolderAsync(ahmed, "editor", (Riyadh, ["students.students.view", "students.students.manage", ViewLog]));
+        await RenameAsync(editor, student, "1900000009", "سعد");
+        Assert.Equal(["editor@masara.test", "nobody", "hidden", "hidden", "hidden"], await MadeByAsync(editor, History(student)));
     }
 
     /// <summary>What Diagnosis keeps once for a student has the id of the student too, and another module could have an entity of the same name.</summary>

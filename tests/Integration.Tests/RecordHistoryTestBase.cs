@@ -47,6 +47,36 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
         Assert.Equal(HttpStatusCode.Unauthorized, (await nobody.GetAsync(TestApi.Url(history(id)))).StatusCode);
     }
 
+    /// <summary>Who made the change, as the reader gets it: the e-mail address, <c>nobody</c> for a job, or <c>hidden</c> for an account that the reader cannot
+    /// open. Then the row holds neither the address nor the id, which a new record has among its values too.</summary>
+    protected async Task<string[]> MadeByAsync(HttpClient client, string history)
+    {
+        List<string> made = [];
+        foreach (JsonElement row in Rows(await ReadAsync(client, history)))
+        {
+            string? email = row.GetProperty("userEmail").GetString();
+            string? id = row.GetProperty("userId").GetString();
+            bool isHidden = row.TryGetProperty("isActorHidden", out JsonElement hidden) && hidden.GetBoolean();
+            Assert.Equal(email is null, id is null);
+            if (isHidden)
+            {
+                Assert.Null(email);
+                string[] actor = await Factory.ScalarAsync<string[]>("select array[user_id, user_email] from shared.audit_logs where id = @id",
+                    ("id", row.GetProperty("id").GetGuid()));
+                Assert.All(actor, a => Assert.DoesNotContain(a, row.GetRawText(), StringComparison.Ordinal));
+            }
+
+            made.Add(isHidden ? "hidden" : email ?? "nobody");
+        }
+
+        return [.. made];
+    }
+
+    /// <summary>What a job of the platform leaves in the log.</summary>
+    protected Task ChangeByAJobAsync(string entity, string module, Guid id) => Factory.ExecuteAsync("""
+        insert into shared.audit_logs (id, action, entity_name, entity_id, module, timestamp) values (gen_random_uuid(), 2, @entity, @id, @module, now())
+        """, ("entity", entity), ("module", module), ("id", id.ToString()));
+
     /// <summary>A role of its own with exactly these permissions.</summary>
     protected static async Task<Guid> RoleAsync(HttpClient ahmed, params string[] permissions)
     {
@@ -56,7 +86,7 @@ public abstract class RecordHistoryTestBase(ApiFactory factory) : AcceptanceBase
     }
 
     /// <summary>Signs in a new user who holds exactly these permissions in each of the branches.</summary>
-    private async Task<HttpClient> HolderAsync(HttpClient ahmed, string name, params (Guid Branch, string[] Permissions)[] held)
+    protected async Task<HttpClient> HolderAsync(HttpClient ahmed, string name, params (Guid Branch, string[] Permissions)[] held)
     {
         List<(Guid, Guid?)> assignments = [];
         foreach ((Guid branch, string[] permissions) in held)

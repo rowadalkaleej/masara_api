@@ -67,6 +67,20 @@ public sealed class GroupHistoryTests(ApiFactory factory) : RecordHistoryTestBas
         Assert.All([.. Rows(first), .. Rows(second)], r => Assert.Equal(w.GroupA.ToString(), r.GetProperty("entityId").GetString()));
     }
 
+    /// <summary>The same rule as for a student.</summary>
+    [Fact]
+    public async Task WhoMadeAChange_IsToldOnlyOfAnAccountThatTheReaderCanOpen()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        using HttpClient sara = await SaraAsync();
+        await SetStatusAsync(sara, w.GroupA, "Active");
+        await ChangeByAJobAsync("Group", "education", w.GroupA);
+
+        Assert.Equal(["nobody", ApiFactory.Sara, "hidden"], await MadeByAsync(sara, History(w.GroupA)));
+        Assert.Equal(["nobody", ApiFactory.Sara, ApiFactory.Ahmed], await MadeByAsync(ahmed, History(w.GroupA)));
+    }
+
     private Task SetStatusAsync(HttpClient client, Guid group, string status) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Education}/branches/{Riyadh}/groups/{group}/status", new { status }, HttpStatusCode.OK);
 
