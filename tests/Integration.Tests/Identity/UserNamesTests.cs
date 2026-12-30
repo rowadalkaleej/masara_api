@@ -57,20 +57,53 @@ public sealed class UserNamesTests(ApiFactory factory) : ErasureTestBase(factory
         }
     }
 
-    /// <summary>They never held a role, so only the security events remember the account.</summary>
+    /// <summary>They never held a role, so no other history than the security events, which are pruned, would remember the account.</summary>
     [Fact]
-    public async Task TheErasedAccountOfAGuardianWithoutAccess_IsGone_AsLongAsTheSecurityEventsAreKept()
+    public async Task TheErasedAccountOfAGuardianWithoutAccess_IsGone_AlsoWhenTheSecurityEventsArePruned()
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid child = await RegisterAsync(ahmed, "1700000602");
         Guid mother = await MotherWithoutAccessAsync(ahmed, child, "602");
         await SetStatusAsync(ahmed, child, "Withdrawn");
         await EraseAsync(child, ErasureParts.All);
+        await Factory.ExecuteAsync("delete from identity.security_events");
 
         Assert.Equal(mother, Assert.Single((await NamesAsync(ahmed, mother)).GetProperty("gone").EnumerateArray()).GetGuid());
+    }
+
+    [Fact]
+    public async Task OfAnErasedAccount_TheIdAndTheTimeOfTheErasureAreKept_AndNothingElse()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid child = await RegisterAsync(ahmed, "1700000606");
+        Guid father = await GuardianOfAsync(child);
+        await SetStatusAsync(ahmed, child, "Withdrawn");
+        Assert.Equal(0, await CountAsync("identity.erased_accounts"));
+
+        StudentErased erased = await EraseAsync(child, ErasureParts.All);
+
+        using var row = JsonDocument.Parse(await Factory.ScalarAsync<string>("select to_jsonb(e)::text from identity.erased_accounts e"));
+        Assert.Equal(["ErasedAt", "Id"], row.RootElement.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(father, row.RootElement.GetProperty("Id").GetGuid());
+        Assert.Equal(erased.ErasedAt, row.RootElement.GetProperty("ErasedAt").GetDateTimeOffset(), TimeSpan.FromMilliseconds(1));
+    }
+
+    /// <summary>Those who were erased before the table was there: the role in the audit log tells it, and for who never had one the security events.</summary>
+    [Fact]
+    public async Task AnAccountErasedBeforeTheTableWasThere_IsGone()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid child = await RegisterAsync(ahmed, "1700000607");
+        Guid father = await GuardianOfAsync(child);
+        Guid mother = await MotherWithoutAccessAsync(ahmed, child, "607");
+        await SetStatusAsync(ahmed, child, "Withdrawn");
+        await EraseAsync(child, ErasureParts.All);
+        await Factory.ExecuteAsync("delete from identity.erased_accounts");
+
+        Assert.Equal(new HashSet<Guid> { father, mother }, await GoneAsync(ahmed, father, mother));
 
         await Factory.ExecuteAsync("delete from identity.security_events");
-        Assert.Equal("""{"names":[],"gone":[]}""", (await NamesAsync(ahmed, mother)).GetRawText());
+        Assert.Equal([father], await GoneAsync(ahmed, father, mother));
     }
 
     /// <summary>Whoever only appoints Supervisors finds the staff, also those without a role. A guardian without one is no staff.</summary>
@@ -131,6 +164,64 @@ public sealed class UserNamesTests(ApiFactory factory) : ErasureTestBase(factory
         Assert.Equal([father], await NamedAsync(ahmed, father));
     }
 
+    /// <summary>Nobody deactivated the account, and no link says any more that it is of a guardian.</summary>
+    [Fact]
+    public async Task AHeadSupervisor_DoesNotFindAGuardianWithoutAccess_WhoWasTakenOffTheStudent()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        Guid child = await RegisterAsync(ahmed, "1700000608");
+        Guid mother = await MotherWithoutAccessAsync(ahmed, child, "608");
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"{Students}/{child}/parents/{mother}", null, HttpStatusCode.NoContent);
+
+        Assert.Empty(await NamedAsync(layla, mother));
+        Assert.DoesNotContain(mother, await FoundAsync(layla));
+        await SchoolWorld.SendAsync(layla, HttpMethod.Get, $"{Users}/{mother}/access", null, HttpStatusCode.NotFound);
+        Assert.Equal([mother], await NamedAsync(ahmed, mother));
+    }
+
+    /// <summary>The account of one was made for a guardian, and that of the other for a teacher, who is found without a role too.</summary>
+    [Fact]
+    public async Task AHeadSupervisor_FindsWhoIsBothStaffAndAGuardian()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        Guid child = await RegisterAsync(ahmed, "1700000609");
+        Guid mother = await MotherWithoutAccessAsync(ahmed, child, "609");
+        Assert.True((await AssignAsync(ahmed, mother, await Factory.RoleIdAsync("teacher"), Riyadh)).IsSuccessStatusCode);
+        Guid huda = await CreateUserAsync(ahmed, "huda", "teacher", Riyadh);
+        await FamilyTests.AddGuardianAsync(ahmed, child, new { userId = huda, link = new { relation = "Mother", hasAccess = false } });
+
+        Assert.Equal(new HashSet<Guid> { mother, huda }, [.. await NamedAsync(layla, mother, huda)]);
+        Assert.Equal(2, (await FoundAsync(layla)).Intersect([mother, huda]).Count());
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"{Students}/{child}/parents/{huda}", null, HttpStatusCode.NoContent);
+        await Factory.ExecuteAsync("delete from identity.user_role_assignments where \"UserId\" = @huda", ("huda", huda));
+        Assert.Equal([huda], await NamedAsync(layla, huda));
+    }
+
+    /// <summary>Nothing but how her account came to be tells her from the staff: she is on no student any more, and nobody deactivated her.</summary>
+    [Fact]
+    public async Task AHeadSupervisor_DoesNotFindAFormerGuardian_WhoNoLongerWorksHere()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        Guid child = await RegisterAsync(ahmed, "1700000610");
+        Guid mother = await MotherWithoutAccessAsync(ahmed, child, "610");
+        Assert.True((await AssignAsync(ahmed, mother, await Factory.RoleIdAsync("teacher"), Riyadh)).IsSuccessStatusCode);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"{Students}/{child}/parents/{mother}", null, HttpStatusCode.NoContent);
+        Assert.Equal([mother], await NamedAsync(layla, mother));
+
+        Guid role = await Factory.ScalarAsync<Guid>("select \"Id\" from identity.user_role_assignments where \"UserId\" = @mother", ("mother", mother));
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Delete, $"{Users}/{mother}/access/{role}", null, HttpStatusCode.NoContent);
+
+        Assert.Empty(await NamedAsync(layla, mother));
+        Assert.DoesNotContain(mother, await FoundAsync(layla));
+        await SchoolWorld.SendAsync(layla, HttpMethod.Get, $"{Users}/{mother}/access", null, HttpStatusCode.NotFound);
+        Assert.Equal([mother], await NamedAsync(ahmed, mother));
+        Assert.Contains(mother, await FoundAsync(ahmed));
+    }
+
     [Fact]
     public async Task ItNeedsThePermissionOfTheList_AndTakes100IdsAtMost()
     {
@@ -146,6 +237,9 @@ public sealed class UserNamesTests(ApiFactory factory) : ErasureTestBase(factory
 
     private static Task<JsonElement> NamesAsync(HttpClient client, params Guid[] ids) =>
         SchoolWorld.SendAsync(client, HttpMethod.Get, TestApi.WithIds(Names, ids), null, HttpStatusCode.OK);
+
+    private static async Task<HashSet<Guid>> GoneAsync(HttpClient client, params Guid[] ids) =>
+        [.. (await NamesAsync(client, ids)).GetProperty("gone").EnumerateArray().Select(id => id.GetGuid())];
 
     private static async Task<Guid[]> NamedAsync(HttpClient client, params Guid[] ids) =>
         [.. (await NamesAsync(client, ids)).GetProperty("names").EnumerateArray().Select(n => n.GetProperty("id").GetGuid())];

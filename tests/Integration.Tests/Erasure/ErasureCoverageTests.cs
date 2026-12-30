@@ -65,6 +65,7 @@ public sealed class ErasureCoverageTests(ApiFactory factory) : ErasureTestBase(f
         ["students.files_to_delete"] = "until the files are gone",
         ["shared.audit_logs"] = "without the values and the link",
         ["identity.security_events"] = "without e-mail, address, browser and details",
+        ["identity.erased_accounts"] = "the bare id of an account that is gone, and when it went",
         ["shared.inbox_messages"] = "the ids of events, whose messages are gone",
     };
 

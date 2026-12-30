@@ -105,12 +105,14 @@ internal sealed class NameUsersHandler(IdentityModuleDbContext db, ScopeContext 
         return new UserNames(names, await GoneAsync([.. ids.Except(names.Select(n => n.Id))], ct));
     }
 
-    /// <summary>An erased account leaves no row. That it was there is known from the role it was given, in the audit log, and from the security events,
-    /// which are pruned. Only a guardian without access never had a role.</summary>
+    /// <summary>An erased account is in a table of its own. Of one that was erased before that table was there, the audit log knows the role it was given,
+    /// and the security events, which are pruned, know one that never had a role.</summary>
     private async Task<IReadOnlyList<Guid>> GoneAsync(Guid[] ids, CancellationToken ct) =>
         await db.Database.SqlQuery<Guid>($"""
             WITH known AS MATERIALIZED (
-                SELECT e."TargetUserId" AS id FROM identity.security_events e WHERE e."TargetUserId" = ANY ({ids})
+                SELECT g."Id" AS id FROM identity.erased_accounts g WHERE g."Id" = ANY ({ids})
+                UNION
+                SELECT e."TargetUserId" FROM identity.security_events e WHERE e."TargetUserId" = ANY ({ids})
                 UNION
                 SELECT (a.new_values ->> 'UserId')::uuid FROM shared.audit_logs a
                 WHERE a.entity_name = 'UserRoleAssignment' AND (a.new_values ->> 'UserId')::uuid = ANY ({ids}))

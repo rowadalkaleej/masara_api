@@ -73,10 +73,11 @@ public interface IParentAccounts
     Task<IReadOnlySet<Guid>> WhoKeepTheirAccountAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
 
     /// <summary>Deletes the account with all that is its own (masara_docs, ADR 1). The security events stay, without e-mail, address, browser and details,
-    /// and so do the entries of the audit log about their appointments, without values and link.
+    /// and so do the entries of the audit log about their appointments, without values and link. That the id was an account is kept, and when it was erased.
     /// The caller knows that no other child is left; never for one of <see cref="WhoKeepTheirAccountAsync"/>.</summary>
+    /// <param name="at">When: after a restored backup that of the first erasure.</param>
     /// <returns>The key of the profile image, for the caller to delete.</returns>
-    Task<string?> EraseAsync(Guid userId, CancellationToken ct = default);
+    Task<string?> EraseAsync(Guid userId, DateTimeOffset at, CancellationToken ct = default);
 }
 
 public static class ParentRole

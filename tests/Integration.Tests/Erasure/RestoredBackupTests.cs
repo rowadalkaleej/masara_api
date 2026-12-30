@@ -143,6 +143,7 @@ public sealed class RestoredBackupTests(ApiFactory factory) : ErasureRequestTest
         Assert.Equal(3, await CountAsync("""
             students.erasures where "StudentId" = any(@ids) and ("ErasedAt" at time zone 'UTC')::date = @first
             """, ("ids", new[] { rest, whole }), ("first", first)));
+        Assert.Equal(2, await CountAsync("""identity.erased_accounts where ("ErasedAt" at time zone 'UTC')::date = @first""", ("first", first)));
 
         // A backup can have been made since the restore, so the ledger keeps them for the backup days from today.
         JsonElement[] entries = await Task.WhenAll(Directory.GetFiles(Factory.LedgerFolder).Select(async f => JsonElement.Parse(await File.ReadAllTextAsync(f))));

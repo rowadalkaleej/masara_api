@@ -23,6 +23,7 @@ internal sealed class IdentityModuleDbContext(DbContextOptions<IdentityModuleDbC
 {
     public const string Schema = "identity";
 
+    public DbSet<ErasedAccount> ErasedAccounts => Set<ErasedAccount>();
     public DbSet<UserSession> Sessions => Set<UserSession>();
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<Role> Roles => Set<Role>();

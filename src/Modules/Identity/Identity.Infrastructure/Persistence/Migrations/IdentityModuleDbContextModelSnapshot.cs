@@ -18,7 +18,7 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261229100337_SupervisorAppointments";
+    public override string LastMigrationId => "20261230075658_GuardianAccountsAndErasedAccounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -680,6 +680,10 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasAnnotation("Masara:NotAudited", true);
 
+                b.Property<bool>("MadeForGuardian")
+                    .HasColumnType("boolean")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.Property<bool>("MustChangePassword")
                     .HasColumnType("boolean");
 
@@ -843,6 +847,19 @@ partial class IdentityModuleDbContextModelSnapshot : ModelSnapshot
 
                         t.Property("LockoutEnd");
                     });
+            });
+
+        modelBuilder.Entity("Identity.Domain.Users.ErasedAccount", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ErasedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.ToTable("erased_accounts", "identity");
             });
 
         modelBuilder.Entity("Identity.Domain.Users.PasswordResetToken", b =>

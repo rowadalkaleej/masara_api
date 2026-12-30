@@ -28,17 +28,24 @@ internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory edu
     public async Task<IReadOnlyList<PreviousSchoolItem>> PreviousSchoolsAsync(Guid studentId, CancellationToken ct) =>
         [.. (await db.PreviousSchools.AsNoTracking().Where(p => p.StudentId == studentId).OrderBy(p => p.Sequence).ToListAsync(ct)).Select(p => p.ToItem())];
 
-    /// <summary>Null when the lists hold the ids, else the error.</summary>
-    public async Task<Error?> CheckListsAsync(StudentPersonal p, CancellationToken ct)
+    /// <summary>Null when the list offers the nationality and the birth country, or the student has them already, else the error.</summary>
+    /// <param name="current">The student whose data is changed, or null for a new one.</param>
+    public async Task<Error?> CheckListsAsync(StudentPersonal p, Student? current, CancellationToken ct)
     {
-        if (!await db.Nationalities.AnyAsync(n => n.Id == p.NationalityId && n.IsActive, ct))
+        HashSet<Guid> chosen = [];
+        if (p.NationalityId != current?.NationalityId)
         {
-            return StudentsErrors.NationalityInvalid;
+            chosen.Add(p.NationalityId);
         }
 
-        return p.BirthCountryId is { } country && !await db.Nationalities.AnyAsync(n => n.Id == country, ct)
-            ? StudentsErrors.NationalityInvalid
-            : null;
+        if (p.BirthCountryId is { } country && country != current?.BirthCountryId)
+        {
+            chosen.Add(country);
+        }
+
+        return chosen.Count == 0 || await db.Nationalities.CountAsync(n => chosen.Contains(n.Id) && n.IsActive, ct) == chosen.Count
+            ? null
+            : StudentsErrors.NationalityInvalid;
     }
 
     public Task<bool> IdNumberTakenAsync(string idNumber, Guid? exceptId, CancellationToken ct)
@@ -158,7 +165,7 @@ internal sealed class RegisterStudentHandler(StudentsDbContext db, StudentReads 
     public async Task<Result<StudentDetails>> HandleAsync(RegisterStudentCommand command, CancellationToken ct = default)
     {
         StudentPersonal personal = command.Student.ToPersonal();
-        if (await reads.CheckListsAsync(personal, ct) is { } listError)
+        if (await reads.CheckListsAsync(personal, null, ct) is { } listError)
         {
             return listError;
         }
@@ -240,7 +247,7 @@ internal sealed class UpdateStudentHandler(StudentsDbContext db, StudentAccess a
             return StudentsErrors.IdChangeNeedsCode;
         }
 
-        if (await reads.CheckListsAsync(personal, ct) is { } listError)
+        if (await reads.CheckListsAsync(personal, student, ct) is { } listError)
         {
             return listError;
         }

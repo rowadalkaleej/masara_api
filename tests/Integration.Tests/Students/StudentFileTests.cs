@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Integration.Tests.Acceptance;
 
 namespace Integration.Tests.Students;
@@ -137,6 +138,49 @@ public sealed class StudentFileTests(ApiFactory factory) : AcceptanceBase(factor
 
         HttpResponseMessage status = await sara.PutAsJsonAsync(TestApi.Url($"{Students}/{id}/status"), new { status = "Active" });
         Assert.Equal("Active", (await status.ReadAsync<JsonElement>()).GetProperty("status").GetString());
+    }
+
+    /// <summary>An entry that a list no longer offers stays on the files that have it, and they can be saved. It is not chosen anew.</summary>
+    [Theory]
+    [InlineData("nationalityId")]
+    [InlineData("birthCountryId")]
+    public async Task AnInactiveEntryOfTheList_IsSavedOnlyWhenTheStudentHasIt(string field)
+    {
+        using HttpClient sara = await SaraAsync();
+        JsonElement[] list = [.. (await SchoolWorld.SendAsync(sara, HttpMethod.Get, $"{Students}/lists/nationalities", null, HttpStatusCode.OK)).EnumerateArray()];
+        (Guid own, Guid other, Guid active) = (Id(list[0]), Id(list[1]), Id(list[2]));
+        Guid id = (await RegisterAsync(sara, Riyadh, With(own, "1100000021"))).GetProperty("id").GetGuid();
+        await Factory.ExecuteAsync("update students.nationalities set \"IsActive\" = false where \"Id\" = any(@ids)", ("ids", new[] { own, other }));
+
+        JsonElement saved = await SchoolWorld.SendAsync(sara, HttpMethod.Put, $"{Students}/{id}", With(own, "1100000021", "ماجد"), HttpStatusCode.OK);
+        Assert.Equal(own, saved.GetProperty(field).GetGuid());
+        Assert.StartsWith("ماجد", saved.GetProperty("fullNameAr").GetString());
+
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "students.students.nationality_invalid",
+            sara.PutAsJsonAsync(TestApi.Url($"{Students}/{id}"), With(other, "1100000021")));
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "students.students.nationality_invalid",
+            sara.PostAsJsonAsync(TestApi.Url(Students), new { branchId = Riyadh, student = With(own, "1100000022") }));
+
+        // What one field has already is no reason to choose it for the other.
+        JsonObject both = With(own, "1100000021");
+        both["nationalityId"] = own;
+        both["birthCountryId"] = own;
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "students.students.nationality_invalid",
+            sara.PutAsJsonAsync(TestApi.Url($"{Students}/{id}"), both));
+
+        // Once it was changed, the way back is closed.
+        await SchoolWorld.SendAsync(sara, HttpMethod.Put, $"{Students}/{id}", With(active, "1100000021"), HttpStatusCode.OK);
+        await AssertRefusedAsync(HttpStatusCode.BadRequest, "students.students.nationality_invalid",
+            sara.PutAsJsonAsync(TestApi.Url($"{Students}/{id}"), With(own, "1100000021")));
+
+        static Guid Id(JsonElement entry) => entry.GetProperty("id").GetGuid();
+
+        JsonObject With(Guid entry, string idNumber, string first = "سالم")
+        {
+            JsonObject student = JsonSerializer.SerializeToNode(Student(Id(list[2]), idNumber, first))!.AsObject();
+            student[field] = entry;
+            return student;
+        }
     }
 
     [Fact]
