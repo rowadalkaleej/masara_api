@@ -166,6 +166,10 @@ internal sealed class StudentListEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListEducationLevelsQuery(), ct)))
             .WithName("Students.ListEducationLevels");
 
+        g.MapGet("/names", async ([FromQuery] Guid[]? ids, IQueryHandler<NameListEntriesQuery, IReadOnlyList<ListEntryName>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new NameListEntriesQuery(ids ?? []), ct)))
+            .WithName("Students.NameListEntries");
+
         g.MapGet("/mastery-levels", async (IQueryHandler<ListMasteryLevelsQuery, IReadOnlyList<MasteryLevelItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListMasteryLevelsQuery(), ct)))
             .WithName("Students.ListMasteryLevels");

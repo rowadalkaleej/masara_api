@@ -50,7 +50,8 @@ internal sealed class StudentsModule : IModule
             .AsImplementedInterfaces()
             .WithScopedLifetime());
         services.Scan(scan => scan.FromAssemblies(application)
-            .AddClasses(classes => classes.AssignableToAny(typeof(Identity.Contracts.Parents.IGuardianBranches), typeof(Identity.Contracts.Parents.IPausedGuardians)),
+            .AddClasses(classes => classes.AssignableToAny(typeof(Identity.Contracts.Parents.IGuardianBranches), typeof(Identity.Contracts.Parents.IPausedGuardians),
+                    typeof(Identity.Contracts.Parents.ILinkedGuardians)),
                 publicOnly: false)
             .AsImplementedInterfaces()
             .WithScopedLifetime());

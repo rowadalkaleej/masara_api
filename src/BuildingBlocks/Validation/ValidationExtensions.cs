@@ -19,4 +19,8 @@ public static class ValidationExtensions
             .NotEmpty()
             .When(x => getValue(x) is not null);
     }
+
+    /// <summary>For a read of names by ids: at most <see cref="NamesByIds.Max"/>.</summary>
+    public static IRuleBuilderOptions<T, IReadOnlyList<Guid>> AtMostIds<T>(this IRuleBuilder<T, IReadOnlyList<Guid>> ids) =>
+        ids.Must(i => i.Distinct().Count() <= NamesByIds.Max).WithErrorCode(NamesByIds.TooManyCode).WithMessage(NamesByIds.TooManyMessage);
 }

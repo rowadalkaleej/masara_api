@@ -4,6 +4,7 @@ using BuildingBlocks.Outbox;
 using FluentValidation;
 using Identity.Application.Features.Users;
 using Identity.Contracts.Access;
+using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
 using Identity.Domain.Access;
@@ -169,6 +170,7 @@ internal sealed class DeclineAppointmentValidator : AbstractValidator<DeclineApp
 internal sealed class WithdrawAppointmentHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
+    ILinkedGuardians guardians,
     PermissionCatalog catalog,
     SecurityEventWriter events,
     TimeProvider clock) : ICommandHandler<WithdrawAppointmentCommand>
@@ -177,7 +179,7 @@ internal sealed class WithdrawAppointmentHandler(
     {
         SupervisorAppointment? appointment = await SupervisorAppointments.LockAsync(db, command.AppointmentId, ct);
         if (appointment is null || appointment.UserId != command.UserId
-            || !await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
+            || !await (await UserVisibility.ForAccessAsync(db, scope, guardians, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
             return IdentityErrors.AppointmentNotFound;
         }

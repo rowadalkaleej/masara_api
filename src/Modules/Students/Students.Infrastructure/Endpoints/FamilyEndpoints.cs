@@ -80,6 +80,10 @@ internal sealed class ParentEndpoints : IEndpoint
 
         RouteGroupBuilder f = app.MapGroup("/api/v1/students/families").WithTags("Students: family").RequireAuthorization();
 
+        f.MapGet("/names", async ([FromQuery] Guid[]? ids, IQueryHandler<NameFamiliesQuery, IReadOnlyList<FamilyName>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new NameFamiliesQuery(ids ?? []), ct)))
+            .WithName("Students.NameFamilies");
+
         f.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetFamilyQuery, FamilyDetails> h, CancellationToken ct) =>
                 R.OkWithETag(http, await h.HandleAsync(new GetFamilyQuery(id), ct), x => x.Version))
             .WithName("Students.GetFamily");

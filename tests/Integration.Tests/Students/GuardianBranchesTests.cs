@@ -12,7 +12,7 @@ public sealed class GuardianBranchesTests(ApiFactory factory) : AcceptanceBase(f
     private const string Students = "/api/v1/students";
     private const string Identity = "/api/v1/identity";
     private const string GuardianEmail = "guardian@parents.test";
-    private const string GuardianPhone = "0505550701";
+    internal const string GuardianPhone = "0505550701";
 
     [Fact]
     public async Task AGuardian_HasTheBranchOfTheirChild_AndNoOther()

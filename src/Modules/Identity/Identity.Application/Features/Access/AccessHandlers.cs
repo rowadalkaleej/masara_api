@@ -94,12 +94,13 @@ internal sealed class GetMySpecialEducationScopeHandler(IUserDirectory users, IB
     }
 }
 
-internal sealed class GetUserAccessHandler(IdentityModuleDbContext db, ScopeContext scope, IUserDirectory users, IBranchDirectory branches)
+internal sealed class GetUserAccessHandler(
+    IdentityModuleDbContext db, ScopeContext scope, ILinkedGuardians guardians, IUserDirectory users, IBranchDirectory branches)
     : IQueryHandler<GetUserAccessQuery, UserAccess>
 {
     public async Task<Result<UserAccess>> HandleAsync(GetUserAccessQuery query, CancellationToken ct = default)
     {
-        if (!await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == query.UserId, ct))
+        if (!await (await UserVisibility.ForAccessAsync(db, scope, guardians, ct)).AnyAsync(u => u.Id == query.UserId, ct))
         {
             return IdentityErrors.UserNotFound;
         }
@@ -150,6 +151,7 @@ internal static class AccessQueries
 internal sealed class AssignRoleHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
+    ILinkedGuardians guardians,
     PermissionCatalog catalog,
     IBranchDirectory branches,
     ICurrentUser currentUser,
@@ -161,7 +163,7 @@ internal sealed class AssignRoleHandler(
     {
         // First, because all that follows is decided on what the user has. An approval locks the user too.
         if (await UserLock.LockAsync(db, command.UserId, ct) is null
-            || !await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
+            || !await (await UserVisibility.ForAccessAsync(db, scope, guardians, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
             return IdentityErrors.UserNotFound;
         }
@@ -238,6 +240,7 @@ internal sealed class AssignRoleHandler(
 internal sealed class UnassignRoleHandler(
     IdentityModuleDbContext db,
     ScopeContext scope,
+    ILinkedGuardians guardians,
     PermissionCatalog catalog,
     AccessStamps stamps,
     SecurityEventWriter events) : ICommandHandler<UnassignRoleCommand>
@@ -246,7 +249,7 @@ internal sealed class UnassignRoleHandler(
     {
         UserRoleAssignment? assignment = await db.Assignments
             .SingleOrDefaultAsync(a => a.Id == command.AssignmentId && a.UserId == command.UserId, ct);
-        if (assignment is null || !await (await UserVisibility.ForAccessAsync(db, scope, ct)).AnyAsync(u => u.Id == command.UserId, ct))
+        if (assignment is null || !await (await UserVisibility.ForAccessAsync(db, scope, guardians, ct)).AnyAsync(u => u.Id == command.UserId, ct))
         {
             return IdentityErrors.AssignmentNotFound;
         }

@@ -1,3 +1,4 @@
+using BuildingBlocks.Validation;
 using FluentValidation;
 using Students.Application.Features.Students;
 using Students.Contracts.Families;
@@ -63,4 +64,9 @@ internal sealed class UpdateFamilyValidator : AbstractValidator<UpdateFamilyComm
         RuleFor(c => c.Input.Address).Must(a => a is null || a.ToAddress().FirstInvalidPart() is null).When(c => c.Input is not null)
             .WithErrorCode("validation.address_invalid").WithMessage("The national address has a part in the wrong format.");
     }
+}
+
+internal sealed class NameFamiliesValidator : AbstractValidator<NameFamiliesQuery>
+{
+    public NameFamiliesValidator() => RuleFor(q => q.Ids).AtMostIds();
 }

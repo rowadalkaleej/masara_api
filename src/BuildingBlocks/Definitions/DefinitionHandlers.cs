@@ -1,5 +1,6 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
+using BuildingBlocks.Validation;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -36,13 +37,11 @@ public abstract class LookupDefinitionsHandler<TModule, TContext>(DefinitionEngi
 /// <summary>Bounds the ids for every module, wherever it stores its definitions.</summary>
 public abstract class NameDefinitionsHandler<TModule> : IQueryHandler<NameDefinitionsQuery<TModule>, IReadOnlyList<DefinitionSummary>>
 {
-    private const int MaxIds = 100;
-
     public async Task<Result<IReadOnlyList<DefinitionSummary>>> HandleAsync(NameDefinitionsQuery<TModule> query, CancellationToken ct = default)
     {
         Guid[] ids = [.. query.Ids.Distinct()];
-        return ids.Length > MaxIds
-            ? new ValidationError([new FieldError("ids", "validation.invalid", $"A list of at most {MaxIds}.")])
+        return ids.Length > NamesByIds.Max
+            ? new ValidationError([new FieldError("ids", NamesByIds.TooManyCode, NamesByIds.TooManyMessage)])
             : Result.Success(ids.Length == 0 ? [] : await FindAsync(ids, ct));
     }
 

@@ -10,6 +10,16 @@ public sealed record ListUsersQuery(
     string? Search, bool? IsActive, Guid? RoleId, Guid? BranchId, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<UserListItem>>;
 
+/// <summary>The names of users by their ids, for a page that holds bare ids: of those the caller finds in the users list. Of an id that no such user
+/// has, the answer says nothing, unless that account was erased.</summary>
+public sealed record NameUsersQuery(IReadOnlyList<Guid> Ids) : IQuery<UserNames>;
+
+/// <param name="Gone">Those that were the id of an account which was erased. An account that the caller may not see and an id that never was
+/// one are in neither list.</param>
+public sealed record UserNames(IReadOnlyList<UserName> Names, IReadOnlyList<Guid> Gone);
+
+public sealed record UserName(Guid Id, string FullName, string? FullNameEn);
+
 /// <summary>Fields every person shares, whatever their role (teachers plan T1). <see cref="Gender"/> is
 /// <c>Male</c> or <c>Female</c>; <see cref="EmployeeCode"/> is upper-cased and unique in the organization.
 /// <see cref="NationalId"/> is never written to audit rows.</summary>

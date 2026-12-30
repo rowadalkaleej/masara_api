@@ -149,6 +149,10 @@ internal sealed class GroupEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListGroupsQuery(branchId, academicYearId, status, search, page ?? 1, pageSize ?? 50), ct)))
             .RequirePermission(EducationPermissions.GroupsView).WithName("Education.ListGroups");
 
+        g.MapGet("/groups/names", async ([FromQuery] Guid[]? ids, IQueryHandler<NameGroupsQuery, IReadOnlyList<GroupName>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new NameGroupsQuery(ids ?? []), ct)))
+            .RequirePermission(EducationPermissions.GroupsView).WithName("Education.NameGroups");
+
         g.MapPost("/branches/{branchId:guid}/groups", async (Guid branchId, [FromBody] GroupInput body,
                 ICommandHandler<CreateGroupCommand, GroupDetails> h, CancellationToken ct) =>
                 R.Created(await h.HandleAsync(new CreateGroupCommand(branchId, body), ct), x => $"/api/v1/education/branches/{branchId}/groups/{x.Id}"))

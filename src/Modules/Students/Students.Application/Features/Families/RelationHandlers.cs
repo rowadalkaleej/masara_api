@@ -1,6 +1,7 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Scope;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using Students.Application.Features.Students;
@@ -91,6 +92,22 @@ internal sealed class GetFamilyHandler(StudentsDbContext db, FamilyReads reads) 
         && await reads.CanReachFamilyAsync(family.Id, StudentsPermissions.RelationsView, ct)
             ? await reads.FamilyAsync(family, ct)
             : StudentsErrors.FamilyNotFound;
+}
+
+internal sealed class NameFamiliesHandler(StudentsDbContext db, IScopeContext scope) : IQueryHandler<NameFamiliesQuery, IReadOnlyList<FamilyName>>
+{
+    public async Task<Result<IReadOnlyList<FamilyName>>> HandleAsync(NameFamiliesQuery query, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. query.Ids.Distinct()];
+        Guid[] branches = [.. await scope.GetAccessibleBranchIdsAsync(StudentsPermissions.RelationsView, ct)];
+        var children = await (
+            from s in db.Students.AsNoTracking()
+            join f in db.Families.AsNoTracking() on s.FamilyId equals f.Id
+            where ids.Contains(f.Id) && branches.Contains(s.BranchId)
+            orderby s.DateOfBirth, s.Id
+            select new { f.Id, NameAr = s.NameAr.Family ?? s.FullNameAr, NameEn = s.NameEn.Family, f.FamilyCardNumber }).ToListAsync(ct);
+        return children.DistinctBy(c => c.Id).Select(c => new FamilyName(c.Id, c.NameAr, c.NameEn, c.FamilyCardNumber)).ToList();
+    }
 }
 
 internal sealed class UpdateFamilyHandler(StudentsDbContext db, FamilyReads reads) : ICommandHandler<UpdateFamilyCommand, FamilyDetails>
