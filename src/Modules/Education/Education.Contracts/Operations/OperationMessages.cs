@@ -88,6 +88,12 @@ public sealed record GroupItem(
     Guid Id, Guid BranchId, Guid AcademicYearId, string Code, string NameAr, string NameEn, Guid? ProgramId,
     Guid? StageId, Guid? GradeId, int Capacity, string Status);
 
+/// <summary>The names of groups by their ids, for a page that holds bare ids. An id is left out when no group of a branch where the caller views
+/// groups has it.</summary>
+public sealed record NameGroupsQuery(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<GroupName>>;
+
+public sealed record GroupName(Guid Id, string NameAr, string NameEn);
+
 [RequiresPermission(EducationPermissions.GroupsView)]
 public sealed record GetGroupQuery(Guid BranchId, Guid Id) : IQuery<GroupDetails>, IBranchScoped;
 

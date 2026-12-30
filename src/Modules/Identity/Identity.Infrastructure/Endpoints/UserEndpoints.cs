@@ -23,6 +23,10 @@ internal sealed class UserEndpoints : IEndpoint
 
         users.MapGet("/", ListAsync).RequireAnyPermission(IdentityPermissions.UsersView, IdentityPermissions.SupervisorsAppoint).WithName("Identity.ListUsers");
 
+        users.MapGet("/names", async ([FromQuery] Guid[]? ids, IQueryHandler<NameUsersQuery, UserNames> h, CancellationToken ct) =>
+                EndpointResults.Ok(await h.HandleAsync(new NameUsersQuery(ids ?? []), ct)))
+            .RequireAnyPermission(IdentityPermissions.UsersView, IdentityPermissions.SupervisorsAppoint).WithName("Identity.NameUsers");
+
         users.MapGet("/{id:guid}", async (Guid id, HttpContext http, IQueryHandler<GetUserQuery, UserDetails> h, CancellationToken ct) =>
                 WithETag(http, await h.HandleAsync(new GetUserQuery(id), ct)))
             .RequirePermission(IdentityPermissions.UsersView).WithName("Identity.GetUser");

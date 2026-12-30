@@ -19,4 +19,8 @@ public static class ValidationExtensions
             .NotEmpty()
             .When(x => getValue(x) is not null);
     }
+
+    /// <summary>For a read of names by ids: as many as the address of a request can hold.</summary>
+    public static IRuleBuilderOptions<T, IReadOnlyList<Guid>> AtMostIds<T>(this IRuleBuilder<T, IReadOnlyList<Guid>> ids, int max = 100) =>
+        ids.Must(i => i.Distinct().Count() <= max).WithErrorCode("validation.invalid").WithMessage($"A list of at most {max}.");
 }

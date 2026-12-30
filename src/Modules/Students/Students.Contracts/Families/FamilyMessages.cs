@@ -120,6 +120,13 @@ public sealed record GetFamilyQuery(Guid Id) : IQuery<FamilyDetails>;
 
 public sealed record UpdateFamilyCommand(Guid Id, FamilyInput Input, uint? ExpectedVersion) : ICommand<FamilyDetails>;
 
+/// <summary>The names of families by their ids, for a page that holds bare ids. An id is left out when no family has it that the caller may read.</summary>
+public sealed record NameFamiliesQuery(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<FamilyName>>;
+
+/// <summary>A family is called by the family name of its eldest child in the branches where the caller reads families. Two families can share it, so
+/// the card number comes along once it is known.</summary>
+public sealed record FamilyName(Guid Id, string NameAr, string? NameEn, string? FamilyCardNumber);
+
 /// <summary>A brother or sister at the school. <see cref="Source"/> is <c>SameFamily</c> or <c>Added</c>;
 /// <see cref="Relation"/> is <c>Brother</c> or <c>Sister</c>. One the caller may not view in its branch shows only
 /// name, branch and grade (<see cref="IsLimited"/>, S10).</summary>

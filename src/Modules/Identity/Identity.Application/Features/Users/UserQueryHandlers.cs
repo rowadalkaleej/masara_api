@@ -2,6 +2,8 @@ using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
+using BuildingBlocks.Validation;
+using FluentValidation;
 using Identity.Application.Features.Roles;
 using Identity.Contracts;
 using Identity.Contracts.Access;
@@ -88,6 +90,36 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
                 r.FullNameEn, r.EmployeeCode, r.JobTitle))],
             page, pageSize, total);
     }
+}
+
+/// <summary>Names users by their ids for whoever reads the list. An account that the caller may not see answers as an id that never was one: it is in
+/// neither list, and the same queries run for it.</summary>
+internal sealed class NameUsersHandler(IdentityModuleDbContext db, ScopeContext scope) : IQueryHandler<NameUsersQuery, UserNames>
+{
+    public async Task<Result<UserNames>> HandleAsync(NameUsersQuery query, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. query.Ids.Distinct()];
+        List<UserName> names = await (await UserVisibility.ForAccessAsync(db, scope, ct)).AsNoTracking().Where(u => ids.Contains(u.Id))
+            .Select(u => new UserName(u.Id, u.FullName, u.FullNameEn)).ToListAsync(ct);
+        return new UserNames(names, await GoneAsync([.. ids.Except(names.Select(n => n.Id))], ct));
+    }
+
+    /// <summary>An erased account leaves no row. That it was there is known from the role it was given, in the audit log, and from the security events,
+    /// which are pruned. Only a guardian without access never had a role.</summary>
+    private async Task<IReadOnlyList<Guid>> GoneAsync(Guid[] ids, CancellationToken ct) =>
+        await db.Database.SqlQuery<Guid>($"""
+            WITH known AS MATERIALIZED (
+                SELECT e."TargetUserId" AS id FROM identity.security_events e WHERE e."TargetUserId" = ANY ({ids})
+                UNION
+                SELECT (a.new_values ->> 'UserId')::uuid FROM shared.audit_logs a
+                WHERE a.entity_name = 'UserRoleAssignment' AND (a.new_values ->> 'UserId')::uuid = ANY ({ids}))
+            SELECT k.id AS "Value" FROM known k WHERE NOT EXISTS (SELECT 1 FROM identity.users u WHERE u."Id" = k.id)
+            """).ToListAsync(ct);
+}
+
+internal sealed class NameUsersValidator : AbstractValidator<NameUsersQuery>
+{
+    public NameUsersValidator() => RuleFor(q => q.Ids).AtMostIds();
 }
 
 internal sealed class GetUserHandler(IdentityModuleDbContext db, ScopeContext scope, TimeProvider clock)

@@ -11,6 +11,11 @@ public sealed record EducationLevelItem(Guid Id, string Code, string NameAr, str
 
 public sealed record ListEducationLevelsQuery : IQuery<IReadOnlyList<EducationLevelItem>>;
 
+/// <summary>The names of nationalities and education levels by their ids, inactive ones too. What is not in these lists is left out.</summary>
+public sealed record NameListEntriesQuery(IReadOnlyList<Guid> Ids) : IQuery<IReadOnlyList<ListEntryName>>;
+
+public sealed record ListEntryName(Guid Id, string NameAr, string NameEn);
+
 /// <summary>A mastery level of layout C, from <c>MinPercent</c> up to the next level.</summary>
 public sealed record MasteryLevelItem(Guid Id, string Code, string NameAr, string NameEn, decimal MinPercent);
 

@@ -57,6 +57,9 @@ internal static class TestApi
 
     public static Uri Url(string path) => new(path, UriKind.Relative);
 
+    /// <summary>The address of a read of names by ids.</summary>
+    public static string WithIds(string path, params Guid[] ids) => $"{path}?{string.Join('&', ids.Select(id => $"ids={id}"))}";
+
     /// <summary>Publishes, discards or applies a session form over the version that it has now.</summary>
     /// <param name="action"><c>publish</c>, <c>discard-draft</c> or <c>versions/{number}/apply-to-active</c>.</param>
     public static async Task<HttpResponseMessage> ChangeSessionFormAsync(this HttpClient client, Guid form, string action, object? body = null)

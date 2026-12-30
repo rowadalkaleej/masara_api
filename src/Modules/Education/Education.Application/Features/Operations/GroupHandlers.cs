@@ -6,6 +6,7 @@ using BuildingBlocks.Jobs;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
+using BuildingBlocks.Validation;
 using Configuration.Contracts.Settings;
 using Education.Contracts;
 using Education.Contracts.Operations;
@@ -14,6 +15,7 @@ using Education.Domain.Calendar;
 using Education.Domain.Operations;
 using Education.Domain.Structure;
 using Education.Infrastructure.Persistence;
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 
@@ -81,6 +83,22 @@ internal sealed class ListGroupsHandler(EducationDbContext db, IScopeContext sco
                 g.StageId, g.GradeId, g.Capacity, g.Status.ToString()))],
             page, size, total);
     }
+}
+
+internal sealed class NameGroupsHandler(EducationDbContext db, IScopeContext scope) : IQueryHandler<NameGroupsQuery, IReadOnlyList<GroupName>>
+{
+    public async Task<Result<IReadOnlyList<GroupName>>> HandleAsync(NameGroupsQuery query, CancellationToken ct = default)
+    {
+        Guid[] ids = [.. query.Ids.Distinct()];
+        Guid[] branches = [.. await scope.GetAccessibleBranchIdsAsync(EducationPermissions.GroupsView, ct)];
+        return await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id) && branches.Contains(g.BranchId))
+            .Select(g => new GroupName(g.Id, g.NameAr, g.NameEn)).ToListAsync(ct);
+    }
+}
+
+internal sealed class NameGroupsValidator : AbstractValidator<NameGroupsQuery>
+{
+    public NameGroupsValidator() => RuleFor(q => q.Ids).AtMostIds();
 }
 
 internal sealed class GetGroupHandler(EducationDbContext db) : IQueryHandler<GetGroupQuery, GroupDetails>
