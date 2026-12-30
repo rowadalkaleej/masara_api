@@ -42,11 +42,11 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Students.ListEducationLevels", "Students.ListGeneralGrades", "Students.ListMasteryLevels", "Students.ListNationalities",
         "Students.NameListEntries",
 
-        // The handler, or the command's own permission, is checked in the branch of the student or of the route.
-        "Branches.AddTimeOff", "Students.AddGuardian", "Students.AddPreviousSchool", "Students.AddSibling", "Students.ApproveScoreSheet",
+        // The handler, or the command's own permission, is checked in the branch of the student, of the group or of the route.
+        "Branches.AddTimeOff", "Education.ListGroupHistory", "Students.AddGuardian", "Students.AddPreviousSchool", "Students.AddSibling", "Students.ApproveScoreSheet",
         "Students.ApproveYearResult", "Students.ChangeIdNumber", "Students.Enrol", "Students.Get", "Students.GetFamily",
         "Students.GetGroupResults", "Students.GetPhoto", "Students.GetResults", "Students.GetScoreSheet", "Students.List",
-        "Students.ListAssigned", "Students.ListEnrolments", "Students.ListGuardians", "Students.ListPreviousSchools",
+        "Students.ListAssigned", "Students.ListEnrolments", "Students.ListGuardians", "Students.ListHistory", "Students.ListPreviousSchools",
         "Students.ListScoreSheetSubjects", "Students.ListSuspensions", "Students.MoveEnrolment", "Students.NameFamilies",
         "Students.PublishScoreSheet", "Students.PublishYearResult", "Students.Register", "Students.Relations", "Students.RemoveGuardian", "Students.RemovePhoto", "Students.RemovePreviousSchool",
         "Students.RemoveSibling", "Students.RequestIdChangeCode", "Students.SaveScoreSheet", "Students.SaveYearResult", "Students.SetPhoto",

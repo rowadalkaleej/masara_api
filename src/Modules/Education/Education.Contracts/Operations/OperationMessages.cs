@@ -1,3 +1,4 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
@@ -96,6 +97,10 @@ public sealed record GroupName(Guid Id, string NameAr, string NameEn);
 
 [RequiresPermission(EducationPermissions.GroupsView)]
 public sealed record GetGroupQuery(Guid BranchId, Guid Id) : IQuery<GroupDetails>, IBranchScoped;
+
+/// <summary>Every audited change of the group, the newest first, for who holds <c>education.groups.view</c> and <c>audit.view</c>, both in the branch of the
+/// group. The message has only the id, so the handler looks which branch that is.</summary>
+public sealed record ListGroupHistoryQuery(Guid GroupId, int Page = 1, int PageSize = 20) : IQuery<PageResponse<AuditEntry>>;
 
 public sealed record GroupInput(
     Guid? AcademicYearId,

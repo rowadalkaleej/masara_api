@@ -1,3 +1,4 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
@@ -67,6 +68,11 @@ internal sealed class StudentEndpoints : IEndpoint
         g.MapGet("/{id:guid}/suspensions", async (Guid id, IQueryHandler<ListSuspensionsQuery, IReadOnlyList<SuspensionItem>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListSuspensionsQuery(id), ct)))
             .WithName("Students.ListSuspensions");
+
+        g.MapGet("/{id:guid}/history", async (Guid id, [FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListStudentHistoryQuery, PageResponse<AuditEntry>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListStudentHistoryQuery(id, page ?? 1, pageSize ?? 20), ct)))
+            .WithName("Students.ListHistory");
 
         g.MapGet("/{id:guid}/photo", async (Guid id, HttpContext http, IQueryHandler<GetStudentPhotoQuery, StudentPhoto> h, CancellationToken ct) =>
             {

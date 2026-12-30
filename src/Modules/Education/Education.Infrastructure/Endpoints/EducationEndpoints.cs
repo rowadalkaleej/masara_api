@@ -1,3 +1,4 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
@@ -152,6 +153,12 @@ internal sealed class GroupEndpoints : IEndpoint
         g.MapGet("/groups/names", async ([FromQuery] Guid[]? ids, IQueryHandler<NameGroupsQuery, IReadOnlyList<GroupName>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new NameGroupsQuery(ids ?? []), ct)))
             .RequirePermission(EducationPermissions.GroupsView).WithName("Education.NameGroups");
+
+        // The address names no branch: the handler checks the permissions in that of the group, and answers 404 without them.
+        g.MapGet("/groups/{id:guid}/history", async (Guid id, [FromQuery] int? page, [FromQuery] int? pageSize,
+                IQueryHandler<ListGroupHistoryQuery, PageResponse<AuditEntry>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListGroupHistoryQuery(id, page ?? 1, pageSize ?? 20), ct)))
+            .RequireAuthorization().WithName("Education.ListGroupHistory");
 
         g.MapPost("/branches/{branchId:guid}/groups", async (Guid branchId, [FromBody] GroupInput body,
                 ICommandHandler<CreateGroupCommand, GroupDetails> h, CancellationToken ct) =>

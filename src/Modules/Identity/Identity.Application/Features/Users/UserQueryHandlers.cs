@@ -7,7 +7,6 @@ using FluentValidation;
 using Identity.Application.Features.Roles;
 using Identity.Contracts;
 using Identity.Contracts.Access;
-using Identity.Contracts.Audit;
 using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
@@ -152,7 +151,7 @@ internal sealed class GetUserHistoryHandler(IdentityModuleDbContext db, ScopeCon
         IQueryable<AuditLog> rows = db.AuditLogs.AsNoTracking().Where(a =>
             a.EntityName == nameof(ApplicationUser) && a.EntityId == id
             || a.EntityName == nameof(UserRoleAssignment) && (EF.Functions.JsonContains(a.NewValues!, marker) || EF.Functions.JsonContains(a.OldValues!, marker)));
-        return await AuditPaging.PageAsync(rows, query.Page, query.PageSize, ct);
+        return await rows.ToHistoryAsync(query.Page, query.PageSize, ct);
     }
 }
 

@@ -1,7 +1,7 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using Identity.Contracts.Access;
-using Identity.Contracts.Audit;
 
 namespace Identity.Contracts.Roles;
 

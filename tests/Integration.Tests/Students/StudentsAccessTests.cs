@@ -23,6 +23,7 @@ public sealed class StudentsAccessTests(ApiFactory factory) : AcceptanceBase(fac
         (HttpMethod.Post, $"{Students}/{student}/suspension"),
         (HttpMethod.Post, $"{Students}/{student}/suspension/lift"),
         (HttpMethod.Get, $"{Students}/{student}/suspensions"),
+        (HttpMethod.Get, $"{Students}/{student}/history"),
         (HttpMethod.Delete, $"{Students}/{student}/photo"),
         (HttpMethod.Post, $"{Students}/{student}/id-number/code"),
         (HttpMethod.Put, $"{Students}/{student}/id-number"),

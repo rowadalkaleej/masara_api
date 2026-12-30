@@ -1,10 +1,8 @@
-using System.Text.Json;
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
-using Identity.Contracts.Audit;
 using Identity.Contracts.Roles;
 using Identity.Domain;
 using Identity.Domain.Roles;
@@ -118,37 +116,6 @@ internal sealed class GetRoleHistoryHandler(IdentityModuleDbContext db)
         IQueryable<AuditLog> rows = db.AuditLogs.AsNoTracking().Where(a =>
             a.EntityName == nameof(Role) && a.EntityId == id
             || a.EntityName == nameof(RolePermission) && a.EntityId!.StartsWith(permissionPrefix));
-        return await AuditPaging.PageAsync(rows, query.Page, query.PageSize, ct);
+        return await rows.ToHistoryAsync(query.Page, query.PageSize, ct);
     }
-}
-
-internal static class AuditPaging
-{
-    public static async Task<PageResponse<AuditEntry>> PageAsync(IQueryable<AuditLog> rows, int requestedPage, int requestedSize, CancellationToken ct)
-    {
-        (int page, int pageSize) = PageResponse<AuditEntry>.Normalize(requestedPage, requestedSize);
-        int total = await rows.CountAsync(ct);
-        List<AuditLog> logs = PageWindow.TrySkip(page, pageSize, out int skip)
-            ? await rows.OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).Skip(skip).Take(pageSize).ToListAsync(ct)
-            : [];
-        return new PageResponse<AuditEntry>([.. logs.Select(ToEntry)], page, pageSize, total);
-    }
-
-    public static AuditEntry ToEntry(AuditLog log) => new(
-        log.Id,
-        log.Timestamp,
-        log.Action.ToString(),
-        log.EntityName,
-        log.EntityId,
-        log.Module,
-        log.UserId,
-        log.UserEmail,
-        Parse(log.OldValues),
-        Parse(log.NewValues),
-        Parse(log.ChangedColumns) is { ValueKind: JsonValueKind.Array } columns
-            ? [.. columns.EnumerateArray().Select(c => c.GetString() ?? string.Empty)]
-            : []);
-
-    private static JsonElement? Parse(string? json) =>
-        string.IsNullOrWhiteSpace(json) ? null : JsonElement.Parse(json);
 }

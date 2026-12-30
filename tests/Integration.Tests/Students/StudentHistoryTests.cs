@@ -1,0 +1,157 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Integration.Tests.Students;
+
+/// <summary>The history of one student, for who may open the file and holds <c>audit.view</c>, both in the branch that the student is in now. All values are
+/// made up.</summary>
+public sealed class StudentHistoryTests(ApiFactory factory) : RecordHistoryTestBase(factory)
+{
+    private const string Students = "/api/v1/students";
+
+    [Fact]
+    public async Task WhoeverReadsTheWholeLog_FindsTheSameRowsHere()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Guid student = await RegisterAsync(ahmed, "1900000001");
+        await RenameAsync(ahmed, student, "1900000001", "ماجد");
+
+        JsonElement history = await ReadAsync(ahmed, History(student));
+
+        Assert.Equal(["Update", "Create"], Actions(history));
+        Assert.Equal("ماجد خالد محمد التجريبي", Rows(history)[0].GetProperty("newValues").GetProperty("FullNameAr").GetString());
+        Assert.Equal(ApiFactory.Ahmed, Rows(history)[0].GetProperty("userEmail").GetString());
+        Assert.Equal((await ReadAsync(ahmed, $"/api/v1/audit?entity=Student&entityId={student}")).GetRawText(), history.GetRawText());
+    }
+
+    /// <summary>Sara manages Riyadh and teaches in Jeddah. The branch she works in says nothing about the student.</summary>
+    [Fact]
+    public async Task TheManagerOfTheBranch_ReadsIt_WhicheverBranchTheyWorkIn()
+    {
+        using HttpClient sara = await SaraAsync();
+        Guid student = await RegisterAsync(sara, "1900000002");
+
+        foreach (Guid? branch in new Guid?[] { Riyadh, Jeddah, null })
+        {
+            sara.WorkIn(branch);
+            Assert.Equal(["Create"], Actions(await ReadAsync(sara, History(student))));
+        }
+    }
+
+    [Fact]
+    public async Task WhoeverMayNotReadIt_GetsTheAnswerForAStudentWhoIsNotThere()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        (Guid student, _) = await GuardianBranchesTests.ChildOfNewGuardianAsync(ahmed, Riyadh);
+
+        await AssertItTakesBothPermissionsInItsBranchAsync(ahmed, "students.students.view", $"{Students}/{student}", History, student);
+    }
+
+    /// <summary>The same rule as for the file: who sees only the students they teach this term reads the history of those, and of no other.</summary>
+    [Fact]
+    public async Task WhoeverSeesOnlyTheirAssignedStudents_ReadsTheHistoryOfThose()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid taught = await RegisterWithGuardianAsync(ahmed, "1900000004");
+        Guid other = await RegisterWithGuardianAsync(ahmed, "1900000005");
+        foreach ((Guid student, Guid group) in new[] { (taught, w.GroupA), (other, w.GroupB) })
+        {
+            await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/enrolments",
+                new { academicYearId = w.Year, gradeId = w.G1, groupId = group }, HttpStatusCode.Created);
+        }
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/education/branches/{Riyadh}/assignments", new
+        {
+            userId = w.Noura, academicYearId = w.Year, kind = "Subject", gradeSubjectId = w.G1Math, groupId = w.GroupA, role = "Lead",
+        }, HttpStatusCode.Created);
+        using HttpClient noura = await w.NouraAsync(Factory, Riyadh);
+        string hidden = await RefusalAsync(noura, $"{Students}/{other}");
+        Assert.Equal(HttpStatusCode.OK, (await noura.GetAsync(TestApi.Url($"{Students}/{taught}"))).StatusCode);
+        Assert.Equal(hidden, await RefusalAsync(noura, History(taught)));
+
+        Assert.Equal(HttpStatusCode.Created, (await AssignAsync(ahmed, w.Noura, await RoleAsync(ahmed, ViewLog), Riyadh)).StatusCode);
+
+        Assert.Equal("Create", Actions(await ReadAsync(noura, History(taught)))[^1]);
+        Assert.Equal(hidden, await RefusalAsync(noura, History(other)));
+    }
+
+    [Fact]
+    public async Task AfterAMoveToAnotherBranch_ThatBranchReadsAllOfIt_AndTheOneBeforeNothing()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid student = await RegisterWithGuardianAsync(sara, "1900000006");
+        await RenameAsync(sara, student, "1900000006", "ماجد");
+        string[] before = [.. Rows(await ReadAsync(sara, History(student))).Select(r => r.GetRawText())];
+        using HttpClient managerOfJeddah = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
+        string hidden = await RefusalAsync(managerOfJeddah, History(student));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/transfer",
+            new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ }, HttpStatusCode.OK);
+
+        JsonElement[] after = Rows(await ReadAsync(managerOfJeddah, History(student)));
+        JsonElement moved = after.Single(r => r.GetProperty("changedColumns").EnumerateArray().Any(c => c.GetString() == "BranchId"));
+        Assert.Equal((Riyadh, Jeddah),
+            (moved.GetProperty("oldValues").GetProperty("BranchId").GetGuid(), moved.GetProperty("newValues").GetProperty("BranchId").GetGuid()));
+        Assert.Equal(before, after[^before.Length..].Select(r => r.GetRawText()));
+        Assert.Equal(hidden, await RefusalAsync(sara, History(student)));
+    }
+
+    /// <summary>What Diagnosis keeps once for a student has the id of the student too, and another module could have an entity of the same name.</summary>
+    [Fact]
+    public async Task ItHasTheRowsOfTheStudentAlone_WithoutWhatTheLogLeavesOut()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        Guid student = await RegisterAsync(sara, "1900000007");
+        using HttpClient huda = await StaffAsync(ahmed, "huda", "branch_special_education_supervisor", Riyadh);
+        await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"/api/v1/diagnosis/students/{student}/facts",
+            new { disabilityCardExpiry = "2031-05-06" }, HttpStatusCode.OK);
+        await Factory.ExecuteAsync("""
+            insert into shared.audit_logs (id, action, entity_name, entity_id, module, timestamp) values (gen_random_uuid(), 1, 'Student', @id, 'diagnosis', now())
+            """, ("id", student.ToString()));
+        Assert.Equal(["StudentFacts diagnosis", "Student diagnosis", "Student students"], await Factory.ScalarAsync<string[]>(
+            "select array_agg(entity_name || ' ' || module order by module, entity_name desc) from shared.audit_logs where entity_id = @id", ("id", student.ToString())));
+
+        JsonElement created = Assert.Single(Rows(await ReadAsync(sara, History(student))));
+
+        Assert.Equal(("Student", "students"), (created.GetProperty("entityName").GetString(), created.GetProperty("module").GetString()));
+        Assert.Equal("***", created.GetProperty("newValues").GetProperty("IdNumber").GetString());
+        Assert.DoesNotContain("1900000007", created.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ItComesInPages()
+    {
+        using HttpClient sara = await SaraAsync();
+        Guid student = await RegisterAsync(sara, "1900000008");
+        await RenameAsync(sara, student, "1900000008", "ماجد");
+        await RenameAsync(sara, student, "1900000008", "فهد");
+
+        JsonElement first = await ReadAsync(sara, $"{History(student)}?page=1&pageSize=2");
+        JsonElement second = await ReadAsync(sara, $"{History(student)}?page=2&pageSize=2");
+
+        Assert.Equal(((1, 2, 3), (2, 2, 3)), (Paging(first), Paging(second)));
+        Assert.Equal(["فهد خالد محمد التجريبي", "ماجد خالد محمد التجريبي"],
+            Rows(first).Select(r => r.GetProperty("newValues").GetProperty("FullNameAr").GetString()));
+        Assert.Equal(["Create"], Actions(second));
+        Assert.Equal((1, 20, 3), Paging(await ReadAsync(sara, History(student))));
+        Assert.Equal((1, 100, 3), Paging(await ReadAsync(sara, $"{History(student)}?page=0&pageSize=1000")));
+        Assert.Empty(Rows(await ReadAsync(sara, $"{History(student)}?page=3&pageSize=2")));
+    }
+
+    private static string History(Guid student) => $"{Students}/{student}/history";
+
+    private async Task<Guid> RegisterAsync(HttpClient client, string idNumber) =>
+        (await StudentFileTests.RegisterAsync(client, Riyadh, StudentFileTests.Student(await StudentFileTests.SaudiAsync(client), idNumber)))
+            .GetProperty("id").GetGuid();
+
+    private async Task<Guid> RegisterWithGuardianAsync(HttpClient client, string idNumber) =>
+        (await StudentFileTests.RegisterWithGuardianAsync(client, Riyadh, await StudentFileTests.SaudiAsync(client), idNumber)).GetProperty("id").GetGuid();
+
+    private static async Task RenameAsync(HttpClient client, Guid student, string idNumber, string first) =>
+        await SchoolWorld.SendAsync(client, HttpMethod.Put, $"{Students}/{student}",
+            StudentFileTests.Student(await StudentFileTests.SaudiAsync(client), idNumber, first), HttpStatusCode.OK);
+}

@@ -80,12 +80,17 @@ public abstract class AcceptanceBase(ApiFactory factory) : IAsyncLifetime
     protected async Task<Guid> CreateUserAsync(HttpClient client, string name, string roleKey, params Guid[] branches)
     {
         Guid roleId = await Factory.RoleIdAsync(roleKey);
-        Guid?[] scopes = branches.Length == 0 ? [null] : [.. branches.Select(b => (Guid?)b)];
+        return await CreateUserAsync(client, name, branches.Length == 0 ? [(roleId, null)] : [.. branches.Select(b => (roleId, (Guid?)b))]);
+    }
+
+    /// <summary>As above, with any roles, each in a branch or organization-wide.</summary>
+    protected async Task<Guid> CreateUserAsync(HttpClient client, string name, params (Guid RoleId, Guid? BranchId)[] assignments)
+    {
         JsonElement created = await Students.SchoolWorld.SendAsync(client, HttpMethod.Post, "/api/v1/identity/users", new
         {
             fullName = name,
             email = $"{name}@masara.test",
-            assignments = scopes.Select(branchId => new { roleId, branchId }).ToArray(),
+            assignments = assignments.Select(a => new { roleId = a.RoleId, branchId = a.BranchId }).ToArray(),
             sendInvitation = false,
         }, HttpStatusCode.Created);
         temporaryPasswords[name] = created.GetProperty("temporaryPassword").GetString()!;
