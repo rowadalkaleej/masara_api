@@ -2,6 +2,7 @@ using BuildingBlocks.Erasure;
 using Education.Contracts;
 using Education.Contracts.Operations;
 using Microsoft.EntityFrameworkCore;
+using Students.Application.Features.Enrolments;
 using Students.Contracts.Erasure;
 using Students.Domain.Enrolments;
 using Students.Domain.Erasure;
@@ -71,12 +72,12 @@ internal sealed class AnonymousCopyWrites(StudentsDbContext db, IEducationDirect
         })];
     }
 
-    /// <summary>The other students of these years, each once in a year: with the enrolment that began last.</summary>
+    /// <summary>The other students of these years, each once in a year: with the last enrolment of the year.</summary>
     private async Task<List<StudentTraits>> OthersAsync(Guid studentId, Guid[] years, CancellationToken ct)
     {
         List<Enrolment> enrolments = await db.Enrolments.AsNoTracking().Where(e => years.Contains(e.AcademicYearId) && e.StudentId != studentId).ToListAsync(ct);
         List<StudentTraits> others = [.. await TraitsAsync(
-            [.. enrolments.GroupBy(e => (e.StudentId, e.AcademicYearId)).Select(g => g.MaxBy(e => (e.CreatedAt, e.Id))!)], ct)];
+            [.. enrolments.GroupBy(e => (e.StudentId, e.AcademicYearId)).Select(g => g.LastOfYear())], ct)];
 
         var erased = await db.AnonymousEnrolments.Where(e => years.Contains(e.AcademicYearId))
             .Join(db.AnonymousStudents, e => e.AnonymousStudentId, s => s.Id, (e, s) => new { Enrolment = e, Student = s }).AsNoTracking().ToListAsync(ct);

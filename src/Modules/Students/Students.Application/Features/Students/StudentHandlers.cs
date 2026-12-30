@@ -76,7 +76,7 @@ internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory edu
         Guid? year = yearId ?? await education.GetCurrentYearAsync(ct);
         var ofYear = (await db.Enrolments.AsNoTracking()
             .Where(e => ids.Contains(e.StudentId) && e.AcademicYearId == year).RunningOrCompleted().ToListAsync(ct))
-            .GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.OrderByDescending(e => e.CreatedAt).First());
+            .GroupBy(e => e.StudentId).ToDictionary(x => x.Key, x => x.LastOfYear());
         var grades = (await education.GetGradesAsync(ofYear.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
         var groups = (await education.GetGroupsAsync(ofYear.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
         return new PageResponse<StudentListItem>([.. pageRows.Select(s =>

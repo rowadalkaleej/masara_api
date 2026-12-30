@@ -1,9 +1,9 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
-using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Erasure;
 using Students.Domain;
@@ -13,7 +13,7 @@ using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Erasure;
 
-internal sealed class ErasureRequestReads(StudentsDbContext db, IScopeContext scope, IUserDirectory users, SchoolDayReads days)
+internal sealed class ErasureRequestReads(StudentsDbContext db, IScopeContext scope, ActorReads actors, SchoolDayReads days)
 {
     /// <summary>Who decides reads all of them. Who records reads those of the students who are in their branches now, and so none of a student whose row is
     /// gone.</summary>
@@ -33,30 +33,36 @@ internal sealed class ErasureRequestReads(StudentsDbContext db, IScopeContext sc
     public async Task<ErasureRequestItem> ItemAsync(Guid id, CancellationToken ct) =>
         (await ItemsAsync([await db.ErasureRequests.AsNoTracking().SingleAsync(r => r.Id == id, ct)], ct)).Single();
 
+    /// <summary>Who decides is told of everybody, also when the row of the student is gone. Who records is told by the rule of <see cref="ActorReads"/>, in the
+    /// branch where the student is now.</summary>
     public async Task<IReadOnlyList<ErasureRequestItem>> ItemsAsync(IReadOnlyList<ErasureRequest> requests, CancellationToken ct)
     {
         bool decides = await DecidesAsync(ct);
         Guid[] ids = [.. requests.Select(r => r.StudentId).Distinct()];
         Dictionary<Guid, Student> students = await db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
-        var names = (await users.GetManyAsync(
-            requests.SelectMany(r => new[] { r.RecordedBy, r.ExtendedBy, r.DecidedBy }).OfType<Guid>().Distinct(), ct)).ToDictionary(u => u.Id, u => u.FullName);
-        string? NameOf(Guid? user) => user is { } id ? names.GetValueOrDefault(id) : null;
+        var people = requests.SelectMany(r => new[] { r.RecordedBy, r.ExtendedBy, r.DecidedBy }
+            .Select(user => (students.GetValueOrDefault(r.StudentId)?.BranchId, user))).ToList();
+        ActorNames names = decides ? await actors.AllAsync(people, ct) : await actors.VisibleAsync(people, ct);
 
         List<ErasureRequestItem> items = [];
         foreach (ErasureRequest r in requests)
         {
             Student? s = students.GetValueOrDefault(r.StudentId);
+            (string? recordedBy, bool isRecordedByHidden) = names.Of(s?.BranchId, r.RecordedBy);
+            (string? extendedBy, bool isExtendedByHidden) = names.Of(s?.BranchId, r.ExtendedBy);
+            (string? decidedBy, bool isDecidedByHidden) = names.Of(s?.BranchId, r.DecidedBy);
             items.Add(new ErasureRequestItem(
                 r.Id, r.StudentId, s?.FullNameAr, s?.FullNameEn, s?.StudentNumber, s?.BranchId, s?.Status.ToString(),
-                r.AskedBy.ToString(), r.Name, r.Relation, r.Contact, r.GuardianshipProof, r.RecordedAt, NameOf(r.RecordedBy), r.DueOn,
+                r.AskedBy.ToString(), r.Name, r.Relation, r.Contact, r.GuardianshipProof, r.RecordedAt, recordedBy, r.DueOn,
                 r.Decision is null ? r.DaysLeft(await days.TodayAsync(s?.BranchId, ct)) : null,
                 r.ExtendedAt is { } extended
-                    ? new ErasureExtensionItem(r.ExtensionDays!.Value, r.ExtensionReason, extended, NameOf(r.ExtendedBy), r.ExtensionTelling!.Value.ToString())
+                    ? new ErasureExtensionItem(r.ExtensionDays!.Value, r.ExtensionReason, extended, extendedBy, r.ExtensionTelling!.Value.ToString(), isExtendedByHidden)
                     : null,
                 r.Decision is { } decision
-                    ? new ErasureDecisionItem(decision.ToString(), r.RefusalReason?.ToString(), decides ? r.DecisionNote : null, r.DecidedAt!.Value, NameOf(r.DecidedBy),
-                        r.DecisionTelling!.Value.ToString())
-                    : null));
+                    ? new ErasureDecisionItem(decision.ToString(), r.RefusalReason?.ToString(), decides ? r.DecisionNote : null, r.DecidedAt!.Value, decidedBy,
+                        r.DecisionTelling!.Value.ToString(), isDecidedByHidden)
+                    : null,
+                isRecordedByHidden));
         }
 
         return items;
