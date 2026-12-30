@@ -57,7 +57,7 @@ internal sealed class ListAuditHandler(IdentityModuleDbContext db, ScopeContext 
             rows = rows.Where(a => a.Timestamp < to);
         }
 
-        return await AuditPaging.PageAsync(rows, query.Page, query.PageSize, ct);
+        return await rows.ToHistoryAsync(query.Page, query.PageSize, ct);
     }
 }
 

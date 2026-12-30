@@ -1,8 +1,8 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
 using Identity.Contracts;
-using Identity.Contracts.Audit;
 using Identity.Contracts.Users;
 using Organization.Contracts.Files;
 

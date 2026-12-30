@@ -1,9 +1,9 @@
+using BuildingBlocks.Auditing;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Web;
 using BuildingBlocks.Web.Authorization;
 using Identity.Contracts;
-using Identity.Contracts.Audit;
 using Identity.Contracts.Users;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

@@ -93,6 +93,10 @@ internal sealed class IdentityModule : IModule
             .AddClasses(classes => classes.AssignableTo<Identity.Contracts.Parents.IParentAccounts>(), publicOnly: false)
             .As<Identity.Contracts.Parents.IParentAccounts>()
             .WithScopedLifetime());
+        services.Scan(scan => scan.FromAssemblies(application)
+            .AddClasses(classes => classes.AssignableTo<Identity.Contracts.Users.IVisibleUsers>(), publicOnly: false)
+            .As<Identity.Contracts.Users.IVisibleUsers>()
+            .WithScopedLifetime());
 
         return services;
     }

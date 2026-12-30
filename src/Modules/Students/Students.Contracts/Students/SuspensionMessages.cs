@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Scope;
 
@@ -16,5 +17,10 @@ public sealed record LiftSuspensionCommand(Guid StudentId) : ICommand<StudentDet
 public sealed record ListSuspensionsQuery(Guid StudentId) : IQuery<IReadOnlyList<SuspensionItem>>;
 
 /// <param name="EndedAt">When it was lifted. Null while it stands.</param>
+/// <param name="IsSuspendedByHidden">Somebody set it whom the caller may not know, by the rule of <c>IVisibleUsers</c>. The answer says it only when it is
+/// true.</param>
+/// <param name="IsEndedByHidden">The same of who lifted it.</param>
 public sealed record SuspensionItem(
-    Guid Id, string Reason, DateTimeOffset SuspendedAt, string? SuspendedByName, DateTimeOffset? EndedAt, string? EndedByName);
+    Guid Id, string Reason, DateTimeOffset SuspendedAt, string? SuspendedByName, DateTimeOffset? EndedAt, string? EndedByName,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSuspendedByHidden = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsEndedByHidden = false);

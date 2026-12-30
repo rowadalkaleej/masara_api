@@ -12,8 +12,9 @@ using Npgsql;
 
 namespace Integration.Tests.Identity;
 
-/// <summary>The migration marks the accounts that were made for a guardian, and those alone: the same that get the mark when they are made today. The
-/// accounts are made by the API, and then their rows go to a database of the test's own, as it was before.</summary>
+/// <summary>The migration marks the accounts that were made for a guardian, and those alone: the same that get the mark when they are made today. Its way back
+/// takes only what it made, and after it the way up finds the same marks. The accounts are made by the API, and then their rows go to a database of the
+/// test's own, as it was before.</summary>
 public sealed class GuardianAccountsUpgradeTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Before = "20261229100337_SupervisorAppointments";
@@ -25,7 +26,7 @@ public sealed class GuardianAccountsUpgradeTests(ApiFactory factory) : Acceptanc
     [InlineData("delete from identity.security_events")]
     [InlineData("delete from shared.audit_logs")]
     [InlineData("""delete from identity.security_events; update shared.audit_logs set request_path = null where request_path ~ '[0-9a-f]{8}-'""")]
-    public async Task TheAccountsOfGuardians_AreMarked_AndNoOther(string lost)
+    public async Task TheAccountsOfGuardians_AreMarked_AndNoOther_AlsoOnceMoreAfterTheWayBack(string lost)
     {
         using HttpClient ahmed = await AhmedAsync();
         Guid child = (await StudentFileTests.RegisterWithGuardianAsync(
@@ -44,6 +45,12 @@ public sealed class GuardianAccountsUpgradeTests(ApiFactory factory) : Acceptanc
         Guid[] all = [father, mother, takenOff, nowTeacher, huda, reem];
         HashSet<Guid> guardians = [father, mother, takenOff, nowTeacher];
         const string marked = "select coalesce(array_agg(\"Id\"), '{}') from identity.users where \"MadeForGuardian\"";
+        const string withoutMark = """select jsonb_agg(to_jsonb(u) - 'MadeForGuardian' order by u."Id")::text from identity.users u""";
+        const string schema = """
+            select array_agg(part order by part collate "C") from (
+                select table_name || '.' || column_name as part from information_schema.columns where table_schema = 'identity'
+                union all select indexname from pg_indexes where schemaname = 'identity') parts
+            """;
         Assert.Equal(guardians, (await Factory.ScalarAsync<Guid[]>(marked)).ToHashSet());
         string users = await RowsAsync("identity.users", "\"Id\"");
         string events = await RowsAsync("identity.security_events", "\"TargetUserId\"");
@@ -56,7 +63,8 @@ public sealed class GuardianAccountsUpgradeTests(ApiFactory factory) : Acceptanc
             DbContext identity = services.ServiceProvider.GetServices<ModuleDbContextType>()
                 .Select(t => (DbContext)services.ServiceProvider.GetRequiredService(t.ContextType))
                 .Single(c => c.Model.GetDefaultSchema() == "identity");
-            await identity.GetService<IMigrator>().MigrateAsync(Before);
+            IMigrator migrator = identity.GetService<IMigrator>();
+            await migrator.MigrateAsync(Before);
 
             await using NpgsqlConnection open = new(connection);
             await open.OpenAsync();
@@ -72,11 +80,34 @@ public sealed class GuardianAccountsUpgradeTests(ApiFactory factory) : Acceptanc
             await fill.ExecuteNonQueryAsync();
 
             await identity.Database.MigrateAsync();
+            await AssertUpgradedAsync();
 
-            await using NpgsqlCommand read = new(marked, open);
-            Assert.Equal(guardians, ((Guid[])(await read.ExecuteScalarAsync())!).ToHashSet());
-            await using NpgsqlCommand erased = new("select count(*) from identity.erased_accounts", open);
-            Assert.Equal(0L, await erased.ExecuteScalarAsync());
+            // The way back, with rows in all that it takes away. Up again, only the erased accounts are not there any more.
+            Assert.Equal(2L, await ReadAsync<long>("""
+                with erased as (insert into identity.erased_accounts select gen_random_uuid(), now() from generate_series(1, 2) returning 1) select count(*) from erased
+                """));
+            string[] made = await ReadAsync<string[]>(schema);
+            string accounts = await ReadAsync<string>(withoutMark);
+            await migrator.MigrateAsync(Before);
+            string[] left = await ReadAsync<string[]>(schema);
+            Assert.Equal(["PK_erased_accounts", "erased_accounts.ErasedAt", "erased_accounts.Id", "users.MadeForGuardian"], made.Except(left));
+            Assert.Empty(left.Except(made));
+            Assert.Equal(accounts, await ReadAsync<string>(withoutMark));
+
+            await identity.Database.MigrateAsync();
+            await AssertUpgradedAsync();
+
+            async Task AssertUpgradedAsync()
+            {
+                Assert.Equal(guardians, (await ReadAsync<Guid[]>(marked)).ToHashSet());
+                Assert.Equal(0L, await ReadAsync<long>("select count(*) from identity.erased_accounts"));
+            }
+
+            async Task<T> ReadAsync<T>(string sql)
+            {
+                await using NpgsqlCommand read = new(sql, open);
+                return (T)(await read.ExecuteScalarAsync())!;
+            }
         });
 
         Task<string> RowsAsync(string table, string user, string or = "") =>

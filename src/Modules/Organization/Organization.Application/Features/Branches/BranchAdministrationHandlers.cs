@@ -1,4 +1,3 @@
-using System.Text.Json;
 using BuildingBlocks;
 using BuildingBlocks.Auditing;
 using BuildingBlocks.Concurrency;
@@ -7,7 +6,6 @@ using BuildingBlocks.Outbox;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
-using Identity.Contracts.Audit;
 using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Organization.Contracts;
@@ -61,26 +59,8 @@ internal sealed class ListBranchUsersHandler(IUserDirectory users) : IQueryHandl
 /// <summary>Reads the shared audit trail through this module's own context (BR-ORG-004).</summary>
 internal sealed class ListBranchHistoryHandler(OrganizationDbContext db) : IQueryHandler<ListBranchHistoryQuery, PageResponse<AuditEntry>>
 {
-    public async Task<Result<PageResponse<AuditEntry>>> HandleAsync(ListBranchHistoryQuery query, CancellationToken ct = default)
-    {
-        string id = query.BranchId.ToString();
-        IQueryable<AuditLog> rows = db.Set<AuditLog>().AsNoTracking().Where(a => a.EntityName == nameof(Branch) && a.EntityId == id);
-        (int page, int pageSize) = PageResponse<AuditEntry>.Normalize(query.Page, query.PageSize);
-        int total = await rows.CountAsync(ct);
-        List<AuditLog> logs = PageWindow.TrySkip(page, pageSize, out int skip)
-            ? await rows.OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).Skip(skip).Take(pageSize).ToListAsync(ct)
-            : [];
-        return new PageResponse<AuditEntry>([.. logs.Select(ToEntry)], page, pageSize, total);
-    }
-
-    private static AuditEntry ToEntry(AuditLog log) => new(
-        log.Id, log.Timestamp, log.Action.ToString(), log.EntityName, log.EntityId, log.Module, log.UserId, log.UserEmail,
-        Parse(log.OldValues), Parse(log.NewValues),
-        Parse(log.ChangedColumns) is { ValueKind: JsonValueKind.Array } columns
-            ? [.. columns.EnumerateArray().Select(c => c.GetString() ?? string.Empty)]
-            : []);
-
-    private static JsonElement? Parse(string? json) => string.IsNullOrWhiteSpace(json) ? null : JsonElement.Parse(json);
+    public async Task<Result<PageResponse<AuditEntry>>> HandleAsync(ListBranchHistoryQuery query, CancellationToken ct = default) =>
+        await db.AuditOf<Branch>(query.BranchId).ToHistoryAsync(query.Page, query.PageSize, ct);
 }
 
 internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, IScopeContext scope, IUserDirectory users, ICurrentUser currentUser)
