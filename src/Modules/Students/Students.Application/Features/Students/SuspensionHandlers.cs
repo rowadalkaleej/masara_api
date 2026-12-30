@@ -2,8 +2,6 @@ using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using FluentValidation;
-using Identity.Contracts.Parents;
-using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using Students.Application.Features.Families;
@@ -102,8 +100,7 @@ internal sealed class LiftSuspensionHandler(
     }
 }
 
-internal sealed class ListSuspensionsHandler(
-    StudentsDbContext db, StudentAccess access, IUserDirectory users, IVisibleUsers visible, ILinkedGuardians guardians)
+internal sealed class ListSuspensionsHandler(StudentsDbContext db, StudentAccess access, ActorReads actors)
     : IQueryHandler<ListSuspensionsQuery, IReadOnlyList<SuspensionItem>>
 {
     public async Task<Result<IReadOnlyList<SuspensionItem>>> HandleAsync(ListSuspensionsQuery query, CancellationToken ct = default)
@@ -115,14 +112,13 @@ internal sealed class ListSuspensionsHandler(
 
         List<StudentSuspension> rows = await db.Suspensions.AsNoTracking().Where(s => s.StudentId == query.StudentId)
             .OrderByDescending(s => s.SuspendedAt).ThenByDescending(s => s.Id).ToListAsync(ct);
-        Guid[] people = [.. rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).OfType<Guid>().Distinct()];
-        IReadOnlySet<Guid> known = await visible.AmongAsync(student.BranchId, people, await guardians.AmongAsync(people, ct), ct);
-        var names = (await users.GetManyAsync(known, ct)).ToDictionary(u => u.Id, u => u.FullName);
-        return Result.Success<IReadOnlyList<SuspensionItem>>(rows.ConvertAll(s => new SuspensionItem(
-            s.Id, s.Reason, s.SuspendedAt, NameOf(s.SuspendedBy), s.EndedAt, NameOf(s.EndedBy),
-            IsHidden(s.SuspendedBy), IsHidden(s.EndedBy))));
-
-        string? NameOf(Guid? user) => user is { } id ? names.GetValueOrDefault(id) : null;
-        bool IsHidden(Guid? user) => user is { } id && !names.ContainsKey(id);
+        ActorNames names = await actors.VisibleAsync(
+            rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).Select(user => ((Guid?)student.BranchId, user)), ct);
+        return Result.Success<IReadOnlyList<SuspensionItem>>(rows.ConvertAll(s =>
+        {
+            (string? suspendedBy, bool isSuspendedByHidden) = names.Of(student.BranchId, s.SuspendedBy);
+            (string? endedBy, bool isEndedByHidden) = names.Of(student.BranchId, s.EndedBy);
+            return new SuspensionItem(s.Id, s.Reason, s.SuspendedAt, suspendedBy, s.EndedAt, endedBy, isSuspendedByHidden, isEndedByHidden);
+        }));
     }
 }

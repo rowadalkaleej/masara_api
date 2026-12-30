@@ -1,10 +1,9 @@
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Scope;
-using Identity.Contracts.Parents;
-using Identity.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Erasure;
 using Students.Domain;
@@ -14,8 +13,7 @@ using Students.Infrastructure.Persistence;
 
 namespace Students.Application.Features.Erasure;
 
-internal sealed class ErasureRequestReads(
-    StudentsDbContext db, IScopeContext scope, IUserDirectory users, IVisibleUsers visible, ILinkedGuardians guardians, SchoolDayReads days)
+internal sealed class ErasureRequestReads(StudentsDbContext db, IScopeContext scope, ActorReads actors, SchoolDayReads days)
 {
     /// <summary>Who decides reads all of them. Who records reads those of the students who are in their branches now, and so none of a student whose row is
     /// gone.</summary>
@@ -35,26 +33,24 @@ internal sealed class ErasureRequestReads(
     public async Task<ErasureRequestItem> ItemAsync(Guid id, CancellationToken ct) =>
         (await ItemsAsync([await db.ErasureRequests.AsNoTracking().SingleAsync(r => r.Id == id, ct)], ct)).Single();
 
-    /// <summary>Who decides is told of everybody, also when the row of the student is gone. Who records is told by the rule of <see cref="IVisibleUsers"/>, in the
+    /// <summary>Who decides is told of everybody, also when the row of the student is gone. Who records is told by the rule of <see cref="ActorReads"/>, in the
     /// branch where the student is now.</summary>
     public async Task<IReadOnlyList<ErasureRequestItem>> ItemsAsync(IReadOnlyList<ErasureRequest> requests, CancellationToken ct)
     {
         bool decides = await DecidesAsync(ct);
         Guid[] ids = [.. requests.Select(r => r.StudentId).Distinct()];
         Dictionary<Guid, Student> students = await db.Students.AsNoTracking().Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, ct);
-        ILookup<Guid?, Guid> people = requests.SelectMany(r => PeopleOf(r).Select(id => (Branch: students.GetValueOrDefault(r.StudentId)?.BranchId, Id: id)))
-            .Distinct().ToLookup(p => p.Branch, p => p.Id);
-        Dictionary<Guid, IReadOnlySet<Guid>>? known = decides ? null : await KnownAsync(people, ct);
-        var names = (await users.GetManyAsync(known?.Values.SelectMany(k => k).Distinct() ?? people.SelectMany(p => p).Distinct(), ct))
-            .ToDictionary(u => u.Id, u => u.FullName);
+        var people = requests.SelectMany(r => new[] { r.RecordedBy, r.ExtendedBy, r.DecidedBy }
+            .Select(user => (students.GetValueOrDefault(r.StudentId)?.BranchId, user))).ToList();
+        ActorNames names = decides ? await actors.AllAsync(people, ct) : await actors.VisibleAsync(people, ct);
 
         List<ErasureRequestItem> items = [];
         foreach (ErasureRequest r in requests)
         {
             Student? s = students.GetValueOrDefault(r.StudentId);
-            (string? recordedBy, bool isRecordedByHidden) = NameOf(r.RecordedBy, s?.BranchId);
-            (string? extendedBy, bool isExtendedByHidden) = NameOf(r.ExtendedBy, s?.BranchId);
-            (string? decidedBy, bool isDecidedByHidden) = NameOf(r.DecidedBy, s?.BranchId);
+            (string? recordedBy, bool isRecordedByHidden) = names.Of(s?.BranchId, r.RecordedBy);
+            (string? extendedBy, bool isExtendedByHidden) = names.Of(s?.BranchId, r.ExtendedBy);
+            (string? decidedBy, bool isDecidedByHidden) = names.Of(s?.BranchId, r.DecidedBy);
             items.Add(new ErasureRequestItem(
                 r.Id, r.StudentId, s?.FullNameAr, s?.FullNameEn, s?.StudentNumber, s?.BranchId, s?.Status.ToString(),
                 r.AskedBy.ToString(), r.Name, r.Relation, r.Contact, r.GuardianshipProof, r.RecordedAt, recordedBy, r.DueOn,
@@ -70,29 +66,6 @@ internal sealed class ErasureRequestReads(
         }
 
         return items;
-
-        (string? Name, bool IsHidden) NameOf(Guid? user, Guid? branch) =>
-            user is not { } id ? (null, false)
-            : (known is null || branch is { } b && known[b].Contains(id)) && names.TryGetValue(id, out string? name) ? (name, false)
-            : (null, true);
-    }
-
-    private static IEnumerable<Guid> PeopleOf(ErasureRequest request) => new[] { request.RecordedBy, request.ExtendedBy, request.DecidedBy }.OfType<Guid>();
-
-    /// <summary>For each branch that a student of a request is in now, whom the caller may be told of there. Asked once for each branch.</summary>
-    private async Task<Dictionary<Guid, IReadOnlySet<Guid>>> KnownAsync(ILookup<Guid?, Guid> people, CancellationToken ct)
-    {
-        IReadOnlySet<Guid> parents = await guardians.AmongAsync(people.SelectMany(p => p).Distinct(), ct);
-        Dictionary<Guid, IReadOnlySet<Guid>> known = [];
-        foreach (IGrouping<Guid?, Guid> inBranch in people)
-        {
-            if (inBranch.Key is { } branch)
-            {
-                known[branch] = await visible.AmongAsync(branch, [.. inBranch], parents, ct);
-            }
-        }
-
-        return known;
     }
 
     private Task<bool> DecidesAsync(CancellationToken ct) => scope.HoldsOrganizationWideAsync(StudentsPermissions.ErasureDecide, ct);

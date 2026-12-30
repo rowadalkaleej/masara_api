@@ -182,11 +182,7 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
         using HttpClient huda = await StaffAsync(ahmed, "huda", "administrative_staff", Riyadh);
         using HttpClient salem = await StaffAsync(ahmed, "salem", "administrative_staff", Jeddah);
-        // Records in both branches and may list users in neither.
-        Guid records = (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
-            new { nameAr = "مسجل", nameEn = "Recorder", level = "branch", permissions = RecordsOnly }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
-        await CreateUserAsync(ahmed, "both", (records, Riyadh), (records, Jeddah));
-        using HttpClient both = await SignInNewUserAsync("both", Riyadh);
+        using HttpClient both = await RecorderOfBothBranchesAsync(ahmed);
         Guid moves = await RegisterAsync(huda, "1700000041");
         (Guid stays, Guid moved) = (await RecordAsync(huda, await RegisterAsync(huda, "1700000042")), await RecordAsync(huda, moves));
         Assert.Equal(("huda", "nobody", "nobody"), await WhoAsync(both, moved));
@@ -200,24 +196,32 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
     }
 
     [Fact]
-    public async Task WhoMayBeNamed_IsAskedOnceForABranch_HoweverManyRequestsArePutOnThePage()
+    public async Task WhoMayBeNamed_IsAskedOnceForEachBranch_HoweverManyRequestsArePutOnThePage()
     {
-        using HttpClient sara = await SaraAsync();
-        await RecordAsync(sara, await RegisterAsync(sara, "1700000043"));
         using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        using HttpClient salem = await StaffAsync(ahmed, "salem", "administrative_staff", Jeddah);
+        using HttpClient both = await RecorderOfBothBranchesAsync(ahmed);
+        await RecordAsync(sara, await RegisterAsync(sara, "1700000043"));
         await RecordAsync(ahmed, await RegisterAsync(sara, "1700000044"));
-        await GetAsync(sara, Requests);
+        await GetAsync(both, Requests);
         using QueryCounter identity = new("IdentityModuleDbContext");
-        await GetAsync(sara, Requests);
-        int ofTwo = identity.Count;
-        await RecordAsync(ahmed, await RegisterAsync(sara, "1700000045"));
-        await RecordAsync(ahmed, await RegisterAsync(sara, "1700000046"));
+        int ofOneBranch = await QueriesAsync(2);
 
-        identity.Reset();
-        Assert.Equal(4, (await GetAsync(sara, Requests)).GetProperty("totalCount").GetInt32());
+        await RecordAsync(salem, await RegisterAsync(salem, "1700000045", branch: Jeddah));
+        int ofTwoBranches = await QueriesAsync(3);
+        await RecordAsync(ahmed, await RegisterAsync(salem, "1700000046", branch: Jeddah));
+        await RecordAsync(ahmed, await RegisterAsync(sara, "1700000047"));
 
-        Assert.True(ofTwo > 0);
-        Assert.Equal(ofTwo, identity.Count);
+        Assert.Equal(ofTwoBranches, await QueriesAsync(5));
+        Assert.True(ofTwoBranches > ofOneBranch, "The second branch is asked about too.");
+
+        async Task<int> QueriesAsync(int requests)
+        {
+            identity.Reset();
+            Assert.Equal(requests, (await GetAsync(both, Requests)).GetProperty("totalCount").GetInt32());
+            return identity.Count;
+        }
     }
 
     // ---- approving: this is the first way to an erasure
@@ -482,6 +486,15 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         Assert.Equal(0, await CountAsync("notifications.deliveries d where d::text like @like", like));
         Assert.Equal(0, await CountAsync("shared.outbox_messages o where o::text like @like", like));
         Assert.Equal(0, await CountAsync("shared.audit_logs a where a::text like @like", like));
+    }
+
+    /// <summary>Records in both branches and may list users in neither.</summary>
+    private async Task<HttpClient> RecorderOfBothBranchesAsync(HttpClient ahmed)
+    {
+        Guid records = (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
+            new { nameAr = "مسجل", nameEn = "Recorder", level = "branch", permissions = RecordsOnly }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await CreateUserAsync(ahmed, "both", (records, Riyadh), (records, Jeddah));
+        return await SignInNewUserAsync("both", Riyadh);
     }
 
     private static Task<HttpResponseMessage> ExtendAsync(HttpClient client, Guid request) =>

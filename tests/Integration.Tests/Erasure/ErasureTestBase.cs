@@ -27,8 +27,8 @@ public abstract class ErasureTestBase(ApiFactory factory) : AcceptanceBase(facto
         (await SchoolWorld.SendAsync(client, HttpMethod.Post, $"{Students}/{student}/enrolments",
             new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA, startTermId = w.T1 }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
 
-    protected async Task<Guid> RegisterAsync(HttpClient client, string idNumber, string first = "سالم") =>
-        (await StudentFileTests.RegisterWithGuardianAsync(client, Riyadh, await StudentFileTests.SaudiAsync(client), idNumber, first)).GetProperty("id").GetGuid();
+    protected async Task<Guid> RegisterAsync(HttpClient client, string idNumber, string first = "سالم", Guid? branch = null) =>
+        (await StudentFileTests.RegisterWithGuardianAsync(client, branch ?? Riyadh, await StudentFileTests.SaudiAsync(client), idNumber, first)).GetProperty("id").GetGuid();
 
     /// <summary>With the father of the student who has <paramref name="brothersId"/>, and so in the same family.</summary>
     protected async Task<Guid> RegisterBrotherAsync(HttpClient client, string idNumber, string brothersId) =>
