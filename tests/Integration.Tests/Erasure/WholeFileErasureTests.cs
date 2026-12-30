@@ -52,9 +52,15 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTe
             left.AddRange((await FindAsync(trace)).Select(table => $"{trace} in {table}"));
         }
 
-        // The log still says that somebody did something, by the id of an account that is gone.
+        // The log still says that somebody did something, by the id of an account that is gone, and that this account was erased.
         Assert.Equal(
-            [.. new[] { $"{r.World.Student} in students.erasures", $"{father} in identity.security_events", $"{father} in shared.audit_logs" }.Order(StringComparer.Ordinal)],
+            [.. new[]
+            {
+                $"{r.World.Student} in students.erasures",
+                $"{father} in identity.erased_accounts",
+                $"{father} in identity.security_events",
+                $"{father} in shared.audit_logs",
+            }.Order(StringComparer.Ordinal)],
             left.Order(StringComparer.Ordinal));
 
         Assert.Equal([], Stored().Except(filesBefore));
