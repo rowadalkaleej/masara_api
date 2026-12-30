@@ -82,8 +82,10 @@ public sealed class GuardianAccountsUpgradeTests(ApiFactory factory) : Acceptanc
             await identity.Database.MigrateAsync();
             await AssertUpgradedAsync();
 
-            // The way back, with rows in all that it takes away. Up again, only the erased account is not there any more.
-            await ReadAsync<Guid>("insert into identity.erased_accounts values (gen_random_uuid(), now()) returning \"Id\"");
+            // The way back, with rows in all that it takes away. Up again, only the erased accounts are not there any more.
+            Assert.Equal(2L, await ReadAsync<long>("""
+                with erased as (insert into identity.erased_accounts select gen_random_uuid(), now() from generate_series(1, 2) returning 1) select count(*) from erased
+                """));
             string[] made = await ReadAsync<string[]>(schema);
             string accounts = await ReadAsync<string>(withoutMark);
             await migrator.MigrateAsync(Before);
