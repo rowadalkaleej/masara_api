@@ -8,6 +8,7 @@ using Identity.Application.Features.Roles;
 using Identity.Contracts;
 using Identity.Contracts.Access;
 using Identity.Contracts.Audit;
+using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
 using Identity.Domain;
 using Identity.Domain.Access;
@@ -21,13 +22,13 @@ namespace Identity.Application.Features.Users;
 
 /// <summary>Users list (BR-IAM-001): trigram-backed ILIKE on name and email, status, role and branch filters,
 /// limited to the users the caller may see.</summary>
-internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext scope)
+internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext scope, ILinkedGuardians guardians)
     : IQueryHandler<ListUsersQuery, PageResponse<UserListItem>>
 {
     public async Task<Result<PageResponse<UserListItem>>> HandleAsync(ListUsersQuery query, CancellationToken ct = default)
     {
         (int page, int pageSize) = PageResponse<UserListItem>.Normalize(query.Page, query.PageSize);
-        IQueryable<ApplicationUser> users = (await UserVisibility.ForAccessAsync(db, scope, ct)).AsNoTracking();
+        IQueryable<ApplicationUser> users = (await UserVisibility.ForAccessAsync(db, scope, guardians, ct)).AsNoTracking();
 
         if (Like.Contains(query.Search) is { } pattern)
         {
@@ -94,12 +95,12 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
 
 /// <summary>Names users by their ids for whoever reads the list. An account that the caller may not see answers as an id that never was one: it is in
 /// neither list, and the same queries run for it.</summary>
-internal sealed class NameUsersHandler(IdentityModuleDbContext db, ScopeContext scope) : IQueryHandler<NameUsersQuery, UserNames>
+internal sealed class NameUsersHandler(IdentityModuleDbContext db, ScopeContext scope, ILinkedGuardians guardians) : IQueryHandler<NameUsersQuery, UserNames>
 {
     public async Task<Result<UserNames>> HandleAsync(NameUsersQuery query, CancellationToken ct = default)
     {
         Guid[] ids = [.. query.Ids.Distinct()];
-        List<UserName> names = await (await UserVisibility.ForAccessAsync(db, scope, ct)).AsNoTracking().Where(u => ids.Contains(u.Id))
+        List<UserName> names = await (await UserVisibility.ForAccessAsync(db, scope, guardians, ct)).AsNoTracking().Where(u => ids.Contains(u.Id))
             .Select(u => new UserName(u.Id, u.FullName, u.FullNameEn)).ToListAsync(ct);
         return new UserNames(names, await GoneAsync([.. ids.Except(names.Select(n => n.Id))], ct));
     }

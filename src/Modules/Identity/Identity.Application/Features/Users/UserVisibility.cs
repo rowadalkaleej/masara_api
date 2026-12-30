@@ -1,4 +1,5 @@
 using Identity.Contracts;
+using Identity.Contracts.Parents;
 using Identity.Domain.Access;
 using Identity.Domain.Roles;
 using Identity.Domain.Users;
@@ -30,8 +31,10 @@ internal static class UserVisibility
     }
 
     /// <summary>The users in the list and on the access screen. Besides those the caller may view, whoever appoints
-    /// supervisors finds the staff: everyone but the users who are only parents. Their profiles stay closed.</summary>
-    public static async Task<IQueryable<ApplicationUser>> ForAccessAsync(IdentityModuleDbContext db, ScopeContext scope, CancellationToken ct)
+    /// supervisors finds the staff: everyone but the users who are only parents, with the Parent role or without any. Their profiles stay
+    /// closed. The account of who waits to be a Supervisor is one of the staff.</summary>
+    public static async Task<IQueryable<ApplicationUser>> ForAccessAsync(
+        IdentityModuleDbContext db, ScopeContext scope, ILinkedGuardians guardians, CancellationToken ct)
     {
         IQueryable<ApplicationUser> visible = await VisibleAsync(db, scope, IdentityPermissions.UsersView, ct);
         if (await scope.HoldsOrganizationWideAsync(IdentityPermissions.UsersView, ct)
@@ -40,8 +43,13 @@ internal static class UserVisibility
             return visible;
         }
 
+        IQueryable<ApplicationUser> withoutRole = db.Users.Where(u => !db.Assignments.Any(a => a.UserId == u.Id));
+        var others = await withoutRole.Where(u => !db.SupervisorAppointments.Any(a => a.UserId == u.Id))
+            .Select(u => new { u.Id, BySystem = !u.IsActive && u.DeactivatedBy == ApplicationUser.SystemActor }).ToListAsync(ct);
+        // The system deactivates only the account of a guardian who has no child with access any more.
+        HashSet<Guid> parents = [.. await guardians.AmongAsync(others.Select(u => u.Id), ct), .. others.Where(u => u.BySystem).Select(u => u.Id)];
         return db.Users.Where(u => visible.Any(v => v.Id == u.Id)
-            || !db.Assignments.Any(a => a.UserId == u.Id)
+            || withoutRole.Any(w => w.Id == u.Id) && !parents.Contains(u.Id)
             || db.Assignments.Any(a => a.UserId == u.Id && !db.Roles.Any(r => r.Id == a.RoleId && r.SystemKey == SystemRoleKeys.Parent)));
     }
 
