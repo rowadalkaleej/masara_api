@@ -2,8 +2,10 @@ using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using Education.Contracts.Operations;
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
+using Students.Application.Features.Enrolments;
 using Students.Contracts.Lists;
 using Students.Contracts.Scores;
 using Students.Domain;
@@ -64,12 +66,13 @@ internal sealed class GetScoreSheetHandler(ScoreSheets sheets) : IQueryHandler<G
     }
 }
 
-internal sealed class SaveScoreSheetHandler(StudentsDbContext db, ScoreSheets sheets, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class SaveScoreSheetHandler(StudentsDbContext db, ScoreSheets sheets, EnrolmentReads enrolments, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<SaveScoreSheetCommand, ScoreSheet>
 {
     public async Task<Result<ScoreSheet>> HandleAsync(SaveScoreSheetCommand command, CancellationToken ct = default)
     {
         await sheets.KeepYearAsync(command.GroupId, ct);
+        await enrolments.KeepEnrolmentsAsync([.. command.Entries.Select(e => e.EnrolmentId).Distinct()], ct);
         Result<SheetContext> loaded = await sheets.LoadAsync(command.GroupId, command.TermId, command.GradeSubjectId, ct);
         if (!loaded.IsSuccess)
         {
@@ -213,11 +216,17 @@ internal sealed class SaveScoreSheetHandler(StudentsDbContext db, ScoreSheets sh
     }
 }
 
-internal sealed class ScoreSheetActionHandler(StudentsDbContext db, ScoreSheets sheets, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class SaveScoreSheetValidator : AbstractValidator<SaveScoreSheetCommand>
+{
+    public SaveScoreSheetValidator() => RuleFor(c => c.Entries).NotNull();
+}
+
+internal sealed class ScoreSheetActionHandler(StudentsDbContext db, ScoreSheets sheets, EnrolmentReads enrolments, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<ScoreSheetActionCommand, ScoreSheet>
 {
     public async Task<Result<ScoreSheet>> HandleAsync(ScoreSheetActionCommand command, CancellationToken ct = default)
     {
+        await enrolments.KeepStudentsOfAsync(await db.Enrolments.Where(e => e.GroupId == command.GroupId).Select(e => e.Id).ToArrayAsync(ct), ct);
         Result<SheetContext> loaded = await sheets.LoadAsync(command.GroupId, command.TermId, command.GradeSubjectId, ct);
         if (!loaded.IsSuccess)
         {

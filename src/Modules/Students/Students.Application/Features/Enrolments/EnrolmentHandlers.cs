@@ -12,6 +12,7 @@ using Students.Contracts;
 using Students.Contracts.Enrolments;
 using Students.Domain;
 using Students.Domain.Enrolments;
+using Students.Domain.Scores;
 using Students.Domain.Students;
 using Students.Infrastructure.Persistence;
 
@@ -218,7 +219,7 @@ internal sealed class WithdrawEnrolmentHandler(
 }
 
 /// <summary>Moves a student to another branch (Platform permission): the running enrolment ends at the term before
-/// (or is removed when it started in that term) and a new one starts in the new branch's group.</summary>
+/// and a new one starts in the new branch's group. One that started in that term or later is replaced: its marks, levels and year result go to the new one.</summary>
 internal sealed class TransferStudentHandler(
     StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, GuardianWrites guardians, SuspensionReads suspensions,
     ICurrentUser currentUser, TimeProvider clock)
@@ -278,22 +279,23 @@ internal sealed class TransferStudentHandler(
         var seq = terms.ToDictionary(t => t.Id, t => t.Sequence);
         Guid fromBranch = student.BranchId;
         // The year is open: a completed enrolment in it is one that runs again as soon as the reopening of the year is handled.
-        if (await db.Enrolments.RunningOrCompleted().SingleOrDefaultAsync(e => e.StudentId == student.Id && e.AcademicYearId == year, ct) is { } running)
+        Enrolment? running = await db.Enrolments.RunningOrCompleted().SingleOrDefaultAsync(e => e.StudentId == student.Id && e.AcademicYearId == year, ct);
+        bool replaced = running is not null && seq.GetValueOrDefault(running.StartTermId) >= from.Sequence;
+        if (!replaced)
         {
-            if (seq.GetValueOrDefault(running.StartTermId) >= from.Sequence)
-            {
-                db.Enrolments.Remove(running);
-            }
-            else
-            {
-                running.End(terms.Last(t => t.Sequence < from.Sequence).Id, EnrolmentStatus.Moved);
-            }
+            running?.End(terms.Last(t => t.Sequence < from.Sequence).Id, EnrolmentStatus.Moved);
         }
 
         DateTimeOffset now = clock.GetUtcNow();
         student.MoveToBranch(command.ToBranchId);
-        var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id, null, currentUser.UserId, now);
+        var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id,
+            running?.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
+        if (replaced)
+        {
+            await ReplaceAsync(running!, enrolment, ct);
+        }
+
         if (comesToTheSchool)
         {
             student.SetStatus(await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct), now);
@@ -308,6 +310,30 @@ internal sealed class TransferStudentHandler(
         }
 
         return await reads.ItemAsync(enrolment, ct);
+    }
+
+    /// <summary>Removes the old enrolment, and puts what is saved on it on the new one. The database deletes whatever still hangs on an enrolment when that goes, so
+    /// everything has moved, in the database too, before it does.</summary>
+    private async Task ReplaceAsync(Enrolment old, Enrolment enrolment, CancellationToken ct)
+    {
+        await reads.LockForReplacingAsync(old.Id, ct);
+        foreach (SubjectScore score in await db.Scores.Where(s => s.EnrolmentId == old.Id).ToListAsync(ct))
+        {
+            score.GoAlongTo(enrolment.Id);
+        }
+
+        foreach (SubjectTermLevel level in await db.TermLevels.Where(l => l.EnrolmentId == old.Id).ToListAsync(ct))
+        {
+            level.GoAlongTo(enrolment.Id);
+        }
+
+        foreach (YearResult result in await db.YearResults.Where(r => r.EnrolmentId == old.Id).ToListAsync(ct))
+        {
+            result.GoAlongTo(enrolment.Id);
+        }
+
+        await db.SaveChangesAsync(ct);
+        db.Enrolments.Remove(old);
     }
 }
 

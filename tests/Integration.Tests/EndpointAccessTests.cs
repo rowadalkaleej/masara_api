@@ -36,7 +36,7 @@ public sealed class EndpointAccessTests(ApiFactory factory)
         "Identity.SetMyImage", "Identity.UpdateMe", "Notifications.MarkAllRead", "Notifications.MarkRead", "Notifications.Mine",
 
         // Only what the caller may see: the handler leaves out the branches they have no permission in.
-        "Configuration.GetEffectiveSettings", "Education.Home", "Students.Home",
+        "Configuration.GetEffectiveSettings", "Education.Home", "Students.Home", "Students.ListWaitingYearResults",
 
         // Lists that are the same for everyone and hold nothing about a person.
         "Students.ListEducationLevels", "Students.ListGeneralGrades", "Students.ListMasteryLevels", "Students.ListNationalities",

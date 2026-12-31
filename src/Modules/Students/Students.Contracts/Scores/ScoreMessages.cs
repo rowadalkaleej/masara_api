@@ -144,6 +144,15 @@ public sealed record GroupResultRow(
 /// approval screen asked once per student). Who moved on is in the list of the group they moved to. Needs <c>scores.view</c> or <c>results.approve</c> in the group's branch.</summary>
 public sealed record GetGroupResultsQuery(Guid GroupId) : IQuery<IReadOnlyList<GroupResultRow>>;
 
+/// <summary>How many year results of a group are saved and not approved. A student counts in the group of their last enrolment of the year, as in
+/// <see cref="GetGroupResultsQuery"/>.</summary>
+public sealed record WaitingYearResults(
+    Guid AcademicYearId, string YearNameAr, string YearNameEn, Guid BranchId, Guid GroupId, string GroupNameAr, string GroupNameEn, int Count);
+
+/// <summary>Where year results wait for approval, in the branches where the caller holds <c>results.approve</c>, of every year: the newest year first, then by
+/// branch id, then by the code of the group.</summary>
+public sealed record ListWaitingYearResultsQuery : IQuery<IReadOnlyList<WaitingYearResults>>;
+
 /// <summary>Saves the year result of the enrolment's student and year, storing the calculated totals.
 /// <c>Result</c> (Passed, PassedSecondSession, Repeat) defaults to Passed when every subject is passed, else Repeat.
 /// Needs <c>results.approve</c> in the branch of the student now, or in the one where that year ended, as do approving and publishing.

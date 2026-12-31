@@ -192,7 +192,7 @@ public sealed class ScoreTests(ApiFactory factory) : AcceptanceBase(factory)
         // The parent sees the published Math mark and the year result, not the unpublished Science level.
         await FamilyTests.AddGuardianAsync(sara, first,
             new { parent = FamilyTests.Father("1000000201", "0505550201", "p201@parents.test"), link = new { relation = "Father", hasAccess = true } });
-        using HttpClient parent = await ParentAsync("p201@parents.test", "0505550201");
+        using HttpClient parent = await ParentAsync(Factory, "p201@parents.test", "0505550201");
         JsonElement mine = (await SendAsync(parent, HttpMethod.Get, $"{Students}/my-children/{first}/results", null))[0];
         JsonElement myMath = mine.GetProperty("subjects").EnumerateArray().Single(s => s.GetProperty("gradeSubjectId").GetGuid() == w.G1Math);
         Assert.Equal(27.5m, myMath.GetProperty("marks").EnumerateArray().Single(m => m.GetProperty("termSequence").GetInt32() == 2).GetProperty("mark").GetDecimal());
@@ -299,15 +299,16 @@ public sealed class ScoreTests(ApiFactory factory) : AcceptanceBase(factory)
         }
     }
 
-    private async Task<HttpClient> ParentAsync(string email, string phone)
+    /// <summary>Signs in a guardian who was invited, setting their password first.</summary>
+    internal static async Task<HttpClient> ParentAsync(ApiFactory factory, string email, string phone)
     {
         const string password = "Parent#2026-pass";
-        string token = await Factory.Emails.WaitForTokenAsync(email);
-        HttpClient anonymous = Factory.CreateClient();
+        string token = await factory.Emails.WaitForTokenAsync(email);
+        HttpClient anonymous = factory.CreateClient();
         await anonymous.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/reset-password"), new { token, newPassword = password });
         HttpResponseMessage login = await anonymous.PostAsJsonAsync(TestApi.Url("/api/v1/identity/auth/login/phone"), new { phone, password });
         JsonElement body = await login.ReadAsync<JsonElement>();
-        HttpClient client = Factory.CreateClient();
+        HttpClient client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.GetProperty("accessToken").GetString());
         return client;
     }

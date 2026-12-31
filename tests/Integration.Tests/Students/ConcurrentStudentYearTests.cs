@@ -20,7 +20,7 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     private static readonly Dictionary<string, string> Tables = new()
     {
         ["enrol"] = "enrolments", ["correct"] = "enrolments", ["move"] = "enrolments", ["transfer"] = "enrolments", ["withdraw"] = "enrolments",
-        ["save marks"] = "subject_scores", ["save levels"] = "subject_term_levels",
+        ["save marks"] = "subject_scores", ["save levels"] = "subject_term_levels", ["save year result"] = "year_results",
     };
 
     /// <summary>The student is withdrawn, and has no guardian any more.</summary>
@@ -374,6 +374,66 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         Assert.Equal(running is null ? "Withdrawn" : "Active", (await ahmed.GetFromJsonAsync<JsonElement>(TestApi.Url($"{Api}/{student}"))).GetProperty("status").GetString());
     }
 
+    /// <summary>The transfer replaces the enrolment that the save is about, and takes along what is saved on it.</summary>
+    [Theory]
+    [InlineData("save marks")]
+    [InlineData("save levels")]
+    [InlineData("save year result")]
+    public async Task WhatIsSavedWhileTheStudentIsTransferred_GoesAlong(string command)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> save = await PrepareAsync(ahmed, command, null);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync(command, save, () => TransferAsync(ahmed, null));
+
+        await AssertAnswersAsync(responses, ["200", "200"], running: ["JED"]);
+        Assert.Equal("JED", await SavedInAsync(command));
+    }
+
+    [Theory]
+    [InlineData("save marks", "400 validation.failed")]
+    [InlineData("save levels", "400 validation.failed")]
+    [InlineData("save year result", "404 students.enrolments.not_found")]
+    public async Task ASaveSentWhileTheStudentIsTransferred_IsRefused(string command, string refused)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> save = await PrepareAsync(ahmed, command, null);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("transfer", () => TransferAsync(ahmed, null), save);
+
+        await AssertAnswersAsync(responses, ["200", refused], running: ["JED"]);
+        Assert.Equal("", await SavedInAsync(command));
+    }
+
+    /// <summary>The transfer has read the result that is about to be approved, so the version check refuses it. Sent again, it takes the approval along.</summary>
+    [Fact]
+    public async Task AYearResultApprovedWhileTheStudentIsTransferred_KeepsItsApproval()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        HttpResponseMessage saved = await (await PrepareAsync(ahmed, "save year result", null))();
+        uint version = (await saved.ReadAsync<JsonElement>()).GetProperty("version").GetUInt32();
+        async Task<HttpResponseMessage> ApproveAsync()
+        {
+            using HttpRequestMessage approve = new(HttpMethod.Post, TestApi.Url($"{Api}/enrolments/{enrolment}/year-result/approve"));
+            approve.Headers.IfMatch.Add(new($"\"{version}\""));
+            return await ahmed.SendAsync(approve);
+        }
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select 1 from students.year_results for update", [], ApproveAsync, () => TransferAsync(ahmed, null));
+        await AssertAnswersAsync(responses, ["200", "409 common.concurrency_conflict"], running: ["RUH"]);
+        await AssertSavedAsync(await TransferAsync(ahmed, null));
+
+        Assert.Equal("JED", await SavedInAsync("save year result"));
+        Assert.Equal((short)3, await Factory.ScalarAsync<short>("select \"Status\" from students.year_results"));
+    }
+
+    /// <summary>The branches of the enrolments that the saved rows hang on.</summary>
+    private Task<string> SavedInAsync(string command) => Factory.ScalarAsync<string>($"""
+        select coalesce(string_agg(b."Code", ', '), '') from students.{Tables[command]} s
+        join students.enrolments e on e."Id" = s."EnrolmentId" join organization.branches b on b."Id" = e."BranchId"
+        """);
+
     /// <summary>Until the change is saved, the student is enrolled as before.</summary>
     [Theory]
     [InlineData("correct")]
@@ -485,6 +545,8 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
             case "save levels":
                 await ScaleAsync(ahmed, w.G1Science, new { maxMark = 100, passMark = 60, resultLayout = "MasteryLevels" });
                 return await SheetAsync(client, w.G1Science, named ?? w.T2);
+            case "save year result":
+                return () => client.PutAsJsonAsync(TestApi.Url($"{Api}/enrolments/{enrolment}/year-result"), new { conductMark = 90 });
             default:
                 throw new ArgumentOutOfRangeException(nameof(command), command, null);
         }

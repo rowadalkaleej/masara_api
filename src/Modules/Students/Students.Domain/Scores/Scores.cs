@@ -38,6 +38,9 @@ internal abstract class ScoreEntryBase : IAuditable
 
     public uint Version { get; private set; }
 
+    /// <summary>Another enrolment of the student took the place of the one that the entry hangs on. Nothing else changes: nobody entered or approved it again.</summary>
+    public void GoAlongTo(Guid enrolmentId) => EnrolmentId = enrolmentId;
+
     /// <summary>Records who changed the entry. A change before approval sends it back to draft; an approver's change
     /// of an approved entry keeps it approved (audited).</summary>
     protected void Touch(Guid? by, DateTimeOffset now)
@@ -213,6 +216,9 @@ internal sealed class YearResult : IAuditable
         GeneralNote = string.IsNullOrWhiteSpace(generalNote) ? null : generalNote.Trim();
         IssuedOn = issuedOn;
     }
+
+    /// <summary>Another enrolment of the student took the place of the one that the result was saved from. Nothing else changes.</summary>
+    public void GoAlongTo(Guid enrolmentId) => EnrolmentId = enrolmentId;
 
     public void SetCalculated(decimal? totalWeighted, decimal? average, decimal? gpa, Guid? generalGradeId)
     {

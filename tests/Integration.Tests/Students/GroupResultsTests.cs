@@ -182,6 +182,64 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.Equal((1, 0), (Waiting(Jeddah), Waiting(Dammam)));
     }
 
+    /// <summary>The result of 1B is saved first, and 1A is named first, by its code.</summary>
+    [Fact]
+    public async Task TheYearResultsThatWait_AreCountedByGroup_UntilTheyAreApproved()
+    {
+        (Guid first, Guid second) = await TwoInGroupAAsync();
+        Guid third = await InGroupAAsync("1950000003", "نورة", w.T1);
+        await MoveAsync(third, w.GroupB, w.T1);
+        await SaveResultAsync(third);
+        await SaveResultAsync(first);
+        JsonElement saved = await SaveResultAsync(second);
+
+        Assert.Equal(["This year RUH 1A 2", "This year RUH 1B 1"], await WaitingAsync(sara));
+        JsonElement entry = (await SchoolWorld.SendAsync(sara, HttpMethod.Get, $"{Students}/results/waiting", null, HttpStatusCode.OK))[0];
+        Assert.Equal((w.Year, "العام الحالي", w.GroupA, "الأول أ"), (entry.GetProperty("academicYearId").GetGuid(), entry.GetProperty("yearNameAr").GetString(),
+            entry.GetProperty("groupId").GetGuid(), entry.GetProperty("groupNameAr").GetString()));
+
+        await SchoolWorld.SendAsync(sara, HttpMethod.Post, $"{Students}/enrolments/{await RunningAsync(second)}/year-result/approve", null, HttpStatusCode.OK,
+            saved.GetProperty("version").GetUInt32());
+        Assert.Equal(["This year RUH 1A 1", "This year RUH 1B 1"], await WaitingAsync(sara));
+    }
+
+    /// <summary>Education keeps the years and the groups. One that it does not know any more takes nothing from the others.</summary>
+    [Fact]
+    public async Task TheYearResultsThatWait_AreCounted_WhenAYearOrAGroupIsNotKnown()
+    {
+        (Guid first, Guid second) = await TwoInGroupAAsync();
+        Guid third = await InGroupAAsync("1950000003", "نورة", w.T1);
+        foreach (Guid of in new[] { first, second, third })
+        {
+            await SaveResultAsync(of);
+        }
+
+        await Factory.ExecuteAsync("update students.enrolments set \"GroupId\" = gen_random_uuid() where \"StudentId\" = @id", ("id", second));
+        await Factory.ExecuteAsync("""
+            update students.enrolments set "AcademicYearId" = @year where "StudentId" = @id;
+            update students.year_results set "AcademicYearId" = @year where "StudentId" = @id
+            """, ("id", third), ("year", Guid.CreateVersion7()));
+
+        Assert.Equal(["This year RUH — 1", "This year RUH 1A 1", "— RUH 1A 1"], await WaitingAsync(sara));
+    }
+
+    /// <summary>One student: last year ended in Jeddah and is archived by now, and this year they are in Dammam.</summary>
+    [Fact]
+    public async Task TheYearResultsThatWait_AreThoseOfEveryYear_TheNewestFirst_InTheBranchesWhereTheCallerApproves()
+    {
+        (_, Guid last) = await EndedInJeddahNowInDammamAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/enrolments/{last}/year-result", new { conductMark = 90 }, HttpStatusCode.OK);
+        await SaveResultAsync((await RowsAsync(ahmed, w.GroupJ))[0].GetProperty("studentId").GetGuid());
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/academic-years/{w.Year}/archive", new { }, HttpStatusCode.OK);
+        using HttpClient jeddah = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
+        using HttpClient reader = await StaffWithAsync("reader", Jeddah, "students.scores.view");
+
+        Assert.Equal(["Next year DMM 2D 1", "This year JED 1J 1"], await WaitingAsync(ahmed));
+        Assert.Equal(["This year JED 1J 1"], await WaitingAsync(jeddah));
+        Assert.Empty(await WaitingAsync(await SaraAsync()));
+        await AssertRefusedAsync(HttpStatusCode.Forbidden, "students.scores.not_allowed", reader.GetAsync(TestApi.Url($"{Students}/results/waiting")));
+    }
+
     /// <summary>Who approves where the year ended has no right to the file of a student who is elsewhere now.</summary>
     [Fact]
     public async Task TheList_SaysWhetherTheReaderMayOpenTheFile()
@@ -324,6 +382,17 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
 
     private async Task<JsonElement[]> EnrolmentsAsync(Guid student) =>
         [.. (await SchoolWorld.SendAsync(ahmed, HttpMethod.Get, $"{Students}/{student}/enrolments", null, HttpStatusCode.OK)).EnumerateArray()];
+
+    private async Task<JsonElement> SaveResultAsync(Guid student) => await SchoolWorld.SendAsync(ahmed, HttpMethod.Put,
+        $"{Students}/enrolments/{await RunningAsync(student)}/year-result", new { conductMark = 90 }, HttpStatusCode.OK);
+
+    /// <summary>The year results that wait for approval, as "year branch group count".</summary>
+    private async Task<string[]> WaitingAsync(HttpClient client)
+    {
+        Dictionary<Guid, string> branches = new() { [Riyadh] = "RUH", [Jeddah] = "JED", [Dammam] = "DMM" };
+        return [.. (await SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Students}/results/waiting", null, HttpStatusCode.OK)).EnumerateArray()
+            .Select(e => $"{e.GetProperty("yearNameEn").GetString()} {branches[e.GetProperty("branchId").GetGuid()]} {e.GetProperty("groupNameEn").GetString()} {e.GetProperty("count").GetInt32()}")];
+    }
 
     private static Task<JsonElement> RowsAsync(HttpClient client, Guid group) =>
         SchoolWorld.SendAsync(client, HttpMethod.Get, $"{Students}/results/groups/{group}", null, HttpStatusCode.OK);
