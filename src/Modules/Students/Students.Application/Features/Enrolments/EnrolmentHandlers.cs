@@ -288,7 +288,8 @@ internal sealed class TransferStudentHandler(
 
         DateTimeOffset now = clock.GetUtcNow();
         student.MoveToBranch(command.ToBranchId);
-        var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id, null, currentUser.UserId, now);
+        var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id,
+            running?.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
         if (replaced)
         {

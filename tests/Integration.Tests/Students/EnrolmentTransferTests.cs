@@ -114,6 +114,19 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
             .Select(e => e.GetProperty("status").GetString()!).Order());
     }
 
+    /// <summary>As after a move: nobody is asked for it again.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheStudySystem_GoesAlong(bool fromALaterTerm)
+    {
+        await ScoredInRiyadhAsync("Draft");
+
+        JsonElement transferred = await TransferAsync(Jeddah, w.G1, w.GroupJ, fromALaterTerm ? w.T3 : null);
+
+        Assert.Equal("انتساب", transferred.GetProperty("studySystem").GetString());
+    }
+
     /// <summary>The second one starts before the first term of the enrolment that it replaces.</summary>
     [Fact]
     public async Task TwoTransfers_OneAfterTheOther_LoseNothing()
@@ -165,7 +178,7 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
         });
         await SendAsync(ahmed, HttpMethod.Put, $"{Education}/grade-subjects/{w.G1Science}/scale", new { maxMark = 100, passMark = 60, resultLayout = "MasteryLevels" });
         student = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1960000001")).GetProperty("id").GetGuid();
-        enrolment = (await SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA, startTermId = w.T2 },
+        enrolment = (await SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA, startTermId = w.T2, studySystem = "انتساب" },
             HttpStatusCode.Created)).GetProperty("id").GetGuid();
 
         await SaveMarkAsync(ahmed, w.GroupA, enrolment, 27.5m);
