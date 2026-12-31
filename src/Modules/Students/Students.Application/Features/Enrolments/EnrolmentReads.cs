@@ -29,11 +29,22 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
     /// <summary>See <see cref="IEducationDirectory.KeepYearAsync"/>.</summary>
     public Task<bool> KeepYearAsync(Guid yearId, CancellationToken ct) => education.KeepYearAsync(yearId, ct);
 
-    /// <summary>Commands that can add an enrolment without changing the running one, enrolling and transferring, and withdrawing, which
-    /// asks whether another one is running, run one after the other for one student from here on. Taken after <see cref="KeepYearAsync"/>, always in this order. Everything that the
-    /// command decides on is read after this, the student too, because a tracked row stays as it was read first. An advisory lock: it holds no row, see
-    /// <see cref="Students.StudentRows.LockStudentRowAsync"/>.</summary>
+    /// <summary>Commands that can add an enrolment without changing the running one, enrolling and transferring, withdrawing, which asks whether another one is running, and
+    /// the save of a year result, which hangs on the last one, run one after the other for one student from here on. Taken after <see cref="KeepYearAsync"/>, always in this
+    /// order. Everything that the command decides on is read after this, the student too, because a tracked row stays as it was read first. An advisory lock: it holds no row,
+    /// see <see cref="Students.StudentRows.LockStudentRowAsync"/>.</summary>
     public Task LockEnrolmentsOfAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync("students.enrolments", studentId, ct);
+
+    /// <summary>For who saves marks on these enrolments: none of them is replaced by a transfer (<see cref="LockForReplacingAsync"/>) before the end of the transaction, and
+    /// whoever changes one does not wait. Taken before they are read: one that was replaced meanwhile is then not found. Always in the same order, so that two commands never
+    /// wait for each other.</summary>
+    public Task KeepEnrolmentsAsync(Guid[] ids, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = ANY ({ids}) ORDER BY \"Id\" FOR KEY SHARE", ct);
+
+    /// <summary>For a transfer that replaces the enrolment: whoever saves marks on it (<see cref="KeepEnrolmentsAsync"/>) has saved them, and nobody starts to. What hangs on
+    /// the enrolment is read after this. The enrolment itself is read before it, so that the version check still refuses one that somebody changed.</summary>
+    public Task LockForReplacingAsync(Guid enrolmentId, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = {enrolmentId} FOR UPDATE", ct);
 
     /// <summary>What the locks of an enrolment need. Neither ever changes, so they are the only things that are read before the locks. Not
     /// the enrolment itself, because a tracked row stays as it was read first.</summary>

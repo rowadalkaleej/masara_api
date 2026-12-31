@@ -264,11 +264,18 @@ internal sealed class YearResultAccess(StudentsDbContext db, StudentAccess acces
     }
 }
 
-internal sealed class SaveYearResultHandler(StudentsDbContext db, YearResultAccess results, ResultReads reads)
+internal sealed class SaveYearResultHandler(StudentsDbContext db, YearResultAccess results, ResultReads reads, EnrolmentReads enrolments)
     : ICommandHandler<SaveYearResultCommand, YearResultItem>
 {
     public async Task<Result<YearResultItem>> HandleAsync(SaveYearResultCommand command, CancellationToken ct = default)
     {
+        // The result hangs on the last enrolment of the year. A transfer can replace that one, so the two run one after the other.
+        if (await enrolments.LockedByAsync(command.EnrolmentId, ct) is not { } by)
+        {
+            return StudentsErrors.EnrolmentNotFound;
+        }
+
+        await enrolments.LockEnrolmentsOfAsync(by.StudentId, ct);
         if (await results.FindAsync(command.EnrolmentId, ct) is not var (enrolment, stored))
         {
             return StudentsErrors.EnrolmentNotFound;
