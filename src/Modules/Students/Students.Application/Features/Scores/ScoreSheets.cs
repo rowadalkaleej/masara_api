@@ -52,8 +52,56 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
 
         var sequence = terms.ToDictionary(t => t.Id, t => t.Sequence);
         List<Enrolment> rows = await db.Enrolments.AsNoTracking().Where(e => e.GroupId == groupId && e.AcademicYearId == group.AcademicYearId).ToListAsync(ct);
-        return (group, term, [.. rows.Where(e => sequence.GetValueOrDefault(e.StartTermId) <= term.Sequence
-            && (e.EndTermId is not { } end || sequence.GetValueOrDefault(end) >= term.Sequence))]);
+        return (group, term, [.. rows.Where(e => Covers(e.StartTermId, e.EndTermId, term, sequence))]);
+    }
+
+    /// <summary>Whether an enrolment with this first and last term is on the sheets of the term.</summary>
+    private static bool Covers(Guid startTermId, Guid? endTermId, TermSummary term, IReadOnlyDictionary<Guid, int> sequence) =>
+        sequence.GetValueOrDefault(startTermId) <= term.Sequence && (endTermId is not { } end || sequence.GetValueOrDefault(end) >= term.Sequence);
+
+    /// <summary>Whether a student of the programme is on the sheets of a grade subject: a default is for everybody, a variant for its programme.</summary>
+    private static bool IsFor(Guid? subjectProgramId, Guid? programId) => subjectProgramId is null || subjectProgramId == programId;
+
+    /// <summary>For each of the branches, how many sheets (group × subject × term) have entries that are submitted and wait for approval. By the rule of <see cref="LoadAsync"/>: an
+    /// entry that is on no sheet any more, for example of a subject that the grade of the student does not have, waits nowhere. The number of queries does not depend on
+    /// how many there are.</summary>
+    public async Task<Dictionary<Guid, int>> WaitingAsync(IReadOnlyCollection<Guid> branchIds, CancellationToken ct)
+    {
+        if (branchIds.Count == 0)
+        {
+            return [];
+        }
+
+        var marks = await (
+                from s in db.Scores.AsNoTracking()
+                join e in db.Enrolments.AsNoTracking() on s.EnrolmentId equals e.Id
+                where s.Status == ScoreStatus.Submitted && branchIds.Contains(e.BranchId)
+                select new { e.BranchId, e.GroupId, e.ProgramId, e.StartTermId, e.EndTermId, s.GradeSubjectId, s.TermId })
+            .Distinct().ToListAsync(ct);
+        var levels = await (
+                from s in db.TermLevels.AsNoTracking()
+                join e in db.Enrolments.AsNoTracking() on s.EnrolmentId equals e.Id
+                where s.Status == ScoreStatus.Submitted && branchIds.Contains(e.BranchId)
+                select new { e.BranchId, e.GroupId, e.ProgramId, e.StartTermId, e.EndTermId, s.GradeSubjectId, s.TermId })
+            .Distinct().ToListAsync(ct);
+        var entries = marks.Concat(levels).ToList();
+        if (entries.Count == 0)
+        {
+            return [];
+        }
+
+        var groups = (await education.GetGroupsAsync(entries.Select(e => e.GroupId).Distinct(), ct)).ToDictionary(g => g.Id);
+        var terms = (await education.GetTermsByIdAsync(
+            entries.SelectMany(e => new[] { e.TermId, e.StartTermId, e.EndTermId ?? e.TermId }).Distinct(), ct)).ToDictionary(t => t.Id);
+        var sequence = terms.ToDictionary(t => t.Key, t => t.Value.Sequence);
+        ILookup<Guid, GradeSubjectPeriodSummary> periods = (await education.GetGradeSubjectPeriodsAsync(
+            groups.Values.Select(g => g.GradeId).OfType<Guid>().Distinct(), ct)).ToLookup(p => p.GradeSubjectId);
+        return entries
+            .Where(e => groups.TryGetValue(e.GroupId, out GroupSummary? group) && terms.TryGetValue(e.TermId, out TermSummary? term)
+                && Covers(e.StartTermId, e.EndTermId, term, sequence)
+                && periods[e.GradeSubjectId].Any(p => p.GradeId == group.GradeId && IsFor(p.ProgramId, e.ProgramId) && p.AppliesOn(term.StartDate)))
+            .Select(e => (e.BranchId, e.GroupId, e.GradeSubjectId, e.TermId)).Distinct()
+            .CountBy(e => e.BranchId).ToDictionary();
     }
 
     /// <summary>For saving the sheet: the year of the group stays as it is to the end of the command
@@ -133,7 +181,7 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
             return StudentsErrors.SheetNotFound;
         }
 
-        List<Enrolment> rows = [.. enrolments.Where(e => scale.ProgramId is null || e.ProgramId == scale.ProgramId)];
+        List<Enrolment> rows = [.. enrolments.Where(e => IsFor(scale.ProgramId, e.ProgramId))];
         return new SheetContext(group, term, scale, [.. scale.Components.Where(c => c.TermSequence == term.Sequence)], rows,
             canView, canEnter, canApprove, await education.IsYearOpenAsync(group.AcademicYearId, ct));
     }

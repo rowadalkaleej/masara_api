@@ -27,7 +27,7 @@ namespace Students.Application.Features.Home;
 /// </summary>
 internal sealed class GetStudentsHomeHandler(
     StudentsDbContext db, IScopeContext scope, ICurrentUser currentUser, StudentAccess access, EnrolmentReads enrolments,
-    WaitingYearResultReads waiting, ITeacherDirectory teachers, IEducationDirectory education)
+    WaitingYearResultReads waiting, ScoreSheets scoreSheets, ITeacherDirectory teachers, IEducationDirectory education)
     : IQueryHandler<GetStudentsHomeQuery, StudentsHome>
 {
     public async Task<Result<StudentsHome>> HandleAsync(GetStudentsHomeQuery query, CancellationToken ct = default)
@@ -41,7 +41,7 @@ internal sealed class GetStudentsHomeHandler(
             .GroupBy(s => new { s.BranchId, s.Status }).Select(g => new { g.Key.BranchId, g.Key.Status, Count = g.Count() }).ToListAsync(ct);
 
         Guid[] approveIn = [.. approving.Where(viewable.Contains)];
-        Dictionary<Guid, int> sheets = await SheetsToApproveAsync(approveIn, ct);
+        Dictionary<Guid, int> sheets = await scoreSheets.WaitingAsync(approveIn, ct);
         IReadOnlyList<WaitingYearResults> results = await waiting.InAsync(approveIn, ct);
 
         List<HomeBranchStudents> branches = [.. branchIds.Order().Select(b => new HomeBranchStudents(
@@ -62,29 +62,6 @@ internal sealed class GetStudentsHomeHandler(
                 gradeNames.GetValueOrDefault(g.GradeId)?.NameEn ?? "—", g.Count))];
 
         return new StudentsHome(branches, results, grades, await MyStudentsAsync(ct), await TeachingAsync(ct));
-    }
-
-    /// <summary>Score sheets (group × subject × term) with entries submitted and waiting for approval.</summary>
-    private async Task<Dictionary<Guid, int>> SheetsToApproveAsync(Guid[] branchIds, CancellationToken ct)
-    {
-        if (branchIds.Length == 0)
-        {
-            return [];
-        }
-
-        var marks = await (
-                from s in db.Scores.AsNoTracking()
-                join e in db.Enrolments.AsNoTracking() on s.EnrolmentId equals e.Id
-                where s.Status == ScoreStatus.Submitted && branchIds.Contains(e.BranchId)
-                select new { e.BranchId, e.GroupId, s.GradeSubjectId, s.TermId })
-            .Distinct().ToListAsync(ct);
-        var levels = await (
-                from s in db.TermLevels.AsNoTracking()
-                join e in db.Enrolments.AsNoTracking() on s.EnrolmentId equals e.Id
-                where s.Status == ScoreStatus.Submitted && branchIds.Contains(e.BranchId)
-                select new { e.BranchId, e.GroupId, s.GradeSubjectId, s.TermId })
-            .Distinct().ToListAsync(ct);
-        return marks.Concat(levels).Distinct().GroupBy(x => x.BranchId).ToDictionary(g => g.Key, g => g.Count());
     }
 
     /// <summary>The students the caller teaches this term, where they hold only the assigned view.</summary>
