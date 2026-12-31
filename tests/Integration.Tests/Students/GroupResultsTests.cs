@@ -203,6 +203,26 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.Equal(["This year RUH 1A 1", "This year RUH 1B 1"], await WaitingAsync(sara));
     }
 
+    /// <summary>Education keeps the years and the groups. One that it does not know any more takes nothing from the others.</summary>
+    [Fact]
+    public async Task TheYearResultsThatWait_AreCounted_WhenAYearOrAGroupIsNotKnown()
+    {
+        (Guid first, Guid second) = await TwoInGroupAAsync();
+        Guid third = await InGroupAAsync("1950000003", "نورة", w.T1);
+        foreach (Guid of in new[] { first, second, third })
+        {
+            await SaveResultAsync(of);
+        }
+
+        await Factory.ExecuteAsync("update students.enrolments set \"GroupId\" = gen_random_uuid() where \"StudentId\" = @id", ("id", second));
+        await Factory.ExecuteAsync("""
+            update students.enrolments set "AcademicYearId" = @year where "StudentId" = @id;
+            update students.year_results set "AcademicYearId" = @year where "StudentId" = @id
+            """, ("id", third), ("year", Guid.CreateVersion7()));
+
+        Assert.Equal(["This year RUH — 1", "This year RUH 1A 1", "— RUH 1A 1"], await WaitingAsync(sara));
+    }
+
     /// <summary>One student: last year ended in Jeddah and is archived by now, and this year they are in Dammam.</summary>
     [Fact]
     public async Task TheYearResultsThatWait_AreThoseOfEveryYear_TheNewestFirst_InTheBranchesWhereTheCallerApproves()

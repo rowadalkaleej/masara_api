@@ -42,8 +42,10 @@ internal sealed class WaitingYearResultReads(StudentsDbContext db, IEducationDir
 
         var years = (await education.GetYearsAsync(counts.Select(c => c.Year), ct)).ToDictionary(y => y.Id);
         var groups = (await education.GetGroupsAsync(counts.Select(c => c.Group), ct)).ToDictionary(g => g.Id);
-        return [.. counts.OrderByDescending(c => years[c.Year].StartDate).ThenBy(c => c.Branch).ThenBy(c => groups[c.Group].Code, StringComparer.Ordinal)
-            .Select(c => new WaitingYearResults(c.Year, years[c.Year].NameAr, years[c.Year].NameEn, c.Branch, c.Group, groups[c.Group].NameAr, groups[c.Group].NameEn, c.Count))];
+        return [.. counts.Select(c => (c.Year, c.Branch, c.Group, c.Count, OfYear: years.GetValueOrDefault(c.Year), OfGroup: groups.GetValueOrDefault(c.Group)))
+            .OrderByDescending(c => c.OfYear?.StartDate).ThenBy(c => c.Branch).ThenBy(c => c.OfGroup?.Code, StringComparer.Ordinal)
+            .Select(c => new WaitingYearResults(c.Year, c.OfYear?.NameAr ?? "—", c.OfYear?.NameEn ?? "—", c.Branch, c.Group,
+                c.OfGroup?.NameAr ?? "—", c.OfGroup?.NameEn ?? "—", c.Count))];
     }
 }
 
