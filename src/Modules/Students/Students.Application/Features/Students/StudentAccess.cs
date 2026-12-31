@@ -31,10 +31,27 @@ internal sealed class StudentAccess(StudentsDbContext db, IScopeContext scope, I
         return student is not null && await CanViewAsync(student, ct) ? student : null;
     }
 
-    public async Task<bool> CanViewAsync(Student student, CancellationToken ct) =>
-        await scope.CanAccessBranchAsync(student.BranchId, StudentsPermissions.StudentsView, ct)
-        || await scope.CanAccessBranchAsync(student.BranchId, StudentsPermissions.StudentsViewAssigned, ct)
-            && (await AssignedStudentIdsAsync(student.BranchId, ct)).Contains(student.Id);
+    public async Task<bool> CanViewAsync(Student student, CancellationToken ct) => (await ViewableAsync([student], ct)).Contains(student.Id);
+
+    /// <summary>Which of the students the caller may view, by the rule of <see cref="FindViewableAsync"/>. The students they teach are read at most once for
+    /// each branch.</summary>
+    public async Task<IReadOnlySet<Guid>> ViewableAsync(IEnumerable<Student> students, CancellationToken ct)
+    {
+        HashSet<Guid> viewable = [];
+        foreach (IGrouping<Guid, Guid> ofBranch in students.GroupBy(s => s.BranchId, s => s.Id))
+        {
+            if (await scope.CanAccessBranchAsync(ofBranch.Key, StudentsPermissions.StudentsView, ct))
+            {
+                viewable.UnionWith(ofBranch);
+            }
+            else if (await scope.CanAccessBranchAsync(ofBranch.Key, StudentsPermissions.StudentsViewAssigned, ct))
+            {
+                viewable.UnionWith((await AssignedStudentIdsAsync(ofBranch.Key, ct)).Intersect(ofBranch));
+            }
+        }
+
+        return viewable;
+    }
 
     /// <summary>
     /// The students the caller teaches in the branch this term: those enrolled in a group of one of their teaching

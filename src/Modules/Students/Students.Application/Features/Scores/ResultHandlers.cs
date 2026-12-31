@@ -1,4 +1,5 @@
 using BuildingBlocks;
+using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Outbox;
 using BuildingBlocks.Scope;
@@ -197,7 +198,8 @@ internal sealed class GetStudentResultsHandler(StudentAccess access, ResultReads
     }
 }
 
-internal sealed class GetGroupResultsHandler(StudentsDbContext db, IEducationDirectory education, IScopeContext scope, ResultReads reads)
+internal sealed class GetGroupResultsHandler(
+    StudentsDbContext db, IEducationDirectory education, IScopeContext scope, StudentAccess access, ResultReads reads)
     : IQueryHandler<GetGroupResultsQuery, IReadOnlyList<GroupResultRow>>
 {
     public async Task<Result<IReadOnlyList<GroupResultRow>>> HandleAsync(GetGroupResultsQuery query, CancellationToken ct = default)
@@ -216,25 +218,33 @@ internal sealed class GetGroupResultsHandler(StudentsDbContext db, IEducationDir
         Dictionary<Guid, List<YearResults>> results = await reads.BuildManyAsync(enrolments, false, ct);
         // The results say which enrolment is the last one of the year. Who moved on is in the list of the group where that one is.
         HashSet<Guid> here = [.. enrolments.Where(e => e.GroupId == group.Id).Select(e => e.Id)];
-        return Result.Success<IReadOnlyList<GroupResultRow>>([.. students
-            .Where(s => results.ContainsKey(s.Id))
-            .Select(s => new GroupResultRow(s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), results[s.Id].Single()))
-            .Where(r => here.Contains(r.Year.EnrolmentId))]);
+        List<Student> listed = [.. students.Where(s => results.TryGetValue(s.Id, out List<YearResults>? years) && here.Contains(years.Single().EnrolmentId))];
+        IReadOnlySet<Guid> viewable = await access.ViewableAsync(listed, ct);
+        return Result.Success<IReadOnlyList<GroupResultRow>>([.. listed.Select(s => new GroupResultRow(
+            s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), viewable.Contains(s.Id), results[s.Id].Single()))]);
     }
 }
 
-/// <summary>The year result of an enrolment's student and year, for the approver (<c>results.approve</c>).</summary>
+/// <summary>The year result of an enrolment's student and year, for who approves (<c>results.approve</c>) in the branch of the student now, or in the one
+/// where that year ended. A branch that the student left during the year reaches nothing, also with the enrolment that they had there.</summary>
 internal sealed class YearResultAccess(StudentsDbContext db, StudentAccess access)
 {
     public async Task<(Enrolment Enrolment, YearResult? Result)?> FindAsync(Guid enrolmentId, CancellationToken ct)
     {
         if (await db.Enrolments.AsNoTracking().SingleOrDefaultAsync(e => e.Id == enrolmentId, ct) is not { } enrolment
-            || await access.FindAsync(enrolment.StudentId, StudentsPermissions.ResultsApprove, ct) is null)
+            || await access.FindAsync(enrolment.StudentId, StudentsPermissions.ResultsApprove, ct) is null && !await ApprovesWhereItEndedAsync(enrolment, ct))
         {
             return null;
         }
 
         return (enrolment, await db.YearResults.SingleOrDefaultAsync(r => r.StudentId == enrolment.StudentId && r.AcademicYearId == enrolment.AcademicYearId, ct));
+    }
+
+    private async Task<bool> ApprovesWhereItEndedAsync(Enrolment enrolment, CancellationToken ct)
+    {
+        List<Enrolment> ofYear = await db.Enrolments.AsNoTracking()
+            .Where(e => e.StudentId == enrolment.StudentId && e.AcademicYearId == enrolment.AcademicYearId).ToListAsync(ct);
+        return await access.CanAsync(ofYear.LastOfYear().BranchId, StudentsPermissions.ResultsApprove, ct);
     }
 }
 
@@ -248,9 +258,10 @@ internal sealed class SaveYearResultHandler(StudentsDbContext db, YearResultAcce
             return StudentsErrors.EnrolmentNotFound;
         }
 
-        if (command.ExpectedVersion is { } v && stored is not null && v != stored.Version)
+        // Without a version the caller has seen no result, so one that is stored by now is somebody else's.
+        if (stored is not null && command.ExpectedVersion != stored.Version)
         {
-            return BuildingBlocks.Concurrency.ConcurrencyErrors.Conflict;
+            return ConcurrencyErrors.Conflict;
         }
 
         List<FieldError> errors = [];
@@ -297,7 +308,16 @@ internal sealed class SaveYearResultHandler(StudentsDbContext db, YearResultAcce
         stored.Set(year.EnrolmentId, command.ConductMark, command.AttendanceNote,
             outcome ?? (year.Calculated.AllPassed ? YearOutcome.Passed : YearOutcome.Repeat), command.Session, command.GeneralNote, command.IssuedOn);
         stored.SetCalculated(year.Calculated.TotalWeighted, year.Calculated.Average, year.Calculated.Gpa, year.Calculated.GeneralGrade?.Id);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (StudentReads.IsUniqueViolation(ex))
+        {
+            // Two first saves at the same moment: the other one was first.
+            return ConcurrencyErrors.Conflict;
+        }
+
         return await reads.ItemAsync(stored, ct);
     }
 }

@@ -202,6 +202,60 @@ public sealed class ScoreTests(ApiFactory factory) : AcceptanceBase(factory)
     }
 
     [Fact]
+    public async Task AYearResultThatSomebodySavedMeanwhile_IsNotOverwritten()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        string yearResult = await EnrolledYearResultAsync(ahmed);
+        await SendAsync(sara, HttpMethod.Put, yearResult, new { conductMark = 100 });
+
+        // Ahmed opened the dialog before that, when there was no result, so he sends no version.
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "common.concurrency_conflict", ahmed.PutAsJsonAsync(TestApi.Url(yearResult), new { conductMark = 50 }));
+
+        JsonElement stored = await SendAsync(sara, HttpMethod.Post, $"{yearResult}/approve", new { });
+        Assert.Equal(100m, stored.GetProperty("conductMark").GetDecimal());
+        JsonElement corrected = await PutWithVersionAsync(ahmed, yearResult, new { conductMark = 50 }, stored.GetProperty("version").GetUInt32());
+        Assert.Equal(50m, corrected.GetProperty("conductMark").GetDecimal());
+    }
+
+    /// <summary>Both find no result. The database lets one of them in, whichever comes first.</summary>
+    [Fact]
+    public async Task OfTwoFirstSavesOfAYearResultAtTheSameMoment_OneIsRefusedAsAConflict()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        string yearResult = await EnrolledYearResultAsync(ahmed);
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.year_results in share mode", [],
+            () => sara.PutAsJsonAsync(TestApi.Url(yearResult), new { conductMark = 100 }),
+            () => ahmed.PutAsJsonAsync(TestApi.Url(yearResult), new { conductMark = 50 }));
+
+        int saved = Array.FindIndex(responses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.True(saved >= 0, "Neither was saved.");
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "common.concurrency_conflict", Task.FromResult(responses[1 - saved]));
+        Assert.Equal(saved == 0 ? 100m : 50m, (await SendAsync(sara, HttpMethod.Post, $"{yearResult}/approve", new { })).GetProperty("conductMark").GetDecimal());
+    }
+
+    /// <summary>The route of the year result of a student in 1A.</summary>
+    private async Task<string> EnrolledYearResultAsync(HttpClient ahmed)
+    {
+        SchoolWorld w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), "1400000001")).GetProperty("id").GetGuid();
+        JsonElement enrolment = await SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/enrolments",
+            new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupA }, HttpStatusCode.Created);
+        return $"{Students}/enrolments/{enrolment.GetProperty("id").GetGuid()}/year-result";
+    }
+
+    private static async Task<JsonElement> PutWithVersionAsync(HttpClient client, string url, object body, uint version)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url(url)) { Content = JsonContent.Create(body) };
+        request.Headers.IfMatch.Add(new EntityTagHeaderValue($"\"{version}\""));
+        HttpResponseMessage response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.ReadAsync<JsonElement>();
+    }
+
+    [Fact]
     public async Task AnAssignmentWithoutAGroup_CoversEveryGroupOfTheGrade()
     {
         using HttpClient ahmed = await AhmedAsync();

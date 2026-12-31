@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Integration.Tests.Acceptance;
 
@@ -9,6 +10,7 @@ namespace Integration.Tests.Students;
 public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Students = "/api/v1/students";
+    private const string Education = "/api/v1/education";
 
     private HttpClient ahmed = null!;
     private HttpClient sara = null!;
@@ -102,6 +104,164 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.Equal(["Withdrawn"], await StatusesAsync(leaves));
 
         Assert.Equal(new[] { stays, leaves }.Order(), (await ListedAsync(sara, w.GroupA)).Order());
+    }
+
+    /// <summary>The year ended in Jeddah, and the student is in Dammam now.</summary>
+    [Theory]
+    [InlineData("JED")]
+    [InlineData("DMM")]
+    public async Task TheResultOfLastYear_IsSavedApprovedAndPublished_WhereItEnded_AndWhereTheStudentIsNow(string branch)
+    {
+        (_, Guid ended) = await EndedInJeddahNowInDammamAsync();
+        using HttpClient manager = await StaffAsync(ahmed, "manager", "branch_manager", await Factory.BranchIdAsync(branch));
+        string result = $"{Students}/enrolments/{ended}/year-result";
+
+        JsonElement saved = await SchoolWorld.SendAsync(manager, HttpMethod.Put, result, new { conductMark = 90 }, HttpStatusCode.OK);
+        Assert.Equal((90m, "Draft"), (saved.GetProperty("conductMark").GetDecimal(), saved.GetProperty("status").GetString()));
+        JsonElement approved = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/approve", new { }, HttpStatusCode.OK);
+        Assert.Equal("Approved", approved.GetProperty("status").GetString());
+        JsonElement published = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/publish", new { }, HttpStatusCode.OK);
+        Assert.NotEqual(JsonValueKind.Null, published.GetProperty("publishedAt").ValueKind);
+    }
+
+    /// <summary>The student was in Riyadh until the second term of last year. It has the enrolment from then.</summary>
+    [Fact]
+    public async Task ABranchThatTheStudentLeftDuringTheYear_ReachesNoResultOfThatYear()
+    {
+        (Guid first, Guid last) = await EndedInJeddahNowInDammamAsync(firstInRiyadh: true);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/enrolments/{last}/year-result", new { conductMark = 90 }, HttpStatusCode.OK);
+
+        await AssertNotReachedAsync(await SaraAsync(), first, last);
+    }
+
+    [Fact]
+    public async Task ABranchThatTheStudentWasNeverIn_ReachesNoResult()
+    {
+        (_, Guid last) = await EndedInJeddahNowInDammamAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/enrolments/{last}/year-result", new { conductMark = 90 }, HttpStatusCode.OK);
+
+        await AssertNotReachedAsync(await SaraAsync(), last);
+    }
+
+    [Fact]
+    public async Task WhoOnlySeesScoresWhereTheYearEnded_ReadsTheListThere_AndChangesNoResult()
+    {
+        (_, Guid last) = await EndedInJeddahNowInDammamAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/enrolments/{last}/year-result", new { conductMark = 90 }, HttpStatusCode.OK);
+        using HttpClient reader = await StaffWithAsync("reader", Jeddah, "students.scores.view");
+
+        Assert.Single(await ListedAsync(reader, w.GroupJ));
+        await AssertNotReachedAsync(reader, last);
+    }
+
+    /// <summary>It is in the list of the group there, so the home page counts it there, also when it was saved in the branch of now.</summary>
+    [Fact]
+    public async Task TheResultOfLastYear_WaitsForApproval_OnTheHomePageOfTheBranchWhereItEnded()
+    {
+        (_, Guid last) = await EndedInJeddahNowInDammamAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"{Students}/enrolments/{last}/year-result", new { conductMark = 90 }, HttpStatusCode.OK);
+
+        JsonElement[] branches = [.. (await SchoolWorld.SendAsync(ahmed, HttpMethod.Get, $"{Students}/home", null, HttpStatusCode.OK)).GetProperty("branches").EnumerateArray()];
+        int Waiting(Guid branch) => branches.Single(b => b.GetProperty("branchId").GetGuid() == branch).GetProperty("yearResultsToApprove").GetInt32();
+        Assert.Equal((1, 0), (Waiting(Jeddah), Waiting(Dammam)));
+    }
+
+    /// <summary>Who approves where the year ended has no right to the file of a student who is elsewhere now.</summary>
+    [Fact]
+    public async Task TheList_SaysWhetherTheReaderMayOpenTheFile()
+    {
+        await EndedInJeddahNowInDammamAsync();
+        using HttpClient manager = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
+
+        Assert.Equal([false], (await FilesAsync(manager, w.GroupJ)).Values);
+        Assert.Equal([true], (await FilesAsync(ahmed, w.GroupJ)).Values);
+    }
+
+    /// <summary>As for the file: a teacher opens that of a student in a group they teach now, not of one who was withdrawn from it. However many are listed,
+    /// the students they teach are read once.</summary>
+    [Fact]
+    public async Task ATeacherWhoSeesTheList_MayOpenTheFilesOfTheirOwnStudents()
+    {
+        (Guid stays, Guid leaves) = await TwoInGroupAAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/branches/{Riyadh}/assignments",
+            new { userId = w.Noura, academicYearId = w.Year, kind = "Subject", gradeSubjectId = w.G1Math, groupId = w.GroupA, role = "Lead" }, HttpStatusCode.Created);
+        Assert.True((await AssignAsync(ahmed, w.Noura, await RoleAsync("Reads scores", "students.scores.view"), Riyadh)).IsSuccessStatusCode);
+        using HttpClient noura = await w.NouraAsync(Factory, Riyadh);
+        using QueryCounter queries = new("StudentsDbContext");
+        await RowsAsync(noura, w.GroupA);
+        int withTwo = queries.Count;
+
+        await PostAsync($"enrolments/{await RunningAsync(leaves)}/withdraw", new { lastTermId = w.T2 });
+        Guid third = await InGroupAAsync("1950000003", "نورة", w.T1);
+        queries.Reset();
+        Dictionary<Guid, bool> files = await FilesAsync(noura, w.GroupA);
+
+        Assert.Equal(withTwo, queries.Count);
+        Assert.Equal(new Dictionary<Guid, bool> { [stays] = true, [leaves] = false, [third] = true }, files);
+        Assert.Equal(HttpStatusCode.OK, (await noura.GetAsync(TestApi.Url($"{Students}/{stays}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await noura.GetAsync(TestApi.Url($"{Students}/{leaves}"))).StatusCode);
+    }
+
+    /// <summary>Whether the reader may open the file, for each student of the list.</summary>
+    private static async Task<Dictionary<Guid, bool>> FilesAsync(HttpClient client, Guid group) =>
+        (await RowsAsync(client, group)).EnumerateArray().ToDictionary(r => r.GetProperty("studentId").GetGuid(), r => r.GetProperty("canOpenFile").GetBoolean());
+
+    private static async Task AssertNotReachedAsync(HttpClient client, params Guid[] enrolments)
+    {
+        foreach (string result in enrolments.Select(e => TestApi.Url($"{Students}/enrolments/{e}/year-result").ToString()))
+        {
+            await AssertRefusedAsync(HttpStatusCode.NotFound, "students.enrolments.not_found", client.PutAsJsonAsync(result, new { conductMark = 10 }));
+            await AssertRefusedAsync(HttpStatusCode.NotFound, "students.enrolments.not_found", client.PostAsJsonAsync($"{result}/approve", new { }));
+            await AssertRefusedAsync(HttpStatusCode.NotFound, "students.enrolments.not_found", client.PostAsJsonAsync($"{result}/publish", new { }));
+        }
+    }
+
+    /// <summary>Somebody with a role in the branch that has these permissions alone.</summary>
+    private async Task<HttpClient> StaffWithAsync(string name, Guid branch, params string[] permissions)
+    {
+        await CreateUserAsync(ahmed, name, (await RoleAsync(name, permissions), branch));
+        return await SignInNewUserAsync(name, branch);
+    }
+
+    /// <summary>A role for one branch.</summary>
+    private async Task<Guid> RoleAsync(string name, params string[] permissions) => (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
+        new { nameAr = name, nameEn = name, level = "branch", permissions }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+    /// <summary>In 1A in Riyadh at first, or in 1J from the start; at the end of the year in 1J in Jeddah, and since the next year in Dammam. Returns the first
+    /// and the last enrolment of the year that ended.</summary>
+    private async Task<(Guid First, Guid Last)> EndedInJeddahNowInDammamAsync(bool firstInRiyadh = false)
+    {
+        ahmed = await AhmedAsync();
+        w = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, firstInRiyadh ? Riyadh : Jeddah, await StudentFileTests.SaudiAsync(ahmed), "1950000001", "سالم"))
+            .GetProperty("id").GetGuid();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/enrolments",
+            new { academicYearId = w.Year, gradeId = w.G1, groupId = firstInRiyadh ? w.GroupA : w.GroupJ, startTermId = w.T1 }, HttpStatusCode.Created);
+        Guid first = await RunningAsync(student);
+        if (firstInRiyadh)
+        {
+            await TransferAsync(student, w.T2);
+        }
+
+        Guid last = await RunningAsync(student);
+        (Guid year, Guid term, Guid group) = await NextYearInDammamAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/academic-years/{w.Year}/complete", new { }, HttpStatusCode.OK);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/academic-years/{year}/activate", new { }, HttpStatusCode.OK);
+        await Factory.ProcessOutboxAsync();
+        await PostAsync($"{student}/transfer", new { toBranchId = Dammam, gradeId = w.G2, groupId = group, fromTermId = term });
+        return (first, last);
+    }
+
+    /// <summary>The next year, still planned, with one term and the group 2D of Grade 2 in Dammam.</summary>
+    private async Task<(Guid Year, Guid Term, Guid Group)> NextYearInDammamAsync()
+    {
+        static string D(int days) => DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        async Task<Guid> CreateAsync(string url, object body) =>
+            (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/{url}", body, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        Guid year = await CreateAsync("academic-years", new { nameAr = "العام القادم", nameEn = "Next year", startDate = D(201), endDate = D(400) });
+        JsonElement term = await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/academic-years/{year}/terms",
+            new { nameAr = "N1", nameEn = "N1", startDate = D(201), endDate = D(400) }, HttpStatusCode.OK);
+        return (year, term.GetProperty("id").GetGuid(), await CreateAsync($"branches/{Dammam}/groups", new { academicYearId = year, code = "2D", nameAr = "الثاني د", nameEn = "2D", gradeId = w.G2 }));
     }
 
     private async Task<(Guid, Guid)> TwoInGroupAAsync(Func<SchoolWorld, Guid>? secondFrom = null)

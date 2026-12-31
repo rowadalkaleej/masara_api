@@ -77,4 +77,58 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal([Riyadh], BranchIds(teacherEducation));
         Assert.Equal(JsonValueKind.Null, Branch(teacherEducation, Riyadh).GetProperty("teachers").ValueKind);
     }
+
+    /// <summary>A year result waits from its first save until it is approved, in the branch where the student is in that year.</summary>
+    [Fact]
+    public async Task YearResultsToApprove_GoUpWithASave_FollowATransfer_AndGoDownWithAnApproval()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        using HttpClient sara = await SaraAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        (Guid student, string result) = await EnrolledAsync(ahmed, school, "1700000001");
+        Assert.Equal((0, 0), await WaitingAsync(ahmed));
+
+        JsonElement saved = await SchoolWorld.SendAsync(sara, HttpMethod.Put, result, new { conductMark = 90 }, HttpStatusCode.OK);
+        Assert.Equal("Draft", saved.GetProperty("status").GetString());
+        Assert.Equal((1, 0), await WaitingAsync(ahmed));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{student}/transfer",
+            new { toBranchId = Jeddah, gradeId = school.G1, groupId = school.GroupJ, fromTermId = school.T3 }, HttpStatusCode.OK);
+        Assert.Equal((0, 1), await WaitingAsync(ahmed));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{result}/approve", new { }, HttpStatusCode.OK);
+        Assert.Equal((0, 0), await WaitingAsync(ahmed));
+    }
+
+    [Fact]
+    public async Task YearResultsToApprove_AreNotCountedForWhoMayNotApprove()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        (_, string result) = await EnrolledAsync(ahmed, school, "1700000001");
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, result, new { conductMark = 90 }, HttpStatusCode.OK);
+        using HttpClient specialist = await StaffAsync(ahmed, "specialist", "specialist", Riyadh);
+        using HttpClient manager = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
+
+        Assert.Equal(JsonValueKind.Null, Branch(await GetAsync(specialist, "/api/v1/students/home"), Riyadh).GetProperty("yearResultsToApprove").ValueKind);
+        JsonElement home = await GetAsync(manager, "/api/v1/students/home");
+        Assert.Equal([Jeddah], BranchIds(home));
+        Assert.Equal(0, Branch(home, Jeddah).GetProperty("yearResultsToApprove").GetInt32());
+    }
+
+    /// <summary>In 1A in Riyadh since the first term, with the route of their year result.</summary>
+    private async Task<(Guid Student, string Result)> EnrolledAsync(HttpClient ahmed, SchoolWorld school, string idNumber)
+    {
+        Guid student = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), idNumber)).GetProperty("id").GetGuid();
+        JsonElement enrolment = await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{student}/enrolments",
+            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA, startTermId = school.T1 }, HttpStatusCode.Created);
+        return (student, $"/api/v1/students/enrolments/{enrolment.GetProperty("id").GetGuid()}/year-result");
+    }
+
+    /// <summary>The year results to approve in Riyadh and in Jeddah.</summary>
+    private async Task<(int Riyadh, int Jeddah)> WaitingAsync(HttpClient client)
+    {
+        JsonElement home = await GetAsync(client, "/api/v1/students/home");
+        return (Branch(home, Riyadh).GetProperty("yearResultsToApprove").GetInt32(), Branch(home, Jeddah).GetProperty("yearResultsToApprove").GetInt32());
+    }
 }
