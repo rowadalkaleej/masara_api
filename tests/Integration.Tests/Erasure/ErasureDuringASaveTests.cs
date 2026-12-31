@@ -102,7 +102,7 @@ public sealed class ErasureDuringASaveTests(ApiFactory factory) : ErasureRequest
         await PrepareAsync("changed mark");
 
         HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.subject_scores in share mode", [],
-            EraseAsync, () => MoveAsync(change == "moved" ? w.T3 : w.T1));
+            EraseAsync, () => MoveAsync(change == "moved" ? w.T2 : w.T1));
 
         Assert.Equal("200 | 404 students.enrolments.not_found", await AnswersAsync(responses));
         await AssertNothingIsLeftAsync();
@@ -116,11 +116,51 @@ public sealed class ErasureDuringASaveTests(ApiFactory factory) : ErasureRequest
         await PrepareAsync("changed mark");
 
         HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.enrolments in share mode", [],
-            () => MoveAsync(change == "moved" ? w.T3 : w.T1), EraseAsync);
+            () => MoveAsync(change == "moved" ? w.T2 : w.T1), EraseAsync);
 
         Assert.Equal("200 | 200", await AnswersAsync(responses));
         await AssertNothingIsLeftAsync();
     }
+
+    /// <summary>Withdrawn after the first term, with a mark of the second one that goes along to the new enrolment. Whoever is enrolled again is not erased.</summary>
+    [Theory]
+    [InlineData("enrolled", "201")]
+    [InlineData("transferred", "200")]
+    public async Task AnErasureWhileTheStudentComesBack_IsRefused(string comes, string answer)
+    {
+        await PrepareLeftAsync();
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.subject_scores in share mode", [], ComeBack(comes), EraseAsync);
+
+        Assert.Equal($"{answer} | 409 students.erasure.student_active", await AnswersAsync(responses));
+        Assert.Equal(1, await CountAsync("students.subject_scores s join students.enrolments e on e.\"Id\" = s.\"EnrolmentId\" where e.\"Status\" = 1 and s.\"Mark\" = 10"));
+    }
+
+    /// <summary>The guardians went with the rest, so there is none to come back with.</summary>
+    [Theory]
+    [InlineData("enrolled")]
+    [InlineData("transferred")]
+    public async Task AStudentWhoComesBackDuringTheirErasure_IsRefused(string comes)
+    {
+        await PrepareLeftAsync();
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.subject_scores in share mode", [], EraseAsync, ComeBack(comes));
+
+        Assert.Equal("200 | 409 students.guardians.required", await AnswersAsync(responses));
+        await AssertNothingIsLeftAsync();
+    }
+
+    private async Task PrepareLeftAsync()
+    {
+        await PrepareAsync("changed mark");
+        await OkAsync(PostAsync(ahmed, $"{Students}/enrolments/{enrolment}/withdraw", new { lastTermId = w.T1 }));
+        await LeftAgoAsync(student, "5 years 2 days");
+    }
+
+    /// <summary>From the second term on.</summary>
+    private Func<Task<HttpResponseMessage>> ComeBack(string comes) => comes == "enrolled"
+        ? () => PostAsync(ahmed, $"{Students}/{student}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupB, startTermId = w.T2 })
+        : () => PostAsync(ahmed, $"{Students}/{student}/transfer", new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ, fromTermId = w.T2 });
 
     /// <summary>A student of 1A who left more than five years ago by their file, with what the save needs, and the request that saves.</summary>
     private async Task<Func<Task<HttpResponseMessage>>> PrepareAsync(string save)

@@ -38,7 +38,10 @@ internal abstract class ScoreEntryBase : IAuditable
 
     public uint Version { get; private set; }
 
-    /// <summary>Another enrolment of the student took the place of the one that the entry hangs on. Nothing else changes: nobody entered or approved it again.</summary>
+    /// <summary>False for an entry that was cleared again.</summary>
+    public abstract bool HasValue { get; }
+
+    /// <summary>A new enrolment of the student covers the term of the entry, or takes the place of the one that it hangs on. Nothing else changes: nobody entered or approved it again.</summary>
     public void GoAlongTo(Guid enrolmentId) => EnrolmentId = enrolmentId;
 
     /// <summary>Records who changed the entry. A change before approval sends it back to draft; an approver's change
@@ -128,7 +131,7 @@ internal sealed class SubjectScore : ScoreEntryBase
         return true;
     }
 
-    public bool HasValue => Mark is not null || IsAbsent || IsExempt;
+    public override bool HasValue => Mark is not null || IsAbsent || IsExempt;
 }
 
 /// <summary>A subject's mastery level in a term period (layout C).</summary>
@@ -164,6 +167,8 @@ internal sealed class SubjectTermLevel : ScoreEntryBase
         Touch(by, now);
         return true;
     }
+
+    public override bool HasValue => MasteryLevelId is not null;
 }
 
 /// <summary>A student's result for an academic year (S14): the calculated totals are stored when the result is

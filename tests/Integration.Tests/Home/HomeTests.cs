@@ -162,7 +162,25 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(1, await SheetsAsync(ahmed));
     }
 
-    /// <summary>The mark of the second term stays with the enrolment in 1A, which ends with the first one.</summary>
+    /// <summary>The sheet of 1A waits for the other student, and that of 1B for who moved there.</summary>
+    [Fact]
+    public async Task SheetsToApprove_FollowAMoveToAnotherGroup()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld school = await ScaledSchoolAsync(ahmed);
+        Guid enrolment = await SubmittedAsync(ahmed, school, "1700000001", school.T2);
+        await SubmittedAsync(ahmed, school, "1700000002", school.T2);
+        Assert.Equal(1, await SheetsAsync(ahmed));
+
+        await MoveAsync(ahmed, enrolment, new { groupId = school.GroupB, fromTermId = school.T2 });
+        Assert.Equal(2, await SheetsAsync(ahmed));
+
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/students/score-sheets/approve",
+            new { groupId = school.GroupB, termId = school.T2, gradeSubjectId = school.G1Math }, HttpStatusCode.OK);
+        Assert.Equal(1, await SheetsAsync(ahmed));
+    }
+
+    /// <summary>The mark of the second term stays with the enrolment in 1A, which was withdrawn after the first one.</summary>
     [Fact]
     public async Task SheetsToApprove_LeaveOutATermThatTheEnrolmentDoesNotCoverAnyMore()
     {
@@ -172,7 +190,7 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         await SubmittedAsync(ahmed, school, "1700000002", school.T1);
         Assert.Equal(2, await SheetsAsync(ahmed));
 
-        await MoveAsync(ahmed, enrolment, new { groupId = school.GroupB, fromTermId = school.T2 });
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/enrolments/{enrolment}/withdraw", new { lastTermId = school.T1 }, HttpStatusCode.OK);
 
         Assert.Equal(1, await SheetsAsync(ahmed));
     }
