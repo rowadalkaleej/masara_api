@@ -40,13 +40,7 @@ internal sealed class GetStudentsHomeHandler(
 
         Guid[] approveIn = [.. approving.Where(viewable.Contains)];
         Dictionary<Guid, int> sheets = await SheetsToApproveAsync(approveIn, ct);
-        Dictionary<Guid, int> years = approveIn.Length == 0 ? [] : await (
-                from r in db.YearResults.AsNoTracking()
-                join e in db.Enrolments.AsNoTracking() on r.EnrolmentId equals e.Id
-                where r.Status == ScoreStatus.Submitted && approveIn.Contains(e.BranchId)
-                group r by e.BranchId into g
-                select new { BranchId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.BranchId, x => x.Count, ct);
+        Dictionary<Guid, int> years = await YearResultsToApproveAsync(approveIn, ct);
 
         List<HomeBranchStudents> branches = [.. branchIds.Order().Select(b => new HomeBranchStudents(
             b,
@@ -66,6 +60,25 @@ internal sealed class GetStudentsHomeHandler(
                 gradeNames.GetValueOrDefault(g.GradeId)?.NameEn ?? "—", g.Count))];
 
         return new StudentsHome(branches, grades, await MyStudentsAsync(ct), await TeachingAsync(ct));
+    }
+
+    /// <summary>Year results of any year that are saved and not approved, by the branch where that year ended: they are in the list of the group there. The
+    /// enrolment that a result was saved from can be older than a transfer, so all of the student's year are read, of these results alone.</summary>
+    private async Task<Dictionary<Guid, int>> YearResultsToApproveAsync(Guid[] branchIds, CancellationToken ct)
+    {
+        if (branchIds.Length == 0)
+        {
+            return [];
+        }
+
+        List<Enrolment> ofDrafts = await (
+                from r in db.YearResults.AsNoTracking()
+                where r.Status == ScoreStatus.Draft
+                    && db.Enrolments.Any(e => e.StudentId == r.StudentId && e.AcademicYearId == r.AcademicYearId && branchIds.Contains(e.BranchId))
+                join e in db.Enrolments.AsNoTracking() on new { r.StudentId, r.AcademicYearId } equals new { e.StudentId, e.AcademicYearId }
+                select e)
+            .ToListAsync(ct);
+        return ofDrafts.GroupBy(e => (e.StudentId, e.AcademicYearId)).CountBy(g => g.LastOfYear().BranchId).ToDictionary();
     }
 
     /// <summary>Score sheets (group × subject × term) with entries submitted and waiting for approval.</summary>

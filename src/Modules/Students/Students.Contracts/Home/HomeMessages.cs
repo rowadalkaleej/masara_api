@@ -6,7 +6,8 @@ namespace Students.Contracts.Home;
 // Every part is filtered to what the caller may see; a part the caller has no permission for comes back empty.
 
 /// <summary>Students of one branch the caller may see (<c>students.view</c>). Approval counts are filled only where the
-/// caller holds <c>students.results.approve</c>, else null.</summary>
+/// caller holds <c>students.results.approve</c>, else null. A year result to approve is saved and not approved, of any year, and counts in the branch
+/// where that year ended.</summary>
 public sealed record HomeBranchStudents(Guid BranchId, int Active, int Applicants, int? SheetsToApprove, int? YearResultsToApprove);
 
 /// <summary>Students enrolled this year in a grade of a branch (for the stage bar).</summary>

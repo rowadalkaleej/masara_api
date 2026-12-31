@@ -55,12 +55,12 @@ internal sealed class ScoreEndpoints : IEndpoint
                     body.GeneralNote, body.IssuedOn, IfMatch.Read(http.Request)), ct), r => r.Version))
             .WithName("Students.SaveYearResult");
 
-        y.MapPost("/approve", async (Guid enrolmentId, ICommandHandler<ApproveYearResultCommand, YearResultItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ApproveYearResultCommand(enrolmentId), ct)))
+        y.MapPost("/approve", async (Guid enrolmentId, HttpContext http, ICommandHandler<ApproveYearResultCommand, YearResultItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new ApproveYearResultCommand(enrolmentId, IfMatch.Read(http.Request)), ct), r => r.Version))
             .WithName("Students.ApproveYearResult");
 
-        y.MapPost("/publish", async (Guid enrolmentId, ICommandHandler<PublishYearResultCommand, YearResultItem> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new PublishYearResultCommand(enrolmentId), ct)))
+        y.MapPost("/publish", async (Guid enrolmentId, HttpContext http, ICommandHandler<PublishYearResultCommand, YearResultItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(new PublishYearResultCommand(enrolmentId, IfMatch.Read(http.Request)), ct), r => r.Version))
             .WithName("Students.PublishYearResult");
     }
 

@@ -135,15 +135,19 @@ public sealed record YearResults(
 /// <summary>A student's results, newest year first (one year with <paramref name="AcademicYearId"/>).</summary>
 public sealed record GetStudentResultsQuery(Guid StudentId, Guid? AcademicYearId) : IQuery<IReadOnlyList<YearResults>>;
 
-/// <summary>One row of a group's results: the student and the year of the group.</summary>
-public sealed record GroupResultRow(Guid StudentId, string StudentNumber, string FullNameAr, string? FullNameEn, string Status, YearResults Year);
+/// <summary>One row of a group's results: the student and the year of the group. <c>CanOpenFile</c> is whether the caller may open the student's file, which
+/// goes by the branch of the student now. <c>Status</c> is null for who may not.</summary>
+public sealed record GroupResultRow(
+    Guid StudentId, string StudentNumber, string FullNameAr, string? FullNameEn, string? Status, bool CanOpenFile, YearResults Year);
 
 /// <summary>The year results of every student whose last enrolment of the group's year is in the group, in one call (review fix: the
 /// approval screen asked once per student). Who moved on is in the list of the group they moved to. Needs <c>scores.view</c> or <c>results.approve</c> in the group's branch.</summary>
 public sealed record GetGroupResultsQuery(Guid GroupId) : IQuery<IReadOnlyList<GroupResultRow>>;
 
 /// <summary>Saves the year result of the enrolment's student and year, storing the calculated totals.
-/// <c>Result</c> (Passed, PassedSecondSession, Repeat) defaults to Passed when every subject is passed, else Repeat.</summary>
+/// <c>Result</c> (Passed, PassedSecondSession, Repeat) defaults to Passed when every subject is passed, else Repeat.
+/// Needs <c>results.approve</c> in the branch of the student now, or in the one where that year ended, as do approving and publishing.
+/// Without <c>ExpectedVersion</c> it is the first save: refused as a conflict when a result is stored by then.</summary>
 public sealed record SaveYearResultCommand(
     Guid EnrolmentId,
     decimal? ConductMark,
@@ -154,9 +158,11 @@ public sealed record SaveYearResultCommand(
     DateOnly? IssuedOn,
     uint? ExpectedVersion = null) : ICommand<YearResultItem>;
 
-public sealed record ApproveYearResultCommand(Guid EnrolmentId) : ICommand<YearResultItem>;
+/// <summary>Refused as a conflict unless <c>ExpectedVersion</c> is that of the stored result, so nobody approves values that they have not seen.</summary>
+public sealed record ApproveYearResultCommand(Guid EnrolmentId, uint? ExpectedVersion = null) : ICommand<YearResultItem>;
 
-public sealed record PublishYearResultCommand(Guid EnrolmentId) : ICommand<YearResultItem>;
+/// <summary>Makes an approved result visible to the parents. Takes the version as <see cref="ApproveYearResultCommand"/> does.</summary>
+public sealed record PublishYearResultCommand(Guid EnrolmentId, uint? ExpectedVersion = null) : ICommand<YearResultItem>;
 
 public sealed record TermResultPublished(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid TermId, Guid GradeSubjectId) : IIntegrationEvent;
 
