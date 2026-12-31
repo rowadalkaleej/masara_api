@@ -35,11 +35,22 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
     /// see <see cref="Students.StudentRows.LockStudentRowAsync"/>.</summary>
     public Task LockEnrolmentsOfAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync("students.enrolments", studentId, ct);
 
-    /// <summary>For who saves marks on these enrolments: none of them is replaced by a transfer (<see cref="LockForReplacingAsync"/>) before the end of the transaction, and
-    /// whoever changes one does not wait. Taken before they are read: one that was replaced meanwhile is then not found. Always in the same order, so that two commands never
-    /// wait for each other.</summary>
-    public Task KeepEnrolmentsAsync(Guid[] ids, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = ANY ({ids}) ORDER BY \"Id\" FOR KEY SHARE", ct);
+    /// <summary>For who saves something that hangs on these enrolments: none of their students is erased (<see cref="Students.StudentRows.LockStudentRowAsync"/>) before the end
+    /// of the transaction, and whoever changes a student or their status does not wait. An erasure deletes the marks before the enrolments, and a save goes the other way round,
+    /// so without this the two can wait for each other. Taken before anything of the students is written or decided on: whoever was erased meanwhile is then not found. Always in
+    /// the same order, so that two commands never wait for each other. Whose an enrolment is never changes.</summary>
+    public Task KeepStudentsOfAsync(Guid[] enrolmentIds, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            SELECT 1 FROM students.students WHERE "Id" IN (SELECT "StudentId" FROM students.enrolments WHERE "Id" = ANY ({enrolmentIds})) ORDER BY "Id" FOR KEY SHARE
+            """, ct);
+
+    /// <summary>For who saves marks on these enrolments: after <see cref="KeepStudentsOfAsync"/>, none of them is replaced by a transfer (<see cref="LockForReplacingAsync"/>)
+    /// before the end of the transaction, and whoever changes one does not wait. Taken before they are read: one that was replaced meanwhile is then not found.</summary>
+    public async Task KeepEnrolmentsAsync(Guid[] ids, CancellationToken ct)
+    {
+        await KeepStudentsOfAsync(ids, ct);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = ANY ({ids}) ORDER BY \"Id\" FOR KEY SHARE", ct);
+    }
 
     /// <summary>For a transfer that replaces the enrolment: whoever saves marks on it (<see cref="KeepEnrolmentsAsync"/>) has saved them, and nobody starts to. What hangs on
     /// the enrolment is read after this. The enrolment itself is read before it, so that the version check still refuses one that somebody changed.</summary>

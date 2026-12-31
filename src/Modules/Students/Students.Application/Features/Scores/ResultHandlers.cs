@@ -276,6 +276,7 @@ internal sealed class SaveYearResultHandler(StudentsDbContext db, YearResultAcce
         }
 
         await enrolments.LockEnrolmentsOfAsync(by.StudentId, ct);
+        await enrolments.KeepStudentsOfAsync([command.EnrolmentId], ct);
         if (await results.FindAsync(command.EnrolmentId, ct) is not var (enrolment, stored))
         {
             return StudentsErrors.EnrolmentNotFound;

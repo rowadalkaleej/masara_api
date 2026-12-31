@@ -221,11 +221,12 @@ internal sealed class SaveScoreSheetValidator : AbstractValidator<SaveScoreSheet
     public SaveScoreSheetValidator() => RuleFor(c => c.Entries).NotNull();
 }
 
-internal sealed class ScoreSheetActionHandler(StudentsDbContext db, ScoreSheets sheets, ICurrentUser currentUser, TimeProvider clock)
+internal sealed class ScoreSheetActionHandler(StudentsDbContext db, ScoreSheets sheets, EnrolmentReads enrolments, ICurrentUser currentUser, TimeProvider clock)
     : ICommandHandler<ScoreSheetActionCommand, ScoreSheet>
 {
     public async Task<Result<ScoreSheet>> HandleAsync(ScoreSheetActionCommand command, CancellationToken ct = default)
     {
+        await enrolments.KeepStudentsOfAsync(await db.Enrolments.Where(e => e.GroupId == command.GroupId).Select(e => e.Id).ToArrayAsync(ct), ct);
         Result<SheetContext> loaded = await sheets.LoadAsync(command.GroupId, command.TermId, command.GradeSubjectId, ct);
         if (!loaded.IsSuccess)
         {

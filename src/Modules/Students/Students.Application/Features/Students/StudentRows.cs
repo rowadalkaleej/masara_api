@@ -8,6 +8,7 @@ internal static class StudentRows
     /// <summary>
     /// Holds the row of the student to the end of the transaction. Whoever enrols the student or changes their status writes it, and whoever erases them, decides a request, or
     /// places or lifts a hold takes this. So each of them waits for the one before. Everything that is decided on is read after it.
+    /// <para>So does whoever saves marks or a year result of the student: they hold the row by <see cref="Enrolments.EnrolmentReads.KeepStudentsOfAsync"/>.</para>
     /// <para>Not the lock of <see cref="Enrolments.EnrolmentReads.LockEnrolmentsOfAsync"/>, which is no lock of a row: neither waits for the other.</para>
     /// </summary>
     public static Task LockStudentRowAsync(this StudentsDbContext db, Guid studentId, CancellationToken ct) =>
