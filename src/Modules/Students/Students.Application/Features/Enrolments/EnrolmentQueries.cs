@@ -16,4 +16,9 @@ internal static class EnrolmentQueries
     public static IEnumerable<Enrolment> LastFirst(this IEnumerable<Enrolment> ofStudentAndYear) =>
         ofStudentAndYear.OrderByDescending(e => e.Status is EnrolmentStatus.Enrolled or EnrolmentStatus.Completed)
             .ThenByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id);
+
+    /// <summary>Whether the enrolment covers a term from <paramref name="fromSequence"/> on: it has no last term, or that one is not before it.</summary>
+    /// <param name="sequence">Of each term of the year.</param>
+    public static bool CoversATermFrom(this Enrolment enrolment, int fromSequence, IReadOnlyDictionary<Guid, int> sequence) =>
+        enrolment.EndTermId is not { } end || sequence.GetValueOrDefault(end, int.MaxValue) >= fromSequence;
 }

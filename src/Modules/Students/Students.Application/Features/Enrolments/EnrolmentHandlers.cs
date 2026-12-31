@@ -283,7 +283,7 @@ internal sealed class TransferStudentHandler(
         // The year is open: a completed enrolment in it is one that runs again as soon as the reopening of the year is handled.
         List<Enrolment> ofYear = [.. (await db.Enrolments.Where(e => e.StudentId == student.Id && e.AcademicYearId == year).ToListAsync(ct)).LastFirst()];
         Enrolment? running = ofYear.FirstOrDefault(e => e.Status is EnrolmentStatus.Enrolled or EnrolmentStatus.Completed);
-        List<Enrolment> covered = [.. ofYear.Where(e => (e.EndTermId is { } end ? seq.GetValueOrDefault(end, int.MaxValue) : int.MaxValue) >= from.Sequence)];
+        List<Enrolment> covered = [.. ofYear.Where(e => e.CoversATermFrom(from.Sequence, seq))];
         List<Enrolment> replaced = [.. covered.Where(e => seq.GetValueOrDefault(e.StartTermId) >= from.Sequence)];
         foreach (Enrolment e in covered.Except(replaced))
         {

@@ -119,7 +119,7 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
         var seq = terms.ToDictionary(t => t.Id, t => t.Sequence);
         List<Enrolment> rows = await db.Enrolments.AsNoTracking()
             .Where(e => e.StudentId == studentId && e.AcademicYearId == yearId && e.Id != exceptId).ToListAsync(ct);
-        return rows.Any(e => (e.EndTermId is { } end ? seq.GetValueOrDefault(end, int.MaxValue) : int.MaxValue) >= fromSequence);
+        return rows.Any(e => e.CoversATermFrom(fromSequence, seq));
     }
 
     /// <summary>For each student, the enrolment that says which grade and group they are in: the running one or, between two years, the

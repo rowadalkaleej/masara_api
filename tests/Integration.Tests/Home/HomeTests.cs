@@ -190,11 +190,7 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         (_, string result) = await EnrolledAsync(ahmed, school, "1700000001", program: school.Program);
         await EnrolledAsync(ahmed, school, "1700000002", program: school.Program);
         var enrolment = Guid.Parse(result.Split('/')[^2]);
-        Guid level = (await GetAsync(ahmed, "/api/v1/students/lists/mastery-levels")).EnumerateArray().First().GetProperty("id").GetGuid();
-        var sheet = new { groupId = school.GroupA, termId = school.T1, gradeSubjectId = science, period = 1 };
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, "/api/v1/students/score-sheets",
-            new { sheet.groupId, sheet.termId, sheet.gradeSubjectId, sheet.period, entries = new[] { new { enrolmentId = enrolment, masteryLevelId = level } } }, HttpStatusCode.OK);
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/students/score-sheets/submit", sheet, HttpStatusCode.OK);
+        await SubmitLevelAsync(ahmed, enrolment, school.GroupA, school.T1, science);
         Assert.Equal(1, await SheetsAsync(ahmed));
 
         await MoveAsync(ahmed, enrolment, new { gradeId = school.G1, groupId = school.GroupA, fromTermId = school.T1 });
@@ -204,8 +200,43 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(0, await SheetsAsync(ahmed));
     }
 
+    /// <summary>The mark goes along to a group whose programme has mastery levels, for a subject without a layout of its own. The sheet there shows and approves levels only.</summary>
     [Fact]
-    public async Task SheetsToApprove_TakeTheSameNumberOfQueries_HoweverManyThereAre()
+    public async Task SheetsToApprove_LeaveOutAMark_WhereTheSheetHasLevels()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld school = await ScaledSchoolAsync(ahmed);
+        Guid student = await StudentOfAsync(await SubmittedAsync(ahmed, school, "1700000001", school.T2));
+        Assert.Equal((1, 0), await SheetsInBothAsync(ahmed));
+        Guid group = await LevelsGroupAsync(ahmed, school, Jeddah);
+
+        Guid enrolment = await TransferAsync(ahmed, school, student, group);
+        Assert.Equal((0, 0), await SheetsInBothAsync(ahmed));
+
+        await SubmitLevelAsync(ahmed, enrolment, group, school.T2, school.G1Math);
+        Assert.Equal((0, 1), await SheetsInBothAsync(ahmed));
+    }
+
+    [Fact]
+    public async Task SheetsToApprove_LeaveOutALevel_WhereTheSheetHasMarks()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld school = await ScaledSchoolAsync(ahmed);
+        Guid group = await LevelsGroupAsync(ahmed, school, Riyadh);
+        (Guid student, string result) = await EnrolledAsync(ahmed, school, "1700000001", group);
+        await SubmitLevelAsync(ahmed, Guid.Parse(result.Split('/')[^2]), group, school.T2, school.G1Math);
+        Assert.Equal((1, 0), await SheetsInBothAsync(ahmed));
+
+        Guid enrolment = await TransferAsync(ahmed, school, student, school.GroupJ);
+        Assert.Equal((0, 0), await SheetsInBothAsync(ahmed));
+
+        await SubmitMarkAsync(ahmed, enrolment, school.GroupJ, school.T2, school.G1Math);
+        Assert.Equal((0, 1), await SheetsInBothAsync(ahmed));
+    }
+
+    /// <summary>The layouts are read once for each programme of the groups, so the first two sheets are of a group without one and of a group with one.</summary>
+    [Fact]
+    public async Task SheetsToApprove_TakeTheSameNumberOfQueries_HoweverManyThereAreInTheSameProgrammes()
     {
         using HttpClient ahmed = await AhmedAsync();
         SchoolWorld school = await ScaledSchoolAsync(ahmed);
@@ -216,16 +247,25 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
             return (sheets, queries.Count);
         }
 
-        await SubmittedAsync(ahmed, school, "1700000001", school.T1);
-        await SheetsAsync(ahmed);
-        (int one, int forOne) = await CountedAsync();
-        await SubmittedAsync(ahmed, school, "1700000002", school.T2);
-        await SubmittedAsync(ahmed, school, "1700000003", school.T1, school.GroupB);
-        await SubmittedAsync(ahmed, school, "1700000004", school.T3, school.GroupB);
-        (int four, int forFour) = await CountedAsync();
+        Guid levels = await LevelsGroupAsync(ahmed, school, Riyadh);
+        async Task SubmittedLevelAsync(string idNumber, Guid term)
+        {
+            (_, string result) = await EnrolledAsync(ahmed, school, idNumber, levels);
+            await SubmitLevelAsync(ahmed, Guid.Parse(result.Split('/')[^2]), levels, term, school.G1Math);
+        }
 
-        Assert.Equal((1, 4), (one, four));
-        Assert.Equal(forOne, forFour);
+        await SubmittedAsync(ahmed, school, "1700000001", school.T1);
+        await SubmittedLevelAsync("1700000002", school.T1);
+        await SheetsAsync(ahmed);
+        (int two, int forTwo) = await CountedAsync();
+        await SubmittedAsync(ahmed, school, "1700000003", school.T2);
+        await SubmittedAsync(ahmed, school, "1700000004", school.T1, school.GroupB);
+        await SubmittedAsync(ahmed, school, "1700000005", school.T3, school.GroupB);
+        await SubmittedLevelAsync("1700000006", school.T2);
+        (int six, int forSix) = await CountedAsync();
+
+        Assert.Equal((2, 6), (two, six));
+        Assert.Equal(forTwo, forSix);
     }
 
     /// <summary>In 1A or another group in Riyadh since the first term, with the route of their year result.</summary>
@@ -254,14 +294,49 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
     {
         (_, string result) = await EnrolledAsync(ahmed, school, idNumber, group);
         var enrolment = Guid.Parse(result.Split('/')[^2]);
-        var sheet = new { groupId = group ?? school.GroupA, termId = term, gradeSubjectId = school.G1Math };
-        Guid component = (await GetAsync(ahmed, $"/api/v1/students/score-sheets?groupId={sheet.groupId}&termId={term}&gradeSubjectId={school.G1Math}"))
-            .GetProperty("components")[0].GetProperty("id").GetGuid();
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, "/api/v1/students/score-sheets",
-            new { sheet.groupId, sheet.termId, sheet.gradeSubjectId, entries = new[] { new { enrolmentId = enrolment, componentId = component, mark = 20 } } }, HttpStatusCode.OK);
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/students/score-sheets/submit", sheet, HttpStatusCode.OK);
+        await SubmitMarkAsync(ahmed, enrolment, group ?? school.GroupA, term, school.G1Math);
         return enrolment;
     }
+
+    private static async Task SubmitMarkAsync(HttpClient client, Guid enrolment, Guid group, Guid term, Guid subject)
+    {
+        Guid component = (await GetAsync(client, $"/api/v1/students/score-sheets?groupId={group}&termId={term}&gradeSubjectId={subject}"))
+            .GetProperty("components")[0].GetProperty("id").GetGuid();
+        await SubmitAsync(client, group, term, subject, null, new { enrolmentId = enrolment, componentId = component, mark = 20 });
+    }
+
+    private static async Task SubmitLevelAsync(HttpClient client, Guid enrolment, Guid group, Guid term, Guid subject)
+    {
+        Guid level = (await GetAsync(client, "/api/v1/students/lists/mastery-levels")).EnumerateArray().First().GetProperty("id").GetGuid();
+        await SubmitAsync(client, group, term, subject, 1, new { enrolmentId = enrolment, masteryLevelId = level });
+    }
+
+    private static async Task SubmitAsync(HttpClient client, Guid groupId, Guid termId, Guid gradeSubjectId, int? period, object entry)
+    {
+        await SchoolWorld.SendAsync(client, HttpMethod.Put, "/api/v1/students/score-sheets",
+            new { groupId, termId, gradeSubjectId, period, entries = new[] { entry } }, HttpStatusCode.OK);
+        await SchoolWorld.SendAsync(client, HttpMethod.Post, "/api/v1/students/score-sheets/submit", new { groupId, termId, gradeSubjectId, period }, HttpStatusCode.OK);
+    }
+
+    /// <summary>A group of Grade 1 in a programme that gives mastery levels.</summary>
+    private static async Task<Guid> LevelsGroupAsync(HttpClient ahmed, SchoolWorld school, Guid branch)
+    {
+        Guid program = (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/education/programs", new
+        {
+            code = "LEV", nameAr = "الإتقان", nameEn = "Mastery", links = new { grades = new[] { school.G1 } }, attributes = new { resultLayout = "MasteryLevels" },
+        }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        return (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/education/branches/{branch}/groups",
+            new { academicYearId = school.Year, code = "1L", nameAr = "الأول إتقان", nameEn = "1L", gradeId = school.G1, programId = program }, HttpStatusCode.Created))
+            .GetProperty("id").GetGuid();
+    }
+
+    private Task<Guid> StudentOfAsync(Guid enrolment) =>
+        Factory.ScalarAsync<Guid>("select \"StudentId\" from students.enrolments where \"Id\" = @id", ("id", enrolment));
+
+    /// <summary>To a group in Jeddah from the first term, so that everything saved goes along. Returns the new enrolment.</summary>
+    private async Task<Guid> TransferAsync(HttpClient ahmed, SchoolWorld school, Guid student, Guid group) =>
+        (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{student}/transfer",
+            new { toBranchId = Jeddah, gradeId = school.G1, groupId = group, fromTermId = school.T1 }, HttpStatusCode.OK)).GetProperty("id").GetGuid();
 
     private static Task<JsonElement> MoveAsync(HttpClient client, Guid enrolment, object to) =>
         SchoolWorld.SendAsync(client, HttpMethod.Post, $"/api/v1/students/enrolments/{enrolment}/move", to, HttpStatusCode.OK);
@@ -269,6 +344,13 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
     /// <summary>The score sheets to approve in Riyadh.</summary>
     private async Task<int> SheetsAsync(HttpClient client) =>
         Branch(await GetAsync(client, "/api/v1/students/home"), Riyadh).GetProperty("sheetsToApprove").GetInt32();
+
+    /// <summary>The score sheets to approve in Riyadh and in Jeddah.</summary>
+    private async Task<(int Riyadh, int Jeddah)> SheetsInBothAsync(HttpClient client)
+    {
+        JsonElement home = await GetAsync(client, "/api/v1/students/home");
+        return (Branch(home, Riyadh).GetProperty("sheetsToApprove").GetInt32(), Branch(home, Jeddah).GetProperty("sheetsToApprove").GetInt32());
+    }
 
     /// <summary>The year results to approve in Riyadh and in Jeddah.</summary>
     private async Task<(int Riyadh, int Jeddah)> WaitingAsync(HttpClient client)
