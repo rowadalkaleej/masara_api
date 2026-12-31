@@ -38,7 +38,7 @@ internal abstract class ScoreEntryBase : IAuditable
 
     public uint Version { get; private set; }
 
-    /// <summary>Another enrolment of the student took the place of the one that the entry hangs on. Nothing else changes: nobody entered or approved it again.</summary>
+    /// <summary>A new enrolment of the student covers the term of the entry, or takes the place of the one that it hangs on. Nothing else changes: nobody entered or approved it again.</summary>
     public void GoAlongTo(Guid enrolmentId) => EnrolmentId = enrolmentId;
 
     /// <summary>Records who changed the entry. A change before approval sends it back to draft; an approver's change

@@ -4,8 +4,9 @@ using Integration.Tests.Acceptance;
 
 namespace Integration.Tests.Students;
 
-/// <summary>A transfer puts another enrolment in the place of each one of the year, running or ended, that starts in its first term or later. The marks, the levels and the year
-/// result of the student go along. One that started earlier keeps its earlier terms. All values are made up.</summary>
+/// <summary>Every new enrolment, by a transfer, a move from a later term or enrolling again, gets the marks and the levels that the student has for its terms. A transfer puts it
+/// in the place of each one of the year, running or ended, that starts in its first term or later, and then the year result goes along too. One that started earlier keeps its
+/// earlier terms. All values are made up.</summary>
 public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Students = "/api/v1/students";
@@ -338,6 +339,169 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
         Assert.Equal([$"RUH T2-T2 {ended}", "JED T3- Enrolled"], await EnrolmentsAsync());
     }
 
+    // ---------------------------------------------------------------- every new enrolment
+
+    /// <summary>In 1A since the first term, with a mark and a level for the second one, and in 1B from then on: moved there, or withdrawn after the first term and enrolled
+    /// again. The year result stays where it is.</summary>
+    [Theory]
+    [InlineData("Moved", "Draft", "Draft", false)]
+    [InlineData("Moved", "Submitted", "Submitted", false)]
+    [InlineData("Moved", "Approved", "Approved", false)]
+    [InlineData("Moved", "Published", "Approved", true)]
+    [InlineData("Withdrawn", "Draft", "Draft", false)]
+    [InlineData("Withdrawn", "Submitted", "Submitted", false)]
+    [InlineData("Withdrawn", "Approved", "Approved", false)]
+    [InlineData("Withdrawn", "Published", "Approved", true)]
+    public async Task ANewEnrolmentInTheBranch_GetsWhatIsSavedForItsTerms_InTheStateThatItHad(string ended, string upTo, string marks, bool published)
+    {
+        await ScoredInRiyadhAsync(upTo, fromT1: true);
+        await SaveMarkAsync(ahmed, w.GroupA, enrolment, 21m, w.T1);
+        string before = await SavedAsync();
+
+        Guid now = await InGroupBFromT2Async(ended);
+
+        Assert.Equal(before, await SavedAsync());
+        Assert.Equal([$"RUH T1-T1 {ended}", "RUH T2- Enrolled"], await EnrolmentsAsync());
+        Assert.Equal((21m, enrolment), Assert.Single(await OnSheetAsync(w.GroupA, w.T1)));
+        Assert.Empty(await OnSheetAsync(w.GroupA, w.T2));
+        Assert.Equal((27.5m, now), Assert.Single(await OnSheetAsync(w.GroupB, w.T2)));
+        Assert.Equal(now, await Factory.ScalarAsync<Guid>("select \"EnrolmentId\" from students.subject_term_levels"));
+        Assert.Equal(enrolment, await Factory.ScalarAsync<Guid>("select \"EnrolmentId\" from students.year_results"));
+        JsonElement year = await YearAsync(ahmed, $"{student}/results");
+        Assert.Equal((27.5m, marks, published), Mark(year));
+        Assert.Equal(("outstanding", marks, published), Level(year));
+        Assert.Equal(95m, year.GetProperty("result").GetProperty("conductMark").GetDecimal());
+    }
+
+    /// <summary>Withdrawn after the first term. The mark and the level of the second one are still on that enrolment.</summary>
+    [Fact]
+    public async Task ATransfer_AlsoTakesWhatAnEnrolmentThatEndedBeforeIt_HasForItsTerms()
+    {
+        await ScoredInRiyadhAsync("Published", fromT1: true);
+        await WithdrawAsync(w.T1);
+        string before = await SavedAsync();
+
+        Guid now = (await TransferAsync(Jeddah, w.G1, w.GroupJ, w.T2)).GetProperty("id").GetGuid();
+
+        Assert.Equal(before, await SavedAsync());
+        Assert.Equal(["RUH T1-T1 Withdrawn", "JED T2- Enrolled"], await EnrolmentsAsync());
+        Assert.Equal((27.5m, now), Assert.Single(await OnSheetAsync(w.GroupJ, w.T2)));
+        Assert.Equal(now, await Factory.ScalarAsync<Guid>("select \"EnrolmentId\" from students.subject_term_levels"));
+        Assert.Equal(enrolment, await Factory.ScalarAsync<Guid>("select \"EnrolmentId\" from students.year_results"));
+    }
+
+    /// <summary>Data from before: the student moved to 1B, and the mark for the third term stayed on the enrolment in 1A. It may have been entered again in 1B, and then that one
+    /// counts. The log has the other one as deleted.</summary>
+    [Theory]
+    [InlineData(false, 33)]
+    [InlineData(true, 12)]
+    public async Task WhatAnEarlierMoveLeftBehind_GoesAlongToo_UnlessTheRunningEnrolmentHasItsOwn(bool enteredAgain, int expected)
+    {
+        await ScoredInRiyadhAsync("Draft", fromT1: true);
+        Guid second = (await MoveAsync(w.GroupB, w.T2)).GetProperty("id").GetGuid();
+        await SaveMarkAsync(ahmed, w.GroupB, second, 33m, w.T3);
+        await Factory.ExecuteAsync("update students.subject_scores set \"EnrolmentId\" = @first where \"Mark\" = 33", ("first", enrolment));
+        if (enteredAgain)
+        {
+            await SaveMarkAsync(ahmed, w.GroupB, second, 12m, w.T3);
+        }
+
+        Guid now = (await MoveAsync(w.GroupA, w.T3, second)).GetProperty("id").GetGuid();
+
+        Assert.Equal((expected, now), Assert.Single(await OnSheetAsync(w.GroupA, w.T3)));
+        Assert.Equal((27.5m, second), Assert.Single(await OnSheetAsync(w.GroupB, w.T2)));
+        Assert.Equal(2, await Factory.ScalarAsync<long>("select count(*) from students.subject_scores"));
+        Assert.Equal(enteredAgain ? 1 : 0, await Factory.ScalarAsync<long>("select count(*) from shared.audit_logs where entity_name = 'SubjectScore' and action = 3"));
+    }
+
+    [Theory]
+    [InlineData("Moved")]
+    [InlineData("Withdrawn")]
+    public async Task AGuardian_StillSeesWhatWasPublished_InTheNewGroup(string ended)
+    {
+        await ScoredInRiyadhAsync("Published", fromT1: true);
+        await FamilyTests.AddGuardianAsync(ahmed, student,
+            new { parent = FamilyTests.Father("1000000602", "0505550602", "p602@parents.test"), link = new { relation = "Father", hasAccess = true } });
+        using HttpClient parent = await ScoreTests.ParentAsync(Factory, "p602@parents.test", "0505550602");
+
+        await InGroupBFromT2Async(ended);
+
+        JsonElement year = await YearAsync(parent, $"my-children/{student}/results");
+        Assert.Equal((27.5m, "Approved", true), Mark(year));
+        Assert.Equal(("outstanding", "Approved", true), Level(year));
+        Assert.Equal(95m, year.GetProperty("result").GetProperty("conductMark").GetDecimal());
+    }
+
+    /// <summary>Noura teaches Mathematics in 1B. In 1A the student is on no sheet of the second term any more, whichever enrolment is named.</summary>
+    [Theory]
+    [InlineData("Moved")]
+    [InlineData("Withdrawn")]
+    public async Task TheTeacherOfTheNewGroup_GoesOnWithThem_AndTheOldGroupDoesNot(string ended)
+    {
+        await ScoredInRiyadhAsync("Submitted", fromT1: true);
+        Guid component = (await SheetAsync(ahmed, w.GroupA)).GetProperty("components")[0].GetProperty("id").GetGuid();
+        await SendAsync(ahmed, HttpMethod.Post, $"{Education}/branches/{Riyadh}/assignments",
+            new { userId = w.Noura, academicYearId = w.Year, kind = "Subject", gradeSubjectId = w.G1Math, groupId = w.GroupB, role = "Lead" }, HttpStatusCode.Created);
+        using HttpClient noura = await w.NouraAsync(Factory, Riyadh);
+
+        Guid now = await InGroupBFromT2Async(ended);
+
+        JsonElement row = Assert.Single((await SaveMarkAsync(noura, w.GroupB, now, 29m)).GetProperty("rows").EnumerateArray());
+        Assert.Equal((now, 29m), (row.GetProperty("enrolmentId").GetGuid(), row.GetProperty("marks")[0].GetProperty("mark").GetDecimal()));
+        foreach (Guid of in new[] { enrolment, now })
+        {
+            await SendAsync(ahmed, HttpMethod.Put, Sheets, new
+            {
+                groupId = w.GroupA, termId = w.T2, gradeSubjectId = w.G1Math, entries = new[] { new { enrolmentId = of, componentId = component, mark = 5 } },
+            }, HttpStatusCode.BadRequest);
+        }
+
+        Assert.Equal((29m, "Draft", false), Mark(await YearAsync(ahmed, $"{student}/results")));
+    }
+
+    [Fact]
+    public async Task AfterAMoveToAnotherGrade_TheyStayWithTheirSubjects()
+    {
+        await ScoredInRiyadhAsync("Approved", fromT1: true);
+        string before = await SavedAsync();
+
+        Guid now = (await SendAsync(ahmed, HttpMethod.Post, $"{Students}/enrolments/{enrolment}/move",
+            new { gradeId = w.G2, groupId = w.Group2A, fromTermId = w.T2 })).GetProperty("id").GetGuid();
+
+        Assert.Equal(before, await SavedAsync());
+        Assert.Equal(new[] { enrolment, now }.Order(), (await HangOnAsync()).Order());
+        JsonElement year = await YearAsync(ahmed, $"{student}/results");
+        Assert.Equal(w.G2, year.GetProperty("gradeId").GetGuid());
+        Assert.Equal((27.5m, "Approved", false), Mark(year));
+        Assert.Equal(("outstanding", "Approved", false), Level(year));
+        Assert.Empty((await SendAsync(ahmed, HttpMethod.Get, $"{Sheets}?groupId={w.Group2A}&termId={w.T2}&gradeSubjectId={w.G2Math}"))
+            .GetProperty("rows").EnumerateArray().Single().GetProperty("marks").EnumerateArray());
+    }
+
+    /// <summary>The year is completed after it, and runs again: the new enrolment has everything, and the student is in the results of its group alone.</summary>
+    [Theory]
+    [InlineData("Moved")]
+    [InlineData("Withdrawn")]
+    public async Task AtTheEndOfTheYear_AndAfterItsReopening_TheNewGroupHasThem(string ended)
+    {
+        await ScoredInRiyadhAsync("Approved", fromT1: true);
+        Guid now = await InGroupBFromT2Async(ended);
+        foreach ((string step, string status) in new[] { ("complete", "Completed"), ("activate", "Enrolled") })
+        {
+            await SendAsync(ahmed, HttpMethod.Post, $"{Education}/academic-years/{w.Year}/{step}", new { });
+            await Factory.ProcessOutboxAsync();
+
+            Assert.Equal([$"RUH T1-T1 {ended}", $"RUH T2- {status}"], await EnrolmentsAsync());
+            Assert.Empty((await SendAsync(ahmed, HttpMethod.Get, $"{Students}/results/groups/{w.GroupA}")).EnumerateArray());
+            JsonElement year = Assert.Single((await SendAsync(ahmed, HttpMethod.Get, $"{Students}/results/groups/{w.GroupB}")).EnumerateArray()).GetProperty("year");
+            Assert.Equal(now, year.GetProperty("enrolmentId").GetGuid());
+            Assert.Equal((27.5m, "Approved", false), Mark(year));
+            Assert.Equal((27.5m, now), Assert.Single(await OnSheetAsync(w.GroupB, w.T2)));
+        }
+
+        await SaveMarkAsync(ahmed, w.GroupB, now, 29m);
+    }
+
     // ---------------------------------------------------------------- the school
 
     private async Task<Guid> GroupAsync(Guid branch, string code, Guid grade) => (await SendAsync(ahmed, HttpMethod.Post, $"{Education}/branches/{branch}/groups",
@@ -389,8 +553,21 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
         SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/transfer", new { toBranchId = branch, gradeId = grade, groupId = group, fromTermId = from });
 
     /// <summary>To another group in Riyadh.</summary>
-    private Task<JsonElement> MoveAsync(Guid group, Guid from) =>
-        SendAsync(ahmed, HttpMethod.Post, $"{Students}/enrolments/{enrolment}/move", new { groupId = group, fromTermId = from });
+    private Task<JsonElement> MoveAsync(Guid group, Guid from, Guid? of = null) =>
+        SendAsync(ahmed, HttpMethod.Post, $"{Students}/enrolments/{of ?? enrolment}/move", new { groupId = group, fromTermId = from });
+
+    /// <summary>From 1A to 1B in the second term, by a move, or by a withdrawal after the first term and enrolling again. Returns the new enrolment.</summary>
+    private async Task<Guid> InGroupBFromT2Async(string ended)
+    {
+        if (ended == "Moved")
+        {
+            return (await MoveAsync(w.GroupB, w.T2)).GetProperty("id").GetGuid();
+        }
+
+        await WithdrawAsync(w.T1);
+        return (await SendAsync(ahmed, HttpMethod.Post, $"{Students}/{student}/enrolments", new { academicYearId = w.Year, gradeId = w.G1, groupId = w.GroupB, startTermId = w.T2 },
+            HttpStatusCode.Created)).GetProperty("id").GetGuid();
+    }
 
     private Task<JsonElement> WithdrawAsync(Guid last) =>
         SendAsync(ahmed, HttpMethod.Post, $"{Students}/enrolments/{enrolment}/withdraw", new { lastTermId = last });

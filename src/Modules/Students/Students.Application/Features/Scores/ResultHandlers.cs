@@ -269,7 +269,7 @@ internal sealed class SaveYearResultHandler(StudentsDbContext db, YearResultAcce
 {
     public async Task<Result<YearResultItem>> HandleAsync(SaveYearResultCommand command, CancellationToken ct = default)
     {
-        // The result hangs on the last enrolment of the year. A transfer can replace that one, so the two run one after the other.
+        // The result counts the marks on the enrolments of the year, and hangs on the last one. A new enrolment takes marks along and can replace others, so the two run one after the other.
         if (await enrolments.LockedByAsync(command.EnrolmentId, ct) is not { } by)
         {
             return StudentsErrors.EnrolmentNotFound;
