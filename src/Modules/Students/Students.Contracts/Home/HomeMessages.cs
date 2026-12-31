@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using Students.Contracts.Scores;
 
 namespace Students.Contracts.Home;
 
@@ -18,8 +19,10 @@ public sealed record HomeTeachingSheet(
     Guid BranchId, Guid? GroupId, string? GroupNameAr, string? GroupNameEn, Guid GradeId, Guid GradeSubjectId, string SubjectNameAr,
     string SubjectNameEn, Guid TermId, DateOnly TermEndDate, int Students, int Entered);
 
+/// <summary><c>YearResultsWaiting</c> is where the year results to approve are, by year and group: the sum of a branch is its <c>YearResultsToApprove</c>.</summary>
 public sealed record StudentsHome(
     IReadOnlyList<HomeBranchStudents> Branches,
+    IReadOnlyList<WaitingYearResults> YearResultsWaiting,
     IReadOnlyList<HomeGradeStudents> Grades,
     int? MyStudents,
     IReadOnlyList<HomeTeachingSheet> Teaching);

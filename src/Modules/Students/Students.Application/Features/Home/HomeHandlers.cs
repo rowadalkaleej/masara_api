@@ -7,9 +7,11 @@ using Education.Contracts.Teaching;
 using Microsoft.EntityFrameworkCore;
 using SharedKernel;
 using Students.Application.Features.Enrolments;
+using Students.Application.Features.Scores;
 using Students.Application.Features.Students;
 using Students.Contracts;
 using Students.Contracts.Home;
+using Students.Contracts.Scores;
 using Students.Domain.Enrolments;
 using Students.Domain.Scores;
 using Students.Domain.Students;
@@ -25,7 +27,7 @@ namespace Students.Application.Features.Home;
 /// </summary>
 internal sealed class GetStudentsHomeHandler(
     StudentsDbContext db, IScopeContext scope, ICurrentUser currentUser, StudentAccess access, EnrolmentReads enrolments,
-    ITeacherDirectory teachers, IEducationDirectory education)
+    WaitingYearResultReads waiting, ITeacherDirectory teachers, IEducationDirectory education)
     : IQueryHandler<GetStudentsHomeQuery, StudentsHome>
 {
     public async Task<Result<StudentsHome>> HandleAsync(GetStudentsHomeQuery query, CancellationToken ct = default)
@@ -40,14 +42,14 @@ internal sealed class GetStudentsHomeHandler(
 
         Guid[] approveIn = [.. approving.Where(viewable.Contains)];
         Dictionary<Guid, int> sheets = await SheetsToApproveAsync(approveIn, ct);
-        Dictionary<Guid, int> years = await YearResultsToApproveAsync(approveIn, ct);
+        IReadOnlyList<WaitingYearResults> results = await waiting.InAsync(approveIn, ct);
 
         List<HomeBranchStudents> branches = [.. branchIds.Order().Select(b => new HomeBranchStudents(
             b,
             students.Where(s => s.BranchId == b && s.Status.IsAtTheSchool()).Sum(s => s.Count),
             students.Where(s => s.BranchId == b && s.Status == StudentStatus.Applicant).Sum(s => s.Count),
             approving.Contains(b) ? sheets.GetValueOrDefault(b) : null,
-            approving.Contains(b) ? years.GetValueOrDefault(b) : null))];
+            approving.Contains(b) ? results.Where(r => r.BranchId == b).Sum(r => r.Count) : null))];
 
         var byGrade = yearId is not { } y || branchIds.Length == 0 ? [] : await db.Enrolments.AsNoTracking()
             .Where(e => e.AcademicYearId == y && e.Status == EnrolmentStatus.Enrolled && branchIds.Contains(e.BranchId))
@@ -59,26 +61,7 @@ internal sealed class GetStudentsHomeHandler(
             .Select(g => new HomeGradeStudents(g.BranchId, g.GradeId, gradeNames.GetValueOrDefault(g.GradeId)?.NameAr ?? "—",
                 gradeNames.GetValueOrDefault(g.GradeId)?.NameEn ?? "—", g.Count))];
 
-        return new StudentsHome(branches, grades, await MyStudentsAsync(ct), await TeachingAsync(ct));
-    }
-
-    /// <summary>Year results of any year that are saved and not approved, by the branch where that year ended: they are in the list of the group there. The
-    /// enrolment that a result was saved from can be older than a transfer, so all of the student's year are read, of these results alone.</summary>
-    private async Task<Dictionary<Guid, int>> YearResultsToApproveAsync(Guid[] branchIds, CancellationToken ct)
-    {
-        if (branchIds.Length == 0)
-        {
-            return [];
-        }
-
-        List<Enrolment> ofDrafts = await (
-                from r in db.YearResults.AsNoTracking()
-                where r.Status == ScoreStatus.Draft
-                    && db.Enrolments.Any(e => e.StudentId == r.StudentId && e.AcademicYearId == r.AcademicYearId && branchIds.Contains(e.BranchId))
-                join e in db.Enrolments.AsNoTracking() on new { r.StudentId, r.AcademicYearId } equals new { e.StudentId, e.AcademicYearId }
-                select e)
-            .ToListAsync(ct);
-        return ofDrafts.GroupBy(e => (e.StudentId, e.AcademicYearId)).CountBy(g => g.LastOfYear().BranchId).ToDictionary();
+        return new StudentsHome(branches, results, grades, await MyStudentsAsync(ct), await TeachingAsync(ct));
     }
 
     /// <summary>Score sheets (group × subject × term) with entries submitted and waiting for approval.</summary>

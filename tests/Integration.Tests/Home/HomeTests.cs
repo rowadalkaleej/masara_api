@@ -8,6 +8,8 @@ namespace Integration.Tests.Home;
 /// <summary>Role dashboards plan A6: each home part shows only what the caller's roles reach. Made-up data.</summary>
 public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
 {
+    private static readonly string[] OnlyApproves = ["students.results.approve"];
+
     private static async Task<JsonElement> GetAsync(HttpClient client, string path)
     {
         HttpResponseMessage response = await client.GetAsync(TestApi.Url(path));
@@ -116,12 +118,41 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
         Assert.Equal(0, Branch(home, Jeddah).GetProperty("yearResultsToApprove").GetInt32());
     }
 
-    /// <summary>In 1A in Riyadh since the first term, with the route of their year result.</summary>
-    private async Task<(Guid Student, string Result)> EnrolledAsync(HttpClient ahmed, SchoolWorld school, string idNumber)
+    /// <summary>Two results in 1A and one in 1B: the branch has the sum, and the list says where they are. Who approves without the right to see the students
+    /// of the branch has none of it on the home page.</summary>
+    [Fact]
+    public async Task YearResultsWaiting_SayInWhichYearAndGroupTheyAre()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        SchoolWorld school = await SchoolWorld.CreateAsync(ahmed, Riyadh, Jeddah);
+        foreach ((string idNumber, Guid group) in new[] { ("1700000001", school.GroupB), ("1700000002", school.GroupA), ("1700000003", school.GroupA) })
+        {
+            (_, string result) = await EnrolledAsync(ahmed, school, idNumber, group);
+            await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, result, new { conductMark = 90 }, HttpStatusCode.OK);
+        }
+
+        using HttpClient specialist = await StaffAsync(ahmed, "specialist", "specialist", Riyadh);
+        Guid role = (await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, "/api/v1/identity/roles",
+            new { nameAr = "معتمد", nameEn = "Approver", level = "branch", permissions = OnlyApproves }, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        await CreateUserAsync(ahmed, "approver", (role, Riyadh));
+        using HttpClient approver = await SignInNewUserAsync("approver", Riyadh);
+
+        JsonElement home = await GetAsync(ahmed, "/api/v1/students/home");
+        Assert.Equal([(school.Year, "This year", Riyadh, "1A", 2), (school.Year, "This year", Riyadh, "1B", 1)], home.GetProperty("yearResultsWaiting").EnumerateArray().Select(e => (
+            e.GetProperty("academicYearId").GetGuid(), e.GetProperty("yearNameEn").GetString()!, e.GetProperty("branchId").GetGuid(),
+            e.GetProperty("groupNameEn").GetString()!, e.GetProperty("count").GetInt32())));
+        Assert.Equal(3, Branch(home, Riyadh).GetProperty("yearResultsToApprove").GetInt32());
+        Assert.Equal(home.GetProperty("yearResultsWaiting").GetRawText(), (await GetAsync(ahmed, "/api/v1/students/results/waiting")).GetRawText());
+        Assert.Empty((await GetAsync(specialist, "/api/v1/students/home")).GetProperty("yearResultsWaiting").EnumerateArray());
+        Assert.Empty((await GetAsync(approver, "/api/v1/students/home")).GetProperty("yearResultsWaiting").EnumerateArray());
+    }
+
+    /// <summary>In 1A or another group in Riyadh since the first term, with the route of their year result.</summary>
+    private async Task<(Guid Student, string Result)> EnrolledAsync(HttpClient ahmed, SchoolWorld school, string idNumber, Guid? group = null)
     {
         Guid student = (await StudentFileTests.RegisterWithGuardianAsync(ahmed, Riyadh, await StudentFileTests.SaudiAsync(ahmed), idNumber)).GetProperty("id").GetGuid();
         JsonElement enrolment = await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"/api/v1/students/{student}/enrolments",
-            new { academicYearId = school.Year, gradeId = school.G1, groupId = school.GroupA, startTermId = school.T1 }, HttpStatusCode.Created);
+            new { academicYearId = school.Year, gradeId = school.G1, groupId = group ?? school.GroupA, startTermId = school.T1 }, HttpStatusCode.Created);
         return (student, $"/api/v1/students/enrolments/{enrolment.GetProperty("id").GetGuid()}/year-result");
     }
 

@@ -38,6 +38,7 @@ public sealed class StudentsAccessTests(ApiFactory factory) : AcceptanceBase(fac
         (HttpMethod.Get, $"{Students}/branches/{branch}/parents"),
         (HttpMethod.Get, $"{Students}/{student}/results"),
         (HttpMethod.Get, $"{Students}/results/groups/{student}"),
+        (HttpMethod.Get, $"{Students}/results/waiting"),
         (HttpMethod.Put, $"{Students}/score-sheets"),
         (HttpMethod.Post, $"{Students}/{student}/erasure-requests"),
         (HttpMethod.Get, $"{Students}/erasure-requests"),
