@@ -221,7 +221,7 @@ internal sealed class GetGroupResultsHandler(
         List<Student> listed = [.. students.Where(s => results.TryGetValue(s.Id, out List<YearResults>? years) && here.Contains(years.Single().EnrolmentId))];
         IReadOnlySet<Guid> viewable = await access.ViewableAsync(listed, ct);
         return Result.Success<IReadOnlyList<GroupResultRow>>([.. listed.Select(s => new GroupResultRow(
-            s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, s.Status.ToString(), viewable.Contains(s.Id), results[s.Id].Single()))]);
+            s.Id, s.StudentNumber, s.FullNameAr, s.FullNameEn, viewable.Contains(s.Id) ? s.Status.ToString() : null, viewable.Contains(s.Id), results[s.Id].Single()))]);
     }
 }
 
@@ -238,6 +238,22 @@ internal sealed class YearResultAccess(StudentsDbContext db, StudentAccess acces
         }
 
         return (enrolment, await db.YearResults.SingleOrDefaultAsync(r => r.StudentId == enrolment.StudentId && r.AcademicYearId == enrolment.AcademicYearId, ct));
+    }
+
+    /// <summary>The stored result, to approve or publish it. Refused as a conflict when it is not the version that the caller has seen.</summary>
+    public async Task<Result<YearResult>> FindSeenAsync(Guid enrolmentId, uint? expectedVersion, CancellationToken ct)
+    {
+        if (await FindAsync(enrolmentId, ct) is not var (_, stored))
+        {
+            return StudentsErrors.EnrolmentNotFound;
+        }
+
+        if (stored is null)
+        {
+            return StudentsErrors.YearResultNotFound;
+        }
+
+        return expectedVersion == stored.Version ? stored : ConcurrencyErrors.Conflict;
     }
 
     private async Task<bool> ApprovesWhereItEndedAsync(Enrolment enrolment, CancellationToken ct)
@@ -327,16 +343,13 @@ internal sealed class ApproveYearResultHandler(StudentsDbContext db, YearResultA
 {
     public async Task<Result<YearResultItem>> HandleAsync(ApproveYearResultCommand command, CancellationToken ct = default)
     {
-        if (await results.FindAsync(command.EnrolmentId, ct) is not var (_, stored))
+        Result<YearResult> found = await results.FindSeenAsync(command.EnrolmentId, command.ExpectedVersion, ct);
+        if (found.IsFailure)
         {
-            return StudentsErrors.EnrolmentNotFound;
+            return found.Error;
         }
 
-        if (stored is null)
-        {
-            return StudentsErrors.YearResultNotFound;
-        }
-
+        YearResult stored = found.Value!;
         stored.Approve(currentUser.UserId, clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return await reads.ItemAsync(stored, ct);
@@ -348,16 +361,13 @@ internal sealed class PublishYearResultHandler(StudentsDbContext db, YearResultA
 {
     public async Task<Result<YearResultItem>> HandleAsync(PublishYearResultCommand command, CancellationToken ct = default)
     {
-        if (await results.FindAsync(command.EnrolmentId, ct) is not var (_, stored))
+        Result<YearResult> found = await results.FindSeenAsync(command.EnrolmentId, command.ExpectedVersion, ct);
+        if (found.IsFailure)
         {
-            return StudentsErrors.EnrolmentNotFound;
+            return found.Error;
         }
 
-        if (stored is null)
-        {
-            return StudentsErrors.YearResultNotFound;
-        }
-
+        YearResult stored = found.Value!;
         if (stored.Status != ScoreStatus.Approved)
         {
             return StudentsErrors.YearResultNotApproved;

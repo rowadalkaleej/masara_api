@@ -28,10 +28,8 @@ internal sealed class StudentAccess(StudentsDbContext db, IScopeContext scope, I
     public async Task<Student?> FindViewableAsync(Guid id, CancellationToken ct)
     {
         Student? student = await db.Students.SingleOrDefaultAsync(s => s.Id == id, ct);
-        return student is not null && await CanViewAsync(student, ct) ? student : null;
+        return student is not null && (await ViewableAsync([student], ct)).Contains(student.Id) ? student : null;
     }
-
-    public async Task<bool> CanViewAsync(Student student, CancellationToken ct) => (await ViewableAsync([student], ct)).Contains(student.Id);
 
     /// <summary>Which of the students the caller may view, by the rule of <see cref="FindViewableAsync"/>. The students they teach are read at most once for
     /// each branch.</summary>

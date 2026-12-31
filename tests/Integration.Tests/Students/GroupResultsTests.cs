@@ -118,9 +118,25 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
 
         JsonElement saved = await SchoolWorld.SendAsync(manager, HttpMethod.Put, result, new { conductMark = 90 }, HttpStatusCode.OK);
         Assert.Equal((90m, "Draft"), (saved.GetProperty("conductMark").GetDecimal(), saved.GetProperty("status").GetString()));
-        JsonElement approved = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/approve", new { }, HttpStatusCode.OK);
+        JsonElement approved = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/approve", null, HttpStatusCode.OK, saved.GetProperty("version").GetUInt32());
         Assert.Equal("Approved", approved.GetProperty("status").GetString());
-        JsonElement published = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/publish", new { }, HttpStatusCode.OK);
+        JsonElement published = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/publish", null, HttpStatusCode.OK, approved.GetProperty("version").GetUInt32());
+        Assert.NotEqual(JsonValueKind.Null, published.GetProperty("publishedAt").ValueKind);
+    }
+
+    /// <summary>Its result can still wait for approval, and the home page counts it then.</summary>
+    [Fact]
+    public async Task TheResultOfAnArchivedYear_IsSavedApprovedAndPublished()
+    {
+        (_, Guid ended) = await EndedInJeddahNowInDammamAsync();
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Education}/academic-years/{w.Year}/archive", new { }, HttpStatusCode.OK);
+        using HttpClient manager = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
+        string result = $"{Students}/enrolments/{ended}/year-result";
+
+        Assert.Single(await ListedAsync(manager, w.GroupJ));
+        JsonElement saved = await SchoolWorld.SendAsync(manager, HttpMethod.Put, result, new { conductMark = 90 }, HttpStatusCode.OK);
+        JsonElement approved = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/approve", null, HttpStatusCode.OK, saved.GetProperty("version").GetUInt32());
+        JsonElement published = await SchoolWorld.SendAsync(manager, HttpMethod.Post, $"{result}/publish", null, HttpStatusCode.OK, approved.GetProperty("version").GetUInt32());
         Assert.NotEqual(JsonValueKind.Null, published.GetProperty("publishedAt").ValueKind);
     }
 
@@ -175,6 +191,17 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
 
         Assert.Equal([false], (await FilesAsync(manager, w.GroupJ)).Values);
         Assert.Equal([true], (await FilesAsync(ahmed, w.GroupJ)).Values);
+    }
+
+    /// <summary>Such as that the student is suspended in the branch of now.</summary>
+    [Fact]
+    public async Task TheStatusOfAStudent_IsOnlyForWhoMayOpenTheFile()
+    {
+        await EndedInJeddahNowInDammamAsync();
+        using HttpClient manager = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
+
+        Assert.Null(Assert.Single((await RowsAsync(manager, w.GroupJ)).EnumerateArray()).GetProperty("status").GetString());
+        Assert.Equal("Active", Assert.Single((await RowsAsync(ahmed, w.GroupJ)).EnumerateArray()).GetProperty("status").GetString());
     }
 
     /// <summary>As for the file: a teacher opens that of a student in a group they teach now, not of one who was withdrawn from it. However many are listed,

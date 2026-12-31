@@ -96,7 +96,7 @@ public sealed class HomeTests(ApiFactory factory) : AcceptanceBase(factory)
             new { toBranchId = Jeddah, gradeId = school.G1, groupId = school.GroupJ, fromTermId = school.T3 }, HttpStatusCode.OK);
         Assert.Equal((0, 1), await WaitingAsync(ahmed));
 
-        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{result}/approve", new { }, HttpStatusCode.OK);
+        await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{result}/approve", null, HttpStatusCode.OK, saved.GetProperty("version").GetUInt32());
         Assert.Equal((0, 0), await WaitingAsync(ahmed));
     }
 

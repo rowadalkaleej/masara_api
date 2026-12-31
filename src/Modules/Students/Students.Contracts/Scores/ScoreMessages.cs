@@ -136,9 +136,9 @@ public sealed record YearResults(
 public sealed record GetStudentResultsQuery(Guid StudentId, Guid? AcademicYearId) : IQuery<IReadOnlyList<YearResults>>;
 
 /// <summary>One row of a group's results: the student and the year of the group. <c>CanOpenFile</c> is whether the caller may open the student's file, which
-/// goes by the branch of the student now.</summary>
+/// goes by the branch of the student now. <c>Status</c> is null for who may not.</summary>
 public sealed record GroupResultRow(
-    Guid StudentId, string StudentNumber, string FullNameAr, string? FullNameEn, string Status, bool CanOpenFile, YearResults Year);
+    Guid StudentId, string StudentNumber, string FullNameAr, string? FullNameEn, string? Status, bool CanOpenFile, YearResults Year);
 
 /// <summary>The year results of every student whose last enrolment of the group's year is in the group, in one call (review fix: the
 /// approval screen asked once per student). Who moved on is in the list of the group they moved to. Needs <c>scores.view</c> or <c>results.approve</c> in the group's branch.</summary>
@@ -158,9 +158,11 @@ public sealed record SaveYearResultCommand(
     DateOnly? IssuedOn,
     uint? ExpectedVersion = null) : ICommand<YearResultItem>;
 
-public sealed record ApproveYearResultCommand(Guid EnrolmentId) : ICommand<YearResultItem>;
+/// <summary>Refused as a conflict unless <c>ExpectedVersion</c> is that of the stored result, so nobody approves values that they have not seen.</summary>
+public sealed record ApproveYearResultCommand(Guid EnrolmentId, uint? ExpectedVersion = null) : ICommand<YearResultItem>;
 
-public sealed record PublishYearResultCommand(Guid EnrolmentId) : ICommand<YearResultItem>;
+/// <summary>Makes an approved result visible to the parents. Takes the version as <see cref="ApproveYearResultCommand"/> does.</summary>
+public sealed record PublishYearResultCommand(Guid EnrolmentId, uint? ExpectedVersion = null) : ICommand<YearResultItem>;
 
 public sealed record TermResultPublished(Guid EventId, DateTimeOffset OccurredAtUtc, Guid StudentId, Guid TermId, Guid GradeSubjectId) : IIntegrationEvent;
 
