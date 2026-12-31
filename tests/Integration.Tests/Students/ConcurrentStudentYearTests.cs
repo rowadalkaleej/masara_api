@@ -217,13 +217,14 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         await AssertRefusedAsync(status, code, ChangedWhileItWaitsAsync(change, send, of));
     }
 
+    /// <summary>The transfer starts in the term after.</summary>
     [Theory]
     [InlineData("year")]
     [InlineData("student")]
     public async Task AStudentWithdrawnWhileTheTransferWaits_StaysWithdrawnInTheOldBranch(string of)
     {
         using HttpClient ahmed = await AhmedAsync();
-        Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, "transfer", null);
+        Func<Task<HttpResponseMessage>> send = await PrepareAsync(ahmed, "transfer", w => w.T3);
 
         await AssertSavedAsync(await ChangedWhileItWaitsAsync("update students.enrolments set \"Status\" = 3, \"EndTermId\" = \"StartTermId\"", send, of));
 
@@ -405,6 +406,40 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         Assert.Equal("", await SavedInAsync(command));
     }
 
+    /// <summary>The student is in 1B since the third term, and somebody still enters the marks of the second one in 1A. The transfer covers the enrolment there as a whole, or
+    /// from its second term on.</summary>
+    [Theory]
+    [InlineData("save marks", false)]
+    [InlineData("save marks", true)]
+    [InlineData("save levels", false)]
+    [InlineData("save levels", true)]
+    public async Task WhatIsSavedOnAnEndedEnrolment_WhileTheStudentIsTransferred_GoesAlong(string command, bool inPart)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> save = await PrepareEndedAsync(ahmed, command, inPart);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync(command, save, () => TransferAsync(ahmed, w.T2));
+
+        await AssertAnswersAsync(responses, ["200", "200"], running: ["JED"]);
+        Assert.Equal("JED", await SavedInAsync(command));
+    }
+
+    [Theory]
+    [InlineData("save marks", false)]
+    [InlineData("save marks", true)]
+    [InlineData("save levels", false)]
+    [InlineData("save levels", true)]
+    public async Task ASaveOnAnEndedEnrolment_SentWhileTheStudentIsTransferred_IsRefused(string command, bool inPart)
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> save = await PrepareEndedAsync(ahmed, command, inPart);
+
+        HttpResponseMessage[] responses = await HoldingTheTableAsync("transfer", () => TransferAsync(ahmed, w.T2), save);
+
+        await AssertAnswersAsync(responses, ["200", "400 validation.failed"], running: ["JED"]);
+        Assert.Equal("", await SavedInAsync(command));
+    }
+
     /// <summary>The transfer has read the result that is about to be approved, so the version check refuses it. Sent again, it takes the approval along.</summary>
     [Fact]
     public async Task AYearResultApprovedWhileTheStudentIsTransferred_KeepsItsApproval()
@@ -550,6 +585,19 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
             default:
                 throw new ArgumentOutOfRangeException(nameof(command), command, null);
         }
+    }
+
+    /// <summary>As <see cref="PrepareAsync"/>, for a student who then moved to 1B from the third term. In 1A since the first term, or only in the second one.</summary>
+    private async Task<Func<Task<HttpResponseMessage>>> PrepareEndedAsync(HttpClient ahmed, string command, bool sinceT1)
+    {
+        Func<Task<HttpResponseMessage>> save = await PrepareAsync(ahmed, command, null);
+        if (sinceT1)
+        {
+            await Factory.ExecuteAsync("update students.enrolments set \"StartTermId\" = @t1", ("t1", w.T1));
+        }
+
+        await AssertSavedAsync(await MoveAsync(ahmed, w.GroupB, w.T3));
+        return save;
     }
 
     /// <summary>Makes the school and a student with <paramref name="status"/> and no enrolment, and returns the request that enrols them.</summary>

@@ -44,18 +44,19 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
             SELECT 1 FROM students.students WHERE "Id" IN (SELECT "StudentId" FROM students.enrolments WHERE "Id" = ANY ({enrolmentIds})) ORDER BY "Id" FOR KEY SHARE
             """, ct);
 
-    /// <summary>For who saves marks on these enrolments: after <see cref="KeepStudentsOfAsync"/>, none of them is replaced by a transfer (<see cref="LockForReplacingAsync"/>)
-    /// before the end of the transaction, and whoever changes one does not wait. Taken before they are read: one that was replaced meanwhile is then not found.</summary>
+    /// <summary>For who saves marks on these enrolments: after <see cref="KeepStudentsOfAsync"/>, none of them is replaced or shortened by a transfer (<see cref="LockForReplacingAsync"/>)
+    /// before the end of the transaction, and whoever changes one does not wait. Taken before they are read: one that was replaced meanwhile is then not found, and one that was shortened has no such term any more.</summary>
     public async Task KeepEnrolmentsAsync(Guid[] ids, CancellationToken ct)
     {
         await KeepStudentsOfAsync(ids, ct);
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = ANY ({ids}) ORDER BY \"Id\" FOR KEY SHARE", ct);
     }
 
-    /// <summary>For a transfer that replaces the enrolment: whoever saves marks on it (<see cref="KeepEnrolmentsAsync"/>) has saved them, and nobody starts to. What hangs on
-    /// the enrolment is read after this. The enrolment itself is read before it, so that the version check still refuses one that somebody changed.</summary>
-    public Task LockForReplacingAsync(Guid enrolmentId, CancellationToken ct) =>
-        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = {enrolmentId} FOR UPDATE", ct);
+    /// <summary>For a transfer that replaces or shortens these enrolments: whoever saves marks on them (<see cref="KeepEnrolmentsAsync"/>) has saved them, and nobody starts to.
+    /// All of them in one call, and in the same order as there. What hangs on the enrolments is read after this. The enrolments themselves are read before it, so that the version
+    /// check still refuses one that somebody changed.</summary>
+    public Task LockForReplacingAsync(Guid[] ids, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = ANY ({ids}) ORDER BY \"Id\" FOR UPDATE", ct);
 
     /// <summary>What the locks of an enrolment need. Neither ever changes, so they are the only things that are read before the locks. Not
     /// the enrolment itself, because a tracked row stays as it was read first.</summary>
