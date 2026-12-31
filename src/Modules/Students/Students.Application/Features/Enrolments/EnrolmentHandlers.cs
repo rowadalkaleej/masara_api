@@ -110,6 +110,7 @@ internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess a
         }
 
         bool open = await reads.KeepYearAsync(by.YearId, ct);
+        await reads.KeepStudentsOfAsync([command.EnrolmentId], ct);
         if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
             || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is null)
         {

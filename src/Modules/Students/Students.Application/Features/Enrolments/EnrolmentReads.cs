@@ -35,9 +35,9 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
     /// see <see cref="Students.StudentRows.LockStudentRowAsync"/>.</summary>
     public Task LockEnrolmentsOfAsync(Guid studentId, CancellationToken ct) => db.Database.LockAsync("students.enrolments", studentId, ct);
 
-    /// <summary>For who saves something that hangs on these enrolments: none of their students is erased (<see cref="Students.StudentRows.LockStudentRowAsync"/>) before the end
-    /// of the transaction, and whoever changes a student or their status does not wait. An erasure deletes the marks before the enrolments, and a save goes the other way round,
-    /// so without this the two can wait for each other. Taken before anything of the students is written or decided on: whoever was erased meanwhile is then not found. Always in
+    /// <summary>For who changes one of these enrolments without <see cref="LockEnrolmentsOfAsync"/>, or saves something that hangs on them: none of their students is erased (<see cref="Students.StudentRows.LockStudentRowAsync"/>) before the end
+    /// of the transaction, and whoever changes a student or their status does not wait. An erasure takes the student, then the marks and then the enrolments, and these commands
+    /// go the other way round, so without this the two can wait for each other. Taken before anything of the students is written or decided on: whoever was erased meanwhile is then not found. Always in
     /// the same order, so that two commands never wait for each other. Whose an enrolment is never changes.</summary>
     public Task KeepStudentsOfAsync(Guid[] enrolmentIds, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"""
