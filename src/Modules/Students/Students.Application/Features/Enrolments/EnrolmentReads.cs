@@ -55,7 +55,7 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
 
     /// <summary>For a new enrolment that takes along what hangs on these: whoever saves marks on them (<see cref="KeepEnrolmentsAsync"/>) has saved them, and nobody starts to.
     /// All of them in one call, and in the same order as there. What hangs on the enrolments is read after this. The enrolments themselves are read before it, so that the version
-    /// check still refuses one that the end or the reopening of the year changed.</summary>
+    /// check still refuses one that the reopening of the year changed.</summary>
     public Task LockForTakingAlongAsync(Guid[] ids, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT 1 FROM students.enrolments WHERE \"Id\" = ANY ({ids}) ORDER BY \"Id\" FOR UPDATE", ct);
 

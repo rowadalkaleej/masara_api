@@ -414,6 +414,50 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
         Assert.Equal(enteredAgain ? 1 : 0, await Factory.ScalarAsync<long>("select count(*) from shared.audit_logs where entity_name = 'SubjectScore' and action = 3"));
     }
 
+    /// <summary>Data from before: the mark and the level of the second term stayed on the enrolment in 1A. In 1B others were entered and cleared again, which leaves entries that
+    /// hold nothing. Those do not count, also on the running enrolment.</summary>
+    [Theory]
+    [InlineData("mark", "Draft", "Draft", false)]
+    [InlineData("mark", "Published", "Approved", true)]
+    [InlineData("level", "Draft", "Draft", false)]
+    [InlineData("level", "Published", "Approved", true)]
+    public async Task AnEntryThatWasCleared_DoesNotTakeThePlaceOfOneThatHoldsSomething(string entry, string upTo, string status, bool published)
+    {
+        await ScoredInRiyadhAsync(upTo, fromT1: true);
+        Guid second = (await MoveAsync(w.GroupB, w.T2)).GetProperty("id").GetGuid();
+        await Factory.ExecuteAsync("update students.subject_scores set \"EnrolmentId\" = @first; update students.subject_term_levels set \"EnrolmentId\" = @first", ("first", enrolment));
+        if (entry == "mark")
+        {
+            await SaveMarkAsync(ahmed, w.GroupB, second, 12m);
+            await SaveMarkAsync(ahmed, w.GroupB, second, null);
+        }
+        else
+        {
+            await SaveLevelAsync(w.GroupB, second, "outstanding");
+            await SaveLevelAsync(w.GroupB, second, null);
+        }
+
+        await TransferAsync(Jeddah, w.G1, w.GroupJ, w.T2);
+
+        JsonElement year = await YearAsync(ahmed, $"{student}/results");
+        Assert.Equal((27.5m, status, published), Mark(year));
+        Assert.Equal(("outstanding", status, published), Level(year));
+    }
+
+    /// <summary>Data from before: an enrolment that starts in the third term has the mark and the level of the second one. The transfer from the third term replaces it.</summary>
+    [Fact]
+    public async Task WhatAReplacedEnrolmentHasForAnEarlierTerm_GoesAlongToo()
+    {
+        await ScoredInRiyadhAsync("Approved");
+        await Factory.ExecuteAsync("update students.enrolments set \"StartTermId\" = @t3", ("t3", w.T3));
+        string before = await SavedAsync();
+
+        Guid now = (await TransferAsync(Jeddah, w.G1, w.GroupJ, w.T3)).GetProperty("id").GetGuid();
+
+        Assert.Equal(before, await SavedAsync());
+        Assert.Equal([now], await HangOnAsync());
+    }
+
     [Theory]
     [InlineData("Moved")]
     [InlineData("Withdrawn")]
@@ -580,7 +624,7 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
             $"{branches[e.GetProperty("branchId").GetGuid()]} {e.GetProperty("startTermNameEn").GetString()}-{e.GetProperty("endTermNameEn").GetString()} {e.GetProperty("status").GetString()}")];
     }
 
-    private async Task<JsonElement> SaveMarkAsync(HttpClient client, Guid group, Guid of, decimal mark, Guid? term = null)
+    private async Task<JsonElement> SaveMarkAsync(HttpClient client, Guid group, Guid of, decimal? mark, Guid? term = null)
     {
         Guid component = (await SheetAsync(client, group, term)).GetProperty("components")[0].GetProperty("id").GetGuid();
         return await SendAsync(client, HttpMethod.Put, Sheets,
@@ -588,9 +632,9 @@ public sealed class EnrolmentTransferTests(ApiFactory factory) : AcceptanceBase(
     }
 
     /// <summary>In Science, for the first period of the second term.</summary>
-    private async Task SaveLevelAsync(Guid group, Guid of, string code)
+    private async Task SaveLevelAsync(Guid group, Guid of, string? code)
     {
-        Guid level = (await SendAsync(ahmed, HttpMethod.Get, $"{Students}/lists/mastery-levels")).EnumerateArray()
+        Guid? level = code is null ? null : (await SendAsync(ahmed, HttpMethod.Get, $"{Students}/lists/mastery-levels")).EnumerateArray()
             .Single(l => l.GetProperty("code").GetString() == code).GetProperty("id").GetGuid();
         await SendAsync(ahmed, HttpMethod.Put, Sheets,
             new { groupId = group, termId = w.T2, gradeSubjectId = w.G1Science, period = 1, entries = new[] { new { enrolmentId = of, masteryLevelId = level } } });

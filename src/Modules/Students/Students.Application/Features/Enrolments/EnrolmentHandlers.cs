@@ -84,7 +84,7 @@ internal sealed class EnrolStudentHandler(
         DateTimeOffset now = clock.GetUtcNow();
         var enrolment = Enrolment.Start(student.Id, year, student.BranchId, i.GradeId.Value, i.GroupId.Value, program.Value, start.Id, i.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        await writes.TakeAlongAsync(enrolment, ofYear, [], terms, ct);
+        await writes.TakeAlongAsync(enrolment, ofYear, terms, ct);
         if (comesToTheSchool)
         {
             student.SetStatus(await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct), now);
@@ -162,7 +162,7 @@ internal sealed class MoveEnrolmentHandler(
             result = Enrolment.Start(current.StudentId, current.AcademicYearId, current.BranchId, grade, command.GroupId ?? current.GroupId, program.Value,
                 from.Id, current.StudySystem, currentUser.UserId, now);
             db.Enrolments.Add(result);
-            await writes.TakeAlongAsync(result, ofYear, [], terms, ct);
+            await writes.TakeAlongAsync(result, ofYear, terms, ct);
         }
 
         db.Outbox().Enqueue(new StudentMoved(Guid.CreateVersion7(), now, current.StudentId, result.Id, null, current.BranchId));
@@ -301,7 +301,12 @@ internal sealed class TransferStudentHandler(
         var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id,
             running?.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        await writes.TakeAlongAsync(enrolment, ofYear, replaced, terms, ct);
+        await writes.TakeAlongAsync(enrolment, ofYear, terms, ct);
+        if (replaced.Count > 0)
+        {
+            await writes.SaveAndReplaceAsync(enrolment, replaced, ct);
+        }
+
         if (comesToTheSchool)
         {
             student.SetStatus(await suspensions.StatusOfOneAtTheSchoolAsync(student.Id, ct), now);

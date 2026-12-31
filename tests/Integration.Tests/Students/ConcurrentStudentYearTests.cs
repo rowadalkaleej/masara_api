@@ -344,10 +344,12 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
     [InlineData("correct", "correct", "200", "RUH")]
     [InlineData("correct", "move", "200", "RUH")]
     [InlineData("correct", "transfer", "200", "JED")]
+    [InlineData("correct", "transfer from T3", "200", "JED")]
     [InlineData("correct", "withdraw", "200", null)]
     [InlineData("correct", "enrol", "409 students.enrolments.overlap", "RUH")]
     [InlineData("move", "move", "409 students.enrolments.ended", "RUH")]
     [InlineData("move", "transfer", "200", "JED")]
+    [InlineData("move", "transfer from T3", "200", "JED")]
     [InlineData("move", "withdraw", "409 students.enrolments.ended", "RUH")]
     [InlineData("move", "enrol", "409 students.enrolments.overlap", "RUH")]
     [InlineData("withdraw", "correct", "409 students.enrolments.ended", null)]
@@ -465,21 +467,51 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         join students.enrolments e on e."Id" = s."EnrolmentId" join organization.branches b on b."Id" = e."BranchId"
         """);
 
-    [Theory]
-    [InlineData("enrol", "correct", "409 students.enrolments.overlap", "RUH")]
-    [InlineData("enrol", "move", "409 students.enrolments.overlap", "RUH")]
-    [InlineData("transfer", "correct", "200", "JED")]
-    [InlineData("transfer", "move", "200", "JED")]
-    public async Task AnEnrolmentChangedWhileACommandWaitsForTheStudent_CountsAsChanged(string command, string change, string answer, string running)
+    // ---------------------------------------------------------------- the end and the reopening of the year are handled
+
+    /// <summary>The year is completed, and its enrolments are about to be. A move asks for the year first, so it never meets that change of the enrolment.</summary>
+    [Fact]
+    public async Task AStudentMovedWhileTheEndOfTheYearIsHandled_StaysWhereTheyAre()
     {
         using HttpClient ahmed = await AhmedAsync();
-        await PrepareAsync(ahmed, change, null);
+        Func<Task<HttpResponseMessage>> move = await PrepareAsync(ahmed, "move", null);
+        await Factory.ProcessOutboxAsync();
+        await AssertSavedAsync(await CompleteAsync(ahmed));
 
-        // Both have the year and wait for the student, first the change and then the command.
-        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync(HoldKey, [("key", StudentKey)],
-            Command(ahmed, change), command == "enrol" ? () => EnrolAsync(ahmed, student, w.T3) : () => TransferAsync(ahmed, w.T3));
+        // The change of the enrolments waits to be saved. The move gets its answer meanwhile.
+        HttpResponseMessage? moved = null;
+        await Factory.SendInTurnWhileAnotherCommitsAsync("select 1 from students.enrolments for update", [], HandledAsync, async () =>
+        {
+            moved = await move();
+            return await ActivateAsync(ahmed);
+        });
 
-        await AssertAnswersAsync(responses, ["200", answer], [running]);
+        await AssertRefusedAsync(HttpStatusCode.Conflict, "students.enrolments.year_closed", Task.FromResult(moved!));
+        Assert.Equal((short)4, await Factory.ScalarAsync<short>("select \"Status\" from students.enrolments"));
+    }
+
+    /// <summary>The year is open again, and its completed enrolments are about to run again. Only a transfer changes one of those, so the version check refuses it. Sent again,
+    /// it finds what was saved.</summary>
+    [Fact]
+    public async Task AStudentTransferredWhileTheReopeningOfTheYearIsHandled_IsAConflict()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        Func<Task<HttpResponseMessage>> transfer = await PrepareAsync(ahmed, "transfer", null);
+        await AssertSavedAsync(await CompleteAsync(ahmed));
+        await Factory.ProcessOutboxAsync();
+        await AssertSavedAsync(await ActivateAsync(ahmed));
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("select 1 from students.enrolments for update", [], HandledAsync, transfer);
+
+        await AssertAnswersAsync(responses, ["200", "409 common.concurrency_conflict"], running: ["RUH"]);
+        await AssertAnswersAsync([await transfer()], ["200"], running: ["JED"]);
+    }
+
+    /// <summary>The messages that wait are handled.</summary>
+    private async Task<HttpResponseMessage> HandledAsync()
+    {
+        await Factory.ProcessOutboxAsync();
+        return new(HttpStatusCode.OK);
     }
 
     // ---------------------------------------------------------------- what is saved while a new enrolment in the branch starts
@@ -702,6 +734,7 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
         "correct" => () => MoveAsync(client, w.GroupB),
         "move" => () => MoveAsync(client, w.GroupB, w.T3),
         "transfer" => () => TransferAsync(client, null),
+        "transfer from T3" => () => TransferAsync(client, w.T3),
         "withdraw" => () => WithdrawAsync(client, w.T2),
         _ => throw new ArgumentOutOfRangeException(nameof(command), command, null),
     };
@@ -745,6 +778,9 @@ public sealed class ConcurrentStudentYearTests(ApiFactory factory) : AcceptanceB
 
     private Task<HttpResponseMessage> CompleteAsync(HttpClient client) =>
         client.PostAsync(TestApi.Url($"{Education}/academic-years/{w.Year}/complete"), null);
+
+    private Task<HttpResponseMessage> ActivateAsync(HttpClient client) =>
+        client.PostAsync(TestApi.Url($"{Education}/academic-years/{w.Year}/activate"), null);
 
     private static Task<HttpResponseMessage> DeleteTermAsync(HttpClient client, Guid term) =>
         client.DeleteAsync(TestApi.Url($"{Education}/terms/{term}"));
