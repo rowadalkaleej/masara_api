@@ -27,7 +27,7 @@ internal sealed record SheetContext(
     bool CanApprove,
     bool YearOpen)
 {
-    public bool IsLevels => Scale.EffectiveLayout == ResultCalculator.MasteryLevels;
+    public bool IsLevels => ScoreSheets.HasLevels(Scale);
 }
 
 /// <summary>
@@ -52,8 +52,65 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
 
         var sequence = terms.ToDictionary(t => t.Id, t => t.Sequence);
         List<Enrolment> rows = await db.Enrolments.AsNoTracking().Where(e => e.GroupId == groupId && e.AcademicYearId == group.AcademicYearId).ToListAsync(ct);
-        return (group, term, [.. rows.Where(e => sequence.GetValueOrDefault(e.StartTermId) <= term.Sequence
-            && (e.EndTermId is not { } end || sequence.GetValueOrDefault(end) >= term.Sequence))]);
+        return (group, term, [.. rows.Where(e => Covers(e.StartTermId, e.EndTermId, term, sequence))]);
+    }
+
+    /// <summary>Whether an enrolment with this first and last term is on the sheets of the term.</summary>
+    private static bool Covers(Guid startTermId, Guid? endTermId, TermSummary term, IReadOnlyDictionary<Guid, int> sequence) =>
+        sequence.GetValueOrDefault(startTermId) <= term.Sequence && (endTermId is not { } end || sequence.GetValueOrDefault(end) >= term.Sequence);
+
+    /// <summary>Whether a student of the programme is on the sheets of a grade subject: a default is for everybody, a variant for its programme.</summary>
+    private static bool IsFor(Guid? subjectProgramId, Guid? programId) => subjectProgramId is null || subjectProgramId == programId;
+
+    /// <summary>Whether the sheets with this scale show and approve mastery levels, and no marks.</summary>
+    internal static bool HasLevels(GradeSubjectScale scale) => scale.EffectiveLayout == ResultCalculator.MasteryLevels;
+
+    /// <summary>For each of the branches, how many sheets (group × subject × term) have entries that are submitted and wait for approval. By the rule of <see cref="LoadAsync"/>
+    /// and of the approval: an entry that no sheet approves any more waits nowhere, for example one of a subject that the grade of the student does not have, or a mark where the
+    /// sheet has levels. The component of a mark does not matter, because the approval does not ask for it. The number of queries does not depend on how many entries or sheets
+    /// there are: the layouts are read once for each programme of the groups, and everything else once.</summary>
+    public async Task<Dictionary<Guid, int>> WaitingAsync(IReadOnlyCollection<Guid> branchIds, CancellationToken ct)
+    {
+        if (branchIds.Count == 0)
+        {
+            return [];
+        }
+
+        var submitted = db.Scores.AsNoTracking().Where(s => s.Status == ScoreStatus.Submitted)
+            .Select(s => new { s.EnrolmentId, s.GradeSubjectId, s.TermId, IsLevel = false })
+            .Concat(db.TermLevels.AsNoTracking().Where(l => l.Status == ScoreStatus.Submitted)
+                .Select(l => new { l.EnrolmentId, l.GradeSubjectId, l.TermId, IsLevel = true }));
+        var entries = await (
+                from s in submitted
+                join e in db.Enrolments.AsNoTracking() on s.EnrolmentId equals e.Id
+                where branchIds.Contains(e.BranchId)
+                select new { e.BranchId, e.GroupId, e.ProgramId, e.StartTermId, e.EndTermId, s.GradeSubjectId, s.TermId, s.IsLevel })
+            .Distinct().ToListAsync(ct);
+        if (entries.Count == 0)
+        {
+            return [];
+        }
+
+        var groups = (await education.GetGroupsAsync(entries.Select(e => e.GroupId).Distinct(), ct)).ToDictionary(g => g.Id);
+        var terms = (await education.GetTermsByIdAsync(
+            entries.SelectMany(e => new[] { e.TermId, e.StartTermId, e.EndTermId ?? e.TermId }).Distinct(), ct)).ToDictionary(t => t.Id);
+        var sequence = terms.ToDictionary(t => t.Key, t => t.Value.Sequence);
+        ILookup<Guid, GradeSubjectPeriodSummary> periods = (await education.GetGradeSubjectPeriodsAsync(
+            groups.Values.Select(g => g.GradeId).OfType<Guid>().Distinct(), ct)).ToLookup(p => p.GradeSubjectId);
+        HashSet<(Guid? ProgramId, Guid GradeSubjectId)> withLevels = [];
+        foreach (var ofProgram in entries.Where(e => groups.ContainsKey(e.GroupId)).GroupBy(e => groups[e.GroupId].ProgramId))
+        {
+            withLevels.UnionWith((await education.GetSubjectScalesAsync(ofProgram.Select(e => e.GradeSubjectId).Distinct(), ofProgram.Key, ct))
+                .Where(HasLevels).Select(s => (ofProgram.Key, s.GradeSubjectId)));
+        }
+
+        return entries
+            .Where(e => groups.TryGetValue(e.GroupId, out GroupSummary? group) && terms.TryGetValue(e.TermId, out TermSummary? term)
+                && Covers(e.StartTermId, e.EndTermId, term, sequence)
+                && periods[e.GradeSubjectId].Any(p => p.GradeId == group.GradeId && IsFor(p.ProgramId, e.ProgramId) && p.AppliesOn(term.StartDate))
+                && e.IsLevel == withLevels.Contains((group.ProgramId, e.GradeSubjectId)))
+            .Select(e => (e.BranchId, e.GroupId, e.GradeSubjectId, e.TermId)).Distinct()
+            .CountBy(e => e.BranchId).ToDictionary();
     }
 
     /// <summary>For saving the sheet: the year of the group stays as it is to the end of the command
@@ -133,7 +190,7 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
             return StudentsErrors.SheetNotFound;
         }
 
-        List<Enrolment> rows = [.. enrolments.Where(e => scale.ProgramId is null || e.ProgramId == scale.ProgramId)];
+        List<Enrolment> rows = [.. enrolments.Where(e => IsFor(scale.ProgramId, e.ProgramId))];
         return new SheetContext(group, term, scale, [.. scale.Components.Where(c => c.TermSequence == term.Sequence)], rows,
             canView, canEnter, canApprove, await education.IsYearOpenAsync(group.AcademicYearId, ct));
     }

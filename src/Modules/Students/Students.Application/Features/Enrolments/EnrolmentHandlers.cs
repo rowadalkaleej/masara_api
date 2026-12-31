@@ -110,6 +110,7 @@ internal sealed class MoveEnrolmentHandler(StudentsDbContext db, StudentAccess a
         }
 
         bool open = await reads.KeepYearAsync(by.YearId, ct);
+        await reads.KeepStudentsOfAsync([command.EnrolmentId], ct);
         if (await db.Enrolments.SingleOrDefaultAsync(e => e.Id == command.EnrolmentId, ct) is not { } current
             || await access.FindAsync(current.StudentId, StudentsPermissions.EnrolmentsManage, ct) is null)
         {
@@ -218,8 +219,9 @@ internal sealed class WithdrawEnrolmentHandler(
     }
 }
 
-/// <summary>Moves a student to another branch (Platform permission): the running enrolment ends at the term before
-/// and a new one starts in the new branch's group. One that started in that term or later is replaced: its marks, levels and year result go to the new one.</summary>
+/// <summary>Moves a student to another branch (Platform permission): a new enrolment starts in the new branch's group, and no other one of the year covers a term of it any
+/// more, whether it runs or ended before. One that started earlier ends at the term before, and the marks and levels of the later terms go to the new one. One that started in
+/// that term or later is replaced: its marks, levels and year result go to the new one.</summary>
 internal sealed class TransferStudentHandler(
     StudentsDbContext db, IScopeContext scope, IEducationDirectory education, EnrolmentReads reads, GuardianWrites guardians, SuspensionReads suspensions,
     ICurrentUser currentUser, TimeProvider clock)
@@ -279,11 +281,13 @@ internal sealed class TransferStudentHandler(
         var seq = terms.ToDictionary(t => t.Id, t => t.Sequence);
         Guid fromBranch = student.BranchId;
         // The year is open: a completed enrolment in it is one that runs again as soon as the reopening of the year is handled.
-        Enrolment? running = await db.Enrolments.RunningOrCompleted().SingleOrDefaultAsync(e => e.StudentId == student.Id && e.AcademicYearId == year, ct);
-        bool replaced = running is not null && seq.GetValueOrDefault(running.StartTermId) >= from.Sequence;
-        if (!replaced)
+        List<Enrolment> ofYear = [.. (await db.Enrolments.Where(e => e.StudentId == student.Id && e.AcademicYearId == year).ToListAsync(ct)).LastFirst()];
+        Enrolment? running = ofYear.FirstOrDefault(e => e.Status is EnrolmentStatus.Enrolled or EnrolmentStatus.Completed);
+        List<Enrolment> covered = [.. ofYear.Where(e => e.CoversATermFrom(from.Sequence, seq))];
+        List<Enrolment> replaced = [.. covered.Where(e => seq.GetValueOrDefault(e.StartTermId) >= from.Sequence)];
+        foreach (Enrolment e in covered.Except(replaced))
         {
-            running?.End(terms.Last(t => t.Sequence < from.Sequence).Id, EnrolmentStatus.Moved);
+            e.EndBeforeAnother(terms.Last(t => t.Sequence < from.Sequence).Id);
         }
 
         DateTimeOffset now = clock.GetUtcNow();
@@ -291,9 +295,9 @@ internal sealed class TransferStudentHandler(
         var enrolment = Enrolment.Start(student.Id, year, command.ToBranchId, command.GradeId.Value, command.GroupId.Value, program.Value, from.Id,
             running?.StudySystem, currentUser.UserId, now);
         db.Enrolments.Add(enrolment);
-        if (replaced)
+        if (covered.Count > 0)
         {
-            await ReplaceAsync(running!, enrolment, ct);
+            await TakeAlongAsync(covered, replaced, [.. terms.Where(t => t.Sequence >= from.Sequence).Select(t => t.Id)], enrolment, ct);
         }
 
         if (comesToTheSchool)
@@ -312,28 +316,37 @@ internal sealed class TransferStudentHandler(
         return await reads.ItemAsync(enrolment, ct);
     }
 
-    /// <summary>Removes the old enrolment, and puts what is saved on it on the new one. The database deletes whatever still hangs on an enrolment when that goes, so
-    /// everything has moved, in the database too, before it does.</summary>
-    private async Task ReplaceAsync(Enrolment old, Enrolment enrolment, CancellationToken ct)
+    /// <summary>Puts on the new enrolment what is saved for its terms on those that it covers, and removes the ones that it replaces, whose year result goes along too. The database
+    /// deletes whatever still hangs on an enrolment when that goes, so everything has moved, in the database too, before it does.</summary>
+    /// <param name="covered">In the order of <see cref="EnrolmentQueries.LastFirst"/>.</param>
+    private async Task TakeAlongAsync(List<Enrolment> covered, List<Enrolment> replaced, Guid[] termIds, Enrolment enrolment, CancellationToken ct)
     {
-        await reads.LockForReplacingAsync(old.Id, ct);
-        foreach (SubjectScore score in await db.Scores.Where(s => s.EnrolmentId == old.Id).ToListAsync(ct))
-        {
-            score.GoAlongTo(enrolment.Id);
-        }
+        Guid[] ids = [.. covered.Select(e => e.Id)];
+        Guid[] gone = [.. replaced.Select(e => e.Id)];
+        await reads.LockForReplacingAsync(ids, ct);
+        GoAlong(await db.Scores.Where(s => gone.Contains(s.EnrolmentId) || ids.Contains(s.EnrolmentId) && termIds.Contains(s.TermId)).ToListAsync(ct),
+            s => (s.GradeSubjectId, s.ComponentId));
+        GoAlong(await db.TermLevels.Where(l => gone.Contains(l.EnrolmentId) || ids.Contains(l.EnrolmentId) && termIds.Contains(l.TermId)).ToListAsync(ct),
+            l => (l.GradeSubjectId, l.TermId, l.Period));
 
-        foreach (SubjectTermLevel level in await db.TermLevels.Where(l => l.EnrolmentId == old.Id).ToListAsync(ct))
-        {
-            level.GoAlongTo(enrolment.Id);
-        }
-
-        foreach (YearResult result in await db.YearResults.Where(r => r.EnrolmentId == old.Id).ToListAsync(ct))
+        foreach (YearResult result in await db.YearResults.Where(r => gone.Contains(r.EnrolmentId)).ToListAsync(ct))
         {
             result.GoAlongTo(enrolment.Id);
         }
 
         await db.SaveChangesAsync(ct);
-        db.Enrolments.Remove(old);
+        db.Enrolments.RemoveRange(replaced);
+
+        // Enrolments of one student do not overlap, except in data from before. Then two entries can have the same place on the new one, and the first of these enrolments counts.
+        void GoAlong<TEntry, TPlace>(List<TEntry> entries, Func<TEntry, TPlace> place)
+            where TEntry : ScoreEntryBase
+        {
+            foreach (IGrouping<TPlace, TEntry> same in entries.OrderBy(e => Array.IndexOf(ids, e.EnrolmentId)).GroupBy(place))
+            {
+                same.First().GoAlongTo(enrolment.Id);
+                db.RemoveRange(same.Skip(1));
+            }
+        }
     }
 }
 

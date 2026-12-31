@@ -51,13 +51,14 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
         Assert.Empty(await ListedAsync(sara, w.GroupB));
     }
 
-    /// <summary>A transfer can start in any term of the year, also before that of an enrolment which has ended.</summary>
+    /// <summary>Data from before: a transfer from an earlier term left the enrolment that had ended.</summary>
     [Fact]
     public async Task WhoWasWithdrawn_AndIsTransferredFromAnEarlierTerm_IsInTheListOfTheNewGroupAlone()
     {
         (Guid stays, Guid moves) = await TwoInGroupAAsync(secondFrom: w => w.T2);
         await PostAsync($"enrolments/{await RunningAsync(moves)}/withdraw", new { lastTermId = w.T2 });
         await TransferAsync(moves, w.T1);
+        await LeftInGroupAAsync(moves, w.T2);
         using HttpClient manager = await StaffAsync(ahmed, "manager", "branch_manager", Jeddah);
 
         Assert.Equal([stays], await ListedAsync(sara, w.GroupA));
@@ -75,6 +76,7 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
         (Guid stays, Guid moves) = await TwoInGroupAAsync(secondFrom: w => w.T2);
         await PostAsync($"enrolments/{await RunningAsync(moves)}/withdraw", new { lastTermId = w.T2 });
         await TransferAsync(moves, w.T1);
+        await LeftInGroupAAsync(moves, w.T2);
         await PostAsync($"enrolments/{await RunningAsync(moves)}/withdraw", new { lastTermId = w.T1 });
 
         Assert.Equal([stays], await ListedAsync(sara, w.GroupA));
@@ -87,6 +89,7 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
         (Guid stays, Guid moves) = await TwoInGroupAAsync();
         await PostAsync($"enrolments/{await RunningAsync(moves)}/withdraw", new { lastTermId = w.T1 });
         await TransferAsync(moves, w.T1);
+        await LeftInGroupAAsync(moves, w.T1);
         Assert.Equal(2, (await StatusesAsync(moves)).Length);
 
         Assert.Equal([stays], await ListedAsync(sara, w.GroupA));
@@ -368,6 +371,12 @@ public sealed class GroupResultsTests(ApiFactory factory) : AcceptanceBase(facto
 
     private async Task MoveAsync(Guid student, Guid group, Guid from) =>
         await PostAsync($"enrolments/{await RunningAsync(student)}/move", new { groupId = group, fromTermId = from });
+
+    /// <summary>An enrolment in 1A that was withdrawn in the term it started in, and was made before the others of the student.</summary>
+    private Task LeftInGroupAAsync(Guid student, Guid term) => Factory.ExecuteAsync("""
+        insert into students.enrolments select (jsonb_populate_record(e, jsonb_build_object('Id', gen_random_uuid(), 'BranchId', @branch, 'GroupId', @group,
+            'StartTermId', @term, 'EndTermId', @term, 'Status', 3, 'CreatedAt', e."CreatedAt" - interval '1 hour'))).* from students.enrolments e where e."StudentId" = @student
+        """, ("branch", Riyadh), ("group", w.GroupA), ("term", term), ("student", student));
 
     /// <summary>To 1J in Jeddah.</summary>
     private async Task TransferAsync(Guid student, Guid from) =>

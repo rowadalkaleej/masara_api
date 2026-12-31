@@ -5,7 +5,7 @@ using Integration.Tests.Students;
 
 namespace Integration.Tests.Erasure;
 
-/// <summary>Marks, levels and year results that are saved at the same moment as the erasure of their student. The one waits for the other: what was saved first is erased
+/// <summary>Marks, levels and year results that are saved, and enrolments that are changed, at the same moment as the erasure of their student. The one waits for the other: what was saved first is erased
 /// too, and what comes second finds nobody. All values are made up.</summary>
 public sealed class ErasureDuringASaveTests(ApiFactory factory) : ErasureRequestTestBase(factory)
 {
@@ -93,6 +93,35 @@ public sealed class ErasureDuringASaveTests(ApiFactory factory) : ErasureRequest
         await AssertNothingIsLeftAsync();
     }
 
+    /// <summary>The erasure has the row of the student, and has not come to the enrolments yet.</summary>
+    [Theory]
+    [InlineData("corrected")]
+    [InlineData("moved")]
+    public async Task AnEnrolmentChangedDuringAnErasure_IsNotFound(string change)
+    {
+        await PrepareAsync("changed mark");
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.subject_scores in share mode", [],
+            EraseAsync, () => MoveAsync(change == "moved" ? w.T3 : w.T1));
+
+        Assert.Equal("200 | 404 students.enrolments.not_found", await AnswersAsync(responses));
+        await AssertNothingIsLeftAsync();
+    }
+
+    [Theory]
+    [InlineData("corrected")]
+    [InlineData("moved")]
+    public async Task AStudentErasedWhileTheirEnrolmentIsChanged_IsErasedWithIt(string change)
+    {
+        await PrepareAsync("changed mark");
+
+        HttpResponseMessage[] responses = await Factory.SendInTurnWhileAnotherCommitsAsync("lock table students.enrolments in share mode", [],
+            () => MoveAsync(change == "moved" ? w.T3 : w.T1), EraseAsync);
+
+        Assert.Equal("200 | 200", await AnswersAsync(responses));
+        await AssertNothingIsLeftAsync();
+    }
+
     /// <summary>A student of 1A who left more than five years ago by their file, with what the save needs, and the request that saves.</summary>
     private async Task<Func<Task<HttpResponseMessage>>> PrepareAsync(string save)
     {
@@ -140,6 +169,9 @@ public sealed class ErasureDuringASaveTests(ApiFactory factory) : ErasureRequest
                 throw new ArgumentOutOfRangeException(nameof(save), save, null);
         }
     }
+
+    /// <summary>To 1B. In the term in which the enrolment starts that is a correction.</summary>
+    private Task<HttpResponseMessage> MoveAsync(Guid from) => PostAsync(ahmed, $"{Students}/enrolments/{enrolment}/move", new { groupId = w.GroupB, fromTermId = from });
 
     private Task<HttpResponseMessage> EraseAsync() => EraseEndedAsync(ahmed, student, Rest);
 

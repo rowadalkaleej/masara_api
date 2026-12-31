@@ -77,6 +77,10 @@ internal sealed class Enrolment : IAuditable
         Status = status;
     }
 
+    /// <summary>Another enrolment covers the terms after this one. An enrolment that had ended already keeps its status: whoever was withdrawn was not moved.</summary>
+    public void EndBeforeAnother(Guid lastTermId) =>
+        End(lastTermId, Status is EnrolmentStatus.Enrolled or EnrolmentStatus.Completed ? EnrolmentStatus.Moved : Status);
+
     /// <summary>Its year was completed while it was running. It keeps no last term: it ran to the end of the year.</summary>
     public void Complete() => Status = EnrolmentStatus.Completed;
 
