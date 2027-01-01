@@ -13,9 +13,10 @@ public interface IBranchCalendar
 /// <summary>One date in a branch.</summary>
 /// <param name="IsSchoolDay">Whether its day of the week is a school day. A Day off does not change this answer: a date can be
 /// a school day of the week and a Day off.</param>
-/// <param name="DayOffName">The name of the Day off on the date, or null when it is not one.</param>
+/// <param name="DayOffNameAr">The Arabic name of the Day off on the date, or null when it is not one.</param>
+/// <param name="DayOffNameEn">The English one, null in the same case.</param>
 /// <param name="SchoolDayMinutes">The length of the branch's school day, or null while it is not set.</param>
-public sealed record BranchCalendarDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, int? SchoolDayMinutes)
+public sealed record BranchCalendarDay(DateOnly Date, bool IsSchoolDay, string? DayOffNameAr, string? DayOffNameEn, int? SchoolDayMinutes)
 {
     /// <summary>The Day off; null when the date is not one.</summary>
     public Guid? DayOffId { get; init; }

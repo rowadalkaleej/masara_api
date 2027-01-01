@@ -46,13 +46,13 @@ internal sealed class DayOffAddedNotification(
     public async Task HandleAsync(DayOffAdded e, CancellationToken ct)
     {
         await schedules.LockAsync(e.BranchId, ct);
-        BranchCalendarDay[] off = [.. (await calendar.GetDaysAsync(e.BranchId, e.StartDate, e.EndDate, ct)).Where(d => d.DayOffName is not null)];
+        BranchCalendarDay[] off = [.. (await calendar.GetDaysAsync(e.BranchId, e.StartDate, e.EndDate, ct)).Where(d => d.DayOffNameAr is not null)];
         int waiting = off.Length == 0 ? 0 : await sessions.CountOnAsync(e.BranchId, [.. off.Select(d => d.Date)], null, ct);
         if (waiting > 0)
         {
             await messages.ToSupervisorsAsync(
                 e.BranchId, NotificationTemplateKeys.IepDayOffSessions, e.By, e.DayOffId, e.StartDate, e.EndDate, waiting,
-                new Dictionary<string, string> { ["name"] = off[0].DayOffName! }, ct);
+                new Dictionary<string, string> { ["nameAr"] = off[0].DayOffNameAr!, ["nameEn"] = off[0].DayOffNameEn! }, ct);
         }
     }
 }

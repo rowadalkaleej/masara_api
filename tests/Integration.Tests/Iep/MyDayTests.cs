@@ -166,7 +166,7 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
 
         Assert.Equal((Today, LastSunday, Thursday), (Text(week, "today"), Text(week, "startDate"), Text(week, "endDate")));
         Assert.Equal(
-            [(LastSunday, null, ""), (Yesterday, null, ""), (Today, null, "1:4:Complete:"), (Wednesday, null, "1:2:Planned:Blue 2:1:NotHeld:"), (Thursday, "إجازة", "")],
+            [(LastSunday, null, ""), (Yesterday, null, ""), (Today, null, "1:4:Complete:"), (Wednesday, null, "1:2:Planned:Blue 2:1:NotHeld:"), (Thursday, Holiday, "")],
             DaysIn(week));
         Assert.Equal((Wednesday, "1:1:Planned:"), DaysIn(await GetAsync(rami, MyWeek)).Where(d => d.Sessions.Length > 0).Select(d => (d.Date, d.Sessions)).Single());
         week = await GetAsync(p.Mohamed, $"{MyWeek}?week={NextThursday}");
@@ -175,7 +175,7 @@ public sealed class MyDayTests(ApiFactory factory) : ClassScheduleTestBase(facto
 
         static (string? Date, string? DayOff, string Sessions)[] DaysIn(JsonElement of) =>
         [
-            .. of.GetProperty("days").EnumerateArray().Select(d => (Text(d, "date"), Text(d, "dayOffName"), string.Join(' ', ListIn(d).Select(s =>
+            .. of.GetProperty("days").EnumerateArray().Select(d => (Text(d, "date"), DayOffIn(d), string.Join(' ', ListIn(d).Select(s =>
                 $"{Number(s, "position")}:{NumberIn(s.GetProperty("session"))}:{Text(s.GetProperty("session"), "status")}:{(IsNull(s, "room") ? "" : Text(s.GetProperty("room"), "name"))}")))),
         ];
     }

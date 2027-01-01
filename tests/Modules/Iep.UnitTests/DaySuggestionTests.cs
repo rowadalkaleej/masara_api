@@ -80,7 +80,7 @@ public sealed class DaySuggestionTests
             Tuesday,
             [
                 .. Enumerable.Range(-2, 7).Select(Sunday.AddDays)
-                    .Select(d => new BranchCalendarDay(d, d.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday), d == dayOff ? "إجازة" : null, length)),
+                    .Select(d => new BranchCalendarDay(d, d.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday), d == dayOff ? "إجازة" : null, d == dayOff ? "Day off" : null, length)),
             ],
             absences ?? [], [], planned ?? []);
 }

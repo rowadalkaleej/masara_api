@@ -97,9 +97,11 @@ internal sealed class GetClassScheduleDaysHandler(PlannedWeekReads weeks) : IQue
 
     /// <param name="refusal">Null when the session can stand there.</param>
     public static ClassScheduleRefusal? ShownOf(Error? refusal, BranchCalendarDay day) =>
-        refusal is null ? null : new ClassScheduleRefusal(refusal.Code, refusal.Code == DayOff ? day.DayOffName : null);
+        refusal is null ? null
+        : refusal.Code == DayOff ? new ClassScheduleRefusal(refusal.Code, day.DayOffNameAr, day.DayOffNameEn)
+        : new ClassScheduleRefusal(refusal.Code, null, null);
 
-    private static readonly string DayOff = IepErrors.SessionDayOff(string.Empty).Code;
+    private static readonly string DayOff = IepErrors.SessionDayOff(string.Empty, string.Empty).Code;
 }
 
 internal sealed class GetSessionsToPlaceValidator : AbstractValidator<GetSessionsToPlaceQuery>
@@ -180,7 +182,7 @@ internal sealed class GetClassScheduleMonthHandler(IepDbContext db, IStudentDire
         List<ClassSchedule> schedules = await db.ClassSchedules.AsNoTracking()
             .Where(s => s.BranchId == query.BranchId && s.FirstDay >= start && s.FirstDay <= end).OrderBy(s => s.FirstDay).ToListAsync(ct);
         return new ClassScheduleMonth(
-            today, [.. days.Select(d => new ClassScheduleMonthDay(d.Date, d.IsSchoolDay, d.DayOffName, sessions.GetValueOrDefault(d.Date)))],
+            today, [.. days.Select(d => new ClassScheduleMonthDay(d.Date, d.IsSchoolDay, d.DayOffNameAr, d.DayOffNameEn, sessions.GetValueOrDefault(d.Date)))],
             [
                 .. weeks.Select(w => new BranchWeek(query.BranchId, shape, shape.StartOfBreakBefore(w), w, shape.LastOf(w), [])).Select(w =>
                     new ClassScheduleMonthWeek(

@@ -16,7 +16,7 @@ public sealed class ClassSchedulePlanningTests(ApiFactory factory) : ClassSchedu
         await AssertRefusedAsync(DayPast, TryPlaceAsync(p.Huda, p.Service, Yesterday));
         await AssertRefusedAsync("iep.sessions.no_school_day", TryPlaceAsync(p.Huda, p.Service, "2030-01-18"));
         JsonElement off = await ReadAsync(TryPlaceAsync(p.Huda, p.Service, Thursday), HttpStatusCode.BadRequest);
-        Assert.Equal(("iep.sessions.day_off", "إجازة"), (Text(off, "code"), Text(off, "dayOffName")));
+        Assert.Equal(("iep.sessions.day_off", Holiday), (Text(off, "code"), DayOffIn(off)));
         JsonElement after = await ReadAsync(TryPlaceAsync(p.Huda, p.Service, "2030-02-05"), HttpStatusCode.BadRequest);
         Assert.Equal(("iep.sessions.day_after_end", "2030-02-04"), (Text(after, "code"), Text(after, "lastDay")));
         await AssertRefusedAsync(HttpStatusCode.Conflict, WeekOver, TryPlaceAsync(p.Huda, p.Service, "2030-01-08"));
@@ -187,13 +187,13 @@ public sealed class ClassSchedulePlanningTests(ApiFactory factory) : ClassSchedu
         Assert.Equal(
             [
                 (LastSunday, DayPast, null), (Yesterday, DayPast, null), (Today, StudentFull, null), (Wednesday, null, null),
-                (Thursday, "iep.sessions.day_off", "إجازة"),
+                (Thursday, "iep.sessions.day_off", Holiday),
             ],
             RefusalsIn(choices[0]));
         Assert.Equal(
             [
                 (LastSunday, DayPast, null), (Yesterday, DayPast, null), (Today, TeacherFull, null), (Wednesday, TeacherAbsent, null),
-                (Thursday, "iep.sessions.day_off", "إجازة"),
+                (Thursday, "iep.sessions.day_off", Holiday),
             ],
             RefusalsIn(choices[1]));
         Assert.Equal([Today], choices[0].GetProperty("days").EnumerateArray()
@@ -229,6 +229,6 @@ public sealed class ClassSchedulePlanningTests(ApiFactory factory) : ClassSchedu
     [
         .. choice.GetProperty("days").EnumerateArray().Select(d => IsNull(d, "refusal")
             ? (Text(d, "date"), null, null)
-            : (Text(d, "date"), Text(d.GetProperty("refusal"), "code"), Text(d.GetProperty("refusal"), "dayOffName"))),
+            : (Text(d, "date"), Text(d.GetProperty("refusal"), "code"), DayOffIn(d.GetProperty("refusal")))),
     ];
 }

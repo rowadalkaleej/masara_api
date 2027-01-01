@@ -51,9 +51,9 @@ public sealed record GetMyTodayQuery : IQuery<MyToday>;
 public sealed record MyWeekSession(IepStudent Student, Guid IepId, IepSession Session, ClassScheduleRoom? Room, int Position, Guid? GroupId);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
-/// <param name="DayOffName">Null when it is no day off.</param>
+/// <param name="DayOffNameAr">Null when it is no day off. The same for <paramref name="DayOffNameEn"/>.</param>
 /// <param name="Sessions">By position, whatever became of them.</param>
-public sealed record MyWeekDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, IReadOnlyList<MyWeekSession> Sessions);
+public sealed record MyWeekDay(DateOnly Date, bool IsSchoolDay, string? DayOffNameAr, string? DayOffNameEn, IReadOnlyList<MyWeekSession> Sessions);
 
 /// <summary>The school week of the branch that the caller works in, with their sessions in any branch. For who holds no sessions it has no dates and no
 /// days.</summary>

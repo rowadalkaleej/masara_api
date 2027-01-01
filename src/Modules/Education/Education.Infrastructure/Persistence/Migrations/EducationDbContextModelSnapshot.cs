@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261224061709_BranchCalendarSettings";
+    public override string LastMigrationId => "20270101212109_DayOffNames";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -375,7 +375,12 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateOnly>("EndDate")
                     .HasColumnType("date");
 
-                b.Property<string>("Name")
+                b.Property<string>("NameAr")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("NameEn")
                     .IsRequired()
                     .HasMaxLength(200)
                     .HasColumnType("character varying(200)");

@@ -19,9 +19,9 @@ public sealed record ClassScheduleHeader(
     int? SchoolDayMinutes, string? NextStep);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
-/// <param name="DayOffName">Null when it is no day off.</param>
+/// <param name="DayOffNameAr">Null when it is no day off. The same for <paramref name="DayOffNameEn"/>.</param>
 /// <param name="IsPast">It is before today, so nothing is put on it.</param>
-public sealed record ClassScheduleDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, bool IsPast);
+public sealed record ClassScheduleDay(DateOnly Date, bool IsSchoolDay, string? DayOffNameAr, string? DayOffNameEn, bool IsPast);
 
 /// <summary>A session service of the student's Active IEP.</summary>
 /// <param name="Id">The session service on the IEP. <paramref name="Service"/> is its entry of the catalog.</param>
@@ -94,8 +94,8 @@ public sealed record ClassScheduleEdit(
 
 /// <summary>Why a session does not get a day.</summary>
 /// <param name="Code">That of the error.</param>
-/// <param name="DayOffName">Only of a day off.</param>
-public sealed record ClassScheduleRefusal(string Code, string? DayOffName);
+/// <param name="DayOffNameAr">Only of a day off. The same for <paramref name="DayOffNameEn"/>.</param>
+public sealed record ClassScheduleRefusal(string Code, string? DayOffNameAr, string? DayOffNameEn);
 
 /// <param name="Refusal">Null when the session can stand there.</param>
 /// <param name="FullRoomIds">The Rooms in which it would not fit on that day.</param>
@@ -130,7 +130,7 @@ public sealed record ClassScheduleGroupChoice(
     Guid? GroupId, IReadOnlyList<ClassScheduleGroupSession> Members, IReadOnlyList<ClassScheduleGroupSession> CanJoin);
 
 /// <param name="Sessions">Those in force. Those that were Not held do not count.</param>
-public sealed record ClassScheduleMonthDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, int Sessions);
+public sealed record ClassScheduleMonthDay(DateOnly Date, bool IsSchoolDay, string? DayOffNameAr, string? DayOffNameEn, int Sessions);
 
 /// <param name="DraftPlaces">How many sessions the draft of the week places. They are in no count of a day.</param>
 public sealed record ClassScheduleMonthWeek(DateOnly StartDate, DateOnly EndDate, string State, bool IsOver, int DraftPlaces);

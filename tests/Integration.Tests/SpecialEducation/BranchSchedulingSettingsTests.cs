@@ -112,7 +112,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
 
         JsonElement[] days = [.. (await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()];
         Assert.Equal([national, eid], days.Select(Id));
-        Assert.Equal("اليوم الوطني", days[0].GetProperty("name").GetString());
+        Assert.Equal(("اليوم الوطني", SchoolWorld.DayOffEn), (days[0].GetProperty("nameAr").GetString(), days[0].GetProperty("nameEn").GetString()));
         Assert.Equal("2026-09-23", days[0].GetProperty("startDate").GetString());
         Assert.Equal("2026-09-23", days[0].GetProperty("endDate").GetString());
         Assert.Equal("2027-03-13", days[1].GetProperty("endDate").GetString());
@@ -130,11 +130,15 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         using HttpClient huda = await HudaAsync();
         string url = SchoolWorld.TimeOff(Riyadh);
 
-        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, startDate = "2026-09-23" }, "name");
-        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, name = "  ", startDate = "2026-09-23" }, "name");
-        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, name = "اليوم الوطني" }, "startDate");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, nameEn = "Day off", startDate = "2026-09-23" }, "nameAr");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, nameAr = "  ", nameEn = "Day off", startDate = "2026-09-23" }, "nameAr");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, nameAr = "إجازة", startDate = "2026-09-23" }, "nameEn");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, nameAr = "إجازة", nameEn = " ", startDate = "2026-09-23" }, "nameEn");
+        await RefusedFieldAsync(
+            huda, HttpMethod.Post, url, new { wholeBranch = true, nameAr = "إجازة", nameEn = new string('n', 201), startDate = "2026-09-23" }, "nameEn");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { wholeBranch = true, nameAr = "اليوم الوطني", nameEn = "Day off" }, "startDate");
         await RefusedFieldAsync(huda, HttpMethod.Post, url,
-            new { wholeBranch = true, name = "اليوم الوطني", startDate = "2026-09-23", endDate = "2026-09-22" }, "endDate");
+            new { wholeBranch = true, nameAr = "اليوم الوطني", nameEn = "Day off", startDate = "2026-09-23", endDate = "2026-09-22" }, "endDate");
 
         Assert.Empty((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray());
     }
@@ -148,7 +152,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await SchoolWorld.AddDayOffAsync(layla, Riyadh, "إجازة العيد", "2027-03-09", "2027-03-13");
 
         HttpResponseMessage refused = await layla.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)),
-            new { wholeBranch = true, name = "يوم آخر", startDate = "2027-03-13" });
+            new { wholeBranch = true, nameAr = "يوم آخر", nameEn = "Day off", startDate = "2027-03-13" });
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("education.days_off.overlap", await refused.CodeAsync());
@@ -160,7 +164,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
     {
         using HttpClient huda = await HudaAsync();
         Task<HttpResponseMessage> Add(string startDate, string endDate) =>
-            huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { wholeBranch = true, name = "إجازة", startDate, endDate });
+            huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { wholeBranch = true, nameAr = "إجازة", nameEn = "Day off", startDate, endDate });
 
         // Several times, as two requests do not meet in the database at the same point each time.
         for (int month = 1; month <= 10; month++)
@@ -205,11 +209,11 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         // The other one takes no lock, so only the constraint is left.
         HttpResponseMessage refused = await Factory.SendWhileAnotherCommitsAsync(
             """
-            insert into education.days_off ("Id", "BranchId", "Name", "StartDate", "EndDate", "CreatedAt")
-            values (gen_random_uuid(), @branch, 'إجازة', '2027-01-10', '2027-01-12', now())
+            insert into education.days_off ("Id", "BranchId", "NameAr", "NameEn", "StartDate", "EndDate", "CreatedAt")
+            values (gen_random_uuid(), @branch, 'إجازة', 'Day off', '2027-01-10', '2027-01-12', now())
             """,
             [("branch", Riyadh)],
-            () => huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { wholeBranch = true, name = "إجازة", startDate = "2027-01-12" }));
+            () => huda.PostAsJsonAsync(TestApi.Url(SchoolWorld.TimeOff(Riyadh)), new { wholeBranch = true, nameAr = "إجازة", nameEn = "Day off", startDate = "2027-01-12" }));
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("education.days_off.overlap", await refused.CodeAsync());
@@ -579,7 +583,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         string url = SchoolWorld.TimeOff(Riyadh);
 
         JsonElement branch = await SchoolWorld.SendAsync(huda, HttpMethod.Post, url,
-            new { wholeBranch = true, name = "إجازة", startDate = "2027-01-10", endDate = "2027-01-11" }, HttpStatusCode.Created);
+            new { wholeBranch = true, nameAr = "إجازة", nameEn = "Day off", startDate = "2027-01-10", endDate = "2027-01-11" }, HttpStatusCode.Created);
         JsonElement teacher = await SchoolWorld.SendAsync(huda, HttpMethod.Post, url,
             new { teacherId = w.Noura, startDate = "2027-01-12" }, HttpStatusCode.Created);
 
@@ -589,8 +593,8 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Equal(Id(teacher.GetProperty("absence")), Id(Assert.Single((await ListAsync(huda, SchoolWorld.Absences(Riyadh))).EnumerateArray())));
 
         // Nobody chosen, or both.
-        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { name = "إجازة", startDate = "2027-02-01" }, "who");
-        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { teacherId = w.Noura, wholeBranch = true, name = "إجازة", startDate = "2027-02-01" }, "who");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { nameAr = "إجازة", nameEn = "Day off", startDate = "2027-02-01" }, "who");
+        await RefusedFieldAsync(huda, HttpMethod.Post, url, new { teacherId = w.Noura, wholeBranch = true, nameAr = "إجازة", nameEn = "Day off", startDate = "2027-02-01" }, "who");
     }
 
     [Theory]
@@ -605,7 +609,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Put, $"/api/v1/identity/roles/{await Factory.RoleIdAsync(Supervisor)}/permissions",
             new { permissions = codes.Where(c => c != removed) }, HttpStatusCode.OK);
 
-        object dayOff = new { wholeBranch = true, name = "إجازة", startDate = "2027-01-10" };
+        object dayOff = new { wholeBranch = true, nameAr = "إجازة", nameEn = "Day off", startDate = "2027-01-10" };
         object absence = new { teacherId = w.Noura, startDate = "2027-01-11" };
         await SchoolWorld.SendAsync(huda, HttpMethod.Post, SchoolWorld.TimeOff(Riyadh), mayAddDayOff ? dayOff : absence, HttpStatusCode.Created);
         await SchoolWorld.SendAsync(huda, HttpMethod.Post, SchoolWorld.TimeOff(Riyadh), mayAddDayOff ? absence : dayOff, HttpStatusCode.NotFound);
@@ -722,22 +726,22 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         using HttpClient huda = await HudaAsync();
         DateOnly sunday = new(2027, 1, 10);
         DateOnly friday = new(2027, 1, 15);
-        Assert.Equal(new BranchCalendarDay(sunday, true, null, null), await DayAsync(Riyadh, sunday));
-        Assert.Equal(new BranchCalendarDay(friday, false, null, null), await DayAsync(Riyadh, friday));
+        Assert.Equal(new BranchCalendarDay(sunday, true, null, null, null), await DayAsync(Riyadh, sunday));
+        Assert.Equal(new BranchCalendarDay(friday, false, null, null, null), await DayAsync(Riyadh, friday));
 
         await SchoolWorld.SetSchoolDaysAsync(huda, Riyadh, "Friday");
         await SchoolWorld.SetSchoolDayLengthAsync(huda, Riyadh, 330);
         Guid added = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة", "2027-01-14", "2027-01-16");
 
-        Assert.Equal(new BranchCalendarDay(sunday, false, null, 330), await DayAsync(Riyadh, sunday));
+        Assert.Equal(new BranchCalendarDay(sunday, false, null, null, 330), await DayAsync(Riyadh, sunday));
         BranchCalendarDay dayOff = await DayAsync(Riyadh, friday);
         Assert.NotNull(dayOff.DayOffAddedAt);
-        Assert.Equal(new BranchCalendarDay(friday, true, "إجازة", 330) { DayOffId = added, DayOffAddedAt = dayOff.DayOffAddedAt }, dayOff);
+        Assert.Equal(new BranchCalendarDay(friday, true, "إجازة", SchoolWorld.DayOffEn, 330) { DayOffId = added, DayOffAddedAt = dayOff.DayOffAddedAt }, dayOff);
         foreach ((int day, bool off) in new[] { (13, false), (14, true), (16, true), (17, false) })
         {
-            Assert.Equal(off ? "إجازة" : null, (await DayAsync(Riyadh, new(2027, 1, day))).DayOffName);
+            Assert.Equal(off ? "إجازة" : null, (await DayAsync(Riyadh, new(2027, 1, day))).DayOffNameAr);
         }
-        Assert.Equal(new BranchCalendarDay(friday, false, null, null), await DayAsync(Jeddah, friday));
+        Assert.Equal(new BranchCalendarDay(friday, false, null, null, null), await DayAsync(Jeddah, friday));
     }
 
     [Fact]
@@ -826,7 +830,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         (HttpMethod.Post, $"{SchoolWorld.Rooms(branch)}/{e.Room}/activate", null),
         (HttpMethod.Get, SchoolWorld.Absences(branch), null),
         (HttpMethod.Get, $"{SchoolWorld.Absences(branch)}/teachers", null),
-        (HttpMethod.Post, SchoolWorld.TimeOff(branch), new { wholeBranch = true, name = "يوم", startDate = "2027-06-01" }),
+        (HttpMethod.Post, SchoolWorld.TimeOff(branch), new { wholeBranch = true, nameAr = "يوم", nameEn = "Day off", startDate = "2027-06-01" }),
         (HttpMethod.Post, SchoolWorld.TimeOff(branch), new { teacherId = e.Teacher, startDate = "2027-06-02" }),
         (HttpMethod.Delete, $"{SchoolWorld.DaysOff(branch)}/{e.DayOff}", null),
         (HttpMethod.Delete, $"{SchoolWorld.Absences(branch)}/{e.Absence}", null),

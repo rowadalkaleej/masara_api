@@ -133,7 +133,7 @@ internal sealed class AttentionReads(
             DateOnly first = BranchDateReads.DateIn(there.Zone, waiting.Min(c => c.WaitingSince));
             IReadOnlyList<BranchCalendarDay> days = await calendar.GetDaysAsync(inBranch.Key, first, there.Today, ct);
             IReadOnlySet<Guid> overdue = await conversations.GetOverdueAsync(
-                waiting, there.Zone, [.. days.Where(d => d.IsSchoolDay && d.DayOffName is null).Select(d => d.Date)], ct);
+                waiting, there.Zone, [.. days.Where(d => d.IsSchoolDay && d.DayOffNameAr is null).Select(d => d.Date)], ct);
             found.AddRange(waiting.Where(c => overdue.Contains(c.ConversationId))
                 .Select(c => new WaitingItem(AttentionKind.OverdueConversation, c.StudentId, c.ConversationId, null, c.WaitingSince)));
         }

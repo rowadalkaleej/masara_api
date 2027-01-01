@@ -198,7 +198,7 @@ internal sealed class GetMyWeekHandler(IepDbContext db, MyDayReads days, BranchW
             today, week.First, week.Last,
             [
                 .. week.Days.Where(d => d.Date >= week.First || byDay.Contains(d.Date)).Select(d => new MyWeekDay(
-                    d.Date, d.IsSchoolDay, d.DayOffName,
+                    d.Date, d.IsSchoolDay, d.DayOffNameAr, d.DayOffNameEn,
                     [.. MyDayReads.InOrder(byDay[d.Date]).Select((m, at) => new MyWeekSession(
                         m.Student, m.IepId, m.Item, m.Room, at + 1, m.Group?.Id))])),
             ]);

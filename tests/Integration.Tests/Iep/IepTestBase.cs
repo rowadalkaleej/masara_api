@@ -1,9 +1,10 @@
-using System.Globalization;
-using System.Net;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using BuildingBlocks.Persistence;
 using Integration.Tests.Diagnosis;
+using Integration.Tests.Students;
+using System.Globalization;
+using System.Net;
+using System.Text.Json.Nodes;
+using System.Text.Json;
 
 namespace Integration.Tests.Iep;
 
@@ -273,6 +274,13 @@ public abstract class IepTestBase(ApiFactory factory) : ApprovalTestBase(factory
     }
 
     protected static string[] ChangedByHand(JsonElement iep) => Strings(iep.GetProperty("settings"), "changedByHand");
+
+    /// <summary>Both names of the Day off, as "إجازة / Day off in English"; null when it is none.</summary>
+    protected static string? DayOffIn(JsonElement of) =>
+        of.GetProperty("dayOffNameAr").GetString() is { } name ? $"{name} / {of.GetProperty("dayOffNameEn").GetString()}"
+        : of.GetProperty("dayOffNameEn").GetString();
+
+    protected const string Holiday = "إجازة / " + SchoolWorld.DayOffEn;
 
     protected static string[] Strings(JsonElement of, string property) => [.. of.GetProperty(property).EnumerateArray().Select(s => s.GetString()!)];
 

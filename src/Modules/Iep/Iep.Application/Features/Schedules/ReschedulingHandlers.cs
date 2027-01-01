@@ -21,7 +21,7 @@ internal sealed class ListSessionsToRescheduleHandler(ReschedulingReads sessions
         [
             .. waiting.Select(w => new ReschedulingItem(
                 w.Session.Id, w.Iep.Id, IepReads.StudentOf(w.Student), IepReads.Entry(w.Service.Entry), w.Session.PlannedDate!.Value, w.Session.Priority.ToString(),
-                w.Session.Minutes, people[w.Session.HolderId], [.. w.Causes.Select(c => new ReschedulingReasonItem(c.Reason.ToString(), c.DayOffName))],
+                w.Session.Minutes, people[w.Session.HolderId], [.. w.Causes.Select(c => new ReschedulingReasonItem(c.Reason.ToString(), c.DayOffNameAr, c.DayOffNameEn))],
                 w.WaitingSince, w.Session.Version)),
         ]);
     }

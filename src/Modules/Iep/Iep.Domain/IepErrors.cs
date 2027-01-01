@@ -424,8 +424,9 @@ internal static class IepErrors
     public static Error ResultHelpOnRating(Guid objectiveId) =>
         Error.BadRequest("iep.session_results.help_on_rating", "The score of a Rating objective says the help already.").WithExtension("objectiveId", objectiveId);
 
-    public static Error SessionDayOff(string name) =>
-        Error.BadRequest("iep.sessions.day_off", $"The branch has a day off: {name}.").WithExtension("dayOffName", name);
+    public static Error SessionDayOff(string nameAr, string nameEn) =>
+        Error.BadRequest("iep.sessions.day_off", $"The branch has a day off: {nameEn}.")
+            .WithExtension("dayOffNameAr", nameAr).WithExtension("dayOffNameEn", nameEn);
 
     /// <summary>Names the Room: from the IEP nobody chose it, the session has it already.</summary>
     public static Error SessionRoomFull(Guid roomId, string roomName) =>

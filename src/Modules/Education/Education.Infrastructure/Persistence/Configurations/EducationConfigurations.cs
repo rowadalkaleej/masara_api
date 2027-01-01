@@ -65,7 +65,8 @@ internal sealed class DayOffConfiguration : IEntityTypeConfiguration<DayOff>
         b.ToTable("days_off", t => t.HasCheckConstraint("ck_days_off_dates", "\"EndDate\" >= \"StartDate\""));
         b.HasKey(d => d.Id);
         b.Property(d => d.Id).ValueGeneratedNever();
-        b.Property(d => d.Name).HasMaxLength(DayOff.NameMaxLength).IsRequired();
+        b.Property(d => d.NameAr).HasMaxLength(DayOff.NameMaxLength).IsRequired();
+        b.Property(d => d.NameEn).HasMaxLength(DayOff.NameMaxLength).IsRequired();
         b.HasIndex(d => new { d.BranchId, d.StartDate });
     }
 }
