@@ -14,7 +14,7 @@ internal partial class _20270101212109_DayOffNames : Migration
         migrationBuilder.AddColumn<string>(
             name: "NameEn", schema: "education", table: "days_off", type: "character varying(200)", maxLength: 200, nullable: true);
 
-        // A Day off that is there already has one name, which stands in both until a Supervisor adds it anew.
+        // A Day off that is there already has one name, which stands in both until a Supervisor removes it and adds it anew.
         migrationBuilder.Sql("""update education.days_off set "NameEn" = "NameAr";""");
         migrationBuilder.AlterColumn<string>(
             name: "NameEn", schema: "education", table: "days_off", type: "character varying(200)", maxLength: 200, nullable: false,
