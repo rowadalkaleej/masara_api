@@ -18,7 +18,7 @@ internal sealed class ErasureWrites(ICommandHandler<EraseStudentCommand, Student
         return erased.IsFailure
             ? erased.Error
             : new ErasedStudent(student.Id, NamesOf(parts), erased.Value!.ErasedAt, parts.HasFlag(ErasureParts.Medical) ? null : keeping.Until.Medical,
-                BackupExpiresOn(keeping.Today), [.. erased.Value.Recipients.Select(r => new RecipientItem(r.Kind.ToString(), r.Name))]);
+                BackupExpiresOn(keeping.Today), [.. erased.Value.Recipients.Select(r => new RecipientItem(r.Kind.ToString(), r.Name, r.NameEn))]);
     }
 
     public static DateOnly BackupExpiresOn(DateOnly erasedOn) => erasedOn.AddDays(KeptUntil.BackupDays);

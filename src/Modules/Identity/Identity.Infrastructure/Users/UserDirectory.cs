@@ -97,7 +97,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive)));
 
     public async Task<PageResponse<BranchUser>> SearchUsersInBranchAsync(
-        Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default)
+        Guid branchId, string? search, int page, int pageSize, string? sort = null, CancellationToken ct = default)
     {
         (int p, int size) = PageResponse<BranchUser>.Normalize(page, pageSize);
         IQueryable<Domain.Users.ApplicationUser> users = db.Users.AsNoTracking()
@@ -105,6 +105,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         if (Like.Contains(search) is { } pattern)
         {
             users = users.Where(u => EF.Functions.ILike(u.FullName, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(u.FullNameEn!, pattern, Like.EscapeCharacter)
                 || EF.Functions.ILike(u.Email!, pattern, Like.EscapeCharacter));
         }
 
@@ -114,8 +115,9 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             return new PageResponse<BranchUser>([], p, size, total);
         }
 
-        var rows = await users.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(size)
-            .Select(u => new { u.Id, u.FullName, Email = u.Email!, u.IsActive })
+        users = sort == "nameEn" ? users.OrderBy(u => u.FullNameEn ?? u.FullName).ThenBy(u => u.Id) : users.OrderBy(u => u.FullName).ThenBy(u => u.Id);
+        var rows = await users.Skip(skip).Take(size)
+            .Select(u => new { u.Id, u.FullName, u.FullNameEn, Email = u.Email!, u.IsActive })
             .ToListAsync(ct);
         Guid[] ids = [.. rows.Select(r => r.Id)];
         var roles = await (
@@ -128,7 +130,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         ILookup<Guid, UserRoleName> byUser = roles.ToLookup(x => x.UserId, x => x.Role);
 
         return new PageResponse<BranchUser>(
-            [.. rows.Select(r => new BranchUser(r.Id, r.FullName, r.Email, r.IsActive, [.. byUser[r.Id]]))], p, size, total);
+            [.. rows.Select(r => new BranchUser(r.Id, r.FullName, r.FullNameEn, r.Email, r.IsActive, [.. byUser[r.Id]]))], p, size, total);
     }
 
     public async Task<IReadOnlyDictionary<Guid, int>> CountUsersByBranchAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default)

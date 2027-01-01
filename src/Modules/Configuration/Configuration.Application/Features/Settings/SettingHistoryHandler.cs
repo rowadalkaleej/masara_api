@@ -90,7 +90,7 @@ internal sealed class ListSettingHistoryHandler(
                 Enum.TryParse(c.Category, out SettingCategory parsed) ? parsed : null,
                 (SettingLevel)(int)c.ScopeLevel, c.ScopeId, branch?.Code, branch?.NameAr, branch?.NameEn,
                 (SettingChangeKind)(int)c.ChangeType, Parse(c.OldValue), Parse(c.NewValue), c.Masked,
-                c.ChangedBy, user?.FullName, c.ChangedByEmail ?? user?.Email, c.ChangedAt);
+                c.ChangedBy, user?.FullName, user?.FullNameEn, c.ChangedByEmail ?? user?.Email, c.ChangedAt);
         })], page, pageSize, total);
     }
 

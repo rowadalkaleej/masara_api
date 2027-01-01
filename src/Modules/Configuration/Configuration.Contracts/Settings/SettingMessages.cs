@@ -134,5 +134,6 @@ public sealed record SettingChangeItem(
     bool Masked,
     Guid? ChangedBy,
     string? ChangedByName,
+    string? ChangedByNameEn,
     string? ChangedByEmail,
     DateTimeOffset ChangedAt);

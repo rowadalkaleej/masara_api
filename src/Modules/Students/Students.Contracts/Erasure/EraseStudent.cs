@@ -31,7 +31,7 @@ public sealed record EraseStudentCommand(Guid StudentId, ErasureParts Parts, Era
 /// <param name="Recipients">Kept nowhere: it names people.</param>
 public sealed record StudentErased(Guid Id, DateTimeOffset ErasedAt, IReadOnlyList<DataRecipient> Recipients);
 
-public sealed record DataRecipient(RecipientKind Kind, string Name);
+public sealed record DataRecipient(RecipientKind Kind, string Name, string? NameEn);
 
 /// <summary>The diagnoses of students, which the Diagnosis module knows. An erasure counts by them who shares what with whom.</summary>
 public interface IStudentDiagnoses

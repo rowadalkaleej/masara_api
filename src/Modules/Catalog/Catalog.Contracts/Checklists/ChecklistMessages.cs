@@ -80,7 +80,8 @@ public sealed record ChecklistDetails : DefinitionDetails
 }
 
 public sealed record ChecklistVersionSummary(
-    int Number, bool IsCurrent, bool IsUsed, int ItemCount, DateTimeOffset CreatedAt, Guid? CreatedBy, string? CreatedByName);
+    int Number, bool IsCurrent, bool IsUsed, int ItemCount, DateTimeOffset CreatedAt, Guid? CreatedBy, string? CreatedByName,
+    string? CreatedByNameEn);
 
 /// <summary>A version with its own name, mastery rule, items, sections and skill areas.</summary>
 public sealed record ChecklistVersionDetails(

@@ -76,9 +76,11 @@ public sealed record SessionFormVersionItem(
     DateTimeOffset PublishedAt,
     Guid? PublishedBy,
     string? PublishedByName,
+    string? PublishedByNameEn,
     bool ReachesActiveIeps,
     DateTimeOffset? AppliedAt,
     Guid? AppliedBy,
     string? AppliedByName,
+    string? AppliedByNameEn,
     IReadOnlyList<SessionFormQuestion> Questions,
     IReadOnlyList<RequiredAttachment> RequiredAttachments);

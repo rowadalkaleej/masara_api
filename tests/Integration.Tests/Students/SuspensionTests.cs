@@ -35,7 +35,7 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
         JsonElement open = Assert.Single(await HistoryAsync(ahmed, student));
         Assert.Equal(Reason, Text(open, "reason"));
         Assert.InRange(open.GetProperty("suspendedAt").GetDateTimeOffset(), before.AddSeconds(-1), before.AddMinutes(1));
-        Assert.Equal(await NameAsync(ApiFactory.Sara), Text(open, "suspendedByName"));
+        Assert.Equal([(await NameAsync(ApiFactory.Sara), "nobody")], await WhoAsync(ahmed, student));
         Assert.Equal(JsonValueKind.Null, open.GetProperty("endedAt").ValueKind);
 
         Assert.Equal("Active", Text(await OkAsync(LiftAsync(ahmed, student)), "status"));
@@ -43,7 +43,7 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
         await OkAsync(SuspendAsync(ahmed, student, "سبب آخر"));
         JsonElement[] history = await HistoryAsync(ahmed, student);
         Assert.Equal(["سبب آخر", Reason], history.Select(h => Text(h, "reason")));
-        Assert.Equal(await NameAsync(ApiFactory.Ahmed), Text(history[1], "endedByName"));
+        Assert.Equal(await NameAsync(ApiFactory.Ahmed), (await WhoAsync(ahmed, student))[1].Lifted);
         Assert.NotEqual(JsonValueKind.Null, history[1].GetProperty("endedAt").ValueKind);
     }
 
@@ -55,6 +55,8 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient supervisor = await StaffAsync(ahmed, "supervisor", "branch_special_education_supervisor", Riyadh);
         using HttpClient layla = await StaffAsync(ahmed, "layla", "special_education_supervisor");
+        await Factory.SetNameEnAsync(ApiFactory.Ahmed, "Ahmed in English");
+        await Factory.SetNameEnAsync(ApiFactory.Sara, "Sara in English");
         (string byAhmed, string bySara) = (await NameAsync(ApiFactory.Ahmed), await NameAsync(ApiFactory.Sara));
         Guid student = await ActiveAsync(ahmed, "1900000004");
         await OkAsync(SuspendAsync(ahmed, student));
@@ -734,7 +736,9 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
 
     private Task<long> CountAsync(string from, Guid id) => Factory.ScalarAsync<long>($"select count(*) from {from}", ("id", id));
 
-    private Task<string> NameAsync(string email) => Factory.ScalarAsync<string>("select \"FullName\" from identity.users where \"Email\" = @e", ("e", email));
+    /// <summary>Both names, as <see cref="WhoAsync"/> says them.</summary>
+    private Task<string> NameAsync(string email) => Factory.ScalarAsync<string>(
+        "select \"FullName\" || ' / ' || coalesce(\"FullNameEn\", '-') from identity.users where \"Email\" = @e", ("e", email));
 
     private static string? Text(JsonElement element, string property) => element.GetProperty(property).GetString();
 
@@ -760,10 +764,12 @@ public sealed class SuspensionTests(ApiFactory factory) : AcceptanceBase(factory
         static string Who(JsonElement suspension, string name, string flag)
         {
             string? named = suspension.GetProperty(name).GetString();
-            // Only what is hidden is said to be.
+            string? inEnglish = suspension.GetProperty($"{name}En").GetString();
+            // Only what is hidden is said to be, and then neither name is.
             bool isHidden = suspension.TryGetProperty(flag, out JsonElement hidden);
             Assert.True(!isHidden || hidden.GetBoolean() && named is null);
-            return isHidden ? "hidden" : named ?? "nobody";
+            Assert.True(named is not null || inEnglish is null);
+            return isHidden ? "hidden" : named is null ? "nobody" : $"{named} / {inEnglish ?? "-"}";
         }
     }
 }

@@ -88,8 +88,9 @@ internal sealed class BranchEndpoints : IEndpoint
             .WithName("Organization.SetBranchManager");
 
         group.MapGet("/{branchId:guid}/users", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
+                [FromQuery] string? sort,
                 IQueryHandler<ListBranchUsersQuery, PageResponse<BranchUser>> h, CancellationToken ct) =>
-                EndpointResults.Ok(await h.HandleAsync(new ListBranchUsersQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
+                EndpointResults.Ok(await h.HandleAsync(new ListBranchUsersQuery(branchId, search, page ?? 1, pageSize ?? 20, sort), ct)))
             .RequireBranchPermission(IdentityPermissions.UsersView)
             .WithName("Organization.ListBranchUsers");
 

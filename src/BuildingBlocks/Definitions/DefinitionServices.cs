@@ -130,11 +130,14 @@ public sealed record DefinitionRuleResult(IReadOnlyList<FieldError> FieldErrors,
 /// registers one; the default answers nothing.</summary>
 public interface IUserNameLookup
 {
-    Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
+    Task<IReadOnlyDictionary<Guid, UserDisplayName>> GetNamesAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
 }
+
+/// <param name="NameEn">The English name, when the user has one.</param>
+public sealed record UserDisplayName(string Name, string? NameEn);
 
 internal sealed class NoUserNames : IUserNameLookup
 {
-    public Task<IReadOnlyDictionary<Guid, string>> GetNamesAsync(IEnumerable<Guid> userIds, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyDictionary<Guid, string>>(new Dictionary<Guid, string>());
+    public Task<IReadOnlyDictionary<Guid, UserDisplayName>> GetNamesAsync(IEnumerable<Guid> userIds, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, UserDisplayName>>(new Dictionary<Guid, UserDisplayName>());
 }

@@ -130,6 +130,7 @@ public record DefinitionDetails(
     DateTimeOffset? ReviewedAt,
     Guid? ReviewedBy,
     string? ReviewedByName,
+    string? ReviewedByNameEn,
     int Revision,
     DateTimeOffset CreatedAt,
     Guid? CreatedBy,
@@ -140,7 +141,7 @@ public record DefinitionDetails(
 }
 
 public sealed record DefinitionRevisionItem(
-    int Revision, JsonElement Content, string? ChangeNote, DateTimeOffset CreatedAt, Guid? CreatedBy, string? CreatedByName);
+    int Revision, JsonElement Content, string? ChangeNote, DateTimeOffset CreatedAt, Guid? CreatedBy, string? CreatedByName, string? CreatedByNameEn);
 
 /// <summary>How many rows of one kind refer to a definition (FR-DEF-07). <see cref="Kind"/> is a definition type key
 /// (children, <c>catalog.skill</c>), a link set (<c>education.program.domains</c>) or a table

@@ -17,4 +17,4 @@ public sealed record ListErasureHoldsQuery(Guid? StudentId) : IQuery<IReadOnlyLi
 
 public sealed record ErasureHoldItem(
     Guid Id, Guid StudentId, string StudentNameAr, string? StudentNameEn, string StudentNumber, Guid BranchId, string StudentStatus,
-    string Reason, string? Note, DateTimeOffset PlacedAt, string? PlacedByName);
+    string Reason, string? Note, DateTimeOffset PlacedAt, string? PlacedByName, string? PlacedByNameEn);

@@ -235,12 +235,15 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
             return Error.NotFound($"{spec.ErrorPrefix}.revision_not_found", "That revision does not exist.");
         }
 
-        IReadOnlyDictionary<Guid, string> names = await userNames.GetNamesAsync(revisions.Where(r => r.CreatedBy != null).Select(r => r.CreatedBy!.Value), ct);
+        IReadOnlyDictionary<Guid, UserDisplayName> names = await userNames.GetNamesAsync(revisions.Where(r => r.CreatedBy != null).Select(r => r.CreatedBy!.Value), ct);
         return Result.Success<IReadOnlyList<DefinitionRevisionItem>>(
         [
-            .. revisions.Select(r => new DefinitionRevisionItem(
-                r.Revision, JsonElement.Parse(r.Content), r.ChangeNote, r.CreatedAt, r.CreatedBy,
-                r.CreatedBy is { } by && names.TryGetValue(by, out string? name) ? name : null)),
+            .. revisions.Select(r =>
+            {
+                UserDisplayName? author = r.CreatedBy is { } by ? names.GetValueOrDefault(by) : null;
+                return new DefinitionRevisionItem(
+                    r.Revision, JsonElement.Parse(r.Content), r.ChangeNote, r.CreatedAt, r.CreatedBy, author?.Name, author?.NameEn);
+            }),
         ]);
     }
 
@@ -1044,13 +1047,13 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         IReadOnlyList<DefinitionSummary> targets = await directory.GetManyAsync(referenceIds.Values.Concat(links.Values.SelectMany(v => v)), ct);
         var byId = targets.ToDictionary(t => t.Id);
 
-        string? reviewer = d.ReviewedBy is { } rb && (await userNames.GetNamesAsync([rb], ct)).TryGetValue(rb, out string? n) ? n : null;
+        UserDisplayName? reviewer = d.ReviewedBy is { } rb ? (await userNames.GetNamesAsync([rb], ct)).GetValueOrDefault(rb) : null;
         return new DefinitionDetails(
             d.Id, d.Type, d.Code, d.NameAr, d.NameEn, d.DescriptionAr, d.DescriptionEn, d.ParentId, ancestors, d.Sequence,
             d.IsActive, effective, JsonElement.Parse(d.Attributes),
             referenceIds.ToDictionary(r => r.Key, r => (IReadOnlyList<DefinitionSummary>)(byId.TryGetValue(r.Value, out DefinitionSummary? s) ? [s] : []), StringComparer.Ordinal),
             links.ToDictionary(l => l.Key, l => (IReadOnlyList<DefinitionSummary>)[.. l.Value.Where(byId.ContainsKey).Select(id => byId[id]).OrderBy(s => s.Code, StringComparer.Ordinal)], StringComparer.Ordinal),
-            d.ReviewedAt, d.ReviewedBy, reviewer, d.Revision, d.CreatedAt, d.CreatedBy, d.Version) { Warnings = await WarningsAsync(d, ct) };
+            d.ReviewedAt, d.ReviewedBy, reviewer?.Name, reviewer?.NameEn, d.Revision, d.CreatedAt, d.CreatedBy, d.Version) { Warnings = await WarningsAsync(d, ct) };
     }
 
     private async Task<IReadOnlyList<string>> WarningsAsync(ReferenceDefinition d, CancellationToken ct)

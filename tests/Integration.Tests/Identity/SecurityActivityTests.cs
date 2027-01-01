@@ -31,6 +31,7 @@ public sealed class SecurityActivityTests(ApiFactory factory) : IAsyncLifetime
         Guid ahmedId = await factory.UserIdAsync(ApiFactory.Ahmed);
         Guid mohamedId = await factory.UserIdAsync(ApiFactory.Mohamed);
         Guid teacher = await factory.RoleIdAsync("teacher");
+        await factory.SetNameEnAsync(ApiFactory.Mohamed, "Mohamed in English");
 
         await ahmed.PostAsJsonAsync(TestApi.Url($"/api/v1/identity/users/{mohamedId}/access"), new { roleId = teacher, branchId = riyadh });
 
@@ -39,6 +40,8 @@ public sealed class SecurityActivityTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(ahmedId, assigned.GetProperty("actorUserId").GetGuid());
         Assert.Equal("Ahmed Al-Harbi", assigned.GetProperty("actorName").GetString());
         Assert.Equal("Mohamed Al-Otaibi", assigned.GetProperty("targetName").GetString());
+        // Ahmed has no English name.
+        Assert.Equal((null, "Mohamed in English"), (assigned.GetProperty("actorNameEn").GetString(), assigned.GetProperty("targetNameEn").GetString()));
         Assert.Equal("branch", assigned.GetProperty("scopeType").GetString());
         Assert.Equal(riyadh, assigned.GetProperty("scopeId").GetGuid());
         Assert.True(assigned.GetProperty("occurredAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-5));

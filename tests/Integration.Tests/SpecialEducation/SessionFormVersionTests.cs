@@ -53,6 +53,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         await AssertRefusedAsync(layla, w.Form, "publish", new { reachesActiveIeps = true }, HttpStatusCode.Conflict, Unchanged);
 
         await SaveAsync(layla, w, ["Calm?", "What helped?"], "Photo");
+        await Factory.SetNameEnAsync("layla@masara.test", "Layla Hassan");
 
         // The Draft has it, and what an IEP gets is as it was.
         Assert.Equal(["Calm?", "What helped?"], Asks((await GetAsync(layla, $"{SessionForms}/{w.Form}")).GetProperty("attributes")));
@@ -75,7 +76,7 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         Assert.False(page.GetProperty("hasUnpublishedChanges").GetBoolean());
         JsonElement[] versions = [.. page.GetProperty("versions").EnumerateArray()];
         Assert.Equal([(2, false), (1, true)], versions.Select(v => (v.GetProperty("number").GetInt32(), v.GetProperty("reachesActiveIeps").GetBoolean())));
-        Assert.Equal("layla", versions[0].GetProperty("publishedByName").GetString());
+        Assert.Equal(("layla", "Layla Hassan"), (versions[0].GetProperty("publishedByName").GetString(), versions[0].GetProperty("publishedByNameEn").GetString()));
         Assert.True(JsonElement.DeepEquals(first, versions[1]));
     }
 
@@ -169,9 +170,11 @@ public sealed class SessionFormVersionTests(ApiFactory factory) : MedicalLinkTes
         await AssertRefusedAsync(layla, w.Form, "versions/3/apply-to-active", null, HttpStatusCode.NotFound, NoVersion);
         await PostAsync(layla, w.Form, second, null);
         await AssertRefusedAsync(layla, w.Form, second, null, HttpStatusCode.Conflict, Applied);
+        await Factory.SetNameEnAsync("layla@masara.test", "Layla Hassan");
 
         JsonElement[] versions = [.. (await VersionsAsync(layla, w.Form)).GetProperty("versions").EnumerateArray()];
-        Assert.Equal([(true, "layla"), (false, null)], versions.Select(v => (v.GetProperty("reachesActiveIeps").GetBoolean(), v.GetProperty("appliedByName").GetString())));
+        Assert.Equal([(true, "layla", "Layla Hassan"), (false, null, null)], versions.Select(v =>
+            (v.GetProperty("reachesActiveIeps").GetBoolean(), v.GetProperty("appliedByName").GetString(), v.GetProperty("appliedByNameEn").GetString())));
 
         // Another kind of entry is no session form.
         await SendAsync(layla, HttpMethod.Get, $"{SessionForms}/{w.Discipline}/versions", null, HttpStatusCode.NotFound);

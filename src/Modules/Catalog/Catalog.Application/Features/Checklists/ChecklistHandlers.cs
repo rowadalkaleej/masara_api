@@ -138,12 +138,15 @@ internal sealed class ListChecklistVersionsHandler(CatalogDbContext db, IUserNam
             return CatalogErrors.ChecklistNotFound;
         }
 
-        IReadOnlyDictionary<Guid, string> names = await userNames.GetNamesAsync(versions.Select(v => v.CreatedBy).OfType<Guid>().Distinct(), ct);
+        IReadOnlyDictionary<Guid, UserDisplayName> names = await userNames.GetNamesAsync(versions.Select(v => v.CreatedBy).OfType<Guid>().Distinct(), ct);
         return Result.Success<IReadOnlyList<ChecklistVersionSummary>>(
         [
-            .. versions.Select((v, i) => new ChecklistVersionSummary(
-                v.Number, i == 0, v.UsedAt is not null, ChecklistReads.ItemsOf(v).Count, v.CreatedAt, v.CreatedBy,
-                v.CreatedBy is { } by ? names.GetValueOrDefault(by) : null)),
+            .. versions.Select((v, i) =>
+            {
+                UserDisplayName? author = v.CreatedBy is { } by ? names.GetValueOrDefault(by) : null;
+                return new ChecklistVersionSummary(
+                    v.Number, i == 0, v.UsedAt is not null, ChecklistReads.ItemsOf(v).Count, v.CreatedAt, v.CreatedBy, author?.Name, author?.NameEn);
+            }),
         ]);
     }
 }

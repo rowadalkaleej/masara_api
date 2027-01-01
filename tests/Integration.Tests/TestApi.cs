@@ -183,6 +183,10 @@ internal static class TestApi
     public static async Task<Guid> UserIdAsync(this ApiFactory factory, string email) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from identity.users where \"NormalizedEmail\" = upper(@email)", ("email", email));
 
+    /// <summary>Gives a user an English name beside the one they have.</summary>
+    public static Task SetNameEnAsync(this ApiFactory factory, string email, string nameEn) => factory.ExecuteAsync(
+        "update identity.users set \"FullNameEn\" = @name where \"NormalizedEmail\" = upper(@email)", ("name", nameEn), ("email", email));
+
     public static async Task<Guid> RoleIdAsync(this ApiFactory factory, string systemKey) =>
         await factory.ScalarAsync<Guid>("select \"Id\" from identity.roles where \"SystemKey\" = @key", ("key", systemKey));
 

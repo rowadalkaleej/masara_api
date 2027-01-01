@@ -71,25 +71,33 @@ internal sealed class ListSecurityEventsHandler(IdentityModuleDbContext db, Scop
             : [];
 
         Guid[] people = [.. rows.SelectMany(e => new[] { e.ActorUserId, e.TargetUserId }).OfType<Guid>().Distinct()];
-        Dictionary<Guid, string> names = await db.Users.AsNoTracking()
+        var names = await db.Users.AsNoTracking()
             .Where(u => people.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+            .Select(u => new { u.Id, u.FullName, u.FullNameEn })
+            .ToDictionaryAsync(u => u.Id, ct);
 
         return new PageResponse<SecurityEventItem>(
-            [.. rows.Select(e => new SecurityEventItem(
-                e.Id,
-                SecurityEventTypes.Name(e.Type),
-                e.OccurredAt,
-                e.ActorUserId,
-                e.ActorUserId is { } actor ? names.GetValueOrDefault(actor) : null,
-                e.TargetUserId,
-                e.TargetUserId is { } target ? names.GetValueOrDefault(target) : null,
-                e.TargetEmail,
-                e.ScopeType is null ? null : JsonNamingPolicy.CamelCase.ConvertName(e.ScopeType),
-                e.ScopeId,
-                e.IpAddress?.ToString(),
-                e.UserAgent,
-                string.IsNullOrWhiteSpace(e.Details) ? null : JsonElement.Parse(e.Details)))],
+            [.. rows.Select(e =>
+            {
+                var actor = e.ActorUserId is { } actorId ? names.GetValueOrDefault(actorId) : null;
+                var target = e.TargetUserId is { } targetId ? names.GetValueOrDefault(targetId) : null;
+                return new SecurityEventItem(
+                    e.Id,
+                    SecurityEventTypes.Name(e.Type),
+                    e.OccurredAt,
+                    e.ActorUserId,
+                    actor?.FullName,
+                    actor?.FullNameEn,
+                    e.TargetUserId,
+                    target?.FullName,
+                    target?.FullNameEn,
+                    e.TargetEmail,
+                    e.ScopeType is null ? null : JsonNamingPolicy.CamelCase.ConvertName(e.ScopeType),
+                    e.ScopeId,
+                    e.IpAddress?.ToString(),
+                    e.UserAgent,
+                    string.IsNullOrWhiteSpace(e.Details) ? null : JsonElement.Parse(e.Details));
+            })],
             page,
             pageSize,
             total);

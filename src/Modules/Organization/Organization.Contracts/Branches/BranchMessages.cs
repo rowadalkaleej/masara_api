@@ -22,6 +22,7 @@ public sealed record BranchListItem(
     bool IsActive,
     Guid? ManagerUserId,
     string? ManagerName,
+    string? ManagerNameEn,
     DateTimeOffset CreatedAt);
 
 /// <summary>The distinct cities of the branches the caller may view, for the list filter.</summary>
@@ -46,7 +47,7 @@ public sealed record BranchDetails(
 
 /// <summary>The branch manager. <paramref name="HasManagerRole"/> is false when the user does not hold the Branch
 /// Manager role in the branch, so the screen can warn (decision D1: setting a manager grants nothing).</summary>
-public sealed record BranchManager(Guid UserId, string FullName, string Email, bool IsActive, bool HasManagerRole);
+public sealed record BranchManager(Guid UserId, string FullName, string? FullNameEn, string Email, bool IsActive, bool HasManagerRole);
 
 /// <summary>Creates an active branch (<c>organization.branches.create</c>). The code is upper-cased and can
 /// never change (decision D5).</summary>
@@ -94,9 +95,10 @@ public sealed record ActivateBranchCommand(Guid BranchId) : ICommand<BranchDetai
 [RequiresPermission(OrganizationPermissions.BranchesManage)]
 public sealed record SetBranchManagerCommand(Guid BranchId, Guid? UserId, uint? ExpectedVersion) : ICommand<BranchDetails>, IBranchScoped;
 
-/// <summary>The branch's staff: users holding a role there, with those roles.</summary>
+/// <summary>The branch's staff: users holding a role there, with those roles. <paramref name="Sort"/> is <c>name</c> (default) or
+/// <c>nameEn</c>, where who has no English name stands by the other one.</summary>
 [RequiresPermission(IdentityPermissions.UsersView)]
-public sealed record ListBranchUsersQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20)
+public sealed record ListBranchUsersQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<BranchUser>>, IBranchScoped;
 
 /// <summary>Every audited change of the branch, newest first (BR-ORG-004).</summary>
@@ -122,4 +124,4 @@ public sealed record OverviewSupervision(
     bool HasHeadSupervisor, IReadOnlyList<Guid> BranchIdsWithoutSupervisor, IReadOnlyList<Guid> BranchIdsWithWaitingAppointment);
 
 public sealed record OverviewBranch(
-    Guid Id, string Code, string NameAr, string NameEn, string City, bool IsActive, string? ManagerName, int UserCount);
+    Guid Id, string Code, string NameAr, string NameEn, string City, bool IsActive, string? ManagerName, string? ManagerNameEn, int UserCount);

@@ -161,6 +161,8 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         using HttpClient ahmed = await AhmedAsync();
         using HttpClient sara = await SaraAsync();
         using HttpClient salem = await StaffAsync(ahmed, "salem", "administrative_staff", Riyadh);
+        await Factory.SetNameEnAsync(ApiFactory.Ahmed, "Ahmed in English");
+        await Factory.SetNameEnAsync(ApiFactory.Sara, "Sara in English");
         (string byAhmed, string bySara) = (await NameAsync(ApiFactory.Ahmed), await NameAsync(ApiFactory.Sara));
         Guid request = await RecordAsync(sara, await RegisterAsync(sara, "1700000040"));
         Assert.Equal((bySara, "nobody", "nobody"), await WhoAsync(salem, request));
@@ -185,14 +187,14 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         using HttpClient both = await RecorderOfBothBranchesAsync(ahmed);
         Guid moves = await RegisterAsync(huda, "1700000041");
         (Guid stays, Guid moved) = (await RecordAsync(huda, await RegisterAsync(huda, "1700000042")), await RecordAsync(huda, moves));
-        Assert.Equal(("huda", "nobody", "nobody"), await WhoAsync(both, moved));
+        Assert.Equal(("huda / -", "nobody", "nobody"), await WhoAsync(both, moved));
 
         await SchoolWorld.SendAsync(ahmed, HttpMethod.Post, $"{Students}/{moves}/transfer", new { toBranchId = Jeddah, gradeId = w.G1, groupId = w.GroupJ }, HttpStatusCode.OK);
 
         Assert.Equal(("hidden", "nobody", "nobody"), await WhoAsync(salem, moved));
-        Assert.Equal(("huda", "nobody", "nobody"), await WhoAsync(both, stays));
+        Assert.Equal(("huda / -", "nobody", "nobody"), await WhoAsync(both, stays));
         Assert.Equal(("hidden", "nobody", "nobody"), await WhoAsync(both, moved));
-        Assert.Equal(("huda", "nobody", "nobody"), await WhoAsync(ahmed, moved));
+        Assert.Equal(("huda / -", "nobody", "nobody"), await WhoAsync(ahmed, moved));
     }
 
     [Fact]
@@ -283,12 +285,16 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
         Assert.Equal((Text(Today.AddYears(10)), "LawSetsPeriod", Text(Today.AddDays(90))), (preview.GetProperty("medicalKeptUntil").GetString(),
             preview.GetProperty("medicalKeptBecause").GetString(), preview.GetProperty("backupExpiresOn").GetString()));
 
+        await Factory.ExecuteAsync("""
+            update identity.users set "FullNameEn" = 'Father in English' where "Id" = (select "UserId" from students.student_guardians where "StudentId" = @id)
+            """, ("id", student));
         JsonElement approved = await OkAsync(ApproveAsync(ahmed, request, note: "ملاحظة القرار"));
 
         JsonElement erased = approved.GetProperty("erased");
         Assert.Equal(Rest, Strings(erased.GetProperty("parts")));
         Assert.Equal((Text(Today.AddYears(10)), Text(Today.AddDays(90))), (erased.GetProperty("medicalKeptUntil").GetString(), erased.GetProperty("backupExpiresOn").GetString()));
         Assert.Equal("Guardian", Assert.Single(erased.GetProperty("recipients").EnumerateArray()).GetProperty("kind").GetString());
+        Assert.Equal("Father in English", erased.GetProperty("recipients")[0].GetProperty("nameEn").GetString());
         Assert.Equal(1, await CountAsync("students.erasures where \"StudentId\" = @id and \"Rest\" and not \"Medical\" and \"Reason\" = 'Request'", ("id", student)));
         Assert.Equal(1, await CountAsync("students.students where \"Id\" = @id", ("id", student)));
 
@@ -500,7 +506,9 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
     private static Task<HttpResponseMessage> ExtendAsync(HttpClient client, Guid request) =>
         PostAsync(client, $"{Requests}/{request}/extend", new { days = 5, reason = "ننتظر رد فرع آخر", tell = false });
 
-    private Task<string> NameAsync(string email) => Factory.ScalarAsync<string>("select \"FullName\" from identity.users where \"Email\" = @e", ("e", email));
+    /// <summary>Both names, as <see cref="WhoAsync"/> says them.</summary>
+    private Task<string> NameAsync(string email) => Factory.ScalarAsync<string>(
+        "select \"FullName\" || ' / ' || coalesce(\"FullNameEn\", '-') from identity.users where \"Email\" = @e", ("e", email));
 
     /// <summary>Who recorded, extended and decided it: a name, <c>nobody</c>, or <c>hidden</c> for somebody whom the reader may not know. The list and the
     /// request itself say the same.</summary>
@@ -523,10 +531,12 @@ public sealed class ErasureRequestTests(ApiFactory factory) : ErasureRequestTest
             }
 
             string? named = of.GetProperty(name).GetString();
-            // Only what is hidden is said to be.
+            string? inEnglish = of.GetProperty($"{name}En").GetString();
+            // Only what is hidden is said to be, and then neither name is.
             bool isHidden = of.TryGetProperty(flag, out JsonElement hidden);
             Assert.True(!isHidden || hidden.GetBoolean() && named is null);
-            return isHidden ? "hidden" : named ?? "nobody";
+            Assert.True(named is not null || inEnglish is null);
+            return isHidden ? "hidden" : named is null ? "nobody" : $"{named} / {inEnglish ?? "-"}";
         }
     }
 }

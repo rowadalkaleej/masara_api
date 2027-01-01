@@ -744,7 +744,7 @@ internal sealed partial class StructureService(
             d.IsActive, effective, JsonElement.Parse(AttributesOf(d).ToJsonString()),
             new Dictionary<string, IReadOnlyList<DefinitionSummary>>(StringComparer.Ordinal),
             links.ToDictionary(l => l.Key, l => (IReadOnlyList<DefinitionSummary>)[.. l.Value.Where(byId.ContainsKey).Select(id => byId[id]).OrderBy(s => s.Code, StringComparer.Ordinal)], StringComparer.Ordinal),
-            null, null, null, 1, d.CreatedAt, d.CreatedBy, d.Version);
+            null, null, null, null, 1, d.CreatedAt, d.CreatedBy, d.Version);
     }
 
     private static IQueryable<EducationDefinition> Sort(IQueryable<EducationDefinition> rows, string? sort, string type, DefinitionTypeSpec spec)

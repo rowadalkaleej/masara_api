@@ -116,9 +116,9 @@ internal sealed class ListSuspensionsHandler(StudentsDbContext db, StudentAccess
             rows.SelectMany(s => new[] { s.SuspendedBy, s.EndedBy }).Select(user => ((Guid?)student.BranchId, user)), ct);
         return Result.Success<IReadOnlyList<SuspensionItem>>(rows.ConvertAll(s =>
         {
-            (string? suspendedBy, bool isSuspendedByHidden) = names.Of(student.BranchId, s.SuspendedBy);
-            (string? endedBy, bool isEndedByHidden) = names.Of(student.BranchId, s.EndedBy);
-            return new SuspensionItem(s.Id, s.Reason, s.SuspendedAt, suspendedBy, s.EndedAt, endedBy, isSuspendedByHidden, isEndedByHidden);
+            (ActorName suspended, ActorName ended) = (names.Of(student.BranchId, s.SuspendedBy), names.Of(student.BranchId, s.EndedBy));
+            return new SuspensionItem(
+                s.Id, s.Reason, s.SuspendedAt, suspended.Name, suspended.NameEn, s.EndedAt, ended.Name, ended.NameEn, suspended.IsHidden, ended.IsHidden);
         }));
     }
 }
