@@ -1,6 +1,6 @@
 using System.Net;
+using Identity.Application.Features.Me.Profile;
 using Identity.Contracts.Auth;
-using Identity.Contracts.Me;
 using Identity.Domain.Sessions;
 using Identity.Domain.Users;
 using Identity.Infrastructure.Auth;
@@ -26,17 +26,8 @@ internal static class SessionIssuer
             session.AbsoluteExpiresAt,
             session.IdleExpiresAt - now,
             session.IdleExpiresAt < session.AbsoluteExpiresAt,
-            ToMe(user));
+            user.ToMe());
     }
-
-    public static MeResponse ToMe(ApplicationUser user) => new(
-        user.Id,
-        user.FullName,
-        user.Email ?? string.Empty,
-        user.PhoneNumber,
-        user.PreferredLanguage,
-        user.ProfileImageKey is not null,
-        user.MustChangePassword);
 
     public static IPAddress? ParseIp(string? ip) => IPAddress.TryParse(ip, out IPAddress? address) ? address : null;
 }

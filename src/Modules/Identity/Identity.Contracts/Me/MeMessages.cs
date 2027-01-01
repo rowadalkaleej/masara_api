@@ -5,6 +5,7 @@ namespace Identity.Contracts.Me;
 /// <summary>The signed-in user's own profile.</summary>
 public sealed record GetMeQuery : IQuery<MeResponse>;
 
+/// <summary>Also what a sign-in and a refresh send: the form of "My profile" starts with it, and a save replaces all that it can change.</summary>
 public sealed record MeResponse(
     Guid Id,
     string FullName,
@@ -13,7 +14,7 @@ public sealed record MeResponse(
     string? PreferredLanguage,
     bool HasProfileImage,
     bool MustChangePassword,
-    string? FullNameEn = null);
+    string? FullNameEn);
 
 /// <summary>The signed-in user edits their own name, phone and preferred language. The email is changed only
 /// by an administrator.</summary>
