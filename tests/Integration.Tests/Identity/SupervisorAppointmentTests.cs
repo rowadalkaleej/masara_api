@@ -342,7 +342,7 @@ public sealed class SupervisorAppointmentTests(ApiFactory factory) : AcceptanceB
             Assert.Equal("/home", told.GetProperty("link").GetString());
             Assert.Equal(JsonValueKind.Null, told.GetProperty("handledAt").ValueKind);
             string body = told.GetProperty("bodyEn").GetString()!;
-            Assert.StartsWith("layla appointed Mohamed Al-Otaibi as Supervisor in ", body, StringComparison.Ordinal);
+            Assert.StartsWith("\u2068layla\u2069 appointed \u2068Mohamed Al-Otaibi\u2069 as Supervisor in \u2068", body, StringComparison.Ordinal);
             Assert.DoesNotContain("{", body + told.GetProperty("bodyAr").GetString(), StringComparison.Ordinal);
         }
 

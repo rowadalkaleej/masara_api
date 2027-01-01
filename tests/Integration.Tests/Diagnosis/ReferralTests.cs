@@ -371,7 +371,7 @@ public sealed class ReferralTests(ApiFactory factory) : DiagnosisTestBase(factor
 
         JsonElement told = Assert.Single(await ToldAsync(guardian, StartedKey));
         string link = $"/my-children/{Id(yes.GetProperty("student"))}";
-        Assert.Equal("بدأ التشخيص التربوي للطالب سالم خالد محمد التجريبي.", Text(told, "bodyAr"));
+        Assert.Equal("بدأ التشخيص التربوي للطالب \u2068سالم خالد محمد التجريبي\u2069.", Text(told, "bodyAr"));
         Assert.Equal(link, Text(told, "link"));
 
         // The main channel (SMS) carries the link and nothing about the child or the diagnosis.

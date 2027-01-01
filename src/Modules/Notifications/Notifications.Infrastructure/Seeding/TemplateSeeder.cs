@@ -6,8 +6,7 @@ using Notifications.Infrastructure.Persistence;
 namespace Notifications.Infrastructure.Seeding;
 
 /// <summary>The default text of every event (F3, G1), the same on each channel unless the event says otherwise; edited
-/// later on the templates screen. Placeholders: {student}, {number}, {grade}, {group}, {branch}, {what}, {code},
-/// {minutes}, {title}, {reason}, {date}, {outcome}, {link}, {requested}, {due}, {until}, {count}, {user}, {by}.</summary>
+/// later on the templates screen. The placeholders are in <see cref="TemplatePlaceholders"/>.</summary>
 internal static class TemplateSeeder
 {
     private sealed record Text(string Key, string TitleAr, string TitleEn, string BodyAr, string BodyEn)
@@ -303,6 +302,15 @@ internal static class TemplateSeeder
             "The period for keeping the data of students who left has ended for {count} of them. See the list: nothing is erased before you confirm it.") { InAppOnly = true },
     ];
 
+    /// <summary>Every default, as it is seeded.</summary>
+    internal static IEnumerable<Template> DefaultTemplates() =>
+        from text in Defaults
+        from channel in Enum.GetValues<Channel>()
+        where channel == Channel.InApp || !text.InAppOnly
+        select channel == Channel.InApp ? InAppDefaultOf(text) : OutsideDefaultOf(text.Key, channel);
+
+    private static Template InAppDefaultOf(Text text) => Template.Create(text.Key, Channel.InApp, text.TitleAr, text.TitleEn, text.BodyAr, text.BodyEn);
+
     /// <summary>The default for a channel outside the app.</summary>
     internal static Template OutsideDefaultOf(string key, Channel channel)
     {
@@ -314,18 +322,7 @@ internal static class TemplateSeeder
     public static async Task SeedAsync(NotificationsDbContext db, CancellationToken ct)
     {
         var existing = (await db.Templates.Select(t => new { t.Key, t.Channel }).ToListAsync(ct)).Select(t => (t.Key, t.Channel)).ToHashSet();
-        foreach (Text t in Defaults)
-        {
-            foreach (Channel channel in Enum.GetValues<Channel>())
-            {
-                bool outside = channel != Channel.InApp;
-                if (!existing.Contains((t.Key, channel)) && !(outside && t.InAppOnly))
-                {
-                    Text text = outside ? t.Outside ?? t : t;
-                    db.Templates.Add(Template.Create(t.Key, channel, text.TitleAr, text.TitleEn, text.BodyAr, text.BodyEn));
-                }
-            }
-        }
+        db.Templates.AddRange(DefaultTemplates().Where(t => !existing.Contains((t.Key, t.Channel))));
 
         if (db.ChangeTracker.HasChanges())
         {
