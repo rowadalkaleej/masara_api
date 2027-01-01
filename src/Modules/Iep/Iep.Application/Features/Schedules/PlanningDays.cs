@@ -77,7 +77,7 @@ internal sealed class PlanningDays
         return day < today ? IepErrors.SessionDayPast
             : day > session.LastDay ? IepErrors.SessionDayAfterEnd(session.LastDay.Value)
             : !at.IsSchoolDay ? IepErrors.SessionDayNoSchool
-            : at is { DayOffNameAr: { } nameAr, DayOffNameEn: { } nameEn } ? IepErrors.SessionDayOff(nameAr, nameEn)
+            : at.IsDayOff ? IepErrors.SessionDayOff(at.DayOffNameAr!, at.DayOffNameEn!)
             : RefusalOfHolder(session, day) is { } notThem ? notThem
             : IsOver(session with { Together = [] }, day, students[(session.StudentId, day)]) ? IepErrors.SessionStudentFull
             : null;

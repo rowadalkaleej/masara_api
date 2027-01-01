@@ -118,7 +118,7 @@ internal sealed class NextWeekReads(BranchWeekReads weeks, PlannedWeekReads plan
             next = await weeks.OfAsync(branchId, next.Last.AddDays(1), ct);
         }
 
-        if (!next.Days.Any(d => d.IsSchoolDay && d.DayOffNameAr is null) || await planned.ScheduleOfAsync(next, ct) is { IsApproved: true })
+        if (!next.Days.Any(d => d.IsSchoolDay && !d.IsDayOff) || await planned.ScheduleOfAsync(next, ct) is { IsApproved: true })
         {
             return null;
         }

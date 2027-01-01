@@ -21,6 +21,8 @@ public sealed record BranchCalendarDay(DateOnly Date, bool IsSchoolDay, string? 
     /// <summary>The Day off; null when the date is not one.</summary>
     public Guid? DayOffId { get; init; }
 
+    public bool IsDayOff => DayOffId is not null;
+
     /// <summary>When the Day off was added; null when the date is not one.</summary>
     public DateTimeOffset? DayOffAddedAt { get; init; }
 }

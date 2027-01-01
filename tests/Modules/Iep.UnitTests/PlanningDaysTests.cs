@@ -278,7 +278,7 @@ public sealed class PlanningDaysTests
             Tuesday,
             [
                 .. Enumerable.Range(0, 5).Select(Monday.AddDays)
-                    .Select(d => new BranchCalendarDay(d, d != Friday, d == dayOff ? "إجازة" : null, d == dayOff ? "Day off" : null, length)),
+                    .Select(d => new BranchCalendarDay(d, d != Friday, d == dayOff ? "إجازة" : null, d == dayOff ? "Day off" : null, length) { DayOffId = d == dayOff ? Guid.NewGuid() : null }),
             ],
             absences ?? [], [new RoomSummary(Blue, "Blue"), new RoomSummary(Red, "Red")], planned ?? []);
 }

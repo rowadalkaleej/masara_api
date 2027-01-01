@@ -70,8 +70,8 @@ internal sealed class IepCalendarReads(IepDbContext db, IBranchCalendar calendar
         {
             BranchCalendarDay[] ofIt = [.. days.Skip(Math.Max(0, start.DayNumber - first.DayNumber)).TakeWhile(d => d.Date <= end).Where(d => d.IsSchoolDay)];
             return new IepWeek(
-                number, start, end, ofIt.Count(d => d.DayOffNameAr is null),
-                [.. ofIt.Where(d => d.DayOffNameAr is not null).Select(d => new DayOffName(d.DayOffNameAr!, d.DayOffNameEn!)).Distinct()], start <= last);
+                number, start, end, ofIt.Count(d => !d.IsDayOff),
+                [.. ofIt.Where(d => d.IsDayOff).Select(d => new DayOffName(d.DayOffNameAr!, d.DayOffNameEn!)).Distinct()], start <= last);
         }
 
         // An empty date is that of the IEP, and only the days within the IEP count.

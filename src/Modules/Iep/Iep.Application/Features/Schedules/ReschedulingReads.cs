@@ -96,7 +96,7 @@ internal sealed class ReschedulingReads(
         IEnumerable<ReschedulingCause> CausesOf(Session session, ScheduledIep iep)
         {
             DateOnly day = session.PlannedDate!.Value;
-            if (days[day] is { DayOffId: not null } off)
+            if (days[day] is { IsDayOff: true } off)
             {
                 yield return new ReschedulingCause(ReschedulingReason.DayOff, off.DayOffAddedAt, off.DayOffId, off.DayOffNameAr, off.DayOffNameEn);
             }

@@ -46,7 +46,7 @@ internal sealed class DayOffAddedNotification(
     public async Task HandleAsync(DayOffAdded e, CancellationToken ct)
     {
         await schedules.LockAsync(e.BranchId, ct);
-        BranchCalendarDay[] off = [.. (await calendar.GetDaysAsync(e.BranchId, e.StartDate, e.EndDate, ct)).Where(d => d.DayOffNameAr is not null)];
+        BranchCalendarDay[] off = [.. (await calendar.GetDaysAsync(e.BranchId, e.StartDate, e.EndDate, ct)).Where(d => d.IsDayOff)];
         int waiting = off.Length == 0 ? 0 : await sessions.CountOnAsync(e.BranchId, [.. off.Select(d => d.Date)], null, ct);
         if (waiting > 0)
         {
