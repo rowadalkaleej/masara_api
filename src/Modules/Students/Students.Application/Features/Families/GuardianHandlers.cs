@@ -5,6 +5,7 @@ using BuildingBlocks.Persistence;
 using BuildingBlocks.Scope;
 using Identity.Contracts.Parents;
 using Microsoft.EntityFrameworkCore;
+using Organization.Contracts.Directory;
 using SharedKernel;
 using Students.Application.Features.MyChildren;
 using Students.Application.Features.Students;
@@ -356,13 +357,14 @@ internal sealed class GetParentHandler(StudentsDbContext db, IParentAccounts acc
             return StudentsErrors.ParentNotFound;
         }
 
-        Dictionary<Guid, string> names = await reads.BranchNamesAsync(links.Select(l => l.Student.BranchId), ct);
+        Dictionary<Guid, BranchSummary> branchOf = await reads.BranchesAsync(links.Select(l => l.Student.BranchId), ct);
         Dictionary<Guid, Education.Contracts.StructureSummary> grades = await reads.CurrentGradesAsync(links.Select(l => l.Student.Id), ct);
         List<ParentChild> children = [];
         foreach (var l in links.OrderBy(l => l.Student.DateOfBirth))
         {
             bool limited = !await scope.CanAccessBranchAsync(l.Student.BranchId, StudentsPermissions.StudentsView, ct);
-            children.Add(new ParentChild(l.Student.Id, l.Student.FullNameAr, l.Student.FullNameEn, l.Student.BranchId, names.GetValueOrDefault(l.Student.BranchId),
+            BranchSummary? branch = branchOf.GetValueOrDefault(l.Student.BranchId);
+            children.Add(new ParentChild(l.Student.Id, l.Student.FullNameAr, l.Student.FullNameEn, l.Student.BranchId, branch?.NameAr, branch?.NameEn,
                 l.Guardian.Relation.ToString(), l.Guardian.IsPrimary, l.Guardian.HasAccess, limited,
                 grades.GetValueOrDefault(l.Student.Id)?.NameAr, grades.GetValueOrDefault(l.Student.Id)?.NameEn));
         }

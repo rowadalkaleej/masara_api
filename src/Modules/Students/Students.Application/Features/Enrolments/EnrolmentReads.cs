@@ -138,7 +138,7 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
             .ToDictionary(p => p.Id);
         var terms = (await education.GetTermsByIdAsync(rows.Select(r => r.StartTermId)
             .Concat(rows.Where(r => r.EndTermId != null).Select(r => r.EndTermId!.Value)), ct)).ToDictionary(t => t.Id);
-        var branchNames = (await branches.GetManyAsync(rows.Select(r => r.BranchId).Distinct(), ct)).ToDictionary(b => b.Id, b => b.NameAr);
+        var branchOf = (await branches.GetManyAsync(rows.Select(r => r.BranchId).Distinct(), ct)).ToDictionary(b => b.Id);
         return [.. rows.Select(r =>
         {
             StructureSummary? g = grades.GetValueOrDefault(r.GradeId);
@@ -146,7 +146,8 @@ internal sealed class EnrolmentReads(StudentsDbContext db, IEducationDirectory e
             ProgramSummary? p = r.ProgramId is { } pid ? programs.GetValueOrDefault(pid) : null;
             TermSummary? s = terms.GetValueOrDefault(r.StartTermId);
             TermSummary? e = r.EndTermId is { } eid ? terms.GetValueOrDefault(eid) : null;
-            return new EnrolmentItem(r.Id, r.StudentId, r.AcademicYearId, r.BranchId, branchNames.GetValueOrDefault(r.BranchId), r.GradeId, g?.NameAr, g?.NameEn,
+            BranchSummary? b = branchOf.GetValueOrDefault(r.BranchId);
+            return new EnrolmentItem(r.Id, r.StudentId, r.AcademicYearId, r.BranchId, b?.NameAr, b?.NameEn, r.GradeId, g?.NameAr, g?.NameEn,
                 r.GroupId, gr?.NameAr, gr?.NameEn, r.ProgramId, p?.NameAr, p?.NameEn, r.StartTermId, s?.NameAr, s?.NameEn, r.EndTermId, e?.NameAr, e?.NameEn,
                 r.StudySystem, r.Status.ToString(), r.Version);
         })];
