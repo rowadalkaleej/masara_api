@@ -45,6 +45,22 @@ public sealed partial class NameMarkTests
     }
 
     [Fact]
+    public void TheNameOfADayOff_ThatComesAsAPair_IsMarkedInTheLanguageOfTheText()
+    {
+        Template template = TemplateSeeder.DefaultTemplates().Single(t => t.Key == "iep.day_off_sessions" && t.Channel == Channel.InApp);
+        Dictionary<string, string> data = new() { ["nameAr"] = "يوم المعلم", ["nameEn"] = "Teacher Day", ["from"] = "2027-01-03", ["to"] = "2027-01-04", ["count"] = "2" };
+
+        string arabic = TemplateText.RenderInApp(template.BodyAr, data, true);
+        string english = TemplateText.RenderInApp(template.BodyEn, data, false);
+
+        Assert.Contains("\u2068يوم المعلم\u2069", arabic, StringComparison.Ordinal);
+        Assert.Contains("\u2068Teacher Day\u2069", english, StringComparison.Ordinal);
+        Assert.All([arabic, english], text => Assert.Equal((1, 1), (text.Count(c => c == Open), text.Count(c => c == Close))));
+        Assert.Contains("Teacher Day", TemplateText.Render(template.BodyEn, data, false), StringComparison.Ordinal);
+        Assert.DoesNotContain(TemplateText.Render(template.BodyEn, data, false), c => c is Open or Close);
+    }
+
+    [Fact]
     public void AnEmptyName_HasNoMark_AndOneThatHoldsMarksGetsItsOwnOnly()
     {
         Dictionary<string, string> data = new() { ["grade"] = string.Empty, ["student"] = "A\u2069B\u2067C" };
