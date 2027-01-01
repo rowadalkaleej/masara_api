@@ -464,7 +464,7 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
         foreach (HttpClient supervisor in new[] { w.Huda, faisal })
         {
             JsonElement told = Assert.Single(await ToldAsync(supervisor, UploadedKey));
-            Assert.Equal("رفع ولي أمر الطالب سالم خالد محمد التجريبي تقريراً، وهو بانتظار قبولكم.", Text(told, "bodyAr"));
+            Assert.Equal("رفع ولي أمر الطالب \u2068سالم خالد محمد التجريبي\u2069 تقريراً، وهو بانتظار قبولكم.", Text(told, "bodyAr"));
             Assert.Matches("^A guardian of .+ uploaded a report\\. It waits for you to accept it\\.$", Text(told, "bodyEn"));
             Assert.Equal($"/diagnosis/students/{w.Student}", Text(told, "link"));
             Assert.DoesNotContain("autism", told.GetRawText(), StringComparison.OrdinalIgnoreCase);
@@ -510,7 +510,7 @@ public sealed class GuardianUploadTests(ApiFactory factory) : DiagnosisTestBase(
 
         JsonElement told = Assert.Single(await ToldAsync(guardian, AcceptedKey));
         string link = $"/my-children/{w.Student}";
-        Assert.Equal("قبلت المدرسة التقرير الذي رفعتموه للطالب سالم خالد محمد التجريبي.", Text(told, "bodyAr"));
+        Assert.Equal("قبلت المدرسة التقرير الذي رفعتموه للطالب \u2068سالم خالد محمد التجريبي\u2069.", Text(told, "bodyAr"));
         Assert.Matches("^The school accepted the report you uploaded for .+\\.$", Text(told, "bodyEn"));
         Assert.Equal(link, Text(told, "link"));
         Assert.DoesNotContain("autism", told.GetRawText(), StringComparison.OrdinalIgnoreCase);

@@ -70,7 +70,12 @@ public sealed class NotificationTests(ApiFactory factory) : AcceptanceBase(facto
         JsonElement mine = await WaitForNotificationsAsync(parent, 1);
         JsonElement welcome = mine.GetProperty("page").GetProperty("items").EnumerateArray()
             .Single(i => i.GetProperty("templateKey").GetString() == "students.parent_linked");
-        Assert.Contains("خالد", welcome.GetProperty("bodyAr").GetString() ?? string.Empty, StringComparison.Ordinal);
+        // In the app the name is marked, for a screen reader. Nothing that is sent or logged has a mark.
+        Assert.Matches("\u2068[^\u2069]*خالد[^\u2069]*\u2069", welcome.GetProperty("bodyAr").GetString());
+        Assert.Matches("\u2068[^\u2069]+\u2069", welcome.GetProperty("bodyEn").GetString());
+        Assert.DoesNotContain(Factory.Console.Lines, l => l.Contains('\u2068', StringComparison.Ordinal) || l.Contains('\u2069', StringComparison.Ordinal));
+        Assert.Equal(0L, await Factory.ScalarAsync<long>(
+            "SELECT count(*) FROM notifications.deliveries WHERE concat(\"Subject\", \"Body\") ~ '[\u2068\u2069]'"));
         Assert.Contains(Factory.Console.Lines, l => l.Contains("Sms to +9665******01", StringComparison.Ordinal) && l.Contains("مسارة", StringComparison.Ordinal));
         Assert.DoesNotContain(Factory.Console.Lines, l => l.Contains("+966505550301", StringComparison.Ordinal));
 

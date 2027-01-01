@@ -119,10 +119,12 @@ internal sealed partial class NotificationSender(
         foreach (ParentAccount user in await accounts.GetManyAsync(userIds, ct))
         {
             var notification = Notification.Create(user.Id, templateKey,
-                TemplateText.Render(inApp.TitleAr, data, true), TemplateText.Render(inApp.TitleEn, data, false),
-                TemplateText.Render(inApp.BodyAr, data, true), TemplateText.Render(inApp.BodyEn, data, false), link, studentId, subjectId, asGuardians, now);
+                TemplateText.RenderInApp(inApp.TitleAr, data, true), TemplateText.RenderInApp(inApp.TitleEn, data, false),
+                TemplateText.RenderInApp(inApp.BodyAr, data, true), TemplateText.RenderInApp(inApp.BodyEn, data, false), link, studentId, subjectId, asGuardians, now);
             db.Notifications.Add(notification);
-            var shown = Delivery.Create(notification.Id, Channel.InApp, null, notification.TitleEn, notification.BodyEn, now);
+            var shown = Delivery.Create(notification.Id, Channel.InApp, null,
+                TemplateText.Cut(TemplateText.Render(inApp.TitleEn, data, false), Notification.TitleMaxLength),
+                TemplateText.Cut(TemplateText.Render(inApp.BodyEn, data, false), Notification.BodyMaxLength), now);
             shown.Sent(null, now);
             db.Deliveries.Add(shown);
 

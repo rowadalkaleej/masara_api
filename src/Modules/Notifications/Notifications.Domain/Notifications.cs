@@ -28,7 +28,7 @@ internal enum CodePurpose : short
     StudentIdChange = 3,
 }
 
-/// <summary>An in-app notification of one user, kept in both languages.</summary>
+/// <summary>An in-app notification of one user, kept in both languages. Its names are marked, see <see cref="TemplateText.RenderInApp"/>.</summary>
 internal sealed class Notification
 {
     public const int TitleMaxLength = 200;
@@ -70,10 +70,10 @@ internal sealed class Notification
         Id = Guid.CreateVersion7(),
         UserId = userId,
         TemplateKey = templateKey,
-        TitleAr = Cut(titleAr, TitleMaxLength),
-        TitleEn = Cut(titleEn, TitleMaxLength),
-        BodyAr = Cut(bodyAr, BodyMaxLength),
-        BodyEn = Cut(bodyEn, BodyMaxLength),
+        TitleAr = TemplateText.Cut(titleAr, TitleMaxLength),
+        TitleEn = TemplateText.Cut(titleEn, TitleMaxLength),
+        BodyAr = TemplateText.Cut(bodyAr, BodyMaxLength),
+        BodyEn = TemplateText.Cut(bodyEn, BodyMaxLength),
         Link = link,
         StudentId = studentId,
         SubjectId = subjectId,
@@ -82,8 +82,6 @@ internal sealed class Notification
     };
 
     public void MarkRead(DateTimeOffset now) => ReadAt ??= now;
-
-    private static string Cut(string value, int max) => value.Length <= max ? value : value[..max];
 }
 
 /// <summary>One sending of a notification on one channel.</summary>
@@ -215,10 +213,77 @@ internal sealed class OneTimeCode
     public bool IsUsable(DateTimeOffset now, int maxAttempts) => ConsumedAt is null && now < ExpiresAt && Attempts < maxAttempts;
 }
 
+/// <summary>
+/// What each placeholder of a template stands for. This is the one place that tells a name from the rest: a new placeholder goes into one of the two
+/// lists, which a test of every seeded template asks for.
+/// </summary>
+internal static class TemplatePlaceholders
+{
+    /// <summary>A name that somebody gave, of a person or a thing. It can be in the other language than the text around it, so it is marked in the app.</summary>
+    public static readonly IReadOnlySet<string> Names =
+        new HashSet<string>(StringComparer.Ordinal) { "student", "teacher", "user", "by", "branch", "grade", "group", "name", "title" };
+
+    /// <summary>A date, a number, a code, a link, and words that come in the language of the text or as somebody wrote them.</summary>
+    public static readonly IReadOnlySet<string> Plain =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "number", "count", "code", "minutes", "link", "date", "from", "to", "due", "until", "requested", "backupDay", "what", "outcome", "reason",
+        };
+}
+
 /// <summary>Fills <c>{name}</c> placeholders; unknown names are left as they are.</summary>
 internal static class TemplateText
 {
-    public static string Render(string text, IReadOnlyDictionary<string, string> data, bool arabic)
+    private const char NameOpens = '\u2068';
+    private const char Closes = '\u2069';
+
+    /// <summary>The text for the channels outside the app, where nothing reads a mark.</summary>
+    public static string Render(string text, IReadOnlyDictionary<string, string> data, bool arabic) => Fill(text, data, arabic, (_, value) => value);
+
+    /// <summary>The text for the app, with each name between U+2068 and U+2069. By these the web app gives a name its own language, for a screen reader.</summary>
+    public static string RenderInApp(string text, IReadOnlyDictionary<string, string> data, bool arabic) =>
+        Fill(text, data, arabic, (placeholder, value) => TemplatePlaceholders.Names.Contains(placeholder) ? Marked(value) : value);
+
+    /// <summary>At most <paramref name="max"/> characters, marks included, where each one that is open is closed too.</summary>
+    public static string Cut(string text, int max)
+    {
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        int end = max;
+        int open = OpenIn(text.AsSpan(0, end));
+        while (end > 0 && (end + open > max || IsOpening(text[end - 1]) || char.IsHighSurrogate(text[end - 1])))
+        {
+            open = OpenIn(text.AsSpan(0, --end));
+        }
+
+        return text[..end] + new string(Closes, open);
+    }
+
+    /// <summary>How many marks still wait for their closing one.</summary>
+    private static int OpenIn(ReadOnlySpan<char> text)
+    {
+        int open = 0;
+        foreach (char c in text)
+        {
+            open = IsOpening(c) ? open + 1 : c == Closes && open > 0 ? open - 1 : open;
+        }
+
+        return open;
+    }
+
+    private static bool IsOpening(char c) => c is '\u2066' or '\u2067' or NameOpens;
+
+    /// <summary>A mark inside the name itself would end it too early.</summary>
+    private static string Marked(string name)
+    {
+        string plain = string.Concat(name.Where(c => !IsOpening(c) && c != Closes));
+        return plain.Length == 0 ? plain : NameOpens + plain + Closes;
+    }
+
+    private static string Fill(string text, IReadOnlyDictionary<string, string> data, bool arabic, Func<string, string, string> write)
     {
         System.Text.StringBuilder result = new(text.Length);
         int i = 0;
@@ -235,7 +300,7 @@ internal static class TemplateText
             result.Append(text, i, open - i);
             string name = text[(open + 1)..close];
             string? value = data.GetValueOrDefault(name + (arabic ? "Ar" : "En")) ?? data.GetValueOrDefault(name);
-            result.Append(value ?? text[open..(close + 1)]);
+            result.Append(value is null ? text[open..(close + 1)] : write(name, value));
             i = close + 1;
         }
 
