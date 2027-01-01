@@ -130,6 +130,21 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
         Assert.Equal([sara, "Zzz in English"], (await NamesAsync("?sort=nameEn"))[^1]);
         Assert.Equal(byName, (await NamesAsync("?sort=name")).Select(n => n[0]));
         Assert.Equal(byName.Length, inEnglish.Length);
+        Assert.Equal(Enumerable.Reverse(byName), (await NamesAsync("?sort=-name")).Select(n => n[0]));
+        Assert.Equal([sara, "Zzz in English"], (await NamesAsync("?sort=-NameEn"))[0]);
+        // Page by page, where the order of two people with one name must not change between the pages.
+        await factory.ExecuteAsync("update identity.users set \"FullName\" = 'Same', \"FullNameEn\" = null");
+        foreach (string sort in new[] { "name", "-name", "nameEn", "-nameEn" })
+        {
+            List<string> paged = [];
+            for (int page = 1; page <= byName.Length; page++)
+            {
+                JsonElement one = await (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users?sort={sort}&page={page}&pageSize=1"))).ReadAsync<JsonElement>();
+                paged.Add(one.GetProperty("items")[0].GetProperty("email").GetString()!);
+            }
+
+            Assert.Equal(byName.Length, paged.Distinct().Count());
+        }
 
         async Task<string[][]> NamesAsync(string query) =>
         [
