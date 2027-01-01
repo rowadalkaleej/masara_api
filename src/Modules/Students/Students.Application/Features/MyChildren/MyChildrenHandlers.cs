@@ -2,6 +2,7 @@ using BuildingBlocks;
 using BuildingBlocks.Files;
 using BuildingBlocks.Messaging;
 using Microsoft.EntityFrameworkCore;
+using Organization.Contracts.Directory;
 using SharedKernel;
 using Students.Application.Features.Enrolments;
 using Students.Application.Features.Families;
@@ -56,7 +57,7 @@ internal sealed class ListMyChildrenHandler(StudentsDbContext db, ParentAccess p
         var rows = await parent.MyLinks().Join(db.Students.AsNoTracking(), g => g.StudentId, s => s.Id, (g, s) => new { g.Relation, Student = s })
             .OrderBy(x => x.Student.DateOfBirth).ToListAsync(ct);
         Guid[] ids = [.. rows.Select(r => r.Student.Id)];
-        Dictionary<Guid, string> branches = await family.BranchNamesAsync(rows.Select(r => r.Student.BranchId), ct);
+        Dictionary<Guid, BranchSummary> branches = await family.BranchesAsync(rows.Select(r => r.Student.BranchId), ct);
         Dictionary<Guid, Enrolment> current = await enrolments.CurrentAsync(ids, ct);
         var grades = (await education.GetGradesAsync(current.Values.Select(e => e.GradeId), ct)).ToDictionary(g => g.Id);
         var groups = (await education.GetGroupsAsync(current.Values.Select(e => e.GroupId), ct)).ToDictionary(g => g.Id);
@@ -65,8 +66,9 @@ internal sealed class ListMyChildrenHandler(StudentsDbContext db, ParentAccess p
             Enrolment? e = current.GetValueOrDefault(r.Student.Id);
             Education.Contracts.StructureSummary? grade = e is null ? null : grades.GetValueOrDefault(e.GradeId);
             Education.Contracts.GroupSummary? group = e is null ? null : groups.GetValueOrDefault(e.GroupId);
+            BranchSummary? branch = branches.GetValueOrDefault(r.Student.BranchId);
             return new MyChildItem(r.Student.Id, r.Student.FullNameAr, r.Student.FullNameEn, r.Student.StudentNumber, r.Student.BranchId,
-                branches.GetValueOrDefault(r.Student.BranchId), grade?.NameAr, grade?.NameEn, group?.NameAr, group?.NameEn, r.Student.PhotoKey != null,
+                branch?.NameAr, branch?.NameEn, grade?.NameAr, grade?.NameEn, group?.NameAr, group?.NameEn, r.Student.PhotoKey != null,
                 r.Relation.ToString());
         })]);
     }

@@ -28,14 +28,15 @@ internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts
     public async Task<FamilyDetails> FamilyAsync(Family family, CancellationToken ct)
     {
         List<Student> members = await db.Students.AsNoTracking().Where(s => s.FamilyId == family.Id).OrderBy(s => s.DateOfBirth).ToListAsync(ct);
-        Dictionary<Guid, string> names = await BranchNamesAsync(members.Select(m => m.BranchId), ct);
+        Dictionary<Guid, BranchSummary> branchOf = await BranchesAsync(members.Select(m => m.BranchId), ct);
         Dictionary<Guid, StructureSummary> grades = await CurrentGradesAsync(members.Select(m => m.Id), ct);
         List<FamilyMember> rows = [];
         foreach (Student m in members)
         {
             bool limited = !await scope.CanAccessBranchAsync(m.BranchId, StudentsPermissions.StudentsView, ct);
             StructureSummary? grade = grades.GetValueOrDefault(m.Id);
-            rows.Add(new FamilyMember(m.Id, m.FullNameAr, m.FullNameEn, m.Gender.ToString(), m.BranchId, names.GetValueOrDefault(m.BranchId), limited,
+            BranchSummary? branch = branchOf.GetValueOrDefault(m.BranchId);
+            rows.Add(new FamilyMember(m.Id, m.FullNameAr, m.FullNameEn, m.Gender.ToString(), m.BranchId, branch?.NameAr, branch?.NameEn, limited,
                 grade?.NameAr, grade?.NameEn));
         }
 
@@ -57,15 +58,16 @@ internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts
         HashSet<Guid> inFamily = [.. sameFamily.Select(s => s.Id)];
         Guid[] extra = [.. addedIds.Where(id => !inFamily.Contains(id))];
         List<Student> added = await db.Students.AsNoTracking().Where(s => extra.Contains(s.Id)).ToListAsync(ct);
-        Dictionary<Guid, string> names = await BranchNamesAsync(sameFamily.Concat(added).Select(s => s.BranchId), ct);
+        Dictionary<Guid, BranchSummary> branchOf = await BranchesAsync(sameFamily.Concat(added).Select(s => s.BranchId), ct);
         Dictionary<Guid, StructureSummary> grades = await CurrentGradesAsync(sameFamily.Concat(added).Select(s => s.Id), ct);
 
         List<SiblingItem> rows = [];
         foreach ((Student s, string source) in sameFamily.Select(s => (s, "SameFamily")).Concat(added.Select(s => (s, "Added"))).OrderBy(x => x.s.DateOfBirth))
         {
             bool limited = !await scope.CanAccessBranchAsync(s.BranchId, StudentsPermissions.StudentsView, ct);
+            BranchSummary? branch = branchOf.GetValueOrDefault(s.BranchId);
             rows.Add(new SiblingItem(s.Id, s.FullNameAr, s.FullNameEn, s.Gender == StudentGender.Female ? "Sister" : "Brother", source,
-                s.BranchId, names.GetValueOrDefault(s.BranchId), limited ? null : s.StudentNumber, limited ? null : s.Status.ToString(), limited,
+                s.BranchId, branch?.NameAr, branch?.NameEn, limited ? null : s.StudentNumber, limited ? null : s.Status.ToString(), limited,
                 grades.GetValueOrDefault(s.Id)?.NameAr, grades.GetValueOrDefault(s.Id)?.NameEn));
         }
 
@@ -80,8 +82,8 @@ internal sealed class FamilyReads(StudentsDbContext db, IParentAccounts accounts
         return gradeOf.Where(x => grades.ContainsKey(x.Value)).ToDictionary(x => x.Key, x => grades[x.Value]);
     }
 
-    public async Task<Dictionary<Guid, string>> BranchNamesAsync(IEnumerable<Guid> branchIds, CancellationToken ct) =>
-        (await branches.GetManyAsync(branchIds.Distinct(), ct)).ToDictionary(b => b.Id, b => b.NameAr);
+    public async Task<Dictionary<Guid, BranchSummary>> BranchesAsync(IEnumerable<Guid> branchIds, CancellationToken ct) =>
+        (await branches.GetManyAsync(branchIds.Distinct(), ct)).ToDictionary(b => b.Id);
 
     /// <summary>Whether the caller holds <paramref name="permission"/> in the branch of one of the family's students.</summary>
     public async Task<bool> CanReachFamilyAsync(Guid familyId, string permission, CancellationToken ct)
