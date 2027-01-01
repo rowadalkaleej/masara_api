@@ -143,7 +143,7 @@ internal sealed class ListChecklistVersionsHandler(CatalogDbContext db, IUserNam
         [
             .. versions.Select((v, i) =>
             {
-                UserDisplayName? author = v.CreatedBy is { } by ? names.GetValueOrDefault(by) : null;
+                UserDisplayName? author = names.Of(v.CreatedBy);
                 return new ChecklistVersionSummary(
                     v.Number, i == 0, v.UsedAt is not null, ChecklistReads.ItemsOf(v).Count, v.CreatedAt, v.CreatedBy, author?.Name, author?.NameEn);
             }),

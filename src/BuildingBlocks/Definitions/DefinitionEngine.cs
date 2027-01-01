@@ -240,7 +240,7 @@ public sealed partial class DefinitionEngine<TModule, TContext>(
         [
             .. revisions.Select(r =>
             {
-                UserDisplayName? author = r.CreatedBy is { } by ? names.GetValueOrDefault(by) : null;
+                UserDisplayName? author = names.Of(r.CreatedBy);
                 return new DefinitionRevisionItem(
                     r.Revision, JsonElement.Parse(r.Content), r.ChangeNote, r.CreatedAt, r.CreatedBy, author?.Name, author?.NameEn);
             }),

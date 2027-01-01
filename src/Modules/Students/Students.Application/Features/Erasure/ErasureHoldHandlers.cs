@@ -23,7 +23,7 @@ internal sealed class ErasureHoldReads(StudentsDbContext db, IUserDirectory user
         var names = (await users.GetManyAsync(rows.Select(x => x.Hold.PlacedBy).OfType<Guid>().Distinct(), ct)).ToDictionary(u => u.Id);
         return [.. rows.Select(x =>
         {
-            UserSummary? placedBy = x.Hold.PlacedBy is { } by ? names.GetValueOrDefault(by) : null;
+            UserSummary? placedBy = names.Of(x.Hold.PlacedBy);
             return new ErasureHoldItem(
                 x.Hold.Id, x.Hold.StudentId, x.FullNameAr, x.FullNameEn, x.StudentNumber, x.BranchId, x.Status.ToString(), x.Hold.Reason.ToString(), x.Hold.Note, x.Hold.PlacedAt,
                 placedBy?.FullName, placedBy?.FullNameEn);

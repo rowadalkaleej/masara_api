@@ -138,14 +138,12 @@ internal sealed class GetSessionFormVersionsHandler(CatalogDbContext db, IEnumer
         SessionFormVersionItem ItemOf(SessionFormVersion v)
         {
             var content = SessionFormContent.Of(v);
-            (UserDisplayName? publisher, UserDisplayName? applier) = (NameOf(v.PublishedBy), NameOf(v.AppliedBy));
+            (UserDisplayName? publisher, UserDisplayName? applier) = (names.Of(v.PublishedBy), names.Of(v.AppliedBy));
             return new SessionFormVersionItem(
                 v.Number, v.PublishedAt, v.PublishedBy, publisher?.Name, publisher?.NameEn,
                 v.ReachesActiveIeps, v.AppliedAt, v.AppliedBy, applier?.Name, applier?.NameEn,
                 content.Questions, content.RequiredAttachments);
         }
-
-        UserDisplayName? NameOf(Guid? user) => user is { } id ? names.GetValueOrDefault(id) : null;
     }
 }
 

@@ -1,3 +1,4 @@
+using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
@@ -58,7 +59,7 @@ internal sealed class ListBranchesHandler(OrganizationDbContext db, IScopeContex
 
         List<BranchListItem> items = [.. rows.Select(r =>
         {
-            UserSummary? manager = r.ManagerUserId is { } m ? managers.GetValueOrDefault(m) : null;
+            UserSummary? manager = managers.Of(r.ManagerUserId);
             return new BranchListItem(
                 r.Id, r.Code, r.NameAr, r.NameEn, r.City, r.IsActive, r.ManagerUserId, manager?.FullName, manager?.FullNameEn, r.CreatedAt);
         })];

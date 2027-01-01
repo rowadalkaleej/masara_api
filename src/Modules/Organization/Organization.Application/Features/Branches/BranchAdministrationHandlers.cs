@@ -83,7 +83,7 @@ internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, I
 
         List<OverviewBranch> rows = [.. branches.Select(b =>
         {
-            UserSummary? manager = b.ManagerUserId is { } m ? managers.GetValueOrDefault(m) : null;
+            UserSummary? manager = managers.Of(b.ManagerUserId);
             return new OverviewBranch(
                 b.Id, b.Code, b.NameAr, b.NameEn, b.City, b.IsActive, manager?.FullName, manager?.FullNameEn, counts.TryGetValue(b.Id, out int n) ? n : 0);
         })];

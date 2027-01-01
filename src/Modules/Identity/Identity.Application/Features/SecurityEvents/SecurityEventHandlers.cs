@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using FluentValidation;
@@ -79,8 +80,8 @@ internal sealed class ListSecurityEventsHandler(IdentityModuleDbContext db, Scop
         return new PageResponse<SecurityEventItem>(
             [.. rows.Select(e =>
             {
-                var actor = e.ActorUserId is { } actorId ? names.GetValueOrDefault(actorId) : null;
-                var target = e.TargetUserId is { } targetId ? names.GetValueOrDefault(targetId) : null;
+                var actor = names.Of(e.ActorUserId);
+                var target = names.Of(e.TargetUserId);
                 return new SecurityEventItem(
                     e.Id,
                     SecurityEventTypes.Name(e.Type),
