@@ -232,7 +232,7 @@ public sealed class NeedsReschedulingTests(ApiFactory factory) : ReschedulingTes
         JsonElement told = Assert.Single(await ToldAsync(reem, DayOffKey));
         Assert.Equal("/iep/class-schedule?reschedule=true", Text(told, "link"));
         Assert.All(["اليوم الوطني", Wednesday, Thursday, ": 2."], part => Assert.Contains(part, Text(told, "bodyAr"), StringComparison.Ordinal));
-        Assert.Contains($"({SchoolWorld.DayOffEn})", Text(told, "bodyEn"), StringComparison.Ordinal);
+        Assert.Contains($"(\u2068{SchoolWorld.DayOffEn}\u2069)", Text(told, "bodyEn"), StringComparison.Ordinal);
         foreach (HttpClient other in new[] { p.Huda, p.World.Omar, p.Mohamed })
         {
             Assert.Empty(await ToldAsync(other, DayOffKey));
