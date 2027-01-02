@@ -52,8 +52,8 @@ public sealed class ClassScheduleWeekTests(ApiFactory factory) : ClassScheduleTe
         JsonElement week = await ScheduleAsync(p.Huda);
 
         Assert.Equal(
-            [(LastSunday, true, null, true), (Yesterday, true, null, true), (Today, true, null, false), (Wednesday, true, null, false), (Thursday, true, "إجازة", false)],
-            week.GetProperty("days").EnumerateArray().Select(d => (Text(d, "date"), Is(d, "isSchoolDay"), Text(d, "dayOffName"), Is(d, "isPast"))));
+            [(LastSunday, true, null, true), (Yesterday, true, null, true), (Today, true, null, false), (Wednesday, true, null, false), (Thursday, true, Holiday, false)],
+            week.GetProperty("days").EnumerateArray().Select(d => (Text(d, "date"), Is(d, "isSchoolDay"), DayOffIn(d), Is(d, "isPast"))));
         Assert.Equal((2, 90, false), DayOf(week, p.MohamedId, Wednesday));
 
         // Who gives a service of a student is there with nothing on their days.
@@ -144,7 +144,7 @@ public sealed class ClassScheduleWeekTests(ApiFactory factory) : ClassScheduleTe
         JsonElement[] days = [.. month.GetProperty("days").EnumerateArray()];
         Assert.Equal((31, "2030-01-01", "2030-01-31"), (days.Length, Text(days[0], "date"), Text(days[^1], "date")));
         Assert.Equal([(Wednesday, 2)], days.Where(d => Number(d, "sessions") > 0).Select(d => (Text(d, "date"), Number(d, "sessions"))));
-        Assert.Equal((false, true, "إجازة"), (Is(days[17], "isSchoolDay"), Is(days[23], "isSchoolDay"), Text(days[23], "dayOffName")));
+        Assert.Equal((false, true, Holiday), (Is(days[17], "isSchoolDay"), Is(days[23], "isSchoolDay"), DayOffIn(days[23])));
         Assert.Equal(
             [
                 ("2029-12-30", "2030-01-03", "None", true, 0), ("2030-01-06", "2030-01-10", "None", true, 0), (LastSunday, Thursday, "Approved", false, 0),

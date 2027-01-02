@@ -64,7 +64,7 @@ internal sealed class ListDaysOffHandler(EducationDbContext db) : IQueryHandler<
             .Where(d => d.BranchId == query.BranchId
                 && (query.From == null || d.EndDate >= query.From) && (query.To == null || d.StartDate <= query.To))
             .OrderBy(d => d.StartDate)
-            .Select(d => new DayOffItem(d.Id, d.Name, d.StartDate, d.EndDate))
+            .Select(d => new DayOffItem(d.Id, d.NameAr, d.NameEn, d.StartDate, d.EndDate))
             .ToListAsync(ct);
 }
 
@@ -73,15 +73,7 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
     public async Task<Result<DayOffItem>> HandleAsync(AddDayOffCommand command, CancellationToken ct = default)
     {
         List<FieldError> errors = [];
-        if (string.IsNullOrWhiteSpace(command.Name))
-        {
-            errors.Add(new("name", "validation.required", "This field is required."));
-        }
-        else if (command.Name.Trim().Length > DayOff.NameMaxLength)
-        {
-            errors.Add(new("name", "validation.too_long", $"At most {DayOff.NameMaxLength} characters."));
-        }
-
+        CalendarValidation.Names(errors, command.NameAr, command.NameEn, DayOff.NameMaxLength);
         if (command.StartDate is null)
         {
             errors.Add(new("startDate", "validation.required", "This field is required."));
@@ -107,7 +99,7 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        var dayOff = DayOff.Create(command.BranchId, command.Name!, start, end, now, user.UserId);
+        var dayOff = DayOff.Create(command.BranchId, command.NameAr!, command.NameEn!, start, end, now, user.UserId);
         db.DaysOff.Add(dayOff);
         db.Outbox().Enqueue(new DayOffAdded(Guid.CreateVersion7(), now, command.BranchId, dayOff.Id, start, end, user.UserId));
         try
@@ -119,7 +111,7 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
             return EducationErrors.DayOffOverlap;
         }
 
-        return new DayOffItem(dayOff.Id, dayOff.Name, dayOff.StartDate, dayOff.EndDate);
+        return new DayOffItem(dayOff.Id, dayOff.NameAr, dayOff.NameEn, dayOff.StartDate, dayOff.EndDate);
     }
 }
 

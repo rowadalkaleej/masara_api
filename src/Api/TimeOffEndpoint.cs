@@ -24,7 +24,7 @@ internal sealed class TimeOffEndpoint : IEndpoint
                 CancellationToken ct) => body switch
                 {
                     { WholeBranch: true, TeacherId: null } => Created(
-                        await addDayOff.HandleAsync(new AddDayOffCommand(branchId, body.Name, body.StartDate, body.EndDate), ct),
+                        await addDayOff.HandleAsync(new AddDayOffCommand(branchId, body.NameAr, body.NameEn, body.StartDate, body.EndDate), ct),
                         d => $"/api/v1/education/branches/{branchId}/days-off/{d.Id}", d => new TimeOffAdded(d, null)),
                     { WholeBranch: false, TeacherId: { } teacherId } => Created(
                         await markAbsent.HandleAsync(new MarkTeacherAbsentCommand(branchId, teacherId, body.StartDate, body.EndDate), ct),
@@ -39,8 +39,8 @@ internal sealed class TimeOffEndpoint : IEndpoint
         result.IsSuccess ? TypedResults.Created(location(result.Value!), added(result.Value!)) : result.ToProblem();
 
     /// <summary>Who: <paramref name="TeacherId"/> (a teacher or a specialist), or <paramref name="WholeBranch"/>
-    /// with the <paramref name="Name"/> of the Day off. Which days: the start date alone, or up to and including the end date.</summary>
-    internal sealed record TimeOffRequest(Guid? TeacherId, string? Name, DateOnly? StartDate, DateOnly? EndDate, bool WholeBranch = false);
+    /// with <paramref name="NameAr"/> and <paramref name="NameEn"/> of the Day off. Which days: the start date alone, or up to and including the end date.</summary>
+    internal sealed record TimeOffRequest(Guid? TeacherId, string? NameAr, string? NameEn, DateOnly? StartDate, DateOnly? EndDate, bool WholeBranch = false);
 
     /// <summary>What was added: one of the two.</summary>
     internal sealed record TimeOffAdded(DayOffItem? DayOff, AbsenceItem? Absence);

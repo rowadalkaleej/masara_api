@@ -48,21 +48,22 @@ internal sealed class ErasureRequestReads(StudentsDbContext db, IScopeContext sc
         foreach (ErasureRequest r in requests)
         {
             Student? s = students.GetValueOrDefault(r.StudentId);
-            (string? recordedBy, bool isRecordedByHidden) = names.Of(s?.BranchId, r.RecordedBy);
-            (string? extendedBy, bool isExtendedByHidden) = names.Of(s?.BranchId, r.ExtendedBy);
-            (string? decidedBy, bool isDecidedByHidden) = names.Of(s?.BranchId, r.DecidedBy);
+            ActorName recordedBy = names.Of(s?.BranchId, r.RecordedBy);
+            ActorName extendedBy = names.Of(s?.BranchId, r.ExtendedBy);
+            ActorName decidedBy = names.Of(s?.BranchId, r.DecidedBy);
             items.Add(new ErasureRequestItem(
                 r.Id, r.StudentId, s?.FullNameAr, s?.FullNameEn, s?.StudentNumber, s?.BranchId, s?.Status.ToString(),
-                r.AskedBy.ToString(), r.Name, r.Relation, r.Contact, r.GuardianshipProof, r.RecordedAt, recordedBy, r.DueOn,
+                r.AskedBy.ToString(), r.Name, r.Relation, r.Contact, r.GuardianshipProof, r.RecordedAt, recordedBy.Name, recordedBy.NameEn, r.DueOn,
                 r.Decision is null ? r.DaysLeft(await days.TodayAsync(s?.BranchId, ct)) : null,
                 r.ExtendedAt is { } extended
-                    ? new ErasureExtensionItem(r.ExtensionDays!.Value, r.ExtensionReason, extended, extendedBy, r.ExtensionTelling!.Value.ToString(), isExtendedByHidden)
+                    ? new ErasureExtensionItem(r.ExtensionDays!.Value, r.ExtensionReason, extended, extendedBy.Name, extendedBy.NameEn,
+                        r.ExtensionTelling!.Value.ToString(), extendedBy.IsHidden)
                     : null,
                 r.Decision is { } decision
-                    ? new ErasureDecisionItem(decision.ToString(), r.RefusalReason?.ToString(), decides ? r.DecisionNote : null, r.DecidedAt!.Value, decidedBy,
-                        r.DecisionTelling!.Value.ToString(), isDecidedByHidden)
+                    ? new ErasureDecisionItem(decision.ToString(), r.RefusalReason?.ToString(), decides ? r.DecisionNote : null, r.DecidedAt!.Value,
+                        decidedBy.Name, decidedBy.NameEn, r.DecisionTelling!.Value.ToString(), decidedBy.IsHidden)
                     : null,
-                isRecordedByHidden));
+                recordedBy.IsHidden));
         }
 
         return items;

@@ -53,7 +53,7 @@ internal sealed class SetBranchManagerHandler(OrganizationDbContext db, IUserDir
 internal sealed class ListBranchUsersHandler(IUserDirectory users) : IQueryHandler<ListBranchUsersQuery, PageResponse<BranchUser>>
 {
     public async Task<Result<PageResponse<BranchUser>>> HandleAsync(ListBranchUsersQuery query, CancellationToken ct = default) =>
-        await users.SearchUsersInBranchAsync(query.BranchId, query.Search, query.Page, query.PageSize, ct);
+        await users.SearchUsersInBranchAsync(query.BranchId, query.Search, query.Page, query.PageSize, query.Sort, ct);
 }
 
 /// <summary>Reads the shared audit trail through this module's own context (BR-ORG-004).</summary>
@@ -79,12 +79,14 @@ internal sealed class GetOrganizationOverviewHandler(OrganizationDbContext db, I
             .ToListAsync(ct);
         IReadOnlyDictionary<Guid, int> counts = await users.CountUsersByBranchAsync(branches.Select(b => b.Id), ct);
         var managers = (await users.GetManyAsync(branches.Where(b => b.ManagerUserId != null).Select(b => b.ManagerUserId!.Value), ct))
-            .ToDictionary(u => u.Id, u => u.FullName);
+            .ToDictionary(u => u.Id);
 
-        List<OverviewBranch> rows = [.. branches.Select(b => new OverviewBranch(
-            b.Id, b.Code, b.NameAr, b.NameEn, b.City, b.IsActive,
-            b.ManagerUserId is { } m && managers.TryGetValue(m, out string? name) ? name : null,
-            counts.TryGetValue(b.Id, out int n) ? n : 0))];
+        List<OverviewBranch> rows = [.. branches.Select(b =>
+        {
+            UserSummary? manager = managers.Of(b.ManagerUserId);
+            return new OverviewBranch(
+                b.Id, b.Code, b.NameAr, b.NameEn, b.City, b.IsActive, manager?.FullName, manager?.FullNameEn, counts.TryGetValue(b.Id, out int n) ? n : 0);
+        })];
 
         int staff = await users.CountUsersInBranchesAsync(branches.Select(b => b.Id), ct);
         return new OrganizationOverview(rows.Count, rows.Count(r => r.IsActive), staff, rows, await SupervisionAsync(rows, ct));

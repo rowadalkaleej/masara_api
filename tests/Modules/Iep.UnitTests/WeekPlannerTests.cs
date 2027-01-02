@@ -124,7 +124,7 @@ public sealed class WeekPlannerTests
         BranchCalendarDay[] days =
         [
             .. Enumerable.Range(0, 7).Select(Friday.AddDays)
-                .Select(d => new BranchCalendarDay(d, d.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday), d == dayOff ? "إجازة" : null, 60)),
+                .Select(d => new BranchCalendarDay(d, d.DayOfWeek is not (DayOfWeek.Friday or DayOfWeek.Saturday), d == dayOff ? "إجازة" : null, d == dayOff ? "Day off" : null, 60) { DayOffId = d == dayOff ? Guid.NewGuid() : null }),
         ];
         return new PlannedWeek(
             new BranchWeek(Branch, SchoolWeek.Of(days), Friday, Friday.AddDays(2), Thursday, days), Tuesday, null,

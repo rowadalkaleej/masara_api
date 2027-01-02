@@ -17,7 +17,7 @@ public sealed class NeedsReschedulingTests(ApiFactory factory) : ReschedulingTes
 
         JsonElement item = Assert.Single(await ToRescheduleAsync(p.Huda));
         Assert.Equal([$"1@{Wednesday} DayOff"], await WrittenAsync(item));
-        Assert.Equal("اليوم الوطني", Text(item.GetProperty("reasons")[0], "dayOffName"));
+        Assert.Equal("اليوم الوطني / " + SchoolWorld.DayOffEn, DayOffIn(item.GetProperty("reasons")[0]));
         Assert.Equal((Today, p.World.Student, p.MohamedId, "Entry SPEECH"),
             (Text(item, "waitingSince"), Id(item.GetProperty("student")), Id(item.GetProperty("teacher")), Text(item.GetProperty("service"), "nameEn")));
         Assert.Equal($"1@{Wednesday} 2@{Thursday} 3 4", await LineOfAsync(p.Mohamed, p.Iep, p.Speech));
@@ -232,6 +232,7 @@ public sealed class NeedsReschedulingTests(ApiFactory factory) : ReschedulingTes
         JsonElement told = Assert.Single(await ToldAsync(reem, DayOffKey));
         Assert.Equal("/iep/class-schedule?reschedule=true", Text(told, "link"));
         Assert.All(["اليوم الوطني", Wednesday, Thursday, ": 2."], part => Assert.Contains(part, Text(told, "bodyAr"), StringComparison.Ordinal));
+        Assert.Contains($"(\u2068{SchoolWorld.DayOffEn}\u2069)", Text(told, "bodyEn"), StringComparison.Ordinal);
         foreach (HttpClient other in new[] { p.Huda, p.World.Omar, p.Mohamed })
         {
             Assert.Empty(await ToldAsync(other, DayOffKey));

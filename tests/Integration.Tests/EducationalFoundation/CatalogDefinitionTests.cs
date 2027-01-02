@@ -52,6 +52,8 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
         Assert.Equal(["Verbal", "Sign"], skill.GetProperty("attributes").GetProperty("responseModes").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(Id(domain), skill.GetProperty("ancestors")[0].GetProperty("id").GetGuid());
 
+        await Factory.SetNameEnAsync("layla@masara.test", "Layla Hassan");
+
         // Review, then a content change clears it and makes revision 2 (D3, D8).
         HttpResponseMessage reviewed = await layla.PostAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/review"), null);
         Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
@@ -66,6 +68,8 @@ public sealed class CatalogDefinitionTests(ApiFactory factory) : AcceptanceBase(
         Assert.Equal(JsonValueKind.Null, revised.GetProperty("reviewedAt").ValueKind);
         JsonElement revisions = await (await layla.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/revisions"))).ReadAsync<JsonElement>();
         Assert.Equal(2, revisions.GetArrayLength());
+        Assert.All(revisions.EnumerateArray(), r =>
+            Assert.Equal(("layla", "Layla Hassan"), (r.GetProperty("createdByName").GetString(), r.GetProperty("createdByNameEn").GetString())));
         Assert.Equal("4 of 5 opportunities", (await (await layla.GetAsync(TestApi.Url($"{Api}/skills/{Id(skill)}/revisions/1"))).ReadAsync<JsonElement>())
             .GetProperty("content").GetProperty("attributes").GetProperty("mastery").GetProperty("text").GetProperty("en").GetString());
 

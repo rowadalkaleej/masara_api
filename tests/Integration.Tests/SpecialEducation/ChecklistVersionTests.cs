@@ -177,11 +177,13 @@ public sealed class ChecklistVersionTests(ApiFactory factory) : ChecklistTestBas
         Place place = await PlaceAsync(layla);
         Guid checklist = await CreateAsync(layla, Checklists, Checklist(place, Item(place, "Points")));
         string url = $"{Checklists}/{checklist}/versions";
+        await Factory.SetNameEnAsync("layla@masara.test", "Layla Hassan");
 
         foreach (HttpClient reader in await ReadersAsync())
         {
             JsonElement version = Assert.Single((await GetAsync(reader, url)).EnumerateArray());
-            Assert.Equal((1, "layla"), (version.GetProperty("itemCount").GetInt32(), version.GetProperty("createdByName").GetString()));
+            Assert.Equal((1, "layla", "Layla Hassan"),
+                (version.GetProperty("itemCount").GetInt32(), version.GetProperty("createdByName").GetString(), version.GetProperty("createdByNameEn").GetString()));
             await GetAsync(reader, $"{url}/1");
         }
 

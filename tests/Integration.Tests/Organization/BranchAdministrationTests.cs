@@ -32,6 +32,7 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
         Guid sara = await factory.UserIdAsync(ApiFactory.Sara);
         Guid mohamed = await factory.UserIdAsync(ApiFactory.Mohamed);
         long assignments = await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments");
+        await factory.SetNameEnAsync(ApiFactory.Mohamed, "Mohamed in English");
 
         JsonElement riyadhManaged = await (await SetManagerAsync(ahmed, riyadh, sara)).ReadAsync<JsonElement>();
         Assert.Equal(sara, riyadhManaged.GetProperty("manager").GetProperty("userId").GetGuid());
@@ -44,10 +45,15 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
         // Mohamed holds no role in Jeddah: allowed, flagged, and no role appears (decision D1).
         JsonElement jeddahManaged = await (await SetManagerAsync(ahmed, jeddah, mohamed)).ReadAsync<JsonElement>();
         Assert.False(jeddahManaged.GetProperty("manager").GetProperty("hasManagerRole").GetBoolean());
+        Assert.Equal("Mohamed in English", jeddahManaged.GetProperty("manager").GetProperty("fullNameEn").GetString());
         Assert.Equal(assignments, await factory.ScalarAsync<long>("select count(*) from identity.user_role_assignments"));
 
         JsonElement list = await (await ahmed.GetAsync(TestApi.Url($"{Branches}?sort=code"))).ReadAsync<JsonElement>();
-        Assert.Equal("Mohamed Al-Otaibi", list.GetProperty("items")[1].GetProperty("managerName").GetString());
+        JsonElement overview = await (await ahmed.GetAsync(TestApi.Url("/api/v1/organization/overview"))).ReadAsync<JsonElement>();
+        foreach (JsonElement row in new[] { list.GetProperty("items")[1], overview.GetProperty("branches").EnumerateArray().Single(b => b.GetProperty("code").GetString() == "JED") })
+        {
+            Assert.Equal(("Mohamed Al-Otaibi", "Mohamed in English"), (row.GetProperty("managerName").GetString(), row.GetProperty("managerNameEn").GetString()));
+        }
 
         HttpResponseMessage cleared = await SetManagerAsync(ahmed, jeddah, null);
         Assert.Equal(JsonValueKind.Null, (await cleared.ReadAsync<JsonElement>()).GetProperty("manager").ValueKind);
@@ -103,6 +109,48 @@ public sealed class BranchAdministrationTests(ApiFactory factory) : IAsyncLifeti
 
         Assert.Equal(HttpStatusCode.OK, (await sara.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await sara.GetAsync(TestApi.Url($"{Branches}/{dammam}/users"))).StatusCode);
+    }
+
+    /// <summary>Who has no English name stands where the name that is shown belongs.</summary>
+    [Fact]
+    public async Task BranchUsers_AreFoundAndSortedByTheirEnglishNamesToo()
+    {
+        using HttpClient ahmed = await AhmedAsync();
+        await factory.SetNameEnAsync(ApiFactory.Sara, "Aaa in English");
+        string[] mohamed = ["Mohamed Al-Otaibi", "-"];
+        string sara = await factory.ScalarAsync<string>("select \"FullName\" from identity.users where \"Email\" = @e", ("e", ApiFactory.Sara));
+
+        Assert.Equal([[sara, "Aaa in English"]], await NamesAsync("?search=in%20engl"));
+        string[][] inEnglish = await NamesAsync("?sort=nameEn");
+        Assert.Equal([sara, "Aaa in English"], inEnglish[0]);
+        Assert.Contains(mohamed, inEnglish);
+        string[] byName = [.. (await NamesAsync(string.Empty)).Select(n => n[0])];
+
+        await factory.SetNameEnAsync(ApiFactory.Sara, "Zzz in English");
+        Assert.Equal([sara, "Zzz in English"], (await NamesAsync("?sort=nameEn"))[^1]);
+        Assert.Equal(byName, (await NamesAsync("?sort=name")).Select(n => n[0]));
+        Assert.Equal(byName.Length, inEnglish.Length);
+        Assert.Equal(Enumerable.Reverse(byName), (await NamesAsync("?sort=-name")).Select(n => n[0]));
+        Assert.Equal([sara, "Zzz in English"], (await NamesAsync("?sort=-NameEn"))[0]);
+        // Page by page, where the order of two people with one name must not change between the pages.
+        await factory.ExecuteAsync("update identity.users set \"FullName\" = 'Same', \"FullNameEn\" = null");
+        foreach (string sort in new[] { "name", "-name", "nameEn", "-nameEn" })
+        {
+            List<string> paged = [];
+            for (int page = 1; page <= byName.Length; page++)
+            {
+                JsonElement one = await (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users?sort={sort}&page={page}&pageSize=1"))).ReadAsync<JsonElement>();
+                paged.Add(one.GetProperty("items")[0].GetProperty("email").GetString()!);
+            }
+
+            Assert.Equal(byName.Length, paged.Distinct().Count());
+        }
+
+        async Task<string[][]> NamesAsync(string query) =>
+        [
+            .. (await (await ahmed.GetAsync(TestApi.Url($"{Branches}/{riyadh}/users{query}"))).ReadAsync<JsonElement>()).GetProperty("items").EnumerateArray()
+                .Select(u => new[] { u.GetProperty("fullName").GetString()!, u.GetProperty("fullNameEn").GetString() ?? "-" }),
+        ];
     }
 
     [Fact]

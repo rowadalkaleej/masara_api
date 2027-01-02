@@ -142,6 +142,39 @@ public sealed class AuthTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal(2, problem.GetProperty("errors").GetArrayLength());
     }
 
+    /// <summary>The form of "My profile" starts with what the session sent, so a field that is missing there is lost at the next save.</summary>
+    [Fact]
+    public async Task TheSession_SendsTheWholeProfile_SoASaveThatStartsFromItLosesNothing()
+    {
+        using HttpClient client = factory.CreateClient();
+        await factory.SetNameEnAsync(ApiFactory.Sara, "Sara in English");
+        await factory.ExecuteAsync(
+            "update identity.users set \"PhoneNumber\" = '+966555555551', \"PreferredLanguage\" = 'ar' where \"NormalizedEmail\" = upper(@email)", ("email", ApiFactory.Sara));
+
+        HttpResponseMessage login = await LoginAsync(client, ApiFactory.Sara, ApiFactory.DemoPassword);
+        JsonElement signedIn = await login.ReadAsync<JsonElement>();
+        JsonElement refreshed = await (await RefreshAsync(client, RefreshCookieOf(login))).ReadAsync<JsonElement>();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", refreshed.GetProperty("accessToken").GetString());
+        string me = await client.GetStringAsync(new Uri(Me, UriKind.Relative));
+
+        JsonElement user = refreshed.GetProperty("user");
+        Assert.Equal("Sara in English", user.GetProperty("fullNameEn").GetString());
+        Assert.Equal(user.GetRawText(), signedIn.GetProperty("user").GetRawText());
+        Assert.Equal(user.GetRawText(), me);
+
+        HttpResponseMessage saved = await client.PutAsJsonAsync(new Uri(Me, UriKind.Relative), new
+        {
+            fullName = user.GetProperty("fullName").GetString(),
+            fullNameEn = user.GetProperty("fullNameEn").GetString(),
+            phoneNumber = "+966555555552",
+            preferredLanguage = user.GetProperty("preferredLanguage").GetString(),
+        });
+
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        Assert.Equal(
+            user.GetRawText().Replace("966555555551", "966555555552", StringComparison.Ordinal), await client.GetStringAsync(new Uri(Me, UriKind.Relative)));
+    }
+
     [Fact]
     public async Task Refresh_RotatesTheToken_AndReplayingTheOldOneEndsTheSession()
     {

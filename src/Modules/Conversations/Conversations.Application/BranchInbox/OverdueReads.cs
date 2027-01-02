@@ -75,7 +75,7 @@ internal sealed class OverdueReads(
         return
         [
             .. (await calendar.GetDaysAsync(branchId, DateOf(from), DateOf(to), ct))
-                .Where(d => d.IsSchoolDay && d.DayOffName is null).Select(d => d.Date),
+                .Where(d => d.IsSchoolDay && !d.IsDayOff).Select(d => d.Date),
         ];
 
         DateOnly DateOf(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);

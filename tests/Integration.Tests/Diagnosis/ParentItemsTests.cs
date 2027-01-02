@@ -508,8 +508,8 @@ public sealed class ParentItemsTests(ApiFactory factory) : GuardianViewTestBase(
         await DrainOutboxAsync();
 
         JsonElement told = Assert.Single(await ToldAsync(father, QuestionsKey));
-        Assert.Equal("لديكم أسئلة من المدرسة عن سالم خالد محمد التجريبي. الإجابة عنها اختيارية.", Text(told, "bodyAr"));
-        Assert.Equal("The school has questions for you about Salem Khaled Mohammed Test. Answering them is optional.", Text(told, "bodyEn"));
+        Assert.Equal("لديكم أسئلة من المدرسة عن \u2068سالم خالد محمد التجريبي\u2069. الإجابة عنها اختيارية.", Text(told, "bodyAr"));
+        Assert.Equal("The school has questions for you about \u2068Salem Khaled Mohammed Test\u2069. Answering them is optional.", Text(told, "bodyEn"));
         Assert.Equal(($"/my-children/{w.Student}", "guardian"), (Text(told, "link"), Text(told, "portal")));
         AssertWithout(told, "EYE", "WORDS", "SPEECH", "Autism", "توحد", "تشخيص");
         string line = Assert.Single(Sent());

@@ -94,7 +94,7 @@ public sealed class PlannedDateTests(ApiFactory factory) : SessionTestBase(facto
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.sessions.day_past", TryPlanAsync(w.Huda, session, "2030-01-14"));
         await AssertRefusedAsync(HttpStatusCode.BadRequest, "iep.sessions.no_school_day", TryPlanAsync(w.Huda, session, "2030-01-18"));
         JsonElement off = await ReadAsync(TryPlanAsync(w.Huda, session, "2030-01-23"), HttpStatusCode.BadRequest);
-        Assert.Equal(("iep.sessions.day_off", "إجازة"), (Text(off, "code"), Text(off, "dayOffName")));
+        Assert.Equal(("iep.sessions.day_off", Holiday), (Text(off, "code"), DayOffIn(off)));
         JsonElement after = await ReadAsync(TryPlanAsync(w.Huda, session, "2030-02-05"), HttpStatusCode.BadRequest);
         Assert.Equal(("iep.sessions.day_after_end", "2030-02-04"), (Text(after, "code"), Text(after, "lastDay")));
         Assert.Empty(OnDays(await WeekAsync(w.Huda, iep)));

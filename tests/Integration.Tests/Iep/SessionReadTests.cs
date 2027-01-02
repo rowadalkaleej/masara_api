@@ -29,7 +29,7 @@ public sealed class SessionReadTests(ApiFactory factory) : SessionTestBase(facto
         JsonElement[] days = [.. week.GetProperty("days").EnumerateArray()];
         Assert.Equal(["2030-01-13", "2030-01-14", Today, Wednesday, Thursday], days.Select(d => Text(d, "date")));
         Assert.All(days, d => Assert.True(Is(d, "isSchoolDay")));
-        Assert.Equal([null, null, null, "إجازة", null], days.Select(d => Text(d, "dayOffName")));
+        Assert.Equal([null, null, null, Holiday, null], days.Select(DayOffIn));
 
         // By the name of the service, and then by number. Those of a colleague are there too.
         Assert.Equal([("Entry MOTOR", 4, false), ("Entry SPEECH", 1, true), ("Entry SPEECH", 3, true)],

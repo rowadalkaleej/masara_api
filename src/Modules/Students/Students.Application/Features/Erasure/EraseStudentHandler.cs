@@ -135,12 +135,12 @@ internal sealed class ErasingWrites(
 
     private async Task<IReadOnlyList<DataRecipient>> NamesAsync(StudentErasure erasure, CancellationToken ct)
     {
-        var names = (await users.GetManyAsync(erasure.Recipients.Select(r => r.UserId).OfType<Guid>(), ct)).ToDictionary(u => u.Id, u => u.FullName);
+        var names = (await users.GetManyAsync(erasure.Recipients.Select(r => r.UserId).OfType<Guid>(), ct)).ToDictionary(u => u.Id);
         return [.. erasure.Recipients
-            .Select(r => (r.Kind, Name: r.UserId is { } user ? names.GetValueOrDefault(user) : r.Name))
+            .Select(r => r.UserId is { } id ? (r.Kind, Name: names.GetValueOrDefault(id)?.FullName, NameEn: names.GetValueOrDefault(id)?.FullNameEn) : (r.Kind, r.Name, null))
             .Where(r => r.Name is not null)
             .OrderBy(r => r.Kind).ThenBy(r => r.Name, StringComparer.Ordinal)
-            .Select(r => new DataRecipient(r.Kind, r.Name!))];
+            .Select(r => new DataRecipient(r.Kind, r.Name!, r.NameEn))];
     }
 
     private sealed record FormerGuardian(Guid UserId, bool HadAccess);

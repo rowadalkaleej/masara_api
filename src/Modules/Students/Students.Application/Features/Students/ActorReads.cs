@@ -24,17 +24,20 @@ internal sealed class ActorReads(IUserDirectory users, IVisibleUsers visible, IL
     public async Task<ActorNames> AllAsync(IEnumerable<(Guid? Branch, Guid? User)> actors, CancellationToken ct) =>
         new(await NamesAsync(actors.Select(a => a.User).OfType<Guid>(), ct), null);
 
-    private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
-        (await users.GetManyAsync(ids.Distinct(), ct)).ToDictionary(u => u.Id, u => u.FullName);
+    private async Task<Dictionary<Guid, UserSummary>> NamesAsync(IEnumerable<Guid> ids, CancellationToken ct) =>
+        (await users.GetManyAsync(ids.Distinct(), ct)).ToDictionary(u => u.Id);
 }
 
 /// <param name="names">Of those who may be named somewhere.</param>
 /// <param name="known">For each branch, who may be named there. Null when everybody may.</param>
-internal sealed class ActorNames(Dictionary<Guid, string> names, Dictionary<Guid, IReadOnlySet<Guid>>? known)
+internal sealed class ActorNames(Dictionary<Guid, UserSummary> names, Dictionary<Guid, IReadOnlySet<Guid>>? known)
 {
-    /// <summary>The name, or that somebody did it who is not named. Neither when nobody did.</summary>
-    public (string? Name, bool IsHidden) Of(Guid? branch, Guid? user) =>
-        user is not { } id ? (null, false)
-        : (known is null || branch is { } b && known[b].Contains(id)) && names.TryGetValue(id, out string? name) ? (name, false)
-        : (null, true);
+    /// <summary>Who did it, or that somebody did it who is not named. Neither when nobody did.</summary>
+    public ActorName Of(Guid? branch, Guid? user) =>
+        user is not { } id ? new(null, null, IsHidden: false)
+        : (known is null || branch is { } b && known[b].Contains(id)) && names.TryGetValue(id, out UserSummary? found) ? new(found.FullName, found.FullNameEn, IsHidden: false)
+        : new(null, null, IsHidden: true);
 }
+
+/// <param name="NameEn">The English name, when the user has one.</param>
+internal sealed record ActorName(string? Name, string? NameEn, bool IsHidden);

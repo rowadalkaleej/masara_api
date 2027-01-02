@@ -33,7 +33,7 @@ public sealed class PlanningDaysTests
         Assert.Null(days.RefusalOf(session, Tuesday, null));
         Assert.Null(days.RefusalOf(session, Wednesday, null));
         Error? off = days.RefusalOf(session, Thursday, null);
-        Assert.Equal(("iep.sessions.day_off", "إجازة"), (Code(off), off!.Extensions!["dayOffName"]));
+        Assert.Equal(("iep.sessions.day_off", "إجازة", "Day off"), (Code(off), off!.Extensions!["dayOffNameAr"], off.Extensions["dayOffNameEn"]));
         Assert.Equal("iep.sessions.no_school_day", Code(days.RefusalOf(session, Friday, null)));
 
         SessionToPlan ending = session with { LastDay = Tuesday };
@@ -278,7 +278,7 @@ public sealed class PlanningDaysTests
             Tuesday,
             [
                 .. Enumerable.Range(0, 5).Select(Monday.AddDays)
-                    .Select(d => new BranchCalendarDay(d, d != Friday, d == dayOff ? "إجازة" : null, length)),
+                    .Select(d => new BranchCalendarDay(d, d != Friday, d == dayOff ? "إجازة" : null, d == dayOff ? "Day off" : null, length) { DayOffId = d == dayOff ? Guid.NewGuid() : null }),
             ],
             absences ?? [], [new RoomSummary(Blue, "Blue"), new RoomSummary(Red, "Red")], planned ?? []);
 }

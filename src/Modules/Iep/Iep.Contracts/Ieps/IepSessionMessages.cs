@@ -41,9 +41,9 @@ public sealed record IepSession(
     bool CanMarkNotHeld, bool CanSetBack, bool CanSetSubstitute, bool CanChange, bool CanPropose, bool CanDecide, bool CanSetGuardianView, uint Version);
 
 /// <param name="IsSchoolDay">Whether the branch has school on this day of the week, also when it is a day off.</param>
-/// <param name="DayOffName">Null when it is no day off.</param>
+/// <param name="DayOffNameAr">Null when it is no day off. The same for <paramref name="DayOffNameEn"/>.</param>
 /// <param name="Sessions">By the name of the service, and then by number.</param>
-public sealed record IepSessionDay(DateOnly Date, bool IsSchoolDay, string? DayOffName, IReadOnlyList<IepSession> Sessions);
+public sealed record IepSessionDay(DateOnly Date, bool IsSchoolDay, string? DayOffNameAr, string? DayOffNameEn, IReadOnlyList<IepSession> Sessions);
 
 /// <summary>How many sessions a session service has.</summary>
 /// <param name="Id">The session service on the IEP.</param>

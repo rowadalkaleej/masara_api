@@ -8,7 +8,9 @@ namespace Iep.Contracts.Ieps;
 /// <param name="SchoolDays">How many days of it are school days and no days off. In the first week they count from the start of the IEP.</param>
 /// <param name="DaysOff">The names of the days off among its school days, each once.</param>
 /// <param name="IsInIep">False for a week after the last day of the IEP, which fills the calendar up to 20 weeks.</param>
-public sealed record IepWeek(int Number, DateOnly StartDate, DateOnly EndDate, int SchoolDays, IReadOnlyList<string> DaysOff, bool IsInIep);
+public sealed record IepWeek(int Number, DateOnly StartDate, DateOnly EndDate, int SchoolDays, IReadOnlyList<DayOffName> DaysOff, bool IsInIep);
+
+public sealed record DayOffName(string NameAr, string NameEn);
 
 /// <summary>The weeks in which something is worked on, from the first to the last.</summary>
 /// <param name="Id">Of the objective, the session service or the support service on the IEP.</param>

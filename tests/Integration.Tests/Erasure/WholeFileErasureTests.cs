@@ -42,6 +42,7 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTe
         Assert.All(Traces, trace => Assert.NotEmpty(FindAsync(trace).GetAwaiter().GetResult()));
         Assert.Equal(ReportTables.Select(t => $"{t} 1"), await CountedAsync());
 
+        await Factory.SetNameEnAsync("huda@masara.test", "Huda in English");
         StudentErased erased = await Factory.Services.EraseAsync(r.World.Student, ErasureParts.All);
 
         Assert.Equal(ReportTables.Select(t => $"{t} 0"), await CountedAsync());
@@ -65,8 +66,8 @@ public sealed class WholeFileErasureTests(ApiFactory factory) : ProgressReportTe
 
         Assert.Equal([], Stored().Except(filesBefore));
         Assert.Equal(
-            ["Guardian", $"OutsideCentre {OtherCentre}", $"OutsideCentre {Centre}", "PrintedIep huda"],
-            erased.Recipients.Select(p => p.Kind == RecipientKind.Guardian ? "Guardian" : $"{p.Kind} {p.Name}"));
+            ["Guardian", $"OutsideCentre {OtherCentre}", $"OutsideCentre {Centre}", "PrintedIep huda Huda in English"],
+            erased.Recipients.Select(p => p.Kind == RecipientKind.Guardian ? "Guardian" : $"{p.Kind} {p.Name} {p.NameEn}".TrimEnd()));
 
         async Task<string[]> CountedAsync()
         {

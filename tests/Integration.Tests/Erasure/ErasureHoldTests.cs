@@ -19,7 +19,9 @@ public sealed class ErasureHoldTests(ApiFactory factory) : ErasureRequestTestBas
         Assert.Equal(HttpStatusCode.Forbidden, (await PlaceHoldAsync(sara, student)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await sara.GetAsync(TestApi.Url(Holds))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await PlaceHoldAsync(ahmed, student, reason: null)).StatusCode);
+        await Factory.SetNameEnAsync(ApiFactory.Ahmed, "Ahmed in English");
         JsonElement hold = await OkAsync(PlaceHoldAsync(ahmed, student, "Complaint", "شكوى من ولي الأمر"), HttpStatusCode.Created);
+        Assert.Equal("Ahmed in English", hold.GetProperty("placedByNameEn").GetString());
         Assert.Equal((student, "Complaint", "شكوى من ولي الأمر"),
             (hold.GetProperty("studentId").GetGuid(), hold.GetProperty("reason").GetString(), hold.GetProperty("note").GetString()));
         await AssertRefusedAsync(HttpStatusCode.Conflict, "students.erasure_holds.already_on_hold", PlaceHoldAsync(ahmed, student));

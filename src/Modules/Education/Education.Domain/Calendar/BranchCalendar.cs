@@ -34,7 +34,7 @@ internal sealed class BranchCalendarSettings : IAuditable
     internal void SetSchoolDayMinutes(int minutes) => SchoolDayMinutes = minutes;
 }
 
-/// <summary>A named Day off of the whole branch: one day, or the days from start to end. A date has at most one.</summary>
+/// <summary>A Day off of the whole branch, with a name in both languages: one day, or the days from start to end. A date has at most one.</summary>
 internal sealed class DayOff : IAuditable
 {
     public const int NameMaxLength = 200;
@@ -45,7 +45,8 @@ internal sealed class DayOff : IAuditable
 
     public Guid Id { get; private set; }
     public Guid BranchId { get; private set; }
-    public string Name { get; private set; } = string.Empty;
+    public string NameAr { get; private set; } = string.Empty;
+    public string NameEn { get; private set; } = string.Empty;
     public DateOnly StartDate { get; private set; }
 
     /// <summary>Included; the start date for a single day.</summary>
@@ -54,11 +55,12 @@ internal sealed class DayOff : IAuditable
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? CreatedBy { get; private set; }
 
-    internal static DayOff Create(Guid branchId, string name, DateOnly start, DateOnly end, DateTimeOffset now, Guid? by) => new()
+    internal static DayOff Create(Guid branchId, string nameAr, string nameEn, DateOnly start, DateOnly end, DateTimeOffset now, Guid? by) => new()
     {
         Id = Guid.CreateVersion7(),
         BranchId = branchId,
-        Name = name.Trim(),
+        NameAr = nameAr.Trim(),
+        NameEn = nameEn.Trim(),
         StartDate = start,
         EndDate = end,
         CreatedAt = now,

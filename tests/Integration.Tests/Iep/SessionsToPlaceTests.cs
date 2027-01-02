@@ -64,7 +64,7 @@ public sealed class SessionsToPlaceTests(ApiFactory factory) : ClassScheduleTest
 
         Assert.Equal([(p.Service, null), (p.Service, null)], toPlace.Select(SuggestionOf));
         Assert.All(toPlace, s => Assert.Equal([DayPast, DayPast, TeacherAbsent, TeacherAbsent, "iep.sessions.day_off"], CodesOf(s)));
-        Assert.Equal("إجازة", Text(toPlace[0].GetProperty("days")[4].GetProperty("refusal"), "dayOffName"));
+        Assert.Equal(Holiday, DayOffIn(toPlace[0].GetProperty("days")[4].GetProperty("refusal")));
         await AssertRefusedAsync(TeacherAbsent, TryPlaceAsync(p.Huda, p.Service, Wednesday));
     }
 

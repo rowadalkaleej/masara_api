@@ -7,7 +7,7 @@ public sealed record UserSummary(Guid Id, string FullName, string Email, bool Is
 public sealed record UserRoleName(Guid Id, string NameAr, string NameEn);
 
 /// <summary>A user who holds at least one role in a branch, with those roles.</summary>
-public sealed record BranchUser(Guid Id, string FullName, string Email, bool IsActive, IReadOnlyList<UserRoleName> Roles);
+public sealed record BranchUser(Guid Id, string FullName, string? FullNameEn, string Email, bool IsActive, IReadOnlyList<UserRoleName> Roles);
 
 /// <summary>Read access to users for other modules (branch manager, users of a branch).</summary>
 public interface IUserDirectory
@@ -16,8 +16,11 @@ public interface IUserDirectory
 
     Task<IReadOnlyList<UserSummary>> GetManyAsync(IEnumerable<Guid> userIds, CancellationToken ct = default);
 
-    /// <summary>Users holding any role in the branch, ordered by name, optionally matching a name or email.</summary>
-    Task<PageResponse<BranchUser>> SearchUsersInBranchAsync(Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default);
+    /// <summary>Users holding any role in the branch, optionally matching one of their names or the email.</summary>
+    /// <param name="sort"><c>name</c>, or <c>nameEn</c> for the English name, or the other one of who has none; <c>-</c> before it for descending.
+    /// Anything else is <c>name</c>.</param>
+    Task<PageResponse<BranchUser>> SearchUsersInBranchAsync(
+        Guid branchId, string? search, int page, int pageSize, string? sort = null, CancellationToken ct = default);
 
     /// <summary>How many active users hold an active role in each branch (branches with none are absent).</summary>
     Task<IReadOnlyDictionary<Guid, int>> CountUsersByBranchAsync(IEnumerable<Guid> branchIds, CancellationToken ct = default);

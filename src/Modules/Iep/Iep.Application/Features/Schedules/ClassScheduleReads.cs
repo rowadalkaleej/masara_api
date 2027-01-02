@@ -64,7 +64,7 @@ internal sealed class ClassScheduleReads(
             HeaderOf(week, people),
             [
                 .. week.Week.Days.Where(d => d.Date >= week.Week.First || Array.Exists(items, i => i.Day == d.Date))
-                    .Select(d => new ClassScheduleDay(d.Date, d.IsSchoolDay, d.DayOffName, d.Date < week.Today)),
+                    .Select(d => new ClassScheduleDay(d.Date, d.IsSchoolDay, d.DayOffNameAr, d.DayOffNameEn, d.Date < week.Today)),
             ],
             shown, items,
             [

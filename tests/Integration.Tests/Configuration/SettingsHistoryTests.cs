@@ -23,6 +23,8 @@ public sealed class SettingsHistoryTests(ApiFactory factory) : IAsyncLifetime
         using HttpClient admin = await factory.SignInAsAdminAsync();
         using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
 
+        await factory.SetNameEnAsync(ApiFactory.Ahmed, "Ahmed in English");
+
         await PutAsync(admin, $"{Api}/settings/{Language}/global", "en");
         await PutAsync(ahmed, $"{Api}/settings/{Language}/branches/{jeddah}", "en");
         await PutAsync(ahmed, $"{Api}/settings/{Language}/branches/{jeddah}", "ar");
@@ -39,7 +41,7 @@ public sealed class SettingsHistoryTests(ApiFactory factory) : IAsyncLifetime
         Assert.Equal("en", items[1].GetProperty("oldValue").GetString());
         Assert.Equal("JED", items[1].GetProperty("branchCode").GetString());
         Assert.Equal(ApiFactory.Ahmed, items[1].GetProperty("changedByEmail").GetString());
-        Assert.Equal("Ahmed Al-Harbi", items[1].GetProperty("changedByName").GetString());
+        Assert.Equal(("Ahmed Al-Harbi", "Ahmed in English"), (items[1].GetProperty("changedByName").GetString(), items[1].GetProperty("changedByNameEn").GetString()));
         Assert.Equal("settings.localization.defaultLanguage.label", items[1].GetProperty("labelKey").GetString());
         Assert.Equal(JsonValueKind.Null, items[3].GetProperty("oldValue").ValueKind);
         Assert.Equal("global", items[3].GetProperty("level").GetString());

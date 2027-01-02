@@ -7,8 +7,8 @@ namespace Iep.Contracts.Schedules;
 /// <summary>Why the day of a session can no longer hold.</summary>
 /// <param name="Code"><c>DayOff</c>, <c>StaffAbsent</c>, <c>AfterEnd</c> (its IEP ends before it), <c>StaffLeft</c> (who holds it has no access to the student any
 /// more) or <c>DayFull</c> (it came to another provider, and with it their day or that of its Room is longer than the school day).</param>
-/// <param name="DayOffName">Only of a Day off.</param>
-public sealed record ReschedulingReasonItem(string Code, string? DayOffName);
+/// <param name="DayOffNameAr">Only of a Day off. The same for <paramref name="DayOffNameEn"/>.</param>
+public sealed record ReschedulingReasonItem(string Code, string? DayOffNameAr, string? DayOffNameEn);
 
 /// <summary>A Planned session that needs rescheduling. It stays on its day until a Supervisor decides, or until the last of its reasons is over.</summary>
 /// <param name="Teacher">Who holds it.</param>

@@ -131,7 +131,7 @@ internal sealed class GetIepSessionsHandler(
             first, to,
             [
                 .. week.Days.Where(d => d.Date >= first || byDay.Contains(d.Date))
-                    .Select(d => new IepSessionDay(d.Date, d.IsSchoolDay, d.DayOffName, [.. byDay[d.Date]])),
+                    .Select(d => new IepSessionDay(d.Date, d.IsSchoolDay, d.DayOffNameAr, d.DayOffNameEn, [.. byDay[d.Date]])),
             ],
             [
                 .. IepServiceReads.InOrder(services, today).Select(s =>

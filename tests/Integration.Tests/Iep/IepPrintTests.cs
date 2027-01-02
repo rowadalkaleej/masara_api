@@ -140,8 +140,8 @@ public sealed class IepPrintTests(ApiFactory factory) : IepSectionTestBase(facto
 
         // Two days off in the second week. In the first the IEP began on Tuesday.
         Assert.Equal([3, 3, 5], weeks.Take(3).Select(k => k.GetProperty("schoolDays").GetInt32()));
-        Assert.Equal(["إجازة"], Strings(weeks[1], "daysOff"));
-        Assert.Empty(Strings(weeks[2], "daysOff"));
+        Assert.Equal([("إجازة", SchoolWorld.DayOffEn)], weeks[1].GetProperty("daysOff").EnumerateArray().Select(d => (Text(d, "nameAr"), Text(d, "nameEn"))));
+        Assert.Empty(weeks[2].GetProperty("daysOff").EnumerateArray());
 
         Assert.Equal([("Entry LOOKS", 1, 10), ("Entry SAYS", 1, 3)], RowsOf(print, "objectives"));
         Assert.Equal(

@@ -282,8 +282,8 @@ public sealed class SectionListTests(ApiFactory factory) : SectionTestBase(facto
 
         JsonElement told = Assert.Single(await ToldAsync(w.Huda, SignedAgainKey));
         Assert.Equal(($"/diagnosis/sections/{speech}", w.Student), (Text(told, "link"), told.GetProperty("studentId").GetGuid()));
-        Assert.Equal("وُقّع من جديد القسم الذي أعدتموه من التشخيص التربوي للطالب سالم خالد محمد التجريبي.", Text(told, "bodyAr"));
-        Assert.Equal("The section you returned in the educational diagnosis of Salem Khaled Mohammed Test is signed again.", Text(told, "bodyEn"));
+        Assert.Equal("وُقّع من جديد القسم الذي أعدتموه من التشخيص التربوي للطالب \u2068سالم خالد محمد التجريبي\u2069.", Text(told, "bodyAr"));
+        Assert.Equal("The section you returned in the educational diagnosis of \u2068Salem Khaled Mohammed Test\u2069 is signed again.", Text(told, "bodyEn"));
         AssertNamesTheStudentOnly(told);
 
         // Only the one who returned it last, and not of a signature of their own.

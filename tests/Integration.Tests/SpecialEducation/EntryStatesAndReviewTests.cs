@@ -67,6 +67,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AgeRangeTest
         await StarterSeedTests.SeedStarterAsync(Factory);
         using HttpClient layla = await LaylaAsync();
 
+        await Factory.SetNameEnAsync("layla@masara.test", "Layla Hassan");
         foreach (string list in Kinds)
         {
             JsonElement[] seeded = await ItemsAsync(layla, list);
@@ -85,7 +86,7 @@ public sealed class EntryStatesAndReviewTests(ApiFactory factory) : AgeRangeTest
             // The mark moves and the state stays.
             JsonElement reviewed = await PostAsync(layla, $"{url}/review");
             Assert.True(IsReviewed(reviewed));
-            Assert.Equal("layla", reviewed.GetProperty("reviewedByName").GetString());
+            Assert.Equal(("layla", "Layla Hassan"), (reviewed.GetProperty("reviewedByName").GetString(), reviewed.GetProperty("reviewedByNameEn").GetString()));
             Assert.Equal(!hasState, reviewed.GetProperty("isActive").GetBoolean());
             Assert.True((await ItemAsync(layla, list, Id(entry))).GetProperty("isReviewed").GetBoolean());
             Assert.True(IsReviewed(await GetAsync(layla, url)));

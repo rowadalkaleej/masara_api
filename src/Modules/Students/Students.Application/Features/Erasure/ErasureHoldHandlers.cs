@@ -20,10 +20,14 @@ internal sealed class ErasureHoldReads(StudentsDbContext db, IUserDirectory user
         var rows = await db.ErasureHolds.AsNoTracking().Where(h => h.LiftedAt == null && (studentId == null || h.StudentId == studentId))
             .Join(db.Students, h => h.StudentId, s => s.Id, (h, s) => new { Hold = h, s.FullNameAr, s.FullNameEn, s.StudentNumber, s.BranchId, s.Status })
             .OrderBy(x => x.Hold.PlacedAt).ThenBy(x => x.Hold.Id).ToListAsync(ct);
-        var names = (await users.GetManyAsync(rows.Select(x => x.Hold.PlacedBy).OfType<Guid>().Distinct(), ct)).ToDictionary(u => u.Id, u => u.FullName);
-        return [.. rows.Select(x => new ErasureHoldItem(
-            x.Hold.Id, x.Hold.StudentId, x.FullNameAr, x.FullNameEn, x.StudentNumber, x.BranchId, x.Status.ToString(), x.Hold.Reason.ToString(), x.Hold.Note, x.Hold.PlacedAt,
-            x.Hold.PlacedBy is { } by ? names.GetValueOrDefault(by) : null))];
+        var names = (await users.GetManyAsync(rows.Select(x => x.Hold.PlacedBy).OfType<Guid>().Distinct(), ct)).ToDictionary(u => u.Id);
+        return [.. rows.Select(x =>
+        {
+            UserSummary? placedBy = names.Of(x.Hold.PlacedBy);
+            return new ErasureHoldItem(
+                x.Hold.Id, x.Hold.StudentId, x.FullNameAr, x.FullNameEn, x.StudentNumber, x.BranchId, x.Status.ToString(), x.Hold.Reason.ToString(), x.Hold.Note, x.Hold.PlacedAt,
+                placedBy?.FullName, placedBy?.FullNameEn);
+        })];
     }
 }
 

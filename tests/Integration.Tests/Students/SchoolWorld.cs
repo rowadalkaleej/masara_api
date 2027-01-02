@@ -62,9 +62,12 @@ internal sealed record SchoolWorld(
     public static Task<JsonElement> SetSchoolDayLengthAsync(HttpClient supervisor, Guid branch, int minutes) =>
         SendAsync(supervisor, HttpMethod.Put, $"{CalendarSettings(branch)}/school-day-length", new { minutes }, HttpStatusCode.OK);
 
+    /// <summary>The English name of every Day off of <see cref="AddDayOffAsync"/>.</summary>
+    public const string DayOffEn = "Day off in English";
+
     /// <summary>A Day off of the whole branch, on one day or from <paramref name="startDate"/> to <paramref name="endDate"/>.</summary>
-    public static async Task<Guid> AddDayOffAsync(HttpClient supervisor, Guid branch, string name, string startDate, string? endDate = null) =>
-        (await SendAsync(supervisor, HttpMethod.Post, TimeOff(branch), new { wholeBranch = true, name, startDate, endDate }, HttpStatusCode.Created))
+    public static async Task<Guid> AddDayOffAsync(HttpClient supervisor, Guid branch, string nameAr, string startDate, string? endDate = null) =>
+        (await SendAsync(supervisor, HttpMethod.Post, TimeOff(branch), new { wholeBranch = true, nameAr, nameEn = DayOffEn, startDate, endDate }, HttpStatusCode.Created))
             .GetProperty("dayOff").GetProperty("id").GetGuid();
 
     /// <summary>Marks the teacher or specialist absent on one day or from <paramref name="startDate"/> to <paramref name="endDate"/>.</summary>

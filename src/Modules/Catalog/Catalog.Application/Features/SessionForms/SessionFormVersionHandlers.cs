@@ -124,7 +124,7 @@ internal sealed class GetSessionFormVersionsHandler(CatalogDbContext db, IEnumer
 
         List<SessionFormVersion> versions = await db.SessionFormVersions.AsNoTracking()
             .Where(v => v.SessionFormId == query.Id).OrderByDescending(v => v.Number).ToListAsync(ct);
-        IReadOnlyDictionary<Guid, string> names = await userNames.GetNamesAsync(
+        IReadOnlyDictionary<Guid, UserDisplayName> names = await userNames.GetNamesAsync(
             versions.SelectMany(v => new[] { v.PublishedBy, v.AppliedBy }).OfType<Guid>().Distinct(), ct);
         int active = 0;
         foreach (ISessionFormUsage source in usage)
@@ -138,12 +138,12 @@ internal sealed class GetSessionFormVersionsHandler(CatalogDbContext db, IEnumer
         SessionFormVersionItem ItemOf(SessionFormVersion v)
         {
             var content = SessionFormContent.Of(v);
+            (UserDisplayName? publisher, UserDisplayName? applier) = (names.Of(v.PublishedBy), names.Of(v.AppliedBy));
             return new SessionFormVersionItem(
-                v.Number, v.PublishedAt, v.PublishedBy, NameOf(v.PublishedBy), v.ReachesActiveIeps, v.AppliedAt, v.AppliedBy, NameOf(v.AppliedBy),
+                v.Number, v.PublishedAt, v.PublishedBy, publisher?.Name, publisher?.NameEn,
+                v.ReachesActiveIeps, v.AppliedAt, v.AppliedBy, applier?.Name, applier?.NameEn,
                 content.Questions, content.RequiredAttachments);
         }
-
-        string? NameOf(Guid? user) => user is { } id ? names.GetValueOrDefault(id) : null;
     }
 }
 

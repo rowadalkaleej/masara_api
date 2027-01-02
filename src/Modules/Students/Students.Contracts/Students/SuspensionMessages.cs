@@ -21,6 +21,7 @@ public sealed record ListSuspensionsQuery(Guid StudentId) : IQuery<IReadOnlyList
 /// true.</param>
 /// <param name="IsEndedByHidden">The same of who lifted it.</param>
 public sealed record SuspensionItem(
-    Guid Id, string Reason, DateTimeOffset SuspendedAt, string? SuspendedByName, DateTimeOffset? EndedAt, string? EndedByName,
+    Guid Id, string Reason, DateTimeOffset SuspendedAt, string? SuspendedByName, string? SuspendedByNameEn,
+    DateTimeOffset? EndedAt, string? EndedByName, string? EndedByNameEn,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSuspendedByHidden = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsEndedByHidden = false);

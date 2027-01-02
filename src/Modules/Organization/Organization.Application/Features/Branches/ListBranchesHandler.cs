@@ -1,3 +1,4 @@
+using BuildingBlocks;
 using BuildingBlocks.Messaging;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
@@ -54,12 +55,14 @@ internal sealed class ListBranchesHandler(OrganizationDbContext db, IScopeContex
 
         var managers = (await users.GetManyAsync(
                 rows.Where(r => r.ManagerUserId != null).Select(r => r.ManagerUserId!.Value), ct))
-            .ToDictionary(u => u.Id, u => u.FullName);
+            .ToDictionary(u => u.Id);
 
-        List<BranchListItem> items = [.. rows.Select(r => new BranchListItem(
-            r.Id, r.Code, r.NameAr, r.NameEn, r.City, r.IsActive, r.ManagerUserId,
-            r.ManagerUserId is { } m && managers.TryGetValue(m, out string? name) ? name : null,
-            r.CreatedAt))];
+        List<BranchListItem> items = [.. rows.Select(r =>
+        {
+            UserSummary? manager = managers.Of(r.ManagerUserId);
+            return new BranchListItem(
+                r.Id, r.Code, r.NameAr, r.NameEn, r.City, r.IsActive, r.ManagerUserId, manager?.FullName, manager?.FullNameEn, r.CreatedAt);
+        })];
 
         return new PageResponse<BranchListItem>(items, page, pageSize, total);
     }

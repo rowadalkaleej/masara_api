@@ -40,26 +40,27 @@ public sealed record RefuseErasureRequestCommand(Guid RequestId, string? Reason,
 public sealed record ExtendErasureRequestCommand(Guid RequestId, int Days, string? Reason, bool? Tell) : ICommand<ErasureRequestItem>;
 
 /// <summary>What is about the student is null once their row is gone. What names the person who asked is null after an erasure.</summary>
+/// <param name="Name">Who asked, as it was recorded then. It has no English one beside it.</param>
 /// <param name="DaysLeft">Below zero when the time has passed; null once it is decided.</param>
 /// <param name="IsRecordedByHidden">Somebody recorded it whom the caller may not know, by the rule of <c>IVisibleUsers</c>. The answer says it only when it is
 /// true.</param>
 public sealed record ErasureRequestItem(
     Guid Id, Guid StudentId, string? StudentNameAr, string? StudentNameEn, string? StudentNumber, Guid? BranchId, string? StudentStatus,
     string AskedBy, string? Name, string? Relation, string? Contact, string? GuardianshipProof,
-    DateTimeOffset RecordedAt, string? RecordedByName, DateOnly DueOn, int? DaysLeft, ErasureExtensionItem? Extension, ErasureDecisionItem? Decision,
+    DateTimeOffset RecordedAt, string? RecordedByName, string? RecordedByNameEn, DateOnly DueOn, int? DaysLeft, ErasureExtensionItem? Extension, ErasureDecisionItem? Decision,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsRecordedByHidden = false);
 
 /// <param name="Telling"><c>No</c> when it was not chosen, else <c>Waiting</c>, <c>Sent</c> or <c>Failed</c>.</param>
 /// <param name="IsByHidden">As <c>IsRecordedByHidden</c> in <see cref="ErasureRequestItem"/>.</param>
 public sealed record ErasureExtensionItem(
-    int Days, string? Reason, DateTimeOffset At, string? ByName, string Telling,
+    int Days, string? Reason, DateTimeOffset At, string? ByName, string? ByNameEn, string Telling,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsByHidden = false);
 
 /// <param name="Note">Null too for who may not decide.</param>
 /// <param name="Telling">As in <see cref="ErasureExtensionItem"/>.</param>
 /// <param name="IsByHidden">As in <see cref="ErasureExtensionItem"/>.</param>
 public sealed record ErasureDecisionItem(
-    string Decision, string? RefusalReason, string? Note, DateTimeOffset At, string? ByName, string Telling,
+    string Decision, string? RefusalReason, string? Note, DateTimeOffset At, string? ByName, string? ByNameEn, string Telling,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsByHidden = false);
 
 /// <param name="Goes">Names of <see cref="ErasureParts"/>.</param>
@@ -76,6 +77,7 @@ public sealed record ErasedStudent(
     Guid StudentId, IReadOnlyList<string> Parts, DateTimeOffset ErasedAt, DateOnly? MedicalKeptUntil, DateOnly BackupExpiresOn, IReadOnlyList<RecipientItem> Recipients);
 
 /// <param name="Kind"><c>Guardian</c>, <c>OutsideCentre</c> or <c>PrintedIep</c>.</param>
-public sealed record RecipientItem(string Kind, string Name);
+/// <param name="NameEn">The English name of somebody with an account who has one.</param>
+public sealed record RecipientItem(string Kind, string Name, string? NameEn);
 
 public sealed record ErasureApproved(ErasureRequestItem Request, ErasedStudent Erased);
