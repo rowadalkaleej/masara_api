@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Education.Infrastructure.Persistence.Migrations;
 
 [DbContext(typeof(EducationDbContext))]
-[Migration("20270102140704_DaysOffLater")]
-partial class _20270102140704_DaysOffLater
+[Migration("20270102140704_DaysAddedLater")]
+partial class _20270102140704_DaysAddedLater
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -361,6 +361,13 @@ partial class _20270102140704_DaysOffLater
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<string>("AddedLater")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValueSql("'[]'::jsonb")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.Property<Guid>("BranchId")
                     .HasColumnType("uuid");
 
@@ -372,13 +379,6 @@ partial class _20270102140704_DaysOffLater
 
                 b.Property<DateOnly>("EndDate")
                     .HasColumnType("date");
-
-                b.Property<string>("LaterDays")
-                    .IsRequired()
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("jsonb")
-                    .HasDefaultValueSql("'[]'::jsonb")
-                    .HasAnnotation("Masara:NotAudited", true);
 
                 b.Property<string>("NameAr")
                     .IsRequired()

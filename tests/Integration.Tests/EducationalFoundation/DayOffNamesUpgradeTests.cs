@@ -32,7 +32,7 @@ public sealed class DayOffNamesUpgradeTests(ApiFactory factory) : AcceptanceBase
                 """);
 
             await education.Database.MigrateAsync();
-            Assert.Equal("[]", await ReadAsync("\"LaterDays\"::text"));
+            Assert.Equal("[]", await ReadAsync("\"AddedLater\"::text"));
             Assert.Equal("اليوم الوطني|اليوم الوطني", await ReadAsync("concat(\"NameAr\", '|', \"NameEn\")"));
 
             // No name is added later without both.

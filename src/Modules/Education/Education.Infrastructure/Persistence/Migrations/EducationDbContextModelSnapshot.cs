@@ -16,7 +16,7 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270102140704_DaysOffLater";
+    public override string LastMigrationId => "20270102140704_DaysAddedLater";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -363,6 +363,13 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.Property<string>("AddedLater")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValueSql("'[]'::jsonb")
+                    .HasAnnotation("Masara:NotAudited", true);
+
                 b.Property<Guid>("BranchId")
                     .HasColumnType("uuid");
 
@@ -374,13 +381,6 @@ partial class EducationDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateOnly>("EndDate")
                     .HasColumnType("date");
-
-                b.Property<string>("LaterDays")
-                    .IsRequired()
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("jsonb")
-                    .HasDefaultValueSql("'[]'::jsonb")
-                    .HasAnnotation("Masara:NotAudited", true);
 
                 b.Property<string>("NameAr")
                     .IsRequired()

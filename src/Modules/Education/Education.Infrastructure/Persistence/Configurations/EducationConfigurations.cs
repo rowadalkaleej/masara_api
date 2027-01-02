@@ -69,10 +69,10 @@ internal sealed class DayOffConfiguration : IEntityTypeConfiguration<DayOff>
         b.Property(d => d.Id).ValueGeneratedNever();
         b.Property(d => d.NameAr).HasMaxLength(DayOff.NameMaxLength).IsRequired();
         b.Property(d => d.NameEn).HasMaxLength(DayOff.NameMaxLength).IsRequired();
-        b.Property(d => d.LaterDays).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
+        b.Property(d => d.AddedLater).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasConversion(
             days => JsonSerializer.Serialize(days, JsonSerializerOptions.Web),
-            json => JsonSerializer.Deserialize<DaysOffLater[]>(json, JsonSerializerOptions.Web)!,
-            new ValueComparer<IReadOnlyList<DaysOffLater>>(
+            json => JsonSerializer.Deserialize<AddedDays[]>(json, JsonSerializerOptions.Web)!,
+            new ValueComparer<IReadOnlyList<AddedDays>>(
                 (x, other) => x == null ? other == null : other != null && x.SequenceEqual(other), days => days.Aggregate(0, HashCode.Combine), days => days))
             .IsNotAudited();
         b.Property(d => d.Version).IsRowVersion().IsNotAudited();

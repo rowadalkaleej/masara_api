@@ -34,8 +34,8 @@ internal sealed class BranchCalendarSettings : IAuditable
     internal void SetSchoolDayMinutes(int minutes) => SchoolDayMinutes = minutes;
 }
 
-/// <summary>Days that a change of the dates added to a Day off, both included, and when that was.</summary>
-internal sealed record DaysOffLater(DateOnly From, DateOnly To, DateTimeOffset Since);
+/// <summary>One stretch of days that a change of the dates added to a Day off, both ends included, and when that was.</summary>
+internal sealed record AddedDays(DateOnly From, DateOnly To, DateTimeOffset Since);
 
 /// <summary>A Day off of the whole branch, with a name in both languages: one day, or the days from start to end. A date has at most one.</summary>
 internal sealed class DayOff : IAuditable
@@ -55,8 +55,8 @@ internal sealed class DayOff : IAuditable
     /// <summary>Included; the start date for a single day.</summary>
     public DateOnly EndDate { get; private set; }
 
-    /// <summary>Its days that are off since a later moment than <see cref="CreatedAt"/>.</summary>
-    public IReadOnlyList<DaysOffLater> LaterDays { get; private set; } = [];
+    /// <summary>The stretches of its days that are off since a later moment than <see cref="CreatedAt"/>.</summary>
+    public IReadOnlyList<AddedDays> AddedLater { get; private set; } = [];
 
     public DateTimeOffset CreatedAt { get; private set; }
     public Guid? CreatedBy { get; private set; }
@@ -85,13 +85,13 @@ internal sealed class DayOff : IAuditable
     /// <summary>A day that was off already keeps the moment since when it is.</summary>
     internal void Move(DateOnly start, DateOnly end, DateTimeOffset now)
     {
-        DaysOffLater[] days =
+        AddedDays[] days =
         [
-            .. LaterDays.Select(d => d with { From = Max(d.From, start), To = Min(d.To, end) }),
+            .. AddedLater.Select(d => d with { From = Max(d.From, start), To = Min(d.To, end) }),
             new(start, Min(end, StartDate.AddDays(-1)), now),
             new(Max(start, EndDate.AddDays(1)), end, now),
         ];
-        LaterDays = [.. days.Where(d => d.From <= d.To).OrderBy(d => d.From)];
+        AddedLater = [.. days.Where(d => d.From <= d.To).OrderBy(d => d.From)];
         StartDate = start;
         EndDate = end;
 
@@ -100,5 +100,5 @@ internal sealed class DayOff : IAuditable
     }
 
     /// <summary>Since when this one of its days is off.</summary>
-    internal DateTimeOffset SinceOn(DateOnly day) => LaterDays.FirstOrDefault(d => d.From <= day && day <= d.To)?.Since ?? CreatedAt;
+    internal DateTimeOffset SinceOn(DateOnly day) => AddedLater.FirstOrDefault(d => d.From <= day && day <= d.To)?.Since ?? CreatedAt;
 }
