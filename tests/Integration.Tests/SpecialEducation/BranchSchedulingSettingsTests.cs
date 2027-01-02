@@ -272,6 +272,55 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         Assert.Equal((HttpStatusCode.NotFound, "education.days_off.not_found"), (gone.StatusCode, await gone.CodeAsync()));
     }
 
+    // What a change and a removal decide on is read after the lock of the branch.
+
+    [Fact]
+    public async Task ADayOffChangedTwiceAtOnce_FromOneVersion_IsChangedOnce()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+        uint read = Version(Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()));
+
+        HttpResponseMessage[] responses = await SendInTurnAsync(
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الأول", nameEn = "First", startDate = "2027-03-10" }, read),
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الثاني", nameEn = "Second", startDate = "2027-03-11" }, read));
+
+        Assert.Equal(HttpStatusCode.OK, responses[0].StatusCode);
+        Assert.Equal((HttpStatusCode.Conflict, "common.concurrency_conflict"), (responses[1].StatusCode, await responses[1].CodeAsync()));
+        Assert.Equal("First", Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()).GetProperty("nameEn").GetString());
+    }
+
+    [Fact]
+    public async Task ADayOffChangedTwiceAtOnce_WithoutAVersion_HasWhatTheSecondSays()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+
+        HttpResponseMessage[] responses = await SendInTurnAsync(
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الأول", nameEn = "First", startDate = "2027-03-10" }, null),
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الثاني", nameEn = "Second", startDate = "2027-03-11" }, null));
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], responses.Select(r => r.StatusCode));
+        Assert.Equal("Second", Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()).GetProperty("nameEn").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADayOffChangedAndRemovedAtOnce_IsGone(bool removedFirst)
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+        Task<HttpResponseMessage> ChangeAsync() => ChangeDayOffAsync(huda, eid, new { nameAr = "العيد", nameEn = "Eid", startDate = "2027-03-10" }, null);
+        Task<HttpResponseMessage> RemoveAsync() => huda.DeleteAsync(TestApi.Url($"{SchoolWorld.DaysOff(Riyadh)}/{eid}"));
+
+        HttpResponseMessage[] responses = removedFirst ? await SendInTurnAsync(RemoveAsync, ChangeAsync) : await SendInTurnAsync(ChangeAsync, RemoveAsync);
+
+        Assert.Equal(
+            removedFirst ? [HttpStatusCode.NoContent, HttpStatusCode.NotFound] : [HttpStatusCode.OK, HttpStatusCode.NoContent], responses.Select(r => r.StatusCode));
+        Assert.Empty((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray());
+    }
+
     [Fact]
     public async Task TwoDaysOffChangedToOneDateAtOnce_LeaveItToOneOfThem()
     {
@@ -915,6 +964,8 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await SchoolWorld.SetSchoolDaysAsync(huda, Riyadh, "Sunday");
         await SchoolWorld.SetSchoolDayLengthAsync(huda, Riyadh, 300);
         Guid dayOff = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة", "2027-01-10");
+        using HttpResponseMessage changed = await ChangeDayOffAsync(huda, dayOff, new { nameAr = "إجازة", nameEn = "Holiday", startDate = "2027-01-11" }, null);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         await SchoolWorld.SendAsync(huda, HttpMethod.Delete, $"{SchoolWorld.DaysOff(Riyadh)}/{dayOff}", null, HttpStatusCode.NoContent);
         Guid absence = await SchoolWorld.MarkAbsentAsync(huda, Riyadh, w.Noura, "2027-01-10");
         Guid room = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
@@ -925,7 +976,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         foreach ((string module, string entity, Guid id, string[] actions) in new[]
         {
             ("education", "BranchCalendarSettings", Riyadh, new[] { "Create", "Update" }),
-            ("education", "DayOff", dayOff, ["Create", "Delete"]),
+            ("education", "DayOff", dayOff, ["Create", "Delete", "Update"]),
             ("iep", "TeacherAbsence", absence, ["Create"]),
             ("iep", "Room", room, ["Create", "Update", "Update"]),
         })
@@ -1058,6 +1109,11 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
         return await services.ServiceProvider.GetRequiredService<IBranchCalendar>().GetDayAsync(branch, date);
     }
+
+    /// <summary>The requests get the days off of the branch in this order, each while the one before it is still being saved.</summary>
+    private Task<HttpResponseMessage[]> SendInTurnAsync(params Func<Task<HttpResponseMessage>>[] requests) =>
+        Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("education.days_off", Riyadh))], requests);
 
     private Task<HttpResponseMessage> ChangeDayOffAsync(HttpClient client, Guid id, object body, uint? version)
     {
