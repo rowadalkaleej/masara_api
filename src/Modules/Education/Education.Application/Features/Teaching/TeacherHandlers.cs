@@ -232,7 +232,7 @@ internal sealed class TeacherLookupHandler(EducationDbContext db, TeacherReads r
                 .Select(t => new TeacherOption(t.Id, t.FullName, t.FullNameEn, t.EmployeeCode,
                     (subjectId is null || links.Subjects.Any(s => s.UserId == t.Id && s.SubjectId == subjectId))
                     && (gradeId is null || links.Grades.Any(g => g.UserId == t.Id && g.GradeId == gradeId))))
-                .OrderByDescending(o => o.IsSpecialized).ThenBy(o => PersonSort.Key(query.Sort, o.FullName, o.FullNameEn), StringComparer.Ordinal).ThenBy(o => o.UserId)
+                .OrderByDescending(o => o.IsSpecialized).ThenBy(o => PersonSort.Key(query.Sort, o.FullName, o.FullNameEn), PersonSort.Names).ThenBy(o => o.UserId)
                 .Take(200),
         ]);
     }

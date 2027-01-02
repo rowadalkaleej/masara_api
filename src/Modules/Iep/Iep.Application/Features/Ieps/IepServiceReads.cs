@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Pagination;
 using Catalog.Contracts;
 using Catalog.Contracts.Offer;
 using Identity.Contracts.Users;
@@ -41,7 +42,7 @@ internal sealed class IepServiceReads(IepDbContext db, IUserDirectory users, Bra
             ],
             [.. support.Where(s => s.AddedAt is not null).OrderBy(s => s.HasEnded(today)).ThenBy(s => s.AddedAt).ThenBy(s => s.Id).Select(SupportOf)],
             [.. support.Where(s => s.AddedAt is null).Select(SupportOf).OrderBy(s => s.Suggestion!.DecidedAt is not null).ThenByDescending(s => s.Suggestion!.SuggestedAt)],
-            [.. without.Select(id => people[id]).OrderBy(p => p.FullName, StringComparer.Ordinal).ThenBy(p => p.Id)],
+            [.. without.Select(id => people[id]).OrderBy(p => p.FullName, PersonSort.Names).ThenBy(p => p.Id)],
             new IepMedicalSupport(medical?.StaffNote, access.ReadsMedications ? new IepMedications(medical?.Medications) : null),
             iep.IsOpen && access.MaySuggest, CanRemove: iep.Status == IepStatus.Draft && access.Right == IepRight.Change);
 

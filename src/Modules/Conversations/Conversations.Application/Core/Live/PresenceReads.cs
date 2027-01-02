@@ -1,3 +1,4 @@
+using BuildingBlocks.Pagination;
 using Conversations.Contracts;
 using Conversations.Domain.Core;
 using Conversations.Infrastructure.Persistence;
@@ -36,7 +37,7 @@ internal sealed class PresenceReads(
 
         Dictionary<Guid, ConversationPerson> names = await people.GetAsync(seen, ct);
         Dictionary<Guid, DateTimeOffset> last = await db.LastSeen.AsNoTracking().Where(s => seen.Contains(s.UserId)).ToDictionaryAsync(s => s.UserId, s => s.At, ct);
-        return [.. seen.Select(u => names[u]).OrderBy(p => p.FullName, StringComparer.Ordinal).Select(p =>
+        return [.. seen.Select(u => names[u]).OrderBy(p => p.FullName, PersonSort.Names).Select(p =>
         {
             bool isOnline = connections.IsOnline(p.UserId);
             return new ConversationPresence(p.UserId, p.FullName, p.FullNameEn, isOnline,

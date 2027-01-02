@@ -70,7 +70,7 @@ internal sealed class CareTeamReads(
         return
         [
             .. found.Select(u => new CareTeamCandidate(new DiagnosisActor(u.Id, u.FullName, u.FullNameEn), held[u.Id], Matches(required, held[u.Id])))
-                .OrderByDescending(c => c.Matches).ThenBy(c => PersonSort.Key(sort, c.User.FullName, c.User.FullNameEn), StringComparer.Ordinal).ThenBy(c => c.User.Id)
+                .OrderByDescending(c => c.Matches).ThenBy(c => PersonSort.Key(sort, c.User.FullName, c.User.FullNameEn), PersonSort.Names).ThenBy(c => c.User.Id)
                 .Take(ListCareTeamCandidatesQuery.Max),
         ];
 

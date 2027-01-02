@@ -284,7 +284,7 @@ internal sealed class ListMySessionsHandler(
 
         StudentIepRights[] onPage =
         [
-            .. students.OrderBy(r => PersonSort.Key(query.Sort, r.Student!.FullNameAr, r.Student!.FullNameEn), StringComparer.Ordinal).ThenBy(r => r.Student!.Id)
+            .. students.OrderBy(r => PersonSort.Key(query.Sort, r.Student!.FullNameAr, r.Student!.FullNameEn), PersonSort.Names).ThenBy(r => r.Student!.Id)
                 .Skip(skip).Take(size),
         ];
         StudentSummary[] shown = [.. onPage.Select(r => r.Student!)];

@@ -192,7 +192,7 @@ internal sealed class ListUncoveredCareTeamsHandler(
         DiagnosisStudent[] students =
         [
             .. (await directory.GetAsync(await basis.StudentsAsync(ofBranches, ct), ct)).Where(s => s.IsApplicantOrEnrolled)
-                .Select(PeopleReads.NameOf).OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id),
+                .Select(PeopleReads.NameOf).OrderBy(s => s.FullNameAr, PersonSort.Names).ThenBy(s => s.Id),
         ];
         IReadOnlyDictionary<Guid, CareTeamNow> teams = await reads.NowAsync(students, ct);
         return Result.Success<IReadOnlyList<UncoveredCareTeam>>(

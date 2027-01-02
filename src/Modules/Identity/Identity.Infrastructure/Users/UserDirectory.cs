@@ -121,13 +121,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         }
 
         // Every order ends on the id, so paging never repeats or skips a row.
-        users = (sort ?? "name").Trim().ToLowerInvariant() switch
-        {
-            "-name" => users.OrderByDescending(u => u.FullName).ThenBy(u => u.Id),
-            "nameen" => users.OrderBy(ByName(PersonSort.NameEn)).ThenBy(u => u.Id),
-            "-nameen" => users.OrderByDescending(ByName(PersonSort.NameEn)).ThenBy(u => u.Id),
-            _ => users.OrderBy(u => u.FullName).ThenBy(u => u.Id),
-        };
+        users = users.OrderEitherWay(sort, u => u.FullName, u => u.FullNameEn).ThenBy(u => u.Id);
         var rows = await users.Skip(skip).Take(size)
             .Select(u => new { u.Id, u.FullName, u.FullNameEn, Email = u.Email!, u.IsActive })
             .ToListAsync(ct);

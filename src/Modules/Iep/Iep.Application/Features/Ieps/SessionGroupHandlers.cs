@@ -1,5 +1,6 @@
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using Iep.Application.Features.Schedules;
 using Iep.Contracts.Ieps;
 using Iep.Contracts.Schedules;
@@ -67,7 +68,7 @@ internal sealed class SessionGroupReads(IepDbContext db, IepAccess access, Sessi
         return new SessionGroup(
             groupId, room is null ? null : new ClassScheduleRoom(room.Id, room.Name, room.IsActive),
             [
-                .. mine.Zip(items).OrderBy(m => m.First.Rights.Student!.FullNameAr, StringComparer.Ordinal).ThenBy(m => m.First.Session.Id)
+                .. mine.Zip(items).OrderBy(m => m.First.Rights.Student!.FullNameAr, PersonSort.Names).ThenBy(m => m.First.Session.Id)
                     .Select(m => new SessionOfGroup(
                         IepReads.StudentOf(m.First.Rights.Student!), m.First.IepId, m.Second, m.First.Session.RunningSince,
                         m.First.Session.IsLeftOpenTooLong(now))),

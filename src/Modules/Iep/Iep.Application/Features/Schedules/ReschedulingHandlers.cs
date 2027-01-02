@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using Education.Contracts;
 using FluentValidation;
 using Iep.Application.Features.Ieps;
@@ -52,7 +53,7 @@ internal sealed class GetReschedulingChoiceHandler(
 
         Session session = waiting.Session;
         PlannedWeek week = await weeks.OfAsync(query.BranchId, query.Week ?? session.PlannedDate!.Value, ct);
-        IEnumerable<IepPerson> team = (await ieps.PeopleAsync(careTeam, ct)).Values.OrderBy(p => p.FullName, StringComparer.Ordinal).ThenBy(p => p.Id);
+        IEnumerable<IepPerson> team = (await ieps.PeopleAsync(careTeam, ct)).Values.OrderBy(p => p.FullName, PersonSort.Names).ThenBy(p => p.Id);
 
         // With another day it goes to the provider that the service has now, unless a substitute holds it. One who lost their access does not hold it on any day.
         (Guid stays, Guid provider) = (session.HolderOn(null, waiting.Service), waiting.Service.ProviderId);

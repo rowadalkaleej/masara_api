@@ -1,4 +1,5 @@
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using FluentValidation;
 using Iep.Application.Features.Ieps;
 using Iep.Contracts.Schedules;
@@ -37,7 +38,7 @@ internal sealed class GetGroupChoiceHandler(SchedulePlaceAccess access, IStudent
 
         ClassScheduleGroupSession[] InOrder(IEnumerable<ScheduledSession> sessions) =>
         [
-            .. sessions.OrderBy(s => names[s.Iep.StudentId].FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Iep.StudentId).ThenBy(s => s.Session.Number)
+            .. sessions.OrderBy(s => names[s.Iep.StudentId].FullNameAr, PersonSort.Names).ThenBy(s => s.Iep.StudentId).ThenBy(s => s.Session.Number)
                 .Select(s => new ClassScheduleGroupSession(
                     s.Session.Id, IepReads.StudentOf(names[s.Iep.StudentId]), IepReads.Entry(s.Service.Entry), s.Session.Number, s.Session.Minutes,
                     s.Plan.RoomId is { } room ? rooms[room] : null, s.GroupId, s.Version)),

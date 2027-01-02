@@ -39,7 +39,22 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
         await AssertOrderAsync(p.World.Ahmed, $"{users}&sort=name", "id", staff[0], staff[1], staff[2]);
         await AssertOrderAsync(p.World.Ahmed, $"{users}&sort=nameEn", "id", staff[2], staff[0], staff[1]);
         await AssertOrderAsync(p.World.Ahmed, $"{users}&sort=-nameEn", "id", staff[1], staff[0], staff[2]);
+        await AssertOrderAsync(p.World.Ahmed, $"{users}&sort=-NAMEEN", "id", staff[1], staff[0], staff[2]);
         await AssertOrderAsync(p.World.Ahmed, users, "id", staff[2], staff[1], staff[0]);
+
+        // These are sorted after they were read.
+        await NameAsync("identity.users", "FullName", staff, "adam");
+        await AssertOrderAsync(nora, $"{branch}/specialists?sort=nameEn", "userId", staff[2], staff[0], staff[1]);
+        await AssertCutOffAsync(p.Huda, $"/api/v1/diagnosis/students/{p.World.Student}/care-team/candidates", staff, "user", "id");
+        await AssertCutOffAsync(p.Huda, $"{DiagnosisUrl(p.World.Diagnosis)}/assignees", staff, "user", "id");
+        await AssertCutOffAsync(nora, $"{branch}/teachers/lookup", staff, "userId");
+
+        await GiveOneNameAsync("identity.users", "FullName", staff);
+        await AssertByIdAsync(nora, $"{branch}/teachers?", staff, "userId");
+        await AssertByIdAsync(nora, $"{branch}/specialists?", staff, "userId");
+        await AssertByIdAsync(p.Huda, $"{SchoolWorld.Absences(Riyadh)}/teachers?", staff, "id");
+        await AssertByIdAsync(p.Huda, $"{IepUrl(Id(p.Iep))}/services/staff?", staff, "id");
+        await AssertByIdAsync(p.World.Ahmed, $"{users}&sort=name&", staff, "id");
 
         async Task AssertCutOffAsync(HttpClient client, string url, IReadOnlyList<Guid> ids, params string[] path)
         {
@@ -69,6 +84,14 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
         const string search = "/api/v1/iep/overview/search?search=sort-";
         await AssertOrderAsync(p.Huda, search, "student", students[0], students[1], students[2]);
         await AssertOrderAsync(p.Huda, $"{search}&sort=nameEn", "student", students[2], students[0], students[1]);
+
+        await NameAsync("students.students", "FullNameAr", students, "adam");
+        await AssertOrderAsync(p.Mohamed, "/api/v1/iep/sessions/mine?sort=nameEn", "student", students[2], students[0], students[1]);
+        await AssertOrderAsync(p.Huda, $"{search}&sort=nameEn", "student", students[2], students[0], students[1]);
+
+        await GiveOneNameAsync("students.students", "FullNameAr", students);
+        await AssertByIdAsync(p.World.Ahmed, $"{Students}?branchId={Riyadh}&", students, "id");
+        await AssertByIdAsync(p.Mohamed, "/api/v1/iep/sessions/mine?", students, "student", "id");
     }
 
     [Fact]
@@ -112,6 +135,12 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
         await NameAsync("students.students", "FullNameAr", students);
 
         await AssertSortedAsync(w.Huda, $"/api/v1/iep/overview/nothing-waits?branchId={Riyadh}&", students, "id");
+
+        await NameAsync("students.students", "FullNameAr", students, "adam");
+        await AssertOrderAsync(w.Huda, $"/api/v1/iep/overview/nothing-waits?branchId={Riyadh}&sort=nameEn", "id", students[2], students[0], students[1]);
+
+        await GiveOneNameAsync("students.students", "FullNameAr", students);
+        await AssertByIdAsync(w.Huda, $"/api/v1/iep/overview/nothing-waits?branchId={Riyadh}&", students, "id");
     }
 
     [Fact]
@@ -134,15 +163,41 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
         await NameAsync("identity.users", "FullName", guardians);
 
         await AssertSortedAsync(sara, $"{Students}/branches/{Riyadh}/parents?", guardians, "userId");
+
+        await GiveOneNameAsync("identity.users", "FullName", guardians);
+        await AssertByIdAsync(sara, $"{Students}/branches/{Riyadh}/parents?", guardians, "userId");
     }
 
-    private async Task NameAsync(string table, string column, IReadOnlyList<Guid> ids)
+    private async Task NameAsync(string table, string column, IReadOnlyList<Guid> ids, string third = "Adam")
     {
-        foreach ((Guid id, string name, string? nameEn) in new[] { (ids[0], "أ", "Zed"), (ids[1], "ب", null), (ids[2], "ج", "Adam") })
+        foreach ((Guid id, string name, string? nameEn) in new[] { (ids[0], "أ", "Zed"), (ids[1], "ب", null), (ids[2], "ج", third) })
         {
             await Factory.ExecuteAsync(
                 $"update {table} set \"{column}\" = @name, \"FullNameEn\" = nullif(@nameEn, '') where \"Id\" = @id", ("name", name), ("nameEn", nameEn ?? ""), ("id", id));
         }
+    }
+
+    /// <summary>The last one first, so that the rows lie in the database in another order than that of the ids.</summary>
+    private async Task GiveOneNameAsync(string table, string column, IReadOnlyList<Guid> ids)
+    {
+        foreach (Guid id in ids.OrderDescending())
+        {
+            await Factory.ExecuteAsync($"update {table} set \"{column}\" = 'سمر', \"FullNameEn\" = 'Samar' where \"Id\" = @id", ("id", id));
+        }
+    }
+
+    /// <summary>People of one name follow their ids, one to a page.</summary>
+    /// <param name="list">Ends on ? or &amp;.</param>
+    private static async Task AssertByIdAsync(HttpClient client, string list, IReadOnlyList<Guid> ids, params string[] path)
+    {
+        List<Guid> paged = [];
+        int pages = (await GetAsync(client, $"{list}pageSize=1")).GetProperty("totalCount").GetInt32();
+        for (int page = 1; page <= pages; page++)
+        {
+            paged.AddRange(IdsOf(await GetAsync(client, $"{list}pageSize=1&page={page}"), path));
+        }
+
+        Assert.Equal(ids.Order(), paged.Where(ids.Contains));
     }
 
     /// <summary>The order of the three, and no page repeats or skips anybody.</summary>
@@ -167,8 +222,11 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
             Assert.Equal(all, paged);
         }
 
-        Guid[] Ids(JsonElement page) => [.. page.GetProperty("items").EnumerateArray().Select(i => path.Aggregate(i, (of, name) => of.GetProperty(name)).GetGuid())];
+        Guid[] Ids(JsonElement page) => IdsOf(page, path);
     }
+
+    private static Guid[] IdsOf(JsonElement page, string[] path) =>
+        [.. page.GetProperty("items").EnumerateArray().Select(i => path.Aggregate(i, (of, name) => of.GetProperty(name)).GetGuid())];
 
     private static async Task AssertOrderAsync(HttpClient client, string url, string id, params Guid[] expected) =>
         Assert.Equal(expected, (await GetAsync(client, url)).GetProperty("items").EnumerateArray().Select(i => i.GetProperty(id))

@@ -75,7 +75,7 @@ internal sealed record OverviewedStudents(IReadOnlyList<StudentSummary> All, Att
         var waiting = Attention.WaitsForDecision.Concat(Attention.WorthALook).Select(i => i.Student.Id).ToHashSet();
         return
         [
-            .. All.Where(s => !waiting.Contains(s.Id)).OrderBy(s => PersonSort.Key(sort, s.FullNameAr, s.FullNameEn), StringComparer.Ordinal).ThenBy(s => s.Id),
+            .. All.Where(s => !waiting.Contains(s.Id)).OrderBy(s => PersonSort.Key(sort, s.FullNameAr, s.FullNameEn), PersonSort.Names).ThenBy(s => s.Id),
         ];
     }
 
@@ -243,7 +243,7 @@ internal sealed class SearchOverviewHandler(OverviewAccess access, OverviewReads
         IReadOnlyList<StudentSummary> all = (await overview.AmongAsync(named, ct)).All;
         return new OverviewSearch(
             [
-                .. all.OrderBy(s => PersonSort.Key(query.Sort, s.FullNameAr, s.FullNameEn), StringComparer.Ordinal).ThenBy(s => s.Id).Take(Most)
+                .. all.OrderBy(s => PersonSort.Key(query.Sort, s.FullNameAr, s.FullNameEn), PersonSort.Names).ThenBy(s => s.Id).Take(Most)
                     .Select(s => new OverviewFound(IepReads.StudentOf(s), s.BranchId, branches[s.BranchId].NameAr, branches[s.BranchId].NameEn)),
             ], all.Count > Most);
 

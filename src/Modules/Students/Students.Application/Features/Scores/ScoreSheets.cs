@@ -1,3 +1,4 @@
+using BuildingBlocks.Pagination;
 using BuildingBlocks;
 using BuildingBlocks.Scope;
 using Education.Contracts;
@@ -224,7 +225,7 @@ internal sealed class ScoreSheets(StudentsDbContext db, IEducationDirectory educ
                 : levels.SingleOrDefault(l => l.EnrolmentId == e.Id) is { } l ? new LevelCell(l.MasteryLevelId, l.Status.ToString(), l.PublishedAt)
                 : new LevelCell(null, null, null);
             return new ScoreSheetRow(e.Id, e.StudentId, student.StudentNumber, student.FullNameAr, student.FullNameEn, cells, level);
-        }).OrderBy(r => r.FullNameAr, StringComparer.Ordinal)];
+        }).OrderBy(r => r.FullNameAr, PersonSort.Names)];
 
         return new ScoreSheet(c.Group.Id, c.Term.Id, c.Term.Sequence, c.IsLevels ? period : null, Info(c.Scale), [.. c.Components.Select(Component)],
             c.CanEnter && c.YearOpen, c.CanApprove, c.YearOpen, rows);
