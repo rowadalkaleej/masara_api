@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using BuildingBlocks.Email;
 
 namespace Integration.Tests.Identity;
 
@@ -96,6 +97,32 @@ public sealed class UserAdminTests(ApiFactory factory) : IAsyncLifetime
         HttpResponseMessage again = await ResetAsync(anonymous, token, "Another#2026-pass");
         Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
         Assert.Equal("auth.reset_token_invalid", await again.CodeAsync());
+    }
+
+    /// <summary>The name follows the language of the email, as it does on a page.</summary>
+    [Theory]
+    [InlineData("ar", "Huda Example", "مرحبًا هدى،")]
+    [InlineData("en", "Huda Example", "Hello Huda Example,")]
+    [InlineData("en", null, "Hello هدى,")]
+    [InlineData("en", "", "Hello هدى,")]
+    public async Task ThePasswordEmail_GreetsByTheNameInItsLanguage(string language, string? nameEn, string greeting)
+    {
+        using HttpClient ahmed = await factory.SignInAsync(ApiFactory.Ahmed, ApiFactory.DemoPassword);
+        Guid id = (await (await CreateAsync(ahmed, "هدى", "huda@masara.test", riyadh, sendInvitation: false)).ReadAsync<JsonElement>())
+            .GetProperty("user").GetProperty("id").GetGuid();
+        await factory.ExecuteAsync(
+            "update identity.users set \"PreferredLanguage\" = @language, \"PasswordHash\" = null where \"Id\" = @id", ("language", language), ("id", id));
+        if (nameEn is not null)
+        {
+            await factory.SetNameEnAsync("huda@masara.test", nameEn);
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await ahmed.PostAsync(TestApi.Url($"{Users}/{id}/resend-invitation"), null)).StatusCode);
+
+        await factory.Emails.WaitForTokenAsync("huda@masara.test");
+        EmailMessage sent = Assert.Single(factory.Emails.Sent, m => m.To == "huda@masara.test");
+        Assert.StartsWith(greeting, sent.TextBody, StringComparison.Ordinal);
+        Assert.Contains($"<p>{greeting}</p>", WebUtility.HtmlDecode(sent.HtmlBody), StringComparison.Ordinal);
     }
 
     [Fact]
