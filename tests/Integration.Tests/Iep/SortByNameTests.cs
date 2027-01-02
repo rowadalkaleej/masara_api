@@ -30,8 +30,9 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
         await AssertSortedAsync(p.Huda, $"{IepUrl(Id(p.Iep))}/services/staff?", staff, "id");
 
         // Not in pages, but cut off after a number.
-        await AssertCutOffAsync(p.Huda, $"/api/v1/diagnosis/students/{p.World.Student}/care-team/candidates", staff);
-        await AssertCutOffAsync(p.Huda, $"{DiagnosisUrl(p.World.Diagnosis)}/assignees", staff);
+        await AssertCutOffAsync(p.Huda, $"/api/v1/diagnosis/students/{p.World.Student}/care-team/candidates", staff, "user", "id");
+        await AssertCutOffAsync(p.Huda, $"{DiagnosisUrl(p.World.Diagnosis)}/assignees", staff, "user", "id");
+        await AssertCutOffAsync(nora, $"{branch}/teachers/lookup", staff, "userId");
 
         // The users have their newest first when nothing is asked for, and can be turned around.
         const string users = "/api/v1/identity/users?search=masara.test";
@@ -40,12 +41,13 @@ public sealed class SortByNameTests(ApiFactory factory) : ClassScheduleTestBase(
         await AssertOrderAsync(p.World.Ahmed, $"{users}&sort=-nameEn", "id", staff[1], staff[0], staff[2]);
         await AssertOrderAsync(p.World.Ahmed, users, "id", staff[2], staff[1], staff[0]);
 
-        async Task AssertCutOffAsync(HttpClient client, string url, IReadOnlyList<Guid> ids)
+        async Task AssertCutOffAsync(HttpClient client, string url, IReadOnlyList<Guid> ids, params string[] path)
         {
             Assert.Equal([ids[0], ids[1], ids[2]], await OursAsync(url));
+            Assert.Equal([ids[0], ids[1], ids[2]], await OursAsync($"{url}?sort=unknown"));
             Assert.Equal([ids[2], ids[0], ids[1]], await OursAsync($"{url}?sort=nameEn"));
 
-            async Task<Guid[]> OursAsync(string of) => [.. (await ListAsync(client, of)).Select(c => Id(c.GetProperty("user"))).Where(ids.Contains)];
+            async Task<Guid[]> OursAsync(string of) => [.. (await ListAsync(client, of)).Select(c => path.Aggregate(c, (at, name) => at.GetProperty(name)).GetGuid()).Where(ids.Contains)];
         }
     }
 

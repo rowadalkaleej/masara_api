@@ -28,8 +28,8 @@ internal sealed class TeacherEndpoints : IEndpoint
             .RequireBranchPermission(EducationPermissions.TeachersView).WithName("Education.ListTeachers");
 
         g.MapGet("/lookup", async (Guid branchId, [FromQuery] Guid? gradeSubjectId, [FromQuery] Guid? gradeId, [FromQuery] Guid? subjectId,
-                [FromQuery] string? search, IQueryHandler<TeacherLookupQuery, IReadOnlyList<TeacherOption>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new TeacherLookupQuery(branchId, gradeSubjectId, gradeId, subjectId, search), ct)))
+                [FromQuery] string? search, [FromQuery] string? sort, IQueryHandler<TeacherLookupQuery, IReadOnlyList<TeacherOption>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new TeacherLookupQuery(branchId, gradeSubjectId, gradeId, subjectId, search, sort), ct)))
             .RequireBranchPermission(EducationPermissions.AssignmentsView).WithName("Education.TeacherLookup");
 
         g.MapPost("/", async (Guid branchId, [FromBody] CreateTeacherRequest body, HttpContext http,
