@@ -10,8 +10,8 @@ using Npgsql;
 
 namespace Integration.Tests.EducationalFoundation;
 
-/// <summary>A Day off had one name. The migration keeps it as the Arabic one and copies it to the English one, and the way back keeps the Arabic one. It runs on a database
-/// of the test's own.</summary>
+/// <summary>A Day off had one name. The migration keeps it as the Arabic one and copies it to the English one, and the way back keeps the Arabic one. The one after it
+/// knows each Day off as off since it was added. They run on a database of the test's own.</summary>
 public sealed class DayOffNamesUpgradeTests(ApiFactory factory) : AcceptanceBase(factory)
 {
     private const string Before = "20261224061709_BranchCalendarSettings";
@@ -32,6 +32,7 @@ public sealed class DayOffNamesUpgradeTests(ApiFactory factory) : AcceptanceBase
                 """);
 
             await education.Database.MigrateAsync();
+            Assert.Equal("[]", await ReadAsync("\"LaterDays\"::text"));
             Assert.Equal("اليوم الوطني|اليوم الوطني", await ReadAsync("concat(\"NameAr\", '|', \"NameEn\")"));
 
             // No name is added later without both.

@@ -87,6 +87,7 @@ public sealed class CatalogUsageCoverageTests(ApiFactory factory)
         "configuration.setting_definitions.Constraints", "configuration.setting_definitions.DefaultValue", "identity.security_events.Details",
         "shared.audit_logs.changed_columns", "shared.audit_logs.new_values", "shared.audit_logs.old_values", "shared.outbox_messages.content",
         "notifications.notifications.SubjectId", // a message of a conversation
+        "education.days_off.LaterDays", // dates
         "iep.iep_history.Changes", // the names of entries as they were, without their ids
         "iep.iep_objectives.StoppedPoints", // points of the IEP
         "conversations.requested_activities.ObjectiveId", // an objective of the IEP

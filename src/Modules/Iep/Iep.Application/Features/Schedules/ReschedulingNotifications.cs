@@ -40,21 +40,44 @@ internal sealed class ReschedulingMessageWrites(IUserDirectory users, INotificat
 
 /// <summary>Nobody is told when no session stands on the days, nor when the Day off was removed by now. With the lock of the branch, whatever was being placed on
 /// these days is there.</summary>
-internal sealed class DayOffAddedNotification(
-    ReschedulingReads sessions, ClassScheduleWrites schedules, IBranchCalendar calendar, ReschedulingMessageWrites messages) : IIntegrationEventHandler<DayOffAdded>
+internal sealed class DayOffMessageWrites(
+    ReschedulingReads sessions, ClassScheduleWrites schedules, IBranchCalendar calendar, ReschedulingMessageWrites messages)
 {
-    public async Task HandleAsync(DayOffAdded e, CancellationToken ct)
+    /// <summary>One message for each stretch of days, with the sessions on it: days between two stretches were off already, or are not.</summary>
+    /// <param name="at">When this made the days off. Of those that are off only since later, as after another change, the message of that one tells.</param>
+    public async Task OfNewlyOffAsync(
+        Guid branchId, Guid dayOffId, DateOnly from, DateOnly to, Func<DateOnly, bool> isNewlyOff, DateTimeOffset at, Guid? by, CancellationToken ct)
     {
-        await schedules.LockAsync(e.BranchId, ct);
-        BranchCalendarDay[] off = [.. (await calendar.GetDaysAsync(e.BranchId, e.StartDate, e.EndDate, ct)).Where(d => d.IsDayOff)];
-        int waiting = off.Length == 0 ? 0 : await sessions.CountOnAsync(e.BranchId, [.. off.Select(d => d.Date)], null, ct);
-        if (waiting > 0)
+        await schedules.LockAsync(branchId, ct);
+        BranchCalendarDay[] off =
+        [
+            .. (await calendar.GetDaysAsync(branchId, from, to, ct)).Where(d => d.DayOffId == dayOffId && d.DayOffSince <= at && isNewlyOff(d.Date)),
+        ];
+        foreach (BranchCalendarDay[] stretch in off.Index().GroupBy(d => d.Item.Date.DayNumber - d.Index, d => d.Item).Select(g => g.ToArray()))
         {
-            await messages.ToSupervisorsAsync(
-                e.BranchId, NotificationTemplateKeys.IepDayOffSessions, e.By, e.DayOffId, e.StartDate, e.EndDate, waiting,
-                new Dictionary<string, string> { ["nameAr"] = off[0].DayOffNameAr!, ["nameEn"] = off[0].DayOffNameEn! }, ct);
+            int waiting = await sessions.CountOnAsync(branchId, [.. stretch.Select(d => d.Date)], null, ct);
+            if (waiting > 0)
+            {
+                await messages.ToSupervisorsAsync(
+                    branchId, NotificationTemplateKeys.IepDayOffSessions, by, dayOffId, stretch[0].Date, stretch[^1].Date, waiting,
+                    new Dictionary<string, string> { ["nameAr"] = stretch[0].DayOffNameAr!, ["nameEn"] = stretch[0].DayOffNameEn! }, ct);
+            }
         }
     }
+}
+
+internal sealed class DayOffAddedNotification(DayOffMessageWrites messages) : IIntegrationEventHandler<DayOffAdded>
+{
+    public Task HandleAsync(DayOffAdded e, CancellationToken ct) =>
+        messages.OfNewlyOffAsync(e.BranchId, e.DayOffId, e.StartDate, e.EndDate, _ => true, e.OccurredAtUtc, e.By, ct);
+}
+
+/// <summary>Of the days that were off before they were told then.</summary>
+internal sealed class DayOffDatesChangedNotification(DayOffMessageWrites messages) : IIntegrationEventHandler<DayOffDatesChanged>
+{
+    public Task HandleAsync(DayOffDatesChanged e, CancellationToken ct) =>
+        messages.OfNewlyOffAsync(
+            e.BranchId, e.DayOffId, e.StartDate, e.EndDate, day => day < e.StartDateBefore || day > e.EndDateBefore, e.OccurredAtUtc, e.By, ct);
 }
 
 /// <summary>The same for an absence.</summary>

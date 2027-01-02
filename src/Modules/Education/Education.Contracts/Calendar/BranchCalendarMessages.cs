@@ -21,7 +21,7 @@ public sealed record SetSchoolDayLengthCommand(Guid BranchId, int? Minutes, uint
     : ICommand<BranchCalendarSettingsDetails>, IRequiresActiveBranch;
 
 /// <summary>A Day off with its two names; <paramref name="EndDate"/> is included and equals the start date for a single day.</summary>
-public sealed record DayOffItem(Guid Id, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate);
+public sealed record DayOffItem(Guid Id, string NameAr, string NameEn, DateOnly StartDate, DateOnly EndDate, uint Version);
 
 /// <summary>The branch's days off by date; with <paramref name="From"/> or <paramref name="To"/> only those that touch the
 /// period.</summary>
@@ -33,10 +33,22 @@ public sealed record ListDaysOffQuery(Guid BranchId, DateOnly? From, DateOnly? T
 public sealed record AddDayOffCommand(Guid BranchId, string? NameAr, string? NameEn, DateOnly? StartDate, DateOnly? EndDate)
     : ICommand<DayOffItem>, IRequiresActiveBranch;
 
+/// <summary>The same rules as for <see cref="AddDayOffCommand"/>.</summary>
+[RequiresPermission(EducationPermissions.BranchCalendarManage)]
+public sealed record UpdateDayOffCommand(
+    Guid BranchId, Guid Id, string? NameAr, string? NameEn, DateOnly? StartDate, DateOnly? EndDate, uint? ExpectedVersion)
+    : ICommand<DayOffItem>, IRequiresActiveBranch;
+
 [RequiresPermission(EducationPermissions.BranchCalendarManage)]
 public sealed record RemoveDayOffCommand(Guid BranchId, Guid Id) : ICommand, IRequiresActiveBranch;
 
 /// <summary><see cref="By"/> added a Day off to a branch, from <see cref="StartDate"/> to <see cref="EndDate"/>, both included. A handler asks
-/// <see cref="IBranchCalendar"/> what the days are now: it can have been removed since.</summary>
+/// <see cref="IBranchCalendar"/> what the days are now: it can have been changed or removed since.</summary>
 public sealed record DayOffAdded(
     Guid EventId, DateTimeOffset OccurredAtUtc, Guid BranchId, Guid DayOffId, DateOnly StartDate, DateOnly EndDate, Guid? By) : IIntegrationEvent;
+
+/// <summary><see cref="By"/> gave a Day off other dates: until then it was from <see cref="StartDateBefore"/> to <see cref="EndDateBefore"/>. Other names alone raise
+/// nothing. A handler asks <see cref="IBranchCalendar"/> as for <see cref="DayOffAdded"/>.</summary>
+public sealed record DayOffDatesChanged(
+    Guid EventId, DateTimeOffset OccurredAtUtc, Guid BranchId, Guid DayOffId, DateOnly StartDateBefore, DateOnly EndDateBefore, DateOnly StartDate, DateOnly EndDate,
+    Guid? By) : IIntegrationEvent;
