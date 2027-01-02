@@ -50,7 +50,7 @@ internal sealed class PasswordLinks(
     private static EmailMessage Render(ApplicationUser user, PasswordTokenPurpose purpose, string link, string language)
     {
         bool english = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase);
-        string name = WebUtility.HtmlEncode(user.FullName);
+        string name = WebUtility.HtmlEncode(english && user.FullNameEn is { Length: > 0 } nameEn ? nameEn : user.FullName);
         string hours = (purpose == PasswordTokenPurpose.Invite
             ? PasswordResetToken.InviteLifetime.TotalHours
             : PasswordResetToken.ResetLifetime.TotalMinutes).ToString(CultureInfo.InvariantCulture);

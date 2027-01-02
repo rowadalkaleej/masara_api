@@ -202,6 +202,187 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
     }
 
     [Fact]
+    public async Task ASupervisor_ChangesTheNamesAndTheDatesOfADayOff()
+    {
+        using HttpClient huda = await HudaAsync();
+        JsonElement added = (await SchoolWorld.SendAsync(huda, HttpMethod.Post, SchoolWorld.TimeOff(Riyadh),
+            new { wholeBranch = true, nameAr = "العيد", nameEn = "العيد", startDate = "2027-03-09", endDate = "2027-03-13" }, HttpStatusCode.Created)).GetProperty("dayOff");
+        JsonElement listed = Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray());
+        Assert.Equal(Version(added), Version(listed));
+
+        // Some of the new days are its own, and it gets shorter at the other end.
+        using HttpResponseMessage changed = await ChangeDayOffAsync(
+            huda, Id(added), new { nameAr = " عيد الفطر ", nameEn = " Eid ", startDate = "2027-03-11", endDate = "2027-03-15" }, Version(added));
+
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        JsonElement item = await changed.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal($"\"{Version(item)}\"", changed.Headers.ETag!.Tag);
+        Assert.NotEqual(Version(added), Version(item));
+        Assert.Equal(
+            (Id(added), "عيد الفطر", "Eid", "2027-03-11", "2027-03-15"),
+            (Id(item), item.GetProperty("nameAr").GetString(), item.GetProperty("nameEn").GetString(), item.GetProperty("startDate").GetString(),
+                item.GetProperty("endDate").GetString()));
+        Assert.Equal(item.GetRawText(), Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()).GetRawText());
+
+        // Without an end date it is the one day.
+        JsonElement oneDay = await SchoolWorld.SendAsync(huda, HttpMethod.Put, $"{SchoolWorld.DaysOff(Riyadh)}/{Id(added)}",
+            new { nameAr = "عيد الفطر", nameEn = "Eid", startDate = "2027-03-12" }, HttpStatusCode.OK);
+        Assert.Equal("2027-03-12", oneDay.GetProperty("endDate").GetString());
+        Assert.False((await DayAsync(Riyadh, new(2027, 3, 11))).IsDayOff);
+    }
+
+    [Fact]
+    public async Task ADayOff_IsNotChangedToOneThatCannotBeAdded()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09", "2027-03-13");
+        await SchoolWorld.AddDayOffAsync(huda, Riyadh, "يوم التأسيس", "2027-02-22");
+        string before = (await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).GetRawText();
+        string url = $"{SchoolWorld.DaysOff(Riyadh)}/{eid}";
+
+        await RefusedFieldAsync(huda, HttpMethod.Put, url, new { nameAr = " ", nameEn = "Eid", startDate = "2027-03-09" }, "nameAr");
+        await RefusedFieldAsync(huda, HttpMethod.Put, url, new { nameAr = "العيد", startDate = "2027-03-09" }, "nameEn");
+        await RefusedFieldAsync(huda, HttpMethod.Put, url, new { nameAr = "العيد", nameEn = new string('n', 201), startDate = "2027-03-09" }, "nameEn");
+        await RefusedFieldAsync(huda, HttpMethod.Put, url, new { nameAr = "العيد", nameEn = "Eid" }, "startDate");
+        await RefusedFieldAsync(huda, HttpMethod.Put, url, new { nameAr = "العيد", nameEn = "Eid", startDate = "2027-03-09", endDate = "2027-03-08" }, "endDate");
+        using HttpResponseMessage overlap = await ChangeDayOffAsync(
+            huda, eid, new { nameAr = "العيد", nameEn = "Eid", startDate = "2027-02-20", endDate = "2027-02-22" }, null);
+        Assert.Equal((HttpStatusCode.Conflict, "education.days_off.overlap"), (overlap.StatusCode, await overlap.CodeAsync()));
+
+        Assert.Equal(before, (await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).GetRawText());
+    }
+
+    [Fact]
+    public async Task ADayOffThatSomebodyElseChangedOrRemoved_IsNotOverwritten()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+        uint read = Version(Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()));
+        object theirs = new { nameAr = "العيد", nameEn = "Eid", startDate = "2027-03-10" };
+        using HttpResponseMessage first = await ChangeDayOffAsync(huda, eid, theirs, read);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+        object mine = new { nameAr = "إجازة", nameEn = "Holiday", startDate = "2027-03-09" };
+        using HttpResponseMessage stale = await ChangeDayOffAsync(huda, eid, mine, read);
+        Assert.Equal((HttpStatusCode.Conflict, "common.concurrency_conflict"), (stale.StatusCode, await stale.CodeAsync()));
+        Assert.Equal("Eid", Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()).GetProperty("nameEn").GetString());
+
+        await SchoolWorld.SendAsync(huda, HttpMethod.Delete, $"{SchoolWorld.DaysOff(Riyadh)}/{eid}", null, HttpStatusCode.NoContent);
+        using HttpResponseMessage gone = await ChangeDayOffAsync(huda, eid, mine, read);
+        Assert.Equal((HttpStatusCode.NotFound, "education.days_off.not_found"), (gone.StatusCode, await gone.CodeAsync()));
+    }
+
+    // What a change and a removal decide on is read after the lock of the branch.
+
+    [Fact]
+    public async Task ADayOffChangedTwiceAtOnce_FromOneVersion_IsChangedOnce()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+        uint read = Version(Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()));
+
+        HttpResponseMessage[] responses = await SendInTurnAsync(
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الأول", nameEn = "First", startDate = "2027-03-10" }, read),
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الثاني", nameEn = "Second", startDate = "2027-03-11" }, read));
+
+        Assert.Equal(HttpStatusCode.OK, responses[0].StatusCode);
+        Assert.Equal((HttpStatusCode.Conflict, "common.concurrency_conflict"), (responses[1].StatusCode, await responses[1].CodeAsync()));
+        Assert.Equal("First", Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()).GetProperty("nameEn").GetString());
+    }
+
+    [Fact]
+    public async Task ADayOffChangedTwiceAtOnce_WithoutAVersion_HasWhatTheSecondSays()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+
+        HttpResponseMessage[] responses = await SendInTurnAsync(
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الأول", nameEn = "First", startDate = "2027-03-10" }, null),
+            () => ChangeDayOffAsync(huda, eid, new { nameAr = "الثاني", nameEn = "Second", startDate = "2027-03-11" }, null));
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], responses.Select(r => r.StatusCode));
+        Assert.Equal("Second", Assert.Single((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray()).GetProperty("nameEn").GetString());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADayOffChangedAndRemovedAtOnce_IsGone(bool removedFirst)
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-09");
+        Task<HttpResponseMessage> ChangeAsync() => ChangeDayOffAsync(huda, eid, new { nameAr = "العيد", nameEn = "Eid", startDate = "2027-03-10" }, null);
+        Task<HttpResponseMessage> RemoveAsync() => huda.DeleteAsync(TestApi.Url($"{SchoolWorld.DaysOff(Riyadh)}/{eid}"));
+
+        HttpResponseMessage[] responses = removedFirst ? await SendInTurnAsync(RemoveAsync, ChangeAsync) : await SendInTurnAsync(ChangeAsync, RemoveAsync);
+
+        Assert.Equal(
+            removedFirst ? [HttpStatusCode.NoContent, HttpStatusCode.NotFound] : [HttpStatusCode.OK, HttpStatusCode.NoContent], responses.Select(r => r.StatusCode));
+        Assert.Empty((await ListAsync(huda, SchoolWorld.DaysOff(Riyadh))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task TwoDaysOffChangedToOneDateAtOnce_LeaveItToOneOfThem()
+    {
+        using HttpClient huda = await HudaAsync();
+        Guid first = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "الأول", "2026-12-01");
+        Guid second = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "الثاني", "2026-12-02");
+
+        // Several times, as two requests do not meet in the database at the same point each time.
+        for (int month = 1; month <= 10; month++)
+        {
+            HttpResponseMessage[] responses = await Task.WhenAll(
+                ChangeDayOffAsync(huda, first, new { nameAr = "الأول", nameEn = "First", startDate = $"2027-{month:00}-10", endDate = $"2027-{month:00}-12" }, null),
+                ChangeDayOffAsync(huda, second, new { nameAr = "الثاني", nameEn = "Second", startDate = $"2027-{month:00}-12", endDate = $"2027-{month:00}-14" }, null));
+
+            Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+            Assert.Equal("education.days_off.overlap", await Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict).CodeAsync());
+        }
+    }
+
+    /// <summary>The day on which it became off: what was off already keeps its own, and a day that was off before and is so again gets a new one.</summary>
+    [Fact]
+    public async Task EachDayOfADayOff_SaysSinceWhenItIsOff()
+    {
+        using HttpClient huda = await HudaAsync();
+        DateTimeOffset added = Factory.Clock.GetUtcNow();
+        Guid eid = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة العيد", "2027-03-10", "2027-03-12");
+
+        DateTimeOffset longer = await ChangedAsync("2027-03-08", "2027-03-14");
+        await AssertSinceAsync((8, longer), (9, longer), (10, added), (12, added), (13, longer), (14, longer), (15, null));
+
+        DateTimeOffset longest = await ChangedAsync("2027-03-08", "2027-03-15");
+        await AssertSinceAsync((8, longer), (11, added), (14, longer), (15, longest));
+
+        // Other names change nothing about it.
+        await ChangedAsync("2027-03-08", "2027-03-15", "Eid al-Fitr");
+        await AssertSinceAsync((8, longer), (11, added), (14, longer), (15, longest));
+
+        await ChangedAsync("2027-03-08", "2027-03-11");
+        DateTimeOffset again = await ChangedAsync("2027-03-08", "2027-03-13");
+        await AssertSinceAsync((8, longer), (11, added), (12, again), (13, again), (14, null));
+
+        async Task<DateTimeOffset> ChangedAsync(string start, string end, string nameEn = "Eid")
+        {
+            Factory.Clock.Advance(TimeSpan.FromMinutes(1));
+            DateTimeOffset now = Factory.Clock.GetUtcNow();
+            using HttpResponseMessage changed = await ChangeDayOffAsync(huda, eid, new { nameAr = "العيد", nameEn, startDate = start, endDate = end }, null);
+            Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+            return now;
+        }
+
+        async Task AssertSinceAsync(params (int Day, DateTimeOffset? Since)[] expected)
+        {
+            foreach ((int day, DateTimeOffset? since) in expected)
+            {
+                DateTimeOffset? found = (await DayAsync(Riyadh, new(2027, 3, day))).DayOffSince;
+                Assert.Equal(since is null, found is null);
+                Assert.True(since is null || (found - since)!.Value.Duration() < TimeSpan.FromSeconds(30), $"March {day} is off since {found}, not {since}.");
+            }
+        }
+    }
+
+    [Fact]
     public async Task ADayOffAddedWhileAnotherIsBeingSaved_IsRefusedByTheDatabase()
     {
         using HttpClient huda = await HudaAsync();
@@ -647,6 +828,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
             (HttpMethod.Put, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}", new { name = "Mine" }),
             (HttpMethod.Post, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}/deactivate", null),
             (HttpMethod.Post, $"{SchoolWorld.Rooms(Riyadh)}/{inJeddah.Room}/activate", null),
+            (HttpMethod.Put, $"{SchoolWorld.DaysOff(Riyadh)}/{inJeddah.DayOff}", new { nameAr = "لي", nameEn = "Mine", startDate = "2027-05-02" }),
             (HttpMethod.Delete, $"{SchoolWorld.DaysOff(Riyadh)}/{inJeddah.DayOff}", null),
             (HttpMethod.Delete, $"{SchoolWorld.Absences(Riyadh)}/{inJeddah.Absence}", null),
         })
@@ -735,8 +917,8 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
 
         Assert.Equal(new BranchCalendarDay(sunday, false, null, null, 330), await DayAsync(Riyadh, sunday));
         BranchCalendarDay dayOff = await DayAsync(Riyadh, friday);
-        Assert.NotNull(dayOff.DayOffAddedAt);
-        Assert.Equal(new BranchCalendarDay(friday, true, "إجازة", SchoolWorld.DayOffEn, 330) { DayOffId = added, DayOffAddedAt = dayOff.DayOffAddedAt }, dayOff);
+        Assert.NotNull(dayOff.DayOffSince);
+        Assert.Equal(new BranchCalendarDay(friday, true, "إجازة", SchoolWorld.DayOffEn, 330) { DayOffId = added, DayOffSince = dayOff.DayOffSince }, dayOff);
         foreach ((int day, bool off) in new[] { (13, false), (14, true), (16, true), (17, false) })
         {
             Assert.Equal(off ? "إجازة" : null, (await DayAsync(Riyadh, new(2027, 1, day))).DayOffNameAr);
@@ -782,6 +964,8 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await SchoolWorld.SetSchoolDaysAsync(huda, Riyadh, "Sunday");
         await SchoolWorld.SetSchoolDayLengthAsync(huda, Riyadh, 300);
         Guid dayOff = await SchoolWorld.AddDayOffAsync(huda, Riyadh, "إجازة", "2027-01-10");
+        using HttpResponseMessage changed = await ChangeDayOffAsync(huda, dayOff, new { nameAr = "إجازة", nameEn = "Holiday", startDate = "2027-01-11" }, null);
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         await SchoolWorld.SendAsync(huda, HttpMethod.Delete, $"{SchoolWorld.DaysOff(Riyadh)}/{dayOff}", null, HttpStatusCode.NoContent);
         Guid absence = await SchoolWorld.MarkAbsentAsync(huda, Riyadh, w.Noura, "2027-01-10");
         Guid room = await SchoolWorld.AddRoomAsync(huda, Riyadh, "Speech");
@@ -792,7 +976,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         foreach ((string module, string entity, Guid id, string[] actions) in new[]
         {
             ("education", "BranchCalendarSettings", Riyadh, new[] { "Create", "Update" }),
-            ("education", "DayOff", dayOff, ["Create", "Delete"]),
+            ("education", "DayOff", dayOff, ["Create", "Delete", "Update"]),
             ("iep", "TeacherAbsence", absence, ["Create"]),
             ("iep", "Room", room, ["Create", "Update", "Update"]),
         })
@@ -832,6 +1016,7 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         (HttpMethod.Get, $"{SchoolWorld.Absences(branch)}/teachers", null),
         (HttpMethod.Post, SchoolWorld.TimeOff(branch), new { wholeBranch = true, nameAr = "يوم", nameEn = "Day off", startDate = "2027-06-01" }),
         (HttpMethod.Post, SchoolWorld.TimeOff(branch), new { teacherId = e.Teacher, startDate = "2027-06-02" }),
+        (HttpMethod.Put, $"{SchoolWorld.DaysOff(branch)}/{e.DayOff}", new { nameAr = "يوم", nameEn = "Day off", startDate = "2027-05-02" }),
         (HttpMethod.Delete, $"{SchoolWorld.DaysOff(branch)}/{e.DayOff}", null),
         (HttpMethod.Delete, $"{SchoolWorld.Absences(branch)}/{e.Absence}", null),
     ];
@@ -924,6 +1109,24 @@ public sealed class BranchSchedulingSettingsTests(ApiFactory factory) : Acceptan
         await using AsyncServiceScope services = Factory.Services.CreateAsyncScope();
         return await services.ServiceProvider.GetRequiredService<IBranchCalendar>().GetDayAsync(branch, date);
     }
+
+    /// <summary>The requests get the days off of the branch in this order, each while the one before it is still being saved.</summary>
+    private Task<HttpResponseMessage[]> SendInTurnAsync(params Func<Task<HttpResponseMessage>>[] requests) =>
+        Factory.SendInTurnWhileAnotherCommitsAsync(
+            "select pg_advisory_xact_lock(@key)", [("key", AdvisoryLocks.Key("education.days_off", Riyadh))], requests);
+
+    private Task<HttpResponseMessage> ChangeDayOffAsync(HttpClient client, Guid id, object body, uint? version)
+    {
+        HttpRequestMessage request = new(HttpMethod.Put, TestApi.Url($"{SchoolWorld.DaysOff(Riyadh)}/{id}")) { Content = JsonContent.Create(body) };
+        if (version is { } read)
+        {
+            request.Headers.TryAddWithoutValidation("If-Match", $"\"{read}\"");
+        }
+
+        return client.SendAsync(request);
+    }
+
+    private static uint Version(JsonElement item) => item.GetProperty("version").GetUInt32();
 
     private static Guid Id(JsonElement item) => item.GetProperty("id").GetGuid();
 }

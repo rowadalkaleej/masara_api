@@ -36,7 +36,7 @@ public sealed record BranchOverview(
 public sealed record GetBranchOverviewQuery(Guid? BranchId, string? Kind) : IQuery<BranchOverview>;
 
 /// <summary>The special education students of the branch for whom nothing waits, by name. For the same people as <see cref="GetBranchOverviewQuery"/>.</summary>
-public sealed record ListNothingWaitsQuery(Guid? BranchId, int Page, int PageSize) : IQuery<PageResponse<IepStudent>>;
+public sealed record ListNothingWaitsQuery(Guid? BranchId, int Page, int PageSize, string? Sort = null) : IQuery<PageResponse<IepStudent>>;
 
 /// <summary>One branch in numbers.</summary>
 /// <param name="Students">Its special education students.</param>
@@ -51,7 +51,7 @@ public sealed record OverviewFound(IepStudent Student, Guid BranchId, string Bra
 
 /// <summary>The special education students with this in their name or student number, in the branches of <see cref="ListOverviewBranchesQuery"/>: the first ones by
 /// name.</summary>
-public sealed record SearchOverviewQuery(string? Search) : IQuery<OverviewSearch>;
+public sealed record SearchOverviewQuery(string? Search, string? Sort = null) : IQuery<OverviewSearch>;
 
 /// <param name="HasMore">There are others: whoever does not find the student writes more of the name.</param>
 public sealed record OverviewSearch(IReadOnlyList<OverviewFound> Items, bool HasMore);

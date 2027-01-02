@@ -176,7 +176,7 @@ internal sealed class BranchCalendar(EducationDbContext db) : IBranchCalendar
                 .Select(d => new BranchCalendarDay(d.Date, settings.SchoolDays.Contains(d.Date.DayOfWeek), d.Off?.NameAr, d.Off?.NameEn, settings.SchoolDayMinutes)
                 {
                     DayOffId = d.Off?.Id,
-                    DayOffAddedAt = d.Off?.CreatedAt,
+                    DayOffSince = d.Off?.SinceOn(d.Date),
                 }),
         ];
     }

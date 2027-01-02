@@ -179,7 +179,7 @@ public sealed record OutsideReportContent(Stream Content, string ContentType, st
 public sealed record ListSectionOptionsQuery(Guid EducationalDiagnosisId) : IQuery<IReadOnlyList<SectionOption>>;
 
 /// <summary>Whom a section can be given to: as the candidates of the care team, with those who are on it.</summary>
-public sealed record ListSectionAssigneesQuery(Guid EducationalDiagnosisId, string? Search) : IQuery<IReadOnlyList<SectionAssignee>>;
+public sealed record ListSectionAssigneesQuery(Guid EducationalDiagnosisId, string? Search, string? Sort = null) : IQuery<IReadOnlyList<SectionAssignee>>;
 
 /// <param name="AssigneeId">Null keeps it for the Supervisors.</param>
 public sealed record PickSectionCommand(Guid EducationalDiagnosisId, Guid? DisciplineId, Guid? AssigneeId, uint? ExpectedVersion)

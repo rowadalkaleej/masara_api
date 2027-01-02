@@ -32,9 +32,9 @@ internal sealed class IepSessionEndpoints : IEndpoint
                 R.OkWithETag(http, await h.HandleAsync(new AddExtraSessionCommand(id, serviceId, IfMatch.Read(http.Request)), ct), i => i.Version))
             .WithName("Iep.AddExtraSession");
 
-        g.MapGet("/sessions/mine", async ([FromQuery] int? page, [FromQuery] int? pageSize,
+        g.MapGet("/sessions/mine", async ([FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] string? sort,
                 IQueryHandler<ListMySessionsQuery, PageResponse<MyStudentSessions>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListMySessionsQuery(page ?? 1, pageSize ?? 20), ct)))
+                R.Ok(await h.HandleAsync(new ListMySessionsQuery(page ?? 1, pageSize ?? 20, sort), ct)))
             .WithName("Iep.ListMySessions");
 
         g.MapPut("/sessions/{sessionId:guid}/planned-date", async (Guid sessionId, [FromBody] PlannedDateRequest b, HttpContext http,

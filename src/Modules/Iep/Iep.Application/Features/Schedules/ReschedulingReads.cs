@@ -98,7 +98,7 @@ internal sealed class ReschedulingReads(
             DateOnly day = session.PlannedDate!.Value;
             if (days[day] is { IsDayOff: true } off)
             {
-                yield return new ReschedulingCause(ReschedulingReason.DayOff, off.DayOffAddedAt, off.DayOffId, off.DayOffNameAr, off.DayOffNameEn);
+                yield return new ReschedulingCause(ReschedulingReason.DayOff, off.DayOffSince, off.DayOffId, off.DayOffNameAr, off.DayOffNameEn);
             }
 
             if (absences[session.HolderId].FirstOrDefault(a => a.StartDate <= day && a.EndDate >= day) is { } absence)

@@ -1,3 +1,4 @@
+using BuildingBlocks.Pagination;
 using Education.Contracts;
 using Iep.Application.Features.Ieps;
 using Iep.Contracts.Ieps;
@@ -46,7 +47,7 @@ internal sealed class ClassScheduleReads(
         ILookup<Guid, ServiceToPlan> servicesOf = services.ToLookup(s => s.Iep.StudentId);
         ClassScheduleStudent[] shown =
         [
-            .. (await students.GetAsync(studentIds, ct)).OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id).Select(s =>
+            .. (await students.GetAsync(studentIds, ct)).OrderBy(s => s.FullNameAr, PersonSort.Names).ThenBy(s => s.Id).Select(s =>
             {
                 GroupSummary? group = classes.GetValueOrDefault(s.Id);
                 return new ClassScheduleStudent(
@@ -68,7 +69,7 @@ internal sealed class ClassScheduleReads(
             ],
             shown, items,
             [
-                .. teachers.Select(t => people[t]).OrderBy(p => p.FullName, StringComparer.Ordinal).ThenBy(p => p.Id)
+                .. teachers.Select(t => people[t]).OrderBy(p => p.FullName, PersonSort.Names).ThenBy(p => p.Id)
                     .Select(p => new ClassScheduleTeacher(p.Id, p.FullName, p.FullNameEn, TeacherDaysOf(week, p.Id))),
             ],
             [.. grades.Select(g => new ClassScheduleGroup(g.Id, g.NameAr, g.NameEn))],

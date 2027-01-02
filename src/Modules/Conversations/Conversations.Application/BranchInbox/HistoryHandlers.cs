@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using Conversations.Application.Core;
 using Conversations.Application.Core.Live;
 using Conversations.Contracts;
@@ -66,7 +67,7 @@ internal sealed class ListMoveCandidatesHandler(HistoryWrites history, IStudentD
         }
 
         IReadOnlyList<StudentSummary> others = await students.GetAsync(await history.StudentsToMoveToAsync(found.Value!, ct), ct);
-        return others.OrderBy(s => s.FullNameAr, StringComparer.Ordinal).Select(s => new ConversationStudent(s.Id, s.FullNameAr, s.FullNameEn)).ToArray();
+        return others.OrderBy(s => s.FullNameAr, PersonSort.Names).Select(s => new ConversationStudent(s.Id, s.FullNameAr, s.FullNameEn)).ToArray();
     }
 }
 

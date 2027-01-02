@@ -17,7 +17,8 @@ internal sealed class ListSpecialistsHandler(TeacherReads reads, IUserDirectory 
         UserSummary[] found =
         [
             .. (await users.GetManyAsync(await reads.SpecialistsAsync(query.BranchId, null, ct), ct))
-                .Where(u => TeacherReads.IsFound(u, query.Search)).OrderBy(u => u.FullName, StringComparer.Ordinal).ThenBy(u => u.Id),
+                .Where(u => TeacherReads.IsFound(u, query.Search))
+                .OrderBy(u => PersonSort.Key(query.Sort, u.FullName, u.FullNameEn), PersonSort.Names).ThenBy(u => u.Id),
         ];
         (int page, int size) = PageResponse<SpecialistItem>.Normalize(query.Page, query.PageSize);
         if (!PageWindow.TrySkip(page, size, out int skip))
@@ -42,7 +43,7 @@ internal sealed class ListStaffWithoutSpecializationHandler(TeacherReads reads, 
     {
         var isSpecialist = (await reads.WithoutSpecializationAsync([query.BranchId], ct)).ToDictionary(s => s.UserId, s => s.IsSpecialist);
         return (await users.GetManyAsync(isSpecialist.Keys, ct))
-            .OrderBy(u => u.FullName, StringComparer.Ordinal).ThenBy(u => u.Id)
+            .OrderBy(u => u.FullName, PersonSort.Names).ThenBy(u => u.Id)
             .Select(u => new StaffWithoutSpecialization(u.Id, u.FullName, u.FullNameEn, u.EmployeeCode, isSpecialist[u.Id])).ToArray();
     }
 }

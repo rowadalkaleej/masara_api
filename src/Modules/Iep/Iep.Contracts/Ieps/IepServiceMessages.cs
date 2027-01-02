@@ -74,7 +74,7 @@ public sealed record IepServiceOffer(IReadOnlyList<OfferedIepService> Services, 
 public sealed record GetIepServiceOfferQuery(Guid Id) : IQuery<IepServiceOffer>;
 
 /// <summary>The staff of the student's branch, by name: who can be responsible for a support service. For the same callers.</summary>
-public sealed record ListIepBranchStaffQuery(Guid Id, string? Search, int Page = 1, int PageSize = 20) : IQuery<PageResponse<IepPerson>>;
+public sealed record ListIepBranchStaffQuery(Guid Id, string? Search, int Page = 1, int PageSize = 20, string? Sort = null) : IQuery<PageResponse<IepPerson>>;
 
 // ---- session services
 

@@ -25,7 +25,7 @@ public sealed record TeacherItem(
 /// grade in their specialization.</summary>
 [RequiresPermission(EducationPermissions.TeachersView)]
 public sealed record ListTeachersQuery(
-    Guid BranchId, string? Search, Guid? SubjectId, Guid? GradeId, int Page = 1, int PageSize = 20)
+    Guid BranchId, string? Search, Guid? SubjectId, Guid? GradeId, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<TeacherItem>>, IBranchScoped;
 
 public sealed record TeacherOption(Guid UserId, string FullName, string? FullNameEn, string? EmployeeCode, bool IsSpecialized);
@@ -33,7 +33,7 @@ public sealed record TeacherOption(Guid UserId, string FullName, string? FullNam
 /// <summary>The teacher picker: teachers of the branch, those whose specialization covers the grade subject (or the
 /// grade and subject given) first.</summary>
 [RequiresPermission(EducationPermissions.AssignmentsView)]
-public sealed record TeacherLookupQuery(Guid BranchId, Guid? GradeSubjectId, Guid? GradeId, Guid? SubjectId, string? Search)
+public sealed record TeacherLookupQuery(Guid BranchId, Guid? GradeSubjectId, Guid? GradeId, Guid? SubjectId, string? Search, string? Sort = null)
     : IQuery<IReadOnlyList<TeacherOption>>, IBranchScoped;
 
 public sealed record TeacherDetails(

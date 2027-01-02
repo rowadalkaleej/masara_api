@@ -57,8 +57,7 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
         // never signed in sort after everyone else in both directions.
         users = query.Sort switch
         {
-            "name" => users.OrderBy(u => u.FullName).ThenBy(u => u.Id),
-            "-name" => users.OrderByDescending(u => u.FullName).ThenBy(u => u.Id),
+            { } byName when PersonSort.IsEitherWay(byName) => users.OrderEitherWay(byName, u => u.FullName, u => u.FullNameEn).ThenBy(u => u.Id),
             "email" => users.OrderBy(u => u.NormalizedEmail),
             "-email" => users.OrderByDescending(u => u.NormalizedEmail),
             "lastSignInAt" => users.OrderBy(u => u.LastSignInAt == null).ThenBy(u => u.LastSignInAt).ThenBy(u => u.Id),

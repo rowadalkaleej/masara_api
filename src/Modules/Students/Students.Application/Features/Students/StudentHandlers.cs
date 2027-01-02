@@ -55,7 +55,8 @@ internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory edu
     }
 
     /// <summary>A page of students with the grade and group of their enrolment in the year (<see cref="EnrolmentQueries.RunningOrCompleted"/>).</summary>
-    public async Task<PageResponse<StudentListItem>> PageAsync(IQueryable<Student> rows, string? search, int page, int pageSize, Guid? yearId, CancellationToken ct)
+    public async Task<PageResponse<StudentListItem>> PageAsync(
+        IQueryable<Student> rows, string? search, string? sort, int page, int pageSize, Guid? yearId, CancellationToken ct)
     {
         if (search?.Trim() is { Length: > 0 } text)
         {
@@ -71,7 +72,8 @@ internal sealed class StudentReads(StudentsDbContext db, IEducationDirectory edu
             return PageResponse<StudentListItem>.Empty(p, size, total);
         }
 
-        List<Student> pageRows = await rows.OrderBy(s => s.FullNameAr).ThenBy(s => s.Id).Skip(skip).Take(size).ToListAsync(ct);
+        List<Student> pageRows = await rows.OrderBy(PersonSort.Column<Student>(sort, s => s.FullNameAr, s => s.FullNameEn)).ThenBy(s => s.Id)
+            .Skip(skip).Take(size).ToListAsync(ct);
         Guid[] ids = [.. pageRows.Select(s => s.Id)];
         Guid? year = yearId ?? await education.GetCurrentYearAsync(ct);
         var ofYear = (await db.Enrolments.AsNoTracking()
@@ -130,7 +132,7 @@ internal sealed class ListStudentsHandler(StudentsDbContext db, StudentReads rea
             rows = rows.Where(s => ofYear.Any(e => e.StudentId == s.Id));
         }
 
-        return await reads.PageAsync(rows, query.Search, query.Page, query.PageSize, query.AcademicYearId, ct);
+        return await reads.PageAsync(rows, query.Search, query.Sort, query.Page, query.PageSize, query.AcademicYearId, ct);
     }
 }
 
@@ -146,7 +148,7 @@ internal sealed class ListAssignedStudentsHandler(StudentsDbContext db, StudentA
             rows = rows.Where(s => db.Enrolments.Any(e => e.StudentId == s.Id && e.GroupId == group && e.Status == EnrolmentStatus.Enrolled));
         }
 
-        return await reads.PageAsync(rows, query.Search, query.Page, query.PageSize, null, ct);
+        return await reads.PageAsync(rows, query.Search, query.Sort, query.Page, query.PageSize, null, ct);
     }
 }
 

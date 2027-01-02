@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
 using Identity.Contracts.Users;
@@ -32,14 +33,15 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
     }
 
     public Task<PageResponse<UserSummary>> SearchBranchHoldersAsync(
-        Guid branchId, IReadOnlyCollection<string> permissions, string? search, int page, int pageSize, CancellationToken ct = default) =>
-        SearchAsync(BranchHolders(branchId, permissions), search, page, pageSize, ct);
+        Guid branchId, IReadOnlyCollection<string> permissions, string? search, int page, int pageSize, string? sort = null, CancellationToken ct = default) =>
+        SearchAsync(BranchHolders(branchId, permissions), search, page, pageSize, sort, ct);
 
-    public Task<PageResponse<UserSummary>> SearchStaffOfBranchAsync(Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default) =>
-        SearchAsync(BranchStaff(branchId), search, page, pageSize, ct);
+    public Task<PageResponse<UserSummary>> SearchStaffOfBranchAsync(
+        Guid branchId, string? search, int page, int pageSize, string? sort = null, CancellationToken ct = default) =>
+        SearchAsync(BranchStaff(branchId), search, page, pageSize, sort, ct);
 
     private static async Task<PageResponse<UserSummary>> SearchAsync(
-        IQueryable<Domain.Users.ApplicationUser> users, string? search, int page, int pageSize, CancellationToken ct)
+        IQueryable<Domain.Users.ApplicationUser> users, string? search, int page, int pageSize, string? sort, CancellationToken ct)
     {
         (int p, int size) = PageResponse<UserSummary>.Normalize(page, pageSize);
         if (Like.Contains(search) is { } pattern)
@@ -56,7 +58,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             return new PageResponse<UserSummary>([], p, size, total);
         }
 
-        List<UserSummary> rows = await users.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(size)
+        List<UserSummary> rows = await users.OrderBy(ByName(sort)).ThenBy(u => u.Id).Skip(skip).Take(size)
             .Select(u => new UserSummary(u.Id, u.FullName, u.Email!, u.IsActive, u.FullNameEn, u.EmployeeCode))
             .ToListAsync(ct);
         return new PageResponse<UserSummary>(rows, p, size, total);
@@ -92,6 +94,9 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
             && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive && r.Permissions.Any(rp => codes.Contains(rp.PermissionCode)))));
     }
 
+    private static Expression<Func<Domain.Users.ApplicationUser, string>> ByName(string? sort) =>
+        PersonSort.Column<Domain.Users.ApplicationUser>(sort, u => u.FullName, u => u.FullNameEn);
+
     private IQueryable<Domain.Users.ApplicationUser> BranchStaff(Guid branchId) =>
         db.Users.AsNoTracking().Where(u => u.IsActive && db.Assignments.Any(a =>
             a.UserId == u.Id && a.ScopeType == ScopeType.Branch && a.ScopeId == branchId && db.Roles.Any(r => r.Id == a.RoleId && r.IsActive)));
@@ -116,13 +121,7 @@ internal sealed class UserDirectory(IdentityModuleDbContext db) : IUserDirectory
         }
 
         // Every order ends on the id, so paging never repeats or skips a row.
-        users = (sort ?? "name").Trim().ToLowerInvariant() switch
-        {
-            "-name" => users.OrderByDescending(u => u.FullName).ThenBy(u => u.Id),
-            "nameen" => users.OrderBy(u => u.FullNameEn ?? u.FullName).ThenBy(u => u.Id),
-            "-nameen" => users.OrderByDescending(u => u.FullNameEn ?? u.FullName).ThenBy(u => u.Id),
-            _ => users.OrderBy(u => u.FullName).ThenBy(u => u.Id),
-        };
+        users = users.OrderEitherWay(sort, u => u.FullName, u => u.FullNameEn).ThenBy(u => u.Id);
         var rows = await users.Skip(skip).Take(size)
             .Select(u => new { u.Id, u.FullName, u.FullNameEn, Email = u.Email!, u.IsActive })
             .ToListAsync(ct);

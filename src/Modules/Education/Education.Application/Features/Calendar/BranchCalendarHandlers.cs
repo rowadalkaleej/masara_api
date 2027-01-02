@@ -64,7 +64,7 @@ internal sealed class ListDaysOffHandler(EducationDbContext db) : IQueryHandler<
             .Where(d => d.BranchId == query.BranchId
                 && (query.From == null || d.EndDate >= query.From) && (query.To == null || d.StartDate <= query.To))
             .OrderBy(d => d.StartDate)
-            .Select(d => new DayOffItem(d.Id, d.NameAr, d.NameEn, d.StartDate, d.EndDate))
+            .Select(d => new DayOffItem(d.Id, d.NameAr, d.NameEn, d.StartDate, d.EndDate, d.Version))
             .ToListAsync(ct);
 }
 
@@ -72,36 +72,103 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
 {
     public async Task<Result<DayOffItem>> HandleAsync(AddDayOffCommand command, CancellationToken ct = default)
     {
-        List<FieldError> errors = [];
-        CalendarValidation.Names(errors, command.NameAr, command.NameEn, DayOff.NameMaxLength);
-        if (command.StartDate is null)
+        if (DayOffWrites.Invalid(command.NameAr, command.NameEn, command.StartDate, command.EndDate) is { } invalid)
         {
-            errors.Add(new("startDate", "validation.required", "This field is required."));
-        }
-        else if (command.EndDate < command.StartDate)
-        {
-            errors.Add(new("endDate", "validation.out_of_range", "The end date must not be before the start date."));
-        }
-
-        if (errors.Count > 0)
-        {
-            return new ValidationError(errors);
+            return invalid;
         }
 
         DateOnly start = command.StartDate!.Value;
         DateOnly end = command.EndDate ?? start;
-
-        // Two requests for one branch are checked one after the other: left to the constraint alone, they can deadlock.
-        await db.Database.LockAsync("education.days_off", command.BranchId, ct);
-        if (await db.DaysOff.AnyAsync(d => d.BranchId == command.BranchId && d.StartDate <= end && d.EndDate >= start, ct))
-        {
-            return EducationErrors.DayOffOverlap;
-        }
-
+        await DayOffWrites.LockAsync(db, command.BranchId, ct);
         DateTimeOffset now = clock.GetUtcNow();
         var dayOff = DayOff.Create(command.BranchId, command.NameAr!, command.NameEn!, start, end, now, user.UserId);
         db.DaysOff.Add(dayOff);
         db.Outbox().Enqueue(new DayOffAdded(Guid.CreateVersion7(), now, command.BranchId, dayOff.Id, start, end, user.UserId));
+        return await DayOffWrites.SaveAsync(db, dayOff, ct);
+    }
+}
+
+internal sealed class UpdateDayOffHandler(EducationDbContext db, ICurrentUser user, TimeProvider clock) : ICommandHandler<UpdateDayOffCommand, DayOffItem>
+{
+    public async Task<Result<DayOffItem>> HandleAsync(UpdateDayOffCommand command, CancellationToken ct = default)
+    {
+        if (DayOffWrites.Invalid(command.NameAr, command.NameEn, command.StartDate, command.EndDate) is { } invalid)
+        {
+            return invalid;
+        }
+
+        await DayOffWrites.LockAsync(db, command.BranchId, ct);
+        if (await db.DaysOff.FirstOrDefaultAsync(d => d.Id == command.Id && d.BranchId == command.BranchId, ct) is not { } dayOff)
+        {
+            return EducationErrors.DayOffNotFound;
+        }
+
+        if (command.ExpectedVersion is { } v && v != dayOff.Version)
+        {
+            return ConcurrencyErrors.Conflict;
+        }
+
+        dayOff.Rename(command.NameAr!, command.NameEn!);
+        DateOnly start = command.StartDate!.Value;
+        DateOnly end = command.EndDate ?? start;
+        if ((start, end) != (dayOff.StartDate, dayOff.EndDate))
+        {
+            DateTimeOffset now = clock.GetUtcNow();
+            db.Outbox().Enqueue(new DayOffDatesChanged(
+                Guid.CreateVersion7(), now, command.BranchId, dayOff.Id, dayOff.StartDate, dayOff.EndDate, start, end, user.UserId));
+            dayOff.Move(start, end, now);
+        }
+
+        return await DayOffWrites.SaveAsync(db, dayOff, ct);
+    }
+}
+
+internal sealed class RemoveDayOffHandler(EducationDbContext db) : ICommandHandler<RemoveDayOffCommand>
+{
+    public async Task<Result> HandleAsync(RemoveDayOffCommand command, CancellationToken ct = default)
+    {
+        await DayOffWrites.LockAsync(db, command.BranchId, ct);
+        if (await db.DaysOff.FirstOrDefaultAsync(d => d.Id == command.Id && d.BranchId == command.BranchId, ct) is not { } dayOff)
+        {
+            return EducationErrors.DayOffNotFound;
+        }
+
+        db.DaysOff.Remove(dayOff);
+        await db.SaveChangesAsync(ct);
+        return Result.Success();
+    }
+}
+
+internal static class DayOffWrites
+{
+    public static ValidationError? Invalid(string? nameAr, string? nameEn, DateOnly? start, DateOnly? end)
+    {
+        List<FieldError> errors = [];
+        CalendarValidation.Names(errors, nameAr, nameEn, DayOff.NameMaxLength);
+        if (start is null)
+        {
+            errors.Add(new("startDate", "validation.required", "This field is required."));
+        }
+        else if (end < start)
+        {
+            errors.Add(new("endDate", "validation.out_of_range", "The end date must not be before the start date."));
+        }
+
+        return errors.Count > 0 ? new ValidationError(errors) : null;
+    }
+
+    /// <summary>Two requests for one branch are checked one after the other: left to the constraint alone, they can deadlock.</summary>
+    public static Task LockAsync(EducationDbContext db, Guid branchId, CancellationToken ct) => db.Database.LockAsync("education.days_off", branchId, ct);
+
+    /// <summary>Saves it, unless another Day off of the branch has one of its dates. The branch is locked by now.</summary>
+    public static async Task<Result<DayOffItem>> SaveAsync(EducationDbContext db, DayOff dayOff, CancellationToken ct)
+    {
+        if (await db.DaysOff.AnyAsync(
+            d => d.BranchId == dayOff.BranchId && d.Id != dayOff.Id && d.StartDate <= dayOff.EndDate && d.EndDate >= dayOff.StartDate, ct))
+        {
+            return EducationErrors.DayOffOverlap;
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -111,22 +178,7 @@ internal sealed class AddDayOffHandler(EducationDbContext db, ICurrentUser user,
             return EducationErrors.DayOffOverlap;
         }
 
-        return new DayOffItem(dayOff.Id, dayOff.NameAr, dayOff.NameEn, dayOff.StartDate, dayOff.EndDate);
-    }
-}
-
-internal sealed class RemoveDayOffHandler(EducationDbContext db) : ICommandHandler<RemoveDayOffCommand>
-{
-    public async Task<Result> HandleAsync(RemoveDayOffCommand command, CancellationToken ct = default)
-    {
-        if (await db.DaysOff.FirstOrDefaultAsync(d => d.Id == command.Id && d.BranchId == command.BranchId, ct) is not { } dayOff)
-        {
-            return EducationErrors.DayOffNotFound;
-        }
-
-        db.DaysOff.Remove(dayOff);
-        await db.SaveChangesAsync(ct);
-        return Result.Success();
+        return new DayOffItem(dayOff.Id, dayOff.NameAr, dayOff.NameEn, dayOff.StartDate, dayOff.EndDate, dayOff.Version);
     }
 }
 

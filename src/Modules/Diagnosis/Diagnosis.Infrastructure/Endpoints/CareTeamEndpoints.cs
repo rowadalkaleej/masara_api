@@ -21,9 +21,9 @@ internal sealed class CareTeamEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new GetCareTeamQuery(studentId), ct)))
             .WithName("Diagnosis.GetCareTeam");
 
-        g.MapGet("/students/{studentId:guid}/care-team/candidates", async (Guid studentId, [FromQuery] string? search,
+        g.MapGet("/students/{studentId:guid}/care-team/candidates", async (Guid studentId, [FromQuery] string? search, [FromQuery] string? sort,
                 IQueryHandler<ListCareTeamCandidatesQuery, IReadOnlyList<CareTeamCandidate>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListCareTeamCandidatesQuery(studentId, search), ct)))
+                R.Ok(await h.HandleAsync(new ListCareTeamCandidatesQuery(studentId, search, sort), ct)))
             .WithName("Diagnosis.ListCareTeamCandidates");
 
         g.MapPost("/students/{studentId:guid}/care-team", async (Guid studentId, [FromBody] AddMemberRequest body,

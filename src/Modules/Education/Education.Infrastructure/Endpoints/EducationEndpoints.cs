@@ -86,6 +86,12 @@ internal sealed class BranchCalendarEndpoints : IEndpoint
                 R.Ok(await h.HandleAsync(new ListDaysOffQuery(branchId, from, to), ct)))
             .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.ListDaysOff");
 
+        g.MapPut("/days-off/{id:guid}", async (Guid branchId, Guid id, HttpContext http, [FromBody] DayOffRequest body,
+                ICommandHandler<UpdateDayOffCommand, DayOffItem> h, CancellationToken ct) =>
+                R.OkWithETag(http, await h.HandleAsync(
+                    new UpdateDayOffCommand(branchId, id, body.NameAr, body.NameEn, body.StartDate, body.EndDate, IfMatch.Read(http.Request)), ct), d => d.Version))
+            .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.UpdateDayOff");
+
         g.MapDelete("/days-off/{id:guid}", async (Guid branchId, Guid id, ICommandHandler<RemoveDayOffCommand> h, CancellationToken ct) =>
                 R.NoContent(await h.HandleAsync(new RemoveDayOffCommand(branchId, id), ct)))
             .RequireBranchPermission(EducationPermissions.BranchCalendarManage).WithName("Education.RemoveDayOff");
@@ -94,6 +100,8 @@ internal sealed class BranchCalendarEndpoints : IEndpoint
     internal sealed record SchoolDaysRequest(IReadOnlyList<string>? Days);
 
     internal sealed record SchoolDayLengthRequest(int? Minutes);
+
+    internal sealed record DayOffRequest(string? NameAr, string? NameEn, DateOnly? StartDate, DateOnly? EndDate);
 }
 
 /// <summary>Grade subjects (BR-EDU-006).</summary>

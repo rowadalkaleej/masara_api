@@ -65,8 +65,8 @@ internal sealed class ParentEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/students/branches/{branchId:guid}/parents").WithTags("Students: parents");
 
         g.MapGet("/", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
-                IQueryHandler<ListParentsQuery, PageResponse<ParentListItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListParentsQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] string? sort, IQueryHandler<ListParentsQuery, PageResponse<ParentListItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListParentsQuery(branchId, search, page ?? 1, pageSize ?? 20, sort), ct)))
             .RequireBranchPermission(StudentsPermissions.ParentsManage).WithName("Students.ListParents");
 
         g.MapGet("/find", async (Guid branchId, [FromQuery] string? nationalId, [FromQuery] string? phone, [FromQuery] string? email,

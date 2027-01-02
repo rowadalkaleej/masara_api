@@ -27,14 +27,14 @@ internal sealed class StudentEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/students").WithTags("Students").RequireAuthorization();
 
         g.MapGet("/", async ([FromQuery] Guid branchId, [FromQuery] string? search, [FromQuery] string? status, [FromQuery] int? page, [FromQuery] int? pageSize,
-                [FromQuery] Guid? academicYearId, [FromQuery] Guid? gradeId, [FromQuery] Guid? groupId,
+                [FromQuery] Guid? academicYearId, [FromQuery] Guid? gradeId, [FromQuery] Guid? groupId, [FromQuery] string? sort,
                 IQueryHandler<ListStudentsQuery, PageResponse<StudentListItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListStudentsQuery(branchId, search, status, page ?? 1, pageSize ?? 20, academicYearId, gradeId, groupId), ct)))
+                R.Ok(await h.HandleAsync(new ListStudentsQuery(branchId, search, status, page ?? 1, pageSize ?? 20, academicYearId, gradeId, groupId, sort), ct)))
             .WithName("Students.List");
 
         g.MapGet("/assigned", async ([FromQuery] Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] Guid? groupId,
-                IQueryHandler<ListAssignedStudentsQuery, PageResponse<StudentListItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListAssignedStudentsQuery(branchId, search, page ?? 1, pageSize ?? 20, groupId), ct)))
+                [FromQuery] string? sort, IQueryHandler<ListAssignedStudentsQuery, PageResponse<StudentListItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListAssignedStudentsQuery(branchId, search, page ?? 1, pageSize ?? 20, groupId, sort), ct)))
             .WithName("Students.ListAssigned");
 
         g.MapPost("/", async ([FromBody] RegisterStudentRequest body, ICommandHandler<RegisterStudentCommand, StudentDetails> h, CancellationToken ct) =>

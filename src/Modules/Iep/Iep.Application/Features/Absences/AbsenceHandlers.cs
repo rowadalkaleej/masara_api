@@ -35,7 +35,7 @@ internal sealed class ListAbsenceTeachersHandler(IUserDirectory users) : IQueryH
     public async Task<Result<PageResponse<AbsenceTeacher>>> HandleAsync(ListAbsenceTeachersQuery query, CancellationToken ct = default)
     {
         PageResponse<UserSummary> found = await users.SearchBranchHoldersAsync(
-            query.BranchId, AbsenceRules.CanBeAbsent, query.Search, query.Page, query.PageSize, ct);
+            query.BranchId, AbsenceRules.CanBeAbsent, query.Search, query.Page, query.PageSize, query.Sort, ct);
         return new PageResponse<AbsenceTeacher>(
             [.. found.Items.Select(u => new AbsenceTeacher(u.Id, u.FullName, u.FullNameEn))], found.Page, found.PageSize, found.TotalCount);
     }

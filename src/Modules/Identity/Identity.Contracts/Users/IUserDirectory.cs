@@ -34,8 +34,9 @@ public interface IUserDirectory
     /// <summary>Active users who hold any of <paramref name="permissions"/> through an active role assigned <b>in that
     /// branch</b> (platform roles do not count), each once, ordered by name. Used for capabilities such as
     /// <c>education.teaching.assignable</c>, which mark who a person is in a branch rather than what they may do.</summary>
+    /// <param name="sort"><c>nameEn</c> for the order by the English name.</param>
     Task<PageResponse<UserSummary>> SearchBranchHoldersAsync(
-        Guid branchId, IReadOnlyCollection<string> permissions, string? search, int page, int pageSize, CancellationToken ct = default);
+        Guid branchId, IReadOnlyCollection<string> permissions, string? search, int page, int pageSize, string? sort = null, CancellationToken ct = default);
 
     /// <summary>The subset of <paramref name="userIds"/> who are active and hold any of <paramref name="permissions"/>
     /// through an active role assigned in <paramref name="branchId"/>.</summary>
@@ -43,8 +44,9 @@ public interface IUserDirectory
         Guid branchId, IReadOnlyCollection<string> permissions, IEnumerable<Guid> userIds, CancellationToken ct = default);
 
     /// <summary>The staff of a branch: the active users who hold any active role assigned <b>in that branch</b>, each once, ordered
-    /// by name. The search is that of <see cref="SearchBranchHoldersAsync"/>.</summary>
-    Task<PageResponse<UserSummary>> SearchStaffOfBranchAsync(Guid branchId, string? search, int page, int pageSize, CancellationToken ct = default);
+    /// by name. The search and the sort are those of <see cref="SearchBranchHoldersAsync"/>.</summary>
+    Task<PageResponse<UserSummary>> SearchStaffOfBranchAsync(
+        Guid branchId, string? search, int page, int pageSize, string? sort = null, CancellationToken ct = default);
 
     /// <summary>The subset of <paramref name="userIds"/> who are staff of the branch, by the same rule.</summary>
     Task<IReadOnlySet<Guid>> FilterStaffOfBranchAsync(Guid branchId, IEnumerable<Guid> userIds, CancellationToken ct = default);

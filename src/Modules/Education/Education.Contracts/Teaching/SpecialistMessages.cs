@@ -12,7 +12,7 @@ public sealed record SpecialistItem(
 
 /// <summary>Specialists of the branch by name: search name, English name, employee code or email.</summary>
 [RequiresPermission(EducationPermissions.TeachersView)]
-public sealed record ListSpecialistsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20)
+public sealed record ListSpecialistsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<SpecialistItem>>, IBranchScoped;
 
 /// <summary>A teacher or specialist with no Specialization set. Someone with both roles in the branch is a specialist there.</summary>

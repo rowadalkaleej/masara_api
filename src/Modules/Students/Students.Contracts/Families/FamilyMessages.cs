@@ -63,7 +63,7 @@ public sealed record ParentListItem(
 
 /// <summary>Guardians of the branch's students: search name, phone, email or ID number.</summary>
 [RequiresPermission(StudentsPermissions.ParentsManage)]
-public sealed record ListParentsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20)
+public sealed record ListParentsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<ParentListItem>>, IBranchScoped;
 
 /// <summary>The user with this ID number, phone or email (exact), to link as a guardian; 404 when none.</summary>

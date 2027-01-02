@@ -1,5 +1,6 @@
 using BuildingBlocks;
 using BuildingBlocks.Messaging;
+using BuildingBlocks.Pagination;
 using Education.Contracts;
 using Education.Contracts.Teaching;
 using FluentValidation;
@@ -105,7 +106,7 @@ internal sealed class ListMyClassAccommodationsHandler(
         return Result.Success<IReadOnlyList<ClassAccommodations>>(
         [
             .. (await accommodations.OfAsync([.. taught.Where(s => !onCareTeam[s.Id].Contains(me))], ct))
-                .OrderBy(s => s.Accommodations.All(a => a.Mark is null)).ThenBy(s => s.Student.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Student.Id),
+                .OrderBy(s => s.Accommodations.All(a => a.Mark is null)).ThenBy(s => s.Student.FullNameAr, PersonSort.Names).ThenBy(s => s.Student.Id),
         ]);
     }
 }

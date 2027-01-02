@@ -30,7 +30,8 @@ internal sealed class ListIepBranchStaffHandler(IepAccess access, IUserDirectory
             return rights.Right == IepRight.None ? IepErrors.IepNotFound : IepErrors.SuggestCareTeamOnly;
         }
 
-        PageResponse<UserSummary> staff = await users.SearchStaffOfBranchAsync(rights.Student!.BranchId, query.Search, query.Page, query.PageSize, ct);
+        PageResponse<UserSummary> staff = await users.SearchStaffOfBranchAsync(
+            rights.Student!.BranchId, query.Search, query.Page, query.PageSize, query.Sort, ct);
         return new PageResponse<IepPerson>([.. staff.Items.Select(IepServiceReads.PersonOf)], staff.Page, staff.PageSize, staff.TotalCount);
     }
 }

@@ -36,7 +36,7 @@ public sealed record GetCareTeamQuery(Guid StudentId) : IQuery<CareTeamPage>;
 
 /// <summary>Who can be added: the matching ones first, then by name, at most <see cref="Max"/>. The search is in the name,
 /// the English name and the employee code.</summary>
-public sealed record ListCareTeamCandidatesQuery(Guid StudentId, string? Search) : IQuery<IReadOnlyList<CareTeamCandidate>>
+public sealed record ListCareTeamCandidatesQuery(Guid StudentId, string? Search, string? Sort = null) : IQuery<IReadOnlyList<CareTeamCandidate>>
 {
     public const int Max = 50;
 }

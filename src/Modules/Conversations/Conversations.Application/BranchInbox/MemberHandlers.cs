@@ -35,7 +35,7 @@ internal sealed class ListMemberCandidatesHandler(MemberWrites members, CareTeam
         Conversation conversation = found.Value!;
         StudentSummary student = (await students.GetAsync([conversation.StudentId], ct)).Single();
         IEnumerable<Guid> others = (await careTeam.OfAsync(student, ct)).Where(u => conversation.FindAdded(u) is null);
-        return (await people.GetAsync(others, ct)).Values.OrderBy(p => p.FullName, StringComparer.Ordinal).ThenBy(p => p.UserId).ToArray();
+        return (await people.GetAsync(others, ct)).Values.OrderBy(p => p.FullName, PersonSort.Names).ThenBy(p => p.UserId).ToArray();
     }
 }
 

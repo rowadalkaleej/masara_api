@@ -27,8 +27,9 @@ internal sealed class SectionEndpoints : IEndpoint
             .WithName("Diagnosis.ListSectionOptions");
 
         g.MapGet("/educational-diagnoses/{id:guid}/assignees",
-                async (Guid id, [FromQuery] string? search, IQueryHandler<ListSectionAssigneesQuery, IReadOnlyList<SectionAssignee>> h, CancellationToken ct) =>
-                    R.Ok(await h.HandleAsync(new ListSectionAssigneesQuery(id, search), ct)))
+                async (Guid id, [FromQuery] string? search, [FromQuery] string? sort, IQueryHandler<ListSectionAssigneesQuery, IReadOnlyList<SectionAssignee>> h,
+                    CancellationToken ct) =>
+                    R.Ok(await h.HandleAsync(new ListSectionAssigneesQuery(id, search, sort), ct)))
             .WithName("Diagnosis.ListSectionAssignees");
 
         g.MapPost("/educational-diagnoses/{id:guid}/sections",

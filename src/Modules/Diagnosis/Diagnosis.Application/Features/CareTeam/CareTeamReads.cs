@@ -1,4 +1,5 @@
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Pagination;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
 using Diagnosis.Contracts;
@@ -56,7 +57,8 @@ internal sealed class CareTeamReads(
 
     /// <summary>The teachers and specialists of the student's branch without those of <paramref name="except"/>: the matching
     /// ones first, then by name, at most <see cref="ListCareTeamCandidatesQuery.Max"/>.</summary>
-    public async Task<IReadOnlyList<CareTeamCandidate>> StaffAsync(StudentSummary student, string? search, IReadOnlyCollection<Guid> except, CancellationToken ct)
+    public async Task<IReadOnlyList<CareTeamCandidate>> StaffAsync(
+        StudentSummary student, string? search, string? sort, IReadOnlyCollection<Guid> except, CancellationToken ct)
     {
         IEnumerable<Guid> staff = (await users.GetTeachersAndSpecialistsAsync([student.BranchId], ct: ct)).Select(s => s.UserId).Except(except);
         string sought = search?.Trim() ?? string.Empty;
@@ -68,7 +70,7 @@ internal sealed class CareTeamReads(
         return
         [
             .. found.Select(u => new CareTeamCandidate(new DiagnosisActor(u.Id, u.FullName, u.FullNameEn), held[u.Id], Matches(required, held[u.Id])))
-                .OrderByDescending(c => c.Matches).ThenBy(c => c.User.FullName, StringComparer.Ordinal).ThenBy(c => c.User.Id)
+                .OrderByDescending(c => c.Matches).ThenBy(c => PersonSort.Key(sort, c.User.FullName, c.User.FullNameEn), PersonSort.Names).ThenBy(c => c.User.Id)
                 .Take(ListCareTeamCandidatesQuery.Max),
         ];
 

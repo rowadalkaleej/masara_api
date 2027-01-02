@@ -1,4 +1,5 @@
 using BuildingBlocks.Definitions;
+using BuildingBlocks.Pagination;
 using Catalog.Contracts;
 using Catalog.Contracts.Objectives;
 using Catalog.Contracts.Offer;
@@ -121,7 +122,7 @@ internal sealed class IepReads(
             [
                 .. members.Select(m => new IepCareTeamMember(
                         people[m], withAccess.Contains(m), required.Length > 0 && !required.Any(r => held[m].Contains(r.Id)), responsible[m].Count()))
-                    .OrderBy(m => m.User.FullName, StringComparer.Ordinal).ThenBy(m => m.User.Id),
+                    .OrderBy(m => m.User.FullName, PersonSort.Names).ThenBy(m => m.User.Id),
             ],
             [.. required.Select(r => new IepRequiredSpecialization(new IepEntry(r.Id, r.Code, r.NameAr, r.NameEn), withAccess.Any(m => held[m].Contains(r.Id))))]);
     }
