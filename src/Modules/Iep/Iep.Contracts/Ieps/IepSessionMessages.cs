@@ -101,4 +101,4 @@ public sealed record MyStudentSessions(
     IepStudent Student, Guid IepId, int Sessions, int WithoutDay, int WithDay, IReadOnlyList<IepSession> Next, IReadOnlyList<IepSession> NextWithoutDay);
 
 /// <summary>The students on whose care team the caller is with access now, by name, when the caller holds sessions with them on an Active IEP.</summary>
-public sealed record ListMySessionsQuery(int Page = 1, int PageSize = 20) : IQuery<PageResponse<MyStudentSessions>>;
+public sealed record ListMySessionsQuery(int Page = 1, int PageSize = 20, string? Sort = null) : IQuery<PageResponse<MyStudentSessions>>;

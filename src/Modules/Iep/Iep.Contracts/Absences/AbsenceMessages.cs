@@ -19,7 +19,7 @@ public sealed record AbsenceTeacher(Guid Id, string FullName, string? FullNameEn
 
 /// <summary>Who can be marked absent: the teachers and the specialists of the branch, by name.</summary>
 [RequiresPermission(IepPermissions.AbsencesManage)]
-public sealed record ListAbsenceTeachersQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20)
+public sealed record ListAbsenceTeachersQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<AbsenceTeacher>>, IBranchScoped;
 
 /// <summary><paramref name="TeacherId"/> is a teacher or a specialist of the branch. Without <paramref name="EndDate"/>

@@ -54,7 +54,9 @@ public interface IParentAccounts
 
     /// <summary>One page of the users among <paramref name="userIds"/>, optionally matching <paramref name="search"/>
     /// as <see cref="SearchAsync"/> does, ordered by name; filtered, counted and paged in the database (review fix).</summary>
-    Task<(IReadOnlyList<ParentAccount> Items, int Total)> PageAsync(IEnumerable<Guid> userIds, string? search, int skip, int take, CancellationToken ct = default);
+    /// <param name="sort"><c>nameEn</c> for the order by the English name.</param>
+    Task<(IReadOnlyList<ParentAccount> Items, int Total)> PageAsync(
+        IEnumerable<Guid> userIds, string? search, int skip, int take, string? sort = null, CancellationToken ct = default);
 
     /// <summary>Creates the user. With <paramref name="grantAccess"/> the Parent role is given and the invitation is
     /// sent at once (F3).</summary>

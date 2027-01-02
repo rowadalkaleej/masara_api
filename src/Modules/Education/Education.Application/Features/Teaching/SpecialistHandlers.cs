@@ -17,7 +17,8 @@ internal sealed class ListSpecialistsHandler(TeacherReads reads, IUserDirectory 
         UserSummary[] found =
         [
             .. (await users.GetManyAsync(await reads.SpecialistsAsync(query.BranchId, null, ct), ct))
-                .Where(u => TeacherReads.IsFound(u, query.Search)).OrderBy(u => u.FullName, StringComparer.Ordinal).ThenBy(u => u.Id),
+                .Where(u => TeacherReads.IsFound(u, query.Search))
+                .OrderBy(u => PersonSort.Key(query.Sort, u.FullName, u.FullNameEn), StringComparer.Ordinal).ThenBy(u => u.Id),
         ];
         (int page, int size) = PageResponse<SpecialistItem>.Normalize(query.Page, query.PageSize);
         if (!PageWindow.TrySkip(page, size, out int skip))

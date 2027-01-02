@@ -23,16 +23,17 @@ internal sealed class OverviewEndpoints : IEndpoint
             .WithName("Iep.GetBranchOverview");
 
         g.MapGet("/nothing-waits", async ([FromQuery] Guid? branchId, [FromQuery] int? page, [FromQuery] int? pageSize,
-                IQueryHandler<ListNothingWaitsQuery, PageResponse<IepStudent>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListNothingWaitsQuery(branchId, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] string? sort, IQueryHandler<ListNothingWaitsQuery, PageResponse<IepStudent>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListNothingWaitsQuery(branchId, page ?? 1, pageSize ?? 20, sort), ct)))
             .WithName("Iep.ListNothingWaits");
 
         g.MapGet("/branches", async (IQueryHandler<ListOverviewBranchesQuery, IReadOnlyList<OverviewBranchLine>> h, CancellationToken ct) =>
                 R.Ok(await h.HandleAsync(new ListOverviewBranchesQuery(), ct)))
             .WithName("Iep.ListOverviewBranches");
 
-        g.MapGet("/search", async ([FromQuery] string? search, IQueryHandler<SearchOverviewQuery, OverviewSearch> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new SearchOverviewQuery(search), ct)))
+        g.MapGet("/search", async ([FromQuery] string? search, [FromQuery] string? sort, IQueryHandler<SearchOverviewQuery, OverviewSearch> h,
+                CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new SearchOverviewQuery(search, sort), ct)))
             .WithName("Iep.SearchOverview");
 
         g.MapGet("/students/{studentId:guid}", async (Guid studentId, IQueryHandler<GetOverviewStudentQuery, OverviewStudent> h, CancellationToken ct) =>

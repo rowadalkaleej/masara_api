@@ -1,6 +1,7 @@
 using BuildingBlocks;
 using BuildingBlocks.Concurrency;
 using BuildingBlocks.Outbox;
+using BuildingBlocks.Pagination;
 using BuildingBlocks.Persistence;
 using Identity.Contracts.Parents;
 using Identity.Contracts.Users;
@@ -64,11 +65,12 @@ internal sealed class ParentAccounts(
         await Matching([.. userIds.Distinct()], search).Select(u => u.Id).ToListAsync(ct);
 
     public async Task<(IReadOnlyList<ParentAccount> Items, int Total)> PageAsync(
-        IEnumerable<Guid> userIds, string? search, int skip, int take, CancellationToken ct = default)
+        IEnumerable<Guid> userIds, string? search, int skip, int take, string? sort = null, CancellationToken ct = default)
     {
         IQueryable<ApplicationUser> query = Matching([.. userIds.Distinct()], search);
         int total = await query.CountAsync(ct);
-        List<ApplicationUser> page = total <= skip ? [] : await query.OrderBy(u => u.FullName).ThenBy(u => u.Id).Skip(skip).Take(take).ToListAsync(ct);
+        List<ApplicationUser> page = total <= skip ? []
+            : await query.OrderBy(PersonSort.Column<ApplicationUser>(sort, u => u.FullName, u => u.FullNameEn)).ThenBy(u => u.Id).Skip(skip).Take(take).ToListAsync(ct);
         (HashSet<Guid> parents, HashSet<Guid> staff) = await AccountsAsync([.. page.Select(u => u.Id)], ct);
         return ([.. page.Select(u => Map(u, parents.Contains(u.Id), staff.Contains(u.Id)))], total);
     }

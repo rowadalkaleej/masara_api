@@ -68,8 +68,8 @@ internal sealed class AbsenceEndpoints : IEndpoint
             .RequireBranchPermission(IepPermissions.AbsencesManage).WithName("Iep.ListAbsences");
 
         g.MapGet("/teachers", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
-                IQueryHandler<ListAbsenceTeachersQuery, PageResponse<AbsenceTeacher>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListAbsenceTeachersQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] string? sort, IQueryHandler<ListAbsenceTeachersQuery, PageResponse<AbsenceTeacher>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListAbsenceTeachersQuery(branchId, search, page ?? 1, pageSize ?? 20, sort), ct)))
             .RequireBranchPermission(IepPermissions.AbsencesManage).WithName("Iep.ListAbsenceTeachers");
 
         g.MapDelete("/{id:guid}", async (Guid branchId, Guid id, ICommandHandler<RemoveAbsenceCommand> h, CancellationToken ct) =>

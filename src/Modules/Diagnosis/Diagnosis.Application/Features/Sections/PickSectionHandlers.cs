@@ -52,7 +52,7 @@ internal sealed class ListSectionAssigneesHandler(EducationalDiagnosisReads diag
 
         StudentSummary student = (await students.GetAsync([found.Value!.StudentId], ct)).Single();
         IReadOnlyList<Guid> members = await careTeam.MemberIdsAsync(student.Id, ct);
-        IReadOnlyList<CareTeamCandidate> staff = await careTeam.StaffAsync(student, query.Search, [], ct);
+        IReadOnlyList<CareTeamCandidate> staff = await careTeam.StaffAsync(student, query.Search, query.Sort, [], ct);
         return Result.Success<IReadOnlyList<SectionAssignee>>(
             [.. staff.Select(s => new SectionAssignee(s.User, s.Specializations, s.Matches, members.Contains(s.User.Id)))]);
     }

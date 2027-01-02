@@ -59,6 +59,8 @@ internal sealed class ListUsersHandler(IdentityModuleDbContext db, ScopeContext 
         {
             "name" => users.OrderBy(u => u.FullName).ThenBy(u => u.Id),
             "-name" => users.OrderByDescending(u => u.FullName).ThenBy(u => u.Id),
+            "nameEn" => users.OrderBy(PersonSort.Column<ApplicationUser>(PersonSort.NameEn, u => u.FullName, u => u.FullNameEn)).ThenBy(u => u.Id),
+            "-nameEn" => users.OrderByDescending(PersonSort.Column<ApplicationUser>(PersonSort.NameEn, u => u.FullName, u => u.FullNameEn)).ThenBy(u => u.Id),
             "email" => users.OrderBy(u => u.NormalizedEmail),
             "-email" => users.OrderByDescending(u => u.NormalizedEmail),
             "lastSignInAt" => users.OrderBy(u => u.LastSignInAt == null).ThenBy(u => u.LastSignInAt).ThenBy(u => u.Id),

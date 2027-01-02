@@ -25,7 +25,7 @@ public sealed record TeacherItem(
 /// grade in their specialization.</summary>
 [RequiresPermission(EducationPermissions.TeachersView)]
 public sealed record ListTeachersQuery(
-    Guid BranchId, string? Search, Guid? SubjectId, Guid? GradeId, int Page = 1, int PageSize = 20)
+    Guid BranchId, string? Search, Guid? SubjectId, Guid? GradeId, int Page = 1, int PageSize = 20, string? Sort = null)
     : IQuery<PageResponse<TeacherItem>>, IBranchScoped;
 
 public sealed record TeacherOption(Guid UserId, string FullName, string? FullNameEn, string? EmployeeCode, bool IsSpecialized);

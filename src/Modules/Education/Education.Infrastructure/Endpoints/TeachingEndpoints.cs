@@ -22,8 +22,9 @@ internal sealed class TeacherEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/education/branches/{branchId:guid}/teachers").WithTags("Education: teachers");
 
         g.MapGet("/", async (Guid branchId, [FromQuery] string? search, [FromQuery] Guid? subjectId, [FromQuery] Guid? gradeId,
-                [FromQuery] int? page, [FromQuery] int? pageSize, IQueryHandler<ListTeachersQuery, PageResponse<TeacherItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListTeachersQuery(branchId, search, subjectId, gradeId, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] int? page, [FromQuery] int? pageSize, [FromQuery] string? sort,
+                IQueryHandler<ListTeachersQuery, PageResponse<TeacherItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListTeachersQuery(branchId, search, subjectId, gradeId, page ?? 1, pageSize ?? 20, sort), ct)))
             .RequireBranchPermission(EducationPermissions.TeachersView).WithName("Education.ListTeachers");
 
         g.MapGet("/lookup", async (Guid branchId, [FromQuery] Guid? gradeSubjectId, [FromQuery] Guid? gradeId, [FromQuery] Guid? subjectId,
@@ -74,8 +75,8 @@ internal sealed class SpecialistEndpoints : IEndpoint
         RouteGroupBuilder g = app.MapGroup("/api/v1/education/branches/{branchId:guid}/specialists").WithTags("Education: specialists");
 
         g.MapGet("/", async (Guid branchId, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
-                IQueryHandler<ListSpecialistsQuery, PageResponse<SpecialistItem>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListSpecialistsQuery(branchId, search, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] string? sort, IQueryHandler<ListSpecialistsQuery, PageResponse<SpecialistItem>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListSpecialistsQuery(branchId, search, page ?? 1, pageSize ?? 20, sort), ct)))
             .RequireBranchPermission(EducationPermissions.TeachersView).WithName("Education.ListSpecialists");
 
         g.MapPut("/{userId:guid}/specializations", async (Guid branchId, Guid userId, [FromBody] SetSpecializationsRequest body,

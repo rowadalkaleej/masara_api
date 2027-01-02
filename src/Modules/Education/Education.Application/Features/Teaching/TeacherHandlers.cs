@@ -21,12 +21,12 @@ internal sealed class TeacherReads(EducationDbContext db, IUserDirectory users, 
     /// <summary>Upper bound of teachers read for one branch list; schools have far fewer.</summary>
     private const int MaxTeachers = 2000;
 
-    public async Task<List<UserSummary>> TeachersOfBranchAsync(Guid branchId, CancellationToken ct)
+    public async Task<List<UserSummary>> TeachersOfBranchAsync(Guid branchId, string? sort, CancellationToken ct)
     {
         List<UserSummary> all = [];
         for (int page = 1; all.Count < MaxTeachers; page++)
         {
-            PageResponse<UserSummary> batch = await users.SearchBranchHoldersAsync(branchId, [EducationPermissions.TeachingAssignable], null, page, 100, ct);
+            PageResponse<UserSummary> batch = await users.SearchBranchHoldersAsync(branchId, [EducationPermissions.TeachingAssignable], null, page, 100, sort, ct);
             all.AddRange(batch.Items);
             if (batch.Items.Count < 100)
             {
@@ -179,7 +179,7 @@ internal sealed class ListTeachersHandler(TeacherReads reads, TeachingCounts cou
 {
     public async Task<Result<PageResponse<TeacherItem>>> HandleAsync(ListTeachersQuery query, CancellationToken ct = default)
     {
-        List<UserSummary> teachers = await reads.TeachersOfBranchAsync(query.BranchId, ct);
+        List<UserSummary> teachers = await reads.TeachersOfBranchAsync(query.BranchId, query.Sort, ct);
         TeacherReads.Links links = await reads.LinksAsync([.. teachers.Select(t => t.Id)], ct);
         IEnumerable<UserSummary> rows = teachers;
         if (query.SubjectId is { } subject)
@@ -219,7 +219,7 @@ internal sealed class TeacherLookupHandler(EducationDbContext db, TeacherReads r
             (gradeId, subjectId) = (pair.GradeId, pair.SubjectId);
         }
 
-        List<UserSummary> teachers = await reads.TeachersOfBranchAsync(query.BranchId, ct);
+        List<UserSummary> teachers = await reads.TeachersOfBranchAsync(query.BranchId, null, ct);
         TeacherReads.Links links = await reads.LinksAsync([.. teachers.Select(t => t.Id)], ct);
         string? search = query.Search?.Trim();
         return Result.Success<IReadOnlyList<TeacherOption>>(

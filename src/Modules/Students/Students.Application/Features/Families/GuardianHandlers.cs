@@ -320,12 +320,12 @@ internal sealed class ListParentsHandler(StudentsDbContext db, IParentAccounts a
         (int page, int size) = PageResponse<ParentListItem>.Normalize(query.Page, query.PageSize);
         if (!PageWindow.TrySkip(page, size, out int skip))
         {
-            int count = (await accounts.PageAsync(ids, query.Search, 0, 0, ct)).Total;
+            int count = (await accounts.PageAsync(ids, query.Search, 0, 0, ct: ct)).Total;
             return PageResponse<ParentListItem>.Empty(page, size, count);
         }
 
         // Filtered, counted and paged in Identity's database (review fix): only the page's users are read.
-        (IReadOnlyList<ParentAccount> pageRows, int total) = await accounts.PageAsync(ids, query.Search, skip, size, ct);
+        (IReadOnlyList<ParentAccount> pageRows, int total) = await accounts.PageAsync(ids, query.Search, skip, size, query.Sort, ct);
         Guid[] pageIds = [.. pageRows.Select(p => p.Id)];
         Dictionary<Guid, int> children = await db.Guardians.Where(g => pageIds.Contains(g.UserId)).GroupBy(g => g.UserId)
             .Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);

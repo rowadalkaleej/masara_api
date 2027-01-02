@@ -89,12 +89,13 @@ public sealed record StudentListItem(
 /// enrolment (of <paramref name="AcademicYearId"/>, the current year by default).</summary>
 [RequiresPermission(StudentsPermissions.StudentsView)]
 public sealed record ListStudentsQuery(
-    Guid BranchId, string? Search, string? Status, int Page = 1, int PageSize = 20, Guid? AcademicYearId = null, Guid? GradeId = null, Guid? GroupId = null)
+    Guid BranchId, string? Search, string? Status, int Page = 1, int PageSize = 20, Guid? AcademicYearId = null, Guid? GradeId = null, Guid? GroupId = null,
+    string? Sort = null)
     : IQuery<PageResponse<StudentListItem>>, IBranchScoped;
 
 /// <summary>The students a teacher teaches in the branch this term (S16, <c>students.view_assigned</c>).</summary>
 [RequiresPermission(StudentsPermissions.StudentsViewAssigned)]
-public sealed record ListAssignedStudentsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, Guid? GroupId = null)
+public sealed record ListAssignedStudentsQuery(Guid BranchId, string? Search, int Page = 1, int PageSize = 20, Guid? GroupId = null, string? Sort = null)
     : IQuery<PageResponse<StudentListItem>>, IBranchScoped;
 
 public sealed record PreviousSchoolInput(

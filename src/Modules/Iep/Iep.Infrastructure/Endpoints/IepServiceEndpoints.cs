@@ -22,8 +22,8 @@ internal sealed class IepServiceEndpoints : IEndpoint
             .WithName("Iep.GetIepServiceOffer");
 
         g.MapGet("/services/staff", async (Guid id, [FromQuery] string? search, [FromQuery] int? page, [FromQuery] int? pageSize,
-                IQueryHandler<ListIepBranchStaffQuery, PageResponse<IepPerson>> h, CancellationToken ct) =>
-                R.Ok(await h.HandleAsync(new ListIepBranchStaffQuery(id, search, page ?? 1, pageSize ?? 20), ct)))
+                [FromQuery] string? sort, IQueryHandler<ListIepBranchStaffQuery, PageResponse<IepPerson>> h, CancellationToken ct) =>
+                R.Ok(await h.HandleAsync(new ListIepBranchStaffQuery(id, search, page ?? 1, pageSize ?? 20, sort), ct)))
             .WithName("Iep.ListIepBranchStaff");
 
         MapSessionServices(g.MapGroup("/session-services"));

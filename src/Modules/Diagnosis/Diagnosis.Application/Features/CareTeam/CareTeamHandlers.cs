@@ -43,7 +43,7 @@ internal sealed class ListCareTeamCandidatesHandler(DiagnosisAccess access, IStu
             return DiagnosisErrors.CareTeamNotAllowed;
         }
 
-        return Result.Success(await reads.StaffAsync(student, query.Search, await reads.MemberIdsAsync(student.Id, ct), ct));
+        return Result.Success(await reads.StaffAsync(student, query.Search, query.Sort, await reads.MemberIdsAsync(student.Id, ct), ct));
     }
 }
 

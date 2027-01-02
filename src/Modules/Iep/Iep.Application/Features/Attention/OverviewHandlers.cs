@@ -69,11 +69,14 @@ internal sealed class OverviewAccess(IUserDirectory users, IBranchDirectory dire
 /// <param name="All">Each once.</param>
 internal sealed record OverviewedStudents(IReadOnlyList<StudentSummary> All, AttentionList Attention)
 {
-    /// <summary>Those for whom nothing waits, by name.</summary>
-    public IReadOnlyList<StudentSummary> NothingWaits()
+    /// <summary>Those for whom nothing waits, by name (<see cref="PersonSort"/>).</summary>
+    public IReadOnlyList<StudentSummary> NothingWaits(string? sort)
     {
         var waiting = Attention.WaitsForDecision.Concat(Attention.WorthALook).Select(i => i.Student.Id).ToHashSet();
-        return [.. All.Where(s => !waiting.Contains(s.Id)).OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id)];
+        return
+        [
+            .. All.Where(s => !waiting.Contains(s.Id)).OrderBy(s => PersonSort.Key(sort, s.FullNameAr, s.FullNameEn), StringComparer.Ordinal).ThenBy(s => s.Id),
+        ];
     }
 
     public OverviewedStudents In(Guid branchId) => new(
@@ -180,7 +183,7 @@ internal sealed class ListNothingWaitsHandler(OverviewAccess access, OverviewRea
         }
 
         (int page, int size) = PageResponse<IepStudent>.Normalize(query.Page, query.PageSize);
-        IReadOnlyList<StudentSummary> found = (await overview.InBranchesAsync([query.BranchId.Value], ct)).NothingWaits();
+        IReadOnlyList<StudentSummary> found = (await overview.InBranchesAsync([query.BranchId.Value], ct)).NothingWaits(query.Sort);
         return !PageWindow.TrySkip(page, size, out int skip) ? PageResponse<IepStudent>.Empty(page, size, found.Count)
             : new PageResponse<IepStudent>([.. found.Skip(skip).Take(size).Select(IepReads.StudentOf)], page, size, found.Count);
     }
@@ -240,7 +243,7 @@ internal sealed class SearchOverviewHandler(OverviewAccess access, OverviewReads
         IReadOnlyList<StudentSummary> all = (await overview.AmongAsync(named, ct)).All;
         return new OverviewSearch(
             [
-                .. all.OrderBy(s => s.FullNameAr, StringComparer.Ordinal).ThenBy(s => s.Id).Take(Most)
+                .. all.OrderBy(s => PersonSort.Key(query.Sort, s.FullNameAr, s.FullNameEn), StringComparer.Ordinal).ThenBy(s => s.Id).Take(Most)
                     .Select(s => new OverviewFound(IepReads.StudentOf(s), s.BranchId, branches[s.BranchId].NameAr, branches[s.BranchId].NameEn)),
             ], all.Count > Most);
 
